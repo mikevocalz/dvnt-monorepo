@@ -220,17 +220,38 @@ function CollapsibleSection({
 
 function SavedDrafts({
   drafts,
+  loading,
+  failed,
+  onRetry,
   onOpen,
   onDelete,
 }: {
   drafts: EventDraftSummary[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  if (drafts.length === 0) return null;
   return (
     <View>
-      <Text style={styles.sectionLabel}>SAVED DRAFTS · {drafts.length}</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>
+        Saved drafts{drafts.length > 0 ? ` · ${drafts.length}` : ""}
+      </Text>
+      {loading ? (
+        <ActivityIndicator accessibilityLabel="Loading saved drafts" color="#3FDCFF" />
+      ) : failed ? (
+        <View style={styles.draftStatus}>
+          <Text style={styles.dim}>Couldn't load saved drafts.</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryBtn}>
+            <Text style={styles.retryBtnText}>Retry drafts</Text>
+          </Pressable>
+        </View>
+      ) : drafts.length === 0 ? (
+        <View style={styles.draftStatus}>
+          <Text style={styles.dim}>No saved drafts yet. Use Save Draft in the event editor.</Text>
+        </View>
+      ) : null}
       {drafts.map((draft) => (
         <View key={draft.id} style={styles.savedDraftRow}>
           <Pressable
@@ -336,6 +357,17 @@ export default function HostDashboardScreen() {
     [router],
   );
 
+  const draftSection = accountKey ? (
+    <SavedDrafts
+      drafts={savedDrafts.data ?? []}
+      loading={savedDrafts.isLoading}
+      failed={savedDrafts.isError}
+      onRetry={() => void savedDrafts.refetch()}
+      onOpen={(id) => void openSavedDraft(id)}
+      onDelete={deleteSavedDraft}
+    />
+  ) : null;
+
   if (q.isLoading || !accountKey) {
     return (
       <SafeAreaView edges={["top"]} style={styles.container}>
@@ -343,9 +375,10 @@ export default function HostDashboardScreen() {
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
         </View>
-        <View style={styles.loadingWrap}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
+          {draftSection}
           <ActivityIndicator color="rgba(255,255,255,0.4)" />
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -358,7 +391,7 @@ export default function HostDashboardScreen() {
           <Text style={styles.headerTitle}>Host Dashboard</Text>
         </View>
         <ScrollView
-          contentContainerStyle={styles.errorWrap}
+          contentContainerStyle={{ paddingBottom: 48 }}
           refreshControl={
             <RefreshControl
               refreshing={q.isFetching}
@@ -367,10 +400,13 @@ export default function HostDashboardScreen() {
             />
           }
         >
-          <Text style={styles.dim}>Couldn't load. Pull to retry.</Text>
-          <Pressable onPress={() => q.refetch()} style={styles.retryBtn}>
-            <Text style={styles.retryBtnText}>Retry</Text>
-          </Pressable>
+          {draftSection}
+          <View style={styles.errorWrap}>
+            <Text style={styles.dim}>Couldn't load the dashboard. Pull to retry.</Text>
+            <Pressable onPress={() => q.refetch()} style={styles.retryBtn}>
+              <Text style={styles.retryBtnText}>Retry dashboard</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -394,13 +430,14 @@ export default function HostDashboardScreen() {
       <ScrollView
         refreshControl={
           <RefreshControl
-            refreshing={q.isFetching && !q.isLoading}
-            onRefresh={q.refetch}
+            refreshing={(q.isFetching && !q.isLoading) || savedDrafts.isRefetching}
+            onRefresh={() => { void q.refetch(); void savedDrafts.refetch(); }}
             tintColor="rgba(255,255,255,0.4)"
           />
         }
         contentContainerStyle={{ paddingBottom: 48 }}
       >
+        {draftSection}
         <View style={styles.statsRow}>
           <StatCard
             label="Issued this month"
@@ -436,12 +473,6 @@ export default function HostDashboardScreen() {
           {platformFeePresentation(data.stats.platformFees).noTransactions && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:12}}>No transactions this month</Text>}
           {platformFeePresentation(data.stats.platformFees).unavailable && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:12}}>{data.stats.platformFees?.status === "pending" ? "Verification pending" : "Verified total unavailable"}</Text>}
         </View>
-
-        <SavedDrafts
-          drafts={savedDrafts.data ?? []}
-          onOpen={(id) => void openSavedDraft(id)}
-          onDelete={deleteSavedDraft}
-        />
 
         {empty ? (
           <View style={styles.emptyWrap}>
@@ -524,11 +555,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: -0.2,
   },
-  loadingWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  draftStatus: { alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
   dim: { color: "rgba(255,255,255,0.4)", fontSize: 13, textAlign: "center" },
   errorWrap: {
     flexGrow: 1,
