@@ -13,7 +13,7 @@ export function getStudioPool(): pg.Pool | null {
   if (!pool) {
     pool = new pg.Pool({
       connectionString: process.env.APP_DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: { rejectUnauthorized: true },
       max: 4,
     })
   }
