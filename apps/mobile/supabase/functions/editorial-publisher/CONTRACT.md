@@ -79,7 +79,7 @@ Immediately before calling `create_post_idempotent`, the publisher rechecks:
 - licence and reuse permission
 - classification, visibility, and the stored `is_nsfw` flag
 
-For text posts, licence and reuse permission come from `editorial_content.licence` and `editorial_content.reuse_allowed`. For media posts, every publishable row in `editorial_media_assets` must have `licence` and `reuse_allowed = true`. Publishable asset kinds are `image`, `video`, `gif`, `live_photo`, and `render`; `render` maps to the post media type `image`.
+Editorial copy always requires `editorial_content.licence` and `editorial_content.reuse_allowed = true`. Media posts additionally require every publishable row in `editorial_media_assets` to have `licence` and `reuse_allowed = true`. Publishable asset kinds are `image`, `video`, `gif`, `live_photo`, and `render`; `render` maps to the post media type `image`.
 
 After Dark requires all of the following:
 
@@ -104,7 +104,9 @@ The publisher uses these exact fields:
 - `editorial_jobs`: `id`, `account_id`, `content_id`, `job_type`, `status`, `idempotency_key`, `attempts`, `max_attempts`, `published_post_id`, freshness and lease fields
 - `editorial_approvals`: `content_id`, `action`
 
-`editorial_publish_logs` uses `operation_key`, not `idempotency_key`. The value written there is the job idempotency key. Log rows use integer `post_id`, object `request_payload`, object `response_payload`, and one of `attempted`, `succeeded`, `failed`, `duplicate`, or `suppressed` as status. `operation_key` is unique, so a retry upsert records the latest outcome for that operation. Log payloads do not contain source payloads or secrets.
+`editorial_publish_logs` uses `operation_key`, not `idempotency_key`. The value written there is the job idempotency key. Both keys match `^[a-zA-Z0-9_-]{8,120}$`. Log rows use integer `post_id`, object `request_payload`, object `response_payload`, and one of `attempted`, `succeeded`, `failed`, `duplicate`, or `suppressed` as status. `operation_key` is unique, so a retry upsert records the latest outcome for that operation. Log payloads do not contain source payloads or secrets.
+
+When `editorial_content.post_kind` is null, the publisher infers `media` only when at least one publishable asset exists and otherwise infers `text`. An explicit `post_kind` wins over that inference.
 
 ## create_post_idempotent seam
 
@@ -114,7 +116,7 @@ The publisher never inserts into `posts`, `posts_media`, or `post_text_slides`. 
 create_post_idempotent(p_author_id integer, p_operation_id text, p_payload jsonb)
 ```
 
-The operation id is the editorial job idempotency key. The payload keys are `content`, `post_kind`, `text_theme`, `location`, `is_nsfw`, `visibility`, `slides`, and `media`. The returned post id must be a positive integer.
+The operation id is the editorial job idempotency key. The payload keys are `content`, `post_kind`, `text_theme`, `location`, `is_nsfw`, `visibility`, `slides`, and `media`. Text posts use at most 6 slides of 2000 characters each. Media posts use 1 to 10 media items. The returned post id must be a positive integer.
 
 ## Dispatcher transport
 

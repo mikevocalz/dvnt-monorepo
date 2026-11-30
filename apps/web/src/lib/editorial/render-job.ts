@@ -6,6 +6,7 @@ import type { MediaUploader } from "./bunny.ts";
 import { editorialMediaKey } from "./bunny.ts";
 import type { SatoriFontConfig } from "./fonts.ts";
 import { renderEditorialCards, svgToWebp } from "./render.ts";
+import { buildPublishJobRow } from "./job-chaining.ts";
 
 export interface RenderJobDeps {
   store: EditorialStore;
@@ -145,11 +146,35 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
       })),
     };
     await store.updateContent(content.id, { render_state: "rendered", metadata });
+
+    // Chain exactly one publish job for approved content. Review or rejected
+    // content never reaches the publisher through automation. The job carries
+    // the content row's schedule: publish_at when the row has one, otherwise
+    // it is due immediately. The deterministic idempotency key makes a repeat
+    // insert a harmless no-op, so the render job completes succeeded either
+    // way.
+    let publishOutcome: Record<string, unknown>;
+    if (content.status === "approved" && !content.approval_required) {
+      const publishAt = content.publish_at ? new Date(content.publish_at) : now;
+      try {
+        const insert = await store.insertJob(buildPublishJobRow({
+          accountId: account.id,
+          contentId: content.id,
+          publishAt,
+        }));
+        publishOutcome = { enqueued: true, alreadyExists: !insert.inserted, publishAt: publishAt.toISOString() };
+      } catch (error) {
+        publishOutcome = { enqueued: false, error: error instanceof Error ? error.message : "publish job insert failed" };
+      }
+    } else {
+      publishOutcome = { enqueued: false, skipped: content.status };
+    }
+
     await safeComplete(store, job.id, "succeeded");
 
     return {
       status: 200,
-      body: { ok: true, jobId: job.id, contentId: content.id, altText: fields.altText, assets },
+      body: { ok: true, jobId: job.id, contentId: content.id, altText: fields.altText, assets, publishJob: publishOutcome },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "render failed";

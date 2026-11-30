@@ -102,6 +102,7 @@ const TERMINAL_STATUSES = new Set(["succeeded", "dead", "cancelled", "expired"])
 const ACTIVE_JOB_STATUSES = new Set(["claimed", "running"]);
 const TEXT_POST_MAX_SLIDES = 6;
 const TEXT_POST_MAX_LENGTH = 2000;
+const POST_MEDIA_MAX = 10;
 const DEFAULT_MAX_ATTEMPTS = 5;
 const BASE_BACKOFF_SECONDS = 60;
 const MAX_BACKOFF_SECONDS = 1800;
@@ -142,7 +143,7 @@ export function normalizeEntityId(value: unknown): string | number | null {
 }
 
 function postIdInteger(value: unknown): number | null {
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 2147483647) return value;
   return null;
 }
 
@@ -273,13 +274,14 @@ function contentApproved(content: EditorialRow): boolean {
 }
 
 function licenceFieldsPresent(content: EditorialRow, mediaAssets: EditorialRow[]): boolean {
+  const contentRightsPresent = Boolean(stringValue(content.licence)) && content.reuse_allowed === true;
   const postAssets = publicationMediaAssets(mediaAssets);
   if (postAssets.length > 0) {
-    return postAssets.every((asset) =>
+    return contentRightsPresent && postAssets.every((asset) =>
       Boolean(stringValue(asset.licence)) && asset.reuse_allowed === true
     );
   }
-  return Boolean(stringValue(content.licence)) && content.reuse_allowed === true;
+  return contentRightsPresent;
 }
 
 function accountAfterDark(account: EditorialRow): boolean {
@@ -505,6 +507,12 @@ export function buildCreatePostPayload(
     return {
       ok: false,
       refusal: refusal(422, "media_missing", "Media editorial content requires at least one approved media asset", true),
+    };
+  }
+  if (media.length > POST_MEDIA_MAX) {
+    return {
+      ok: false,
+      refusal: refusal(422, "too_many_media_assets", "Media editorial content exceeds the post media cap", true),
     };
   }
 
@@ -771,7 +779,7 @@ export async function executeEditorialPublish(
   }
 
   const authorId = numberValue(account.user_id);
-  if (!authorId || !Number.isSafeInteger(authorId) || authorId <= 0) {
+  if (!authorId || !Number.isSafeInteger(authorId) || authorId <= 0 || authorId > 2147483647) {
     const authorRefusal = refusal(422, "account_user_missing", "Editorial account does not have a valid integer user id");
     await markSystemDefect(store, job, input, authorRefusal);
     return outcomeFromRefusal(authorRefusal);

@@ -17,6 +17,22 @@ import type { z } from "zod";
 import type { DispatcherBody } from "./body.ts";
 import type { EditorialStore, EditorialMemoryRow, EditorialSourceItemRow } from "./server-supabase.ts";
 import type { EditorialEndpointResult } from "./render-job.ts";
+import { buildRenderJobRow, horoscopeSlotForSign } from "./job-chaining.ts";
+
+// Chained-job inserts are best-effort at the edge of a succeeded unit of work:
+// the structured response reports the enqueue outcome honestly and the
+// deterministic idempotency key lets a later retry converge.
+async function tryEnqueueJob(
+  store: EditorialStore,
+  row: Record<string, unknown>,
+): Promise<{ enqueued: boolean; error?: string }> {
+  try {
+    await store.insertJob(row);
+    return { enqueued: true };
+  } catch (error) {
+    return { enqueued: false, error: error instanceof Error ? error.message : "job insert failed" };
+  }
+}
 
 type StructuredGenerate = <T>(input: {
   config: GenerationProviderConfig;
@@ -236,15 +252,31 @@ async function runHoroscopeGeneration(
   const batchHash = exactContentHash(`${editorialDate}|${generated.output.signs.map((sign) => sign.dailyReading).join("|")}`);
 
   const contentIdBySign = new Map<string, string>();
+  const renderJobsBySign = new Map<string, { enqueued: boolean; error?: string; skipped?: string }>();
   for (const signOutput of generated.output.signs) {
     const shouldWriteContent = requestedSign ? signOutput.sign === requestedSign : true;
     let contentId: string | undefined;
     if (shouldWriteContent) {
+      const manual = context.approvalMode === "manual" || context.approvalMode === "manual_always";
+      const slot = horoscopeSlotForSign(context.accountId, editorialDate, signOutput.sign);
+      const slotPublishAtIso = slot ? slot.publishAt.toISOString() : undefined;
+      let status = manual ? "review" : "approved";
+      let approvalRequired = manual;
       const existing = await store.findContentByDateSign(context.accountId, editorialDate, signOutput.sign);
       if (existing) {
+        // Retry convergence: never duplicate the content row. If the row
+        // exists without its publish slot, repair the schedule; the render
+        // job insert below is idempotent on the same deterministic key.
         contentId = existing;
+        const existingRow = await store.getContent(existing);
+        if (existingRow) {
+          status = existingRow.status;
+          approvalRequired = existingRow.approval_required;
+          if (!existingRow.publish_at && slotPublishAtIso) {
+            await store.updateContent(existing, { publish_at: slotPublishAtIso });
+          }
+        }
       } else {
-        const manual = context.approvalMode === "manual" || context.approvalMode === "manual_always";
         contentId = await store.insertContent({
           account_id: context.accountId,
           editorial_date: editorialDate,
@@ -253,9 +285,10 @@ async function runHoroscopeGeneration(
           title: signOutput.headline,
           body: [signOutput.dailyReading, `Love: ${signOutput.love}`, `Career and money: ${signOutput.careerAndMoney}`, signOutput.closingLine].join("\n\n"),
           summary: signOutput.todaysEnergy,
-          status: manual ? "review" : "approved",
+          status,
           source_policy: "entertainment",
-          approval_required: manual,
+          approval_required: approvalRequired,
+          publish_at: slotPublishAtIso ?? null,
           render_state: "pending",
           metadata: {
             altText: `${signOutput.sign} daily horoscope card for ${editorialDate}: ${signOutput.headline}`,
@@ -265,6 +298,21 @@ async function runHoroscopeGeneration(
         });
       }
       contentIdBySign.set(signOutput.sign, contentId);
+
+      // Approval is never bypassed: review or rejected content renders nothing.
+      if (status === "approved" && !approvalRequired) {
+        const renderRow = buildRenderJobRow({
+          accountId: context.accountId,
+          contentId,
+          now: context.now,
+          sign: signOutput.sign,
+          targetPublishAt: slot?.publishAt,
+        });
+        const outcome = await tryEnqueueJob(store, renderRow);
+        renderJobsBySign.set(signOutput.sign, outcome);
+      } else {
+        renderJobsBySign.set(signOutput.sign, { enqueued: false, skipped: status });
+      }
     }
 
     await store.upsertHoroscope({
@@ -301,6 +349,7 @@ async function runHoroscopeGeneration(
       editorialDate,
       signs: generated.output.signs.map((sign) => sign.sign),
       contentIds: Object.fromEntries(contentIdBySign),
+      renderJobs: Object.fromEntries(renderJobsBySign),
       batchHash,
     },
   };
@@ -399,11 +448,32 @@ async function runSourceGeneration(
     status: "active",
     source_content_id: contentId,
   });
+
+  // Chain exactly one render job for approved content. Review or rejected
+  // content stops here; approval is never bypassed by automation.
+  let renderOutcome: { enqueued: boolean; error?: string; skipped?: string };
+  if (dbStatus === "approved" && !manual) {
+    renderOutcome = await tryEnqueueJob(store, buildRenderJobRow({
+      accountId: context.accountId,
+      contentId,
+      now: context.now,
+    }));
+  } else {
+    renderOutcome = { enqueued: false, skipped: dbStatus };
+  }
+
   await safeComplete(store, context.jobId, "succeeded");
 
   return {
     status: 200,
-    body: { ok: true, jobId: context.jobId, contentId, status: dbStatus, moderation: moderation.decision },
+    body: {
+      ok: true,
+      jobId: context.jobId,
+      contentId,
+      status: dbStatus,
+      moderation: moderation.decision,
+      renderJob: renderOutcome,
+    },
   };
 }
 

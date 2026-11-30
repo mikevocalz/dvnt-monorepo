@@ -21,6 +21,7 @@ export interface FakeStoreState {
   audits: Record<string, unknown>[];
   insertedContents: Record<string, unknown>[];
   updatedContents: { id: string; patch: Record<string, unknown> }[];
+  insertedJobs: Record<string, unknown>[];
 }
 
 export function makeJobRow(overrides: Partial<EditorialJobRow> = {}): EditorialJobRow {
@@ -99,6 +100,7 @@ export function createFakeStore(seed: {
     audits: [],
     insertedContents: [],
     updatedContents: [],
+    insertedJobs: [],
   };
   let contentCounter = 0;
   let assetCounter = 0;
@@ -119,11 +121,30 @@ export function createFakeStore(seed: {
     },
     async insertContent(row) {
       contentCounter += 1;
+      const id = `inserted-content-${contentCounter}`;
       state.insertedContents.push(row);
-      return `inserted-content-${contentCounter}`;
+      state.contents.push({
+        id,
+        account_id: String(row.account_id ?? ""),
+        editorial_date: String(row.editorial_date ?? ""),
+        sign: (row.sign as string | null) ?? null,
+        kind: String(row.kind ?? ""),
+        title: (row.title as string | null) ?? null,
+        body: String(row.body ?? ""),
+        summary: (row.summary as string | null) ?? null,
+        status: String(row.status ?? ""),
+        source_policy: String(row.source_policy ?? ""),
+        approval_required: row.approval_required === true,
+        publish_at: (row.publish_at as string | null) ?? null,
+        render_state: String(row.render_state ?? "pending"),
+        metadata: (row.metadata as Record<string, unknown>) ?? {},
+      });
+      return id;
     },
     async updateContent(contentId, patch) {
       state.updatedContents.push({ id: contentId, patch });
+      const row = state.contents.find((content) => content.id === contentId);
+      if (row) Object.assign(row, patch);
     },
     async insertMediaAsset(row) {
       assetCounter += 1;
@@ -136,8 +157,11 @@ export function createFakeStore(seed: {
     async upsertHoroscope(row) {
       state.horoscopes.push(row);
     },
-    async findContentByDateSign() {
-      return undefined;
+    async findContentByDateSign(accountId, editorialDate, sign) {
+      const found = state.contents.find((content) => content.account_id === accountId
+        && content.editorial_date === editorialDate
+        && content.sign === sign);
+      return found?.id;
     },
     async listMemory() {
       return state.memoryRows;
@@ -150,6 +174,14 @@ export function createFakeStore(seed: {
     },
     async insertAudit(row) {
       state.audits.push(row);
+    },
+    async insertJob(row) {
+      const key = typeof row.idempotency_key === "string" ? row.idempotency_key : "";
+      const duplicate = state.insertedJobs.some((job) => job.idempotency_key === key)
+        || state.jobs.some((job) => job.idempotency_key === key);
+      if (duplicate) return { inserted: false };
+      state.insertedJobs.push(row);
+      return { inserted: true };
     },
   };
 

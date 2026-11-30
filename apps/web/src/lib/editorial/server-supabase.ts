@@ -86,6 +86,66 @@ export interface EditorialStore {
   writeMemory(row: Record<string, unknown>): Promise<void>;
   listRecentSourceItems(limit: number): Promise<readonly EditorialSourceItemRow[]>;
   insertAudit(row: Record<string, unknown>): Promise<void>;
+  // Inserts one editorial_jobs row. Unique conflicts on idempotency_key are
+  // idempotent no-ops reported as { inserted: false }; every other failure
+  // throws.
+  insertJob(row: Record<string, unknown>): Promise<{ inserted: boolean }>;
+}
+
+const BASE_BACKOFF_SECONDS = 60;
+const MAX_BACKOFF_SECONDS = 1800;
+
+export interface EditorialCompletionJobShape {
+  id: string;
+  attempts?: unknown;
+  max_attempts?: unknown;
+  job_type?: unknown;
+}
+
+function positiveInteger(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function buildEditorialCompletionArgs(
+  job: EditorialCompletionJobShape,
+  outcome: "succeeded" | "failed" | "dead" | "cancelled",
+  error?: string,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  let status: "succeeded" | "failed" | "dead" | "cancelled" = outcome;
+  let attempts: number | null = null;
+  let nextRunAt: string | null = null;
+  let backoff: Record<string, unknown> | null = null;
+
+  if (outcome === "failed") {
+    attempts = positiveInteger(job.attempts, 1);
+    const maxAttempts = positiveInteger(job.max_attempts, 5);
+    if (attempts >= maxAttempts) {
+      status = "dead";
+      attempts = null;
+    } else {
+      const delaySeconds = Math.min(BASE_BACKOFF_SECONDS * 2 ** Math.max(0, attempts - 1), MAX_BACKOFF_SECONDS);
+      nextRunAt = new Date(now.getTime() + delaySeconds * 1000).toISOString();
+      backoff = {
+        attempt: attempts,
+        maxAttempts,
+        baseSeconds: BASE_BACKOFF_SECONDS,
+        delaySeconds,
+        calculatedAt: now.toISOString(),
+      };
+    }
+  }
+
+  return {
+    p_job_id: job.id,
+    p_status: status,
+    p_post_id: null,
+    p_error: error ?? null,
+    p_attempts: attempts,
+    p_next_run_at: nextRunAt,
+    p_backoff: backoff,
+  };
 }
 
 export function createEditorialServiceClient(env: Readonly<Record<string, string | undefined>>): SupabaseClient {
@@ -117,11 +177,15 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     },
 
     async completeJob(jobId, outcome, error) {
-      const { error: rpcError } = await client.rpc("editorial_complete_job", {
-        p_job_id: jobId,
-        p_outcome: outcome,
-        p_error: error ?? null,
-      });
+      const { data: jobRow, error: jobError } = await client
+        .from("editorial_jobs")
+        .select("id,attempts,max_attempts,job_type")
+        .eq("id", jobId)
+        .maybeSingle();
+      if (jobError) throw new Error(`editorial_jobs completion lookup failed: ${jobError.message}`);
+      if (!jobRow) throw new Error("editorial job was not found for completion");
+      const args = buildEditorialCompletionArgs(jobRow as EditorialCompletionJobShape, outcome, error);
+      const { error: rpcError } = await client.rpc("editorial_complete_job", args);
       if (rpcError) throw new Error(`editorial_complete_job failed: ${rpcError.message}`);
     },
 
@@ -236,6 +300,16 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     async insertAudit(row) {
       const { error } = await client.from("editorial_audit_log").insert(row);
       if (error) throw new Error(`editorial_audit_log insert failed: ${error.message}`);
+    },
+
+    async insertJob(row) {
+      const { error } = await client.from("editorial_jobs").insert(row);
+      if (!error) return { inserted: true };
+      // 23505 is the Postgres unique-violation code. With deterministic
+      // idempotency keys it means the chained job already exists, which is
+      // the same end state the caller wants.
+      if (error.code === "23505") return { inserted: false };
+      throw new Error(`editorial_jobs insert failed: ${error.message}`);
     },
   };
 }

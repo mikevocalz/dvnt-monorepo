@@ -14,10 +14,16 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const CRON_SECRET = Deno.env.get("EDITORIAL_CRON_SECRET") || "";
 const SERVICE_SECRET = Deno.env.get("EDITORIAL_SERVICE_SECRET") || "";
 const RENDER_SECRET = Deno.env.get("EDITORIAL_RENDER_SECRET") || CRON_SECRET;
+// Generation and rendering are distinct workers with distinct endpoints.
+// EDITORIAL_WORKER_URL exists only for deployments that intentionally run one
+// shared worker service for both roles; prefer the dedicated variables.
+const SHARED_WORKER_URL = Deno.env.get("EDITORIAL_WORKER_URL") || "";
 const GENERATION_WORKER_URL =
   Deno.env.get("EDITORIAL_GENERATION_WORKER_URL") ||
+  SHARED_WORKER_URL;
+const RENDER_WORKER_URL =
   Deno.env.get("EDITORIAL_RENDER_WORKER_URL") ||
-  "";
+  SHARED_WORKER_URL;
 const PUBLISHER_URL =
   Deno.env.get("EDITORIAL_PUBLISHER_URL") ||
   (SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/editorial-publisher` : "");
@@ -195,20 +201,25 @@ async function markDispatchFailure(supabase: SupabaseLike, job: ClaimedJob, code
   }
 }
 
-async function invokeGenerationJob(
+// Both web worker endpoints share one contract: POST {jobId, idempotencyKey}
+// authenticated with x-editorial-render-secret. Only the target URL and the
+// failure codes differ per role.
+async function invokeWebWorkerJob(
   supabase: SupabaseLike,
   job: ClaimedJob,
   timeoutMs: number,
+  url: string,
+  type: string,
 ): Promise<UnitResult> {
   const id = jobId(job) || "unknown";
   const key = idempotencyKey(job);
   if (!key) {
     await markSystemDefect(supabase, job, "idempotency_missing");
-    return { jobId: id, type: "generate", outcome: "defect", code: "idempotency_missing" };
+    return { jobId: id, type, outcome: "defect", code: "idempotency_missing" };
   }
 
   try {
-    const response = await fetchWithTimeout(GENERATION_WORKER_URL, {
+    const response = await fetchWithTimeout(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -217,16 +228,16 @@ async function invokeGenerationJob(
       body: JSON.stringify({ jobId: id, idempotencyKey: key }),
     }, timeoutMs);
     if (response.ok) {
-      return { jobId: id, type: "generate", outcome: "accepted", status: response.status };
+      return { jobId: id, type, outcome: "accepted", status: response.status };
     }
-    await markDispatchFailure(supabase, job, "generation_worker_refused");
-    return { jobId: id, type: "generate", outcome: "failed", status: response.status, code: "generation_worker_refused" };
+    await markDispatchFailure(supabase, job, `${type}_worker_refused`);
+    return { jobId: id, type, outcome: "failed", status: response.status, code: `${type}_worker_refused` };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      return { jobId: id, type: "generate", outcome: "timed_out", code: "unit_timeout" };
+      return { jobId: id, type, outcome: "timed_out", code: "unit_timeout" };
     }
-    await markDispatchFailure(supabase, job, "generation_worker_unreachable");
-    return { jobId: id, type: "generate", outcome: "failed", code: "generation_worker_unreachable" };
+    await markDispatchFailure(supabase, job, `${type}_worker_unreachable`);
+    return { jobId: id, type, outcome: "failed", code: `${type}_worker_unreachable` };
   }
 }
 
@@ -280,7 +291,7 @@ Deno.serve(async (req: Request) => {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     return json({ ok: false, error: { code: "not_configured", message: "Server configuration error" } }, 503);
   }
-  if (!GENERATION_WORKER_URL || !RENDER_SECRET || !PUBLISHER_URL) {
+  if (!GENERATION_WORKER_URL || !RENDER_WORKER_URL || !RENDER_SECRET || !PUBLISHER_URL) {
     return json({ ok: false, error: { code: "not_configured", message: "Editorial worker configuration is incomplete" } }, 503);
   }
 
@@ -328,7 +339,10 @@ Deno.serve(async (req: Request) => {
     const results = await Promise.all(jobs.map(async (job): Promise<UnitResult> => {
       const id = jobId(job) || "unknown";
       const type = jobType(job);
-      if (type === "generate") return await invokeGenerationJob(supabase, job, timeout);
+      if (type === "generate" || type === "horoscope_generate") {
+        return await invokeWebWorkerJob(supabase, job, timeout, GENERATION_WORKER_URL, type);
+      }
+      if (type === "render") return await invokeWebWorkerJob(supabase, job, timeout, RENDER_WORKER_URL, "render");
       if (type === "publish") return await invokePublishJob(supabase, job, timeout);
       await markSystemDefect(supabase, job, "unknown_job_type");
       return { jobId: id, type: type || "unknown", outcome: "defect", code: "unknown_job_type" };
