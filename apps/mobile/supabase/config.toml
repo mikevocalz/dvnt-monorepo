@@ -616,6 +616,16 @@ verify_jwt = false
 [functions.post-media-lease]
 verify_jwt = false
 
+# Server-only editorial scheduler entrypoint. x-cron-secret is checked in the
+# handler, so the gateway JWT check must stay off.
+[functions.editorial-dispatcher]
+verify_jwt = false
+
+# Server-only editorial publisher. x-cron-secret or x-editorial-service-secret
+# is checked in the handler, so the gateway JWT check must stay off.
+[functions.editorial-publisher]
+verify_jwt = false
+
 # Better Auth opaque-session validation is mandatory inside these handlers.
 # This is NOT an unauthenticated payment or administration surface.
 [functions.record-external-promoter-payment]

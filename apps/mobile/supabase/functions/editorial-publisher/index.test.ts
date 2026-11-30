@@ -1,0 +1,398 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import {
+  CompleteJobInput,
+  CreatePostRpcInput,
+  EditorialRow,
+  EditorialStore,
+  handlePublisherRequest,
+  PublishLogInsert,
+} from "./editorial-core.ts";
+
+const SECRET = "test-editorial-secret";
+const KEY = "editorial_test_key_001";
+const NOW = new Date("2026-12-01T12:00:00.000Z");
+
+class FakeEditorialStore implements EditorialStore {
+  job: EditorialRow;
+  content: EditorialRow;
+  account: EditorialRow;
+  mediaAssets: EditorialRow[];
+  rpcInputs: CreatePostRpcInput[] = [];
+  publishLogs: PublishLogInsert[] = [];
+  completions: CompleteJobInput[] = [];
+  jobReads = 0;
+  throwOnCreate = false;
+  budgetHardStop = false;
+  explicitApproval = true;
+  post: EditorialRow = { id: 9191 };
+
+  constructor(overrides: {
+    job?: EditorialRow;
+    content?: EditorialRow;
+    account?: EditorialRow;
+    mediaAssets?: EditorialRow[];
+  } = {}) {
+    this.job = {
+      id: "00000000-0000-4000-8000-000000000001",
+      status: "claimed",
+      idempotency_key: KEY,
+      account_id: "account-1",
+      content_id: "content-1",
+      expires_at: "2026-12-01T12:05:00.000Z",
+      lease_expires_at: "2026-12-01T12:05:00.000Z",
+      attempts: 1,
+      max_attempts: 3,
+      ...overrides.job,
+    };
+    this.content = {
+      id: "content-1",
+      status: "approved",
+      classification: "sfw",
+      is_nsfw: false,
+      licence: "CC0-1.0",
+      reuse_allowed: true,
+      post_kind: "media",
+      body: "A precise editorial caption",
+      visibility: "public",
+      text_theme: "cobalt",
+      location: "New York",
+      slides: [],
+      ...overrides.content,
+    };
+    this.account = {
+      id: "account-1",
+      user_id: 777,
+      status: "active",
+      automation_state: "active",
+      approval_mode: "mixed",
+      production_publish_enabled: true,
+      config: {},
+      metadata: {},
+      ...overrides.account,
+    };
+    this.mediaAssets = overrides.mediaAssets || [
+      {
+        kind: "image",
+        status: "approved",
+        url: "https://cdn.test/editorial.jpg",
+        thumbnail_url: "https://cdn.test/editorial-thumb.jpg",
+        mime_type: "image/jpeg",
+        licence: "CC0-1.0",
+        reuse_allowed: true,
+      },
+    ];
+  }
+
+  readJob(_jobId: string): Promise<EditorialRow | null> {
+    this.jobReads += 1;
+    return Promise.resolve(this.job);
+  }
+
+  readContent(_contentId: string | number): Promise<EditorialRow | null> {
+    return Promise.resolve(this.content);
+  }
+
+  readAccount(_accountId: string | number): Promise<EditorialRow | null> {
+    return Promise.resolve(this.account);
+  }
+
+  readMediaAssets(_contentId: string | number): Promise<EditorialRow[]> {
+    return Promise.resolve(this.mediaAssets);
+  }
+
+  readBudgetHardStop(_accountId: string | number): Promise<boolean> {
+    return Promise.resolve(this.budgetHardStop);
+  }
+
+  hasExplicitApproval(_contentId: string | number): Promise<boolean> {
+    return Promise.resolve(this.explicitApproval);
+  }
+
+  readPublishLog(_jobId: unknown, operationKey: string): Promise<EditorialRow | null> {
+    const row = [...this.publishLogs].reverse().find((log) =>
+      log.operation_key === operationKey && log.post_id !== null
+    );
+    return Promise.resolve(row ? { post_id: row.post_id } : null);
+  }
+
+  createPostIdempotent(input: CreatePostRpcInput): Promise<EditorialRow | null> {
+    if (this.throwOnCreate) return Promise.reject(new Error("synthetic rpc failure"));
+    this.rpcInputs.push(input);
+    return Promise.resolve(this.post);
+  }
+
+  insertPublishLog(row: PublishLogInsert): Promise<void> {
+    this.publishLogs.push(row);
+    return Promise.resolve();
+  }
+
+  markContentReview(_contentId: string | number): Promise<void> {
+    this.content.status = "review";
+    return Promise.resolve();
+  }
+
+  completeJob(input: CompleteJobInput): Promise<void> {
+    this.completions.push(input);
+    return Promise.resolve();
+  }
+}
+
+async function invoke(store: FakeEditorialStore, secret = SECRET, key = KEY): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+}> {
+  const response = await handlePublisherRequest(
+    new Request("https://functions.test/editorial-publisher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-cron-secret": secret },
+      body: JSON.stringify({ jobId: "00000000-0000-4000-8000-000000000001", idempotencyKey: key }),
+    }),
+    { cronSecret: SECRET, store, now: NOW },
+  );
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+
+function errorCode(body: Record<string, unknown>): string {
+  const error = body.error as Record<string, unknown> | undefined;
+  return String(error?.code || "");
+}
+
+Deno.test("unauthorized requests are refused before any store read", async () => {
+  const store = new FakeEditorialStore();
+  const result = await invoke(store, "wrong-secret");
+  assertEquals(result.status, 403);
+  assertEquals(errorCode(result.body), "unauthorized");
+  assertEquals(store.jobReads, 0);
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("an expired job is refused before publication", async () => {
+  const store = new FakeEditorialStore({
+    job: { expires_at: "2026-12-01T11:59:59.000Z" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 409);
+  assertEquals(errorCode(result.body), "job_expired");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.length, 0);
+});
+
+Deno.test("a paused account is refused before publication", async () => {
+  const store = new FakeEditorialStore({
+    account: { status: "paused", automation_state: "paused" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 409);
+  assertEquals(errorCode(result.body), "account_paused");
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("production publishing stays disabled unless explicitly enabled", async () => {
+  const store = new FakeEditorialStore({
+    account: { production_publish_enabled: false },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "production_publish_disabled");
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("missing licence or reuse permission is cancelled for manual review", async () => {
+  const store = new FakeEditorialStore({
+    mediaAssets: [{ kind: "image", url: "https://cdn.test/editorial.jpg", licence: null, reuse_allowed: false }],
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "licence_missing");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.content.status, "review");
+  assertEquals(store.publishLogs.at(-1)?.status, "suppressed");
+  assertEquals(store.publishLogs.at(-1)?.operation_key, KEY);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("successful publication uses the create_post_idempotent payload shape", async () => {
+  const store = new FakeEditorialStore();
+  const result = await invoke(store);
+  assertEquals(result.status, 200);
+  assertEquals(store.rpcInputs.length, 1);
+  const input = store.rpcInputs[0];
+  assertEquals(input.authorId, 777);
+  assertEquals(input.operationId, KEY);
+  assertEquals(input.payload, {
+    content: "A precise editorial caption",
+    post_kind: "media",
+    text_theme: "cobalt",
+    location: "New York",
+    is_nsfw: false,
+    visibility: "public",
+    slides: [],
+    media: [
+      {
+        type: "image",
+        url: "https://cdn.test/editorial.jpg",
+        thumbnail: "https://cdn.test/editorial-thumb.jpg",
+        mimeType: "image/jpeg",
+      },
+    ],
+  });
+  assertEquals(store.publishLogs.at(-1)?.post_id, 9191);
+  assertEquals(store.completions.at(-1)?.status, "succeeded");
+  assertEquals(store.completions.at(-1)?.postId, 9191);
+});
+
+Deno.test("replaying a succeeded operation key does not create a second post", async () => {
+  const store = new FakeEditorialStore();
+  const first = await invoke(store);
+  assertEquals(first.status, 200);
+  assertEquals(store.rpcInputs.length, 1);
+
+  store.job = { ...store.job, status: "succeeded", published_post_id: 9191 };
+  const second = await invoke(store);
+  assertEquals(second.status, 200);
+  const data = second.body.data as Record<string, unknown>;
+  assertEquals(data.replayed, true);
+  assertEquals(data.postId, 9191);
+  assertEquals(store.rpcInputs.length, 1);
+});
+
+Deno.test("After Dark explicit approval maps to a true NSFW flag", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+    content: {
+      classification: "after_dark",
+      is_nsfw: true,
+      visibility: "followers",
+      status: "approved",
+    },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 200);
+  assertEquals(store.rpcInputs[0].payload.is_nsfw, true);
+  assertEquals(store.rpcInputs[0].payload.visibility, "followers");
+});
+
+Deno.test("After Dark without the manual approval lane is cancelled", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "auto_after_validation" },
+    content: {
+      classification: "after_dark",
+      is_nsfw: true,
+      visibility: "followers",
+      status: "approved",
+    },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "after_dark_approval_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("After Dark without an explicit approval record is cancelled", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+    content: {
+      classification: "after_dark",
+      is_nsfw: true,
+      visibility: "followers",
+      status: "approved",
+    },
+  });
+  store.explicitApproval = false;
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "after_dark_explicit_approval_missing");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("a conflicting NSFW flag is cancelled for manual review", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+    content: { classification: "after_dark", is_nsfw: false, visibility: "followers" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "nsfw_flag_conflict");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("uncertain classification is cancelled instead of publishing", async () => {
+  const store = new FakeEditorialStore({
+    content: { classification: "mature_maybe" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "classification_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.content.status, "review");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("publish failure records retry backoff before the attempt cap", async () => {
+  const store = new FakeEditorialStore();
+  store.throwOnCreate = true;
+  const result = await invoke(store);
+  assertEquals(result.status, 500);
+  assertEquals(errorCode(result.body), "publish_failed");
+  const completion = store.completions.at(-1);
+  assertEquals(completion?.status, "failed");
+  assertEquals(completion?.attempts, 1);
+  assert(completion?.nextRunAt, "retry time should be present");
+  assertEquals((completion?.backoff as Record<string, unknown>).delaySeconds, 60);
+});
+
+Deno.test("publish failure at the attempt cap marks the job dead", async () => {
+  const store = new FakeEditorialStore({
+    job: { attempts: 3, max_attempts: 3 },
+  });
+  store.throwOnCreate = true;
+  const result = await invoke(store);
+  assertEquals(result.status, 500);
+  assertEquals(errorCode(result.body), "publish_dead");
+  const completion = store.completions.at(-1);
+  assertEquals(completion?.status, "dead");
+  assertEquals(completion?.attempts, 3);
+  assertEquals(completion?.nextRunAt, null);
+  assertEquals(completion?.backoff, null);
+  assertEquals(store.publishLogs.at(-1)?.status, "failed");
+});
+
+Deno.test("budget hard stop is refused before publication", async () => {
+  const store = new FakeEditorialStore();
+  store.budgetHardStop = true;
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "budget_hard_stop");
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("global emergency stop is refused before publication", async () => {
+  const store = new FakeEditorialStore();
+  const response = await handlePublisherRequest(
+    new Request("https://functions.test/editorial-publisher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-cron-secret": SECRET },
+      body: JSON.stringify({ jobId: "00000000-0000-4000-8000-000000000001", idempotencyKey: KEY }),
+    }),
+    { cronSecret: SECRET, store, now: NOW, emergencyStop: true },
+  );
+  assertEquals(response.status, 423);
+  const body = await response.json() as Record<string, unknown>;
+  assertEquals(errorCode(body), "emergency_stop");
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("After Dark content with missing visibility is cancelled", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+    content: { classification: "after_dark", is_nsfw: true, visibility: null, status: "approved" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "adult_visibility_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
