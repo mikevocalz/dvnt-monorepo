@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRenderJobRow, buildPublishJobRow, horoscopeSlotForSign, renderJobIdempotencyKey, publishJobIdempotencyKey } from "./job-chaining.ts";
+import { buildRenderJobRow, buildRenderJobInsert, enqueueRenderContinuation, buildPublishJobRow, horoscopeSlotForSign, renderJobIdempotencyKey, publishJobIdempotencyKey } from "./job-chaining.ts";
 import { executeWorkerJob } from "./worker-pipeline.ts";
 import { executeRenderJob } from "./render-job.ts";
 import { createFakeStore, makeJobRow, makeAccountRow, makeContentRow } from "./test-fakes.ts";
@@ -24,10 +24,46 @@ test("render job rows are deterministic, due immediately and fresh for three hou
   assert.equal(row.run_at, NOW.toISOString());
   assert.equal(row.publish_at, NOW.toISOString());
   assert.equal(row.fresh_until, new Date(NOW.getTime() + 3 * 3_600_000).toISOString());
-  assert.equal(row.idempotency_key, "render:content-1");
+  assert.equal(row.idempotency_key, "render_content-1");
   assert.deepEqual(row.payload, { contentId: "content-1" });
   const again = buildRenderJobRow({ accountId: "acct-1", contentId: "content-1", now: NOW });
   assert.equal(again.idempotency_key, row.idempotency_key, "idempotency key is deterministic");
+  assert.match(String(row.idempotency_key), /^[a-zA-Z0-9_-]{8,120}$/, "key satisfies the editorial_jobs safe-character contract");
+});
+
+test("studio render continuation insert is deterministic and conflict-idempotent", () => {
+  const first = buildRenderJobInsert({ accountId: "acct-1", contentId: "content-1", now: NOW });
+  const second = buildRenderJobInsert({ accountId: "acct-1", contentId: "content-1", now: new Date(NOW.getTime() + 60_000) });
+  assert.equal(first.row.idempotency_key, "render_content-1");
+  assert.equal(second.row.idempotency_key, first.row.idempotency_key, "repeated approval converges on the same render key");
+  assert.match(first.text, /on conflict \(idempotency_key\) do nothing/i);
+  assert.equal(first.values[7], first.row.idempotency_key);
+  assert.equal(JSON.parse(String(first.values[8])).contentId, "content-1");
+});
+
+test("repeated approval continuation inserts converge on one render row", async () => {
+  const existingKeys = new Set<string>();
+  const insertedRows: unknown[][] = [];
+  const client = {
+    async query(_text: string, values: readonly unknown[]) {
+      const key = String(values[7]);
+      if (existingKeys.has(key)) return { rowCount: 0 };
+      existingKeys.add(key);
+      insertedRows.push([...values]);
+      return { rowCount: 1 };
+    },
+  };
+  const first = await enqueueRenderContinuation(client, { accountId: "acct-1", contentId: "content-1", now: NOW });
+  const second = await enqueueRenderContinuation(client, {
+    accountId: "acct-1",
+    contentId: "content-1",
+    now: new Date(NOW.getTime() + 60_000),
+  });
+  assert.equal(first.inserted, true);
+  assert.equal(second.inserted, false);
+  assert.equal(second.idempotencyKey, first.idempotencyKey);
+  assert.equal(existingKeys.size, 1, "the database unique key absorbs the repeated approval");
+  assert.equal(insertedRows.length, 1, "exactly one render continuation row exists");
 });
 
 test("render job rows carry horoscope sign and target publish slot when given", () => {
@@ -45,9 +81,9 @@ test("publish job rows use the content schedule and a deterministic key", () => 
   assert.equal(row.publish_at, publishAt.toISOString());
   assert.equal(row.run_at, publishAt.toISOString());
   assert.equal(row.fresh_until, new Date(publishAt.getTime() + 3 * 3_600_000).toISOString());
-  assert.equal(row.idempotency_key, "publish:content-1");
-  assert.equal(renderJobIdempotencyKey("content-1"), "render:content-1");
-  assert.equal(publishJobIdempotencyKey("content-1"), "publish:content-1");
+  assert.equal(row.idempotency_key, "publish_content-1");
+  assert.equal(renderJobIdempotencyKey("content-1"), "render_content-1");
+  assert.equal(publishJobIdempotencyKey("content-1"), "publish_content-1");
 });
 
 test("horoscope slots run aries 07:00 through pisces 08:50 Eastern in ten-minute steps", () => {
@@ -185,7 +221,7 @@ test("approved horoscope generation sets per-sign publish slots and enqueues twe
     assert.equal(payload.sign, sign);
     assert.equal(payload.targetPublishAt, expectedSlot);
     assert.equal(typeof renderJob.idempotency_key, "string");
-    assert.ok(String(renderJob.idempotency_key).startsWith("render:"));
+    assert.ok(String(renderJob.idempotency_key).startsWith("render_"));
     assert.equal(renderJob.content_id, payload.contentId);
   }
 
@@ -251,7 +287,7 @@ test("horoscope retry converges on existing content, repairs publish_at and stil
   const ariesRender = state.insertedJobs.find((job) => (job.payload as { sign?: string }).sign === "aries");
   assert.ok(ariesRender, "existing content still gets its render job");
   assert.equal(ariesRender.content_id, "existing-aries");
-  assert.equal(ariesRender.idempotency_key, "render:existing-aries");
+  assert.equal(ariesRender.idempotency_key, "render_existing-aries");
   assert.equal(state.insertedJobs.length, 12);
 });
 
@@ -279,8 +315,10 @@ test("approved source generation chains exactly one render job for the content",
   assert.equal(result.status, 200);
   assert.equal(result.body.status, "approved");
   const writtenMetadata = state.insertedContents[0].metadata as {
+    generationIdempotencyKey?: string;
     record?: { sources?: { license?: string; attribution?: string; termsUrl?: string; termsCheckedAt?: string; reuseAllowed?: boolean }[] };
   };
+  assert.equal(writtenMetadata.generationIdempotencyKey, "idem-key-123456", "content carries the stable generation retry key");
   const source = writtenMetadata.record?.sources?.[0];
   assert.equal(source?.license, "CC BY 4.0");
   assert.equal(source?.attribution, "Example Sky Journal, CC BY 4.0");
@@ -295,9 +333,85 @@ test("approved source generation chains exactly one render job for the content",
   assert.equal(renderJob.run_at, NOW.toISOString());
   assert.equal(renderJob.publish_at, NOW.toISOString());
   assert.equal(renderJob.fresh_until, new Date(NOW.getTime() + 3 * 3_600_000).toISOString());
-  assert.equal(renderJob.idempotency_key, `render:${String(result.body.contentId)}`);
+  assert.equal(renderJob.idempotency_key, `render_${String(result.body.contentId)}`);
   const renderOutcome = result.body.renderJob as { enqueued: boolean };
   assert.equal(renderOutcome.enqueued, true);
+  assert.equal(state.completedJobs.at(-1)?.outcome, "succeeded");
+});
+
+test("a repeated source generation job converges after a partial first completion", async () => {
+  const post = {
+    headline: "The moon moves into aries tonight",
+    caption: "A short original caption about the sky this evening.",
+    summary: "A compact summary of the sky this evening.",
+    altText: "A violet card with a gold crescent moon",
+    category: "daily horoscope",
+    disclosures: ["AI-assisted editorial", "Astrology for entertainment"],
+    hashtags: [],
+    claims: [],
+    sourceIds: ["src-row-1"],
+  };
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow()],
+    sourceItems: [verifiedSourceItem()],
+  });
+  let generateCalls = 0;
+  const generateOnce = fakeGenerate(post);
+  const generating = async () => {
+    generateCalls += 1;
+    return generateOnce();
+  };
+  const deps = { store, env: { OPENAI_API_KEY: "test-key" }, generateStructured: generating as never, now: NOW };
+  const first = await executeWorkerJob(deps, baseInput);
+  const second = await executeWorkerJob(deps, baseInput);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.reusedContent, true);
+  assert.equal(second.body.contentId, first.body.contentId);
+  assert.equal(generateCalls, 1, "the retry does not repeat the paid generation call");
+  assert.equal(state.insertedContents.length, 1, "the retry does not insert a duplicate content row");
+  assert.equal(state.insertedJobs.length, 1, "the deterministic render key absorbs the repeated continuation");
+});
+
+test("source generation retry reuses existing keyed content instead of duplicating it", async () => {
+  const existing = makeContentRow({
+    id: "existing-source-content",
+    kind: "news",
+    status: "approved",
+    approval_required: false,
+    metadata: {
+      generationIdempotencyKey: "idem-key-123456",
+      record: { moderation: { decision: "pass" } },
+    },
+  });
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow()],
+    contents: [existing],
+  });
+  let generateCalled = false;
+  const result = await executeWorkerJob(
+    {
+      store,
+      env: { OPENAI_API_KEY: "test-key" },
+      generateStructured: async () => {
+        generateCalled = true;
+        throw new Error("retry must not pay for generation again");
+      },
+      now: NOW,
+    },
+    baseInput,
+  );
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reusedContent, true);
+  assert.equal(result.body.contentId, "existing-source-content");
+  assert.equal(generateCalled, false, "the paid model is not called again");
+  assert.equal(state.insertedContents.length, 0, "no duplicate content row");
+  assert.equal(state.aiUsage.length, 0, "no duplicate usage ledger row");
+  assert.equal(state.insertedJobs.length, 1, "the existing approved content still gets its continuation");
+  assert.equal(state.insertedJobs[0].content_id, "existing-source-content");
+  assert.equal(state.insertedJobs[0].idempotency_key, "render_existing-source-content");
   assert.equal(state.completedJobs.at(-1)?.outcome, "succeeded");
 });
 
@@ -360,7 +474,7 @@ test("render completion chains one publish job carrying the content schedule", a
   assert.equal(publishJob.account_id, "acct-row-1");
   assert.equal(publishJob.publish_at, publishAt, "publish job carries the content publish_at");
   assert.equal(publishJob.fresh_until, new Date(Date.parse(publishAt) + 3 * 3_600_000).toISOString(), "fresh for three hours after the slot");
-  assert.equal(publishJob.idempotency_key, "publish:content-1");
+  assert.equal(publishJob.idempotency_key, "publish_content-1");
   const outcome = result.body.publishJob as { enqueued: boolean; publishAt?: string };
   assert.equal(outcome.enqueued, true);
   assert.equal(outcome.publishAt, publishAt);
@@ -387,7 +501,7 @@ test("render completion without a content publish_at schedules the publish job f
 
 test("render completion succeeds even when the publish job already exists", async () => {
   const content = makeContentRow({ publish_at: null, status: "approved" });
-  const existingPublishJob = makeJobRow({ id: "job-publish", idempotency_key: "publish:content-1", job_type: "publish" });
+  const existingPublishJob = makeJobRow({ id: "job-publish", idempotency_key: "publish_content-1", job_type: "publish" });
   const { store, state } = createFakeStore({
     jobs: [makeJobRow(), existingPublishJob],
     accounts: [makeAccountRow()],

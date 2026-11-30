@@ -12,6 +12,9 @@ export interface EditorialAccountRow {
   cadence: Record<string, unknown>;
   config: Record<string, unknown>;
   metadata: Record<string, unknown>;
+  timezone?: string;
+  max_posts_per_day?: number;
+  auto_publish?: boolean;
 }
 
 export interface EditorialJobRow {
@@ -27,6 +30,39 @@ export interface EditorialJobRow {
   max_attempts: number;
   payload: Record<string, unknown>;
   input: Record<string, unknown>;
+  schedule_id?: string | null;
+  run_at?: string | null;
+  fresh_until?: string | null;
+}
+
+export interface EditorialScheduleRow {
+  id: string;
+  account_id: string;
+  name: string;
+  status: string;
+  timezone: string;
+  cadence: Record<string, unknown>;
+  days_of_week: number[] | null;
+  max_posts_per_day: number;
+  valid_from: string;
+  valid_until: string | null;
+}
+
+export interface EditorialSourceRow {
+  id: string;
+  key: string;
+  provider: string;
+  category: string;
+  role: string;
+  state: string;
+  endpoint_url: string | null;
+  terms_url: string | null;
+  reuse_policy: string;
+  attribution_required: boolean;
+  verbatim_allowed: boolean;
+  requires_api_key: boolean;
+  enabled: boolean;
+  config: Record<string, unknown>;
 }
 
 export interface EditorialContentRow {
@@ -49,6 +85,7 @@ export interface EditorialContentRow {
 export interface EditorialSourceItemRow {
   id: string;
   source_id: string;
+  external_id?: string | null;
   url: string | null;
   title: string | null;
   author: string | null;
@@ -58,6 +95,7 @@ export interface EditorialSourceItemRow {
   summary: string | null;
   raw: Record<string, unknown>;
   rights: Record<string, unknown>;
+  content_hash?: string | null;
   status: string;
 }
 
@@ -69,9 +107,17 @@ export interface EditorialMemoryRow {
   status: string;
 }
 
+export interface EditorialSystemSettingsRow {
+  singleton_key: "global";
+  emergency_stop: boolean;
+  production_publishing_enabled: boolean;
+  paid_generation_enabled: boolean;
+}
+
 // The persistence surface the worker and renderer need. Implemented over
 // Supabase here, fakeable in tests.
 export interface EditorialStore {
+  getSystemSettings(): Promise<EditorialSystemSettingsRow | undefined>;
   getJob(jobId: string): Promise<EditorialJobRow | undefined>;
   completeJob(jobId: string, outcome: "succeeded" | "failed" | "dead" | "cancelled", error?: string): Promise<void>;
   markJobRunning(jobId: string): Promise<void>;
@@ -83,9 +129,16 @@ export interface EditorialStore {
   insertAiUsage(row: Record<string, unknown>): Promise<void>;
   upsertHoroscope(row: Record<string, unknown>): Promise<void>;
   findContentByDateSign(accountId: string, editorialDate: string, sign: string): Promise<string | undefined>;
+  findContentByGenerationKey(accountId: string, generationIdempotencyKey: string): Promise<string | undefined>;
   listMemory(accountId: string): Promise<readonly EditorialMemoryRow[]>;
   writeMemory(row: Record<string, unknown>): Promise<void>;
   listRecentSourceItems(limit: number): Promise<readonly EditorialSourceItemRow[]>;
+  getEditorialSourceByKey(key: string): Promise<EditorialSourceRow | undefined>;
+  getEditorialSourceById(id: string): Promise<EditorialSourceRow | undefined>;
+  upsertSourceItem(row: Record<string, unknown>): Promise<{ id: string; inserted: boolean }>;
+  listActiveSchedules(): Promise<readonly EditorialScheduleRow[]>;
+  listAccounts(): Promise<readonly EditorialAccountRow[]>;
+  insertContentSource(row: Record<string, unknown>): Promise<void>;
   insertAudit(row: Record<string, unknown>): Promise<void>;
   // Inserts one editorial_jobs row. Unique conflicts on idempotency_key are
   // idempotent no-ops reported as { inserted: false }; every other failure
@@ -163,8 +216,39 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
+function normalizeSourceRow(row: unknown): EditorialSourceRow {
+  const record = asRecord(row);
+  return { ...record, config: asRecord(record.config) } as unknown as EditorialSourceRow;
+}
+
+function normalizeScheduleRow(row: unknown): EditorialScheduleRow {
+  const record = asRecord(row);
+  return { ...record, cadence: asRecord(record.cadence) } as unknown as EditorialScheduleRow;
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
 export function createSupabaseEditorialStore(client: SupabaseClient): EditorialStore {
   return {
+    async getSystemSettings() {
+      const { data, error } = await client
+        .from("editorial_system_settings")
+        .select("singleton_key,emergency_stop,production_publishing_enabled,paid_generation_enabled")
+        .eq("singleton_key", "global")
+        .maybeSingle();
+      if (error) throw new Error(`editorial_system_settings read failed: ${error.message}`);
+      if (!data) return undefined;
+      const row = data as Record<string, unknown>;
+      return {
+        singleton_key: "global",
+        emergency_stop: row.emergency_stop === true,
+        production_publishing_enabled: row.production_publishing_enabled === true,
+        paid_generation_enabled: row.paid_generation_enabled === true,
+      };
+    },
+
     async getJob(jobId) {
       const { data, error } = await client.from("editorial_jobs").select("*").eq("id", jobId).maybeSingle();
       if (error) throw new Error(`editorial_jobs lookup failed: ${error.message}`);
@@ -273,6 +357,18 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
       return data ? String((data as { id: string }).id) : undefined;
     },
 
+    async findContentByGenerationKey(accountId, generationIdempotencyKey) {
+      const { data, error } = await client
+        .from("editorial_content")
+        .select("id")
+        .eq("account_id", accountId)
+        .eq("metadata->>generationIdempotencyKey", generationIdempotencyKey)
+        .order("created_at", { ascending: true })
+        .limit(1);
+      if (error) throw new Error(`editorial_content generation-key lookup failed: ${error.message}`);
+      return data?.[0] ? String((data[0] as { id: string }).id) : undefined;
+    },
+
     async listMemory(accountId) {
       const { data, error } = await client
         .from("editorial_account_memory")
@@ -294,7 +390,7 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     async listRecentSourceItems(limit) {
       const { data, error } = await client
         .from("editorial_source_items")
-        .select("id,source_id,url,title,author,publisher,published_at,fetched_at,summary,raw,rights,status")
+        .select("id,source_id,external_id,url,title,author,publisher,published_at,fetched_at,summary,raw,rights,content_hash,status")
         .eq("status", "verified")
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(limit);
@@ -303,6 +399,93 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
         const record = row as Record<string, unknown>;
         return { ...record, raw: asRecord(record.raw), rights: asRecord(record.rights) } as unknown as EditorialSourceItemRow;
       });
+    },
+
+    async getEditorialSourceByKey(key) {
+      const { data, error } = await client.from("editorial_sources").select("*").eq("key", key).maybeSingle();
+      if (error) throw new Error(`editorial_sources key lookup failed: ${error.message}`);
+      return data ? normalizeSourceRow(data) : undefined;
+    },
+
+    async getEditorialSourceById(id) {
+      const { data, error } = await client.from("editorial_sources").select("*").eq("id", id).maybeSingle();
+      if (error) throw new Error(`editorial_sources id lookup failed: ${error.message}`);
+      return data ? normalizeSourceRow(data) : undefined;
+    },
+
+    async upsertSourceItem(row) {
+      const sourceId = String(row.source_id ?? "");
+      const externalId = nullableText(row.external_id);
+      const url = nullableText(row.url);
+      if (!sourceId) throw new Error("editorial_source_items upsert requires source_id");
+
+      const findExisting = async (): Promise<string | undefined> => {
+        if (externalId) {
+          const { data, error } = await client
+            .from("editorial_source_items")
+            .select("id")
+            .eq("source_id", sourceId)
+            .eq("external_id", externalId)
+            .maybeSingle();
+          if (error) throw new Error(`editorial_source_items external-id lookup failed: ${error.message}`);
+          if (data) return String((data as { id: string }).id);
+        }
+        if (url) {
+          const { data, error } = await client
+            .from("editorial_source_items")
+            .select("id")
+            .eq("source_id", sourceId)
+            .eq("url", url)
+            .maybeSingle();
+          if (error) throw new Error(`editorial_source_items url lookup failed: ${error.message}`);
+          if (data) return String((data as { id: string }).id);
+        }
+        return undefined;
+      };
+
+      const existingId = await findExisting();
+      if (existingId) {
+        const { error } = await client.from("editorial_source_items").update(row).eq("id", existingId);
+        if (error) throw new Error(`editorial_source_items update failed: ${error.message}`);
+        return { id: existingId, inserted: false };
+      }
+
+      const { data, error } = await client.from("editorial_source_items").insert(row).select("id").single();
+      if (!error) return { id: String((data as { id: string }).id), inserted: true };
+      if (error.code !== "23505") throw new Error(`editorial_source_items insert failed: ${error.message}`);
+
+      // A concurrent ingestion can win the unique-index race. Re-read through
+      // the same deterministic identity and converge on an update.
+      const racedId = await findExisting();
+      if (!racedId) throw new Error(`editorial_source_items insert conflicted but no identity row was readable: ${error.message}`);
+      const { error: updateError } = await client.from("editorial_source_items").update(row).eq("id", racedId);
+      if (updateError) throw new Error(`editorial_source_items conflict update failed: ${updateError.message}`);
+      return { id: racedId, inserted: false };
+    },
+
+    async listActiveSchedules() {
+      const { data, error } = await client
+        .from("editorial_schedules")
+        .select("id,account_id,name,status,timezone,cadence,days_of_week,max_posts_per_day,valid_from,valid_until")
+        .eq("status", "active");
+      if (error) throw new Error(`editorial_schedules read failed: ${error.message}`);
+      return (data ?? []).map(normalizeScheduleRow);
+    },
+
+    async listAccounts() {
+      const { data, error } = await client.from("editorial_accounts").select("*");
+      if (error) throw new Error(`editorial_accounts list failed: ${error.message}`);
+      return (data ?? []).map((row) => {
+        const record = row as Record<string, unknown>;
+        return { ...record, config: asRecord(record.config), metadata: asRecord(record.metadata), cadence: asRecord(record.cadence) } as unknown as EditorialAccountRow;
+      });
+    },
+
+    async insertContentSource(row) {
+      const { error } = await client
+        .from("editorial_content_sources")
+        .upsert(row, { onConflict: "content_id,source_item_id,usage_type" });
+      if (error) throw new Error(`editorial_content_sources upsert failed: ${error.message}`);
     },
 
     async insertAudit(row) {

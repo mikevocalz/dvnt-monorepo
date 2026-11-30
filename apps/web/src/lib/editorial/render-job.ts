@@ -1,7 +1,7 @@
 import type { EditorialAccountConfig } from "@dvnt/editorial/accounts";
 import { editorialAccounts } from "@dvnt/editorial/accounts";
 import type { DispatcherBody } from "./body.ts";
-import type { EditorialStore, EditorialContentRow, EditorialAccountRow } from "./server-supabase.ts";
+import type { EditorialStore, EditorialContentRow, EditorialAccountRow, EditorialSystemSettingsRow } from "./server-supabase.ts";
 import type { MediaUploader } from "./bunny.ts";
 import { editorialMediaKey } from "./bunny.ts";
 import type { SatoriFontConfig } from "./fonts.ts";
@@ -23,6 +23,11 @@ export interface EditorialEndpointResult {
 
 function packageAccountForHandle(handle: string): EditorialAccountConfig | undefined {
   return editorialAccounts.find((candidate) => candidate.handle === handle);
+}
+
+function emergencyStopped(metadata: Record<string, unknown>, config: Record<string, unknown>): boolean {
+  return metadata.emergency_stop === true || metadata.emergencyStop === true
+    || config.emergency_stop === true || config.emergencyStop === true;
 }
 
 interface StoredGeneratedPost {
@@ -85,6 +90,23 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
   if (job.status === "succeeded") {
     return { status: 200, body: { ok: true, alreadyRendered: true, jobId: job.id } };
   }
+
+  let systemSettings: EditorialSystemSettingsRow | undefined;
+  try {
+    systemSettings = await store.getSystemSettings();
+  } catch {
+    await safeComplete(store, job.id, "failed", "editorial system settings unavailable");
+    return { status: 503, body: { ok: false, error: "system_settings_unavailable" } };
+  }
+  if (!systemSettings) {
+    await safeComplete(store, job.id, "failed", "editorial system settings row missing");
+    return { status: 503, body: { ok: false, error: "system_settings_unavailable" } };
+  }
+  if (systemSettings.emergency_stop === true) {
+    await safeComplete(store, job.id, "cancelled", "global emergency stop engaged");
+    return { status: 423, body: { ok: false, error: "emergency_stop" } };
+  }
+
   if (!job.content_id) {
     await safeComplete(store, job.id, "failed", "render job has no content id");
     return { status: 422, body: { ok: false, error: "job_missing_content" } };
@@ -105,6 +127,10 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
   if (!account) {
     await safeComplete(store, job.id, "failed", "account row missing");
     return { status: 404, body: { ok: false, error: "account_not_found" } };
+  }
+  if (emergencyStopped(account.metadata, account.config)) {
+    await safeComplete(store, job.id, "cancelled", "emergency stop engaged");
+    return { status: 423, body: { ok: false, error: "emergency_stop" } };
   }
   const accountConfig = packageAccountForHandle(account.handle);
   if (!accountConfig) {

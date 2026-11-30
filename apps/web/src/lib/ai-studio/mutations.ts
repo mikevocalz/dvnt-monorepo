@@ -3,6 +3,7 @@ import 'server-only'
 import { getStudioPool, studioTableExists, writeStudioAudit } from './server.ts'
 import { isUuid, validateReviewDecision } from './validation.ts'
 import type { MutationResult, StudioUser } from './types.ts'
+import { enqueueRenderContinuation } from '../editorial/job-chaining.ts'
 
 function unavailable(table: string): MutationResult {
   return { ok: false, code: 'unavailable', message: `public.${table} is not installed` }
@@ -80,6 +81,14 @@ export async function reviewContentMutation(actor: StudioUser, input: Record<str
         parsed.note || null,
       ],
     )
+    let renderContinuation: Record<string, unknown> | null = null
+    if (parsed.decision === 'approved') {
+      renderContinuation = await enqueueRenderContinuation(client, {
+        accountId: row.account_id,
+        contentId: parsed.contentId,
+        now: new Date(),
+      })
+    }
     await writeStudioAudit(client, {
       actor,
       action: `content_${parsed.decision}`,
@@ -87,7 +96,10 @@ export async function reviewContentMutation(actor: StudioUser, input: Record<str
       entityId: parsed.contentId,
       before: { status: row.status },
       after: { status: toStatus },
-      metadata: { note_present: parsed.note.length > 0 },
+      metadata: {
+        note_present: parsed.note.length > 0,
+        ...(renderContinuation ? { render_continuation: renderContinuation } : {}),
+      },
     })
     await client.query('commit')
     return updated.rows[0] ? success('Review saved') : failure('update_failed', 'Review update failed')

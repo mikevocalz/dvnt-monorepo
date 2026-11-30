@@ -60,6 +60,43 @@ test("rejects an idempotency key mismatch with 409", async () => {
   assert.equal(result.body.error, "idempotency_mismatch");
 });
 
+test("global emergency stop blocks render execution before upload", async () => {
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow()],
+    accounts: [makeAccountRow()],
+    contents: [makeContentRow()],
+    systemSettings: {
+      singleton_key: "global",
+      emergency_stop: true,
+      production_publishing_enabled: false,
+      paid_generation_enabled: true,
+    },
+  });
+  const { deps, uploads } = await makeDeps(store);
+  const result = await executeRenderJob(deps, { jobId: "job-1", idempotencyKey: "idem-key-123456" });
+  assert.equal(result.status, 423);
+  assert.equal(result.body.error, "emergency_stop");
+  assert.equal(uploads.length, 0);
+  assert.equal(state.mediaAssets.length, 0);
+  assert.equal(state.systemSettingsReads, 1);
+  assert.equal(state.completedJobs.at(-1)?.outcome, "cancelled");
+});
+
+test("per-account emergency stop blocks render execution before upload", async () => {
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow()],
+    accounts: [makeAccountRow({ metadata: { emergency_stop: true } })],
+    contents: [makeContentRow()],
+  });
+  const { deps, uploads } = await makeDeps(store);
+  const result = await executeRenderJob(deps, { jobId: "job-1", idempotencyKey: "idem-key-123456" });
+  assert.equal(result.status, 423);
+  assert.equal(result.body.error, "emergency_stop");
+  assert.equal(uploads.length, 0);
+  assert.equal(state.mediaAssets.length, 0);
+  assert.equal(state.completedJobs.at(-1)?.outcome, "cancelled");
+});
+
 test("renders one content unit, uploads canonical keys and propagates input alt text", async () => {
   const altText = "A purple cosmic card with a gold crescent for the aries horoscope";
   const content = makeContentRow({

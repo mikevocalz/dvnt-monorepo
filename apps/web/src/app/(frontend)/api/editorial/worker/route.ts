@@ -1,7 +1,7 @@
-// Editorial generation worker endpoint. Executes claimed generation jobs
-// through the @dvnt/editorial pipeline interfaces. Publish jobs are refused
-// with 409 so the dispatcher routes them to editorial-publisher instead.
-// Missing provider keys fail closed: no generation, no fabricated content.
+// Editorial automation worker endpoint. Executes claimed plan, ingest and
+// generation jobs through the @dvnt/editorial pipeline interfaces. Publish
+// jobs are refused with 409 so the dispatcher routes them to editorial-publisher instead.
+// Missing provider keys fail closed for generation: no generation, no fabricated content.
 import { NextResponse } from "next/server";
 import { verifyEditorialSecret, secretFromHeaders } from "@/lib/editorial/auth";
 import { readBodyWithCap, parseJsonObject, validateDispatcherBody, BodyTooLargeError } from "@/lib/editorial/body";
