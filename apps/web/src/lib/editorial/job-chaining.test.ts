@@ -10,6 +10,7 @@ import { loadEditorialFonts } from "./fonts.ts";
 import type { MediaUploader } from "./bunny.ts";
 import { zodiacSignSchema } from "@dvnt/editorial/schemas";
 import type { HoroscopeBatchOutput } from "@dvnt/editorial/schemas";
+import type { EditorialSourceItemRow } from "./server-supabase.ts";
 
 const fontDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "public", "fonts");
 const NOW = new Date(Date.UTC(2026, 10, 29, 17, 0, 0)); // 12:00 America/New_York on 2026-11-29
@@ -111,6 +112,44 @@ function fakeGenerate(output: unknown) {
 }
 
 const baseInput = { jobId: "job-1", idempotencyKey: "idem-key-123456" };
+
+function verifiedSourceItem(): EditorialSourceItemRow {
+  const licence = {
+    name: "CC BY 4.0",
+    url: "https://creativecommons.org/licenses/by/4.0/",
+    commercialUse: true,
+    requiresAttribution: true,
+    shareAlike: false,
+    publicDomain: false,
+  };
+  const url = "https://example.com/sky-tonight";
+  return {
+    id: "src-row-1",
+    source_id: "source-1",
+    url,
+    title: "The moon moves into aries",
+    author: null,
+    publisher: "Example Sky Journal",
+    published_at: new Date(NOW.getTime() - 2 * 3_600_000).toISOString(),
+    fetched_at: NOW.toISOString(),
+    summary: "The moon changes signs tonight.",
+    raw: {},
+    rights: {
+      licence,
+      attribution: {
+        text: "Example Sky Journal, CC BY 4.0",
+        sourceName: "Example Sky Journal",
+        sourceUrl: url,
+        licence,
+      },
+      reuseAllowed: true,
+      termsUrl: "https://example.com/terms",
+      termsCheckedAt: "2026-11-01",
+      independent: true,
+    },
+    status: "verified",
+  };
+}
 
 test("approved horoscope generation sets per-sign publish slots and enqueues twelve render jobs", async () => {
   const { store, state } = createFakeStore({
@@ -231,19 +270,7 @@ test("approved source generation chains exactly one render job for the content",
   const { store, state } = createFakeStore({
     jobs: [makeJobRow({ job_type: "generate", content_id: null })],
     accounts: [makeAccountRow()],
-    sourceItems: [{
-      id: "src-row-1",
-      source_id: "source-1",
-      url: "https://example.com/sky-tonight",
-      title: "The moon moves into aries",
-      author: null,
-      publisher: "Example Sky Journal",
-      published_at: new Date(NOW.getTime() - 2 * 3_600_000).toISOString(),
-      fetched_at: NOW.toISOString(),
-      summary: "The moon changes signs tonight.",
-      raw: {},
-      status: "verified",
-    }],
+    sourceItems: [verifiedSourceItem()],
   });
   const result = await executeWorkerJob(
     { store, env: { OPENAI_API_KEY: "test-key" }, generateStructured: fakeGenerate(post) as never, now: NOW },
@@ -251,6 +278,15 @@ test("approved source generation chains exactly one render job for the content",
   );
   assert.equal(result.status, 200);
   assert.equal(result.body.status, "approved");
+  const writtenMetadata = state.insertedContents[0].metadata as {
+    record?: { sources?: { license?: string; attribution?: string; termsUrl?: string; termsCheckedAt?: string; reuseAllowed?: boolean }[] };
+  };
+  const source = writtenMetadata.record?.sources?.[0];
+  assert.equal(source?.license, "CC BY 4.0");
+  assert.equal(source?.attribution, "Example Sky Journal, CC BY 4.0");
+  assert.equal(source?.termsUrl, "https://example.com/terms");
+  assert.equal(source?.termsCheckedAt, "2026-11-01");
+  assert.equal(source?.reuseAllowed, true);
   assert.equal(state.insertedJobs.length, 1, "exactly one chained job");
   const renderJob = state.insertedJobs[0];
   assert.equal(renderJob.job_type, "render");
@@ -280,19 +316,7 @@ test("review-bound source generation completes succeeded without a render chain"
   const { store, state } = createFakeStore({
     jobs: [makeJobRow({ job_type: "generate", content_id: null })],
     accounts: [makeAccountRow({ approval_mode: "manual" })],
-    sourceItems: [{
-      id: "src-row-1",
-      source_id: "source-1",
-      url: "https://example.com/sky-tonight",
-      title: "The moon moves into aries",
-      author: null,
-      publisher: "Example Sky Journal",
-      published_at: new Date(NOW.getTime() - 2 * 3_600_000).toISOString(),
-      fetched_at: NOW.toISOString(),
-      summary: "The moon changes signs tonight.",
-      raw: {},
-      status: "verified",
-    }],
+    sourceItems: [verifiedSourceItem()],
   });
   const result = await executeWorkerJob(
     { store, env: { OPENAI_API_KEY: "test-key" }, generateStructured: fakeGenerate(post) as never, now: NOW },

@@ -79,6 +79,9 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
   if (job.idempotency_key !== input.idempotencyKey) {
     return { status: 409, body: { ok: false, error: "idempotency_mismatch" } };
   }
+  if (job.job_type !== "render") {
+    return { status: 422, body: { ok: false, error: "unsupported_job_type", jobType: job.job_type } };
+  }
   if (job.status === "succeeded") {
     return { status: 200, body: { ok: true, alreadyRendered: true, jobId: job.id } };
   }
@@ -95,6 +98,10 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
     await safeComplete(store, job.id, "failed", "content row missing");
     return { status: 404, body: { ok: false, error: "content_not_found" } };
   }
+  if (content.account_id !== job.account_id) {
+    await safeComplete(store, job.id, "failed", "content belongs to a different account");
+    return { status: 409, body: { ok: false, error: "content_account_mismatch" } };
+  }
   if (!account) {
     await safeComplete(store, job.id, "failed", "account row missing");
     return { status: 404, body: { ok: false, error: "account_not_found" } };
@@ -105,7 +112,13 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
     return { status: 422, body: { ok: false, error: "unknown_account_handle" } };
   }
 
-  await store.markJobRunning(job.id);
+  try {
+    await store.markJobRunning(job.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "job could not be marked running";
+    await safeComplete(store, job.id, "failed", message.slice(0, 500));
+    return { status: 409, body: { ok: false, error: "job_not_runnable", detail: message.slice(0, 200) } };
+  }
 
   try {
     const fields = extractTemplateFields(content, account);
@@ -115,7 +128,19 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
     );
     const convert = deps.convertSvg ?? svgToWebp;
 
-    const assets: { assetId: string; url: string; key: string; format: string; width: number; height: number; altText: string }[] = [];
+    const renderLicence = "DVNT original rendered editorial template";
+    const reuseAllowed = true;
+    const assets: {
+      assetId: string;
+      url: string;
+      key: string;
+      format: string;
+      width: number;
+      height: number;
+      altText: string;
+      licence: string;
+      reuse_allowed: boolean;
+    }[] = [];
     for (const card of cards) {
       const webp = await convert(card.svg);
       const key = editorialMediaKey(account.user_id, now);
@@ -129,11 +154,22 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
         width: card.width,
         height: card.height,
         status: "approved",
-        licence: "rendered editorial template",
+        licence: renderLicence,
+        reuse_allowed: reuseAllowed,
         attribution: `${account.display_name} editorial template render`,
-        rights: { altText: fields.altText, format: card.format },
+        rights: { altText: fields.altText, format: card.format, licence: renderLicence, reuseAllowed, reuse_allowed: reuseAllowed },
       });
-      assets.push({ assetId, url: uploaded.url, key, format: card.format, width: card.width, height: card.height, altText: fields.altText });
+      assets.push({
+        assetId,
+        url: uploaded.url,
+        key,
+        format: card.format,
+        width: card.width,
+        height: card.height,
+        altText: fields.altText,
+        licence: renderLicence,
+        reuse_allowed: reuseAllowed,
+      });
     }
 
     const metadata = {
@@ -143,9 +179,16 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
         url: asset.url,
         format: asset.format,
         altText: asset.altText,
+        licence: asset.licence,
+        reuse_allowed: asset.reuse_allowed,
       })),
     };
-    await store.updateContent(content.id, { render_state: "rendered", metadata });
+    await store.updateContent(content.id, {
+      render_state: "rendered",
+      metadata,
+      licence: renderLicence,
+      reuse_allowed: reuseAllowed,
+    });
 
     // Chain exactly one publish job for approved content. Review or rejected
     // content never reaches the publisher through automation. The job carries

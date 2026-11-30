@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { executeWorkerJob } from "./worker-pipeline.ts";
-import { createFakeStore, makeJobRow, makeAccountRow } from "./test-fakes.ts";
+import { createFakeStore, makeJobRow, makeAccountRow, makeContentRow } from "./test-fakes.ts";
+import type { EditorialSourceItemRow } from "./server-supabase.ts";
 import type { HoroscopeBatchOutput } from "@dvnt/editorial/schemas";
 import { zodiacSignSchema } from "@dvnt/editorial/schemas";
 
@@ -49,6 +50,44 @@ function fakeGenerate(output: unknown) {
 }
 
 const baseInput = { jobId: "job-1", idempotencyKey: "idem-key-123456" };
+
+function sourceItem(overrides: Partial<EditorialSourceItemRow> = {}): EditorialSourceItemRow {
+  const licence = {
+    name: "CC BY 4.0",
+    url: "https://creativecommons.org/licenses/by/4.0/",
+    commercialUse: true,
+    requiresAttribution: true,
+    shareAlike: false,
+    publicDomain: false,
+  };
+  return {
+    id: "src-row-1",
+    source_id: "source-1",
+    url: "https://example.com/story",
+    title: "Verified source story",
+    author: null,
+    publisher: "Example Publisher",
+    published_at: "2026-11-29T10:00:00.000Z",
+    fetched_at: "2026-11-29T11:00:00.000Z",
+    summary: "A verified source summary.",
+    raw: {},
+    rights: {
+      licence,
+      attribution: {
+        text: "Example Publisher, CC BY 4.0",
+        sourceName: "Example Publisher",
+        sourceUrl: "https://example.com/story",
+        licence,
+      },
+      reuseAllowed: true,
+      termsUrl: "https://example.com/terms",
+      termsCheckedAt: "2026-11-01",
+      independent: true,
+    },
+    status: "verified",
+    ...overrides,
+  };
+}
 
 test("publish jobs are refused with 409 pointing at editorial-publisher", async () => {
   const { store } = createFakeStore({
@@ -153,4 +192,86 @@ test("source generation fails closed when no verified source items exist", async
   assert.equal(result.status, 503);
   assert.equal(result.body.error, "unconfigured");
   assert.equal(state.insertedContents.length, 0, "nothing fabricated without sources");
+});
+
+test("generation accepts only exact generate job type spelling", async () => {
+  const { store } = createFakeStore({
+    jobs: [makeJobRow({ job_type: " Generate ", content_id: null })],
+    accounts: [makeAccountRow()],
+  });
+  const result = await executeWorkerJob({ store, env: { OPENAI_API_KEY: "x" } }, baseInput);
+  assert.equal(result.status, 422);
+  assert.equal(result.body.error, "unsupported_job_type");
+});
+
+test("generation rejects linked content owned by another account", async () => {
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: "content-1" })],
+    accounts: [makeAccountRow()],
+    contents: [makeContentRow({ account_id: "different-account" })],
+  });
+  let generateCalled = false;
+  const result = await executeWorkerJob(
+    {
+      store,
+      env: { OPENAI_API_KEY: "x" },
+      generateStructured: async () => {
+        generateCalled = true;
+        throw new Error("must never generate");
+      },
+    },
+    baseInput,
+  );
+  assert.equal(result.status, 409);
+  assert.equal(result.body.error, "content_account_mismatch");
+  assert.equal(generateCalled, false);
+  assert.equal(state.insertedContents.length, 0);
+});
+
+test("discovered source rows are never used for generation", async () => {
+  const { store } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow()],
+    sourceItems: [sourceItem({ status: "discovered" })],
+  });
+  let generateCalled = false;
+  const result = await executeWorkerJob(
+    {
+      store,
+      env: { OPENAI_API_KEY: "x" },
+      generateStructured: async () => {
+        generateCalled = true;
+        throw new Error("must never generate");
+      },
+    },
+    baseInput,
+  );
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error, "unconfigured");
+  assert.equal(generateCalled, false);
+});
+
+test("verified source rows without explicit reuse permission fail closed", async () => {
+  const withoutReuse = sourceItem();
+  delete withoutReuse.rights.reuseAllowed;
+  const { store } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow()],
+    sourceItems: [withoutReuse],
+  });
+  let generateCalled = false;
+  const result = await executeWorkerJob(
+    {
+      store,
+      env: { OPENAI_API_KEY: "x" },
+      generateStructured: async () => {
+        generateCalled = true;
+        throw new Error("must never generate");
+      },
+    },
+    baseInput,
+  );
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error, "unconfigured");
+  assert.equal(generateCalled, false);
 });

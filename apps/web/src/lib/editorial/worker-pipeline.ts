@@ -10,9 +10,11 @@ import { moderateDeterministic } from "@dvnt/editorial/moderation";
 import { createEmptyAccountMemory, writeMemoryEntry } from "@dvnt/editorial/memory";
 import type { AccountMemoryState } from "@dvnt/editorial/memory";
 import type { SourceReference, ModelUsageCost } from "@dvnt/editorial/schemas";
-import { generatedPostSchema, horoscopeBatchOutputSchema } from "@dvnt/editorial/schemas";
+import { generatedPostSchema, horoscopeBatchOutputSchema, sourceReferenceSchema } from "@dvnt/editorial/schemas";
 import { generationConfigFromEnv, generateStructuredObject } from "@dvnt/editorial/generation";
 import type { GenerationProviderConfig, GenerationSuccess } from "@dvnt/editorial/generation";
+import { attributionSchema, licenceSchema, sanitizedItemSchema } from "@dvnt/editorial";
+import type { Attribution, Licence } from "@dvnt/editorial";
 import type { z } from "zod";
 import type { DispatcherBody } from "./body.ts";
 import type { EditorialStore, EditorialMemoryRow, EditorialSourceItemRow } from "./server-supabase.ts";
@@ -75,25 +77,135 @@ function memoryStateFromRows(accountId: string, rows: readonly EditorialMemoryRo
   return state;
 }
 
+interface ValidatedSourceRights {
+  licence: Licence;
+  attribution: Attribution;
+  termsUrl: string;
+  termsCheckedAt: string;
+  independent: boolean;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function validHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function validDateString(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+function parseLicence(...candidates: unknown[]): Licence | undefined {
+  for (const candidate of candidates) {
+    const parsed = licenceSchema.safeParse(candidate);
+    if (parsed.success) return parsed.data;
+  }
+  return undefined;
+}
+
+function parseAttributionObject(candidate: unknown): Attribution | undefined {
+  const parsed = attributionSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function parseAttribution(row: EditorialSourceItemRow, rights: Record<string, unknown>, raw: Record<string, unknown>, licence: Licence): Attribution | undefined {
+  const direct = parseAttributionObject(rights.attribution) ?? parseAttributionObject(raw.attribution);
+  if (direct) return direct;
+
+  const text = nonEmptyString(rights.attributionText) ?? nonEmptyString(rights.attribution_text)
+    ?? (typeof rights.attribution === "string" ? nonEmptyString(rights.attribution) : undefined);
+  const sourceName = nonEmptyString(rights.sourceName) ?? nonEmptyString(rights.source_name)
+    ?? nonEmptyString(row.publisher) ?? nonEmptyString(row.author);
+  const sourceUrl = nonEmptyString(rights.sourceUrl) ?? nonEmptyString(rights.source_url) ?? nonEmptyString(row.url);
+  if (!text || !sourceName || !sourceUrl) return undefined;
+  return parseAttributionObject({
+    text,
+    sourceName,
+    sourceUrl,
+    author: nonEmptyString(rights.author) ?? nonEmptyString(row.author),
+    licence,
+  });
+}
+
+function explicitBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function validatedSourceRights(row: EditorialSourceItemRow): ValidatedSourceRights | undefined {
+  const rights = asRecord(row.rights);
+  const raw = asRecord(row.raw);
+  const sanitizedItem = sanitizedItemSchema.safeParse(raw);
+  const item = sanitizedItem.success ? sanitizedItem.data : undefined;
+
+  const licence = item?.licence ?? parseLicence(rights.licence, rights.license, raw.licence, raw.license);
+  if (!licence) return undefined;
+  const attribution = item?.attribution ?? parseAttribution(row, rights, raw, licence);
+  if (!attribution) return undefined;
+
+  const reuseValues = [
+    explicitBoolean(rights.reuseAllowed),
+    explicitBoolean(rights.reuse_allowed),
+    explicitBoolean(rights.allowed),
+    explicitBoolean(raw.reuseAllowed),
+    explicitBoolean(raw.reuse_allowed),
+    item?.reuseAllowed,
+  ].filter((value): value is boolean => typeof value === "boolean");
+  if (reuseValues.length === 0 || reuseValues.some((value) => value !== true)) return undefined;
+
+  const termsUrl = [rights.termsUrl, rights.terms_url, licence.url].find(validHttpUrl);
+  if (!termsUrl) return undefined;
+  const explicitCheckedAt = [rights.termsCheckedAt, rights.terms_checked_at, rights.dateChecked].find(validDateString);
+  const fetchedDate = row.fetched_at.slice(0, 10);
+  const termsCheckedAt = explicitCheckedAt ?? (validDateString(fetchedDate) ? fetchedDate : undefined);
+  if (!termsCheckedAt) return undefined;
+
+  return {
+    licence,
+    attribution,
+    termsUrl,
+    termsCheckedAt,
+    independent: rights.independent === true || raw.independent === true,
+  };
+}
+
 function sourceItemFromRow(row: EditorialSourceItemRow): SourceItem | undefined {
-  if (!row.url || !row.title) return undefined;
-  const reference: SourceReference = {
+  if (row.status !== "verified" || !row.url || !row.title) return undefined;
+  const rights = validatedSourceRights(row);
+  if (!rights) return undefined;
+
+  const parsed = sourceReferenceSchema.safeParse({
     id: row.id,
-    provider: row.publisher ?? row.author ?? "editorial_source",
-    title: row.title,
+    provider: (row.publisher ?? row.author ?? rights.attribution.sourceName).slice(0, 120),
+    title: row.title.slice(0, 300),
     url: row.url,
     publishedAt: row.published_at ?? undefined,
     fetchedAt: row.fetched_at,
-    license: "per source registry reuse policy",
-    attribution: row.publisher ?? row.author ?? row.title,
-    termsUrl: row.url,
-    termsCheckedAt: row.fetched_at.slice(0, 10),
+    license: rights.licence.name,
+    attribution: rights.attribution.text,
+    termsUrl: rights.termsUrl,
+    termsCheckedAt: rights.termsCheckedAt,
     reuseAllowed: true,
-    independent: true,
-  };
+    independent: rights.independent,
+  } satisfies SourceReference);
+  if (!parsed.success) return undefined;
+
+  const raw = asRecord(row.raw);
+  const text = nonEmptyString(row.summary) ?? nonEmptyString(raw.summary) ?? row.title;
   return {
-    source: reference,
-    text: (row.summary ?? row.title).slice(0, 4000),
+    source: parsed.data,
+    text: text.slice(0, 4000),
     publishedAt: row.published_at ?? undefined,
   };
 }
@@ -151,6 +263,17 @@ export async function executeWorkerJob(deps: WorkerDeps, input: DispatcherBody):
   if (job.job_type !== "horoscope_generate" && job.job_type !== "generate") {
     return { status: 422, body: { ok: false, error: "unsupported_job_type", jobType: job.job_type } };
   }
+  if (job.content_id) {
+    const linkedContent = await store.getContent(job.content_id);
+    if (!linkedContent) {
+      await safeComplete(store, job.id, "failed", "linked content row missing");
+      return { status: 404, body: { ok: false, error: "content_not_found" } };
+    }
+    if (linkedContent.account_id !== job.account_id) {
+      await safeComplete(store, job.id, "failed", "linked content belongs to a different account");
+      return { status: 409, body: { ok: false, error: "content_account_mismatch" } };
+    }
+  }
 
   const accountRow = await store.getAccount(job.account_id);
   if (!accountRow) {
@@ -179,7 +302,13 @@ export async function executeWorkerJob(deps: WorkerDeps, input: DispatcherBody):
     return { status: 503, body: { ok: false, error: "unconfigured", detail: "model provider keys are not configured" } };
   }
 
-  await store.markJobRunning(job.id);
+  try {
+    await store.markJobRunning(job.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "job could not be marked running";
+    await safeComplete(store, job.id, "failed", message.slice(0, 500));
+    return { status: 409, body: { ok: false, error: "job_not_runnable", detail: message.slice(0, 200) } };
+  }
 
   try {
     if (job.job_type === "horoscope_generate") {
@@ -270,6 +399,9 @@ async function runHoroscopeGeneration(
         contentId = existing;
         const existingRow = await store.getContent(existing);
         if (existingRow) {
+          if (existingRow.account_id !== context.accountId) {
+            throw new Error("existing horoscope content belongs to a different account");
+          }
           status = existingRow.status;
           approvalRequired = existingRow.approval_required;
           if (!existingRow.publish_at && slotPublishAtIso) {

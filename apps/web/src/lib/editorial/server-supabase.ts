@@ -57,6 +57,7 @@ export interface EditorialSourceItemRow {
   fetched_at: string;
   summary: string | null;
   raw: Record<string, unknown>;
+  rights: Record<string, unknown>;
   status: string;
 }
 
@@ -190,12 +191,16 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     },
 
     async markJobRunning(jobId) {
-      const { error } = await client
+      const { data, error } = await client
         .from("editorial_jobs")
         .update({ status: "running", started_at: new Date().toISOString(), heartbeat_at: new Date().toISOString() })
         .eq("id", jobId)
-        .in("status", ["claimed", "running"]);
+        .in("status", ["claimed", "running"])
+        .select("id");
       if (error) throw new Error(`editorial_jobs run mark failed: ${error.message}`);
+      if (!data || data.length === 0) {
+        throw new Error("editorial job could not be marked running from its current lease state");
+      }
     },
 
     async getAccount(accountId) {
@@ -289,12 +294,15 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     async listRecentSourceItems(limit) {
       const { data, error } = await client
         .from("editorial_source_items")
-        .select("id,source_id,url,title,author,publisher,published_at,fetched_at,summary,raw,status")
-        .in("status", ["verified", "discovered"])
+        .select("id,source_id,url,title,author,publisher,published_at,fetched_at,summary,raw,rights,status")
+        .eq("status", "verified")
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(limit);
       if (error) throw new Error(`editorial_source_items read failed: ${error.message}`);
-      return (data ?? []) as EditorialSourceItemRow[];
+      return (data ?? []).map((row) => {
+        const record = row as Record<string, unknown>;
+        return { ...record, raw: asRecord(record.raw), rights: asRecord(record.rights) } as unknown as EditorialSourceItemRow;
+      });
     },
 
     async insertAudit(row) {
