@@ -63,7 +63,7 @@ The RPC updates `status`, `run_at`, `published_post_id`, `attempts`, `backoff`, 
 
 The chosen manual review behavior is cancellation. When content fails a publish-time content rule, the publisher sets `editorial_content.status` to `review`, writes a `suppressed` publish log with the reason, and completes the job `cancelled` with that reason.
 
-System defects complete `dead`. Missing job references, missing account or content rows, invalid author ids, missing idempotency keys, and unknown job types are defects.
+System defects complete `dead`. Missing job references, missing account or content rows, content-account mismatches, invalid author ids, missing idempotency keys, and non-publish job types are defects.
 
 Operational stops are not completion states. Emergency stop, paused or inactive accounts, disabled production publishing, and budget hard stop refuse publication before the write-path RPC. The lease is allowed to expire so the row can be retried if the operational block is cleared while the content remains fresh.
 
@@ -81,14 +81,16 @@ Immediately before calling `create_post_idempotent`, the publisher rechecks:
 
 Editorial copy always requires `editorial_content.licence` and `editorial_content.reuse_allowed = true`. Media posts additionally require every publishable row in `editorial_media_assets` to have `licence` and `reuse_allowed = true`. Publishable asset kinds are `image`, `video`, `gif`, `live_photo`, and `render`; `render` maps to the post media type `image`.
 
-After Dark requires all of the following:
+After Dark accounts and `adult_editorial` content require all of the following:
 
 - classification `after_dark`
 - stored `is_nsfw = true`
-- explicit non-private visibility
+- explicit `followers` visibility; `public` and `private` are refused
 - account approval mode `manual_always`
 - content status `approved`, `scheduled`, or `published`
-- at least one `editorial_approvals` row for the content with action `approved`
+- a fresh matching approval
+
+Any content with `approval_required = true` or missing approval metadata also requires a fresh matching approval. `approval_required = false` bypasses that requirement only outside the After Dark lane. A fresh matching approval is the newest review-transition row for the same `content_id` and `account_id`; it must have action `approved` and a valid non-future `created_at`. A newer rejection, change request, cancellation, submission, or publication transition means there is no fresh approval.
 
 Anything uncertain is cancelled for manual review rather than published.
 
@@ -99,10 +101,10 @@ Post identifiers are integer in editorial tables. This matches live `posts.id in
 The publisher uses these exact fields:
 
 - `editorial_accounts`: `id`, `user_id`, `slug`, `status`, `automation_state`, `approval_mode`, `production_publish_enabled`, `config`, `metadata`
-- `editorial_content`: `id`, `status`, `body`, `post_kind`, `text_theme`, `location`, `slides`, `visibility`, `classification`, `is_nsfw`, `licence`, `reuse_allowed`, `published_post_id`
+- `editorial_content`: `id`, `account_id`, `kind`, `status`, `body`, `post_kind`, `text_theme`, `location`, `slides`, `visibility`, `classification`, `is_nsfw`, `licence`, `reuse_allowed`, `approval_required`, `published_post_id`
 - `editorial_media_assets`: `content_id`, `kind`, `url`, `thumbnail_url`, `mime_type`, `live_photo_video_url`, `licence`, `reuse_allowed`, `status`
 - `editorial_jobs`: `id`, `account_id`, `content_id`, `job_type`, `status`, `idempotency_key`, `attempts`, `max_attempts`, `published_post_id`, freshness and lease fields
-- `editorial_approvals`: `content_id`, `action`
+- `editorial_approvals`: `content_id`, `account_id`, `action`, `created_at`
 
 `editorial_publish_logs` uses `operation_key`, not `idempotency_key`. The value written there is the job idempotency key. Both keys match `^[a-zA-Z0-9_-]{8,120}$`. Log rows use integer `post_id`, object `request_payload`, object `response_payload`, and one of `attempted`, `succeeded`, `failed`, `duplicate`, or `suppressed` as status. `operation_key` is unique, so a retry upsert records the latest outcome for that operation. Log payloads do not contain source payloads or secrets.
 

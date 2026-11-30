@@ -65,7 +65,7 @@ export interface EditorialStore {
   readAccount(accountId: string | number): Promise<EditorialRow | null>;
   readMediaAssets(contentId: string | number): Promise<EditorialRow[]>;
   readBudgetHardStop(accountId: string | number): Promise<boolean>;
-  hasExplicitApproval(contentId: string | number): Promise<boolean>;
+  readLatestApproval(contentId: string | number, accountId: string | number): Promise<EditorialRow | null>;
   readPublishLog(jobId: unknown, operationKey: string): Promise<EditorialRow | null>;
   createPostIdempotent(input: CreatePostRpcInput): Promise<EditorialRow | null>;
   insertPublishLog(row: PublishLogInsert): Promise<void>;
@@ -142,6 +142,16 @@ export function normalizeEntityId(value: unknown): string | number | null {
   return null;
 }
 
+function entityIdsEqual(left: unknown, right: unknown): boolean {
+  const normalizedLeft = normalizeEntityId(left);
+  const normalizedRight = normalizeEntityId(right);
+  if (normalizedLeft === null || normalizedRight === null) return false;
+  if (typeof normalizedLeft === "string" && typeof normalizedRight === "string") {
+    return normalizedLeft.toLowerCase() === normalizedRight.toLowerCase();
+  }
+  return normalizedLeft === normalizedRight;
+}
+
 function postIdInteger(value: unknown): number | null {
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 2147483647) return value;
   return null;
@@ -157,6 +167,22 @@ function parseDate(value: unknown): Date | null {
 function isPastOrNow(value: unknown, now: Date): boolean {
   const parsed = parseDate(value);
   return parsed !== null && parsed.getTime() <= now.getTime();
+}
+
+/* A fresh approval is the newest review transition for the same content and
+   account. The store supplies that newest row; this check still verifies the
+   row instead of trusting the query shape. */
+export function approvalIsFreshAndMatching(
+  approval: EditorialRow | null,
+  contentId: string | number,
+  accountId: string | number,
+  now: Date,
+): boolean {
+  if (!approval || normalizedText(approval.action) !== "approved") return false;
+  if (!entityIdsEqual(approval.content_id, contentId)) return false;
+  if (!entityIdsEqual(approval.account_id, accountId)) return false;
+  const createdAt = parseDate(approval.created_at);
+  return createdAt !== null && createdAt.getTime() <= now.getTime();
 }
 
 function refusal(status: number, code: string, message: string, manual = false): Refusal {
@@ -230,6 +256,9 @@ function jobContentId(job: EditorialRow): string | number | null {
 }
 
 export function validateJobForPublish(job: EditorialRow, now: Date): Refusal | null {
+  if (job.job_type !== "publish") {
+    return refusal(422, "unsupported_job_type", "Editorial publisher only accepts publish jobs");
+  }
   const status = normalizedText(job.status);
   if (!status || !ACTIVE_JOB_STATUSES.has(status)) {
     return refusal(409, "job_not_active", "Editorial job is not claimed or running");
@@ -329,7 +358,7 @@ function classifyContent(
       refusal: refusal(422, "nsfw_flag_conflict", "Stored NSFW flag conflicts with content classification", true),
     };
   }
-  if (isNsfw && visibility === "private") {
+  if (isNsfw && visibility !== "followers") {
     return {
       ok: false,
       refusal: refusal(422, "adult_visibility_uncertain", "After Dark visibility is uncertain, so publication requires manual review", true),
@@ -363,12 +392,33 @@ export function validatePublishEligibility(
   if (!contentApproved(content)) {
     return refusal(422, "content_not_approved", "Editorial content is not approved for publication", true);
   }
-  const afterDark = accountAfterDark(account) || contentClassification(content) === "after_dark";
+  const classification = contentClassification(content);
+  const adultLane = accountAfterDark(account) || normalizedText(content.kind) === "adult_editorial";
+  if (adultLane && classification !== "after_dark") {
+    return refusal(
+      422,
+      "adult_classification_uncertain",
+      "After Dark and adult editorial content require explicit after_dark classification and NSFW marking",
+      true,
+    );
+  }
+  const adultNsfwFlag = booleanValue(content.is_nsfw);
+  if (adultLane && adultNsfwFlag === null) {
+    return refusal(422, "nsfw_flag_missing", "Stored NSFW flag is missing, so publication requires manual review", true);
+  }
+  if (adultLane && adultNsfwFlag !== true) {
+    return refusal(422, "nsfw_flag_conflict", "Stored NSFW flag conflicts with content classification", true);
+  }
+  const afterDark = adultLane || classification === "after_dark";
   if (afterDark && normalizedText(account.approval_mode) !== "manual_always") {
     return refusal(422, "after_dark_approval_uncertain", "After Dark publication requires the manual approval lane", true);
   }
-  if (afterDark && deps.explicitApproval !== true) {
-    return refusal(422, "after_dark_explicit_approval_missing", "After Dark publication requires an explicit approval record", true);
+  const approvalRequired = afterDark || booleanValue(content.approval_required) !== false;
+  if (approvalRequired && deps.explicitApproval !== true) {
+    if (afterDark) {
+      return refusal(422, "after_dark_explicit_approval_missing", "After Dark publication requires an explicit approval record", true);
+    }
+    return refusal(422, "explicit_approval_missing", "Editorial content requires a fresh matching approval record", true);
   }
   if (!licenceFieldsPresent(content, mediaAssets)) {
     return refusal(422, "licence_missing", "Licence and reuse permission are required before publication", true);
@@ -687,6 +737,15 @@ export async function executeEditorialPublish(
     return { ok: false, status: 409, code: "idempotency_mismatch", message: "Idempotency key does not match the editorial job" };
   }
 
+  if (job.job_type !== "publish") {
+    const typeRefusal = refusal(422, "unsupported_job_type", "Editorial publisher only accepts publish jobs");
+    const statusForTypeCheck = normalizedText(job.status);
+    if (statusForTypeCheck && ACTIVE_JOB_STATUSES.has(statusForTypeCheck)) {
+      await markSystemDefect(store, job, input, typeRefusal);
+    }
+    return outcomeFromRefusal(typeRefusal);
+  }
+
   const status = normalizedText(job.status);
   if (status === "succeeded") {
     const log = await store.readPublishLog(job.id ?? input.jobId, input.idempotencyKey);
@@ -713,7 +772,12 @@ export async function executeEditorialPublish(
   }
 
   const jobRefusal = validateJobForPublish(job, now);
-  if (jobRefusal) return outcomeFromRefusal(jobRefusal);
+  if (jobRefusal) {
+    if (jobRefusal.code === "unsupported_job_type") {
+      await markSystemDefect(store, job, input, jobRefusal);
+    }
+    return outcomeFromRefusal(jobRefusal);
+  }
 
   const accountId = jobAccountId(job);
   const contentId = jobContentId(job);
@@ -734,6 +798,11 @@ export async function executeEditorialPublish(
     const missingRefusal = refusal(404, "content_not_found", "Editorial content was not found");
     await markSystemDefect(store, job, input, missingRefusal);
     return outcomeFromRefusal(missingRefusal);
+  }
+  if (!entityIdsEqual(content.account_id, accountId)) {
+    const mismatchRefusal = refusal(422, "content_account_mismatch", "Editorial content belongs to a different account");
+    await markSystemDefect(store, job, input, mismatchRefusal);
+    return outcomeFromRefusal(mismatchRefusal);
   }
 
   const alreadyPublishedPostId = postIdInteger(content.published_post_id);
@@ -761,7 +830,8 @@ export async function executeEditorialPublish(
 
   const mediaAssets = await store.readMediaAssets(contentId);
   const budgetHardStop = deps.budgetHardStop === true || await store.readBudgetHardStop(accountId);
-  const explicitApproval = await store.hasExplicitApproval(contentId);
+  const latestApproval = await store.readLatestApproval(contentId, accountId);
+  const explicitApproval = approvalIsFreshAndMatching(latestApproval, contentId, accountId, now);
   const eligibilityRefusal = validatePublishEligibility(content, account, mediaAssets, {
     ...deps,
     budgetHardStop,

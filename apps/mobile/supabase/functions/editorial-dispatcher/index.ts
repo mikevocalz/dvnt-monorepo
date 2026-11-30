@@ -62,6 +62,20 @@ function positiveIntegerEnv(name: string, fallback: number): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/* WebCrypto does not expose timingSafeEqual in Deno edge runtime, so compare
+   bytes without an early mismatch exit. */
+function secretsEqual(provided: string | null, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const providedBytes = new TextEncoder().encode(provided);
+  const expectedBytes = new TextEncoder().encode(expected);
+  const length = Math.max(providedBytes.length, expectedBytes.length);
+  let diff = providedBytes.length ^ expectedBytes.length;
+  for (let index = 0; index < length; index += 1) {
+    diff |= (providedBytes[index] ?? 0) ^ (expectedBytes[index] ?? 0);
+  }
+  return diff === 0;
+}
+
 function jobId(job: ClaimedJob): string | null {
   const value = job.id;
   if (typeof value === "string" && value.trim()) return value.trim();
@@ -285,7 +299,7 @@ function claimedJobs(data: unknown): ClaimedJob[] {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ ok: false, error: { code: "method_not_allowed", message: "Method not allowed" } }, 405);
   if (!CRON_SECRET) return json({ ok: false, error: { code: "not_configured", message: "EDITORIAL_CRON_SECRET is not set" } }, 503);
-  if ((req.headers.get("x-cron-secret") || "") !== CRON_SECRET) {
+  if (!secretsEqual(req.headers.get("x-cron-secret"), CRON_SECRET)) {
     return json({ ok: false, error: { code: "unauthorized", message: "Forbidden" } }, 403);
   }
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {

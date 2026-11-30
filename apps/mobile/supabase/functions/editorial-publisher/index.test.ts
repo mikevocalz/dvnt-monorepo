@@ -24,6 +24,14 @@ class FakeEditorialStore implements EditorialStore {
   throwOnCreate = false;
   budgetHardStop = false;
   explicitApproval = true;
+  approval: EditorialRow = {
+    id: "approval-1",
+    content_id: "content-1",
+    account_id: "account-1",
+    action: "approved",
+    to_status: "approved",
+    created_at: "2026-12-01T11:00:00.000Z",
+  };
   post: EditorialRow = { id: 9191 };
 
   constructor(overrides: {
@@ -35,6 +43,7 @@ class FakeEditorialStore implements EditorialStore {
     this.job = {
       id: "00000000-0000-4000-8000-000000000001",
       status: "claimed",
+      job_type: "publish",
       idempotency_key: KEY,
       account_id: "account-1",
       content_id: "content-1",
@@ -46,7 +55,10 @@ class FakeEditorialStore implements EditorialStore {
     };
     this.content = {
       id: "content-1",
+      account_id: "account-1",
+      kind: "media_feature",
       status: "approved",
+      approval_required: true,
       classification: "sfw",
       is_nsfw: false,
       licence: "CC0-1.0",
@@ -104,8 +116,8 @@ class FakeEditorialStore implements EditorialStore {
     return Promise.resolve(this.budgetHardStop);
   }
 
-  hasExplicitApproval(_contentId: string | number): Promise<boolean> {
-    return Promise.resolve(this.explicitApproval);
+  readLatestApproval(_contentId: string | number, _accountId: string | number): Promise<EditorialRow | null> {
+    return Promise.resolve(this.explicitApproval ? this.approval : null);
   }
 
   readPublishLog(_jobId: unknown, operationKey: string): Promise<EditorialRow | null> {
@@ -328,6 +340,115 @@ Deno.test("uncertain classification is cancelled instead of publishing", async (
   assertEquals(errorCode(result.body), "classification_uncertain");
   assertEquals(store.rpcInputs.length, 0);
   assertEquals(store.content.status, "review");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("a non-publish job type is rejected as a system defect", async () => {
+  const store = new FakeEditorialStore({
+    job: { job_type: "render" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "unsupported_job_type");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.publishLogs.at(-1)?.status, "failed");
+  assertEquals(store.completions.at(-1)?.status, "dead");
+});
+
+Deno.test("content owned by a different account is rejected as a system defect", async () => {
+  const store = new FakeEditorialStore({
+    content: { account_id: "account-2" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "content_account_mismatch");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "dead");
+});
+
+Deno.test("approval-required SFW content is cancelled without a fresh matching approval", async () => {
+  const store = new FakeEditorialStore();
+  store.explicitApproval = false;
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "explicit_approval_missing");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.content.status, "review");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("approval-required content rejects an approval for another account", async () => {
+  const store = new FakeEditorialStore();
+  store.approval = { ...store.approval, account_id: "account-2" };
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "explicit_approval_missing");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("approval-required content rejects a superseded or future approval decision", async () => {
+  const rejected = new FakeEditorialStore();
+  rejected.approval = { ...rejected.approval, action: "rejected", to_status: "rejected" };
+  const rejectedResult = await invoke(rejected);
+  assertEquals(rejectedResult.status, 422);
+  assertEquals(errorCode(rejectedResult.body), "explicit_approval_missing");
+  assertEquals(rejected.rpcInputs.length, 0);
+
+  const future = new FakeEditorialStore();
+  future.approval = { ...future.approval, created_at: "2026-12-01T12:00:01.000Z" };
+  const futureResult = await invoke(future);
+  assertEquals(futureResult.status, 422);
+  assertEquals(errorCode(futureResult.body), "explicit_approval_missing");
+  assertEquals(future.rpcInputs.length, 0);
+});
+
+Deno.test("approval_required false allows SFW publication without an approval row", async () => {
+  const store = new FakeEditorialStore({
+    content: { approval_required: false },
+  });
+  store.explicitApproval = false;
+  const result = await invoke(store);
+  assertEquals(result.status, 200);
+  assertEquals(store.rpcInputs.length, 1);
+});
+
+Deno.test("an After Dark account cannot publish SFW-classified content", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "adult_classification_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("adult editorial content cannot publish with SFW classification", async () => {
+  const store = new FakeEditorialStore({
+    content: { kind: "adult_editorial" },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "adult_classification_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+});
+
+Deno.test("After Dark content cannot publish with public visibility", async () => {
+  const store = new FakeEditorialStore({
+    account: { slug: "after-dark", approval_mode: "manual_always" },
+    content: {
+      classification: "after_dark",
+      is_nsfw: true,
+      visibility: "public",
+      status: "approved",
+    },
+  });
+  const result = await invoke(store);
+  assertEquals(result.status, 422);
+  assertEquals(errorCode(result.body), "adult_visibility_uncertain");
+  assertEquals(store.rpcInputs.length, 0);
   assertEquals(store.completions.at(-1)?.status, "cancelled");
 });
 

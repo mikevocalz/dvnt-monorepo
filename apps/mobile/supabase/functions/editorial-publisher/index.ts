@@ -31,6 +31,8 @@ type TableQuery = {
   select(columns?: string): TableQuery;
   eq(column: string, value: unknown): TableQuery;
   in(column: string, values: unknown[]): TableQuery;
+  order(column: string, options?: Record<string, unknown>): TableQuery;
+  limit(count: number): TableQuery;
   update(value: Record<string, unknown>): TableQuery;
   insert(value: unknown): Promise<QueryResult>;
   upsert(value: unknown, options?: Record<string, unknown>): Promise<QueryResult>;
@@ -100,13 +102,16 @@ function makeEditorialStore(supabase: SupabaseLike): EditorialStore {
       return result.data === true;
     },
 
-    async hasExplicitApproval(contentId) {
+    async readLatestApproval(contentId, accountId) {
       const result = await supabase
         .from("editorial_approvals")
-        .select("id")
+        .select("id, content_id, account_id, action, to_status, created_at")
         .eq("content_id", contentId)
-        .eq("action", "approved");
-      return rowsOrEmpty(result).length > 0;
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return rowOrNull(result);
     },
 
     async readPublishLog(jobId, operationKey) {
