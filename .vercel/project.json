@@ -1,1 +1,16 @@
-{"projectId":"prj_eNq9bFV42zeFuWB4GW1yx0Hv7sTk","orgId":"team_mX1PFEtoLv4jzzBZJ5361PAr","projectName":"dvnt-blog"}
+{
+  "projectId": "prj_eNq9bFV42zeFuWB4GW1yx0Hv7sTk",
+  "orgId": "team_mX1PFEtoLv4jzzBZJ5361PAr",
+  "projectName": "dvnt-blog",
+  "settings": {
+    "createdAt": 1781632346969,
+    "framework": "nextjs",
+    "devCommand": null,
+    "installCommand": "pnpm install",
+    "buildCommand": "cd ../.. && pnpm install && pnpm --filter web build",
+    "outputDirectory": ".next",
+    "rootDirectory": "apps/web",
+    "directoryListing": false,
+    "nodeVersion": "24.x"
+  }
+}

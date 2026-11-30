@@ -37,6 +37,7 @@ class CopySkiaPlugin {
 const webBackend = resolveNextWebBackend(process.env);
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: path.resolve(__dirname, '../../'),
   // reactStrictMode left at the Next default (true). The reanimated 4.4.1
   // _updatePropsJS double-mount crash that forced it off is gone since the
   // 4.5.3 bump; verified `/` renders clean under StrictMode.
