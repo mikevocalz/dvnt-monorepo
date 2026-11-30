@@ -399,7 +399,8 @@ async function startJobDispatch(
   const type = jobType(job);
   const key = idempotencyKey(job);
   const supported = type === "generate" || type === "horoscope_generate" ||
-    type === "render" || type === "publish";
+    type === "ingest" || type === "plan" || type === "render" ||
+    type === "publish";
 
   if (!supported) {
     await markSystemDefect(supabase, job, "unknown_job_type");
@@ -428,7 +429,10 @@ async function startJobDispatch(
   try {
     // Async invocation starts the fetch before its first await, so the response
     // can be accepted immediately after this call returns a promise.
-    if (type === "generate" || type === "horoscope_generate") {
+    if (
+      type === "generate" || type === "horoscope_generate" ||
+      type === "ingest" || type === "plan"
+    ) {
       invocation = invokeWebWorkerJob(
         supabase,
         job,

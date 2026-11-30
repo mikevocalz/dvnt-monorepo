@@ -185,6 +185,33 @@ Deno.test("generation dispatch uses the render secret and never substitutes the 
   await background[0];
 });
 
+Deno.test("ingest and plan dispatch route to the generation worker", async () => {
+  for (const type of ["ingest", "plan"]) {
+    const supabase = new FakeSupabase([job(type)]);
+    const calls: { url: string; init: RequestInit }[] = [];
+    const background: Promise<unknown>[] = [];
+    const response = await handleDispatcherRequest(
+      request(),
+      deps(supabase, {
+        fetcher: (url, init) => {
+          calls.push({ url, init });
+          return Promise.resolve(new Response(null, { status: 200 }));
+        },
+        waitUntil: (promise) => {
+          background.push(promise);
+        },
+      }),
+    );
+
+    assertEquals(response.status, 202);
+    assertEquals(calls[0].url, "https://worker.test/generate");
+    const headers = calls[0].init.headers as Record<string, string>;
+    assertEquals(headers["x-editorial-render-secret"], RENDER_SECRET);
+    assertEquals(background.length, 1);
+    await background[0];
+  }
+});
+
 Deno.test("a fetch that rejects before the worker starts completes the job as retryable instead of leaving it claimed", async () => {
   const supabase = new FakeSupabase([job("publish")]);
   const background: Promise<unknown>[] = [];
