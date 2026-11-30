@@ -192,3 +192,190 @@ test("an empty cursor and no cursor behave identically", () => {
   });
   assert.deepEqual(kinds(a.slots), kinds(b.slots));
 });
+
+type EditorialFixturePost = {
+  id: string;
+  author: {
+    id: string;
+    accountKind?: string;
+    editorial?: { channel?: string; zodiacSign?: string };
+  };
+};
+
+const memberPost = (id: string): EditorialFixturePost => ({
+  id,
+  author: { id: `member-${id}`, accountKind: "member" },
+});
+const editorialPost = (
+  id: string,
+  options: { authorId?: string; channel?: string; zodiacSign?: string } = {},
+): EditorialFixturePost => ({
+  id,
+  author: {
+    id: options.authorId ?? `editorial-${id}`,
+    accountKind: "editorial",
+    ...(options.channel || options.zodiacSign
+      ? {
+          editorial: {
+            ...(options.channel ? { channel: options.channel } : {}),
+            ...(options.zodiacSign ? { zodiacSign: options.zodiacSign } : {}),
+          },
+        }
+      : {}),
+  },
+});
+const memberFixtures = (n: number, o = 0): EditorialFixturePost[] =>
+  Array.from({ length: n }, (_, i) => memberPost(`m${i + o}`));
+const masonryPosts = (slots: FeedSlot<EditorialFixturePost, E>[]) =>
+  slots.flatMap((slot) => (slot.type === "masonry" ? slot.posts : []));
+type FlattenedFixtureEntry =
+  | { type: "post"; post: EditorialFixturePost }
+  | {
+      type: "filler";
+      slotType: Exclude<FeedSlot<EditorialFixturePost, E>["type"], "masonry">;
+      slot: FeedSlot<EditorialFixturePost, E>;
+    };
+const flattenedEntries = (
+  slots: FeedSlot<EditorialFixturePost, E>[],
+): FlattenedFixtureEntry[] => {
+  const out: FlattenedFixtureEntry[] = [];
+  for (const slot of slots) {
+    if (slot.type === "masonry") {
+      for (const post of slot.posts) out.push({ type: "post", post });
+    } else {
+      out.push({ type: "filler", slotType: slot.type, slot });
+    }
+  }
+  return out;
+};
+
+test("editorial density is balanced to one per eight ordinary positions without changing member rank", () => {
+  const input = [
+    editorialPost("e0"),
+    editorialPost("e1"),
+    editorialPost("e2"),
+    ...memberFixtures(24),
+  ];
+  const { slots } = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: input,
+    events: events(4),
+  });
+  const output = masonryPosts(slots);
+  const editorialPositions = output
+    .map((post, index) => ({ post, index }))
+    .filter(({ post }) => post.author.accountKind === "editorial")
+    .map(({ index }) => index);
+
+  assert.equal(output.length, input.length, "enough members let delayed editorial posts remain in the load");
+  assert.deepEqual(editorialPositions, [0, 8, 16]);
+  assert.deepEqual(
+    output.filter((post) => post.author.accountKind !== "editorial").map((post) => post.id),
+    memberFixtures(24).map((post) => post.id),
+    "member post rank is unchanged",
+  );
+});
+
+test("adjacent input editorial posts are not made adjacent when there is no room", () => {
+  const { slots } = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: [editorialPost("e0"), editorialPost("e1"), memberPost("m0")],
+    events: [],
+    googleSlotsAllowed: false,
+  });
+  assert.deepEqual(masonryPosts(slots).map((post) => post.id), ["e0", "m0"]);
+});
+
+test("event and ad filler positions keep the existing cadence around balanced editorial posts", () => {
+  const input = [
+    editorialPost("e0"),
+    editorialPost("e1"),
+    editorialPost("e2"),
+    ...memberFixtures(24),
+  ];
+  const { slots } = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: input,
+    events: events(4),
+  });
+  const entries = flattenedEntries(slots);
+  const fillers = entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.type === "filler");
+
+  assert.deepEqual(
+    fillers.map(({ index }) => index),
+    [7, 15, 23],
+  );
+  assert.deepEqual(
+    fillers.map(({ entry }) => entry.type === "filler" ? entry.slotType : "post"),
+    ["organic_event", "google_ad", "organic_event"],
+  );
+  assert.equal(
+    fillers.every(({ entry }) => entry.type === "filler"),
+    true,
+    "editorial posts remain masonry posts and never occupy filler slots",
+  );
+});
+
+test("a muted editorial author is removed entirely while member posts remain", () => {
+  const { slots } = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: [
+      editorialPost("e0", { authorId: "ed-1" }),
+      memberPost("m0"),
+      editorialPost("e1", { authorId: "ed-1" }),
+      memberPost("m1"),
+    ],
+    events: [],
+    googleSlotsAllowed: false,
+    mutedEditorialAuthorIds: ["ed-1"],
+  });
+  assert.deepEqual(masonryPosts(slots).map((post) => post.id), ["m0", "m1"]);
+});
+
+test("Home keeps only the member-sign Cosmic post from a load", () => {
+  const input = [
+    editorialPost("culture", { channel: "culture" }),
+    editorialPost("cosmic-taurus", { channel: "cosmic", zodiacSign: "taurus" }),
+    editorialPost("cosmic-leo", { channel: "cosmic", zodiacSign: "leo" }),
+    ...memberFixtures(16),
+  ];
+  const { slots } = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: input,
+    events: [],
+    googleSlotsAllowed: false,
+    memberZodiacSign: "leo",
+  });
+  const ids = masonryPosts(slots).map((post) => post.id);
+
+  assert.equal(ids.includes("cosmic-leo"), true);
+  assert.equal(ids.includes("cosmic-taurus"), false);
+  assert.equal(ids.filter((id) => id.startsWith("cosmic-")).length, 1);
+  assert.equal(ids.includes("culture"), true);
+});
+
+test("editorial spacing survives cursor pagination", () => {
+  const page1 = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: [...memberFixtures(7), editorialPost("e0")],
+    events: [],
+    googleSlotsAllowed: false,
+  });
+  assert.equal(page1.nextCursor.lastEditorialPostPosition, 7);
+
+  const page2 = buildFeedSlots<EditorialFixturePost, E>({
+    ...base,
+    posts: [editorialPost("e1"), ...memberFixtures(7, 7)],
+    events: [],
+    googleSlotsAllowed: false,
+    cursor: page1.nextCursor,
+  });
+  const output = masonryPosts(page2.slots);
+  assert.equal(output.some((post) => post.id === "e1"), true);
+  assert.equal(
+    page2.nextCursor.lastEditorialPostPosition! - page1.nextCursor.lastEditorialPostPosition!,
+    8,
+  );
+});

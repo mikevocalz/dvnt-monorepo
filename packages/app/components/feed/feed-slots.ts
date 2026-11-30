@@ -18,6 +18,15 @@
  */
 
 import { EVENT_INTERVAL } from "./feed-sections.ts";
+import {
+  editorialAuthorId,
+  isCosmicEditorialPost,
+  isEditorialPost as hasEditorialMarker,
+  selectCosmicPostForHome,
+} from "../../lib/posts/editorial-post.ts";
+
+/** Conservative editorial spacing: one editorial post per eight ordinary post positions. */
+export const EDITORIAL_FEED_ITEM_SPACING = 8;
 
 export type FeedSlot<Post, Event> =
   | { type: "masonry"; key: string; posts: Post[] }
@@ -48,6 +57,10 @@ export interface FeedCursor {
   boundariesCrossed: number;
   /** Event ids already emitted, organic or promoted. */
   seenEventIds: readonly string[];
+  /** Ordinary post positions emitted before this page. Filler slots are extra spacing. */
+  postStreamPosition?: number;
+  /** Absolute ordinary post position of the latest emitted editorial post. */
+  lastEditorialPostPosition?: number | null;
 }
 
 export const EMPTY_FEED_CURSOR: FeedCursor = {
@@ -77,11 +90,121 @@ export interface BuildFeedSlotsInput<Post, Event> {
   /** Ad unit id for in-feed placements. */
   placementId?: string;
   eventId: (event: Event) => string;
+  /**
+   * Optional projection hook for deployments that mark editorial authorship
+   * outside the structural accountKind contract. Missing markers stay member
+   * posts; absence is never guessed.
+   */
+  isEditorialPost?: (post: Post) => boolean;
+  /** Editorial author ids muted by the viewer. This input never filters member posts. */
+  mutedEditorialAuthorIds?: readonly (string | number)[];
+  /** Member sign used to prefer one sign-specific Cosmic post in a Home load. */
+  memberZodiacSign?: string | null;
 }
 
 export interface BuildFeedSlotsResult<Post, Event> {
   slots: FeedSlot<Post, Event>[];
   nextCursor: FeedCursor;
+}
+
+export interface EditorialPostStreamBalance<Post> {
+  posts: Post[];
+  postStreamPosition: number;
+  lastEditorialPostPosition: number | null;
+  sawEditorial: boolean;
+}
+
+function nonNegativePosition(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : null;
+}
+
+/**
+ * Delays editorial posts behind enough ordinary post positions to satisfy the
+ * spacing rule. Member posts keep their exact relative order. Editorial posts
+ * keep their relative order too; they may move later, never earlier. A post
+ * still waiting at the end is omitted from this load.
+ */
+export function balanceEditorialPostStream<Post>(
+  posts: readonly Post[],
+  options: {
+    isEditorial?: (post: Post) => boolean;
+    mutedEditorialAuthorIds?: readonly (string | number)[];
+    memberZodiacSign?: string | null;
+    initialPostPosition?: number;
+    lastEditorialPostPosition?: number | null;
+  } = {},
+): EditorialPostStreamBalance<Post> {
+  const isEditorial =
+    options.isEditorial ?? ((post: Post) => hasEditorialMarker(post));
+  const sawEditorial = posts.some((post) => isEditorial(post));
+  const muted = new Set(
+    (options.mutedEditorialAuthorIds ?? []).map((id) => String(id)),
+  );
+  const unmuted = posts.filter((post) => {
+    if (!isEditorial(post)) return true;
+    const authorId = editorialAuthorId(post);
+    return authorId === null || !muted.has(authorId);
+  });
+  const selectedCosmic = selectCosmicPostForHome<Post>({
+    memberZodiacSign: options.memberZodiacSign,
+    posts: unmuted,
+    isEditorial,
+  });
+  let selectedCosmicUsed = false;
+
+  const eligible = unmuted.filter((post) => {
+    if (!isEditorial(post)) return true;
+    if (isCosmicEditorialPost(post, (value) => isEditorial(value as Post))) {
+      if (!selectedCosmicUsed && selectedCosmic === post) {
+        selectedCosmicUsed = true;
+        return true;
+      }
+      return false;
+    }
+    return true;
+  });
+
+  let streamPosition = nonNegativePosition(options.initialPostPosition) ?? 0;
+  let lastEditorialPostPosition = nonNegativePosition(
+    options.lastEditorialPostPosition,
+  );
+  const balanced: Post[] = [];
+  const pendingEditorial: Post[] = [];
+
+  const canPlaceEditorial = () =>
+    lastEditorialPostPosition === null ||
+    streamPosition - lastEditorialPostPosition >= EDITORIAL_FEED_ITEM_SPACING;
+
+  const drainPendingEditorial = () => {
+    while (pendingEditorial.length > 0 && canPlaceEditorial()) {
+      const next = pendingEditorial.shift();
+      if (next === undefined) break;
+      balanced.push(next);
+      lastEditorialPostPosition = streamPosition;
+      streamPosition += 1;
+    }
+  };
+
+  for (const post of eligible) {
+    if (!isEditorial(post)) {
+      balanced.push(post);
+      streamPosition += 1;
+      drainPendingEditorial();
+      continue;
+    }
+    pendingEditorial.push(post);
+    drainPendingEditorial();
+  }
+  drainPendingEditorial();
+
+  return {
+    posts: balanced,
+    postStreamPosition: streamPosition,
+    lastEditorialPostPosition,
+    sawEditorial,
+  };
 }
 
 /**
@@ -103,15 +226,46 @@ export function buildFeedSlots<Post, Event>(
     eventId,
   } = input;
 
+  const priorPostPosition = nonNegativePosition(cursor.postStreamPosition);
+  const priorEditorialPosition = nonNegativePosition(cursor.lastEditorialPostPosition);
+  const editorialBalance = balanceEditorialPostStream<Post>(posts, {
+    ...(input.isEditorialPost ? { isEditorial: input.isEditorialPost } : {}),
+    ...(input.mutedEditorialAuthorIds
+      ? { mutedEditorialAuthorIds: input.mutedEditorialAuthorIds }
+      : {}),
+    ...(input.memberZodiacSign !== undefined
+      ? { memberZodiacSign: input.memberZodiacSign }
+      : {}),
+    initialPostPosition:
+      priorPostPosition ??
+      (priorEditorialPosition !== null ? priorEditorialPosition + 1 : 0),
+    lastEditorialPostPosition: priorEditorialPosition,
+  });
+  const feedPosts = editorialBalance.posts;
+  const carryEditorialState =
+    editorialBalance.sawEditorial ||
+    cursor.postStreamPosition !== undefined ||
+    cursor.lastEditorialPostPosition !== undefined;
+  const feedCursor = (): FeedCursor => ({
+    boundariesCrossed: boundaries,
+    seenEventIds: [...seen],
+    ...(carryEditorialState
+      ? {
+          postStreamPosition: editorialBalance.postStreamPosition,
+          lastEditorialPostPosition: editorialBalance.lastEditorialPostPosition,
+        }
+      : {}),
+  });
+
   const slots: FeedSlot<Post, Event>[] = [];
   const seen = new Set(cursor.seenEventIds);
   let boundaries = cursor.boundariesCrossed;
 
-  if (!Number.isFinite(interval) || interval < 1 || posts.length === 0) {
-    if (posts.length) {
-      slots.push({ type: "masonry", key: `m-${boundaries}-0`, posts: [...posts] });
+  if (!Number.isFinite(interval) || interval < 1 || feedPosts.length === 0) {
+    if (feedPosts.length) {
+      slots.push({ type: "masonry", key: `m-${boundaries}-0`, posts: [...feedPosts] });
     }
-    return { slots, nextCursor: { boundariesCrossed: boundaries, seenEventIds: [...seen] } };
+    return { slots, nextCursor: feedCursor() };
   }
 
   let promotedIdx = 0;
@@ -134,7 +288,7 @@ export function buildFeedSlots<Post, Event>(
     return null;
   };
 
-  for (let i = 0; i < posts.length; i++) {
+  for (let i = 0; i < feedPosts.length; i++) {
     if ((i + 1) % interval !== 0) continue;
 
     // Boundaries alternate: odd is an event slot, even is a Google slot.
@@ -153,7 +307,7 @@ export function buildFeedSlots<Post, Event>(
       slots.push({
         type: "masonry",
         key: `m-${chunkStart}-${boundaries}`,
-        posts: posts.slice(chunkStart, i + 1),
+        posts: feedPosts.slice(chunkStart, i + 1),
       });
     }
     slots.push(filler);
@@ -161,17 +315,17 @@ export function buildFeedSlots<Post, Event>(
     chunkStart = i + 1;
   }
 
-  if (chunkStart < posts.length) {
+  if (chunkStart < feedPosts.length) {
     slots.push({
       type: "masonry",
       key: `m-${chunkStart}-${boundaries}`,
-      posts: posts.slice(chunkStart),
+      posts: feedPosts.slice(chunkStart),
     });
   }
 
   return {
     slots,
-    nextCursor: { boundariesCrossed: boundaries, seenEventIds: [...seen] },
+    nextCursor: feedCursor(),
   };
 
   /** An eligible boost first, then an ordinary recommendation. */
