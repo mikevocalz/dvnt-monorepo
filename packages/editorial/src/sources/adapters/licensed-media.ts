@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { IgdbApiClient, type IgdbGame } from "../igdb-api.ts";
+import { buildIgdbGameFacts } from "../igdb-metadata.ts";
 import { sourceRegistryById } from "../registry.ts";
 import { commercialLicenceAllowed, customLicence } from "../rights.ts";
 import { AdapterConfigurationError, type AdapterFetchContext, type AdapterResult, type AdapterRuntime } from "../types.ts";
@@ -10,21 +12,66 @@ function definition(id: string) {
   return found;
 }
 
-const twitchTokenSchema = z.object({
-  access_token: z.string().min(1),
-  token_type: z.string().min(1),
-  expires_in: z.number().optional(),
-});
+function igdbReferenceName(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null || !("name" in value)) return undefined;
+  const name = (value as { name?: unknown }).name;
+  return typeof name === "string" && name.trim() ? name : undefined;
+}
 
-const igdbGameSchema = z.object({
-  id: z.number(),
-  name: z.string().min(1),
-  summary: z.string().optional(),
-  first_release_date: z.number().optional(),
-  url: z.string().url().optional(),
-}).catchall(z.unknown());
+function igdbReferenceNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(igdbReferenceName).filter((name): name is string => name !== undefined);
+}
+
+function igdbReferenceCount(value: unknown): number {
+  return Array.isArray(value) ? value.length : value === undefined ? 0 : 1;
+}
+
+function igdbCompanyNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((entry) => {
+    if (typeof entry !== "object" || entry === null || !("company" in entry)) return undefined;
+    return igdbReferenceName((entry as { company?: unknown }).company);
+  }).filter((name): name is string => name !== undefined);
+}
+
+function igdbGameBody(game: IgdbGame): string {
+  const platforms = igdbReferenceNames(game.platforms);
+  const genres = igdbReferenceNames(game.genres);
+  const modes = igdbReferenceNames(game.game_modes);
+  const themes = igdbReferenceNames(game.themes);
+  const franchises = igdbReferenceNames(game.franchises);
+  const collections = igdbReferenceNames(game.collections);
+  const companies = igdbCompanyNames(game.involved_companies);
+  const lines = [
+    `IGDB ID: ${game.id}`,
+    game.slug ? `Slug: ${game.slug}` : undefined,
+    game.storyline ? `Storyline: ${game.storyline}` : undefined,
+    game.rating !== undefined ? `IGDB user rating: ${game.rating.toFixed(1)}` : undefined,
+    game.aggregated_rating !== undefined ? `IGDB aggregated rating: ${game.aggregated_rating.toFixed(1)}` : undefined,
+    game.total_rating !== undefined ? `IGDB total rating: ${game.total_rating.toFixed(1)}` : undefined,
+    platforms.length ? `Platforms: ${platforms.join(", ")}` : undefined,
+    genres.length ? `Genres: ${genres.join(", ")}` : undefined,
+    modes.length ? `Game modes: ${modes.join(", ")}` : undefined,
+    themes.length ? `Themes: ${themes.join(", ")}` : undefined,
+    franchises.length ? `Franchises: ${franchises.join(", ")}` : undefined,
+    collections.length ? `Collections: ${collections.join(", ")}` : undefined,
+    companies.length ? `Companies: ${companies.join(", ")}` : undefined,
+    `Media references: ${igdbReferenceCount(game.cover)} cover, ${igdbReferenceCount(game.screenshots)} screenshots, ${igdbReferenceCount(game.artworks)} artworks, ${igdbReferenceCount(game.videos)} videos.`,
+    "Rights note: cover, screenshot, artwork and video references are metadata signals, not permission to republish those assets.",
+  ].filter((line): line is string => line !== undefined);
+  return lines.join("\n");
+}
+
+function igdbSourceUrl(game: IgdbGame): string {
+  if (game.url?.startsWith("https://")) return game.url;
+  if (game.slug) return `https://www.igdb.com/games/${encodeURIComponent(game.slug)}`;
+  return "https://www.igdb.com/games";
+}
 
 export class IgdbAdapter extends RegistryAdapter<{ query: string; limit?: number }> {
+  private apiClient?: IgdbApiClient;
+
   constructor(runtime: AdapterRuntime = {}) {
     super(definition("igdb"), runtime);
   }
@@ -32,7 +79,7 @@ export class IgdbAdapter extends RegistryAdapter<{ query: string; limit?: number
   private credentials(): { clientId: string; clientSecret: string } {
     const env = this.runtime.env ?? process.env;
     if (env.IGDB_COMMERCIAL_APPROVED !== "true") {
-      throw new AdapterConfigurationError(this.definition.id, "IGDB is disabled until IGDB_COMMERCIAL_APPROVED is exactly true");
+      throw new AdapterConfigurationError(this.definition.id, "IGDB production use requires IGDB_COMMERCIAL_APPROVED to be exactly true");
     }
     if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) {
       throw new AdapterConfigurationError(this.definition.id, "TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET are required");
@@ -40,54 +87,86 @@ export class IgdbAdapter extends RegistryAdapter<{ query: string; limit?: number
     return { clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET };
   }
 
+  private api(): IgdbApiClient {
+    if (!this.apiClient) {
+      const credentials = this.credentials();
+      this.apiClient = new IgdbApiClient({
+        ...credentials,
+        env: this.runtime.env,
+        fetch: this.runtime.fetch,
+        now: this.runtime.now,
+        random: this.runtime.random,
+        sleep: this.runtime.sleep,
+        http: this.http,
+      });
+    }
+    return this.apiClient;
+  }
+
   async fetchItems(query: { query: string; limit?: number }, context?: AdapterFetchContext): Promise<AdapterResult> {
     this.assertConfigured();
-    const { clientId, clientSecret } = this.credentials();
-    const tokenParams = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "client_credentials",
+    requireQueryString(query.query, "query");
+    const response = await this.api().games({
+      search: query.query,
+      fields: [
+        "name",
+        "slug",
+        "summary",
+        "storyline",
+        "first_release_date",
+        "url",
+        "rating",
+        "aggregated_rating",
+        "total_rating",
+        "rating_count",
+        "cover.*",
+        "screenshots.*",
+        "artworks.*",
+        "platforms.name",
+        "genres.name",
+        "franchises.name",
+        "collections.name",
+        "release_dates.human",
+        "videos.name",
+        "themes.name",
+        "game_modes.name",
+        "external_games.url",
+        "websites.url",
+        "involved_companies.company.name",
+      ],
+      limit: Math.min(50, query.limit ?? 10),
     });
-    const tokenResponse = await this.http.requestJson<unknown>("https://id.twitch.tv/oauth2/token", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: tokenParams.toString(),
-    });
-    const token = this.validate(twitchTokenSchema, tokenResponse.data, "twitch-token");
-    const safeSearch = requireQueryString(query.query, "query").replace(/["\\;\r\n]+/g, " ").slice(0, 100);
-    const body = `search "${safeSearch}"; fields name,summary,first_release_date,url; limit ${Math.min(50, query.limit ?? 10)};`;
-    const gamesResponse = await this.http.requestJson<unknown>("https://api.igdb.com/v4/games", {
-      method: "POST",
-      headers: {
-        "client-id": clientId,
-        authorization: `Bearer ${token.access_token}`,
-        "content-type": "text/plain",
-      },
-      body,
-    });
-    const games = this.validate(z.array(igdbGameSchema), gamesResponse.data, "games");
-    const rawBody = JSON.stringify({ tokenOmitted: true, games: gamesResponse.data });
-    const cache = this.cacheFor({ operation: "game-search", query, rawBody, context });
+    const cache = response.cache;
     const licence = customLicence({
-      name: "IGDB metadata use after written commercial approval",
+      name: "IGDB production API use authorized by written correspondence dated 2026-11-30",
       url: "https://api-docs.igdb.com/",
       commercialUse: true,
       requiresAttribution: true,
     });
-    const items = games.map((game) => {
-      const sourceUrl = game.url ?? `https://www.igdb.com/games/${game.id}`;
+    const items = response.data.map((game) => {
+      const sourceUrl = igdbSourceUrl(game);
       return this.item({
         id: `igdb-${game.id}`,
         sourceUrl,
         title: game.name,
         summary: game.summary ?? `IGDB metadata for ${game.name}.`,
+        body: igdbGameBody(game),
         publishedAt: game.first_release_date ? new Date(game.first_release_date * 1000).toISOString() : undefined,
         author: "IGDB",
         licence,
-        attribution: this.attribution("IGDB.com credit after commercial approval", sourceUrl, "IGDB", licence),
+        attribution: this.attribution("Game data provided by IGDB. View on IGDB.com. Production API use authorized by IGDB correspondence dated 2026-11-30.", sourceUrl, "IGDB", licence),
         reuseAllowed: true,
         cache,
-        usageConstraints: ["metadata-only", "cover-art-and-screenshots-excluded-unless-rights-confirmed"],
+        igdbGame: buildIgdbGameFacts(game),
+        usageConstraints: [
+          "production-integration-authorized-by-written-correspondence-2026-11-30",
+          "commercial-partnership-not-finalized",
+          "operator-confirmed-approval-required",
+          "metadata-use-per-correspondence",
+          "cover-and-screenshot-use-rights-conscious",
+          "verify-asset-rights-before-display",
+          "data-dumps-disabled-until-formal-partner-access",
+        ],
       });
     });
     return this.result({ items, cache });

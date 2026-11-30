@@ -119,3 +119,46 @@ export type { StoryViewerProps, StoryItem } from './media/StoryViewer';
 // Shared feed/detail engagement controls (leaf export also available).
 export { PostEngagementCounts } from "./social/PostEngagementCounts";
 export type { PostEngagementCountsProps } from "./social/PostEngagementCounts.types";
+
+// Reusable IGDB editorial game cards and pure metadata helpers.
+export {
+  IgdbAttributionLink,
+  IgdbGameCard,
+  IgdbGameCover,
+  IgdbGameDescription,
+  IgdbGenreList,
+  IgdbPlatformList,
+  IgdbReleaseCountdown,
+  IgdbScreenshotGallery,
+} from "./gaming/IgdbGameCard";
+export type {
+  IgdbAttributionLinkProps,
+  IgdbGameCardProps,
+  IgdbGameCardVariant,
+  IgdbGameCoverProps,
+  IgdbGameDescriptionProps,
+  IgdbGenreListProps,
+  IgdbPlatformListProps,
+  IgdbReleaseCountdownProps,
+  IgdbScreenshotGalleryProps,
+} from "./gaming/IgdbGameCard.types";
+export {
+  IGDB_ATTRIBUTION_LINK_TEXT,
+  IGDB_ATTRIBUTION_TEXT,
+  IGDB_COMPACT_CARD_HEIGHT,
+  IGDB_MEDIA_RIGHTS_NOTE,
+  deriveIgdbGameCardData,
+  hasRenderableIgdbGameCard,
+  igdbAttributionAccessibilityLabel,
+  igdbCoverAccessibilityLabel,
+  igdbMasonryHeightReservation,
+  igdbMediaForDisplay,
+  igdbReleaseCountdownAt,
+  igdbScreenshotAccessibilityLabel,
+} from "./gaming/igdb-game-card-data";
+export type {
+  IgdbGameCardData,
+  IgdbGameImage,
+  IgdbReleaseCountdown as IgdbReleaseCountdownData,
+} from "./gaming/igdb-game-card-data";
+export { useIgdbReleaseCountdown } from "./gaming/use-igdb-release-countdown";

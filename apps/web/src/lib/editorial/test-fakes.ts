@@ -203,6 +203,7 @@ export function createFakeStore(seed: {
         approval_required: row.approval_required === true,
         publish_at: (row.publish_at as string | null) ?? null,
         render_state: String(row.render_state ?? "pending"),
+        generation_operation_key: (row.generation_operation_key as string | null) ?? null,
         metadata: (row.metadata as Record<string, unknown>) ?? {},
       });
       return id;
@@ -231,7 +232,9 @@ export function createFakeStore(seed: {
     },
     async findContentByGenerationKey(accountId, generationIdempotencyKey) {
       const found = state.contents.find((content) => content.account_id === accountId
-        && content.metadata.generationIdempotencyKey === generationIdempotencyKey);
+        && content.generation_operation_key === generationIdempotencyKey)
+        ?? state.contents.find((content) => content.account_id === accountId
+          && content.metadata.generationIdempotencyKey === generationIdempotencyKey);
       return found?.id;
     },
     async listMemory() {

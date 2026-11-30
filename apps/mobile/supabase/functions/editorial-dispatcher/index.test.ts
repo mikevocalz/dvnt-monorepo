@@ -92,6 +92,22 @@ Deno.test("configuration keeps render and service secrets distinct while allowin
   );
 });
 
+Deno.test("explicit web worker URL is preferred while legacy shared worker URL remains compatible", () => {
+  const explicit = resolveDispatcherConfig({
+    EDITORIAL_WEB_WORKER_URL: "https://worker.test/explicit-shared",
+    EDITORIAL_WORKER_URL: "https://worker.test/legacy-shared",
+  });
+  assertEquals(explicit.generationWorkerUrl, "https://worker.test/explicit-shared");
+  assertEquals(explicit.renderWorkerUrl, "https://worker.test/explicit-shared");
+
+  const legacy = resolveDispatcherConfig({
+    EDITORIAL_WORKER_URL: "https://worker.test/legacy-shared",
+    EDITORIAL_RENDER_WORKER_URL: "https://worker.test/render-only",
+  });
+  assertEquals(legacy.generationWorkerUrl, "https://worker.test/legacy-shared");
+  assertEquals(legacy.renderWorkerUrl, "https://worker.test/render-only");
+});
+
 Deno.test("durable background dispatch keeps the worker timeout independent from the response budget", () => {
   assertEquals(dispatchTimeoutMs(true, 125_000, 550), 125_000);
   assertEquals(dispatchTimeoutMs(false, 125_000, 1000), 800);

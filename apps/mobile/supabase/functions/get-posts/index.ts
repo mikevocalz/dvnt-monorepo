@@ -4,6 +4,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
+import { attachEditorialPostMetadata } from "../_shared/editorial-post-projection.ts";
 const headers = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -94,18 +95,19 @@ Deno.serve(async (req) => {
       .order("id", { ascending: false })
       .range(cursor, cursor + limit - 1);
     if (result.error) throw result.error;
-    const posts = await projectVisiblePosts(
+    const visiblePosts = await projectVisiblePosts(
       db,
       result.data || [],
       { authId, userId },
       { placeholders: true },
     );
+    const posts = await attachEditorialPostMetadata(db, visiblePosts);
     const hasMore = mode !== "detail" && (result.count || 0) > cursor + limit;
     return json({
       posts: editorProjection
         ? posts.map((post) => Number(post.author_id) === userId ? post : {
             ...post,
-            media: (post.media ?? []).map(({ id: _id, ...media }: Record<string, unknown>) => media),
+            media: ((Array.isArray(post.media) ? post.media : []) as Record<string, unknown>[]).map(({ id: _id, ...media }) => media),
           })
         : posts,
       nextCursor: hasMore ? cursor + limit : null,

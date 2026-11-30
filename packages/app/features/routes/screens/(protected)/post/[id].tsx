@@ -83,6 +83,10 @@ import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import {
+  deriveIgdbGameCardData,
+  IgdbGameCard,
+} from "@dvnt/ui/igdb-game-card";
 import { Alert } from "react-native";
 import { TagOverlayViewer } from "@dvnt/app/features/tags";
 // Galeria's native gestureRecognizer doesn't fire on iOS 26 — the
@@ -961,6 +965,7 @@ function PostDetailScreenContent() {
   // NORMALIZATION: Create safePost with guaranteed non-null values
   // This prevents crashes if TanStack Query updates post to null during render
   const safePost = useMemo(() => normalizePost(post, postId), [post, postId]);
+  const igdbGame = useMemo(() => deriveIgdbGameCardData(post), [post]);
   const baseTextPresentation = useMemo(
     () =>
       resolveRenderableTextPostPresentation(
@@ -1615,6 +1620,18 @@ function PostDetailScreenContent() {
             </Pressable>
           </View>
 
+          {!isTextPost && igdbGame ? (
+            <View
+              style={{
+                width: mediaWidth,
+                paddingHorizontal: 12,
+                paddingTop: 10,
+              }}
+            >
+              <IgdbGameCard game={igdbGame} variant="detail" />
+            </View>
+          ) : null}
+
           {/* Action rail — sits directly UNDER the image and is locked to
               the same width so the like / comment / share / bookmark
               controls align edge-to-edge with the media above. Prior
@@ -1704,6 +1721,11 @@ function PostDetailScreenContent() {
                   variant="detail"
                 />
               )}
+              {igdbGame ? (
+                <View style={{ marginTop: 12 }}>
+                  <IgdbGameCard game={igdbGame} variant="detail" />
+                </View>
+              ) : null}
               <PostDetailActionBar
                 variant="inline"
                 isLiked={isLiked}

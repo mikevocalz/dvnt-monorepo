@@ -20,10 +20,49 @@ export interface BootstrapFeedResponse {
   _meta?: { elapsed: number; postCount: number; storyCount: number };
 }
 
+export interface BootstrapEditorialSourceAttribution {
+  name: string;
+  url?: string;
+}
+
+export interface BootstrapIgdbMediaAsset {
+  kind?: "cover" | "screenshot" | "artwork";
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+/** Whitelisted public IGDB metadata projected by the editorial read boundary. */
+export interface BootstrapIgdbGameMetadata {
+  provider: "igdb";
+  title: string;
+  name?: string;
+  igdbId?: number;
+  slug?: string;
+  igdbUrl?: string;
+  releaseDate?: string;
+  platforms?: string[];
+  genres?: string[];
+  cover?: BootstrapIgdbMediaAsset;
+  screenshots?: BootstrapIgdbMediaAsset[];
+  mediaRightsConfirmed?: boolean;
+}
+
+/** User-facing editorial provenance only; server-side generation metadata is never exposed here. */
+export interface BootstrapEditorialPostMetadata {
+  accountKind: "editorial";
+  channel: string;
+  zodiacSign?: string;
+  contentKind?: string;
+  source?: BootstrapEditorialSourceAttribution;
+  igdbGame?: BootstrapIgdbGameMetadata;
+}
+
 export interface BootstrapPost {
   id: string;
   caption: string;
   kind?: "media" | "text";
+  editorial?: BootstrapEditorialPostMetadata;
   textTheme?: TextPostThemeKey | null;
   textSlides?: TextPostSlide[];
   createdAt: string;

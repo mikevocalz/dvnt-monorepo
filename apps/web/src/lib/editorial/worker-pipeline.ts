@@ -1451,6 +1451,7 @@ async function runSourceGeneration(
     approval_required: manual,
     publish_at: targetPublishAt ?? null,
     render_state: dbStatus === "rejected" ? "failed" : "pending",
+    generation_operation_key: context.generationIdempotencyKey ?? null,
     metadata: {
       altText: written.output.altText,
       generationIdempotencyKey: context.generationIdempotencyKey ?? null,

@@ -7,6 +7,7 @@ const items = [
   ['/ai-studio', 'Dashboard'],
   ['/ai-studio/accounts', 'Accounts'],
   ['/ai-studio/create', 'Create'],
+  ['/ai-studio/gaming', 'Gaming'],
   ['/ai-studio/queue', 'Queue'],
   ['/ai-studio/calendar', 'Calendar'],
   ['/ai-studio/sources', 'Sources'],

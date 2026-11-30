@@ -12,6 +12,49 @@ Status: operational procedure for the system designed in `docs/ai-editorial/02-s
 6. Use the Studio for normal operations. Use SQL only for inspection or emergency repair, and record every manual repair in `editorial_audit_log`.
 7. Source terms and provider limits are rechecked on activation day. `docs/ai-editorial/SOURCES.md` is the starting index, not permanent proof.
 
+## 1.1 Automation environment contract
+
+Vault rows used by the pg_cron database function:
+
+- `EDITORIAL_DISPATCHER_URL` is the full Edge Function URL for `editorial-dispatcher`, for example `https://<project-ref>.supabase.co/functions/v1/editorial-dispatcher`. This is the preferred row.
+- `EDITORIAL_CRON_SECRET` authenticates the pg_cron HTTP call to `editorial-dispatcher` with `x-cron-secret`.
+- `EDITORIAL_WORKER_URL` is a legacy Vault fallback for the dispatcher URL. Do not add it to new deployments. It exists only so deployments created before `EDITORIAL_DISPATCHER_URL` continue to work.
+
+Environment used by the `editorial-dispatcher` Edge Function:
+
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` access the job RPCs.
+- `EDITORIAL_CRON_SECRET` verifies `x-cron-secret` from pg_cron.
+- `EDITORIAL_GENERATION_WORKER_URL` is the web worker URL for `plan`, `ingest`, `generate`, and `horoscope_generate` jobs.
+- `EDITORIAL_RENDER_WORKER_URL` is the web worker URL for `render` jobs.
+- `EDITORIAL_WEB_WORKER_URL` is the shared web worker fallback when either explicit worker URL is absent.
+- `EDITORIAL_WORKER_URL` remains a backward-compatible shared fallback in the Edge Function environment. It must not be used as the pg_cron dispatcher URL in new deployments.
+- `EDITORIAL_RENDER_SECRET` authenticates dispatcher calls to the web worker endpoints with `x-editorial-render-secret`.
+- `EDITORIAL_PUBLISHER_URL` is the `editorial-publisher` Edge Function URL. When absent, the dispatcher derives it from `SUPABASE_URL`.
+- `EDITORIAL_SERVICE_SECRET` authenticates dispatcher calls to `editorial-publisher` with `x-editorial-service-secret`.
+
+Environment used by the web worker routes:
+
+- `EDITORIAL_RENDER_SECRET` is the primary secret for worker and render calls.
+- `EDITORIAL_CRON_SECRET` is still accepted by the web worker authentication shim for compatibility.
+- `SUPABASE_URL` or the existing public Supabase URL variable, plus `SUPABASE_SERVICE_ROLE_KEY`, access editorial tables.
+- Provider keys such as `OPENAI_API_KEY` or `AI_GATEWAY_API_KEY` enable paid generation. Their presence is never proof that generation is enabled because `editorial_system_settings.paid_generation_enabled` remains a separate gate.
+
+Environment used by `editorial-publisher`:
+
+- `EDITORIAL_SERVICE_SECRET` is the preferred publisher authentication secret.
+- `EDITORIAL_CRON_SECRET` remains a compatibility fallback when no service secret is configured.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` access editorial tables and the create-post RPC.
+
+## 1.2 Automation bootstrap and stop behavior
+
+Account activation and schedule activation are coordinated in the database. Setting an editorial account to `active` activates its paused schedules within their validity windows. Setting the account to `paused` or `suspended` pauses its active schedules. The seeded accounts and schedules remain paused until an operator makes that explicit account change.
+
+The pg_cron dispatcher function runs `editorial_bootstrap_automation()` before calling the Edge dispatcher. Activation also runs the same bootstrap in the activation transaction. Plan jobs use deterministic hourly idempotency keys and are inserted only for active accounts with active schedules while paid generation is enabled. Source ingest jobs use deterministic hourly idempotency keys for enabled configured sources. Because `editorial_jobs.account_id` is mandatory and account-specific source assignment is not implemented, each network ingest job has one deterministic active account as its queue owner. The queue owner does not mean the source belongs to that account.
+
+`editorial_claim_jobs` checks `editorial_system_settings.emergency_stop` before locking or claiming any row. A missing settings row is fail-closed. The publisher never calls create-post when an operational stop is visible. Emergency stop, inactive accounts, disabled production publishing, and budget hard stop complete a leased publish job as `cancelled` after a best-effort suppressed publish log. A paused account releases the leased job to `pending` ten minutes later without consuming the attempted unit. Every guard runs again before any later publication. If a completion write fails, lease expiry remains the backup safety path.
+
+Generation retry convergence uses `editorial_content.generation_operation_key` for new generation writes. The column is nullable and existing rows are not backfilled. Workers still read the older metadata key as a compatibility fallback.
+
 ## 2. Daily operations
 
 ### 2.1 Morning check
@@ -52,7 +95,7 @@ Dispatcher health:
 ```sql
 select jobname, schedule, command, active
 from cron.job
-where jobname = 'editorial-dispatch-every-minute';
+where jobname = 'editorial-dispatcher-every-minute';
 ```
 
 The command must call the dispatcher function. It must not contain the secret.
@@ -157,7 +200,7 @@ Use Studio Settings or the account screen. Do not edit production flags directly
 3. Enable paid generation globally if it is not already enabled and this account requires it.
 4. Enable global production publishing if this is the first production account. This is a network-level owner action.
 5. Set the account `production_publish_enabled` flag. Record the owner user id and timestamp.
-6. Resume the account by setting `automation_state = 'active'`.
+6. Resume the account by setting its status to active. The database activates the paused schedules and queues the deterministic bootstrap work in the same transaction when the global gates allow it.
 7. Watch the first planned job chain end to end.
 8. Verify the first post on web and native:
    - correct account and avatar
@@ -223,7 +266,7 @@ Pause the account and consider disabling its production flag when any of these o
 
 Symptoms: no new claimed jobs, dashboard heartbeat stale, cron row missing or inactive.
 
-1. Inspect `cron.job` for `editorial-dispatch-every-minute`.
+1. Inspect `cron.job` for `editorial-dispatcher-every-minute`.
 2. Verify `EDITORIAL_CRON_SECRET` exists in Vault. Do not print the value.
 3. Check worker deployment availability.
 4. Reapply the schedule migration rather than creating a permanent hand-written cron row.

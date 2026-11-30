@@ -120,6 +120,7 @@ const AnimatedFeedPost = memo(function AnimatedFeedPost({
         isNSFW={item.isNSFW}
         isSpicyLocked={item.isSpicyLocked}
         spicyAccessViewerId={item.spicyAccessViewerId}
+        post={item}
         onShowLikes={onShowLikes}
         guestMode={guestMode}
         onGuestGate={onGuestGate}

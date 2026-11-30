@@ -93,6 +93,12 @@ import { FeedInlineVideo, useFeedPlaybackEnabled } from "./feed-inline-video";
 import { isFeedCellVisible } from "./native-feed-playback";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import {
+  IGDB_COMPACT_CARD_HEIGHT,
+  IgdbGameCard,
+  deriveIgdbGameCardData,
+  igdbMasonryHeightReservation,
+} from "@dvnt/ui/igdb-game-card";
 import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 
 // A section can be much taller than the viewport. Measure individual cells,
@@ -406,6 +412,9 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
   const coverUrl = isVideo
     ? post.thumbnail || media?.thumbnail || null
     : media?.thumbnail || media?.url || null;
+  const igdbGame = useMemo(() => deriveIgdbGameCardData(post), [post]);
+  const igdbHeight = igdbGame ? IGDB_COMPACT_CARD_HEIGHT : 0;
+  const mediaHeight = Math.max(1, height - igdbHeight);
 
   return (
     <ZoomCard
@@ -426,16 +435,18 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
             text={textPostPreview.previewText}
             theme={post.textTheme}
             variant="grid"
-            style={{ minHeight: height, height }}
+            style={{ minHeight: mediaHeight, height: mediaHeight }}
           />
         ) : isVideo && isPlaying && media?.url ? (
-          <FeedInlineVideo uri={media.url} isPlaying={isPlaying} />
+          <View style={{ width, height: mediaHeight }}>
+            <FeedInlineVideo uri={media.url} isPlaying={isPlaying} />
+          </View>
         ) : isVideo ? (
           <VideoThumb
             videoUrl={media?.url || ""}
             coverUrl={coverUrl}
             width={width}
-            height={height}
+            height={mediaHeight}
           />
         ) : isGif && media?.url ? (
           // Animated GIF — route to expo-image-based player so frames
@@ -443,7 +454,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
           <DVNTGifView
             uri={media.url}
             width={width}
-            height={height}
+            height={mediaHeight}
             contentFit="cover"
             isPlaying={isPlaying}
           />
@@ -454,7 +465,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
           <DVNTAnimatedVideoView
             uri={media.url}
             width={width}
-            height={height}
+            height={mediaHeight}
             contentFit="cover"
             isPlaying={isPlaying}
           />
@@ -465,19 +476,19 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
             videoUri={media.livePhotoVideoUrl}
             isPlaying={isPlaying}
             width={width}
-            height={height}
+            height={mediaHeight}
             contentFit="cover"
           />
         ) : coverUrl ? (
           <Image
             source={{ uri: coverUrl }}
-            style={{ width, height }}
+            style={{ width, height: mediaHeight }}
             contentFit="cover"
             cachePolicy="memory-disk"
             transition={0}
           />
         ) : (
-          <View style={[styles.emptyCell, { width, height }]}>
+          <View style={[styles.emptyCell, { width, height: mediaHeight }]}>
             <Text style={styles.emptyCellText}>No preview</Text>
           </View>
         )}
@@ -500,7 +511,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
 
         <LinearGradient
           colors={["transparent", "rgba(0,0,0,0.7)"]}
-          style={styles.overlay}
+          style={[styles.overlay, { bottom: igdbHeight }]}
         >
           <View style={styles.overlayRow}>
             <PostEngagementCounts
@@ -529,6 +540,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
           </View>
           <Text style={styles.overlayTime}>{post.timeAgo || ""}</Text>
         </LinearGradient>
+        {igdbGame ? <IgdbGameCard game={igdbGame} variant="compact" /> : null}
       </View>
     </ZoomCard>
   );
@@ -548,7 +560,9 @@ function packIntoColumns(
 ): PackedPost[][] {
   return packByHeight(
     posts,
-    (post) => Math.round(columnWidth * estimateRatio(post)),
+    (post) =>
+      Math.round(columnWidth * estimateRatio(post)) +
+      igdbMasonryHeightReservation(post),
     numColumns,
   ).map((col) => col.map(({ item, height }) => ({ post: item, height })));
 }

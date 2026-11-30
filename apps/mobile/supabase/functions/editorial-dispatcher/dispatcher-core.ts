@@ -52,7 +52,7 @@ export function resolveDispatcherConfig(
   env: Record<string, string | undefined>,
 ): DispatcherConfig {
   const supabaseUrl = env.SUPABASE_URL || "";
-  const sharedWorkerUrl = env.EDITORIAL_WORKER_URL || "";
+  const sharedWorkerUrl = env.EDITORIAL_WEB_WORKER_URL || env.EDITORIAL_WORKER_URL || "";
   return {
     cronSecret: env.EDITORIAL_CRON_SECRET || "",
     serviceSecret: env.EDITORIAL_SERVICE_SECRET || "",

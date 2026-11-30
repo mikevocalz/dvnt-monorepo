@@ -79,6 +79,7 @@ export interface EditorialContentRow {
   approval_required: boolean;
   publish_at: string | null;
   render_state: string;
+  generation_operation_key?: string | null;
   metadata: Record<string, unknown>;
 }
 
@@ -231,6 +232,34 @@ function nullableText(value: unknown): string | null {
 }
 
 export function createSupabaseEditorialStore(client: SupabaseClient): EditorialStore {
+  const findContentIdByGenerationKey = async (
+    accountId: string,
+    generationIdempotencyKey: string,
+  ): Promise<string | undefined> => {
+    const keyed = await client
+      .from("editorial_content")
+      .select("id")
+      .eq("account_id", accountId)
+      .eq("generation_operation_key", generationIdempotencyKey)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (keyed.error) throw new Error(`editorial_content generation-operation lookup failed: ${keyed.error.message}`);
+    if (keyed.data?.[0]) return String((keyed.data[0] as { id: string }).id);
+
+    // Rows written before generation_operation_key existed only carry the key
+    // in metadata. They remain readable for retry convergence but are not
+    // backfilled by the additive migration.
+    const legacy = await client
+      .from("editorial_content")
+      .select("id")
+      .eq("account_id", accountId)
+      .eq("metadata->>generationIdempotencyKey", generationIdempotencyKey)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (legacy.error) throw new Error(`editorial_content generation-key lookup failed: ${legacy.error.message}`);
+    return legacy.data?.[0] ? String((legacy.data[0] as { id: string }).id) : undefined;
+  };
+
   return {
     async getSystemSettings() {
       const { data, error } = await client
@@ -305,8 +334,15 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
 
     async insertContent(row) {
       const { data, error } = await client.from("editorial_content").insert(row).select("id").single();
-      if (error) throw new Error(`editorial_content insert failed: ${error.message}`);
-      return String((data as { id: string }).id);
+      if (!error) return String((data as { id: string }).id);
+
+      const generationOperationKey = nullableText(row.generation_operation_key);
+      const accountId = nullableText(row.account_id);
+      if (error.code === "23505" && generationOperationKey && accountId) {
+        const existingId = await findContentIdByGenerationKey(accountId, generationOperationKey);
+        if (existingId) return existingId;
+      }
+      throw new Error(`editorial_content insert failed: ${error.message}`);
     },
 
     async updateContent(contentId, patch) {
@@ -358,15 +394,7 @@ export function createSupabaseEditorialStore(client: SupabaseClient): EditorialS
     },
 
     async findContentByGenerationKey(accountId, generationIdempotencyKey) {
-      const { data, error } = await client
-        .from("editorial_content")
-        .select("id")
-        .eq("account_id", accountId)
-        .eq("metadata->>generationIdempotencyKey", generationIdempotencyKey)
-        .order("created_at", { ascending: true })
-        .limit(1);
-      if (error) throw new Error(`editorial_content generation-key lookup failed: ${error.message}`);
-      return data?.[0] ? String((data[0] as { id: string }).id) : undefined;
+      return await findContentIdByGenerationKey(accountId, generationIdempotencyKey);
     },
 
     async listMemory(accountId) {

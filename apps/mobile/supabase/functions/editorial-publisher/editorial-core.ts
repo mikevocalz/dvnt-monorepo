@@ -658,6 +658,19 @@ async function completeJob(
   });
 }
 
+async function insertPublishLogBestEffort(
+  store: EditorialStore,
+  row: PublishLogInsert,
+): Promise<void> {
+  try {
+    await store.insertPublishLog(row);
+  } catch {
+    // A retried operation can already have a log row. Completion must still
+    // clear the lease; the existing log is evidence of the first attempt.
+    console.warn("[editorial-publisher] publish log insert failed; continuing completion");
+  }
+}
+
 async function markManualReview(
   store: EditorialStore,
   job: EditorialRow,
@@ -666,7 +679,7 @@ async function markManualReview(
 ): Promise<void> {
   const contentId = jobContentId(job);
   if (contentId) await store.markContentReview(contentId);
-  await store.insertPublishLog(logRow(job, input, "suppressed", null, refusalValue.code, {
+  await insertPublishLogBestEffort(store, logRow(job, input, "suppressed", null, refusalValue.code, {
     reason: refusalValue.code,
   }));
   await completeJob(store, job, input, {
@@ -685,7 +698,7 @@ async function markSystemDefect(
   input: PublisherInput,
   refusalValue: Refusal,
 ): Promise<void> {
-  await store.insertPublishLog(logRow(job, input, "failed", null, refusalValue.code, {
+  await insertPublishLogBestEffort(store, logRow(job, input, "failed", null, refusalValue.code, {
     reason: refusalValue.code,
     systemDefect: true,
   }));
@@ -706,7 +719,7 @@ async function markPublishFailure(
   now: Date,
 ): Promise<ReturnType<typeof failureTransition>> {
   const plan = failureTransition(job.attempts, job.max_attempts, now);
-  await store.insertPublishLog(logRow(job, input, "failed", null, "create_post_rpc_failed", {
+  await insertPublishLogBestEffort(store, logRow(job, input, "failed", null, "create_post_rpc_failed", {
     backoff: plan.backoff,
   }));
   await completeJob(store, job, input, {
@@ -718,6 +731,75 @@ async function markPublishFailure(
     backoff: plan.status === "failed" ? plan.backoff : null,
   });
   return plan;
+}
+
+/* Control-plane stops are not retryable publication failures. If the job is
+   still leased, cancel it and record a suppressed attempt so the lease does
+   not wait for the sweeper. Logging is best-effort because a retry may already
+   have written the operation row; clearing the lease is the safety-critical
+   action. */
+async function suppressControlStoppedJob(
+  store: EditorialStore,
+  job: EditorialRow,
+  input: PublisherInput,
+  refusalValue: Refusal,
+): Promise<void> {
+  if (job.job_type !== "publish") return;
+  const status = normalizedText(job.status);
+  if (!status || !ACTIVE_JOB_STATUSES.has(status)) return;
+
+  await insertPublishLogBestEffort(store, logRow(job, input, "suppressed", null, refusalValue.code, {
+    reason: refusalValue.code,
+    controlPlaneStop: true,
+  }));
+  try {
+    await completeJob(store, job, input, {
+      status: "cancelled",
+      postId: null,
+      error: refusalValue.code,
+      attempts: null,
+      nextRunAt: null,
+      backoff: null,
+    });
+  } catch {
+    console.warn("[editorial-publisher] control-stop completion failed");
+  }
+}
+
+/* Non-manual eligibility refusals still own the lease once the publisher has
+   accepted the job. Pause is the only reusable operational state: release it
+   without consuming the attempted unit, while harder stops cancel because the
+   current publication chain is no longer valid. */
+async function settleOperationalRefusal(
+  store: EditorialStore,
+  job: EditorialRow,
+  input: PublisherInput,
+  refusalValue: Refusal,
+  now: Date,
+): Promise<void> {
+  if (job.job_type !== "publish") return;
+  const status = normalizedText(job.status);
+  if (!status || !ACTIVE_JOB_STATUSES.has(status)) return;
+
+  await insertPublishLogBestEffort(store, logRow(job, input, "suppressed", null, refusalValue.code, {
+    reason: refusalValue.code,
+    operationalStop: true,
+  }));
+
+  const releaseForPause = refusalValue.code === "account_paused";
+  const claimedAttempts = Math.max(0, Math.floor(numberValue(job.attempts) || 1));
+  try {
+    await completeJob(store, job, input, {
+      status: releaseForPause ? "pending" : "cancelled",
+      postId: null,
+      error: refusalValue.code,
+      attempts: releaseForPause ? Math.max(0, claimedAttempts - 1) : null,
+      nextRunAt: releaseForPause ? new Date(now.getTime() + 10 * 60_000).toISOString() : null,
+      backoff: null,
+    });
+  } catch {
+    console.warn("[editorial-publisher] operational refusal completion failed");
+  }
 }
 
 export async function executeEditorialPublish(
@@ -741,23 +823,6 @@ export async function executeEditorialPublish(
       message: "Editorial system settings could not be read, so publication is closed",
     };
   }
-  if (systemSettings?.emergency_stop === true) {
-    return {
-      ok: false,
-      status: 423,
-      code: "emergency_stop",
-      message: "Editorial publishing is stopped globally",
-    };
-  }
-  if (systemSettings?.production_publishing_enabled !== true) {
-    return {
-      ok: false,
-      status: 423,
-      code: "production_publish_disabled",
-      message: "Editorial production publishing is not enabled globally",
-    };
-  }
-
   const job = await store.readJob(input.jobId);
   if (!job) {
     return { ok: false, status: 404, code: "job_not_found", message: "Editorial job was not found" };
@@ -766,6 +831,17 @@ export async function executeEditorialPublish(
   const jobKey = stringValue(job.idempotency_key);
   if (jobKey !== input.idempotencyKey) {
     return { ok: false, status: 409, code: "idempotency_mismatch", message: "Idempotency key does not match the editorial job" };
+  }
+
+  if (systemSettings?.emergency_stop === true) {
+    const stopRefusal = refusal(423, "emergency_stop", "Editorial publishing is stopped globally");
+    await suppressControlStoppedJob(store, job, input, stopRefusal);
+    return outcomeFromRefusal(stopRefusal);
+  }
+  if (systemSettings?.production_publishing_enabled !== true) {
+    const disabledRefusal = refusal(423, "production_publish_disabled", "Editorial production publishing is not enabled globally");
+    await suppressControlStoppedJob(store, job, input, disabledRefusal);
+    return outcomeFromRefusal(disabledRefusal);
   }
 
   if (job.job_type !== "publish") {
@@ -838,7 +914,7 @@ export async function executeEditorialPublish(
 
   const alreadyPublishedPostId = postIdInteger(content.published_post_id);
   if (alreadyPublishedPostId) {
-    await store.insertPublishLog(logRow(job, input, "duplicate", alreadyPublishedPostId, null, {
+    await insertPublishLogBestEffort(store, logRow(job, input, "duplicate", alreadyPublishedPostId, null, {
       postId: alreadyPublishedPostId,
     }));
     await completeJob(store, job, input, {
@@ -869,7 +945,11 @@ export async function executeEditorialPublish(
     explicitApproval,
   });
   if (eligibilityRefusal) {
-    if (eligibilityRefusal.manual) await markManualReview(store, job, input, eligibilityRefusal);
+    if (eligibilityRefusal.manual) {
+      await markManualReview(store, job, input, eligibilityRefusal);
+    } else {
+      await settleOperationalRefusal(store, job, input, eligibilityRefusal, now);
+    }
     return outcomeFromRefusal(eligibilityRefusal);
   }
 
@@ -920,7 +1000,7 @@ export async function executeEditorialPublish(
     };
   }
 
-  await store.insertPublishLog(logRow(job, input, "succeeded", postId, null, { postId }));
+  await insertPublishLogBestEffort(store, logRow(job, input, "succeeded", postId, null, { postId }));
   await completeJob(store, job, input, {
     status: "succeeded",
     postId,

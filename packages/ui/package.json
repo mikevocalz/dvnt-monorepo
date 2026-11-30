@@ -38,6 +38,12 @@
       "react-native": "./src/social/PostEngagementCounts.native.tsx",
       "import": "./src/social/PostEngagementCounts.web.tsx",
       "default": "./src/social/PostEngagementCounts.web.tsx"
+    },
+    "./igdb-game-card": {
+      "types": "./src/gaming/index.ts",
+      "react-native": "./src/gaming/index.ts",
+      "import": "./src/gaming/index.ts",
+      "default": "./src/gaming/index.ts"
     }
   },
   "scripts": {

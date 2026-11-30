@@ -19,6 +19,7 @@ import {
   type SourceDefinition,
 } from "../types.ts";
 import type { z } from "zod";
+import type { IgdbGameFacts } from "../../schemas.ts";
 
 export abstract class RegistryAdapter<TQuery> implements SourceAdapter<TQuery> {
   readonly definition: SourceDefinition;
@@ -97,6 +98,7 @@ export abstract class RegistryAdapter<TQuery> implements SourceAdapter<TQuery> {
     cache: CacheMetadata;
     usageConstraints?: string[];
     fallbackUsed?: boolean;
+    igdbGame?: IgdbGameFacts;
   }): SanitizedItem {
     return sanitizedItemSchema.parse({
       id: input.id,
@@ -115,6 +117,7 @@ export abstract class RegistryAdapter<TQuery> implements SourceAdapter<TQuery> {
       cache: input.cache,
       usageConstraints: input.usageConstraints ?? [],
       fallbackUsed: input.fallbackUsed ?? false,
+      igdbGame: input.igdbGame,
     });
   }
 

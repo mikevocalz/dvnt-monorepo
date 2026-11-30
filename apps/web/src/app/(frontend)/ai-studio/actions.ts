@@ -10,6 +10,7 @@ import {
   setSystemSettingMutation,
   updateAccountConfigurationMutation,
   upsertBudgetMutation,
+  retryEditorialJobMutation,
 } from '@/lib/ai-studio/mutations'
 import {
   boundedText,
@@ -21,6 +22,9 @@ import {
   validateReturnPath,
 } from '@/lib/ai-studio/validation'
 import { easternLocalInputToIso } from '@/lib/ai-studio/time'
+import { loadIgdbGameDetail, loadIgdbSchema } from '@/lib/ai-studio/igdb-data'
+import { triggerIgdbSyncMutation } from '@/lib/ai-studio/igdb-mutations'
+import { buildIgdbDraftBody, buildIgdbDraftMetadata, validateIgdbDraftInput } from '@/lib/ai-studio/igdb'
 import type { MutationResult } from '@/lib/ai-studio/types'
 
 function finish(returnPathValue: unknown, result: MutationResult): never {
@@ -155,5 +159,73 @@ export async function setSystemSettingAction(formData: FormData) {
     String(formData.get('key') ?? ''),
     parseBooleanField(formData.get('enabled')) === true,
   )
+  finish(returnTo, result)
+}
+
+
+export async function createIgdbDraftAction(formData: FormData) {
+  const returnTo = formData.get('returnTo')
+  const access = await requireStudioAccess('review')
+  if (!access.ok) accessFailure(returnTo, access.status)
+  const parsed = validateIgdbDraftInput({
+    accountId: formData.get('accountId'),
+    gameKey: formData.get('gameKey'),
+    title: formData.get('title'),
+    caption: formData.get('caption'),
+    summary: formData.get('summary'),
+    publishAtLocal: formData.get('publishAtLocal'),
+    sensitive: parseBooleanField(formData.get('sensitive')) === true,
+    mediaKeys: formData.getAll('mediaKeys'),
+    mediaRightsConfirmed: parseBooleanField(formData.get('mediaRightsConfirmed')) === true,
+  })
+  if ('error' in parsed) {
+    finish(returnTo, { ok: false, code: parsed.error, message: 'IGDB draft input is invalid' })
+  }
+  const publishAt = parsed.publishAtLocal ? easternLocalInputToIso(parsed.publishAtLocal) : null
+  if (parsed.publishAtLocal && !publishAt) {
+    finish(returnTo, { ok: false, code: 'invalid_publish_at', message: 'Publish time must use the Eastern date time field format' })
+  }
+  const schema = await loadIgdbSchema()
+  if (schema.status !== 'ok') {
+    finish(returnTo, { ok: false, code: 'unavailable', message: schema.reason })
+  }
+  const detail = await loadIgdbGameDetail(schema, parsed.gameKey)
+  if (detail.status !== 'ok') {
+    finish(returnTo, { ok: false, code: detail.status, message: detail.status === 'empty' ? 'The selected IGDB game was not found' : 'The selected IGDB game is unavailable' })
+  }
+  const selectedMedia = detail.data.media.filter((asset) => parsed.mediaKeys.includes(asset.key))
+  if (selectedMedia.length !== parsed.mediaKeys.length) {
+    finish(returnTo, { ok: false, code: 'invalid_media', message: 'Selected artwork does not belong to the selected game' })
+  }
+  const result = await createDraftMutation(access.user, {
+    accountId: parsed.accountId,
+    kind: 'media_feature',
+    title: parsed.title,
+    body: buildIgdbDraftBody(parsed.caption, detail.data),
+    summary: parsed.summary,
+    publishAt,
+    sensitive: parsed.sensitive,
+    metadata: buildIgdbDraftMetadata(detail.data, selectedMedia, parsed.mediaRightsConfirmed),
+  })
+  finish(returnTo, result)
+}
+
+export async function triggerIgdbSyncAction(formData: FormData) {
+  const returnTo = formData.get('returnTo')
+  const access = await requireStudioAccess('configure')
+  if (!access.ok) accessFailure(returnTo, access.status)
+  const mode = String(formData.get('mode') ?? '')
+  if (mode !== 'priority' && mode !== 'incremental' && mode !== 'full') {
+    finish(returnTo, { ok: false, code: 'invalid_mode', message: 'Choose a valid sync mode' })
+  }
+  const result = await triggerIgdbSyncMutation(access.user, { mode })
+  finish(returnTo, result)
+}
+
+export async function retryEditorialJobAction(formData: FormData) {
+  const returnTo = formData.get('returnTo')
+  const access = await requireStudioAccess('configure')
+  if (!access.ok) accessFailure(returnTo, access.status)
+  const result = await retryEditorialJobMutation(access.user, String(formData.get('jobId') ?? ''))
   finish(returnTo, result)
 }

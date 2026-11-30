@@ -772,6 +772,8 @@ test("source generation persists editorial_content_sources and carries source re
   const metadata = state.insertedContents[0]?.metadata as { sourceReferences?: { id: string }[]; sourceItemIds?: string[] };
   assert.deepEqual(metadata.sourceItemIds, ["src-row-1"]);
   assert.equal(metadata.sourceReferences?.[0]?.id, "src-row-1");
+  assert.equal(state.insertedContents[0]?.generation_operation_key, "idem-key-123456");
+  assert.equal(state.contents.at(-1)?.generation_operation_key, "idem-key-123456");
 });
 
 test("source generation retry heals a missing content-source link before completing", async () => {
@@ -805,6 +807,35 @@ test("source generation retry heals a missing content-source link before complet
   assert.equal(state.contentSources.length, 1);
   assert.equal(state.contentSources[0]?.content_id, "content-existing");
   assert.equal(state.contentSources[0]?.source_item_id, "src-row-1");
+});
+
+test("source generation retry converges through generation_operation_key without metadata fallback", async () => {
+  const existing = makeContentRow({
+    id: "content-keyed",
+    generation_operation_key: "idem-key-123456",
+    metadata: { record: { sources: [] } },
+  });
+  const { store } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow()],
+    contents: [existing],
+  });
+  let generateCalls = 0;
+  const result = await executeWorkerJob(
+    {
+      store,
+      env: { OPENAI_API_KEY: "x" },
+      generateStructured: async () => {
+        generateCalls += 1;
+        throw new Error("must not regenerate");
+      },
+    },
+    baseInput,
+  );
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reusedContent, true);
+  assert.equal(result.body.contentId, "content-keyed");
+  assert.equal(generateCalls, 0);
 });
 
 test("source_refresh remains fail-closed as an unsupported job type", async () => {

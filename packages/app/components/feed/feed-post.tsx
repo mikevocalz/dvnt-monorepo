@@ -49,7 +49,7 @@ import {
 import { usePostLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import { usePrefetchComments } from "@dvnt/app/lib/hooks/use-comments";
 import { useToggleBookmark } from "@dvnt/app/lib/hooks/use-bookmarks";
-import type { Comment } from "@dvnt/app/lib/types";
+import type { Comment, Post } from "@dvnt/app/lib/types";
 import { VideoView, useVideoPlayer } from "expo-video";
 import {
   useCallback,
@@ -87,6 +87,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { navigateToPost, getPostDetailRoute } from "@dvnt/app/lib/routes/post-routes";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import { IgdbGameCard, deriveIgdbGameCardData } from "@dvnt/ui/igdb-game-card";
 import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 import { useResponsiveMedia } from "@dvnt/app/lib/hooks/use-responsive-media";
 import { TagOverlayViewer } from "@dvnt/app/features/tags";
@@ -132,6 +133,8 @@ interface FeedPostProps {
   isNSFW?: boolean;
   isSpicyLocked?: boolean;
   spicyAccessViewerId?: string | null;
+  /** Full projected post, used only for additive editorial metadata already present on it. */
+  post?: Post;
   onShowLikes?: (postId: string) => void;
   guestMode?: boolean;
   onGuestGate?: (reason: PublicGateReason) => void;
@@ -425,6 +428,7 @@ function FeedPostComponent({
   timeAgo,
   location,
   isNSFW,
+  post,
   onShowLikes: _onShowLikes,
   guestMode = false,
   onGuestGate,
@@ -773,6 +777,10 @@ function FeedPostComponent({
 
   const isBookmarked = bookmarkStore.isBookmarked(id);
   const commentCount = getPostCommentCount(comments);
+  const igdbGame = useMemo(
+    () => (post ? deriveIgdbGameCardData(post) : null),
+    [post],
+  );
 
   // ── bottom overlay bottom offset: shift up if video (seek bar takes 24px at very bottom) ──
   const socialBottom = hasPlayableVideo ? 34 : 14;
@@ -1385,6 +1393,12 @@ function FeedPostComponent({
             {/* The seek bar renders inside <FeedPostVideo/> above — it needs
                 the player, and the player now lives with it. zIndex 100 keeps
                 it over these zIndex-50 overlays despite coming first. */}
+          </View>
+        ) : null}
+
+        {igdbGame ? (
+          <View style={{ paddingHorizontal: 10, paddingVertical: 10 }}>
+            <IgdbGameCard game={igdbGame} variant="feed" />
           </View>
         ) : null}
       </Article>

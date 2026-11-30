@@ -26,6 +26,10 @@ import { UserAvatar } from "@dvnt/app/components/ui/avatar";
 import { usePost, useDeletePost } from "@dvnt/app/lib/hooks/use-posts";
 import { useComments } from "@dvnt/app/lib/hooks/use-comments";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import {
+  deriveIgdbGameCardData,
+  IgdbGameCard,
+} from "@dvnt/ui/igdb-game-card";
 import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 import { usePostLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import {
@@ -192,6 +196,7 @@ function UnlockedPostDetailScreen() {
   }
 
   const media = post.media ?? [];
+  const igdbGame = deriveIgdbGameCardData(post);
   const isText = isTextPost;
   // Prefer the fully-hydrated slides over the list preview when available.
   const textPresentation = resolveTextPostPresentation(
@@ -254,6 +259,12 @@ function UnlockedPostDetailScreen() {
         ) : (
           <PostMediaCarousel key={post.id} media={media} caption={post.caption ?? ""} />
         )}
+
+        {igdbGame ? (
+          <div className="px-3 py-2">
+            <IgdbGameCard game={igdbGame} variant="detail" />
+          </div>
+        ) : null}
 
         <div className="flex items-center gap-5 px-4 py-3">
           <PostEngagementCounts

@@ -6,6 +6,60 @@ export const isoDateTimeSchema = z.string().refine((value) => !Number.isNaN(Date
 });
 export const urlSchema = z.string().url().max(2048);
 
+export const igdbMediaReferenceSchema = z.strictObject({
+  kind: z.enum(["cover", "screenshot", "artwork", "video"]),
+  igdbId: z.number().int().positive().optional(),
+  imageId: z.string().min(1).max(160).optional(),
+  videoId: z.string().min(1).max(160).optional(),
+  name: z.string().min(1).max(300).optional(),
+  url: urlSchema.optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  rightsStatus: z.literal("metadata-only-asset-rights-review-required"),
+});
+
+export const igdbReleaseDateFactSchema = z.strictObject({
+  igdbId: z.number().int().positive().optional(),
+  date: isoDateTimeSchema.optional(),
+  human: z.string().min(1).max(160).optional(),
+  platformName: z.string().min(1).max(160).optional(),
+});
+
+export const igdbRatingsFactSchema = z.strictObject({
+  user: z.number().min(0).max(100).optional(),
+  userCount: z.number().int().nonnegative().optional(),
+  aggregated: z.number().min(0).max(100).optional(),
+  aggregatedCount: z.number().int().nonnegative().optional(),
+  total: z.number().min(0).max(100).optional(),
+  totalCount: z.number().int().nonnegative().optional(),
+});
+
+export const igdbGameFactsSchema = z.strictObject({
+  kind: z.literal("igdb-game"),
+  igdbId: z.number().int().positive(),
+  slug: z.string().min(1).max(200).optional(),
+  name: z.string().min(1).max(300),
+  url: urlSchema.optional(),
+  firstReleaseAt: isoDateTimeSchema.optional(),
+  releaseDates: z.array(igdbReleaseDateFactSchema).max(30).default([]),
+  platforms: z.array(z.string().min(1).max(160)).max(50).default([]),
+  genres: z.array(z.string().min(1).max(160)).max(50).default([]),
+  gameModes: z.array(z.string().min(1).max(160)).max(50).default([]),
+  themes: z.array(z.string().min(1).max(160)).max(50).default([]),
+  franchises: z.array(z.string().min(1).max(160)).max(50).default([]),
+  collections: z.array(z.string().min(1).max(160)).max(50).default([]),
+  companies: z.array(z.string().min(1).max(160)).max(50).default([]),
+  ratings: igdbRatingsFactSchema.optional(),
+  media: z.array(igdbMediaReferenceSchema).max(30).default([]),
+  attributionRequired: z.literal(true),
+  rights: z.strictObject({
+    productionAuthorizationDate: z.literal("2026-11-30"),
+    partnershipStatus: z.literal("waitlisted-not-final"),
+    dataDumps: z.literal("disabled-until-formal-access"),
+    mediaUse: z.literal("rights-conscious-asset-review-required"),
+  }),
+});
+
 export const sourceReferenceSchema = z.strictObject({
   id: z.string().min(1).max(160),
   provider: z.string().min(1).max(120),
@@ -19,6 +73,7 @@ export const sourceReferenceSchema = z.strictObject({
   termsCheckedAt: isoDateSchema,
   reuseAllowed: z.boolean(),
   independent: z.boolean().default(true),
+  igdbGame: igdbGameFactsSchema.optional(),
 });
 
 export const editorialClaimSchema = z.strictObject({
@@ -142,6 +197,10 @@ export const horoscopeBatchOutputSchema = z.strictObject({
   signs: z.array(horoscopeSignOutputSchema).length(12),
 });
 
+export type IgdbMediaReference = z.infer<typeof igdbMediaReferenceSchema>;
+export type IgdbReleaseDateFact = z.infer<typeof igdbReleaseDateFactSchema>;
+export type IgdbRatingsFact = z.infer<typeof igdbRatingsFactSchema>;
+export type IgdbGameFacts = z.infer<typeof igdbGameFactsSchema>;
 export type SourceReference = z.infer<typeof sourceReferenceSchema>;
 export type EditorialClaim = z.infer<typeof editorialClaimSchema>;
 export type GeneratedPost = z.infer<typeof generatedPostSchema>;

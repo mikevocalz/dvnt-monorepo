@@ -62,7 +62,31 @@ export type Post = {
     avatar: string;
     verified?: boolean;
     name?: string;
+    /** Explicit account/editorial metadata preserved from the server projection. */
+    accountKind?: unknown;
+    account_kind?: unknown;
+    editorial?: unknown;
+    metadata?: unknown;
+    sources?: unknown;
+    source?: unknown;
   };
+  /** Additive editorial/game metadata carriers. They are absent unless the server projection supplies them. */
+  accountKind?: unknown;
+  account_kind?: unknown;
+  editorial?: unknown;
+  metadata?: unknown;
+  postMetadata?: unknown;
+  post_metadata?: unknown;
+  sourceMetadata?: unknown;
+  source_metadata?: unknown;
+  sources?: unknown;
+  source?: unknown;
+  igdbGame?: unknown;
+  igdb_game?: unknown;
+  igdb?: unknown;
+  gameCard?: unknown;
+  game_card?: unknown;
+  game?: unknown;
   media: PostMediaItem[];
   kind?: PostKind;
   textTheme?: TextPostThemeKey;

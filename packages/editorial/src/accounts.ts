@@ -228,7 +228,7 @@ export const editorialAccounts: readonly EditorialAccountConfig[] = [
     monthlyBudgetUsd: 5,
     categories: ["upcoming games", "comics history", "anime", "retro gaming", "anniversaries", "representation", "trivia", "debates"],
     recurringSeries: ["Canon Check", "Retro Cart", "Representation Level Up", "Versus Night"],
-    hardRules: ["IGDB remains unconfigured until commercial use approval is confirmed.", "Cover art and screenshots are metadata-only unless rights are confirmed.", "Mark opinion and debate clearly as opinion."],
+    hardRules: ["IGDB production integration is authorized by written correspondence dated 2026-11-30; enable it only when IGDB_COMMERCIAL_APPROVED is exactly true.", "Use cover art and screenshots rights-consciously and verify asset rights before display.", "Formal IGDB data dumps remain disabled until partner access is finalized.", "Mark opinion and debate clearly as opinion."],
   },
   {
     id: "acct_dvntculture",

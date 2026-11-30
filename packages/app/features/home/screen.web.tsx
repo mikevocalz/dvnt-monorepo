@@ -58,6 +58,12 @@ import { feedEventCardHeight, feedEventCardMeasurementKey } from "@dvnt/app/comp
 import type { Event } from "@dvnt/app/lib/hooks/use-events";
 import { useFeedRealtime } from "@dvnt/app/lib/hooks/use-feed-realtime";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import {
+  deriveIgdbGameCardData,
+  IGDB_COMPACT_CARD_HEIGHT,
+  IgdbGameCard,
+  igdbMasonryHeightReservation,
+} from "@dvnt/ui/igdb-game-card";
 import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 import { usePostLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import { useToggleBookmark } from "@dvnt/app/lib/hooks/use-bookmarks";
@@ -256,7 +262,8 @@ export function HomeScreen() {
     (containerWidth - (numColumns - 1) * GAP) / numColumns,
   );
   const cellHeight = (post: Post) =>
-    Math.round(estimateRatio(post) * columnWidth);
+    Math.round(estimateRatio(post) * columnWidth) +
+    igdbMasonryHeightReservation(post);
 
   // Metadata is natural-height. Reserve the measured extent in BOTH columns,
   // and invalidate by width when text wraps after a responsive resize.
@@ -519,6 +526,9 @@ function UnlockedMasonryCell({
   const textPreview = isText
     ? resolveTextPostPresentation(post.textSlides, post.caption).previewText
     : "";
+  const igdbGame = useMemo(() => deriveIgdbGameCardData(post), [post]);
+  const igdbHeight = igdbGame ? IGDB_COMPACT_CARD_HEIGHT : 0;
+  const mediaHeight = Math.max(1, fallbackHeight - igdbHeight);
 
   return (
     // The tile is a wrapper with two siblings: the link (the post) and the
@@ -532,6 +542,7 @@ function UnlockedMasonryCell({
     <div
       {...(isLivePhoto ? live.containerProps : null)}
       className="group relative overflow-hidden rounded-2xl bg-white/5"
+      style={{ height: fallbackHeight }}
     >
       {/* A post tile goes somewhere, so it is a link. It was `role="button"` with
           no tabIndex and no key handler: focusable by nothing, operable by
@@ -548,7 +559,7 @@ function UnlockedMasonryCell({
             text={textPreview || post.caption || ""}
             theme={post.textTheme}
             variant="grid"
-            style={{ minHeight: fallbackHeight, height: fallbackHeight }}
+            style={{ minHeight: mediaHeight, height: mediaHeight }}
           />
         ) : isLivePhoto && cover ? (
           <LivePhotoMedia live={live}>
@@ -559,7 +570,7 @@ function UnlockedMasonryCell({
               loading="lazy"
               draggable={false}
               className="block w-full object-cover"
-              style={{ height: fallbackHeight }}
+              style={{ height: mediaHeight }}
             />
           </LivePhotoMedia>
         ) : liveVideoUrl ? (
@@ -574,7 +585,7 @@ function UnlockedMasonryCell({
             loop
             playsInline
             className="block w-full object-cover"
-            style={{ height: fallbackHeight }}
+            style={{ height: mediaHeight }}
           />
         ) : cover ? (
           // Rendered at the height the packer RESERVED, not the image's natural
@@ -590,10 +601,10 @@ function UnlockedMasonryCell({
             alt={post.caption ?? ""}
             loading="lazy"
             className="block w-full object-cover"
-            style={{ height: fallbackHeight }}
+            style={{ height: mediaHeight }}
           />
         ) : (
-          <div style={{ height: fallbackHeight }} className="bg-white/6" />
+          <div style={{ height: mediaHeight }} className="bg-white/6" />
         )}
 
         {/* Top-right media indicator — Play for video, Grid for multi-image. */}
@@ -627,7 +638,10 @@ function UnlockedMasonryCell({
           Counts and actions stay visible on touch and desktop. The layer itself ignores
           the pointer so a click on the gradient or the timestamp still opens
           the post; only the buttons take clicks. */}
-      <div className="absolute inset-x-0 bottom-0 pointer-events-none">
+      <div
+        className="absolute inset-x-0 bottom-0 pointer-events-none"
+        style={{ bottom: igdbHeight }}
+      >
         <span
           aria-hidden
           className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/70 to-transparent"
@@ -668,6 +682,15 @@ function UnlockedMasonryCell({
           </span>
         </div>
       </div>
+
+      {igdbGame ? (
+        <div
+          className="absolute inset-x-0 bottom-0"
+          style={{ height: igdbHeight }}
+        >
+          <IgdbGameCard game={igdbGame} variant="compact" />
+        </div>
+      ) : null}
     </div>
   );
 }

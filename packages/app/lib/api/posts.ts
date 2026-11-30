@@ -9,6 +9,7 @@ import {
   normalizeTextPostTheme,
   resolveTextPostPresentation,
 } from "@dvnt/app/lib/posts/text-post";
+import { editorialMetadataProjectionFromRow } from "@dvnt/app/lib/posts/editorial-metadata-projection";
 
 interface CreatePostResponse {
   ok: boolean;
@@ -256,9 +257,11 @@ export function transformPost(
       ? firstMedia?.thumbnail || thumbnailEntry?.url || undefined
       : firstMedia?.url || undefined;
   const hasMultipleImages = media.length > 1;
+  const editorialProjection = editorialMetadataProjectionFromRow(dbPost);
 
   return {
     id: String(dbPost[DB.posts.id]),
+    ...editorialProjection.post,
     author: {
       id: author[DB.users.id] ? String(author[DB.users.id]) : undefined,
       username: author[DB.users.username] || "unknown",
@@ -266,6 +269,7 @@ export function transformPost(
       verified: author[DB.users.verified] || false,
       name:
         author[DB.users.firstName] || author[DB.users.username] || "Unknown",
+      ...editorialProjection.author,
     },
     media,
     kind: postKind,

@@ -2,6 +2,8 @@ import 'server-only'
 
 import { getStudioPool, studioTableExists, writeStudioAudit } from './server.ts'
 import { isUuid, validateReviewDecision } from './validation.ts'
+import { metadataJsonWithinLimit, validateStudioMetadata } from './igdb.ts'
+import { redactErrorMessage } from './redaction.ts'
 import type { MutationResult, StudioUser } from './types.ts'
 import { enqueueRenderContinuation } from '../editorial/job-chaining.ts'
 
@@ -280,6 +282,7 @@ export type CreateDraftInput = {
   summary: string
   publishAt: string | null
   sensitive: boolean
+  metadata?: Record<string, unknown>
 }
 
 const CONTENT_KINDS = new Set(['horoscope', 'news', 'history', 'culture', 'media_feature', 'lifestyle', 'adult_editorial', 'story', 'roundup'])
@@ -292,6 +295,9 @@ export async function createDraftMutation(actor: StudioUser, input: CreateDraftI
   if (!input.body.trim() || input.body.length > 8000) return failure('invalid_body', 'Body is required and must stay under 8000 characters')
   if (input.summary.length > 500) return failure('invalid_summary', 'Summary must stay under 500 characters')
   if (input.publishAt && Number.isNaN(new Date(input.publishAt).getTime())) return failure('invalid_publish_at', 'Publish time is invalid')
+  if (input.metadata !== undefined && (!validateStudioMetadata(input.metadata) || !metadataJsonWithinLimit(input.metadata))) {
+    return failure('invalid_metadata', 'Draft metadata is invalid')
+  }
   const db = getStudioPool()
   if (!db) return failure('database_unconfigured', 'Database is not configured')
   const client = await db.connect()
@@ -322,7 +328,11 @@ export async function createDraftMutation(actor: StudioUser, input: CreateDraftI
         adultLane ? 'after_dark' : 'sfw',
         adultLane,
         adultLane ? 'followers' : 'public',
-        JSON.stringify({ created_by: 'ai-studio', actor_user_id: actor.id }),
+        JSON.stringify({
+          ...(input.metadata ?? {}),
+          created_by: 'ai-studio',
+          actor_user_id: actor.id,
+        }),
       ],
     )
     await writeStudioAudit(client, {
@@ -451,6 +461,87 @@ export async function setSystemSettingMutation(actor: StudioUser, key: string, e
   } catch {
     await client.query('rollback').catch(() => undefined)
     return failure('mutation_failed', 'System setting could not be saved')
+  } finally {
+    client.release()
+  }
+}
+
+
+export async function retryEditorialJobMutation(actor: StudioUser, jobId: string): Promise<MutationResult> {
+  if (!(await requireTable('editorial_jobs'))) return unavailable('editorial_jobs')
+  if (!isUuid(jobId)) return failure('invalid_job', 'Job id is invalid')
+  if (!actor.capabilities.includes('configure')) return failure('forbidden', 'Your role cannot recover editorial jobs')
+  const db = getStudioPool()
+  if (!db) return failure('database_unconfigured', 'Database is not configured')
+  const client = await db.connect()
+  try {
+    await client.query('begin')
+    const current = await client.query<{
+      id: string
+      job_type: string
+      status: string
+      attempts: number
+      max_attempts: number
+      last_error_message: string | null
+    }>(
+      `select id, job_type, status, attempts, max_attempts, last_error_message
+         from public.editorial_jobs
+        where id = $1
+        for update`,
+      [jobId],
+    )
+    const row = current.rows[0]
+    if (!row) {
+      await client.query('rollback')
+      return failure('not_found', 'Job was not found')
+    }
+    if (!['failed', 'dead'].includes(row.status)) {
+      await client.query('rollback')
+      return failure('invalid_transition', `Only failed or dead jobs can be retried. This job is ${row.status}`)
+    }
+    if (row.job_type === 'publish' && !actor.capabilities.includes('production')) {
+      await client.query('rollback')
+      return failure('forbidden', 'Publish job recovery requires production access')
+    }
+    const updated = await client.query(
+      `update public.editorial_jobs
+          set status = 'pending',
+              run_at = now() + interval '5 seconds',
+              attempts = 0,
+              backoff = '{}'::jsonb,
+              finished_at = null,
+              lease_expires_at = null,
+              locked_by = null,
+              claim_expires_at = null,
+              claimed_by = null,
+              claimed_at = null,
+              heartbeat_at = null,
+              last_error = null,
+              last_error_code = null,
+              last_error_message = null,
+              updated_at = now()
+        where id = $1
+        returning id, job_type, status, run_at, attempts, max_attempts`,
+      [jobId],
+    )
+    await writeStudioAudit(client, {
+      actor,
+      action: 'editorial_job_manually_retried',
+      entityTable: 'editorial_jobs',
+      entityId: jobId,
+      before: {
+        status: row.status,
+        attempts: row.attempts,
+        max_attempts: row.max_attempts,
+        last_error_message: row.last_error_message ? redactErrorMessage(row.last_error_message) : null,
+      },
+      after: updated.rows[0],
+    })
+    await client.query('commit')
+    return success('Job requeued for the existing worker')
+  } catch {
+    await client.query('rollback').catch(() => undefined)
+    return failure('mutation_failed', 'Job could not be requeued')
   } finally {
     client.release()
   }

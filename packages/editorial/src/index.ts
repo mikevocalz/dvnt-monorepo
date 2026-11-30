@@ -13,6 +13,8 @@ export * from './pipeline.ts';
 export { zodiacSigns, commercialVerdictSchema, sourceStatusSchema, authRequirementSchema, adapterAuthStateSchema, rateLimitPolicySchema, rateLimitStateSchema, circuitStateSchema, healthStateSchema, freshnessPolicySchema, cacheMetadataSchema, licenceSchema, attributionSchema, rightsDecisionSchema, sanitizedItemSchema, fallbackPolicySchema, sourceDefinitionSchema, adapterFetchContextSchema, adapterResultSchema, AdapterConfigurationError, AdapterValidationError, AdapterRightsError } from './sources/types.ts';
 export type { CommercialVerdict, SourceStatus, AuthRequirement, AdapterAuthState, RateLimitPolicy, RateLimitState, CircuitState, HealthState, FreshnessPolicy, CacheMetadata, Licence, Attribution, RightsDecision, SanitizedItem, FallbackPolicy, SourceDefinition, AdapterFetchContext, AdapterResult, SourceAdapter, AdapterRuntime, JsonPrimitive, JsonValue, JsonObject } from './sources/types.ts';
 export * from './sources/http.ts';
+export * from './sources/igdb-api.ts';
+export * from './sources/igdb-metadata.ts';
 export * from './sources/cache.ts';
 export * from './sources/rights.ts';
 export * from './sources/registry.ts';

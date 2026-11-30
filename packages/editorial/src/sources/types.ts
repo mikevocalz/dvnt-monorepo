@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { igdbGameFactsSchema } from "../schemas.ts";
 
 export const zodiacSigns = [
   "aries",
@@ -158,6 +159,7 @@ export const sanitizedItemSchema = z.object({
   cache: cacheMetadataSchema.optional(),
   usageConstraints: z.array(z.string()).default([]),
   fallbackUsed: z.boolean().default(false),
+  igdbGame: igdbGameFactsSchema.optional(),
 });
 export type SanitizedItem = z.infer<typeof sanitizedItemSchema>;
 

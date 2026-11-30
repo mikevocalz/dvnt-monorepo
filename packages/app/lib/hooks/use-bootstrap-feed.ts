@@ -29,6 +29,7 @@ import {
   normalizeTextPostTheme,
   resolveTextPostPresentation,
 } from "@dvnt/app/lib/posts/text-post";
+import { editorialMetadataProjectionFromRow } from "@dvnt/app/lib/posts/editorial-metadata-projection";
 
 /**
  * Hydrate TanStack Query cache from bootstrap response.
@@ -58,9 +59,11 @@ function hydrateFromBootstrap(
               p.caption,
             )
           : { textSlides: [], caption: "", previewText: "" };
+      const editorialProjection = editorialMetadataProjectionFromRow(p);
 
       return {
         id: p.id,
+        ...editorialProjection.post,
         kind,
         textTheme:
           kind === "text" ? normalizeTextPostTheme(p.textTheme) : undefined,
@@ -81,6 +84,7 @@ function hydrateFromBootstrap(
           username: p.author.username,
           avatar: p.author.avatar,
           verified: p.author.verified,
+          ...editorialProjection.author,
         },
         media: media.map((m, index) => ({
           order: m.order ?? index,

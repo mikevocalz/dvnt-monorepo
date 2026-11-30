@@ -65,7 +65,7 @@ The chosen manual review behavior is cancellation. When content fails a publish-
 
 System defects complete `dead`. Missing job references, missing account or content rows, content-account mismatches, invalid author ids, missing idempotency keys, and non-publish job types are defects.
 
-Operational stops are not completion states. Emergency stop, paused or inactive accounts, disabled production publishing, and budget hard stop refuse publication before the write-path RPC. The lease is allowed to expire so the row can be retried if the operational block is cleared while the content remains fresh.
+Operational stops refuse publication before the write-path RPC. Emergency stop, inactive accounts, disabled production publishing, and budget hard stop are control-plane suppressions. For those states the publisher writes a `suppressed` publish log on a best-effort basis and completes an active leased publish job as `cancelled` with that reason. A paused account releases the job to `pending` ten minutes in the future without consuming the attempted unit, so the job can resume only after the account is active and every guard passes again. These rules prevent a leased row from waiting for the sweeper. Lease expiry is the backup path for every refusal if a completion write fails.
 
 ## Publish eligibility rechecks
 
@@ -73,7 +73,7 @@ Immediately before calling `create_post_idempotent`, the publisher rechecks:
 
 - active account status through `status` and `automation_state`
 - `production_publish_enabled = true`
-- the process-wide `EDITORIAL_EMERGENCY_STOP` flag and account `config` or `metadata` emergency stop flags
+- `editorial_system_settings.emergency_stop` and `production_publishing_enabled`, plus the process-wide `EDITORIAL_EMERGENCY_STOP` flag and account `config` or `metadata` emergency stop flags
 - the `editorial_budget_hard_stop(p_account_id)` RPC, which evaluates active account and network budget rows against succeeded usage rows
 - content approval state in `editorial_content.status`
 - licence and reuse permission

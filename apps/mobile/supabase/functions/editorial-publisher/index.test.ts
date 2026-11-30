@@ -29,6 +29,7 @@ class FakeEditorialStore implements EditorialStore {
   systemSettingsReads = 0;
   throwOnCreate = false;
   throwOnSystemSettings = false;
+  throwOnPublishLog = false;
   budgetHardStop = false;
   explicitApproval = true;
   approval: EditorialRow = {
@@ -147,6 +148,7 @@ class FakeEditorialStore implements EditorialStore {
   }
 
   insertPublishLog(row: PublishLogInsert): Promise<void> {
+    if (this.throwOnPublishLog) return Promise.reject(new Error("duplicate operation key"));
     this.publishLogs.push(row);
     return Promise.resolve();
   }
@@ -217,7 +219,7 @@ Deno.test("a configured service secret is required and the cron secret is not an
   assertEquals(serviceStore.rpcInputs.length, 1);
 });
 
-Deno.test("global production publishing disabled fails closed before reading the job", async () => {
+Deno.test("global production publishing disabled fails closed and clears an active lease", async () => {
   const store = new FakeEditorialStore();
   store.systemSettings = {
     singleton_key: "global",
@@ -227,18 +229,24 @@ Deno.test("global production publishing disabled fails closed before reading the
   const result = await invoke(store);
   assertEquals(result.status, 423);
   assertEquals(errorCode(result.body), "production_publish_disabled");
-  assertEquals(store.jobReads, 0);
+  assertEquals(store.jobReads, 1);
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.publishLogs.at(-1)?.status, "suppressed");
+  assertEquals(store.publishLogs.at(-1)?.error, "production_publish_disabled");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+  assertEquals(store.completions.at(-1)?.error, "production_publish_disabled");
 });
 
-Deno.test("a missing global settings row fails closed", async () => {
+Deno.test("a missing global settings row fails closed and clears an active lease", async () => {
   const store = new FakeEditorialStore();
   store.systemSettings = null;
   const result = await invoke(store);
   assertEquals(result.status, 423);
   assertEquals(errorCode(result.body), "production_publish_disabled");
-  assertEquals(store.jobReads, 0);
+  assertEquals(store.jobReads, 1);
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.publishLogs.at(-1)?.status, "suppressed");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
 });
 
 Deno.test("unreadable global settings fail closed without publication", async () => {
@@ -251,7 +259,7 @@ Deno.test("unreadable global settings fail closed without publication", async ()
   assertEquals(store.rpcInputs.length, 0);
 });
 
-Deno.test("the global settings emergency stop fails closed before reading the job", async () => {
+Deno.test("the global settings emergency stop fails closed and clears an active lease", async () => {
   const store = new FakeEditorialStore();
   store.systemSettings = {
     singleton_key: "global",
@@ -261,8 +269,29 @@ Deno.test("the global settings emergency stop fails closed before reading the jo
   const result = await invoke(store);
   assertEquals(result.status, 423);
   assertEquals(errorCode(result.body), "emergency_stop");
-  assertEquals(store.jobReads, 0);
+  assertEquals(store.jobReads, 1);
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.publishLogs.at(-1)?.status, "suppressed");
+  assertEquals(store.publishLogs.at(-1)?.error, "emergency_stop");
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+  assertEquals(store.completions.at(-1)?.error, "emergency_stop");
+});
+
+Deno.test("control-stop lease clearing survives a duplicate publish-log write", async () => {
+  const store = new FakeEditorialStore();
+  store.systemSettings = {
+    singleton_key: "global",
+    emergency_stop: true,
+    production_publishing_enabled: true,
+  };
+  store.throwOnPublishLog = true;
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "emergency_stop");
+  assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.length, 1);
+  assertEquals(store.completions[0].status, "cancelled");
+  assertEquals(store.completions[0].error, "emergency_stop");
 });
 
 Deno.test("an expired job is refused before publication", async () => {
@@ -276,7 +305,7 @@ Deno.test("an expired job is refused before publication", async () => {
   assertEquals(store.completions.length, 0);
 });
 
-Deno.test("a paused account is refused before publication", async () => {
+Deno.test("a paused account is refused and its lease is released without consuming an attempt", async () => {
   const store = new FakeEditorialStore({
     account: { status: "paused", automation_state: "paused" },
   });
@@ -284,9 +313,13 @@ Deno.test("a paused account is refused before publication", async () => {
   assertEquals(result.status, 409);
   assertEquals(errorCode(result.body), "account_paused");
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.publishLogs.at(-1)?.status, "suppressed");
+  assertEquals(store.completions.at(-1)?.status, "pending");
+  assertEquals(store.completions.at(-1)?.attempts, 0);
+  assertEquals(store.completions.at(-1)?.nextRunAt, "2026-12-01T12:10:00.000Z");
 });
 
-Deno.test("production publishing stays disabled unless explicitly enabled", async () => {
+Deno.test("production publishing stays disabled unless explicitly enabled and clears the lease", async () => {
   const store = new FakeEditorialStore({
     account: { production_publish_enabled: false },
   });
@@ -294,6 +327,8 @@ Deno.test("production publishing stays disabled unless explicitly enabled", asyn
   assertEquals(result.status, 423);
   assertEquals(errorCode(result.body), "production_publish_disabled");
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+  assertEquals(store.completions.at(-1)?.error, "production_publish_disabled");
 });
 
 Deno.test("missing licence or reuse permission is cancelled for manual review", async () => {
@@ -568,13 +603,15 @@ Deno.test("publish failure at the attempt cap marks the job dead", async () => {
   assertEquals(store.publishLogs.at(-1)?.status, "failed");
 });
 
-Deno.test("budget hard stop is refused before publication", async () => {
+Deno.test("budget hard stop is refused before publication and clears the lease", async () => {
   const store = new FakeEditorialStore();
   store.budgetHardStop = true;
   const result = await invoke(store);
   assertEquals(result.status, 423);
   assertEquals(errorCode(result.body), "budget_hard_stop");
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+  assertEquals(store.completions.at(-1)?.error, "budget_hard_stop");
 });
 
 Deno.test("global emergency stop is refused before publication", async () => {
@@ -591,6 +628,8 @@ Deno.test("global emergency stop is refused before publication", async () => {
   const body = await response.json() as Record<string, unknown>;
   assertEquals(errorCode(body), "emergency_stop");
   assertEquals(store.rpcInputs.length, 0);
+  assertEquals(store.completions.at(-1)?.status, "cancelled");
+  assertEquals(store.completions.at(-1)?.error, "emergency_stop");
 });
 
 Deno.test("After Dark content with missing visibility is cancelled", async () => {
