@@ -290,13 +290,14 @@ export async function createDraftMutation(actor: StudioUser, input: CreateDraftI
       await client.query('rollback')
       return failure('not_found', 'Account was not found')
     }
+    const adultLane = input.sensitive || input.kind === 'adult_editorial'
     const inserted = await client.query(
       `insert into public.editorial_content(
          account_id, editorial_date, kind, title, body, summary, status,
-         approval_required, sensitive, publish_at, render_state, metadata
+         approval_required, sensitive, publish_at, render_state, classification, is_nsfw, visibility, metadata
        ) values (
          $1, (now() at time zone 'America/New_York')::date, $2, $3, $4, $5, 'review',
-         true, $6, $7, 'not_required', $8::jsonb
+         true, $6, $7, 'not_required', $8, $9, $10, $11::jsonb
        ) returning id, status`,
       [
         input.accountId,
@@ -306,6 +307,9 @@ export async function createDraftMutation(actor: StudioUser, input: CreateDraftI
         input.summary.trim(),
         input.sensitive,
         input.publishAt,
+        adultLane ? 'after_dark' : 'sfw',
+        adultLane,
+        adultLane ? 'followers' : 'public',
         JSON.stringify({ created_by: 'ai-studio', actor_user_id: actor.id }),
       ],
     )

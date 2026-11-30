@@ -180,6 +180,27 @@ function validatedSourceRights(row: EditorialSourceItemRow): ValidatedSourceRigh
   };
 }
 
+function generatedContentKind(account: EditorialAccountConfig): "news" | "adult_editorial" {
+  return account.handle === "@dvntafterdark" ? "adult_editorial" : "news";
+}
+
+function classificationFieldsForKind(kind: string): Record<string, unknown> {
+  if (kind === "adult_editorial") {
+    return {
+      classification: "after_dark",
+      is_nsfw: true,
+      visibility: "followers",
+      sensitive: true,
+    };
+  }
+  return {
+    classification: "sfw",
+    is_nsfw: false,
+    visibility: "public",
+    sensitive: false,
+  };
+}
+
 function sourceItemFromRow(row: EditorialSourceItemRow): SourceItem | undefined {
   if (row.status !== "verified" || !row.url || !row.title) return undefined;
   const rights = validatedSourceRights(row);
@@ -545,11 +566,13 @@ async function runSourceGeneration(
   const manual = context.approvalMode === "manual" || context.approvalMode === "manual_always" || moderation.decision === "manual";
   const dbStatus = moderation.decision === "refuse" ? "rejected" : manual ? "review" : "approved";
   const exactHash = exactContentHash(`${written.output.headline}\n${written.output.caption}\n${written.output.summary}`);
+  const contentKind = generatedContentKind(context.account);
   const contentId = await store.insertContent({
     account_id: context.accountId,
     editorial_date: editorialDate,
     sign: null,
-    kind: "news",
+    kind: contentKind,
+    ...classificationFieldsForKind(contentKind),
     title: written.output.headline,
     body: written.output.caption,
     summary: written.output.summary,

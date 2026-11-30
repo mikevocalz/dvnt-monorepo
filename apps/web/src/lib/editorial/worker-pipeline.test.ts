@@ -275,3 +275,34 @@ test("verified source rows without explicit reuse permission fail closed", async
   assert.equal(result.body.error, "unconfigured");
   assert.equal(generateCalled, false);
 });
+
+
+test("After Dark generation is stored in the followers-only adult editorial lane", async () => {
+  const post = {
+    headline: "Shadow carries the form",
+    caption: "A measured gallery note on figure and shadow.",
+    summary: "A public-domain figure study considered through line and light.",
+    altText: "Sepia editorial card for a figure study.",
+    category: "figurative painting",
+    disclosures: ["AI-assisted editorial"],
+    hashtags: [],
+    claims: [],
+    sourceIds: ["src-row-1"],
+  };
+  const { store, state } = createFakeStore({
+    jobs: [makeJobRow({ job_type: "generate", content_id: null })],
+    accounts: [makeAccountRow({ handle: "@dvntafterdark", approval_mode: "manual_always" })],
+    sourceItems: [sourceItem()],
+  });
+  const result = await executeWorkerJob(
+    { store, env: { OPENAI_API_KEY: "x" }, generateStructured: fakeGenerate(post).generate as never },
+    baseInput,
+  );
+  assert.equal(result.status, 200);
+  const content = state.insertedContents[0];
+  assert.equal(content.kind, "adult_editorial");
+  assert.equal(content.classification, "after_dark");
+  assert.equal(content.is_nsfw, true);
+  assert.equal(content.visibility, "followers");
+  assert.equal(content.sensitive, true);
+});
