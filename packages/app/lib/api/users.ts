@@ -15,6 +15,12 @@ import {
   buildUserSearchFilters,
   userDisplayName,
 } from "./user-search-query";
+import {
+  isEditorialAccount,
+  normalizeZodiacSign,
+  type ZodiacSign,
+} from "../posts/editorial-post";
+import { excludeEditorialAccounts } from "../profile/editorial-discovery";
 
 /**
  * Did PostgREST reject our credentials (as opposed to failing for a real
@@ -130,6 +136,140 @@ async function getLiveProfileCounts(targetUserId: number | null | undefined) {
     followingCount: Number(data[DB.users.followingCount]) || 0,
     postsCount: Number(data[DB.users.postsCount]) || 0,
   };
+}
+
+// ─── Editorial account guardrails ────────────────────────────────────
+//
+// Editorial accounts are content surfaces, not members. They never count as
+// members, never appear in discovery, and cannot participate in member to
+// member interactions in either direction. These helpers are the client side
+// contract; server enforcement lives in edge functions and RLS, which are
+// outside the files this change owns.
+
+/** Interactions an editorial account can never initiate or receive. */
+export type EditorialInteractionKind =
+  | "dm"
+  | "call"
+  | "sneaky_lynk"
+  | "ticket"
+  | "subscription";
+
+export const EDITORIAL_INTERACTION_KINDS: readonly EditorialInteractionKind[] = [
+  "dm",
+  "call",
+  "sneaky_lynk",
+  "ticket",
+  "subscription",
+];
+
+/**
+ * True when the interaction must be blocked because either side is an
+ * editorial account. Anything missing an explicit editorial marker is
+ * treated as a member, never guessed.
+ */
+export function isEditorialInteractionBlocked(
+  initiator: unknown,
+  target: unknown,
+): boolean {
+  return isEditorialAccount(initiator) || isEditorialAccount(target);
+}
+
+/**
+ * Throws when either side is editorial. API paths for DMs, calls, Sneaky
+ * Lynk, tickets and subscriptions call this before initiating so a blocked
+ * attempt fails loudly at the seam rather than reaching the server.
+ */
+export function assertEditorialInteractionAllowed(
+  kind: EditorialInteractionKind,
+  initiator: unknown,
+  target: unknown,
+): void {
+  if (isEditorialInteractionBlocked(initiator, target)) {
+    throw Object.assign(
+      new Error(`Editorial accounts cannot send or receive ${kind} interactions.`),
+      { name: "EditorialInteractionBlocked", kind },
+    );
+  }
+}
+
+function normalizeInteractionUserId(userId: string | number | null | undefined): number | null {
+  const value = Number(userId);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * Batch read of users.account_kind for integer user ids. Returns a map keyed
+ * by stringified id. Rows that are missing or unreadable simply have no
+ * entry; callers treat an absent entry as a member, because editorial rows
+ * are always explicitly marked by the migration backfill.
+ */
+export async function getAccountKindsById(
+  userIds: ReadonlyArray<string | number | null | undefined>,
+): Promise<Record<string, string>> {
+  const ids = [
+    ...new Set(
+      userIds
+        .map(normalizeInteractionUserId)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  if (ids.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from(DB.users.table)
+    .select(`${DB.users.id}, account_kind`)
+    .in(DB.users.id, ids);
+
+  if (error) {
+    console.error("[Users] getAccountKindsById error:", error);
+    return {};
+  }
+
+  const kinds: Record<string, string> = {};
+  for (const row of (data as any[]) ?? []) {
+    const kind = row?.account_kind;
+    if (typeof kind === "string" && kind.trim()) {
+      kinds[String(row[DB.users.id])] = kind.trim();
+    }
+  }
+  return kinds;
+}
+
+/**
+ * Async guard for API paths that only hold user ids. Resolves account_kind
+ * for both sides, then applies the same block as the pure guard. Editorial
+ * rows always carry the marker, so an id with no row or no kind is a member.
+ */
+export async function assertEditorialInteractionAllowedById(
+  kind: EditorialInteractionKind,
+  initiatorId: string | number | null | undefined,
+  targetId: string | number | null | undefined,
+): Promise<void> {
+  const kinds = await getAccountKindsById([initiatorId, targetId]);
+  const kindOf = (id: string | number | null | undefined) => {
+    const normalized = normalizeInteractionUserId(id);
+    if (normalized === null) return undefined;
+    const value = kinds[String(normalized)];
+    return value ? { account_kind: value } : undefined;
+  };
+  assertEditorialInteractionAllowed(kind, kindOf(initiatorId), kindOf(targetId));
+}
+
+/**
+ * Validate an opt-in zodiac sign update. Returns the normalized sign, or
+ * null when the member clears it. Throws on anything else: the sign is only
+ * ever chosen explicitly by the member and is never derived from a date of
+ * birth or an ID scan, so there is no valid input outside the twelve signs.
+ */
+export function validateZodiacSignInput(value: unknown): ZodiacSign | null {
+  if (value === null || value === undefined) return null;
+  const sign = normalizeZodiacSign(value);
+  if (!sign) {
+    throw Object.assign(new Error("Choose a valid zodiac sign or clear it."), {
+      name: "InvalidZodiacSign",
+    });
+  }
+  return sign;
 }
 
 export const usersApi = {
@@ -519,9 +659,21 @@ export const usersApi = {
     website?: string;
     links?: string[];
     avatar?: string;
+    // Opt-in zodiac sign: omit = untouched, null = clear. Never derived from
+    // a date of birth or an ID scan; only an explicit member choice reaches
+    // this payload, validated before it leaves the client.
+    zodiacSign?: string | null;
   }) {
     try {
       console.log("[Users] updateProfile via Edge Function:", updates);
+
+      const zodiacPayload: { zodiacSign?: string | null } = {};
+      if (updates.zodiacSign !== undefined) {
+        zodiacPayload.zodiacSign =
+          updates.zodiacSign === null
+            ? null
+            : validateZodiacSignInput(updates.zodiacSign);
+      }
 
       const primaryPayload = {
         name: updates.name,
@@ -545,6 +697,7 @@ export const usersApi = {
         ...(updates.eventAudience !== undefined
           ? { eventAudience: updates.eventAudience }
           : {}),
+        ...zodiacPayload,
       };
 
       // NO silent retry-without-optional-fields here. There used to be one: on
@@ -613,7 +766,7 @@ export const usersApi = {
       });
       if (error) throw error;
 
-      return ((data as any[]) ?? []).map((u) => ({
+      const rows = ((data as any[]) ?? []).map((u) => ({
         id: String(u.id),
         username: u.username || "",
         name: u.name || u.username || "",
@@ -621,7 +774,50 @@ export const usersApi = {
         verified: Boolean(u.verified),
         bio: u.bio || "",
         postsCount: 0,
+        // Pass through whatever account marker the RPC projection carries so
+        // the explicit-marker filter below can see it.
+        ...(u.account_kind || u.accountKind
+          ? { account_kind: u.account_kind ?? u.accountKind }
+          : {}),
       }));
+
+      // Editorial accounts never appear in discovery. The RPC projection is
+      // SQL-owned and outside this contract, so verify the markers here: one
+      // batched account_kind read for the returned ids, then drop every row
+      // marked editorial. When the read fails there is no marker evidence to
+      // act on, so rows pass through unchanged rather than discovery going
+      // dark over a transient error.
+      let verified = rows;
+      const ids = rows
+        .map((row) => Number(row.id))
+        .filter((id) => Number.isSafeInteger(id) && id > 0);
+      if (ids.length > 0) {
+        const { data: kindRows, error: kindError } = await supabase
+          .from(DB.users.table)
+          .select(`${DB.users.id}, account_kind`)
+          .in(DB.users.id, ids);
+        if (kindError) {
+          console.error("[Users] getNewestUsers account_kind read error:", kindError);
+        } else {
+          const kindById = new Map(
+            ((kindRows as any[]) ?? []).map((row) => [
+              String(row[DB.users.id]),
+              row.account_kind,
+            ]),
+          );
+          verified = excludeEditorialAccounts(
+            rows.map((row) =>
+              kindById.has(row.id)
+                ? { ...row, account_kind: kindById.get(row.id) }
+                : row,
+            ),
+          );
+        }
+      } else {
+        verified = excludeEditorialAccounts(rows);
+      }
+
+      return verified.map(({ account_kind: _accountKind, ...row }) => row);
     } catch (error) {
       console.error("[Users] getNewestUsers error:", error);
       return [];
@@ -652,6 +848,7 @@ export const usersApi = {
           ${DB.users.lastName},
           ${DB.users.bio},
           ${DB.users.verified},
+          account_kind,
           avatar:${DB.users.avatarId}(url)
         `,
           { count: "exact" },
@@ -659,11 +856,19 @@ export const usersApi = {
 
       for (const filter of filters) builder = builder.or(filter);
 
+      // Editorial accounts never appear in member discovery. Repeated or()
+      // params are AND-ed by PostgREST (same behavior the per-token name
+      // groups above rely on), and the null branch keeps unmarked member
+      // rows visible. The projection filter below is the second net in case
+      // a row shape ever bypasses the query filter.
+      builder = builder.or("account_kind.is.null,account_kind.neq.editorial");
+
       const { data, error, count } = await builder.limit(limit);
 
       if (error) throw error;
 
-      const docs = (data || []).map((user: any) => ({
+      const memberRows = excludeEditorialAccounts((data || []) as any[]);
+      const docs = memberRows.map((user: any) => ({
         id: String(user[DB.users.id]),
         authId: user[DB.users.authId] || "",
         username: user[DB.users.username] || "unknown",

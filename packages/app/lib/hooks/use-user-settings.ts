@@ -25,6 +25,14 @@ export interface NotificationPrefs {
   messages: boolean;
   liveVideos: boolean;
   emailNotifications: boolean;
+  /** Master toggle for editorial notifications. On unless turned off. */
+  editorial: boolean;
+  /**
+   * Per editorial account mutes, keyed by account id. Only an explicit
+   * false mutes an account; a missing key means notifications are allowed,
+   * still subject to the master toggle and the daily network cap.
+   */
+  editorialAccounts: Record<string, boolean>;
 }
 
 export interface PrivacySettings {
@@ -66,7 +74,36 @@ const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   messages: true,
   liveVideos: false,
   emailNotifications: false,
+  editorial: true,
+  editorialAccounts: {},
 };
+
+/**
+ * Coerce a stored notification preference blob into a safe shape. Malformed
+ * editorial fields fall back to defaults instead of crashing the settings
+ * screen or silently un-muting accounts: a non-object editorialAccounts is
+ * dropped, and non-boolean entries inside it are dropped as well.
+ */
+export function resolveNotificationPrefs(stored: unknown): NotificationPrefs {
+  const raw =
+    stored && typeof stored === "object" && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>)
+      : {};
+  const merged = { ...DEFAULT_NOTIFICATION_PREFS, ...raw } as NotificationPrefs;
+  // The master toggle is on unless explicitly false; anything else that is
+  // not a boolean falls back to the default rather than un-muting editorial.
+  merged.editorial = raw.editorial === false ? false : DEFAULT_NOTIFICATION_PREFS.editorial;
+
+  const accounts: Record<string, boolean> = {};
+  const storedAccounts = raw.editorialAccounts;
+  if (storedAccounts && typeof storedAccounts === "object" && !Array.isArray(storedAccounts)) {
+    for (const [accountId, value] of Object.entries(storedAccounts as Record<string, unknown>)) {
+      if (typeof value === "boolean" && accountId.trim()) accounts[accountId] = value;
+    }
+  }
+  merged.editorialAccounts = accounts;
+  return merged;
+}
 
 const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   privateAccount: false,
@@ -312,10 +349,9 @@ function useUpdateSettings<K extends keyof AllUserSettings>(
 export function useNotificationPrefs() {
   const allSettings = useAllSettings();
 
-  const data: NotificationPrefs = {
-    ...DEFAULT_NOTIFICATION_PREFS,
-    ...((allSettings.data as any)?.notifications || {}),
-  };
+  const data: NotificationPrefs = resolveNotificationPrefs(
+    (allSettings.data as any)?.notifications,
+  );
 
   return {
     ...allSettings,

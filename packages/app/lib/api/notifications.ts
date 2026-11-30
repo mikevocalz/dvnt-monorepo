@@ -440,6 +440,155 @@ async function getLikedActivityDirect(limit: number): Promise<{
   };
 }
 
+// ─── Editorial notification guardrails ───────────────────────────────
+//
+// Editorial notifications are capped at two per member per day across the
+// whole editorial network, on top of the member's existing notification
+// preferences and their per-account toggles. Cosmic editorial is stricter:
+// it only reaches a member whose opt-in zodiac sign matches the sign the
+// notification targets, and at most once per day. These helpers are pure so
+// the server send path and the client preview path share one contract.
+
+/** Network-wide cap on editorial notifications per member per day. */
+export const EDITORIAL_DAILY_NETWORK_CAP = 2;
+
+/** Cosmic editorial cap per member per day, inside the network cap. */
+export const COSMIC_EDITORIAL_DAILY_CAP = 1;
+
+/**
+ * Structural shape of the notification preferences the editorial decision
+ * reads. Matches the editorial fields of NotificationPrefs in
+ * lib/hooks/use-user-settings; duplicated structurally here so this API
+ * module never imports a React hook module.
+ */
+export interface EditorialNotificationPreferenceShape {
+  pauseAll?: unknown;
+  editorial?: unknown;
+  editorialAccounts?: unknown;
+}
+
+export interface EditorialNotificationSendInput {
+  /** Stored preference blob for the receiving member, or its editorial slice. */
+  prefs?: EditorialNotificationPreferenceShape | null;
+  /** The editorial account the notification comes from. */
+  accountId: string | number | null | undefined;
+  /** Editorial channel, e.g. "cosmic". Case-insensitive. */
+  channel?: string | null;
+  /** The zodiac sign this notification targets, when sign-specific. */
+  notificationSign?: string | null;
+  /** The receiving member's opt-in zodiac sign, null when never chosen. */
+  recipientSign?: string | null;
+  /** Editorial notifications already sent to this member today, network-wide. */
+  editorialSentToday: number;
+  /** Cosmic editorial notifications already sent to this member today. */
+  cosmicSentToday?: number;
+}
+
+export type EditorialSendRejection =
+  | "pause_all"
+  | "editorial_master_off"
+  | "editorial_account_muted"
+  | "editorial_daily_cap"
+  | "cosmic_recipient_sign_missing"
+  | "cosmic_sign_mismatch"
+  | "cosmic_daily_cap";
+
+export interface EditorialSendDecision {
+  allowed: boolean;
+  reason: EditorialSendRejection | "allowed";
+}
+
+function normalizedChannel(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function normalizedSign(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function nonNegativeCount(value: unknown): number {
+  const count = Number(value);
+  return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+}
+
+/**
+ * Per-account toggle lookup with safe coercion. Missing or malformed stored
+ * values mean the account is not muted; only an explicit false mutes it.
+ */
+export function isEditorialAccountMuted(
+  prefs: EditorialNotificationPreferenceShape | null | undefined,
+  accountId: string | number | null | undefined,
+): boolean {
+  const accounts = prefs?.editorialAccounts;
+  if (accountId === null || accountId === undefined) return false;
+  if (!accounts || typeof accounts !== "object" || Array.isArray(accounts)) {
+    return false;
+  }
+  return (accounts as Record<string, unknown>)[String(accountId)] === false;
+}
+
+/**
+ * Master editorial toggle with a safe default. Editorial notifications are
+ * on unless the member turned them off; malformed stored values fall back
+ * to the default rather than crashing the send path.
+ */
+export function isEditorialMasterEnabled(
+  prefs: EditorialNotificationPreferenceShape | null | undefined,
+): boolean {
+  return prefs?.editorial !== false;
+}
+
+/**
+ * Decide whether an editorial notification may send to one member right
+ * now. Pure: every input is a value, so the server send path and tests
+ * share the exact contract without a push client or a mock server.
+ */
+export function editorialSendDecision(
+  input: EditorialNotificationSendInput,
+): EditorialSendDecision {
+  const prefs = input.prefs;
+  if (prefs?.pauseAll === true) return { allowed: false, reason: "pause_all" };
+  if (!isEditorialMasterEnabled(prefs)) {
+    return { allowed: false, reason: "editorial_master_off" };
+  }
+  if (isEditorialAccountMuted(prefs, input.accountId)) {
+    return { allowed: false, reason: "editorial_account_muted" };
+  }
+  if (nonNegativeCount(input.editorialSentToday) >= EDITORIAL_DAILY_NETWORK_CAP) {
+    return { allowed: false, reason: "editorial_daily_cap" };
+  }
+
+  const channel = normalizedChannel(input.channel);
+  const notificationSign = normalizedSign(input.notificationSign);
+  const isCosmic =
+    channel === "cosmic" || channel === "astrology" || notificationSign !== null;
+  if (isCosmic) {
+    const recipientSign = normalizedSign(input.recipientSign);
+    if (!recipientSign) {
+      return { allowed: false, reason: "cosmic_recipient_sign_missing" };
+    }
+    if (notificationSign && recipientSign !== notificationSign) {
+      return { allowed: false, reason: "cosmic_sign_mismatch" };
+    }
+    if (nonNegativeCount(input.cosmicSentToday) >= COSMIC_EDITORIAL_DAILY_CAP) {
+      return { allowed: false, reason: "cosmic_daily_cap" };
+    }
+  }
+
+  return { allowed: true, reason: "allowed" };
+}
+
+/** Boolean convenience over editorialSendDecision for call sites. */
+export function canSendEditorialNotification(
+  input: EditorialNotificationSendInput,
+): boolean {
+  return editorialSendDecision(input).allowed;
+}
+
 export const notificationsApi = {
   /**
    * Get notifications for current user
