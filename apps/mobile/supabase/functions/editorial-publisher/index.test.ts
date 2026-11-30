@@ -17,11 +17,18 @@ class FakeEditorialStore implements EditorialStore {
   content: EditorialRow;
   account: EditorialRow;
   mediaAssets: EditorialRow[];
+  systemSettings: EditorialRow | null = {
+    singleton_key: "global",
+    emergency_stop: false,
+    production_publishing_enabled: true,
+  };
   rpcInputs: CreatePostRpcInput[] = [];
   publishLogs: PublishLogInsert[] = [];
   completions: CompleteJobInput[] = [];
   jobReads = 0;
+  systemSettingsReads = 0;
   throwOnCreate = false;
+  throwOnSystemSettings = false;
   budgetHardStop = false;
   explicitApproval = true;
   approval: EditorialRow = {
@@ -95,6 +102,12 @@ class FakeEditorialStore implements EditorialStore {
     ];
   }
 
+  readSystemSettings(): Promise<EditorialRow | null> {
+    this.systemSettingsReads += 1;
+    if (this.throwOnSystemSettings) return Promise.reject(new Error("synthetic settings failure"));
+    return Promise.resolve(this.systemSettings);
+  }
+
   readJob(_jobId: string): Promise<EditorialRow | null> {
     this.jobReads += 1;
     return Promise.resolve(this.job);
@@ -149,17 +162,24 @@ class FakeEditorialStore implements EditorialStore {
   }
 }
 
-async function invoke(store: FakeEditorialStore, secret = SECRET, key = KEY): Promise<{
+async function invoke(
+  store: FakeEditorialStore,
+  secret = SECRET,
+  key = KEY,
+  options: { serviceSecret?: string; authHeader?: "cron" | "service" } = {},
+): Promise<{
   status: number;
   body: Record<string, unknown>;
 }> {
+  const authHeader = options.authHeader || (options.serviceSecret ? "service" : "cron");
+  const secretHeader = authHeader === "service" ? "x-editorial-service-secret" : "x-cron-secret";
   const response = await handlePublisherRequest(
     new Request("https://functions.test/editorial-publisher", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-cron-secret": secret },
+      headers: { "Content-Type": "application/json", [secretHeader]: secret },
       body: JSON.stringify({ jobId: "00000000-0000-4000-8000-000000000001", idempotencyKey: key }),
     }),
-    { cronSecret: SECRET, store, now: NOW },
+    { cronSecret: SECRET, serviceSecret: options.serviceSecret, store, now: NOW },
   );
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
@@ -174,6 +194,73 @@ Deno.test("unauthorized requests are refused before any store read", async () =>
   const result = await invoke(store, "wrong-secret");
   assertEquals(result.status, 403);
   assertEquals(errorCode(result.body), "unauthorized");
+  assertEquals(store.jobReads, 0);
+  assertEquals(store.systemSettingsReads, 0);
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("a configured service secret is required and the cron secret is not an alternative", async () => {
+  const serviceSecret = "test-service-secret";
+  const cronAttempt = await invoke(new FakeEditorialStore(), SECRET, KEY, {
+    serviceSecret,
+    authHeader: "cron",
+  });
+  assertEquals(cronAttempt.status, 403);
+  assertEquals(errorCode(cronAttempt.body), "unauthorized");
+
+  const serviceStore = new FakeEditorialStore();
+  const serviceAttempt = await invoke(serviceStore, serviceSecret, KEY, {
+    serviceSecret,
+    authHeader: "service",
+  });
+  assertEquals(serviceAttempt.status, 200);
+  assertEquals(serviceStore.rpcInputs.length, 1);
+});
+
+Deno.test("global production publishing disabled fails closed before reading the job", async () => {
+  const store = new FakeEditorialStore();
+  store.systemSettings = {
+    singleton_key: "global",
+    emergency_stop: false,
+    production_publishing_enabled: false,
+  };
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "production_publish_disabled");
+  assertEquals(store.jobReads, 0);
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("a missing global settings row fails closed", async () => {
+  const store = new FakeEditorialStore();
+  store.systemSettings = null;
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "production_publish_disabled");
+  assertEquals(store.jobReads, 0);
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("unreadable global settings fail closed without publication", async () => {
+  const store = new FakeEditorialStore();
+  store.throwOnSystemSettings = true;
+  const result = await invoke(store);
+  assertEquals(result.status, 503);
+  assertEquals(errorCode(result.body), "system_settings_unavailable");
+  assertEquals(store.jobReads, 0);
+  assertEquals(store.rpcInputs.length, 0);
+});
+
+Deno.test("the global settings emergency stop fails closed before reading the job", async () => {
+  const store = new FakeEditorialStore();
+  store.systemSettings = {
+    singleton_key: "global",
+    emergency_stop: true,
+    production_publishing_enabled: true,
+  };
+  const result = await invoke(store);
+  assertEquals(result.status, 423);
+  assertEquals(errorCode(result.body), "emergency_stop");
   assertEquals(store.jobReads, 0);
   assertEquals(store.rpcInputs.length, 0);
 });

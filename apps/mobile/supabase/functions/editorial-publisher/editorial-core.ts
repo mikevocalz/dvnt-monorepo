@@ -60,6 +60,7 @@ export interface CompleteJobInput {
 }
 
 export interface EditorialStore {
+  readSystemSettings(): Promise<EditorialRow | null>;
   readJob(jobId: string): Promise<EditorialRow | null>;
   readContent(contentId: string | number): Promise<EditorialRow | null>;
   readAccount(accountId: string | number): Promise<EditorialRow | null>;
@@ -243,8 +244,10 @@ export function publisherAuthorized(
   cronSecret: string,
   serviceSecret?: string,
 ): boolean {
-  if (secretsEqual(headers.get("x-cron-secret"), cronSecret)) return true;
-  return Boolean(serviceSecret) && secretsEqual(headers.get("x-editorial-service-secret"), serviceSecret || "");
+  if (serviceSecret) {
+    return secretsEqual(headers.get("x-editorial-service-secret"), serviceSecret);
+  }
+  return secretsEqual(headers.get("x-cron-secret"), cronSecret);
 }
 
 function jobAccountId(job: EditorialRow): string | number | null {
@@ -727,6 +730,34 @@ export async function executeEditorialPublish(
   const input = parsed.input;
   const now = deps.now || new Date();
 
+  let systemSettings: EditorialRow | null = null;
+  try {
+    systemSettings = await store.readSystemSettings();
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: "system_settings_unavailable",
+      message: "Editorial system settings could not be read, so publication is closed",
+    };
+  }
+  if (systemSettings?.emergency_stop === true) {
+    return {
+      ok: false,
+      status: 423,
+      code: "emergency_stop",
+      message: "Editorial publishing is stopped globally",
+    };
+  }
+  if (systemSettings?.production_publishing_enabled !== true) {
+    return {
+      ok: false,
+      status: 423,
+      code: "production_publish_disabled",
+      message: "Editorial production publishing is not enabled globally",
+    };
+  }
+
   const job = await store.readJob(input.jobId);
   if (!job) {
     return { ok: false, status: 404, code: "job_not_found", message: "Editorial job was not found" };
@@ -947,7 +978,7 @@ export async function handlePublisherRequest(
   if (req.method !== "POST") {
     return outcomeResponse({ ok: false, status: 405, code: "method_not_allowed", message: "Method not allowed" });
   }
-  if (!deps.cronSecret) {
+  if (!deps.serviceSecret && !deps.cronSecret) {
     return outcomeResponse({ ok: false, status: 503, code: "not_configured", message: "Publisher secret is not configured" });
   }
   if (!publisherAuthorized(req.headers, deps.cronSecret, deps.serviceSecret)) {

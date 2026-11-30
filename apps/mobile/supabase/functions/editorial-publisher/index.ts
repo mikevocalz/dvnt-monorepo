@@ -69,6 +69,15 @@ function rowsOrEmpty(result: QueryResult): EditorialRow[] {
 
 function makeEditorialStore(supabase: SupabaseLike): EditorialStore {
   return {
+    async readSystemSettings() {
+      const result = await supabase
+        .from("editorial_system_settings")
+        .select("singleton_key, emergency_stop, production_publishing_enabled")
+        .eq("singleton_key", "global")
+        .maybeSingle();
+      return rowOrNull(result);
+    },
+
     async readJob(jobId) {
       const result = await supabase.from("editorial_jobs").select("*").eq("id", jobId).maybeSingle();
       return rowOrNull(result);
