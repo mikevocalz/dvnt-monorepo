@@ -42,6 +42,7 @@ import {
   type HostDashboardEvent,
 } from "@dvnt/app/lib/api/privileged";
 import { tierAccent } from "@dvnt/app/lib/theme/tier-colors";
+import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import type { EventDraftSummary } from "@dvnt/app/lib/api/event-drafts";
 import { useHostSectionsStore } from "./host-sections-store";
 
@@ -237,19 +238,34 @@ function CollapsibleSection({
 
 function SavedDrafts({
   drafts,
+  loading,
+  failed,
+  onRetry,
   onOpen,
   onDelete,
 }: {
   drafts: EventDraftSummary[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  if (drafts.length === 0) return null;
   return (
-    <section>
-      <p className="px-2 pt-6 pb-2 text-[11px] font-semibold uppercase tracking-wide text-white/45">
-        SAVED DRAFTS · {drafts.length}
-      </p>
+    <section id="saved-event-drafts" aria-labelledby="saved-event-drafts-heading" className="scroll-mt-20">
+      <h2 id="saved-event-drafts-heading" className="px-2 pt-4 pb-2 text-sm font-semibold">
+        Saved drafts{drafts.length > 0 ? ` · ${drafts.length}` : ""}
+      </h2>
+      {loading ? (
+        <p role="status" className="px-2 py-2 text-sm text-white/60">Loading saved drafts…</p>
+      ) : failed ? (
+        <div className="flex items-center gap-3 px-2 py-2">
+          <p role="status" className="text-sm text-white/70">Couldn't load saved drafts.</p>
+          <button type="button" onClick={onRetry} className="min-h-11 text-sm font-semibold text-cyan-200">Retry drafts</button>
+        </div>
+      ) : drafts.length === 0 ? (
+        <p className="px-2 py-2 text-sm text-white/60">No saved drafts yet. Use Save draft in the event editor.</p>
+      ) : null}
       <div className="space-y-1">
         {drafts.map((draft) => (
           <div
@@ -292,6 +308,7 @@ function SavedDrafts({
 
 export function HostScreen() {
   const router = useRouter();
+  const showToast = useUIStore((state) => state.showToast);
   const user = useAuthStore(s => s.user);
   const accountKey = user ? `${user.id}:${user.authId || ""}` : "";
   const q = useQuery({
@@ -308,15 +325,22 @@ export function HostScreen() {
       return eventDraftsApi.list();
     },
     staleTime: 10_000,
+    // Drafts can be saved in another tab or browser while this dashboard is open.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   const openSavedDraft = useCallback(
     async (draftId: string) => {
-      const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
-      await eventDraftsApi.open(draftId);
-      router.push("/feed/events/create");
+      try {
+        const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
+        await eventDraftsApi.open(draftId);
+        router.push("/feed/events/create");
+      } catch (error) {
+        showToast("error", "Couldn't open draft", error instanceof Error ? error.message : "Try again.");
+      }
     },
-    [router],
+    [router, showToast],
   );
 
   const deleteSavedDraft = useCallback(
@@ -411,6 +435,19 @@ export function HostScreen() {
         <h1 className="flex-1 text-[17px] font-semibold">Host Dashboard</h1>
       </div>
 
+      {accountKey ? (
+        <div className="mx-auto w-full max-w-2xl px-2">
+          <SavedDrafts
+            drafts={savedDrafts.data ?? []}
+            loading={savedDrafts.isFetching && !savedDrafts.data?.length}
+            failed={savedDrafts.isError}
+            onRetry={() => void savedDrafts.refetch()}
+            onOpen={(id) => void openSavedDraft(id)}
+            onDelete={(id) => void deleteSavedDraft(id)}
+          />
+        </div>
+      ) : null}
+
       {q.isLoading || !accountKey ? (
         <div className="flex flex-col items-center justify-center py-24">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-cyan-500" />
@@ -466,12 +503,6 @@ export function HostScreen() {
             {platformFeePresentation(data.stats.platformFees).noTransactions && <p className="mt-3 text-xs text-white/50">No transactions this month</p>}
             {platformFeePresentation(data.stats.platformFees).unavailable && <p className="mt-3 text-xs text-white/50">{data.stats.platformFees?.status === "pending" ? "Verification pending" : "Verified total unavailable"}</p>}
           </section>
-
-          <SavedDrafts
-            drafts={savedDrafts.data ?? []}
-            onOpen={(id) => void openSavedDraft(id)}
-            onDelete={(id) => void deleteSavedDraft(id)}
-          />
 
           {empty ? (
             <div className="flex flex-col items-center gap-2 p-8 text-center">

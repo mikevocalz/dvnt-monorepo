@@ -32,6 +32,7 @@ import {
   isValidElement,
   type ReactElement,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "solito/navigation";
 import { useEventFlyerPreparation } from "@dvnt/app/lib/media/use-event-flyer-preparation.web";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
@@ -175,6 +176,7 @@ function Field({
 
 export function CreateEventScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -250,6 +252,7 @@ export function CreateEventScreen() {
         current.setIsSavingDraft(true);
         void import("@dvnt/app/lib/api/event-drafts")
           .then(({ eventDraftsApi }) => eventDraftsApi.saveCurrent())
+          .then(() => void queryClient.invalidateQueries({ queryKey: ["event-drafts"] }))
           .catch((error) => console.warn("[event-drafts] autosave failed", error))
           .finally(() => useCreateEventStore.getState().setIsSavingDraft(false));
       }, 1500);
@@ -259,7 +262,7 @@ export function CreateEventScreen() {
       if (timer) clearTimeout(timer);
       unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const saveDraft = async () => {
     if (s.isSavingDraft || flyerPreparation.isBusy()) return;
@@ -267,6 +270,7 @@ export function CreateEventScreen() {
     try {
       const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -755,8 +759,16 @@ export function CreateEventScreen() {
     <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
       <div className="mx-auto max-w-5xl px-4 pt-4 pb-28">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold">Create event</h1>
-          <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-extrabold">{s.serverDraftId ? "Edit event draft" : "Create event"}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/feed/events/host#saved-event-drafts")}
+              disabled={publishing || s.isSavingDraft || flyerPreparation.isPreparing}
+              className="h-10 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              Saved drafts
+            </button>
             <button
               onClick={() => void saveDraft()}
               disabled={s.isSavingDraft || publishing || flyerPreparation.isPreparing || !s.hasDraft()}
