@@ -17,6 +17,7 @@ import {
   Switch,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
 import { useNavigation } from "expo-router";
@@ -176,6 +177,7 @@ const SUGGESTED_TAGS = [
 
 function CreateEventScreenContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -346,6 +348,7 @@ function CreateEventScreenContent() {
     setIsSavingDraft(true);
     try {
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -362,7 +365,7 @@ function CreateEventScreenContent() {
     } finally {
       setIsSavingDraft(false);
     }
-  }, [setIsSavingDraft, showToast]);
+  }, [queryClient, setIsSavingDraft, showToast]);
 
   // Convert ISO strings to Date objects for pickers
   const eventDate = useMemo(() => new Date(eventDateISO), [eventDateISO]);
@@ -1150,6 +1153,14 @@ function CreateEventScreenContent() {
         bottomOffset={100}
         enabled={true}
       >
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/(protected)/events/host" as any)}
+          disabled={isSubmitting || isSavingDraft}
+          className="self-end justify-center px-3 min-h-11 mb-2"
+        >
+          <Text className="text-sm font-semibold text-foreground">Saved drafts</Text>
+        </Pressable>
         {/* Step Progress Indicator */}
         <View className="flex-row items-center justify-center gap-2 mb-6">
           {WIZARD_STEPS.map((step, idx) => {
