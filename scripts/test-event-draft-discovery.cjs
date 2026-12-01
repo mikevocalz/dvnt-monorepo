@@ -35,7 +35,7 @@ const fixtures = {
     export const useQuery = ({ queryKey, enabled }) => {
       fixture.cacheKeys.push([queryKey, enabled]);
       if (queryKey[0] === "event-drafts") return {
-        data: fixture.drafts, isLoading: fixture.draftLoading, isError: fixture.draftError,
+        data: fixture.drafts, isLoading: fixture.draftLoading, isFetching: fixture.draftLoading, isError: fixture.draftError,
         refetch: () => fixture.retries.push("drafts"),
       };
       return { isLoading: fixture.dashboardLoading, isError: !fixture.dashboardLoading };

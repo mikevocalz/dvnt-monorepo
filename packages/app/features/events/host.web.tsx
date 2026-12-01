@@ -325,6 +325,9 @@ export function HostScreen() {
       return eventDraftsApi.list();
     },
     staleTime: 10_000,
+    // Drafts can be saved in another tab or browser while this dashboard is open.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   const openSavedDraft = useCallback(
@@ -436,7 +439,7 @@ export function HostScreen() {
         <div className="mx-auto w-full max-w-2xl px-2">
           <SavedDrafts
             drafts={savedDrafts.data ?? []}
-            loading={savedDrafts.isLoading}
+            loading={savedDrafts.isFetching && !savedDrafts.data?.length}
             failed={savedDrafts.isError}
             onRetry={() => void savedDrafts.refetch()}
             onOpen={(id) => void openSavedDraft(id)}
