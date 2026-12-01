@@ -38,6 +38,17 @@ const webBackend = resolveNextWebBackend(process.env);
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, '../../'),
+  outputFileTracingExcludes: {
+    '/api/editorial/render': [
+      '../../node_modules/**/@img/sharp-darwin-*/**',
+      '../../node_modules/**/@img/sharp-libvips-darwin-*/**',
+      '../../node_modules/**/@img/sharp-linux-x64/**',
+      '../../node_modules/**/@img/sharp-libvips-linux-x64**',
+      '../../node_modules/**/@img/sharp-linuxmusl-*/**',
+      '../../node_modules/**/@img/sharp-libvips-linuxmusl-*/**',
+      '../../node_modules/**/@img/sharp-win32-*/**',
+    ],
+  },
   // reactStrictMode left at the Next default (true). The reanimated 4.4.1
   // _updatePropsJS double-mount crash that forced it off is gone since the
   // 4.5.3 bump; verified `/` renders clean under StrictMode.

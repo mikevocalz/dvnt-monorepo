@@ -5,3 +5,13 @@ packages:
 onlyBuiltDependencies:
   - sharp
   - unrs-resolver
+
+supportedArchitectures:
+  os:
+    - linux
+    - current
+  cpu:
+    - arm64
+    - current
+  libc:
+    - glibc
