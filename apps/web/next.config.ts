@@ -42,8 +42,6 @@ const nextConfig: NextConfig = {
     '/api/editorial/render': [
       '../../node_modules/**/@img/sharp-darwin-*/**',
       '../../node_modules/**/@img/sharp-libvips-darwin-*/**',
-      '../../node_modules/**/@img/sharp-linux-x64/**',
-      '../../node_modules/**/@img/sharp-libvips-linux-x64**',
       '../../node_modules/**/@img/sharp-linuxmusl-*/**',
       '../../node_modules/**/@img/sharp-libvips-linuxmusl-*/**',
       '../../node_modules/**/@img/sharp-win32-*/**',
