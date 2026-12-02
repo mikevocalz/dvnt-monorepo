@@ -101,3 +101,67 @@ test("fallback polling recovers silent realtime loss and stops with the consumer
   assert.deepEqual(snapshots, [1, 2]);
   assert.equal(reads, stoppedAt);
 });
+
+function memberBindings() {
+  const bindings: Record<string, (payload: any) => void> = {};
+  const channel = { on(_kind: string, config: any, callback: (payload: any) => void) { bindings[config.event] = callback; return this; } };
+  let reloads = 0;
+  bindRoomSnapshotChanges(channel as any, "video_room_members", "7", () => reloads++);
+  return { bindings, reloads: () => reloads };
+}
+
+test("heartbeats from a seven-person room do not reload the roster", () => {
+  const { bindings, reloads } = memberBindings();
+  const row = (id: number, patch: object = {}) => ({ id, room_id: 7, role: "participant", status: "active", hand_raised: false, last_seen_at: "t0", ...patch });
+  for (let id = 1; id <= 7; id++) bindings.INSERT!({ new: row(id) });
+  assert.equal(reloads(), 7);
+  for (let beat = 1; beat <= 10; beat++) {
+    for (let id = 1; id <= 7; id++) bindings.UPDATE!({ new: row(id, { last_seen_at: `t${beat}` }) });
+  }
+  assert.equal(reloads(), 7, "70 heartbeat writes, no roster reads");
+  bindings.UPDATE!({ new: row(3, { hand_raised: true, last_seen_at: "t11" }) });
+  bindings.UPDATE!({ new: row(5, { status: "left" }) });
+  bindings.UPDATE!({ new: row(2, { role: "co-host" }) });
+  assert.equal(reloads(), 10, "every rendered change still reloads");
+});
+
+test("a member update that cannot be compared always reloads", () => {
+  const { bindings, reloads } = memberBindings();
+  bindings.UPDATE!({ new: { id: 1, status: "active", last_seen_at: "t0" } });
+  assert.equal(reloads(), 1, "first sight of a row");
+  bindings.UPDATE!({ new: {} });
+  bindings.UPDATE!({});
+  bindings.UPDATE!({ new: { status: "active" } });
+  assert.equal(reloads(), 4);
+  bindings.UPDATE!({ new: { id: 1, status: "active", last_seen_at: "t0" } });
+  assert.equal(reloads(), 5, "same visible row, heartbeat column untouched: a column this viewer cannot read changed");
+});
+
+test("comment updates are never treated as heartbeats", () => {
+  const bindings: Record<string, (payload: any) => void> = {};
+  const channel = { on(_kind: string, config: any, callback: (payload: any) => void) { bindings[config.event] = callback; return this; } };
+  let reloads = 0;
+  bindRoomSnapshotChanges(channel as any, "room_comments", "room", () => reloads++);
+  bindings.UPDATE!({ new: { id: 1, body: "same" } });
+  bindings.UPDATE!({ new: { id: 1, body: "same" } });
+  assert.equal(reloads, 2);
+});
+
+test("isolated changes read at once; sustained churn is paced", async () => {
+  let reads = 0;
+  const sync = createRoomSnapshotSync({ load: async () => ++reads, onSnapshot: () => {}, minIntervalMs: 40, pollMs: 60_000 });
+  sync.invalidate();
+  await settle();
+  sync.invalidate();
+  await settle();
+  assert.equal(reads, 2, "a join then a hand raise are both shown without delay");
+  const started = Date.now();
+  while (Date.now() - started < 200) {
+    sync.invalidate();
+    await new Promise<void>((resolve) => setTimeout(resolve, 1));
+  }
+  sync.stop();
+  // Unpaced, 200 ms of continuous change is a read per tick (~100). Paced it
+  // is the three immediate reads left plus about five at 40 ms.
+  assert.ok(reads >= 4 && reads <= 11, `expected 4-11 reads, saw ${reads}`);
+});

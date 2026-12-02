@@ -30,9 +30,9 @@ test("additional guests form horizontal pages of rows, not a vertical feed or si
 
 test("short landscape rooms keep the host above a one-row guest page", () => {
   const layout = roomGalleryLayout(700, 180, 9);
-  assert.equal(layout.columns, 2);
+  assert.equal(layout.columns, 4);
   assert.equal(layout.rows, 1);
-  assert.equal(layout.pageCount, 5);
+  assert.equal(layout.pageCount, 3);
   assert.ok(layout.guestTop > 0);
   assert.ok(layout.contentHeight + layout.footerHeight <= 180);
 });
@@ -77,5 +77,41 @@ test("missing or invalid measurements never produce invalid CSS dimensions", () 
     assert.equal(layout.pageCount, 1);
     assert.ok(Object.values(layout.host).every(Number.isFinite));
     assert.equal(clampGalleryPage(-1, 1), 0);
+  }
+});
+
+test("a host and six guests share one page from tablet width up", () => {
+  for (const [width, height] of [[768, 900], [1024, 700], [1280, 720], [1440, 800], [1920, 960]]) {
+    const layout = roomGalleryLayout(width, height, 6);
+    assert.equal(layout.pageCount, 1, `${width}x${height}`);
+    assert.deepEqual([layout.columns, layout.rows], [3, 2], "six guests read as 3 + 3");
+    assert.ok(layout.tileWidth >= 140 && layout.tileHeight >= 140, `${width}x${height} tiles stay face-sized`);
+    assert.ok(layout.width <= 1280, "ultrawide stages stay bounded");
+  }
+});
+
+test("a phone pages six guests two-by-two and never drops one", () => {
+  const layout = roomGalleryLayout(390, 650, 6);
+  assert.deepEqual([layout.columns, layout.rows, layout.pageCount], [2, 2, 2]);
+  const slots = Array.from({ length: 6 }, (_, index) => guestGalleryPosition(index, layout));
+  assert.equal(new Set(slots.map((slot) => `${slot.left}:${slot.top}`)).size, 6, "no two guests overlap");
+  assert.deepEqual(slots.map((slot) => slot.page), [0, 0, 0, 0, 1, 1]);
+});
+
+test("guest tiles never shrink below a readable width when more people join", () => {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const count of [2, 3, 6, 7, 12, 30, 200]) {
+      const layout = roomGalleryLayout(width, 800, count);
+      assert.ok(layout.tileWidth >= 140, `${width}px, ${count} guests: ${layout.tileWidth}px tiles`);
+      assert.ok(layout.pageSize * layout.pageCount >= count);
+    }
+  }
+});
+
+test("two guests on a phone sit side by side, leaving room for video under each Focus bar", () => {
+  for (const width of [300, 320, 390, 430]) {
+    const layout = roomGalleryLayout(width, 650, 2);
+    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], [2, 1, 1], `${width}px`);
+    assert.ok(layout.tileHeight - 44 >= 200, `${width}px leaves ${layout.tileHeight - 44}px of video`);
   }
 });

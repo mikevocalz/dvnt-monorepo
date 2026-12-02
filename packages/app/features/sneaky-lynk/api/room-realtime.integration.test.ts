@@ -177,6 +177,7 @@ const hooks = (nodeModule as any).registerHooks({
   },
 });
 const viewers = ["ba-host", "ba-guest", "ba-secret"];
+const PARTY = ["party-host", ...Array.from({ length: 6 }, (_, index) => `party-guest-${index + 1}`)];
 const activeStops = new Set<() => void>();
 function trackStop(stop: () => void) {
   const dispose = () => { stop(); activeStops.delete(dispose); };
@@ -184,6 +185,15 @@ function trackStop(stop: () => void) {
   return dispose;
 }
 const apis = await Promise.all(viewers.map(async (viewer) => {
+  const video = (await import(new URL(`../../video/api.ts?viewer=${viewer}`, import.meta.url).href)).videoApi;
+  const comments = await import(new URL(`./comments.ts?viewer=${viewer}`, import.meta.url).href);
+  return {
+    viewer,
+    video: { ...video, subscribeToMembers: (...args: any[]) => trackStop(video.subscribeToMembers(...args)) },
+    comments: { ...comments, subscribeToRoomComments: (...args: any[]) => trackStop(comments.subscribeToRoomComments(...args)) },
+  };
+}));
+const party = await Promise.all(PARTY.map(async (viewer) => {
   const video = (await import(new URL(`../../video/api.ts?viewer=${viewer}`, import.meta.url).href)).videoApi;
   const comments = await import(new URL(`./comments.ts?viewer=${viewer}`, import.meta.url).href);
   return {
@@ -370,4 +380,63 @@ test("blocked websocket handshakes do not block admitted room roster or chat rea
   assert.equal(rosters.at(-1)!.length, 3);
   assert.equal(comments.at(-1)!.length, 2);
   stopMembers(); stopComments();
+});
+
+test("a host and six guests share one roster and chat; heartbeats cost no roster reads", async () => {
+  fixture.members = PARTY.map((userId, index) => fixture.member(index + 1, userId, index === 0 ? "host" : "participant", index === 6));
+  fixture.profiles = PARTY.map((id) => ({ auth_id: id, username: id, first_name: id, avatar: { url: `${id}.png` }, verified: false }));
+  fixture.comments = [fixture.comment(1, "party-host", "Welcome in")];
+  const anonymousGuest = PARTY[6]!;
+  const rosters = new Map<string, RoomMember[]>();
+  const chats = new Map<string, RoomComment[]>();
+  for (const client of party) {
+    client.video.subscribeToMembers(ROOM, () => {}, { onSync: (rows: RoomMember[]) => rosters.set(client.viewer, rows) });
+    client.comments.subscribeToRoomComments(ROOM, () => {}, { onSync: (rows: RoomComment[]) => chats.set(client.viewer, rows) });
+  }
+  await settle();
+  for (const viewer of PARTY) {
+    const roster = rosters.get(viewer)!;
+    assert.equal(roster.length, 7, `${viewer} sees all seven`);
+    assert.equal(roster.filter((member) => member.role === "host").length, 1);
+    const masked = roster.find((member) => member.isAnonymous)!;
+    assert.equal(masked.userId, viewer === anonymousGuest ? anonymousGuest : "member:7", "only the anonymous guest sees their own id");
+    assert.equal(chats.get(viewer)!.length, 1);
+  }
+
+  const row = (id: number, beat: number) => ({ id, room_id: 99, role: id === 1 ? "host" : "participant", status: "active", hand_raised: false, is_anonymous: id === 7, last_seen_at: `beat-${beat}` });
+  for (let id = 1; id <= 7; id++) fixture.emit("video_room_members", "UPDATE", row(id, 0));
+  await settle();
+  const readsBeforeHeartbeats = fixture.rosterCalls.length;
+  for (let beat = 1; beat <= 4; beat++) {
+    for (let id = 1; id <= 7; id++) fixture.emit("video_room_members", "UPDATE", row(id, beat));
+  }
+  await settle();
+  assert.equal(fixture.rosterCalls.length, readsBeforeHeartbeats, "two minutes of heartbeats from seven members trigger no roster read on any client");
+
+  fixture.members[3]!.hand_raised = true;
+  fixture.emit("video_room_members", "UPDATE", { ...row(4, 5), hand_raised: true });
+  await settle();
+  for (const viewer of PARTY) {
+    assert.equal(rosters.get(viewer)!.find((member) => member.userId === "party-guest-3")!.handRaised, true, `${viewer} sees the raised hand`);
+  }
+
+  const guestTwo = party[2]!;
+  const posted = await guestTwo.comments.postRoomComment({ roomId: ROOM, authorId: guestTwo.viewer, body: "Seven of us made it" });
+  fixture.emit("room_comments", "INSERT", fixture.comments.at(-1));
+  await settle();
+  assert.ok(posted);
+  for (const viewer of PARTY) {
+    assert.deepEqual(chats.get(viewer)!.map((comment) => comment.body), ["Welcome in", "Seven of us made it"], `${viewer} receives the message`);
+  }
+
+  fixture.members[5]!.status = "left";
+  fixture.emit("video_room_members", "UPDATE", { ...row(6, 6), status: "left" });
+  // This test compresses minutes of room activity into one tick, so the leave
+  // lands inside the roster pacing window.
+  await new Promise<void>((resolve) => setTimeout(resolve, 1_000));
+  for (const viewer of PARTY.filter((id) => id !== "party-guest-5")) {
+    const active = rosters.get(viewer)!.filter((member) => member.status === "active");
+    assert.equal(active.length, 6, `${viewer} sees six after a guest leaves`);
+    assert.ok(!active.some((member) => member.userId === "party-guest-5"));
+  }
 });
