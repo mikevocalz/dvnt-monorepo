@@ -784,7 +784,7 @@ async function rosterNoticeCases(browser,url) {
       await assertWebGeometry(page,c);
       const dock=page.locator('[data-room-controls]');
       const mic=dock.getByRole('button',{name:'Unmute',exact:true});
-      const camera=dock.getByRole('button',{name:'Camera on',exact:true});
+      const camera=dock.getByRole('button',{name:'Turn camera on',exact:true});
       const leave=dock.getByRole('button',{name:'Leave Lynk',exact:true});
       await assertReachable(mic,name+' microphone');
       await assertReachable(camera,name+' camera');

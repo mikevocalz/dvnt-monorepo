@@ -1575,6 +1575,7 @@ function RoomInner({
           <ControlButton
             onClick={toggleMic}
             active={isMicOn}
+            off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
             label={
               hostMuteLocked
@@ -1597,8 +1598,9 @@ function RoomInner({
             <ControlButton
               onClick={toggleCamera}
               active={isCameraOn}
+              off={canPublish && !lynk.cameraEnabled}
               disabled={!canPublish}
-              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Camera off" : "Camera on"}
+              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Turn camera off" : "Turn camera on"}
             >
               {isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
             </ControlButton>

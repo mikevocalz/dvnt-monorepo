@@ -252,6 +252,9 @@ export async function deleteRoomComment(params: {
 
 // ── Real-time subscription ───────────────────────────────────────────
 
+/** A busy chat reloads each client's history at most this often. */
+const COMMENT_MIN_RELOAD_MS = 250;
+
 let commentSubscriptionId = 0;
 
 /** Subscribe after admission; onSync is authoritative, including removals. */
@@ -275,6 +278,7 @@ export function subscribeToRoomComments(
   const sync = createRoomSnapshotSync({
     load: () => fetchRoomComments(roomId),
     onError: reportError,
+    minIntervalMs: COMMENT_MIN_RELOAD_MS,
     onSnapshot: (snapshot) => {
       const comments = snapshot.map((comment) => ({
         ...comment,
