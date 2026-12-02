@@ -86,6 +86,23 @@ Lynk" on. That path works on web and native: room at publish, admission reads
 9. The $2.99 `sneaky_access` paywall is dead: flag off, not mounted on web, and
    no admission code reads its table.
 
+### Rules set by the owner (2026-12-02)
+
+1. A Lynk that costs money is paid for through the event: the admission
+   ticket is the pass.
+2. The host onboards as an event organizer (connected payout account).
+3. A ticket holder may view that Lynk without any Sneaky Lynk subscription.
+4. A host no-show refunds ticket holders after an allowed grace time.
+
+Where the code stands against them:
+
+| Rule | State |
+|---|---|
+| 1 | Already true. Admission reads `tickets` (`supabase/functions/_shared/event-access.ts`). The dead $2.99 paywall should be deleted. |
+| 2 | Enforced only at checkout (`ticket-checkout/index.ts:629-633`): an event with paid tiers can be published before payout setup finishes and guests then hit a checkout error. Needs a publish-time gate and setup step. |
+| 3 | Guests were never asked for a subscription, but the room carried the host's Sneaky Lynk plan: five seats and five minutes on the free plan. Fixed in `_shared/event-lynk-entitlement.ts`: a paid event's room seats its admission inventory plus the host (capped at 50 until stage + audience ships) and runs for the event's window. Applied when the host starts and by the lifecycle sweep. Free and invite-only event Lynks keep the host's plan. |
+| 4 | Not built. Needs an event kind that marks the Lynk as the venue (an in-person event with a companion Lynk must never be refunded because the Lynk did not start), a grace length, and a system-authorized path into `event-cancel`'s refund sweep. |
+
 ## UX defects still open
 
 - Paywall copy contradicts itself: "free limit of 7 participants"

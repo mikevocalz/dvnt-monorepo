@@ -8,7 +8,7 @@ const ts = require('typescript');
 // Same loader shape as event-lynk-invite/index.test.cjs. The fake client
 // records every RPC and room update so a test can see which events the
 // sweep touched after one of them failed.
-function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null } = {}) {
+function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [] } = {}) {
   let handler;
   const hour = 60 * 60 * 1000;
   const events = Array.from({ length: eventCount }, (_, i) => ({
@@ -20,6 +20,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   const ended = [];
   const rpcCalls = [];
   const opened = [];
+  const lifted = [];
   const client = {
     rpc: async (name, args) => {
       if (name === 'expire_event_lynk_room') {
@@ -50,6 +51,11 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
         eq: (k, v) => { eq[k] = v; return q; },
         update: (v) => { update = v; return q; },
         maybeSingle: async () => {
+          if (table === 'events') {
+            if (ticketingErrorFor.includes(eq.id)) return { data: null, error: { message: 'offline' } };
+            return { data: events.find(e => e.id === eq.id) || null, error: null };
+          }
+          if (table === 'organizer_accounts') return { data: organizers.find(o => o.host_id === eq.host_id) || null, error: null };
           if (update?.status === 'open') opened.push(eq.uuid);
           const room = rooms.find(r => r.uuid === eq.uuid);
           if (roomReadErrorFor.includes(room?.id)) return { data: null, error: { message: 'offline' } };
@@ -60,6 +66,12 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
           return { data: room || null, error: null };
         },
         then: (ok, fail) => {
+          if (table === 'ticket_types') return Promise.resolve({ data: tiers.filter(t => t.event_id === eq.event_id), error: null }).then(ok, fail);
+          if (table === 'video_rooms' && update) {
+            const room = rooms.find(r => r.uuid === eq.uuid && r.status === eq.status);
+            if (room) { Object.assign(room, update); lifted.push(room.uuid); }
+            return Promise.resolve({ data: null, error: null }).then(ok, fail);
+          }
           if (table === 'events') pageCursors.push(after);
           const result = table === 'events'
             ? pageErrorAfter === after ? { data: null, error: { message: 'page unavailable' } }
@@ -80,11 +92,12 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date,
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
     require: (name) => {
-      if (!name.includes('event-access')) return { createClient: () => client };
+      const shared = ['event-access', 'event-lynk-entitlement'].find(file => name.includes(file));
+      if (!shared) return { createClient: () => client };
       const exports = {};
-      vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../_shared/event-access.ts'), 'utf8'), {
+      vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, `../_shared/${shared}.ts`), 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-      }).outputText, { exports, Date, Number, Math });
+      }).outputText, { exports, Date, Number, Math, Promise, Error });
       return exports;
     },
   });
@@ -95,7 +108,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     try { body = JSON.parse(text); } catch { body = text; }
     return { status: res.status, body };
   };
-  return { sweep, rpcCalls, opened, ended, rooms, pageCursors };
+  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors };
 }
 
 test('an unset CRON_SECRET rejects every request with 500', async () => {
@@ -246,4 +259,41 @@ test('later page errors report partial progress instead of claiming a complete s
   assert.equal(result.body.error, 'page unavailable');
   assert.deepEqual(h.pageCursors, [0, 500]);
   assert.equal(h.rpcCalls.includes(501), false);
+});
+
+test('a paid event keeps its room open past the free plan window while ticket holders wait; a free event still expires', async () => {
+  const minute = 60 * 1000;
+  const started = new Date(Date.now() - 20 * minute).toISOString();
+  const created = new Date(Date.now() - 2 * 60 * minute).toISOString();
+  const freePlanEnd = new Date(Date.parse(created) + 5 * minute).toISOString();
+  const ends = new Date(Date.now() + 2 * 60 * minute).toISOString();
+  const h = harness({
+    eventOverrides: {
+      1: { start_date: started, end_date: ends, host_id: 'organizer', ticketing_enabled: true },
+      2: { start_date: started, end_date: ends, host_id: 'free-host', ticketing_enabled: true },
+    },
+    roomOverrides: {
+      1: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
+      2: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
+    },
+    tiers: [
+      { event_id: 1, category: 'admission', price_cents: 2000, quantity_total: 6, is_active: true },
+      { event_id: 2, category: 'admission', price_cents: 0, quantity_total: 6, is_active: true },
+    ],
+    organizers: [{ host_id: 'organizer', stripe_account_id: 'acct_fixture', charges_enabled: true }],
+  });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 200);
+  assert.deepEqual(h.lifted, ['room-1']);
+  assert.deepEqual([h.rooms[0].status, h.rooms[0].max_participants, h.rooms[0].ends_at], ['open', 7, null]);
+  assert.deepEqual(h.ended, ['room-2'], 'the free event room still ends on the host plan');
+  assert.equal(h.rooms[1].max_participants, 5);
+});
+
+test('a ticketing read failure reports that event and never expires its room on a guess', async () => {
+  const h = harness({ ticketingErrorFor: [1], eventOverrides: { 1: { start_date: new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString() } } });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 500);
+  assert.deepEqual(got.body.failed, [1]);
+  assert.equal(h.rooms[0].status, 'open');
 });

@@ -26,6 +26,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk/node_modules
         run: |
           node --test packages/app/features/events/ui/event-lynk-card-model.test.ts apps/mobile/supabase/functions/video_refresh_token/index.test.cjs apps/mobile/supabase/functions/create-event/index.test.cjs packages/app/lib/events/event-publish-error.test.ts packages/app/lib/events/prepare-event-lynk-room.test.ts packages/app/lib/events/event-access.test.ts packages/app/lib/events/event-lynk.test.ts apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-invite/index.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
+          node --test apps/mobile/supabase/functions/_shared/event-lynk-entitlement.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node scripts/test-event-lynk-expiry.cjs --pglite
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
