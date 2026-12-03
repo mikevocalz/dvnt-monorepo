@@ -16,8 +16,6 @@
  *    apps/mobile route files; without it the tier cards render read-only.
  *  - WEB: unchanged legacy Stripe Billing checkout (`sneaky-billing-checkout`,
  *    host_25/host_50 vocabulary) — see StripeSubscriptionModal below.
- *
- * Replaces the one-time $2.99 SneakyPaywallModal for the HOST upgrade flow.
  */
 
 import {

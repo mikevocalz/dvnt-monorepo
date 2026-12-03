@@ -43,8 +43,7 @@ export * from "./stores/billing-store";
 // UI — presentational, feature-private components (existing ui barrel).
 export * from "./ui";
 
-// Components — composed containers (paywall / subscription modals).
-export * from "./components/SneakyPaywallModal";
+// Components — composed containers (subscription modal).
 export * from "./components/SneakySubscriptionModal";
 
 // WS-6 boundary cleanup — deep-import consumers routed through this barrel.

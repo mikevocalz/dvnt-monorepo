@@ -117,10 +117,8 @@ import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-ro
 import { useRoomHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/useRoomHeartbeat";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { SneakySubscriptionModal } from "@dvnt/app/features/sneaky-lynk";
-import { SneakyPaywallModal } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
-import { isFeatureEnabled } from "@dvnt/app/lib/feature-flags";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 
@@ -1438,7 +1436,6 @@ function ServerRoom({
     null,
   );
   const [showTimesUpPaywall, setShowTimesUpPaywall] = useState(false);
-  const [showViewerPaywall, setShowViewerPaywall] = useState(false);
   // Host plan check — sourced from the canonical resolver (useEntitlements)
   // so BOTH rails (web Stripe + mobile RevenueCat IAP) and BOTH families
   // (standalone Sneaky tiers + DVNT membership) grant host powers — the
@@ -2449,17 +2446,6 @@ function ServerRoom({
         onSubscribed={() => setShowTimesUpPaywall(false)}
       />
 
-      <SneakyPaywallModal
-        visible={showViewerPaywall}
-        sessionId={id}
-        onClose={() => setShowViewerPaywall(false)}
-        onAccessGranted={() => {
-          setShowViewerPaywall(false);
-          setJoinError(null);
-          void handleRetryJoin();
-        }}
-      />
-
       {/* Sheet overlay — absolute full-screen wrapper that sits ABOVE
           RoomLayout's controls dock. Without this, gorhom BottomSheet
           shared a stacking context with the dock (both absolute-positioned
@@ -2530,16 +2516,6 @@ function ServerRoom({
             setJoinError(null);
             router.push("/settings/order" as any);
           }}
-          onPayToJoin={
-            isFeatureEnabled("sneaky_paywall_enabled") &&
-            !joinError?.capacity?.isHost
-              ? () => {
-                  fullRoomRetry.stop();
-                  setJoinError(null);
-                  setShowViewerPaywall(true);
-                }
-              : undefined
-          }
         />
 
         {/* Non-capacity join errors — room ended, rate-limited, forbidden,
