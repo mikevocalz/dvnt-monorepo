@@ -1259,6 +1259,7 @@ function RoomInner({
         isCameraOn: publisher?.videoAvailable === true,
         isMicOn: !!publisher && (publisher.announced !== false || publisher.audioAvailable === true),
         isSpeaking: !!speakingByUserId[member.userId],
+        isHandRaised: member.handRaised,
         isPublisher: isPublisherRole(member.role),
       } satisfies Tile;
     });

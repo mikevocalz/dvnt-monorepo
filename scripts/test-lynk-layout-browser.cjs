@@ -28,7 +28,7 @@ const fixture = `
   const params = new URLSearchParams(location.search);
   export const noop = () => {};
   export const localUser = { id:'fixture-host', authId:'fixture-auth', username:'Local Host', displayName:'Local Host', avatar:'', isVerified:true };
-  const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, hasVideo:true, overlayOpen:false,
+  const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, raisedHands:0, hasVideo:true, overlayOpen:false,
     insets:{top:0,right:0,bottom:0,left:0}, reactions:[], connection:'connected', rosterState:params.get('roster') || 'ready' };
   export const useFixture = create(() => ({...defaults}));
   export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null };
@@ -36,7 +36,7 @@ const fixture = `
   function roster() {
     const c = useFixture.getState();
     return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
-      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:false,displayName:names(i+1)})),
+      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:i<c.raisedHands,displayName:names(i+1)})),
       ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))];
   }
   f.deadline = params.get('deadline') === 'unlimited' ? null : new Date(Date.now() + Number(params.get('deadline') || 300) * 1000).toISOString();
@@ -338,7 +338,7 @@ async function setInsets(page, insets) {
 }
 
 async function createPage(browser,url,c,role,rail='web',rosterState='ready',deadline='300') {
-  const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce',...(c.touch?{hasTouch:true,isMobile:true}:{})});
   const page=await context.newPage();
   page.setDefaultTimeout(8000);
   const errors=[],unexpectedRequests=[];
@@ -943,6 +943,87 @@ async function browserChromeCase(browser,url) {
   } catch(error) {await evidence(page,'FAIL-browser-chrome',error);recordFailure('browser-chrome',error)} finally {await context.close()}
 }
 
+async function tileChromeCases(browser,url) {
+  // Full-bleed tiles: the picture is the whole card, controls wait for hover,
+  // keyboard focus or (with no hover to rely on) the touch affordance.
+  const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
+  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
+    const {page,context,errors}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:1}));await tick(page);
+      assert.equal(await page.evaluate(()=>matchMedia('(hover:none)').matches),!!c.touch,c.name+': fixture device hover capability');
+      for(const key of ['local','publisher-01','publisher-04']) {
+        const [card]=await dimensions(page.locator('[data-stage-card="'+key+'"]'));
+        const [tile]=await dimensions(page.locator('[data-stage-card="'+key+'"] [data-tile]'));
+        for(const side of ['x','y','width','height'])assert.ok(Math.abs(card[side]-tile[side])<=0.5,c.name+' '+key+': the tile fills its card ('+side+' '+tile[side]+' vs '+card[side]+')');
+      }
+      const [guestTile]=await dimensions(page.locator('[data-tile="publisher-01"]'));
+      const [guestVideo]=await dimensions(page.locator('[data-tile="publisher-01"] canvas'));
+      // The tile's own 1px border is the only thing between video and card edge.
+      assert.ok(guestTile.width-guestVideo.width<=2&&guestTile.height-guestVideo.height<=2,c.name+': guest video fills the tile');
+
+      const raised=page.getByRole('img',{name:'Participant 01 raised their hand',exact:true});
+      assert.equal(await raised.count(),1,c.name+': a raised hand shows on that guest tile');
+      assert.equal(await page.locator('[data-tile="publisher-01"]').getByRole('img',{name:'Participant 01 raised their hand',exact:true}).count(),1);
+      assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),1,c.name+': nobody else is shown with a raised hand');
+      assert.equal(await page.getByRole('img',{name:/^Participant .* is muted$/}).count(),0,c.name+': remote mute is never inferred');
+      await page.evaluate(()=>window.fixture.configure({raisedHands:0}));await tick(page);
+      assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),0,c.name+': a lowered hand clears the indicator');
+
+      const guest=page.locator('[data-tile="publisher-02"]');
+      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Fit Participant 02's full video",exact:true}),guest.getByRole('button',{name:"Rotate Participant 02's video clockwise",exact:true})];
+      const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
+      for(const control of controls)assert.equal((await style(control)).opacity,0,c.name+': tile controls stay off the picture at rest');
+      if(c.touch) {
+        for(const control of controls)assert.equal((await style(control)).pointerEvents,'none',c.name+': an unseen control cannot take a tap');
+        const [hit]=await dimensions(affordance),[mark]=await dimensions(affordance.locator('span'));
+        assert.ok(hit.width>=44&&hit.height>=44,c.name+': affordance hit target is at least 44px');
+        assert.ok(mark.width<=32&&mark.height<=32,c.name+': affordance draws no larger than 32px');
+        await assertReachable(affordance,c.name+' affordance');
+        await affordance.tap();await tick(page);
+        assert.equal(await affordance.getAttribute('aria-expanded'),'true');
+      } else {
+        assert.equal(await affordance.count(),0,c.name+': hover devices need no extra affordance');
+        await controls[0].focus();await tick(page);
+        for(const control of controls)assert.equal((await style(control)).opacity,1,c.name+': keyboard focus inside the tile reveals its controls');
+        await controls[0].evaluate(el=>el.blur());await tick(page);
+        assert.equal((await style(controls[0])).opacity,0);
+        await guest.hover();await tick(page);
+      }
+      const rects=[];
+      for(const control of controls) {
+        const shown=await style(control);
+        assert.equal(shown.opacity,1,c.name+': revealed controls are visible');
+        assert.equal(shown.pointerEvents,'auto',c.name+': revealed controls take input');
+        const [rect]=await dimensions(control);rects.push(rect);
+        assert.ok(rect.width>=44&&rect.height>=44,c.name+': '+rect.label+' is at least 44px');
+        await assertReachable(control,c.name+' '+rect.label);
+      }
+      const [guestBox]=await dimensions(guest);
+      assertContained(rects,{left:guestBox.x,right:guestBox.right,top:guestBox.y,bottom:guestBox.bottom},c.name+' revealed controls stay inside the tile');
+      assertNoOverlap(rects,c.name+' revealed controls');
+      if(c.touch) {
+        await affordance.tap();await tick(page);
+        assert.equal(await affordance.getAttribute('aria-expanded'),'false');
+        assert.equal((await style(controls[0])).opacity,0,c.name+': the affordance hides the controls again');
+        await affordance.tap();await tick(page);
+        await controls[0].tap();await tick(page);
+      } else await controls[0].click();
+      await tick(page);
+      const unpin=page.getByRole('button',{name:'Unpin Participant 02',exact:true});
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the overlay control pins its tile');
+      await page.mouse.move(0,0);await page.evaluate(()=>document.activeElement?.blur?.());
+      if(c.touch){await page.getByRole('button',{name:'Video controls for Participant 02',exact:true}).tap();}
+      await tick(page);
+      assert.equal((await style(unpin)).opacity,1,c.name+': a pin stays labelled without hover');
+      assert.match(await unpin.textContent(),/Pinned for you/);
+      assert.deepEqual(errors,[]);
+      await evidence(page,'web-'+c.name);
+      console.log('PASS '+c.name+': full-bleed tiles, raised-hand indicator, '+(c.touch?'touch affordance':'hover and keyboard')+' reveal 44px controls');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
+  }
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name};
@@ -1359,7 +1440,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');

@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Pin, PinOff } from "lucide-react";
 import { stageMode } from "../stage-grid";
 import { clampGalleryPage, guestGalleryPosition, roomGalleryLayout } from "../guest-gallery-layout";
-import { StageTile, type Tile } from "./room-stage";
+import { useRoomUIStore } from "../../stores/room-ui-store";
+import { StageTile, TILE_CONTROL_REVEAL, type Tile } from "./room-stage";
 
 /**
  * Host/focus above a swipeable, paginated guest gallery. All media cards remain
@@ -19,6 +20,8 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const revealFocusRef = useRef(false);
   const helpId = useId();
+  const tileControlsKey = useRoomUIStore((state) => state.tileControlsKey);
+  const setTileControlsKey = useRoomUIStore((state) => state.setTileControlsKey);
   const group = tiles.length > 2;
   const focusedKey = tiles.some((tile) => tile.key === pinnedKey)
     ? pinnedKey
@@ -170,25 +173,30 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
                 data-guest-page={focused ? undefined : position.page}
                 inert={!focused && position.page !== currentPage ? true : undefined}
                 aria-hidden={!focused && position.page !== currentPage ? true : undefined}
-                className={`flex min-h-0 flex-col overflow-hidden rounded-2xl bg-[#0b0d14] ${pinned ? "ring-1 ring-inset ring-[#3FDCFF]/45" : ""}`}
+                className="overflow-hidden rounded-2xl bg-[#0b0d14]"
                 style={style}
               >
-                <div className="min-h-0 flex-1"><StageTile tile={tile} /></div>
-                {group ? (
-                  <button
-                    type="button"
-                    aria-label={pinned ? `Unpin ${tile.name}` : `Focus ${tile.name}`}
-                    aria-pressed={pinned}
-                    aria-describedby={helpId}
-                    title={pinned ? "Unpin and return to host view" : "Keep this person in focus · only for you"}
-                    onClick={() => focus(pinned ? null : tile.key)}
-                    className={`flex h-11 shrink-0 items-center justify-center gap-1.5 border-t border-white/5 px-2 text-[11px] font-semibold transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${pinned ? "bg-[#3FDCFF]/8 text-[#3FDCFF]" : "text-white/75"}`}
-                  >
-                    {pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
-                    {pinned ? "Pinned for you" : focused ? "In focus" : "Focus"}
-                    {tile.isSpeaking ? <span className="truncate text-[#3FDCFF]">· Speaking</span> : null}
-                  </button>
-                ) : null}
+                <StageTile
+                  tile={tile}
+                  controlsOpen={tileControlsKey === tile.key}
+                  onToggleControls={() => setTileControlsKey(tileControlsKey === tile.key ? null : tile.key)}
+                  actions={group ? (
+                    <button
+                      type="button"
+                      aria-label={pinned ? `Unpin ${tile.name}` : `Focus ${tile.name}`}
+                      aria-pressed={pinned}
+                      aria-describedby={helpId}
+                      title={pinned ? "Unpin and return to host view" : "Keep this person in focus · only for you"}
+                      onClick={() => focus(pinned ? null : tile.key)}
+                      // A pin is a standing choice, so its label stays on the
+                      // picture; the offer to pin waits with the other controls.
+                      className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${pinned ? "border-[#3FDCFF]/50 bg-[#06070D]/90 px-2.5 text-[#3FDCFF]" : `border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
+                    >
+                      {pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+                      {pinned ? <span className="truncate">Pinned for you</span> : null}
+                    </button>
+                  ) : undefined}
+                />
               </div>
             );
           })}

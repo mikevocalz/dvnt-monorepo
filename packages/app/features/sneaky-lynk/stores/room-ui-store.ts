@@ -93,6 +93,9 @@ interface RoomUIStore {
   /** The host is holding this participant muted. While true they cannot turn
    *  their own microphone on — see lib/video/host-mute. */
   hostMuteLocked: boolean;
+  /** Stage tile whose overlay controls a touch viewer has opened. Hover and
+   *  keyboard focus reveal them in CSS; touch has neither, so it needs state. */
+  tileControlsKey: string | null;
   /** Server session deadline (video_rooms.ends_at) from the join response.
    *  `undefined` = backend predates the gate, `null` = unlimited, ISO = limited.
    *  The timer DISPLAYS this; it never decides it. */
@@ -122,6 +125,7 @@ interface RoomUIStore {
   setEject: (v: { kind: EjectKind; reason?: string } | null) => void;
   setEjectCountdown: (v: number | null) => void;
   setHostMuteLocked: (v: boolean) => void;
+  setTileControlsKey: (v: string | null) => void;
   setServerEndsAt: (v: string | null) => void;
   reset: () => void;
 }
@@ -150,6 +154,7 @@ const initialUIState = {
   eject: null as { kind: EjectKind; reason?: string } | null,
   ejectCountdown: null as number | null,
   hostMuteLocked: false,
+  tileControlsKey: null as string | null,
   serverEndsAt: undefined as string | null | undefined,
 };
 
@@ -182,6 +187,7 @@ export const useRoomUIStore = create<RoomUIStore>((set, get) => ({
   setEject: (eject) => set({ eject }),
   setEjectCountdown: (ejectCountdown) => set({ ejectCountdown }),
   setHostMuteLocked: (hostMuteLocked) => set({ hostMuteLocked }),
+  setTileControlsKey: (tileControlsKey) => set({ tileControlsKey }),
   setServerEndsAt: (serverEndsAt) => set({ serverEndsAt }),
   reset: () => {
     get().audioOutput.dispose();

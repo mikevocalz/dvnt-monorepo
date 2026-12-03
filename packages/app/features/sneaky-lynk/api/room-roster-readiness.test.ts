@@ -120,7 +120,8 @@ test("both room screens show initial roster failure without altering publication
   assert.match(web, /import \{ RoomStage \} from "\.\.\/ui\/web\/RoomStage"/);
   assert.match(web, /<RoomStage tiles=\{stageTiles\} \/>/);
   const webStage = readFileSync(new URL("../ui/web/RoomStage.tsx", import.meta.url), "utf8");
-  assert.match(webStage, /tiles\.map\(\(tile\) => \{[\s\S]*?key=\{tile.key\}[\s\S]*?<StageTile tile=\{tile\} \/>/);
+  assert.match(webStage, /tiles\.map\(\(tile\) => \{[\s\S]*?key=\{tile.key\}[\s\S]*?<StageTile\s+tile=\{tile\}/);
+  assert.equal(webStage.match(/<StageTile\b/g)?.length, 1, "each keyed card mounts exactly one tile");
   for (const source of [web, native]) assert.match(source, /Your camera and microphone controls remain active below/);
   for (const source of [web, native]) assert.match(source, /Couldn't load participants/);
   for (const source of [web, nativeHook]) assert.match(source, /const canPublish = admitted && isPublisherRole\(localRole\)/);
