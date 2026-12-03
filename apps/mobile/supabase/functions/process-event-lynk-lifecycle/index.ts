@@ -19,6 +19,8 @@
  */
 
 import { decideEventRoomAccess } from "../_shared/event-access.ts";
+import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
+import { isHostNoShow, isHostNoShowRefundResumable } from "../_shared/event-lynk-no-show.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -37,6 +39,38 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+/** Refund batches one sweep will drive for a single event before the next sweep resumes. */
+const NO_SHOW_REFUND_RUNS = 6;
+
+/**
+ * Cancel a no-show event and refund its tickets through event-cancel, which
+ * works in batches and reports `done: false` until every order is handled.
+ */
+async function refundHostNoShow(eventId: number): Promise<{ ok: true } | { ok: false; error: unknown }> {
+  for (let run = 0; run < NO_SHOW_REFUND_RUNS; run++) {
+    let response: Response;
+    try {
+      response = await fetch(`${SUPABASE_URL}/functions/v1/event-cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cron-secret": CRON_SECRET,
+          Authorization: `Bearer ${SERVICE_KEY}`,
+          apikey: SERVICE_KEY,
+        },
+        body: JSON.stringify({ eventId, system: "host_no_show" }),
+      });
+    } catch (error) {
+      return { ok: false, error };
+    }
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.ok !== true) return { ok: false, error: result?.error ?? response.status };
+    if (result.done !== false) return { ok: true };
+  }
+  // More orders remain; the next sweep resumes while the run is resumable.
+  return { ok: true };
 }
 
 Deno.serve(async (req: Request) => {
@@ -75,7 +109,7 @@ Deno.serve(async (req: Request) => {
   // so deletion/relinking between pages cannot shift offsets and skip rows.
   while (true) {
     const { data: events, error } = await s.from("events")
-      .select("id,lynk_room_id,start_date,end_date,status")
+      .select("id,lynk_room_id,start_date,end_date,status,location_type,ticketing_enabled,cancel_reason,cancelled_at")
       .not("lynk_room_id", "is", null).gt("id", cursor)
       .order("id", { ascending: true }).limit(PAGE_SIZE);
     if (error) {
@@ -98,11 +132,40 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
+      // A Sneaky Lynk event the host never started is cancelled and refunded
+      // once the grace time has passed. event-cancel proves the no-show again
+      // before it moves money; an unfinished refund run is resumed here.
+      const lifecycleState = (synced as { state?: string } | null)?.state;
+      const now = Date.now();
+      if (isHostNoShow(e, lifecycleState, now) || isHostNoShowRefundResumable(e, now)) {
+        const wasCancelled = e.status === "cancelled";
+        const refund = await refundHostNoShow(e.id);
+        if (!refund.ok) {
+          fail(e.id, "host no-show refund", refund.error);
+          if (!wasCancelled) continue;
+        } else if (!wasCancelled) {
+          changed++;
+        }
+        e.status = "cancelled";
+      }
+
       const { data: room, error: roomError } = await s.from("video_rooms")
         .select("status,created_at,ends_at").eq("uuid", e.lynk_room_id).maybeSingle();
       if (roomError || !room) {
         fail(e.id, "read room", roomError || "Room missing");
         continue;
+      }
+      // A paid event's room runs on its tickets and schedule. Lift the host's
+      // plan limits here as well as at start, so the plan's session length
+      // cannot expire the room while ticket holders wait for the host.
+      if (room.status === "open") {
+        try {
+          const limits = await applyPaidEventLynkLimits(s, e);
+          if (limits.applied) room.ends_at = null;
+        } catch (error) {
+          fail(e.id, "paid event limits", error);
+          continue;
+        }
       }
       // The same shifted plan window guards wait, start, join and token refresh.
       // Treat the host as admitted here: this sweep only closes, never starts.

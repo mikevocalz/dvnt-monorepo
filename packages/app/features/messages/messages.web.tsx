@@ -48,12 +48,13 @@ import {
   Video,
   Headphones,
   ArrowUpRight,
+  Ticket,
 } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
 import { useMessagesSheetsStore } from "@dvnt/app/lib/stores/messages-sheets-store";
 import { NewMessageScreen } from "./new-message.web";
 import { NewGroupScreen } from "./new-group.web";
-import { useLynkDiscovery, discoveryRoomState, type LynkRecord } from "@dvnt/app/features/sneaky-lynk";
+import { useLynkDiscovery, discoveryRoomState, discoveryEventEntry, type LynkRecord } from "@dvnt/app/features/sneaky-lynk";
 
 import { messagesApi as messagesApiClient } from "@dvnt/app/lib/api/messages-impl";
 import {
@@ -132,6 +133,11 @@ function SneakyLynkTab() {
       );
       return;
     }
+    const eventEntry = discoveryEventEntry(r);
+    if (eventEntry) {
+      router.push(`/feed/events/${eventEntry.eventId}`);
+      return;
+    }
     const query = new URLSearchParams({
       title: r.title || "",
       hasVideo: r.hasVideo ? "1" : "0",
@@ -144,16 +150,19 @@ function SneakyLynkTab() {
   const endedRooms = visibleRooms.filter((room) => discoveryRoomState(room).ended);
   const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3FDCFF]";
   const roomCard = (room: LynkRecord) => {
-    const { ended, live, countKnown, label, actionable, actionLabel } = discoveryRoomState(room);
+    const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = discoveryRoomState(room);
+    const eventEntry = discoveryEventEntry(room);
+    const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
+    const visibilityLabel = eventEntry?.visibilityLabel ?? (room.isPublic ? "Public" : "Private");
     return (
       <button key={room.id} type="button" onClick={() => openRoom(room)} disabled={!actionable}
-        aria-label={`${room.title}. ${actionLabel || label}. ${room.isPublic ? "Public" : "Private"}. ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
+        aria-label={`${room.title}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
         className={`group flex w-full min-w-0 flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition-colors enabled:hover:border-white/25 enabled:hover:bg-white/[0.07] disabled:opacity-60 ${focusClass}`}>
         <span className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
           <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-[#FC253A]/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
             {live && <span className="h-1.5 w-1.5 rounded-full bg-[#FC253A]" />}{label}
           </span>
-          <span className="flex items-center gap-1 text-white/60">{room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{room.isPublic ? "Public" : "Private"}</span>
+          <span className="flex items-center gap-1 text-white/60">{eventEntry ? <Ticket size={12} /> : room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
           <span className="ml-auto flex items-center gap-1 text-white/60">{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
         </span>
         <span className="min-w-0">

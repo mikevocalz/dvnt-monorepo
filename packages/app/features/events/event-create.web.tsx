@@ -96,6 +96,8 @@ import {
   buildEventInsert,
   resolveEventSchedule,
   hasPaidTier,
+  defaultTierQuantity,
+  sneakyLynkEventInventoryError,
   describePromoTemplate,
   sortPromoTemplates,
   type EventFormErrors,
@@ -341,6 +343,11 @@ export function CreateEventScreen() {
       showToast("error", "Almost there", first || "Check the highlighted fields.");
       return;
     }
+    const inventoryError = sneakyLynkEventInventoryError(s);
+    if (inventoryError) {
+      showToast("error", "Too many tickets for this Lynk", inventoryError);
+      return;
+    }
     if (publishLock.current || busy || createEvent.isPending || flyerPreparation.isBusy()) return;
     publishLock.current = true;
     const publishingAuthId = getAuthIdFromStore();
@@ -532,7 +539,7 @@ export function CreateEventScreen() {
             }
           } else {
             const priceCents = Math.round((parseFloat(s.ticketPrice) || 0) * 100);
-            const qty = s.maxAttendees ? parseInt(s.maxAttendees, 10) : 200;
+            const qty = s.maxAttendees ? parseInt(s.maxAttendees, 10) : defaultTierQuantity(s);
             await withTimeout(
               ticketTypesApi.create({
                 eventId: String(id),

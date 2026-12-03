@@ -20,10 +20,12 @@ function load(file, imports = {}) {
   return exports;
 }
 const policy = load("packages/app/features/sneaky-lynk/discovery-room-state.ts");
+const eventEntry = load("packages/app/features/sneaky-lynk/discovery-event-entry.ts");
 const { LiveRoomCard } = load("packages/app/features/sneaky-lynk/ui/LiveRoomCard.tsx", {
   "../discovery-room-state": policy,
+  "../discovery-event-entry": eventEntry,
   "react-native": { View: "View", Text: "Text", TouchableOpacity: "TouchableOpacity", StyleSheet: { create: x => x } },
-  "lucide-react-native": Object.fromEntries(["Video", "Users", "Globe", "Lock", "Headphones", "ArrowUpRight"].map(x => [x, x])),
+  "lucide-react-native": Object.fromEntries(["Video", "Users", "Globe", "Lock", "Headphones", "ArrowUpRight", "Ticket"].map(x => [x, x])),
   "@dvnt/app/components/ui/avatar": { Avatar: "Avatar" },
 });
 function bind(code, scope) {
@@ -40,6 +42,7 @@ function visit(node) {
 visit(ast); assert.ok(callback, "load actual native navigation callback");
 const navigation = [], toasts = [];
 const openRoom = bind(callback, { discoveryRoomState: policy.discoveryRoomState,
+  discoveryEventEntry: eventEntry.discoveryEventEntry,
   router: { push: value => navigation.push(value) }, showToast: (...args) => toasts.push(args) });
 function room(overrides = {}, isCurrent = () => true) {
   const value = { id: "fixture", title: "Synthetic Lynk", topic: "", status: "open", isLive: true,
@@ -97,4 +100,20 @@ now += 91_000; monotonic += 91_000;
 ownerCard.props.onPress(); openRoom(owner);
 assert.equal(navigation.length, 3, "stale owner cannot resume through old callbacks");
 assertInert(owner, "Inactive");
+// A live Sneaky Lynk event is a door to its event page, where the ticket is sold.
+const ticketed = room({ isPublic: false, eventId: 42, sneakyLynkEvent: true, ticketRequired: true });
+const ticketedCard = render(ticketed);
+assert.equal(ticketedCard.props.disabled, false);
+assert.match(text(ticketedCard), /Get tickets/); assert.match(text(ticketedCard), /Ticketed event/);
+assert.doesNotMatch(text(ticketedCard), /Private/);
+openRoom(ticketed);
+assert.equal(navigation.at(-1), "/(protected)/events/42", "no ticket: the event page, never the room");
+const held = room({ isPublic: false, eventId: 42, sneakyLynkEvent: true, ticketRequired: false });
+assert.match(text(render(held)), /View event/);
+openRoom(held);
+assert.equal(navigation.at(-1), "/(protected)/events/42");
+// An in-person event's companion Lynk keeps opening the room.
+const companion = room({ eventId: 7 });
+openRoom(companion);
+assert.equal(navigation.at(-1).pathname, "/(protected)/sneaky-lynk/room/[id]");
 console.log("PASS production native discovery: live/full admission, inactive invitation, ended/unknown/raw records, expiry, owner resume and account-change callbacks");
