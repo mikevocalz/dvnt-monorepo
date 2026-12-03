@@ -40,15 +40,14 @@ test("the host no-show refund is stated once, in every waiting state", () => {
   }
 });
 
-test("a caller that passes only the status gets the current wait's answer, and nothing after the wait ends", () => {
+test("the seat promise is made only when the caller says the ticket is a seat", () => {
   const store = useEventLynkWaitStore.getState();
-  assert.match(eventWaitingCopy("waiting").capacity, /isn't a queue/);
   store.setEvent("room-a", { ticketIsSeat: true, startsAt: "2026-12-05T01:00:00Z" });
-  assert.match(eventWaitingCopy("waiting").capacity, /refunded automatically/);
+  assert.match(eventWaitingCopy("waiting").capacity, /isn't a queue/, "a stored wait never changes copy for a caller that did not ask");
+  assert.match(eventWaitingCopy("waiting", { ticketIsSeat: true }).capacity, /refunded automatically/);
   assert.equal(useEventLynkWaitStore.getState().startsAt, "2026-12-05T01:00:00Z");
   store.clear("room-b");
-  assert.match(eventWaitingCopy("waiting").capacity, /refunded automatically/, "another room's exit does not clear this wait");
+  assert.equal(useEventLynkWaitStore.getState().roomId, "room-a", "another room's exit does not clear this wait");
   store.clear("room-a");
-  assert.match(eventWaitingCopy("waiting").capacity, /isn't a queue/);
   assert.equal(useEventLynkWaitStore.getState().roomId, null);
 });

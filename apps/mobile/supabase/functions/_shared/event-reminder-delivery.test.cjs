@@ -94,5 +94,5 @@ test('a reminder for any other event is unchanged: no join link in the template 
   const html=ticketConfirmation(h.templates[0]).html;assert.ok(!html.includes('/e/7'));assert.ok(!html.includes('Open the event page'));
   assert.equal(html,ticketConfirmation({...h.templates[0],joinLink:null}).html);
  }
- const sneaky=harness({event:sneakyLynk});await sneaky.deliverEventReminders(sneaky.db);const {joinLink,...rest}=sneaky.templates[0];assert.deepEqual(rest,expected(sneaky),'the Sneaky Lynk reminder differs only by its join link');
+ const sneaky=harness({event:sneakyLynk});await sneaky.deliverEventReminders(sneaky.db);const {joinLink,greeting,...rest}=sneaky.templates[0];const {greeting:doorGreeting,...expectedRest}=expected(sneaky);assert.deepEqual(rest,expectedRest,'the Sneaky Lynk reminder differs only by its join link and greeting');assert.match(doorGreeting,/QR ready at the door/);assert.doesNotMatch(greeting,/QR|door to scan at\b.*QR/);assert.match(greeting,/join from the event page when the host starts/);
 });

@@ -1346,7 +1346,7 @@ function RoomInner({
   // Sneaky Lynk protection is ENFORCED rather than deterred, so there is no
   // retry, no fallback view, and nothing to reveal.
   if (phase === "waiting") {
-    const copy = eventWaitingCopy(eventWaiting.status);
+    const copy = eventWaitingCopy(eventWaiting.status, { ticketIsSeat: eventWaiting.event.ticketIsSeat });
     const leaveLobby = () => { eventWaiting.cancel(); router.push(LYNKS_LIST_ROUTE); };
     return (
       <RoomShell title="Event Lynk" onBack={leaveLobby}>

@@ -1,6 +1,5 @@
 import type { EventWaitingStatus } from "../hooks/useEventLynkWaitingRoom";
 import { EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN } from "../../../lib/events/event-lynk.ts";
-import { useEventLynkWaitStore } from "../stores/event-lynk-wait-store.ts";
 
 export interface EventWaitingCopyOptions {
   /** A ticketed Sneaky Lynk event: the ticket is a seat and a host no-show is refunded. */
@@ -11,13 +10,10 @@ export interface EventWaitingCopyOptions {
  * Shared, privacy-safe copy: no title, roster or queue position. Only a
  * ticketed Sneaky Lynk event promises a seat, because it sells no more tickets
  * than the room holds; every other event keeps the no-promise wording.
- *
- * Callers that cannot pass the options (the web room screen passes the status
- * only) get the answer useEventLynkWaitingRoom stored for the current wait.
  */
 export function eventWaitingCopy(
   status: EventWaitingStatus,
-  options: EventWaitingCopyOptions = useEventLynkWaitStore.getState(),
+  options: EventWaitingCopyOptions = {},
 ) {
   const seat = options.ticketIsSeat === true;
   return {

@@ -130,7 +130,9 @@ async function deliverClaimed(db: any, row: any): Promise<ReminderResult> {
         ...(row.recipient_auth_id ? {claimUrl: null, manageUrl: `${SITE}/my-tickets`} : {}),
         subject: `${event.title || "Your event"} — starts in 3 hours`, heading: "It's almost time.",
         preheader: `${event.title || "Your event"} starts soon — your ticket${ids.length > 1 ? "s are" : " is"} inside.`,
-        greeting: `${event.title || "Your event"} starts in about 3 hours. Open your ticket${ids.length > 1 ? "s" : ""} below and have the QR ready at the door.`,
+        greeting: isSneakyLynkEvent(event)
+          ? `${event.title || "Your event"} starts in about 3 hours. There is no door to scan at: you join from the event page when the host starts.`
+          : `${event.title || "Your event"} starts in about 3 hours. Open your ticket${ids.length > 1 ? "s" : ""} below and have the QR ready at the door.`,
         calendar: {startIso: event.start_date}, summary: [{label: "Tickets", value: String(ids.length)}],
         // A Sneaky Lynk event has no door: the event page is where a ticket
         // holder gets in. Other events must render exactly as before, so the
