@@ -31,13 +31,15 @@ const fixture = `
   const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, raisedHands:0, hasVideo:true, overlayOpen:false,
     insets:{top:0,right:0,bottom:0,left:0}, reactions:[], connection:'connected', rosterState:params.get('roster') || 'ready' };
   export const useFixture = create(() => ({...defaults}));
-  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null, reports:[], reportMode:'ok' };
+  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], departed:[], membersSync:null, membersError:null, commentsSync:null, reports:[], reportMode:'ok' };
   const names = index => 'Participant ' + String(index).padStart(2,'0');
   function roster() {
     const c = useFixture.getState();
     return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
-      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:i<c.raisedHands,displayName:names(i+1)})),
-      ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))];
+      // hostPeer seats a remote host, hands raises named guests' hands and
+      // f.departed removes members who left; all default to the plain roster.
+      ...Array.from({length:c.publishers-1},(_,i)=>{const userId='publisher-'+String(i+1).padStart(2,'0');return {userId,role:userId===c.hostPeer?'host':'participant',status:'active',handRaised:i<c.raisedHands||!!c.hands?.includes(userId),displayName:names(i+1)}}),
+      ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))].filter(member=>!f.departed.includes(member.userId));
   }
   f.deadline = params.get('deadline') === 'unlimited' ? null : new Date(Date.now() + Number(params.get('deadline') || 300) * 1000).toISOString();
   f.deliverRoster = () => {
@@ -57,7 +59,10 @@ const fixture = `
   }
   const moderationResult = (action, userId) => {
     f.actions.push(action+':'+userId);
-    return f.failActions.includes(action) ? {ok:false,error:{message:'Fixture permission changed'}} : {ok:true};
+    if(f.failActions.includes(action))return {ok:false,error:{message:'Fixture permission changed'}};
+    // Opt-in: a removed member leaves the roster, as the server's kick does.
+    if(action==='kick'&&f.kicksLeave){f.departed.push(userId);f.configure({});}
+    return {ok:true};
   };
   export const videoApi = {
     subscribeToMembers:(_id,_change,options)=> {f.membersSync=options.onSync;f.membersError=options.onError;queueMicrotask(()=>f.deliverRoster());return()=>{f.membersSync=null;f.membersError=null}},
@@ -74,7 +79,12 @@ const fixture = `
     endRoom:async()=>{f.actions.push('endRoom');return {ok:true}},leaveRoom:async()=>{f.actions.push('leaveRoom');return {ok:true}},toggleHand:async()=>({ok:true}) };
   const comments = Array.from({length:30},(_,i)=>({id:i+1,roomId:'fixture-room',authorId:'publisher-1',body:'Earlier message '+i+' with enough text to wrap on a narrow phone.',parentId:null,rootId:null,depth:0,mentions:[],createdAt:new Date(1700000000000+i).toISOString(),author:{displayName:'Participant 01',username:'Participant 01',avatar:''}}));
   export const subscribeToRoomComments=(_id,_new,options)=>{f.commentsSync=options.onSync;queueMicrotask(()=>f.commentsSync?.(comments));return()=>{f.commentsSync=null}};
-  export const postRoomComment=async(params)=>{f.sent.push(params.body);return {...params,id:1000+f.sent.length,createdAt:new Date().toISOString(),parentId:null,rootId:null,depth:0,mentions:[]}};
+  // Server rows are stamped strictly in arrival order, and a later snapshot
+  // carries everything the room has said, the viewer's own sends included.
+  const stamp=()=>new Date(f.lastStamp=Math.max(Date.now(),(f.lastStamp||0)+1)).toISOString();
+  export const postRoomComment=async(params)=>{f.sent.push(params.body);const saved={...params,id:1000+f.sent.length,createdAt:stamp(),parentId:null,rootId:null,depth:0,mentions:[]};comments.push(saved);return saved};
+  // Another member's message arrives as a fresh snapshot; no argument redelivers the last one.
+  f.receiveComment=message=>{if(message)comments.push({id:2000+comments.length,roomId:'fixture-room',authorId:message.authorId,body:message.body,parentId:null,rootId:null,depth:0,mentions:[],createdAt:stamp(),author:{displayName:message.displayName,username:message.displayName,avatar:''}});f.commentsSync?.(comments.slice())};
 `;
 
 const boundaries = new Map([
@@ -1308,6 +1318,313 @@ async function groupStageCase(browser,url) {
   }
 }
 
+// A host and six guests through one whole session, once from each seat. The
+// room, stage, panels, dialogs and dock are the production components; the
+// roster, chat rows and recorded server calls are the fixture's. Not a live
+// call: no backend, no media and no second browser is involved.
+const partyViewports=[
+  {name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024},
+  // perPage is how many guests one gallery page holds at that size.
+  {name:'phone',width:390,height:844,perPage:4},{name:'small-phone',width:320,height:568,perPage:2},
+  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'small-phone-landscape',width:568,height:320,perPage:3},
+];
+const readPartyStage=page=>page.evaluate(()=>{
+  const gallery=document.querySelector('[data-stage-scroll]'),box=gallery.getBoundingClientRect();
+  const pager=label=>document.querySelector('[data-room-stage] button[aria-label="'+label+'"]');
+  return {page:Number(gallery.dataset.stagePage),pages:Number(gallery.dataset.stagePages),overflow:gallery.scrollWidth-gallery.clientWidth,
+    box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},previous:pager('Previous guest page')?.disabled,next:pager('Next guest page')?.disabled,
+    cards:[...document.querySelectorAll('[data-stage-card]')].map(card=>{
+      const r=card.getBoundingClientRect(),name=card.querySelector('[data-tile] span[title]')?.textContent||'';
+      return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,
+        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"]'),
+        x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};
+    })};
+});
+async function turnGuestPage(page,label,target) {
+  await page.locator('[data-room-stage]').getByRole('button',{name:label,exact:true}).click();
+  await page.waitForFunction(target=>{const gallery=document.querySelector('[data-stage-scroll]');return gallery.dataset.stagePage===String(target)&&Math.abs(gallery.scrollLeft-target*gallery.clientWidth)<=1},target);
+}
+// A short landscape room scrolls its content, and reaching the pager moves it.
+// The frames let the scroll event land first: it closes the room-actions menu.
+const showRoomTop=async page=>{await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page)};
+// people[0] is the host. Checks the stage holds exactly these people, laid out
+// on one page (tablet and up) or in whole pages that reach everyone (phone),
+// and that the dock is clear of them.
+async function assertPartyStage(page,c,context,people) {
+  const inside=(r,b)=>r.x>=b.left-1&&r.right<=b.right+1&&r.y>=b.top-1&&r.bottom<=b.bottom+1;
+  const apart=(r,b)=>Math.min(r.right,b.right)-Math.max(r.x,b.left)<=1||Math.min(r.bottom,b.bottom)-Math.max(r.y,b.top)<=1;
+  const guests=people.slice(1).map(person=>person.key).sort();
+  // A roster that never settles is reported by the comparison below, with the tiles it left.
+  await page.waitForFunction(count=>document.querySelectorAll('[data-tile]').length===count&&document.querySelector('[data-stage-scroll]').dataset.stagePage==='0',people.length).catch(()=>{});await tick(page);
+  let stage=await readPartyStage(page);
+  assert.deepEqual(stage.cards.map(card=>card.key).sort(),people.map(person=>person.key).sort(),context+': one tile per person, none stale and none duplicated');
+  for(const person of people) {
+    const card=stage.cards.find(card=>card.key===person.key);
+    assert.equal(card.name,person.name,context+': the tile for '+person.key+' carries that person’s name');
+    assert.ok(card.named,context+': '+person.name+' is named on the tile and on its focus control');
+  }
+  assert.deepEqual(stage.cards.filter(card=>card.focused).map(card=>card.key),[people[0].key],context+': the host, and only the host, leads the stage');
+  if(!c.perPage) {
+    assert.equal(stage.pages,1,context+': everyone fits one page');
+    assert.ok(stage.overflow<=1,context+': the stage does not scroll sideways');
+    // The pager row still renders the guest count; neither arrow can be used.
+    assert.deepEqual([stage.previous,stage.next],[true,true],context+': a single page offers no usable page control');
+    assert.equal(await page.locator('[data-room-stage]').getByText('Swipe or use ← →',{exact:true}).count(),0,context+': no paging hint on a single page');
+    for(const card of stage.cards) {
+      assert.ok(inside(card,stage.box),context+': '+card.name+' is inside the stage '+JSON.stringify({card,stage:stage.box}));
+      assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
+      assert.equal(card.inert,false,context+': '+card.name+' is reachable');
+    }
+    assertNoOverlap(stage.cards,context+' tiles');
+  } else {
+    const pages=Math.ceil(guests.length/c.perPage),forward=[];
+    assert.equal(stage.pages,pages,context+': '+guests.length+' guests page '+c.perPage+' at a time');
+    const shownOn=async index=>{
+      stage=await readPartyStage(page);
+      const host=stage.cards.find(card=>card.focused),shown=stage.cards.filter(card=>!card.focused&&inside(card,stage.box));
+      for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.ok(apart(card,stage.box),context+': '+card.name+' is cut by the edge of page '+(index+1));
+      assert.equal(shown.length,Math.min(c.perPage,guests.length-index*c.perPage),context+': guests on page '+(index+1));
+      for(const card of shown) {
+        assert.equal(card.inert,false,context+': '+card.name+' is reachable on its own page');
+        assert.equal(card.guestPage,String(index),context+': '+card.name+' is announced on the page it is drawn on');
+        assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
+      }
+      for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.equal(card.inert,true,context+': '+card.name+' is inert while off the page');
+      assert.ok(inside(host,stage.box),context+': the host stays on page '+(index+1));
+      assertNoOverlap([host,...shown],context+' page '+(index+1));
+      assert.deepEqual([stage.previous,stage.next],[index===0,index===pages-1],context+': page controls on page '+(index+1));
+      return shown.map(card=>card.key).sort();
+    };
+    for(let index=0;index<pages;index++) {
+      if(index)await turnGuestPage(page,'Next guest page',index);
+      forward.push(await shownOn(index));
+    }
+    assert.deepEqual(forward.flat().sort(),guests,context+': paging forward reaches every guest exactly once');
+    for(let index=pages-2;index>=0;index--) {
+      await turnGuestPage(page,'Previous guest page',index);
+      assert.deepEqual(await shownOn(index),forward[index],context+': paging back shows the same guests on page '+(index+1));
+    }
+  }
+  await showRoomTop(page);
+  await assertWebGeometry(page,c);
+  const controls=await dimensions(page.locator('main[data-room-phase] > footer button:visible'));
+  const [content]=await dimensions(page.locator('[data-room-content]'));
+  // Only the part of a tile the scrolling content actually shows can cover a control.
+  const drawn=(await readPartyStage(page)).cards.map(card=>({...card,x:Math.max(card.x,content.x),y:Math.max(card.y,content.y),right:Math.min(card.right,content.right),bottom:Math.min(card.bottom,content.bottom)}));
+  for(const card of drawn.filter(card=>card.right>card.x&&card.bottom>card.y))for(const control of controls) {
+    assert.ok(apart(card,{left:control.x,right:control.right,top:control.y,bottom:control.bottom}),context+': '+card.name+' covers the '+control.label+' control');
+  }
+}
+
+async function partyOfSevenCases(browser,url) {
+  const viewer={key:'local',id:'fixture-host',name:'Local Host'};
+  const others=[1,2,3,4,5,6].map(index=>({key:'publisher-0'+index,id:'publisher-0'+index,name:'Participant 0'+index}));
+  for(const viewport of partyViewports)for(const seat of ['host','guest']) {
+    const c={...viewport,name:'party-'+viewport.name},name=c.name+'-'+seat,phone=c.width<640;
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,seat==='host'?'host':'participant');
+    try {
+      // From the host seat the viewer hosts; from a guest seat Participant 01 does.
+      const people=seat==='host'?[viewer,...others]:[others[0],viewer,...others.slice(1)];
+      const without=id=>people.filter(person=>person.id!==id);
+      const configure=patch=>page.evaluate(patch=>window.fixture.configure(patch),patch);
+      const recorded=prefix=>page.evaluate(prefix=>window.fixture.actions.filter(entry=>entry.startsWith(prefix)),prefix);
+      const routes=()=>page.evaluate(()=>window.fixture.routes);
+      const dock=page.locator('[data-room-controls]');
+      const counter=page.locator('[data-room-header]').getByRole('button',{name:'Participants',exact:true});
+      const headcount=async expected=>{
+        assert.equal(await counter.getAttribute('title'),expected+' participants',name+': header count');
+        assert.equal((await counter.textContent()).trim(),String(expected),name+': header count badge');
+      };
+      const panel=expected=>page.getByRole('dialog',{name:'In the room · '+expected,exact:true});
+      const openPanel=async expected=>{await counter.click();await panel(expected).waitFor();return panel(expected)};
+      const close=async dialog=>{await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'detached'})};
+      const roomAction=async label=>{
+        if(phone) {
+          await page.getByRole('button',{name:/^Room actions/}).click();
+          await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:label,exact:true}).click();
+        } else await page.locator('[data-room-header]').getByRole('button',{name:label,exact:true}).click();
+      };
+      const rosterRows=dialog=>dialog.locator('ul[aria-label="On stage"] > li').evaluateAll(rows=>rows.map(row=>{
+        const notes=[...row.querySelectorAll('span')].map(note=>note.textContent.trim());
+        return {name:row.querySelector('p[title]').title,host:notes.includes('Host'),hand:notes.includes('Hand raised'),managed:!!row.querySelector('[role="group"]')};
+      }));
+      const listed=person=>person.name+(person===viewer?' (you)':'');
+      // Every button a host has and a guest must not, hidden ones included.
+      const hostOnly=()=>page.evaluate(()=>[...document.querySelectorAll('button')].map(button=>button.getAttribute('aria-label')||button.textContent.trim())
+        .filter(label=>/^(Mute everyone|Let everyone unmute|End for everyone|Remove .+ from the room|(Mute|Let) Participant .+|Make .+ a co-host|\d+ raised hands)$/.test(label)));
+
+      // 1. Seven on stage.
+      await configure({publishers:7,listeners:0,raisedHands:0,hands:[],hostPeer:seat==='guest'?others[0].id:null});
+      await assertPartyStage(page,c,name+' seven',people);
+      await evidence(page,'web-'+name+'-seven');
+
+      // 2. The roster says seven people and one host, and the header agrees.
+      await headcount(7);
+      let roster=await openPanel(7);
+      let rows=await rosterRows(roster);
+      assert.deepEqual(rows.map(row=>row.name).sort(),people.map(listed).sort(),name+': the roster lists exactly the seven, each once');
+      assert.deepEqual(rows.filter(row=>row.host).map(row=>row.name),[listed(people[0])],name+': exactly one host');
+      assert.equal(await roster.locator('ul[aria-label="Listening"]').count(),0,name+': nobody is counted as an audience member');
+      assert.deepEqual(rows.filter(row=>row.managed).map(row=>row.name).sort(),seat==='host'?others.map(listed).sort():[],name+': only a host manages people');
+      await evidence(page,'web-'+name+'-roster');
+      await close(roster);
+
+      // 3. One guest raises a hand.
+      const raiser=others[3],raisedLabel=raiser.name+' raised their hand';
+      const raisedTiles=()=>page.locator('[data-tile] [role="img"][aria-label$=" raised their hand"]').evaluateAll(marks=>marks.map(mark=>[mark.closest('[data-tile]').dataset.tile,mark.getAttribute('aria-label')]));
+      await configure({hands:[raiser.id]});
+      await page.waitForFunction(()=>document.querySelector('[data-tile] [aria-label$=" raised their hand"]'));
+      assert.deepEqual(await raisedTiles(),[[raiser.id,raisedLabel]],name+': the hand shows on that guest’s tile and on nobody else’s');
+      const raiserPage=Number(await page.locator('[data-stage-card="'+raiser.id+'"]').getAttribute('data-guest-page'));
+      for(let index=1;index<=raiserPage;index++)await turnGuestPage(page,'Next guest page',index);
+      const mark=page.getByRole('img',{name:raisedLabel,exact:true});
+      assert.equal(await mark.count(),1,name+': the raised hand is exposed once its tile is on the page');
+      const [markBox]=await dimensions(mark),[raiserTile]=await dimensions(page.locator('[data-tile="'+raiser.id+'"]'));
+      assertContained([markBox],{left:raiserTile.x,right:raiserTile.right,top:raiserTile.y,bottom:raiserTile.bottom},name+' raised hand inside its tile');
+      await evidence(page,'web-'+name+'-raised-hand');
+      for(let index=raiserPage-1;index>=0;index--)await turnGuestPage(page,'Previous guest page',index);
+      await showRoomTop(page);
+      if(seat==='host') {
+        await roomAction('1 raised hands');
+        const queue=page.getByRole('dialog',{name:'Raised hands · 1',exact:true});
+        await queue.waitFor();
+        assert.deepEqual(await queue.locator('ol[aria-label="Raised hands, oldest first"] > li').evaluateAll(entries=>entries.map(entry=>[...entry.querySelectorAll('p')].map(text=>text.textContent))),
+          [[raiser.name,'Wants to speak']],name+': the hand queue holds that guest alone');
+        await close(queue);
+      } else {
+        assert.deepEqual(await hostOnly(),[],name+': a guest gets no hand queue');
+        assert.equal(await page.getByRole('dialog',{name:/^Raised hands/}).count(),0,name+': a guest never sees the hand queue');
+      }
+      roster=await openPanel(7);
+      assert.deepEqual((await rosterRows(roster)).filter(row=>row.hand).map(row=>row.name),[raiser.name],name+': the roster marks that guest’s hand alone');
+      await close(roster);
+      await configure({hands:[]});
+      await page.waitForFunction(()=>!document.querySelector('[aria-label$=" raised their hand"],button[aria-label$=" raised hands"]'));
+      assert.deepEqual(await raisedTiles(),[],name+': a lowered hand clears the tile');
+
+      // 4. Chat: the six others and the viewer each speak once, in turn.
+      await dock.getByRole('button',{name:'Chat',exact:true}).click();
+      const chat=page.getByRole('dialog',{name:'Chat',exact:true});
+      await chat.waitFor();
+      const line=person=>'Seven-seat '+seat+' line from '+person.name;
+      const spoken=body=>page.waitForFunction(body=>[...document.querySelectorAll('[data-room-chat-messages] p.whitespace-pre-wrap')].filter(text=>text.textContent===body&&!text.classList.contains('opacity-60')).length===1,body);
+      const speakers=[others[2],others[0],others[5],viewer,others[1],others[4],others[3]];
+      for(const person of speakers) {
+        if(person===viewer) {
+          await chat.getByRole('textbox',{name:'Message',exact:true}).fill(line(person));
+          await chat.getByRole('button',{name:'Send message',exact:true}).click();
+          await page.waitForFunction(body=>window.fixture.sent.includes(body),line(person));
+        } else await page.evaluate(message=>window.fixture.receiveComment(message),{authorId:person.id,displayName:person.name,body:line(person)});
+        await spoken(line(person));
+      }
+      // A reconnect redelivers the whole snapshot; nothing may double.
+      await page.evaluate(()=>window.fixture.receiveComment());await tick(page);
+      const said=await chat.locator('[data-room-chat-messages] p.whitespace-pre-wrap').evaluateAll(texts=>texts.filter(text=>text.textContent.startsWith('Seven-seat '))
+        .map(text=>({from:text.parentElement.querySelector('span').textContent.replace(/: $/,''),body:text.textContent,sending:text.classList.contains('opacity-60')})));
+      assert.deepEqual(said,speakers.map(person=>({from:person===viewer?'You':person.name,body:line(person),sending:false})),name+': each message appears once, attributed and in the order it was said');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.sent),[line(viewer)],name+': the viewer’s message is sent exactly once');
+      assert.equal(await chat.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'',name+': the sent draft is cleared');
+      await evidence(page,'web-'+name+'-chat');
+      await close(chat);
+
+      // 5. A guest leaves and comes back: 7 → 6 → 7.
+      const leaver=others[2],leaverPath='fixture/'+leaver.id;
+      const mounts=()=>page.evaluate(path=>({steady:window.fixture.attachments.filter(entry=>entry.peer!==path).length,theirs:window.fixture.attachments.filter(entry=>entry.peer===path).map(entry=>entry.attached)}),leaverPath);
+      const before=await mounts();
+      assert.deepEqual(before.theirs,[true],name+': the guest’s media is attached once before they leave');
+      await page.evaluate(id=>{window.fixture.departed=[id];window.fixture.configure({})},leaver.id);
+      await assertPartyStage(page,c,name+' six after '+leaver.name+' leaves',without(leaver.id));
+      await headcount(6);
+      await evidence(page,'web-'+name+'-six');
+      await page.evaluate(()=>{window.fixture.departed=[];window.fixture.configure({})});
+      await assertPartyStage(page,c,name+' seven after '+leaver.name+' rejoins',people);
+      await headcount(7);
+      const after=await mounts();
+      assert.equal(after.steady,before.steady,name+': nobody else’s media is torn down by a leave or a rejoin');
+      assert.deepEqual(after.theirs,[true,false,true],name+': the returning guest is detached once and attached once');
+
+      if(seat==='host') {
+        // 6. Host actions: mute one guest, remove one guest, mute everyone.
+        const muted=others[1],removed=others[4];
+        roster=await openPanel(7);
+        assert.ok((await hostOnly()).includes('Remove '+removed.name+' from the room'),name+': the host-only probe sees host controls');
+        await roster.getByRole('button',{name:'Mute '+muted.name,exact:true}).click();
+        await page.waitForFunction(id=>window.fixture.actions.includes('mute:'+id),muted.id);
+        const remove=roster.getByRole('button',{name:'Remove '+removed.name+' from the room',exact:true});
+        const confirmRemove=page.getByRole('dialog',{name:'Remove '+removed.name+'?',exact:true});
+        await page.evaluate(()=>{window.fixture.kicksLeave=true});
+        await remove.click();await confirmRemove.waitFor();
+        assert.deepEqual(await recorded('kick:'),[],name+': nothing is sent while the removal waits for confirmation');
+        await evidence(page,'web-'+name+'-confirm-remove');
+        await confirmRemove.getByRole('button',{name:'Cancel',exact:true}).click();await confirmRemove.waitFor({state:'detached'});
+        await tick(page);
+        assert.deepEqual(await recorded('kick:'),[],name+': a cancelled removal sends nothing');
+        assert.equal(await page.locator('[data-tile]').count(),7,name+': a cancelled removal leaves everyone in the room');
+        await remove.click();await confirmRemove.waitFor();
+        await confirmRemove.getByRole('button',{name:'Remove',exact:true}).click();
+        await panel(6).waitFor();
+        assert.deepEqual(await recorded('kick:'),['kick:'+removed.id],name+': a confirmed removal sends exactly one action');
+        assert.deepEqual(await recorded('mute:'),['mute:'+muted.id],name+': exactly one guest was muted, once');
+        assert.equal(await confirmRemove.count(),0,name+': the confirmation closes');
+        assert.deepEqual((await rosterRows(panel(6))).map(row=>row.name).sort(),without(removed.id).map(listed).sort(),name+': the roster drops the removed guest alone');
+        await close(panel(6));
+        await headcount(6);
+        await assertPartyStage(page,c,name+' six after removing '+removed.name,without(removed.id));
+        const confirmMuteAll=page.getByRole('dialog',{name:'Mute everyone?',exact:true});
+        await roomAction('Mute everyone');await confirmMuteAll.waitFor();
+        await confirmMuteAll.getByRole('button',{name:'Cancel',exact:true}).click();await confirmMuteAll.waitFor({state:'detached'});
+        await tick(page);
+        assert.deepEqual(await recorded('muteAll'),[],name+': a cancelled mute-everyone sends nothing');
+        await roomAction('Mute everyone');await confirmMuteAll.waitFor();
+        await confirmMuteAll.getByRole('button',{name:'Mute everyone',exact:true}).click();
+        await page.waitForFunction(()=>window.fixture.actions.includes('muteAll')&&window.fixture.toasts.some(toast=>toast[1]==='Muted everyone'));
+        assert.deepEqual(await recorded('muteAll'),['muteAll'],name+': a confirmed mute-everyone sends exactly one action');
+        assert.equal(await confirmMuteAll.count(),0,name+': the confirmation closes');
+        // The host's own exit is the one that ends the room, so it asks first.
+        await dock.getByRole('button',{name:'Leave Lynk',exact:true}).click();
+        const end=page.getByRole('dialog',{name:'End this Lynk?',exact:true});
+        await end.waitFor();
+        assert.equal(await end.getByRole('button',{name:'End for everyone',exact:true}).count(),1,name+': the host is offered End for everyone');
+        await end.getByRole('button',{name:'Stay',exact:true}).click();await end.waitFor({state:'detached'});
+        assert.deepEqual([await recorded('endRoom'),await recorded('leaveRoom'),await routes()],[[],[],[]],name+': staying ends nothing and goes nowhere');
+        assert.equal(await page.locator('[data-tile]').count(),6,name+': the room carries on with six');
+      } else {
+        // 6. Guest seat: no host controls anywhere, report available, leaving goes to the Lynks list.
+        if(phone) {
+          await page.getByRole('button',{name:'Room actions',exact:true}).click();
+          const menu=page.getByRole('group',{name:'Room actions',exact:true});
+          assert.deepEqual(await menu.locator('button').allTextContents(),['Audio & camera','Report this Lynk'],name+': a guest’s room actions');
+          assert.deepEqual(await hostOnly(),[],name+': no host control in a guest’s room actions');
+          await page.keyboard.press('Escape');
+          assert.equal(await menu.count(),0,name+': Escape closes room actions');
+        } else {
+          assert.deepEqual(await page.locator('[data-room-header-actions] button:visible').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label'))),
+            ['Share invite link','Participants','Audio and camera settings','Report this Lynk'],name+': a guest’s header actions');
+        }
+        roster=await openPanel(7);
+        assert.deepEqual(await hostOnly(),[],name+': no host control in a guest’s participants panel');
+        await close(roster);
+        await roomAction('Report this Lynk');
+        const report=page.getByRole('dialog',{name:'Report this Lynk?',exact:true});
+        await report.waitFor();
+        await report.getByRole('button',{name:'Cancel',exact:true}).click();await report.waitFor({state:'detached'});
+        assert.equal(await page.evaluate(()=>window.fixture.reports.length),0,name+': opening the report sends nothing');
+        assert.deepEqual(await routes(),[],name+': the guest is still in the room');
+        await dock.getByRole('button',{name:'Leave Lynk',exact:true}).click();
+        await page.waitForFunction(()=>window.fixture.routes.length>0&&window.fixture.actions.includes('leaveRoom'));
+        assert.deepEqual(await routes(),['/feed/messages?tab=lynk'],name+': leaving returns to the Lynks list, once');
+        assert.deepEqual([await recorded('leaveRoom'),await recorded('endRoom')],[['leaveRoom'],[]],name+': a guest leaves alone and ends nothing');
+        assert.equal(await page.getByRole('dialog',{name:'End this Lynk?',exact:true}).count(),0,name+': a guest is never asked to end the Lynk');
+        assert.deepEqual(await recorded('kick:').then(async kicks=>[...kicks,...await recorded('mute')]),[],name+': a guest seat sends no moderation');
+      }
+      assert.deepEqual(errors,[],name+' runtime errors');
+      assert.deepEqual(unexpectedRequests,[],name+' must not access live endpoints');
+      console.log('PASS host plus six '+c.name+' '+seat+' seat: '+(c.perPage?'guests paged '+c.perPage+' at a time, each reached once':'seven tiles on one page')+', roster of seven with one host, raised hand, chat from all seven, leave and rejoin, '
+        +(seat==='host'?'mute, confirmed removal to six, confirmed mute-everyone, end-for-everyone prompt':'no host controls, report, leave to the Lynks list')+', dock clear');
+    } catch(error) {await evidence(page,'FAIL-'+name,error);recordFailure(name,error)} finally {await context.close()}
+  }
+}
+
 async function nativeCases(browser,url) {
   for(const c of cases) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','native');
@@ -1712,7 +2029,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
