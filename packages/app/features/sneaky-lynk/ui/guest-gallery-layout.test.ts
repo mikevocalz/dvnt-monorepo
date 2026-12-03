@@ -37,6 +37,15 @@ test("short landscape rooms keep the host above a one-row guest page", () => {
   assert.ok(layout.contentHeight + layout.footerHeight <= 180);
 });
 
+test("a short group stage grows the focus past an even split and keeps a guest row", () => {
+  const layout = roomGalleryLayout(579, 210, 29);
+  assert.ok(layout.host.height > Math.floor((layout.contentHeight - layout.gap) / 2), "the focus takes more than half");
+  assert.ok(layout.host.height >= 80, `focus is ${layout.host.height}px`);
+  assert.ok(layout.guestHeight >= 64, `guest row is ${layout.guestHeight}px`);
+  const tall = roomGalleryLayout(390, 650, 9);
+  assert.equal(tall.host.height, Math.floor((tall.contentHeight - tall.gap) / 2), "a tall stage keeps the even split");
+});
+
 test("join and leave transitions preserve the host region and clamp departed pages", () => {
   const duo = roomGalleryLayout(390, 650, 1);
   const joined = roomGalleryLayout(390, 650, 5);
