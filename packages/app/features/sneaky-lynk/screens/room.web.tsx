@@ -90,6 +90,7 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { sneakyLynkApi } from "../api/supabase";
+import { reportLynkRoom } from "../api/report-room";
 import { getRoomEntryStatus } from "../room-entry-status";
 import { eventWaitingCopy, roomUnavailableTitle } from "../ui/event-waiting-copy";
 import { useEventLynkWaitingRoom } from "../hooks/useEventLynkWaitingRoom";
@@ -411,6 +412,8 @@ function RoomInner({
   const moderationConfirm = useRoomUIStore(s => s.moderationConfirm);
   const setModerationConfirm = useRoomUIStore(s => s.setModerationConfirm);
   const moderationConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
+  const reportRoomStep = useRoomUIStore(s => s.reportRoomStep);
+  const setReportRoomStep = useRoomUIStore(s => s.setReportRoomStep);
   const audioOutput = useRoomAudioOutput();
   const audioOutputState = useRoomUIStore(state => state.audioOutputState);
   const expectedPeerIds = members
@@ -1186,6 +1189,33 @@ function RoomInner({
     const name = member ? getSneakyUserLabel(member) : "this person";
     return (await confirmModeration({ action: "remove", userId, name })) ? runModeration("remove", userId) : false;
   }, [confirmModeration, runModeration]);
+  // Reporting is open to every role and is confirmed first. It never touches
+  // the room channel, so nobody in the Lynk can tell a report was made. The
+  // ref is the lock: the dialog stays open and inert until the server answers.
+  const reportInFlightRef = useRef(false);
+  const openReport = useCallback(() => {
+    if (!reportInFlightRef.current) setReportRoomStep("confirm");
+  }, [setReportRoomStep]);
+  const closeReport = useCallback(() => {
+    if (!reportInFlightRef.current) setReportRoomStep("idle");
+  }, [setReportRoomStep]);
+  const submitReport = useCallback(async () => {
+    if (reportInFlightRef.current) return;
+    reportInFlightRef.current = true;
+    setReportRoomStep("sending");
+    try {
+      const result = await reportLynkRoom({
+        roomId: id,
+        roomTitle: roomSnapshot?.title || paramTitle || getLynkDisplayName(),
+      });
+      if (result.ok) showToast("success", "Report sent", "Our safety team will review this Lynk.");
+      else if (result.reason === "signed_out") showToast("error", "Report not sent", "Sign in to report this Lynk.");
+      else showToast("error", "Report not sent", "Check your connection and try again.");
+    } finally {
+      reportInFlightRef.current = false;
+      setReportRoomStep("idle");
+    }
+  }, [id, roomSnapshot?.title, paramTitle, showToast, setReportRoomStep]);
   const muteOne = useCallback((userId: string) => runModeration("mute", userId), [runModeration]);
   const unmuteOne = useCallback((userId: string) => runModeration("unmute", userId), [runModeration]);
   const muteAll = useCallback(async () =>
@@ -1489,6 +1519,7 @@ function RoomInner({
         onHandQueue={openHandQueue}
         onMuteAll={muteAll}
         onUnmuteAll={unmuteAll}
+        onReport={openReport}
         onEvent={() => lynkEvent && router.push(`/feed/events/${lynkEvent.id}`)}
         timer={showTimer ? <RoomTimer
           startedAt={timerStartedAt ?? undefined}
@@ -1774,6 +1805,40 @@ function RoomInner({
           {moderationConfirm?.action === "remove"
             ? "They leave this Lynk right away."
             : "Every guest is muted until you let them unmute."}
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={reportRoomStep !== "idle"}
+        onClose={closeReport}
+        title="Report this Lynk?"
+        maxWidth={400}
+        hideClose
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeReport}
+              disabled={reportRoomStep === "sending"}
+              className="min-h-11 rounded-xl bg-white/8 px-4 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/15 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={submitReport}
+              disabled={reportRoomStep === "sending"}
+              aria-busy={reportRoomStep === "sending"}
+              className="min-h-11 rounded-xl bg-[#F43F5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#E11D48] disabled:opacity-60"
+            >
+              {reportRoomStep === "sending" ? "Sending report…" : "Send report"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-white/70">
+          Our safety team will review this Lynk. The host and the other people
+          here are not told about your report.
         </p>
       </Dialog>
 

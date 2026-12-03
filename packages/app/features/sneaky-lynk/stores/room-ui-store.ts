@@ -30,6 +30,10 @@ export type ModerationConfirm =
   | { action: "remove"; userId: string; name: string }
   | { action: "muteAll" };
 
+/** "sending" keeps the report dialog open and locked until the server answers,
+ *  so one report cannot be submitted twice. */
+export type ReportRoomStep = "idle" | "confirm" | "sending";
+
 interface RoomUIStore {
   /** Guards the join effect so it runs exactly once per mount. */
   initStarted: boolean;
@@ -47,6 +51,8 @@ interface RoomUIStore {
   isDeviceSettingsOpen: boolean;
   /** A removal or mute-everyone the host has asked for and not yet confirmed. */
   moderationConfirm: ModerationConfirm | null;
+  /** Where this participant is in reporting the Lynk. Any role can report. */
+  reportRoomStep: ReportRoomStep;
   roomSnapshot: SneakyRoom | null;
   closedReason: string | null;
   errorMessage: string | null;
@@ -110,6 +116,7 @@ interface RoomUIStore {
   setMicrophoneDeviceId: (v: string) => void;
   setDeviceSettingsOpen: (v: boolean) => void;
   setModerationConfirm: (request: ModerationConfirm | null) => void;
+  setReportRoomStep: (step: ReportRoomStep) => void;
   setRoomSnapshot: (v: SneakyRoom | null) => void;
   setClosed: (reason: string) => void;
   setAppOnly: () => void;
@@ -140,6 +147,7 @@ const initialUIState = {
   microphoneDeviceId: "",
   isDeviceSettingsOpen: false,
   moderationConfirm: null as ModerationConfirm | null,
+  reportRoomStep: "idle" as ReportRoomStep,
   roomSnapshot: null as SneakyRoom | null,
   closedReason: null as string | null,
   errorMessage: null as string | null,
@@ -172,6 +180,7 @@ export const useRoomUIStore = create<RoomUIStore>((set, get) => ({
   setMicrophoneDeviceId: (microphoneDeviceId) => set({ microphoneDeviceId }),
   setDeviceSettingsOpen: (isDeviceSettingsOpen) => set({ isDeviceSettingsOpen }),
   setModerationConfirm: (moderationConfirm) => set({ moderationConfirm }),
+  setReportRoomStep: (reportRoomStep) => set({ reportRoomStep }),
   setRoomSnapshot: (roomSnapshot) => set({ roomSnapshot }),
   setClosed: (closedReason) => set({ phase: "closed", closedReason }),
   setAppOnly: () => set({ phase: "app-only" }),

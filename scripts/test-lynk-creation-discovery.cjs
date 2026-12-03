@@ -242,6 +242,42 @@ function extractFunction(file, name) {
     await act(()=>window.dispatchEvent(new window.Event('popstate'))); // Real BFCache event order on the restored creation route.
     await act(()=>cachedVerification());assert.equal(f.creates.length,beforeCachedVerification,'BFCache does not revive queued verification');f.pauseVerification=false;
 
+    // No browser can enter an app-only Lynk, its host included: say so before
+    // creation, then hand the host to the app instead of the web room.
+    await act(()=>renderer.unmount());renderer=app.mount(node);await render('create');
+    await setDraft({title:'App only night',appOnly:true});
+    assert.match(node.textContent,/you can.t host from this browser/,'the consequence is stated before creation');
+    assert.match(node.textContent,/You host it from the DVNT app, not this browser\./);
+    const routesBeforeAppOnly=f.navigations.length,historyBeforeAppOnly=f.history.length;
+    const realSetTimeout=global.setTimeout;let roomFallbacks=0;
+    global.setTimeout=(fn,ms,...args)=>{if(ms===700)roomFallbacks++;return realSetTimeout(fn,ms,...args);};
+    try {
+      await click('Start Lynk');assert.equal(f.creates.at(-1).appOnly,true,'the app-only choice still reaches the API');
+      await act(()=>f.finishCreate({ok:true,data:{room:{id:9,uuid:'cd123456-1234-1234-1234-123456789012'}}}));
+    } finally {global.setTimeout=realSetTimeout;}
+    assert.equal(f.navigations.length,routesBeforeAppOnly,'the host is not routed into a web room that refuses them');
+    assert.equal(roomFallbacks,0,'no hard-navigation fallback is armed either');
+    assert.equal(f.history.length,historyBeforeAppOnly+1,'the Lynk is still recorded');
+    assert.deepEqual(f.toasts.at(-1),['success','Lynk created','Open it in the DVNT app to host.']);
+    const handoff=node.querySelector('[data-testid="lynk-app-only-handoff"]');
+    assert.ok(handoff,'the hand-off replaces the form');assert.equal(node.querySelector('#lynk-title'),null);
+    assert.match(handoff.textContent,/App only night/);assert.match(handoff.textContent,/can.t be opened in this browser/);
+    assert.equal(document.activeElement,handoff.querySelector('h2'),'focus moves to the hand-off heading');
+    const appLink=[...handoff.querySelectorAll('a')].find(a=>a.textContent.trim()==='Open in the DVNT app');
+    assert.equal(appLink.getAttribute('href'),'dvnt://sneaky-lynk/room/cd123456-1234-1234-1234-123456789012','the app link opens this exact Lynk');
+    const clipboard=Object.getOwnPropertyDescriptor(globalThis.navigator,'clipboard'),copies=[];
+    try {
+      Object.defineProperty(globalThis.navigator,'clipboard',{configurable:true,value:undefined});
+      await click('Copy Lynk link');assert.equal(f.toasts.at(-1)[0],'error','a browser without a clipboard says so');
+      Object.defineProperty(globalThis.navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copies.push(text);}}});
+      await click('Copy Lynk link');
+      assert.deepEqual(copies,['https://dvntapp.live/sneaky-lynk/room/cd123456-1234-1234-1234-123456789012']);
+      assert.deepEqual(f.toasts.at(-1).slice(0,2),['success','Lynk link copied']);
+    } finally {if(clipboard)Object.defineProperty(globalThis.navigator,'clipboard',clipboard);else delete globalThis.navigator.clipboard;}
+    await click('Back to Lynks');assert.equal(f.navigations.at(-1),'/feed/messages?tab=lynk');
+    await act(()=>renderer.unmount());renderer=app.mount(node);
+    assert.equal(app.useCreateLynkStore.getState().appOnlyHandoff,null,'leaving clears the hand-off');
+
     await render('search',{query:'al'});assert.equal(node.textContent,'searching');
     await act(()=>new Promise(resolve=>setTimeout(resolve,330)));assert.equal(f.searches.at(-1),'al');
     const finishOld=f.finishSearch;

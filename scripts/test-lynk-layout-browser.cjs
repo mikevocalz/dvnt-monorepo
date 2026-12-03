@@ -31,7 +31,7 @@ const fixture = `
   const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, raisedHands:0, hasVideo:true, overlayOpen:false,
     insets:{top:0,right:0,bottom:0,left:0}, reactions:[], connection:'connected', rosterState:params.get('roster') || 'ready' };
   export const useFixture = create(() => ({...defaults}));
-  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null };
+  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null, reports:[], reportMode:'ok' };
   const names = index => 'Participant ' + String(index).padStart(2,'0');
   function roster() {
     const c = useFixture.getState();
@@ -108,6 +108,10 @@ const boundaries = new Map([
   ['react-native-reanimated', `import {View} from 'react-native';const chain={springify:()=>chain,damping:()=>chain,stiffness:()=>chain,duration:()=>chain};export const FadeInRight=chain,FadeOutRight=chain;export const useReducedMotion=()=>true;export default {View};`],
   ['expo-blur', `import {View} from 'react-native';export function BlurView({children,style,pointerEvents}){return <View style={style} pointerEvents={pointerEvents}>{children}</View>}`],
   ['@dvnt/app/lib/safe-native-modules', `export {View as SafeLiquidGlassView} from 'react-native';export const safeIsLiquidGlassSupported=false;`],
+  // The production report module runs for real; only its two service imports
+  // are adapted, so the table and row it writes are what the test observes.
+  ['report-supabase', `import {f} from 'fixture';export const supabase={from:table=>({insert:async row=>{f.reports.push({table,row});if(f.reportMode==='hold')await new Promise(resolve=>{f.releaseReport=resolve});return {error:f.reportMode==='fail'?{message:'SECRET report failure'}:null}}})};`],
+  ['report-auth', `import {f,localUser} from 'fixture';export const getCurrentUserAuthId=async()=>f.reportMode==='signed-out'?null:localUser.authId;`],
   // Native geometry fixtures intentionally have no broadcasts. Playback is
   // tested separately by test-lynk-native-playback-ownership.cjs.
   ['react-native-moq', `export function useVideoPlayer(){throw new Error('Native playback is outside this geometry adapter');}`],
@@ -176,6 +180,10 @@ async function buildFixture() {
     plugins:[{name:'room-service-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         if(args.path==='./VideoGrid'&&args.importer===source(lynk+'ui/RoomStage.tsx'))return {path:'native-media-tile',namespace:'fixture'};
+        if(args.importer===source(lynk+'api/report-room.ts')) {
+          if(args.path==='@dvnt/app/lib/supabase/client')return {path:'report-supabase',namespace:'fixture'};
+          if(args.path==='@dvnt/app/lib/api/auth-helper')return {path:'report-auth',namespace:'fixture'};
+        }
         const absolute = args.path.startsWith('.') ? path.resolve(args.resolveDir,args.path) : args.path;
         const key=boundaries.has(args.path)?args.path:boundaries.has(absolute)?absolute:null;
         if(key)return {path:key,namespace:'fixture'};
@@ -1388,6 +1396,86 @@ async function roomShareCases(browser,url) {
   }
 }
 
+async function roomReportCases(browser,url) {
+  const expected=title=>({table:'reports_video_rooms',row:{room_id:'fixture-room',reporter_id:'fixture-auth',reason:'in_room_report',details:'Reported from active Lynk room: '+title}});
+  for(const c of cases.filter(c=>['small-phone','desktop'].includes(c.name)))for(const role of ['participant','host']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
+    const name='report-'+c.name+'-'+role;
+    try {
+      const phone=c.width<640;
+      const trigger=phone?page.getByRole('button',{name:/^Room actions/}):page.getByRole('button',{name:'Report this Lynk',exact:true});
+      const open=async()=>{
+        await trigger.click();
+        if(phone) {
+          const menu=page.getByRole('group',{name:'Room actions',exact:true});
+          const item=menu.getByRole('button',{name:'Report this Lynk',exact:true});
+          const bounds={left:0,right:c.width,top:0,bottom:c.height};
+          assertContained(await dimensions(menu.locator('button')),bounds,name+' room actions');await assertReachable(menu.locator('button'),name+' room actions');
+          for(const target of await dimensions(menu.locator('button')))assert.ok(target.height>=44,name+' menu target: '+target.label);
+          await item.click();assert.equal(await menu.count(),0,'choosing Report closes the overflow');
+        }
+        await dialog.waitFor();
+      };
+      const dialog=page.getByRole('dialog',{name:'Report this Lynk?',exact:true});
+      const send=dialog.getByRole('button',{name:'Send report',exact:true});
+      const focusReturned=()=>trigger.evaluate(el=>el===document.activeElement);
+      const state=()=>page.evaluate(()=>({reports:window.fixture.reports.length,toasts:window.fixture.toasts.length,actions:window.fixture.actions.length,sent:window.fixture.sent.length}));
+      const title=await page.locator('[data-room-header-title] span[title]').getAttribute('title');
+      const before=await state();
+      assert.ok((await dimensions(trigger))[0].width>=44&&(await dimensions(trigger))[0].height>=44,name+' trigger target');
+
+      // Every role sees the action, and opening it sends nothing.
+      await open();
+      const targets=await dimensions(dialog.locator('button'));
+      assertContained(targets,{left:0,right:c.width,top:0,bottom:c.height},name+' dialog');assertNoOverlap(targets,name+' dialog');
+      for(const target of targets)assert.ok(target.width>=44&&target.height>=44,name+' dialog target: '+target.label);
+      assert.match(await dialog.textContent(),/not told about your report/,'the dialog says the report is not disclosed');
+      await evidence(page,'web-'+name);
+      await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+      assert.equal(await dialog.count(),0,'Cancel closes the dialog');
+      assert.equal(await focusReturned(),true,'Cancel returns focus to the trigger');
+      await open();await page.keyboard.press('Escape');
+      assert.equal(await dialog.count(),0,'Escape closes the dialog');
+      assert.equal(await focusReturned(),true,'Escape returns focus to the trigger');
+      assert.deepEqual(await state(),before,'opening and cancelling sends no report, toast or room action');
+
+      // One report per confirmation, locked while the server has not answered.
+      await page.evaluate(()=>{window.fixture.reportMode='hold'});
+      await open();
+      await send.evaluate(button=>{button.click();button.click();});
+      await page.waitForFunction(()=>window.fixture.reports.length===1);
+      const sending=dialog.getByRole('button',{name:'Sending report…',exact:true});
+      await sending.waitFor();
+      assert.equal(await sending.isDisabled(),true,'confirm is locked in flight');
+      assert.equal(await dialog.getByRole('button',{name:'Cancel',exact:true}).isDisabled(),true,'cancel is locked in flight');
+      await page.keyboard.press('Escape');await tick(page);
+      assert.equal(await dialog.count(),1,'an in-flight report cannot be dismissed into a second one');
+      await page.evaluate(()=>window.fixture.releaseReport());
+      await dialog.waitFor({state:'detached'});
+      assert.deepEqual(await page.evaluate(()=>window.fixture.reports),[expected(title)],'exactly one report with the native payload');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['success','Report sent','Our safety team will review this Lynk.']);
+      assert.equal(await focusReturned(),true,'sending returns focus to the trigger');
+      const afterSend=await state();
+      assert.deepEqual([afterSend.actions,afterSend.sent],[before.actions,before.sent],'a report reaches no room action or chat message');
+
+      // A refused insert reports failure without leaking the server text.
+      await page.evaluate(()=>{window.fixture.reportMode='fail'});
+      await open();await send.click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.fixture.reports.length),2,'the retry is one more attempt');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['error','Report not sent','Check your connection and try again.']);
+      await page.evaluate(()=>{window.fixture.reportMode='signed-out'});
+      await open();await send.click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.fixture.reports.length),2,'no row is written without a reporter');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['error','Report not sent','Sign in to report this Lynk.']);
+      assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'reporting never leaves the room');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web report '+c.name+' '+role+': open, cancel/Escape send nothing, single locked submit with native payload, failure and signed-out feedback, focus return');
+    }catch(error){await evidence(page,'FAIL-'+name,error);recordFailure(name,error)}finally{await context.close()}
+  }
+}
+
 async function main() {
   const assets=await buildFixture();
   if(process.argv.includes('--build-only')) {
@@ -1440,7 +1528,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
