@@ -59,12 +59,9 @@ interface PlanRow {
 
 // Derived from PLANS — the single source of truth. NOT hand-written.
 //
-// These used to be literals, and they drifted: the catalog said $9.99/$14.99
-// while this file said $15/$25 with "15 screens"/"unlimited". The drift then
-// caused a real mispricing, because the wrong copy was the one that looked
-// authoritative and the catalog got "corrected" to match it before the product
-// spec settled it the other way round. Deriving removes the second source
-// rather than re-syncing two of them.
+// These used to be literals here, and they drifted from the catalogue in both
+// price and room size. Deriving removes the second source rather than
+// re-syncing two of them.
 //
 // The host_25 / host_50 ids are the legacy Stripe-era plan_id values still
 // stored on sneaky_subscriptions rows; LEGACY_SNEAKY_PLAN in

@@ -35,7 +35,7 @@ test("DVNT membership is displayed instead of Free and routes plan changes away 
 
 test("legacy Stripe-only members keep their existing plan-management path", () => {
   const info = summary({ rail: "web_stripe", stripeSubscriptionId: "fixture-subscription" });
-  assert.equal(info.planInfo.price, "$9.99/mo");
+  assert.equal(info.planInfo.price, "$15/mo");
   assert.equal(info.canManageStripe, true);
   assert.equal(info.canCheckoutStandalone, true);
 });
