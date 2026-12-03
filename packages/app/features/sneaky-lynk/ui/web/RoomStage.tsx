@@ -6,6 +6,7 @@ import { stageMode } from "../stage-grid";
 import { clampGalleryPage, guestGalleryPosition, roomGalleryLayout } from "../guest-gallery-layout";
 import { useRoomUIStore } from "../../stores/room-ui-store";
 import { StageTile, TILE_CONTROL_REVEAL, type Tile } from "./room-stage";
+import { tileLabel } from "./tile-label";
 
 /**
  * Host/focus above a swipeable, paginated guest gallery. All media cards remain
@@ -29,6 +30,7 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
   const guests = tiles.filter((tile) => tile.key !== focusedKey);
   const layout = roomGalleryLayout(measured.width, measured.height, guests.length);
   const currentPage = clampGalleryPage(page, layout.pageCount);
+  const paged = layout.pageCount > 1;
   const visibleStart = currentPage * layout.pageSize + 1;
   const visibleEnd = Math.min(guests.length, (currentPage + 1) * layout.pageSize);
   const pageRef = useRef(currentPage);
@@ -120,9 +122,9 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
         data-stage-pages={layout.pageCount}
         tabIndex={group ? 0 : undefined}
         role={group ? "region" : undefined}
-        aria-label={group ? "Guest gallery. Swipe horizontally or use arrow keys for more pages." : undefined}
+        aria-label={group ? (paged ? "Guest gallery. Swipe horizontally or use arrow keys for more pages." : "Guest gallery") : undefined}
         aria-describedby={group ? helpId : undefined}
-        aria-keyshortcuts={group && layout.pageCount > 1 ? "ArrowLeft ArrowRight PageUp PageDown Home End" : undefined}
+        aria-keyshortcuts={group && paged ? "ArrowLeft ArrowRight PageUp PageDown Home End" : undefined}
         onScroll={(event) => {
           if (layout.width > 0) {
             const next = clampGalleryPage(Math.round(event.currentTarget.scrollLeft / layout.width), layout.pageCount);
@@ -168,6 +170,8 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
             return (
               <div
                 key={tile.key}
+                role="group"
+                aria-label={tileLabel(tile)}
                 data-stage-card={tile.key}
                 data-focused={focused ? "true" : "false"}
                 data-guest-page={focused ? undefined : position.page}
@@ -203,17 +207,17 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
         </div>
       </div>
       {group ? (
-        <div className="flex shrink-0 items-center justify-between gap-1 text-xs text-white/70" style={{ width: layout.width, height: layout.footerHeight }}>
-          <button type="button" aria-label="Previous guest page" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"><ChevronLeft size={18} aria-hidden="true" /></button>
+        <div className={`flex shrink-0 items-center gap-1 text-xs text-white/70 ${paged ? "justify-between" : "justify-center"}`} style={{ width: layout.width, height: layout.footerHeight }}>
+          {paged ? <button type="button" aria-label="Previous guest page" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"><ChevronLeft size={18} aria-hidden="true" /></button> : null}
           <span className="min-w-0 text-center leading-4">
             <span aria-live="polite" aria-atomic="true" className="block font-mono text-[11px] text-white/80">
               <span className="sr-only">Guests {visibleStart} to {visibleEnd} of {guests.length}. </span>
-              {guests.length} guests · {currentPage + 1}/{layout.pageCount}
+              {guests.length} guests{paged ? ` · ${currentPage + 1}/${layout.pageCount}` : ""}
             </span>
-            {layout.pageCount > 1 ? <span aria-hidden="true" className="block text-[10px] text-white/50">Swipe or use ← →</span> : null}
+            {paged ? <span aria-hidden="true" className="block text-[10px] text-white/50">Swipe or use ← →</span> : null}
           </span>
           {pinnedKey ? <button type="button" onClick={() => focus(null)} className="min-h-11 shrink-0 rounded-lg px-2 text-[11px] text-[#3FDCFF] hover:bg-white/8 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]">Reset focus</button> : null}
-          <button type="button" aria-label="Next guest page" disabled={currentPage >= layout.pageCount - 1} onClick={() => goToPage(currentPage + 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"><ChevronRight size={18} aria-hidden="true" /></button>
+          {paged ? <button type="button" aria-label="Next guest page" disabled={currentPage >= layout.pageCount - 1} onClick={() => goToPage(currentPage + 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"><ChevronRight size={18} aria-hidden="true" /></button> : null}
         </div>
       ) : null}
     </div>
