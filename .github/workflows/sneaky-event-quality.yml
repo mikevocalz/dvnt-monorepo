@@ -31,6 +31,7 @@ jobs:
           node --test apps/mobile/supabase/functions/_shared/event-lynk-entitlement.test.cjs apps/mobile/supabase/functions/_shared/event-lynk-live-notice.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node --test apps/mobile/supabase/functions/event-cancel/index.test.cjs scripts/test-sneaky-lynk-event-inventory.cjs scripts/test-sneaky-lynk-event-conversion.cjs packages/app/features/events/create/event-form.test.ts
           node scripts/test-event-lynk-expiry.cjs --pglite
+          node --test scripts/test-event-lynk-live-notice-delivery.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
           node scripts/test-event-lynk-lobby-presentation.cjs
