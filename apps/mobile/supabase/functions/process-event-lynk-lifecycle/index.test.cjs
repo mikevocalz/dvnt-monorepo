@@ -83,6 +83,18 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       return q;
     },
   };
+  const sharedModules = {};
+  const loadShared = (name) => {
+    const shared = ['event-access', 'event-lynk-entitlement'].find(file => name.includes(file));
+    if (!shared) return { createClient: () => client };
+    if (!sharedModules[shared]) {
+      const exports = sharedModules[shared] = {};
+      vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, `../_shared/${shared}.ts`), 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText, { exports, require: loadShared, Date, Number, Math, Promise, Error });
+    }
+    return sharedModules[shared];
+  };
   const env = { CRON_SECRET: secret, SUPABASE_URL: 'http://db', SUPABASE_SERVICE_ROLE_KEY: 'key' };
   const source = ts.transpileModule(
     fs.readFileSync(`${__dirname}/index.ts`, 'utf8'),
@@ -91,15 +103,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   vm.runInNewContext(source, {
     exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date,
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
-    require: (name) => {
-      const shared = ['event-access', 'event-lynk-entitlement'].find(file => name.includes(file));
-      if (!shared) return { createClient: () => client };
-      const exports = {};
-      vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, `../_shared/${shared}.ts`), 'utf8'), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-      }).outputText, { exports, Date, Number, Math, Promise, Error });
-      return exports;
-    },
+    require: (name) => loadShared(name),
   });
   const sweep = async (headers = {}) => {
     const res = await handler(new Request('http://test', { method: 'POST', headers }));
@@ -269,8 +273,8 @@ test('a paid event keeps its room open past the free plan window while ticket ho
   const ends = new Date(Date.now() + 2 * 60 * minute).toISOString();
   const h = harness({
     eventOverrides: {
-      1: { start_date: started, end_date: ends, host_id: 'organizer', ticketing_enabled: true },
-      2: { start_date: started, end_date: ends, host_id: 'free-host', ticketing_enabled: true },
+      1: { start_date: started, end_date: ends, host_id: 'organizer', ticketing_enabled: true, location_type: 'virtual' },
+      2: { start_date: started, end_date: ends, host_id: 'free-host', ticketing_enabled: true, location_type: 'virtual' },
     },
     roomOverrides: {
       1: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },

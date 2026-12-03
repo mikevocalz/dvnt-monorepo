@@ -1,12 +1,13 @@
 /** Native discovery card. Admission remains authoritative in the room, never this snapshot. */
 import { discoveryRoomState } from "../discovery-room-state";
+import { discoveryEventEntry, type DiscoveryEventFields } from "../discovery-event-entry";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { Video, Users, Globe, Lock, Headphones, ArrowUpRight } from "lucide-react-native";
+import { Video, Users, Globe, Lock, Headphones, ArrowUpRight, Ticket } from "lucide-react-native";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { SneakyUser } from "../types";
 
 interface LiveRoomCardProps {
-  space: Parameters<typeof discoveryRoomState>[0] & {
+  space: Parameters<typeof discoveryRoomState>[0] & DiscoveryEventFields & {
     id: string;
     title: string;
     topic: string;
@@ -25,16 +26,19 @@ interface LiveRoomCardProps {
 }
 
 export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
-  const { ended, live, countKnown, label, actionable, actionLabel } = discoveryRoomState(space);
+  const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = discoveryRoomState(space);
+  const eventEntry = discoveryEventEntry(space);
+  const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
+  const visibilityLabel = eventEntry?.visibilityLabel ?? (space.isPublic === false ? "Private" : "Public");
   const hostName = space.host.displayName || space.host.username || "Host";
   return (
     <TouchableOpacity onPress={() => { if (discoveryRoomState(space).actionable) onPress(); }} disabled={!actionable} activeOpacity={0.85}
       accessibilityRole="button" accessibilityState={{ disabled: !actionable }}
-      accessibilityLabel={`${space.title}. ${actionLabel || label}. ${space.isPublic === false ? "Private" : "Public"}. ${countKnown ? `${space.listeners} people` : "Participant count unavailable"}.`}
+      accessibilityLabel={`${space.title}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${space.listeners} people` : "Participant count unavailable"}.`}
       style={[styles.card, !actionable && styles.ended]}>
       <View style={styles.header}>
         <View style={[styles.badge, live && styles.liveBadge]}>{live && <View style={styles.dot} />}<Text style={[styles.badgeText, live && styles.liveText]}>{label}</Text></View>
-        <View style={styles.meta}>{space.isPublic === false ? <Lock size={12} color="#9CA3AF" /> : <Globe size={12} color="#9CA3AF" />}<Text style={styles.metaText}>{space.isPublic === false ? "Private" : "Public"}</Text></View>
+        <View style={styles.meta}>{eventEntry ? <Ticket size={12} color="#9CA3AF" /> : space.isPublic === false ? <Lock size={12} color="#9CA3AF" /> : <Globe size={12} color="#9CA3AF" />}<Text style={styles.metaText}>{visibilityLabel}</Text></View>
         <View style={[styles.meta, { marginLeft: "auto" }]}>{space.hasVideo ? <Video size={13} color="#9CA3AF" /> : <Headphones size={13} color="#9CA3AF" />}<Text style={styles.metaText}>{space.hasVideo ? "Video" : "Audio"}</Text></View>
       </View>
       <View style={styles.content}><Text style={styles.title} numberOfLines={2}>{space.title}</Text>{!!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}</View>

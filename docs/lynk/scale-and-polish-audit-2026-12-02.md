@@ -93,6 +93,14 @@ Lynk" on. That path works on web and native: room at publish, admission reads
 2. The host onboards as an event organizer (connected payout account).
 3. A ticket holder may view that Lynk without any Sneaky Lynk subscription.
 4. A host no-show refunds ticket holders after an allowed grace time.
+5. Events that are not Sneaky Lynk events keep their existing rules.
+6. A live Sneaky Lynk event appears in the live Lynks list and opens its event
+   page, where a guest pays.
+
+A Sneaky Lynk event is an event held in its Lynk room: `location_type` is
+`virtual` and it has a `lynk_room_id` (`isSneakyLynkEvent` in
+`supabase/functions/_shared/event-access.ts`). An in-person event with a
+companion Lynk is not one.
 
 Where the code stands against them:
 
@@ -101,6 +109,8 @@ Where the code stands against them:
 | 1 | Already true. Admission reads `tickets` (`supabase/functions/_shared/event-access.ts`). The dead $2.99 paywall should be deleted. |
 | 2 | Enforced only at checkout (`ticket-checkout/index.ts:629-633`): an event with paid tiers can be published before payout setup finishes and guests then hit a checkout error. Needs a publish-time gate and setup step. |
 | 3 | Guests were never asked for a subscription, but the room carried the host's Sneaky Lynk plan: five seats and five minutes on the free plan. Fixed in `_shared/event-lynk-entitlement.ts`: a paid event's room seats its admission inventory plus the host (capped at 50 until stage + audience ships) and runs for the event's window. Applied when the host starts and by the lifecycle sweep. Free and invite-only event Lynks keep the host's plan. |
+| 5 | The paid-event room limits apply only to Sneaky Lynk events. An in-person event with a companion Lynk keeps the host's plan and is never listed to people without admission. |
+| 6 | `video_list_rooms` lists a live, public, published Sneaky Lynk event to everyone, marked `ticketRequired` for people without admission. Web and native cards read "Get tickets" or "View event" and open the event page (`sneaky-lynk/discovery-event-entry.ts`). Private, hidden, unpublished, cancelled and not-yet-live events are never shown to non-holders. |
 | 4 | Not built. Needs an event kind that marks the Lynk as the venue (an in-person event with a companion Lynk must never be refunded because the Lynk did not start), a grace length, and a system-authorized path into `event-cancel`'s refund sweep. |
 
 ## UX defects still open

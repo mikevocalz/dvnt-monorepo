@@ -1,3 +1,4 @@
+import type { DiscoveryEventFields } from "../discovery-event-entry";
 import type { DiscoveryProof } from "../discovery-room-state";
 /**
  * Sneaky Lynk Types
@@ -29,7 +30,7 @@ export interface SneakyUser {
   anonLabel?: string | null;
 }
 
-export interface SneakyRoom extends DiscoveryProof {
+export interface SneakyRoom extends DiscoveryProof, DiscoveryEventFields {
   id: string;
   createdBy: string;
   /** Server session deadline, ISO. A room can be `status: "open"` and still

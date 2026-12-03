@@ -32,11 +32,12 @@ function extractFunction(file, name) {
       const useMessagesTabStore=create(()=>({search:''}));
       function useLynkDiscovery(...args){const result=useProductionLynkDiscovery(...args);globalThis.__discoveryProbe=result;return result;}
       import {discoveryRoomState} from './packages/app/features/sneaky-lynk/discovery-room-state';
+      import {discoveryEventEntry} from './packages/app/features/sneaky-lynk/discovery-event-entry';
       import {useLynkInviteSearch} from './packages/app/features/sneaky-lynk/hooks/useLynkInviteSearch';
       import {useAuthStore} from '@dvnt/app/lib/stores/auth-store';
       import {useUIStore} from '@dvnt/app/lib/stores/ui-store';
       import {useRouter} from 'solito/navigation';
-      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight} from 'lucide-react';
+      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight,Ticket} from 'lucide-react';
       ${discoverySource}
       const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:60_000,retryDelay:1}}});
       export {act,useCreateLynkStore,useAuthStore,client,publishSessionBoundary,getSessionLifecycle,useMessagesTabStore,discoveryRoomState};
@@ -61,7 +62,7 @@ function extractFunction(file, name) {
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({path:name}) => {
         let contents;
         if (name==='react-native') contents=`export const AppState={addEventListener:(name,listener)=>{globalThis.__nativeDiscoveryWake=listener;return {remove(){}}}};`;
-        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null;`;
+        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null,Ticket=()=>null;`;
         else if (name==='@dvnt/ui') contents=`import React from 'react';export const FormField=({children,label,htmlFor})=><div><label htmlFor={htmlFor}>{label}</label>{children}</div>;`;
         else if (name==='solito/navigation') contents=`export const useRouter=()=>({push:target=>globalThis.__lynkCreateFixture.navigations.push(target),back:()=>{}});`;
         else if (name.endsWith('auth-store')) contents=`import {create} from 'zustand';export const useAuthStore=create((set)=>({user:{id:'me',authId:'auth-me',username:'owner'},updateUser:updates=>set(state=>({user:{...state.user,...updates}}))}));`;

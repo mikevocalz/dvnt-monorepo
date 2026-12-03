@@ -9,6 +9,8 @@ export interface EventAccessRow {
   end_date?: string | null;
   is_hidden?: boolean | null;
   publish_at?: string | null;
+  location_type?: string | null;
+  lynk_room_id?: string | null;
 }
 
 /**
@@ -21,6 +23,17 @@ export function isUnpublished(event: Pick<EventAccessRow, "is_hidden" | "publish
   if (event.publish_at == null || event.publish_at === "") return false;
   const at = Date.parse(event.publish_at);
   return !Number.isFinite(at) || at > now;
+}
+
+/**
+ * A Sneaky Lynk event is held in its Lynk room: the event is virtual and the
+ * room is the venue. An in-person event with a companion Lynk is not one, and
+ * keeps the ordinary event and Lynk rules.
+ */
+export function isSneakyLynkEvent(
+  event: { location_type?: string | null; lynk_room_id?: string | null },
+): boolean {
+  return event.location_type === "virtual" && !!event.lynk_room_id;
 }
 
 async function exists(query: any): Promise<boolean> {

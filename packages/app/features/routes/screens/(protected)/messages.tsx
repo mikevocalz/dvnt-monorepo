@@ -53,6 +53,7 @@ import PagerView from "react-native-pager-view";
 import {
   useLynkDiscovery,
   discoveryRoomState,
+  discoveryEventEntry,
   type LynkRecord,
 } from "@dvnt/app/features/sneaky-lynk";
 import { LiveRoomCard } from "@dvnt/app/features/sneaky-lynk";
@@ -530,6 +531,11 @@ function SneakyLynkContent({
           "Room unavailable",
           "Refresh Lynks to check the current room status.",
         );
+        return;
+      }
+      const eventEntry = discoveryEventEntry(room);
+      if (eventEntry) {
+        router.push(`/(protected)/events/${eventEntry.eventId}` as any);
         return;
       }
       // Fresh discovery permits entry; the server remains authoritative for capacity.

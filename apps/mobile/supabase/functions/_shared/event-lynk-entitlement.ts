@@ -8,8 +8,11 @@
  * inventory the organizer put on sale and the session runs for the event's
  * window (`eventRoomDeadline` in event-access.ts).
  *
- * Free and invite-only event Lynks keep the host's plan limits.
+ * Only a Sneaky Lynk event (virtual, the room is the venue) qualifies. Free and
+ * invite-only event Lynks, and in-person events with a companion Lynk, keep
+ * the host's plan limits.
  */
+import { isSneakyLynkEvent } from "./event-access.ts";
 
 /** Largest room the current everyone-publishes media model is offered at. */
 export const EVENT_LYNK_MAX_SEATS = 50;
@@ -26,11 +29,11 @@ export interface EventLynkTier {
  * The host takes one seat on top of the tickets on sale.
  */
 export function paidEventLynkSeats(
-  event: { ticketing_enabled?: boolean | null },
+  event: { ticketing_enabled?: boolean | null; location_type?: string | null; lynk_room_id?: string | null },
   tiers: EventLynkTier[],
   organizer: { stripe_account_id?: string | null; charges_enabled?: boolean | null } | null,
 ): number | null {
-  if (event.ticketing_enabled !== true) return null;
+  if (!isSneakyLynkEvent(event) || event.ticketing_enabled !== true) return null;
   if (!organizer?.stripe_account_id || organizer.charges_enabled !== true) return null;
   const admission = tiers.filter((tier) => tier.category === "admission" && tier.is_active !== false);
   if (!admission.some((tier) => Number.isInteger(tier.price_cents) && tier.price_cents! > 0)) return null;
@@ -54,9 +57,9 @@ export async function applyPaidEventLynkLimits(
 ): Promise<{ applied: boolean; seats?: number }> {
   if (!event.lynk_room_id) return { applied: false };
   const { data: row, error: eventError } = await db.from("events")
-    .select("id, host_id, ticketing_enabled").eq("id", event.id).maybeSingle();
+    .select("id, host_id, ticketing_enabled, location_type, lynk_room_id").eq("id", event.id).maybeSingle();
   if (eventError || !row) throw new Error("Could not read the event's ticketing");
-  if (row.ticketing_enabled !== true) return { applied: false };
+  if (!isSneakyLynkEvent(row) || row.ticketing_enabled !== true) return { applied: false };
   const [tiers, organizer] = await Promise.all([
     db.from("ticket_types").select("category, price_cents, quantity_total, is_active").eq("event_id", event.id),
     db.from("organizer_accounts").select("stripe_account_id, charges_enabled").eq("host_id", row.host_id).maybeSingle(),
