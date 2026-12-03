@@ -156,6 +156,8 @@ async function buildFixture() {
       fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
+      // Prejoin starts camera and microphone off; media=chosen is a person who turned both on.
+      if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
       if(location.search.includes('rail=recovery-auto')){useRoomUIStore.getState().setJoinCameraOn(false);useRoomUIStore.getState().setJoinMicOn(false);useRoomUIStore.getState().setJoinAnonymous(true);}
       f.setRoomSnapshot=room=>useRoomUIStore.getState().setRoomSnapshot(room);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);
@@ -371,7 +373,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
   if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
-  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
+  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline+(c.chosenMedia?'&media=chosen':''));
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
@@ -835,7 +837,7 @@ async function moderationCases(browser,url) {
 
 async function consentCases(browser,url) {
   for (const initialRole of ['participant','listener']) {
-    const {page,context}=await createPage(browser,url,cases[0],initialRole);
+    const {page,context}=await createPage(browser,url,{...cases[0],chosenMedia:true},initialRole);
     try {
       if(initialRole==='listener') {
         await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
