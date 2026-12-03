@@ -5,9 +5,9 @@
  * (`@dvnt/app/features/sneaky-lynk`) — never a deep path into `api/`, `hooks/`,
  * `stores/`, or `ui/`. Route-bound screens under `screens/` are consumed
  * directly by the app routers (apps/web pages, mobile route files) via their own
- * platform-forked paths and are intentionally NOT re-exported here; test
- * fixtures (`mocks/`) stay feature-private too. The RTC transport lives in
- * `lib/lynk/` (MoQ) — this feature owns no transport of its own.
+ * platform-forked paths and are intentionally NOT re-exported here. The RTC
+ * transport lives in `lib/lynk/` (MoQ) — this feature owns no transport of its
+ * own.
  *
  * The capture hooks keep their own STOP-THE-LINE / honest-scope docstrings in
  * `hooks/useSneakyLynkCapture{Protection,Broadcast}.ts` — this barrel only
@@ -36,7 +36,6 @@ export * from "./hooks/useSneakyLynkCaptureBroadcast";
 // Stores — Zustand (MMKV-persisted where applicable).
 export * from "./stores/room-store";
 export * from "./stores/room-ui-store";
-export * from "./stores/pin-store";
 export * from "./stores/lynk-history-store";
 export * from "./stores/create-store";
 export * from "./stores/billing-store";

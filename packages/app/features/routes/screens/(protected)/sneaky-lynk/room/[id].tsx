@@ -58,12 +58,9 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import {
-  VideoStage,
   VideoGrid,
   RoomStage,
   ParticipantActions,
-  SpeakerGrid,
-  ListenerGrid,
   ControlsBar,
   REACTION_EMOJIS,
   EjectModal,
