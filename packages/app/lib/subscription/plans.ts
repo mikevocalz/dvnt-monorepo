@@ -106,7 +106,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Unlimited session duration",
-        "Up to 10 people per link",
+        "Up to 25 people per link",
         "Host controls included",
       ],
       events: [],
@@ -117,7 +117,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
       adsGoogleFree: true,
       ...PAID_HOST_CONTROLS,
       sessionMinutes: null,
-      maxParticipants: 10,
+      maxParticipants: 25,
       monthlyHostSessions: null,
     },
   },
