@@ -21,6 +21,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
 
 import { SquareAvatar } from "./room-panels";
+import { PLANS } from "@dvnt/app/lib/subscription/plans";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -322,7 +323,8 @@ export function TimeUpDialog({
         </span>
         <h2 className="text-center text-xl font-bold text-white">Time&apos;s up</h2>
         <p className="mt-2 text-center text-sm text-white/60">
-          Your session reached the 5-minute limit on the free plan. Upgrade to
+          This Lynk reached the free plan&apos;s{" "}
+          {PLANS.free.entitlements.sessionMinutes}-minute limit. Upgrade to
           host bigger, longer Lynks.
         </p>
         <button

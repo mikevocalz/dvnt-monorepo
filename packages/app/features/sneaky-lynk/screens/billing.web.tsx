@@ -39,68 +39,20 @@ import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
-import { PLANS } from "@dvnt/app/lib/subscription/plans";
-import type { PlanKey } from "@dvnt/app/lib/subscription/types";
+import { LYNK_PAID_PLANS } from "@dvnt/app/lib/subscription/plans";
+import {
+  lynkDurationLabel,
+  lynkPeopleLabel,
+} from "@dvnt/app/lib/subscription/lynk-plan-copy";
 import { useSneakyBillingStore } from "../stores/billing-store";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 
 const ACCENT = "#3FDCFF";
 
-interface PlanRow {
-  id: string;
-  name: string;
-  price: string;
-  priceNote: string;
-  maxLabel: string;
-  features: string[];
-  highlight: boolean;
-}
-
-// Derived from PLANS — the single source of truth. NOT hand-written.
-//
-// These used to be literals here, and they drifted from the catalogue in both
-// price and room size. Deriving removes the second source rather than
-// re-syncing two of them.
-//
-// The host_25 / host_50 ids are the legacy Stripe-era plan_id values still
-// stored on sneaky_subscriptions rows; LEGACY_SNEAKY_PLAN in
-// lib/subscription/use-entitlements.ts maps them the same way.
-const LEGACY_ID_TO_PLAN_KEY = {
-  free: "free",
-  host_25: "sneaky_tier_1",
-  host_50: "sneaky_tier_2",
-} as const;
-
-const usd = (cents: number) =>
-  cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
-
-/** null = unlimited, matching PlanEntitlements.maxParticipants. */
-const paxOf = (key: PlanKey) => PLANS[key].entitlements.maxParticipants ?? null;
-
-const UPGRADE_PLANS: PlanRow[] = (["host_25", "host_50"] as const).map(
-  (legacyId, i) => {
-    const key = LEGACY_ID_TO_PLAN_KEY[legacyId];
-    const plan = PLANS[key];
-    const pax = paxOf(key);
-    return {
-      id: legacyId,
-      name: plan.name,
-      price: usd(plan.priceCents),
-      priceNote: "/ month",
-      maxLabel:
-        pax === null
-          ? "Unlimited people per link"
-          : `Up to ${pax} people per link`,
-      highlight: i === 0,
-      // Bullets come from the catalog too, so the sell copy cannot drift from
-      // what the entitlement resolver actually grants.
-      features: plan.bullets.sneaky.length
-        ? [...plan.bullets.sneaky]
-        : ["Unlimited session duration", "Cancel anytime"],
-    };
-  },
-);
+// Plan names, prices, people and time limits all come from the plan catalogue
+// (LYNK_PAID_PLANS), which a test holds equal to the server's enforced limits.
+// The checkout still takes the legacy host_25 / host_50 ids.
 
 export function SneakyLynkBillingScreen() {
   const router = useRouter();
@@ -320,20 +272,16 @@ export function SneakyLynkBillingScreen() {
               </span>
             </div>
 
-            <div className="flex gap-3 flex-wrap">
-              <span className="flex items-center gap-1 text-xs text-white/60">
-                <Check size={13} color="#22c55e" />
-                {planInfo.maxPax === null
-                  ? "Unlimited screens"
-                  : `Up to ${planInfo.maxPax} screens`}
-              </span>
-              {(planInfo.maxPax === null || planInfo.maxPax > 5) && (
-                <span className="flex items-center gap-1 text-xs text-white/60">
-                  <Check size={13} color="#22c55e" />
-                  Unlimited duration
-                </span>
-              )}
-            </div>
+            <ul className="flex gap-3 flex-wrap" aria-label="What your plan includes">
+              <li className="flex items-center gap-1 text-xs text-white/60">
+                <Check size={13} color="#22c55e" aria-hidden="true" />
+                {lynkPeopleLabel(entitlements.maxParticipants)}
+              </li>
+              <li className="flex items-center gap-1 text-xs text-white/60">
+                <Check size={13} color="#22c55e" aria-hidden="true" />
+                {lynkDurationLabel(entitlements.sessionMinutes)}
+              </li>
+            </ul>
 
             {periodEndLabel ? (
               <p className="text-xs text-white/60 mt-3">
@@ -414,15 +362,11 @@ export function SneakyLynkBillingScreen() {
           {canManageStripe ? (
             <div className="flex flex-col items-center gap-1 mt-2">
               <span className="flex items-center gap-1">
-                <Shield size={11} className="text-white/40" />
+                <Shield size={11} className="text-white/40" aria-hidden="true" />
                 <span className="text-[11px] text-white/60 text-center">
-                  Cancel anytime. Membership automatically renews the 1st of
-                  each month.
+                  Your plan renews monthly. Cancel anytime from Manage
+                  Subscription.
                 </span>
-              </span>
-              <span className="text-[10px] text-white/40 text-center mt-1">
-                Starting mid-month results in a startup charge, then monthly on
-                the 1st.
               </span>
             </div>
           ) : null}
@@ -439,18 +383,19 @@ export function SneakyLynkBillingScreen() {
         title="Choose a plan"
       >
         <div className="flex flex-col gap-3">
-          {UPGRADE_PLANS.map((plan) => {
-            const current = subscription?.plan_id === plan.id;
-            const loading = checkoutPlanId === plan.id;
+          {LYNK_PAID_PLANS.map((plan, i) => {
+            const current = subscription?.plan_id === plan.legacyId;
+            const loading = checkoutPlanId === plan.legacyId;
+            const highlight = i === 0;
             return (
               <div
-                key={plan.id}
+                key={plan.key}
                 className="rounded-2xl border p-4"
                 style={{
-                  borderColor: plan.highlight
+                  borderColor: highlight
                     ? `${ACCENT}55`
                     : "rgba(255,255,255,0.1)",
-                  backgroundColor: plan.highlight
+                  backgroundColor: highlight
                     ? `${ACCENT}10`
                     : "rgba(255,255,255,0.03)",
                 }}
@@ -468,7 +413,7 @@ export function SneakyLynkBillingScreen() {
                       key={f}
                       className="flex items-center gap-2 text-xs text-white/70"
                     >
-                      <Check size={13} color="#22c55e" />
+                      <Check size={13} color="#22c55e" aria-hidden="true" />
                       {f}
                     </li>
                   ))}
@@ -476,7 +421,8 @@ export function SneakyLynkBillingScreen() {
                 <button
                   type="button"
                   disabled={current || loading}
-                  onClick={() => handleSubscribe(plan.id)}
+                  aria-busy={loading}
+                  onClick={() => handleSubscribe(plan.legacyId)}
                   className="w-full rounded-xl py-3 text-sm font-bold disabled:opacity-50"
                   style={{
                     backgroundColor: current
@@ -486,7 +432,7 @@ export function SneakyLynkBillingScreen() {
                   }}
                 >
                   {current
-                    ? "Current Plan"
+                    ? "Current plan"
                     : loading
                       ? "Starting…"
                       : `Choose ${plan.name}`}
