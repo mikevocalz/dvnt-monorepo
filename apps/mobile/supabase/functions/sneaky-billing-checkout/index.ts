@@ -2,10 +2,13 @@
  * Sneaky Lynk Billing Checkout — Stripe Billing subscription
  *
  * POST /sneaky-billing-checkout
- * Body: { plan_id, user_id }
+ * Body: { plan_id, request_id? }
  * plan_id: "host_25" | "host_50"
+ * request_id: the client's id for this attempt, reused on a retry
  *
  * Returns: { url, session_id } — Stripe Checkout Session (subscription mode)
+ *   or { updated: true, ... } when an active plan changes price in place
+ *   or { code, error } when the request is refused
  *
  * Stripe API: 2026-02-25.clover
  * Webhook source of truth: customer.subscription.created / updated / deleted
@@ -41,9 +44,18 @@ function json(data: unknown, status = 200) {
   });
 }
 
+// A subscription in one of these states still has a bill being paid or owed.
+// A second subscription would charge the host twice, so the host settles the
+// bill in the billing portal first.
+const PAYMENT_PENDING_STATUSES = ["past_due", "incomplete", "unpaid"];
+const LIVE_STATUSES = ["active", "trialing"];
+
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
 async function stripePost(
   endpoint: string,
   body: Record<string, string>,
+  idempotencyKey: string,
 ): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${endpoint}`, {
     method: "POST",
@@ -51,6 +63,7 @@ async function stripePost(
       Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "Stripe-Version": "2026-02-25.clover",
+      "Idempotency-Key": idempotencyKey,
     },
     body: new URLSearchParams(body).toString(),
   });
@@ -96,7 +109,16 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Unauthorized — invalid or expired session" }, 401);
     }
 
-    const { plan_id } = await req.json();
+    const { plan_id, request_id } = await req.json();
+    // Stripe replays the first response for a repeated key, so a double click
+    // or a retry of the same attempt cannot open a second session or bill a
+    // plan change twice. A new attempt gets a new id from the client, so a
+    // later genuine change still goes through. Without an id (older clients)
+    // each call is its own attempt.
+    const attemptId =
+      typeof request_id === "string" && REQUEST_ID.test(request_id)
+        ? request_id
+        : crypto.randomUUID();
 
     if (!plan_id) {
       return json({ error: "Missing plan_id" }, 400);
@@ -127,9 +149,25 @@ Deno.serve(async (req: Request) => {
       .eq("host_id", user_id)
       .single();
 
-    if (existingSub?.status === "active" && existingSub.plan_id === plan_id) {
+    if (existingSub && PAYMENT_PENDING_STATUSES.includes(existingSub.status)) {
       return json(
         {
+          code: "subscription_payment_pending",
+          error:
+            "Your current plan has a payment to settle. Update your payment method in Manage Subscription first.",
+        },
+        409,
+      );
+    }
+
+    const hasLivePlan = !!existingSub && LIVE_STATUSES.includes(existingSub.status);
+    if (
+      hasLivePlan &&
+      (existingSub.plan_id === plan_id || !existingSub.stripe_subscription_id)
+    ) {
+      return json(
+        {
+          code: "already_subscribed",
           error: "Already subscribed to this plan. Manage via billing portal.",
         },
         409,
@@ -147,9 +185,11 @@ Deno.serve(async (req: Request) => {
     if (existingCustomer?.stripe_customer_id) {
       stripeCustomerId = existingCustomer.stripe_customer_id;
     } else {
-      const customer = await stripePost("/customers", {
-        "metadata[dvnt_user_id]": user_id,
-      });
+      const customer = await stripePost(
+        "/customers",
+        { "metadata[dvnt_user_id]": user_id },
+        `sneaky-customer:${user_id}`,
+      );
       stripeCustomerId = customer.id;
       await supabase.from("stripe_customers").upsert({
         user_id,
@@ -176,21 +216,26 @@ Deno.serve(async (req: Request) => {
         let stripeProductId =
           freshPlan?.stripe_product_id || plan.stripe_product_id;
         if (!stripeProductId) {
-          const product = await stripePost("/products", {
-            name: `Sneaky Lynk ${plan.name}`,
-            "metadata[plan_id]": plan_id,
-          });
+          const product = await stripePost(
+            "/products",
+            { name: `Sneaky Lynk ${plan.name}`, "metadata[plan_id]": plan_id },
+            `sneaky-product:${plan_id}`,
+          );
           stripeProductId = product.id;
         }
 
         // Create price
-        const price = await stripePost("/prices", {
-          product: stripeProductId,
-          unit_amount: plan.price_cents.toString(),
-          currency: "usd",
-          "recurring[interval]": plan.interval,
-          "metadata[plan_id]": plan_id,
-        });
+        const price = await stripePost(
+          "/prices",
+          {
+            product: stripeProductId,
+            unit_amount: plan.price_cents.toString(),
+            currency: "usd",
+            "recurring[interval]": plan.interval,
+            "metadata[plan_id]": plan_id,
+          },
+          `sneaky-price:${plan_id}:${stripeProductId}:${plan.price_cents}:${plan.interval}`,
+        );
         stripePriceId = price.id;
 
         // Persist Stripe IDs back to the plan row for reuse
@@ -209,11 +254,7 @@ Deno.serve(async (req: Request) => {
     // This keeps Stripe as the source of truth for the next invoice amount.
     // Upgrades invoice prorated difference immediately. Downgrades create a
     // prorated credit and set the lower recurring price for the next invoice.
-    if (
-      existingSub?.stripe_subscription_id &&
-      ["active", "trialing"].includes(existingSub.status) &&
-      existingSub.plan_id !== plan_id
-    ) {
+    if (hasLivePlan && existingSub.stripe_subscription_id) {
       if (!stripePriceId) {
         throw new Error("Stripe price is not configured for this plan");
       }
@@ -255,6 +296,7 @@ Deno.serve(async (req: Request) => {
           "metadata[dvnt_user_id]": user_id,
           "metadata[plan_id]": plan_id,
         },
+        `sneaky-plan-change:${user_id}:${existingSub.stripe_subscription_id}:${existingSub.plan_id}:${plan_id}:${attemptId}`,
       );
 
       const stripePrice =
@@ -306,18 +348,26 @@ Deno.serve(async (req: Request) => {
       "automatic_tax[enabled]": "true",
       success_url: `${APP_SCHEME}://sneaky/billing/success?plan=${plan_id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${APP_SCHEME}://sneaky/billing/cancel`,
-    });
+    }, `sneaky-checkout:${user_id}:${plan_id}:${stripePriceId}:${attemptId}`);
 
     // ── Create pending order row ─────────────────────────────
-    await supabase.from("orders").insert({
-      user_id,
-      type: "sneaky_subscription",
-      status: "payment_pending",
-      subtotal_cents: plan.price_cents,
-      total_cents: plan.price_cents,
-      fee_policy_version: "none",
-      stripe_checkout_session_id: session.id,
-    });
+    // A retried attempt gets the same session back, so it keeps one order.
+    const { data: pendingOrder } = await supabase
+      .from("orders")
+      .select("id")
+      .eq("stripe_checkout_session_id", session.id)
+      .maybeSingle();
+    if (!pendingOrder) {
+      await supabase.from("orders").insert({
+        user_id,
+        type: "sneaky_subscription",
+        status: "payment_pending",
+        subtotal_cents: plan.price_cents,
+        total_cents: plan.price_cents,
+        fee_policy_version: "none",
+        stripe_checkout_session_id: session.id,
+      });
+    }
 
     return json({ url: session.url, session_id: session.id });
   } catch (err: any) {

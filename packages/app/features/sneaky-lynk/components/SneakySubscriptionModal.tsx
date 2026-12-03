@@ -72,6 +72,10 @@ import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 import { fetchSubscriptionRecords, subscriptionAuthId } from "@dvnt/app/lib/subscription/subscription-records";
 import { offeringsUnavailableCopy } from "@dvnt/app/features/screens/membership/billing";
 import { useSneakyPurchaseStore } from "../stores/sneaky-purchase-store";
+import {
+  CHECKOUT_REFUSAL_COPY,
+  useSneakyBillingStore,
+} from "../stores/billing-store";
 import { useSneakyLynkCaptureProtection } from "../hooks/useSneakyLynkCaptureProtection";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -727,17 +731,25 @@ function StripeSubscriptionModal({
     setSelectedPlan("host_25");
   }, [currentPlan]);
 
+  // Closing ends the attempt, so reopening and choosing again is a new
+  // request rather than a replay of the last one.
+  useEffect(() => {
+    if (!visible) useSneakyBillingStore.getState().endCheckoutAttempt();
+  }, [visible]);
+
   const handleSubscribe = useCallback(
     async (planId: string) => {
       if (!subscriptionAuthId(authUser) || planId === "free" || !canSell) return;
       setLoadingPlanId(planId);
+      const billingStore = useSneakyBillingStore.getState();
+      const requestId = billingStore.checkoutRequestId(planId);
 
       try {
         const token = await requireBetterAuthToken();
         const { data, error } = await supabase.functions.invoke(
           "sneaky-billing-checkout",
           {
-            body: { plan_id: planId },
+            body: { plan_id: planId, request_id: requestId },
             headers: {
               Authorization: `Bearer ${token}`,
               "x-auth-token": token,
@@ -747,7 +759,16 @@ function StripeSubscriptionModal({
 
         if (error) throw error;
 
+        const refusal = data?.code ? CHECKOUT_REFUSAL_COPY[data.code] : undefined;
+        if (refusal) {
+          billingStore.endCheckoutAttempt();
+          showToast("info", refusal.title, refusal.body);
+          onClose();
+          return;
+        }
+
         if (data?.updated) {
+          billingStore.endCheckoutAttempt();
           showToast(
             "success",
             data?.billing_effect === "upgrade_prorated_now"
@@ -843,6 +864,7 @@ function StripeSubscriptionModal({
       <Pressable
         className="flex-1"
         onPress={dismissible ? onClose : undefined}
+        accessible={false}
       />
 
       <Animated.View

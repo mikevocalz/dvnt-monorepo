@@ -44,7 +44,10 @@ import {
   lynkDurationLabel,
   lynkPeopleLabel,
 } from "@dvnt/app/lib/subscription/lynk-plan-copy";
-import { useSneakyBillingStore } from "../stores/billing-store";
+import {
+  CHECKOUT_REFUSAL_COPY,
+  useSneakyBillingStore,
+} from "../stores/billing-store";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 
@@ -114,12 +117,14 @@ export function SneakyLynkBillingScreen() {
     async (planId: string) => {
       if (!authUser?.id || planId === "free" || isLoading || isError || !canCheckoutStandalone) return;
       setCheckoutPlanId(planId);
+      const billingStore = useSneakyBillingStore.getState();
+      const requestId = billingStore.checkoutRequestId(planId);
       try {
         const token = await requireBetterAuthToken();
         const { data, error } = await supabase.functions.invoke(
           "sneaky-billing-checkout",
           {
-            body: { plan_id: planId },
+            body: { plan_id: planId, request_id: requestId },
             headers: {
               Authorization: `Bearer ${token}`,
               "x-auth-token": token,
@@ -128,7 +133,17 @@ export function SneakyLynkBillingScreen() {
         );
         if (error) throw error;
 
+        const refusal = data?.code ? CHECKOUT_REFUSAL_COPY[data.code] : undefined;
+        if (refusal) {
+          billingStore.endCheckoutAttempt();
+          showToast("info", refusal.title, refusal.body);
+          setShowUpgradeModal(false);
+          loadSubscription();
+          return;
+        }
+
         if (data?.updated) {
+          billingStore.endCheckoutAttempt();
           showToast(
             "success",
             data?.billing_effect === "upgrade_prorated_now"
@@ -378,6 +393,7 @@ export function SneakyLynkBillingScreen() {
         open={showUpgradeModal}
         onClose={() => {
           setShowUpgradeModal(false);
+          useSneakyBillingStore.getState().endCheckoutAttempt();
           loadSubscription();
         }}
         title="Choose a plan"
