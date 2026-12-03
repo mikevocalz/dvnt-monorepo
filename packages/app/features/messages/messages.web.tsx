@@ -465,6 +465,13 @@ export function MessagesScreen() {
   const deletingId = useMessagesTabStore((s) => s.deletingId);
   const setDeletingId = useMessagesTabStore((s) => s.setDeletingId);
 
+  // A link that names a tab opens it: leaving a Lynk returns to the Lynks
+  // tab, as on native, instead of whichever tab the store last held.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested === "lynk" || requested === "requests" || requested === "primary") setActiveTab(requested);
+  }, [setActiveTab]);
+
   // Composer visibility — the SAME store the native sheets use, so "which
   // composer is open" has one answer on both platforms (Zustand, never
   // useState). `resetNewMessage` on close is what makes the composer open

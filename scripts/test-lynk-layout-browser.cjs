@@ -480,6 +480,10 @@ async function webCases(browser,url) {
           await evidence(page,'web-'+c.name+'-host-actions');
           await menu.getByRole('button',{name:'Mute everyone',exact:true}).click();
           assert.equal(await menu.count(),0,'moderation selection closes overflow');
+          // Muting the whole room is confirmed first.
+          assert.equal(await page.evaluate(()=>window.fixture.actions.includes('muteAll')),false,'nothing is muted before confirmation');
+          await page.getByRole('dialog',{name:'Mute everyone?'}).getByRole('button',{name:'Mute everyone',exact:true}).click();
+          await page.waitForFunction(()=>window.fixture.actions.includes('muteAll'));
           await more.click();await menu.getByRole('button',{name:'Let everyone unmute',exact:true}).click();
           await page.waitForFunction(()=>window.fixture.actions.includes('muteAll')&&window.fixture.actions.includes('unmuteAll'));
           await more.click();await page.keyboard.press('Escape');
@@ -574,10 +578,18 @@ async function moderationCases(browser,url) {
           const button=panel.getByRole('button',{name,exact:true});
           await button.scrollIntoViewIfNeeded();await tick(page);
           await assertReachable(button,c.name+' '+role+' '+action);
+          // Removing someone is confirmed first; cancelling must do nothing.
+          const confirmRemoval=()=>page.getByRole('button',{name:'Remove',exact:true}).click();
           await button.click();
+          if(action==='kick') {
+            await page.getByRole('button',{name:'Cancel',exact:true}).click();await tick(page);
+            assert.equal(await page.evaluate(()=>window.fixture.actions.includes('kick:publisher-03')),false,'cancelled removal reaches no server action');
+            await button.click();await confirmRemoval();
+          }
           await page.waitForFunction(action=>window.fixture.actions.includes(action+':publisher-03'),action);
           await page.evaluate(action=>window.fixture.failActions=[action],action);
           await button.click();
+          if(action==='kick')await confirmRemoval();
           await page.waitForFunction(()=>window.fixture.toasts.some(t=>t[0]==='error'&&t[1]==='Change not saved'));
           await page.evaluate(()=>{window.fixture.failActions=[];window.fixture.toasts=[]});
         }
@@ -603,7 +615,7 @@ async function moderationCases(browser,url) {
       if(role==='host') {
         await panel.getByRole('button',{name:'Close',exact:true}).click();
         await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
-        await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+        await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages?tab=lynk'));
         assert.equal(await page.evaluate(()=>window.fixture.actions.includes('endRoom')),false,'a demoted host exits as co-host without ending everyone’s room');
         assert.equal(await page.getByRole('dialog',{name:'End this Lynk?',exact:true}).count(),0,'former host must not keep host-end confirmation');
         assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -762,7 +774,7 @@ async function timeUpCases(browser,url) {
       await assertReachable(leave,c.name+' time-limit leave');
       await evidence(page,'time-limit-'+c.name);
       await leave.click();
-      await page.waitForFunction(()=>window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[],c.name+' time-limit runtime errors');
       assert.deepEqual(unexpectedRequests,[],c.name+' time-limit must not access live endpoints');
       console.log('PASS time-limit dialog '+c.name+': scroll-safe upgrade and leave actions');
@@ -813,7 +825,7 @@ async function rosterNoticeCases(browser,url) {
       await page.getByText('Just you here — invite someone to join.',{exact:true}).waitFor();
       await assertWebGeometry(page,c);
       await leave.click();
-      await page.waitForFunction(()=>window.fixture.actions.includes('leaveRoom')&&window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.actions.includes('leaveRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[],name+' runtime errors');
       assert.deepEqual(unexpectedRequests,[],name+' must not access live endpoints');
       console.log('PASS '+name+': reachable camera/mic/leave, recovery and retained roster');
@@ -1098,7 +1110,7 @@ async function recoveryCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');
       assert.doesNotMatch(await page.locator('body').innerText(),/SECRET relay/);
       await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
-      await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS actual room recovery '+mode+': bounded admission, safe retry/copy, controls and player retained on transport failure, leave');
     }catch(error){recordFailure('recovery-'+mode,error)}finally{await context.close()}
@@ -1328,7 +1340,7 @@ async function main() {
           window.fixture.expireSession();await new Promise(resolve=>setTimeout(resolve,30));
           [...window.document.querySelector('[aria-label="Session time limit"]').querySelectorAll('button')].find(button=>button.textContent.includes('Leave Lynk')).click();
           await new Promise(resolve=>setTimeout(resolve,30));
-          assert.ok(window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages'),'real leave handler calls server boundary and exits');
+          assert.ok(window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'),'real leave handler calls server boundary and exits');
         }
         assert.deepEqual(errors,[],rail+' runtime errors');
       } finally {await window.happyDOM.close()}

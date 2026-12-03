@@ -26,6 +26,10 @@ export type RoomPhase =
   | "waiting"
   | "error";
 
+export type ModerationConfirm =
+  | { action: "remove"; userId: string; name: string }
+  | { action: "muteAll" };
+
 interface RoomUIStore {
   /** Guards the join effect so it runs exactly once per mount. */
   initStarted: boolean;
@@ -41,6 +45,8 @@ interface RoomUIStore {
   audioOutput: AudioOutputRouter;
   audioOutputState: AudioOutputState;
   isDeviceSettingsOpen: boolean;
+  /** A removal or mute-everyone the host has asked for and not yet confirmed. */
+  moderationConfirm: ModerationConfirm | null;
   roomSnapshot: SneakyRoom | null;
   closedReason: string | null;
   errorMessage: string | null;
@@ -100,6 +106,7 @@ interface RoomUIStore {
   setCameraDeviceId: (v: string) => void;
   setMicrophoneDeviceId: (v: string) => void;
   setDeviceSettingsOpen: (v: boolean) => void;
+  setModerationConfirm: (request: ModerationConfirm | null) => void;
   setRoomSnapshot: (v: SneakyRoom | null) => void;
   setClosed: (reason: string) => void;
   setAppOnly: () => void;
@@ -128,6 +135,7 @@ const initialUIState = {
   cameraDeviceId: "",
   microphoneDeviceId: "",
   isDeviceSettingsOpen: false,
+  moderationConfirm: null as ModerationConfirm | null,
   roomSnapshot: null as SneakyRoom | null,
   closedReason: null as string | null,
   errorMessage: null as string | null,
@@ -158,6 +166,7 @@ export const useRoomUIStore = create<RoomUIStore>((set, get) => ({
   setCameraDeviceId: (cameraDeviceId) => set({ cameraDeviceId }),
   setMicrophoneDeviceId: (microphoneDeviceId) => set({ microphoneDeviceId }),
   setDeviceSettingsOpen: (isDeviceSettingsOpen) => set({ isDeviceSettingsOpen }),
+  setModerationConfirm: (moderationConfirm) => set({ moderationConfirm }),
   setRoomSnapshot: (roomSnapshot) => set({ roomSnapshot }),
   setClosed: (closedReason) => set({ phase: "closed", closedReason }),
   setAppOnly: () => set({ phase: "app-only" }),

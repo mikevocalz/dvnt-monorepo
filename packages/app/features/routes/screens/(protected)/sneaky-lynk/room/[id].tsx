@@ -318,7 +318,7 @@ function ClosedRoomScreen({
  * entirely — so hanging up did nothing and you stayed in the room you had just
  * tried to leave. Same constant and same reason as the web room.
  */
-const LYNKS_LIST_ROUTE = "/messages";
+const LYNKS_LIST_ROUTE = "/messages?tab=lynk";
 
 // ── Pre-Join Screen ──────────────────────────────────────────────────
 
