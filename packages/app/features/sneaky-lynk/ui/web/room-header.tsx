@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Hand, MoreHorizontal, Settings2, Share2, Users, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Flag, Hand, MoreHorizontal, Settings2, Share2, Users, Volume2, VolumeX } from "lucide-react";
 
 type RoomHeaderProps = {
   title: string;
@@ -20,6 +20,7 @@ type RoomHeaderProps = {
   onHandQueue: () => void;
   onMuteAll: () => void;
   onUnmuteAll: () => void;
+  onReport: () => void;
   onEvent: () => void;
 };
 
@@ -28,7 +29,8 @@ const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded
 /** Keep title and controls in one row at every width. Only the title may shrink.
  * The room countdown has its own full-width row so no role can lose it to clipping.
  * Phones expose Share and Participants directly; host-only moderation moves
- * into a labelled overflow instead of shrinking 44px targets or adding a row. */
+ * into a labelled overflow instead of shrinking 44px targets or adding a row.
+ * Reporting is offered to every role, hosts included. */
 export function RoomHeader(props: RoomHeaderProps) {
   const { title, connecting, isHost, participantCount, raisedHandCount, timer, event } = props;
   const [open, setOpen] = useState(false);
@@ -48,7 +50,7 @@ export function RoomHeader(props: RoomHeaderProps) {
       if (!anchor || !room) return;
       const topBound = room.top + 8;
       const bottomBound = (dock?.top ?? room.bottom) - 8;
-      const height = Math.min(isHost ? raisedHandCount > 0 ? 196 : 148 : 52, bottomBound - topBound);
+      const height = Math.min(isHost ? raisedHandCount > 0 ? 244 : 196 : 100, bottomBound - topBound);
       // Fixed positioning escapes the scrolling stage's clip, but stays inside
       // the protected room DOM/stacking context (never in a body/top-layer portal).
       setPlacement({ top: Math.max(topBound, Math.min(anchor.bottom + 8, bottomBound - height)),
@@ -126,6 +128,7 @@ export function RoomHeader(props: RoomHeaderProps) {
             <button type="button" onClick={props.onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${buttonStyle} text-[#FC253A]`}><VolumeX size={16} /></button>
             <button type="button" onClick={props.onUnmuteAll} aria-label="Let everyone unmute" title="Lift the mute — participants choose when to speak" className={buttonStyle}><Volume2 size={16} /></button>
             </> : null}
+            <button type="button" onClick={props.onReport} aria-label="Report this Lynk" title="Report this Lynk" className={buttonStyle}><Flag size={16} /></button>
           </div>
           <div ref={rootRef} className="sm:hidden" onBlur={(event) => {
             if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
@@ -143,6 +146,7 @@ export function RoomHeader(props: RoomHeaderProps) {
               <button type="button" onClick={() => select(props.onMuteAll)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-[#FB7185] hover:bg-white/10"><VolumeX size={16} />Mute everyone</button>
               <button type="button" onClick={() => select(props.onUnmuteAll)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-white/10"><Volume2 size={16} />Let everyone unmute</button>
               </> : null}
+              <button type="button" onClick={() => select(props.onReport)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-white/10"><Flag size={16} />Report this Lynk</button>
             </div> : null}
           </div>
         </>

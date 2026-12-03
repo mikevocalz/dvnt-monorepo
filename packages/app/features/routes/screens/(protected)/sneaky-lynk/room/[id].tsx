@@ -227,13 +227,14 @@ function PresenceToast({ event }: { event: PresenceEvent }) {
  * An event Lynk the host has not started. The guest stays here, on the host's
  * waiting list, and joins on their own the moment the host starts.
  */
-function WaitingRoomScreen({ onBack, status, onRetry }: {
+function WaitingRoomScreen({ onBack, status, onRetry, ticketIsSeat }: {
   onBack: () => void;
   status: EventWaitingStatus;
   onRetry: () => void;
+  ticketIsSeat: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const copy = eventWaitingCopy(status);
+  const copy = eventWaitingCopy(status, { ticketIsSeat });
   return <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
     <View className="flex-row items-center px-4 py-3 border-b border-border">
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Leave lobby" style={{ minWidth: 48, minHeight: 48, justifyContent: "center" }}><ArrowLeft size={24} color="#fff" /></Pressable>
@@ -2254,6 +2255,7 @@ function ServerRoom({
     return (
       <WaitingRoomScreen
         status={eventWaiting.status}
+        ticketIsSeat={eventWaiting.event.ticketIsSeat}
         onRetry={eventWaiting.retry}
         onBack={() => { eventWaiting.cancel(); void handleLeave(); }}
       />

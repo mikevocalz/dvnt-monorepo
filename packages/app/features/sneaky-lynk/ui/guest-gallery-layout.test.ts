@@ -108,10 +108,23 @@ test("guest tiles never shrink below a readable width when more people join", ()
   }
 });
 
-test("two guests on a phone sit side by side, leaving room for video under each Focus bar", () => {
-  for (const width of [300, 320, 390, 430]) {
+test("two guests on a phone take whichever arrangement holds the larger 4:3 picture in a full-bleed tile", () => {
+  // Stacked full-width tiles hold a 194px-wide picture. Side by side only
+  // beats that once each half of the stage is wider than 194px.
+  const expected: Array<[number, "stacked" | "side by side"]> = [
+    [300, "stacked"], [320, "stacked"], [390, "stacked"], [430, "side by side"],
+  ];
+  for (const [width, arrangement] of expected) {
     const layout = roomGalleryLayout(width, 650, 2);
-    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], [2, 1, 1], `${width}px`);
-    assert.ok(layout.tileHeight - 44 >= 200, `${width}px leaves ${layout.tileHeight - 44}px of video`);
+    const grid = arrangement === "stacked" ? [1, 2, 1] : [2, 1, 1];
+    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], grid, `${width}px is ${arrangement}`);
+    const picture = (tileWidth: number, tileHeight: number) => Math.min(tileWidth, tileHeight * 4 / 3);
+    const half = (size: number) => (size - layout.gap) / 2;
+    const chosen = picture(layout.tileWidth, layout.tileHeight);
+    const other = arrangement === "stacked"
+      ? picture(half(width), layout.guestHeight)
+      : picture(width, half(layout.guestHeight));
+    assert.ok(chosen >= Math.floor(other), `${width}px: ${chosen}px picture beats ${other}px`);
+    assert.ok(chosen >= 190, `${width}px keeps a ${chosen}px-wide picture`);
   }
 });

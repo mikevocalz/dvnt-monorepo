@@ -15,7 +15,13 @@ function load(file, modules = {}) {
   return mod.exports;
 }
 const entitlement = load('event-lynk-entitlement.ts', { './event-access.ts': load('event-access.ts') });
-const { startEventLynk } = load('event-lynk-start.ts', { './event-lynk-entitlement.ts': entitlement });
+// The "host is live" notice has its own tests (event-lynk-live-notice.test.cjs);
+// here it only has to be asked for once the room has started.
+const announced = [];
+const { startEventLynk } = load('event-lynk-start.ts', {
+  './event-lynk-entitlement.ts': entitlement,
+  './event-lynk-live-notice.ts': { announceEventLynkLive: async (_db, eventId, actor) => { announced.push([eventId, actor]); } },
+});
 const { paidEventLynkSeats, applyPaidEventLynkLimits, EVENT_LYNK_MAX_SEATS } = entitlement;
 
 const organizer = { stripe_account_id: 'acct_fixture', charges_enabled: true };
@@ -105,6 +111,7 @@ test('starting a paid event Lynk lifts the free plan to seven seats and no time 
   assert.deepEqual(tables.video_rooms[0], { uuid: 'room-9', status: 'open', max_participants: 7, ends_at: null });
   assert.equal(db.calls[0].name, 'start_event_lynk_atomic');
   assert.deepEqual([db.calls[0].room.max_participants, db.calls[0].room.ends_at], [7, null], 'the start RPC sees the event limits');
+  assert.deepEqual(announced, [[9, 'host']], 'the start that opened the room announces it');
 });
 
 test('a free event Lynk keeps the host plan limits', async () => {

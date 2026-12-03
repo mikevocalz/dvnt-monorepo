@@ -1,6 +1,7 @@
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
+import { EVENT_LYNK_HOST_NO_SHOW_REASON } from "../events/event-lynk";
 import { getSessionLifecycle } from "../auth/session-lifecycle";
 import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-type";
 import { supabase, getBridgeRequestEpoch } from "../supabase/client";
@@ -759,6 +760,13 @@ export const eventsApi = {
         .eq("id", parseInt(id))
         .maybeSingle();
 
+      // The detail RPC does not carry cancel_reason. Only a cancelled event
+      // needs it, and only to tell a host no-show (refunded automatically)
+      // from a cancellation by the host.
+      const { data: cancelRow } = ev.status === "cancelled"
+        ? await supabase.from("events").select("cancel_reason").eq("id", parseInt(id)).maybeSingle()
+        : { data: null };
+
       // Attendee avatars aren't in the detail RPC (it returns only the count) —
       // fetch the same top "going" avatars the feed uses so "Who's going"
       // shows faces, not an empty row.
@@ -829,6 +837,7 @@ export const eventsApi = {
         // cancelled-event takeover (banner + suppressed purchase CTAs).
         status: ev.status || undefined,
         cancelledAt: ev.cancelled_at || undefined,
+        hostNoShow: cancelRow?.cancel_reason === EVENT_LYNK_HOST_NO_SHOW_REASON,
         // Enrichment fields
         endDate: ev.end_date || undefined,
         dressCode: ev.dress_code || undefined,

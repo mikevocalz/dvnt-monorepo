@@ -1,6 +1,7 @@
 import { eventLocationUpdate } from "./event-location-update.ts";
 import { canShowEventAttendees } from "./event-attendee-visibility.ts";
 import { storedEventType, eventTypeUpdate } from "./event-type.ts";
+import { EVENT_LYNK_HOST_NO_SHOW_REASON } from "./event-lynk.ts";
 import { URL } from "node:url";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,7 @@ function fixture() {
       return q;
     },
   };
-  const context: any = {eventLocationUpdate,storedEventType,eventTypeUpdate,canShowEventAttendees,exports:{},console:{log(){},error(){},warn(){}},require:()=>({ensureSupabaseJwt:async()=>bridgeReady}),DB,supabase,
+  const context: any = {eventLocationUpdate,storedEventType,eventTypeUpdate,canShowEventAttendees,EVENT_LYNK_HOST_NO_SHOW_REASON,exports:{},console:{log(){},error(){},warn(){}},require:()=>({ensureSupabaseJwt:async()=>bridgeReady}),DB,supabase,
     getSessionLifecycle:()=>({ready:true,epoch}),getBridgeRequestEpoch:()=>String(epoch),getCurrentUserAuthId:async()=>authId,getAuthIdFromStore:()=>authId,getCurrentUserIdSync:()=>1,
     formatEventDate:()=>({}),resolveEventImage:()=>null,resolveFlyerVideoUrl:()=>null,parseJsonbArray:()=>[],
     endsBeforeStart:()=>false,publishAtError:()=>null,filterPubliclyListableEvents:(rows: any)=>rows,enrichEventsWithTierPrices:async(rows: any)=>rows,

@@ -32,6 +32,16 @@ Targets agreed for this work:
 | Web hosts confirm before removing a guest or muting everyone. | `screens/room.web.tsx`, `stores/room-ui-store.ts` |
 | `create-test-user` no longer carries its secret in source. It reads `TEST_USER_SECRET` (32+ characters) and is off when that is unset. The old value is in git history and must be treated as public. | `supabase/functions/create-test-user/index.ts` |
 
+## Shipped in batch 2
+
+| Change | Files |
+|---|---|
+| Web tiles are full-bleed: the 44 px Focus bar is gone and tile controls appear on hover, keyboard focus, or a small corner button on touch. Remote tiles show a raised hand. Remote mute is not shown because that state does not reach other web clients. | `ui/web/RoomStage.tsx`, `ui/web/room-stage.tsx`, `ui/guest-gallery-layout.ts` |
+| Web can report a Lynk, with the same row native writes (`reports_video_rooms`), behind a confirm. | `api/report-room.ts`, `ui/web/room-header.tsx`, `screens/room.web.tsx` |
+| Creating an app-only Lynk on web says the host cannot host from the browser and ends on an open-in-the-app hand-off instead of a refused room. | `screens/create.web.tsx` |
+| The event page's Lynk card gives a guest of a ticketed Sneaky Lynk event one state each: get a ticket, starts in, live now with Join, ended or cancelled (a no-show says tickets are refunded). The lobby tells ticket holders their ticket is their seat and states the 15 minute refund rule. | `events/ui/event-lynk-card-model.ts`, `events/ui/EventLynkCard*.tsx`, `sneaky-lynk/ui/event-waiting-copy.ts`, `supabase/functions/event-lynk-room/index.ts` |
+| Ticket holders are told when the host starts (in-app and push, once per start, opening the event page). The three-hour reminder for a Sneaky Lynk event links to the event page and no longer talks about a door. | `supabase/functions/_shared/event-lynk-live-notice.ts`, `_shared/event-lynk-start.ts`, `_shared/event-reminder-delivery.ts` |
+
 ## Why 50 is not the real limit
 
 The room is a full mesh with an O(N²) control plane.

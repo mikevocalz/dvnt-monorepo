@@ -24,13 +24,12 @@ export interface RoomGalleryLayout {
 }
 
 const TILE_ASPECT = 4 / 3;
-/** Height each group tile gives to its Focus bar instead of video. */
-const TILE_CHROME = 44;
 
 /**
  * Pick the grid that shows the most guests on one page; among grids that show
- * the same number, the one whose tiles hold the largest 4:3 picture. Six guests
- * on a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
+ * the same number, the one whose tiles hold the largest 4:3 picture. Video
+ * fills the whole tile, so the tile itself is what gets measured. Six guests on
+ * a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
  */
 function guestGrid(width: number, guestHeight: number, gap: number, count: number) {
   const maxColumns = Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (MIN_TILE_WIDTH + gap))));
@@ -40,7 +39,7 @@ function guestGrid(width: number, guestHeight: number, gap: number, count: numbe
     for (let columns = 1; columns <= maxColumns; columns++) {
       const shown = Math.min(count, columns * rows);
       const tileWidth = (width - gap * (columns - 1)) / columns;
-      const tileHeight = (guestHeight - gap * (rows - 1)) / rows - TILE_CHROME;
+      const tileHeight = (guestHeight - gap * (rows - 1)) / rows;
       const picture = Math.min(tileWidth, tileHeight * TILE_ASPECT) ** 2;
       if (shown > best.shown || (shown === best.shown && picture > best.picture)) {
         best = { columns, rows, shown, picture };

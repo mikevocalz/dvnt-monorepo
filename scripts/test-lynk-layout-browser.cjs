@@ -28,15 +28,15 @@ const fixture = `
   const params = new URLSearchParams(location.search);
   export const noop = () => {};
   export const localUser = { id:'fixture-host', authId:'fixture-auth', username:'Local Host', displayName:'Local Host', avatar:'', isVerified:true };
-  const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, hasVideo:true, overlayOpen:false,
+  const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, raisedHands:0, hasVideo:true, overlayOpen:false,
     insets:{top:0,right:0,bottom:0,left:0}, reactions:[], connection:'connected', rosterState:params.get('roster') || 'ready' };
   export const useFixture = create(() => ({...defaults}));
-  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null };
+  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null, reports:[], reportMode:'ok' };
   const names = index => 'Participant ' + String(index).padStart(2,'0');
   function roster() {
     const c = useFixture.getState();
     return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
-      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:false,displayName:names(i+1)})),
+      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:i<c.raisedHands,displayName:names(i+1)})),
       ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))];
   }
   f.deadline = params.get('deadline') === 'unlimited' ? null : new Date(Date.now() + Number(params.get('deadline') || 300) * 1000).toISOString();
@@ -108,6 +108,10 @@ const boundaries = new Map([
   ['react-native-reanimated', `import {View} from 'react-native';const chain={springify:()=>chain,damping:()=>chain,stiffness:()=>chain,duration:()=>chain};export const FadeInRight=chain,FadeOutRight=chain;export const useReducedMotion=()=>true;export default {View};`],
   ['expo-blur', `import {View} from 'react-native';export function BlurView({children,style,pointerEvents}){return <View style={style} pointerEvents={pointerEvents}>{children}</View>}`],
   ['@dvnt/app/lib/safe-native-modules', `export {View as SafeLiquidGlassView} from 'react-native';export const safeIsLiquidGlassSupported=false;`],
+  // The production report module runs for real; only its two service imports
+  // are adapted, so the table and row it writes are what the test observes.
+  ['report-supabase', `import {f} from 'fixture';export const supabase={from:table=>({insert:async row=>{f.reports.push({table,row});if(f.reportMode==='hold')await new Promise(resolve=>{f.releaseReport=resolve});return {error:f.reportMode==='fail'?{message:'SECRET report failure'}:null}}})};`],
+  ['report-auth', `import {f,localUser} from 'fixture';export const getCurrentUserAuthId=async()=>f.reportMode==='signed-out'?null:localUser.authId;`],
   // Native geometry fixtures intentionally have no broadcasts. Playback is
   // tested separately by test-lynk-native-playback-ownership.cjs.
   ['react-native-moq', `export function useVideoPlayer(){throw new Error('Native playback is outside this geometry adapter');}`],
@@ -176,6 +180,10 @@ async function buildFixture() {
     plugins:[{name:'room-service-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         if(args.path==='./VideoGrid'&&args.importer===source(lynk+'ui/RoomStage.tsx'))return {path:'native-media-tile',namespace:'fixture'};
+        if(args.importer===source(lynk+'api/report-room.ts')) {
+          if(args.path==='@dvnt/app/lib/supabase/client')return {path:'report-supabase',namespace:'fixture'};
+          if(args.path==='@dvnt/app/lib/api/auth-helper')return {path:'report-auth',namespace:'fixture'};
+        }
         const absolute = args.path.startsWith('.') ? path.resolve(args.resolveDir,args.path) : args.path;
         const key=boundaries.has(args.path)?args.path:boundaries.has(absolute)?absolute:null;
         if(key)return {path:key,namespace:'fixture'};
@@ -338,7 +346,7 @@ async function setInsets(page, insets) {
 }
 
 async function createPage(browser,url,c,role,rail='web',rosterState='ready',deadline='300') {
-  const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce',...(c.touch?{hasTouch:true,isMobile:true}:{})});
   const page=await context.newPage();
   page.setDefaultTimeout(8000);
   const errors=[],unexpectedRequests=[];
@@ -943,6 +951,87 @@ async function browserChromeCase(browser,url) {
   } catch(error) {await evidence(page,'FAIL-browser-chrome',error);recordFailure('browser-chrome',error)} finally {await context.close()}
 }
 
+async function tileChromeCases(browser,url) {
+  // Full-bleed tiles: the picture is the whole card, controls wait for hover,
+  // keyboard focus or (with no hover to rely on) the touch affordance.
+  const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
+  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
+    const {page,context,errors}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:1}));await tick(page);
+      assert.equal(await page.evaluate(()=>matchMedia('(hover:none)').matches),!!c.touch,c.name+': fixture device hover capability');
+      for(const key of ['local','publisher-01','publisher-04']) {
+        const [card]=await dimensions(page.locator('[data-stage-card="'+key+'"]'));
+        const [tile]=await dimensions(page.locator('[data-stage-card="'+key+'"] [data-tile]'));
+        for(const side of ['x','y','width','height'])assert.ok(Math.abs(card[side]-tile[side])<=0.5,c.name+' '+key+': the tile fills its card ('+side+' '+tile[side]+' vs '+card[side]+')');
+      }
+      const [guestTile]=await dimensions(page.locator('[data-tile="publisher-01"]'));
+      const [guestVideo]=await dimensions(page.locator('[data-tile="publisher-01"] canvas'));
+      // The tile's own 1px border is the only thing between video and card edge.
+      assert.ok(guestTile.width-guestVideo.width<=2&&guestTile.height-guestVideo.height<=2,c.name+': guest video fills the tile');
+
+      const raised=page.getByRole('img',{name:'Participant 01 raised their hand',exact:true});
+      assert.equal(await raised.count(),1,c.name+': a raised hand shows on that guest tile');
+      assert.equal(await page.locator('[data-tile="publisher-01"]').getByRole('img',{name:'Participant 01 raised their hand',exact:true}).count(),1);
+      assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),1,c.name+': nobody else is shown with a raised hand');
+      assert.equal(await page.getByRole('img',{name:/^Participant .* is muted$/}).count(),0,c.name+': remote mute is never inferred');
+      await page.evaluate(()=>window.fixture.configure({raisedHands:0}));await tick(page);
+      assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),0,c.name+': a lowered hand clears the indicator');
+
+      const guest=page.locator('[data-tile="publisher-02"]');
+      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Fit Participant 02's full video",exact:true}),guest.getByRole('button',{name:"Rotate Participant 02's video clockwise",exact:true})];
+      const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
+      for(const control of controls)assert.equal((await style(control)).opacity,0,c.name+': tile controls stay off the picture at rest');
+      if(c.touch) {
+        for(const control of controls)assert.equal((await style(control)).pointerEvents,'none',c.name+': an unseen control cannot take a tap');
+        const [hit]=await dimensions(affordance),[mark]=await dimensions(affordance.locator('span'));
+        assert.ok(hit.width>=44&&hit.height>=44,c.name+': affordance hit target is at least 44px');
+        assert.ok(mark.width<=32&&mark.height<=32,c.name+': affordance draws no larger than 32px');
+        await assertReachable(affordance,c.name+' affordance');
+        await affordance.tap();await tick(page);
+        assert.equal(await affordance.getAttribute('aria-expanded'),'true');
+      } else {
+        assert.equal(await affordance.count(),0,c.name+': hover devices need no extra affordance');
+        await controls[0].focus();await tick(page);
+        for(const control of controls)assert.equal((await style(control)).opacity,1,c.name+': keyboard focus inside the tile reveals its controls');
+        await controls[0].evaluate(el=>el.blur());await tick(page);
+        assert.equal((await style(controls[0])).opacity,0);
+        await guest.hover();await tick(page);
+      }
+      const rects=[];
+      for(const control of controls) {
+        const shown=await style(control);
+        assert.equal(shown.opacity,1,c.name+': revealed controls are visible');
+        assert.equal(shown.pointerEvents,'auto',c.name+': revealed controls take input');
+        const [rect]=await dimensions(control);rects.push(rect);
+        assert.ok(rect.width>=44&&rect.height>=44,c.name+': '+rect.label+' is at least 44px');
+        await assertReachable(control,c.name+' '+rect.label);
+      }
+      const [guestBox]=await dimensions(guest);
+      assertContained(rects,{left:guestBox.x,right:guestBox.right,top:guestBox.y,bottom:guestBox.bottom},c.name+' revealed controls stay inside the tile');
+      assertNoOverlap(rects,c.name+' revealed controls');
+      if(c.touch) {
+        await affordance.tap();await tick(page);
+        assert.equal(await affordance.getAttribute('aria-expanded'),'false');
+        assert.equal((await style(controls[0])).opacity,0,c.name+': the affordance hides the controls again');
+        await affordance.tap();await tick(page);
+        await controls[0].tap();await tick(page);
+      } else await controls[0].click();
+      await tick(page);
+      const unpin=page.getByRole('button',{name:'Unpin Participant 02',exact:true});
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the overlay control pins its tile');
+      await page.mouse.move(0,0);await page.evaluate(()=>document.activeElement?.blur?.());
+      if(c.touch){await page.getByRole('button',{name:'Video controls for Participant 02',exact:true}).tap();}
+      await tick(page);
+      assert.equal((await style(unpin)).opacity,1,c.name+': a pin stays labelled without hover');
+      assert.match(await unpin.textContent(),/Pinned for you/);
+      assert.deepEqual(errors,[]);
+      await evidence(page,'web-'+c.name);
+      console.log('PASS '+c.name+': full-bleed tiles, raised-hand indicator, '+(c.touch?'touch affordance':'hover and keyboard')+' reveal 44px controls');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
+  }
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name};
@@ -1307,6 +1396,86 @@ async function roomShareCases(browser,url) {
   }
 }
 
+async function roomReportCases(browser,url) {
+  const expected=title=>({table:'reports_video_rooms',row:{room_id:'fixture-room',reporter_id:'fixture-auth',reason:'in_room_report',details:'Reported from active Lynk room: '+title}});
+  for(const c of cases.filter(c=>['small-phone','desktop'].includes(c.name)))for(const role of ['participant','host']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
+    const name='report-'+c.name+'-'+role;
+    try {
+      const phone=c.width<640;
+      const trigger=phone?page.getByRole('button',{name:/^Room actions/}):page.getByRole('button',{name:'Report this Lynk',exact:true});
+      const open=async()=>{
+        await trigger.click();
+        if(phone) {
+          const menu=page.getByRole('group',{name:'Room actions',exact:true});
+          const item=menu.getByRole('button',{name:'Report this Lynk',exact:true});
+          const bounds={left:0,right:c.width,top:0,bottom:c.height};
+          assertContained(await dimensions(menu.locator('button')),bounds,name+' room actions');await assertReachable(menu.locator('button'),name+' room actions');
+          for(const target of await dimensions(menu.locator('button')))assert.ok(target.height>=44,name+' menu target: '+target.label);
+          await item.click();assert.equal(await menu.count(),0,'choosing Report closes the overflow');
+        }
+        await dialog.waitFor();
+      };
+      const dialog=page.getByRole('dialog',{name:'Report this Lynk?',exact:true});
+      const send=dialog.getByRole('button',{name:'Send report',exact:true});
+      const focusReturned=()=>trigger.evaluate(el=>el===document.activeElement);
+      const state=()=>page.evaluate(()=>({reports:window.fixture.reports.length,toasts:window.fixture.toasts.length,actions:window.fixture.actions.length,sent:window.fixture.sent.length}));
+      const title=await page.locator('[data-room-header-title] span[title]').getAttribute('title');
+      const before=await state();
+      assert.ok((await dimensions(trigger))[0].width>=44&&(await dimensions(trigger))[0].height>=44,name+' trigger target');
+
+      // Every role sees the action, and opening it sends nothing.
+      await open();
+      const targets=await dimensions(dialog.locator('button'));
+      assertContained(targets,{left:0,right:c.width,top:0,bottom:c.height},name+' dialog');assertNoOverlap(targets,name+' dialog');
+      for(const target of targets)assert.ok(target.width>=44&&target.height>=44,name+' dialog target: '+target.label);
+      assert.match(await dialog.textContent(),/not told about your report/,'the dialog says the report is not disclosed');
+      await evidence(page,'web-'+name);
+      await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+      assert.equal(await dialog.count(),0,'Cancel closes the dialog');
+      assert.equal(await focusReturned(),true,'Cancel returns focus to the trigger');
+      await open();await page.keyboard.press('Escape');
+      assert.equal(await dialog.count(),0,'Escape closes the dialog');
+      assert.equal(await focusReturned(),true,'Escape returns focus to the trigger');
+      assert.deepEqual(await state(),before,'opening and cancelling sends no report, toast or room action');
+
+      // One report per confirmation, locked while the server has not answered.
+      await page.evaluate(()=>{window.fixture.reportMode='hold'});
+      await open();
+      await send.evaluate(button=>{button.click();button.click();});
+      await page.waitForFunction(()=>window.fixture.reports.length===1);
+      const sending=dialog.getByRole('button',{name:'Sending report…',exact:true});
+      await sending.waitFor();
+      assert.equal(await sending.isDisabled(),true,'confirm is locked in flight');
+      assert.equal(await dialog.getByRole('button',{name:'Cancel',exact:true}).isDisabled(),true,'cancel is locked in flight');
+      await page.keyboard.press('Escape');await tick(page);
+      assert.equal(await dialog.count(),1,'an in-flight report cannot be dismissed into a second one');
+      await page.evaluate(()=>window.fixture.releaseReport());
+      await dialog.waitFor({state:'detached'});
+      assert.deepEqual(await page.evaluate(()=>window.fixture.reports),[expected(title)],'exactly one report with the native payload');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['success','Report sent','Our safety team will review this Lynk.']);
+      assert.equal(await focusReturned(),true,'sending returns focus to the trigger');
+      const afterSend=await state();
+      assert.deepEqual([afterSend.actions,afterSend.sent],[before.actions,before.sent],'a report reaches no room action or chat message');
+
+      // A refused insert reports failure without leaking the server text.
+      await page.evaluate(()=>{window.fixture.reportMode='fail'});
+      await open();await send.click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.fixture.reports.length),2,'the retry is one more attempt');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['error','Report not sent','Check your connection and try again.']);
+      await page.evaluate(()=>{window.fixture.reportMode='signed-out'});
+      await open();await send.click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.fixture.reports.length),2,'no row is written without a reporter');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.toasts.at(-1)),['error','Report not sent','Sign in to report this Lynk.']);
+      assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'reporting never leaves the room');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web report '+c.name+' '+role+': open, cancel/Escape send nothing, single locked submit with native payload, failure and signed-out feedback, focus return');
+    }catch(error){await evidence(page,'FAIL-'+name,error);recordFailure(name,error)}finally{await context.close()}
+  }
+}
+
 async function main() {
   const assets=await buildFixture();
   if(process.argv.includes('--build-only')) {
@@ -1359,7 +1528,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
