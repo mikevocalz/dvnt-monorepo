@@ -36,7 +36,9 @@ jobs:
           node scripts/test-guest-event-purchase.cjs
   event-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Installing WebKit's system packages has taken the whole of a 10 minute
+    # budget on a slow package mirror, cancelling the job before any test ran.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

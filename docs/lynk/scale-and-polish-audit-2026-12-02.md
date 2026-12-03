@@ -160,9 +160,9 @@ Where the code stands against them:
 
 - `ServerRoom` is 1,547 lines (`routes/screens/(protected)/sneaky-lynk/room/[id].tsx:1039-2586`)
   and `RoomInner` 1,369 (`sneaky-lynk/screens/room.web.tsx:372-1741`).
-- About 1,300 lines are never rendered: `VideoStage`, `SpeakerGrid`,
-  `ListenerGrid`, `VideoThumbnailRow`, `TopicPills`, `pin-store`, most of
-  `mocks/data.ts`.
+- Removed in pass 3 (1,492 lines, nothing rendered or imported them):
+  `VideoStage`, `SpeakerGrid`, `ListenerGrid`, `VideoThumbnailRow`,
+  `TopicPills`, `stores/pin-store.ts`, `mocks/data.ts`.
 - 146 `useState` sites in the Lynk surface against the Zustand-only rule.
 - 26 tests match the room screens' source text with regular expressions, so
   reformatting or splitting those files breaks them. They need replacing with
