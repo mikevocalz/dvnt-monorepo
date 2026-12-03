@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { eventLynkApi } from "@dvnt/app/lib/api/event-lynk";
 import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { EVENT_LYNK_WAIT_POLL_MS, isEventLynkWaitRefusal } from "@dvnt/app/lib/events/event-lynk";
-import { useEventLynkWaitStore } from "../stores/event-lynk-wait-store";
+
+export interface EventLynkWaitEvent {
+  /** A ticketed event held in its Lynk room: the ticket is a seat. */
+  ticketIsSeat: boolean;
+  startsAt: string | null;
+}
+const NO_EVENT: EventLynkWaitEvent = { ticketIsSeat: false, startsAt: null };
 
 export type EventWaitingStatus = "checking" | "waiting" | "reconnecting" | "ready" | "stopped";
 interface Options {
@@ -15,8 +21,10 @@ interface Options {
 
 export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused }: Options) {
   const [status, setStatus] = useState<EventWaitingStatus>("checking");
-  const ticketIsSeat = useEventLynkWaitStore((s) => s.roomId === roomId && s.ticketIsSeat);
-  const startsAt = useEventLynkWaitStore((s) => (s.roomId === roomId ? s.startsAt : null));
+  // What the server said about the event being waited for. Held beside the
+  // status in this hook, which several test and probe bundles build without
+  // the app's store dependency.
+  const [event, setEvent] = useState<EventLynkWaitEvent>(NO_EVENT);
   const current = useRef({ roomId, enabled });
   current.current = { roomId, enabled };
   const callbacks = useRef({ onAdmitted, onRefused });
@@ -55,10 +63,9 @@ export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused
           return;
         }
         // Before the status change, so the first waiting render already has it.
-        useEventLynkWaitStore.getState().setEvent(roomId, {
-          ticketIsSeat: res.sneakyLynkEvent === true && res.ticketed === true,
-          startsAt: typeof res.startsAt === "string" ? res.startsAt : null,
-        });
+        const ticketIsSeat = res.sneakyLynkEvent === true && res.ticketed === true;
+        const startsAt = typeof res.startsAt === "string" ? res.startsAt : null;
+        setEvent((held) => held.ticketIsSeat === ticketIsSeat && held.startsAt === startsAt ? held : { ticketIsSeat, startsAt });
         setStatus("waiting");
       } catch (err) {
         if (!isCurrent()) return;
@@ -78,7 +85,7 @@ export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused
     void beat();
     // Cleared on leaving the wait, not on admission: the "host has started"
     // moment still shows the same event's copy.
-    return () => { stop(); useEventLynkWaitStore.getState().clear(roomId); };
+    return () => { stop(); setEvent(NO_EVENT); };
   }, [enabled, roomId]);
-  return { status, cancel, retry, event: { ticketIsSeat, startsAt } };
+  return { status, cancel, retry, event };
 }
