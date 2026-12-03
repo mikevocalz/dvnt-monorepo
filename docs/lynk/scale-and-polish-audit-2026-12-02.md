@@ -42,6 +42,13 @@ Targets agreed for this work:
 | The event page's Lynk card gives a guest of a ticketed Sneaky Lynk event one state each: get a ticket, starts in, live now with Join, ended or cancelled (a no-show says tickets are refunded). The lobby tells ticket holders their ticket is their seat and states the 15 minute refund rule. | `events/ui/event-lynk-card-model.ts`, `events/ui/EventLynkCard*.tsx`, `sneaky-lynk/ui/event-waiting-copy.ts`, `supabase/functions/event-lynk-room/index.ts` |
 | Ticket holders are told when the host starts (in-app and push, once per start, opening the event page). The three-hour reminder for a Sneaky Lynk event links to the event page and no longer talks about a door. | `supabase/functions/_shared/event-lynk-live-notice.ts`, `_shared/event-lynk-start.ts`, `_shared/event-reminder-delivery.ts` |
 
+## Shipped in batch 3
+
+| Change | Files |
+|---|---|
+| From 1024 px the web room's chat, participants, hand queue and device panels dock beside the stage as a non-modal column: no backdrop, no focus trap, and the dock stays usable. Below 1024 px they are the modal sheets they were. | `ui/web/room-panels.tsx`, `screens/room.web.tsx` |
+| A host and six guests through the production web room in Chromium, from both seats, at seven viewports: seven on stage, roster, raised hand, chat fan-in, leave and rejoin, host actions with confirmations, guest restrictions. It uses a fixture: no live backend, no real media. | `scripts/test-lynk-layout-browser.cjs` (`party` suite) |
+
 ## Why 50 is not the real limit
 
 The room is a full mesh with an O(N²) control plane.
