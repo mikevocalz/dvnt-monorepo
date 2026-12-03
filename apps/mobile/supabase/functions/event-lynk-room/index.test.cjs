@@ -14,11 +14,14 @@ function transpile(file, source) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
 }
+// Push requests the shared modules make. Nothing here reaches the network.
+const pushRequests = [];
 function loadShared(name) {
   const exports = {};
   vm.runInNewContext(transpile(path.join(SHARED, name)), {
     require: (name) => loadShared(path.basename(name)),
     exports, Date, Promise, Number, String, Error, Math, console: { log() {}, warn() {}, error() {} },
+    fetch: async (url, init) => { pushRequests.push({ url, messages: JSON.parse(init.body) }); return { ok: true, status: 200 }; },
   });
   return exports;
 }
@@ -45,10 +48,16 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
     video_rooms: [{ uuid: 'room-uuid', status: 'open', ...room }],
     video_room_members: [],
     users: [
-      { auth_id: 'ann-auth', username: 'ann', first_name: 'Ann', last_name: 'Lee', avatar: { url: 'a.png' } },
-      { auth_id: 'bo-auth', username: 'bo', first_name: null, last_name: null, avatar: null },
+      { id: 1, auth_id: 'ann-auth', username: 'ann', first_name: 'Ann', last_name: 'Lee', avatar: { url: 'a.png' } },
+      { id: 2, auth_id: 'bo-auth', username: 'bo', first_name: null, last_name: null, avatar: null },
+      { id: 3, auth_id: 'cy-auth', username: 'cy' },
+      { id: 4, auth_id: 'late-auth', username: 'late' },
+      { id: 5, auth_id: 'host-auth', username: 'host' },
     ],
+    push_tokens: [{ user_id: 1, token: 'ann-phone' }, { user_id: 5, token: 'host-phone' }],
+    notifications: [],
   };
+  pushRequests.length = 0;
   const writes = [];
   const client = {
     rpc: async (name, args) => {
@@ -98,6 +107,11 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
           writes.push({ table, kind: 'update', value: op.value, count: rows.length });
           return { data: rows.map((r) => ({ ...r })), error: null };
         }
+        if (op?.kind === 'insert') {
+          tables[table].push(...op.value);
+          writes.push({ table, kind: 'insert', count: op.value.length });
+          return { data: null, error: null };
+        }
         if (op?.kind === 'upsert') {
           const v = op.value;
           const existing = tables[table].find((r) => r.event_id === v.event_id && r.user_id === v.user_id);
@@ -118,6 +132,7 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
         limit: (n) => { lim = n; return q; },
         update: (value) => { op = { kind: 'update', value }; return q; },
         upsert: (value) => { op = { kind: 'upsert', value }; return q; },
+        insert: (value) => { op = { kind: 'insert', value: [].concat(value) }; return q; },
         maybeSingle: async () => {
           const res = run();
           return res.error ? res : { data: (res.data || [])[0] ?? null, error: null };
@@ -169,7 +184,7 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
     return { status: res.status, body: await res.json() };
   };
   return {
-    tables, writes,
+    tables, writes, pushes: pushRequests,
     rsvp: (as, extra = {}) => call(as, { eventId: 9, ...extra }, rsvpHandler),
     wait: (as) => call(as, { action: 'wait', room_id: 'room-uuid' }),
     list: (as = 'host-auth') => call(as, { action: 'list', event_id: 9 }),
@@ -671,4 +686,57 @@ test('new start API uses only bound action and never falls back on old backend r
   assert.equal(calls[0].body.action, 'start_bound');
   assert.equal(calls[0].body.expected_room_id, 'room-uuid');
   assert.equal(calls[0].body.event_id, 9);
+});
+
+// A Sneaky Lynk event is virtual and held in its room. The fixture's default
+// event has no location type, so every test above also covers "no notice".
+const sneaky = { event: { location_type: 'virtual' } };
+const liveNotices = (h) => h.tables.notifications.map((n) => n.recipient_id).sort();
+
+test('the host starting a Sneaky Lynk event tells every ticket holder once, through the real handler', async () => {
+  const h = harness(sneaky);
+  h.tables.tickets.push({ event_id: 9, user_id: 'host-auth', status: 'active', category: 'admission' });
+  const first = await h.start();
+  assert.deepEqual([first.status, first.body.started], [200, true]);
+  assert.deepEqual(liveNotices(h), [1, 2, 3, 4], 'ann, bo, cy and late; never the host');
+  assert.ok(h.tables.notifications.every((n) => n.type === 'event_broadcast' && n.entity_type === 'event' && n.entity_id === '9' && n.actor_id === 5));
+  assert.deepEqual(h.pushes.map((p) => p.messages.map((m) => m.to)), [['ann-phone']]);
+  assert.equal(h.pushes[0].messages[0].data.url, 'https://dvntapp.live/e/9');
+
+  const again = await h.start();
+  assert.deepEqual([again.status, again.body.started], [200, false]);
+  await h.wait('host-auth');
+  assert.equal(h.tables.notifications.length, 4, 'a repeated start and a host re-entering send nothing');
+  assert.equal(h.pushes.length, 1);
+});
+
+test('a host opening their own Sneaky Lynk room ("wait") is a start and sends the same single notice', async () => {
+  const h = harness(sneaky);
+  assert.equal((await h.wait('host-auth')).body.started, true);
+  assert.deepEqual(liveNotices(h), [1, 2, 3, 4]);
+  await h.start();
+  assert.equal(h.tables.notifications.length, 4);
+});
+
+test('an in-person event with a companion Lynk and an unlinked start send no live notice', async () => {
+  for (const event of [{ location_type: 'physical' }, {}]) {
+    const h = harness({ event });
+    assert.equal((await h.start()).body.started, true);
+    assert.deepEqual(h.tables.notifications, []);
+    assert.deepEqual(h.pushes, []);
+  }
+});
+
+test('a refused start sends no live notice', async () => {
+  const h = harness({ event: { location_type: 'virtual', status: 'cancelled' } });
+  assert.equal((await h.start()).status, 409);
+  assert.deepEqual(h.tables.notifications, []);
+});
+
+test('a live notice that cannot be delivered still starts the room', async () => {
+  for (const failTables of [['tickets'], ['users'], ['notifications'], ['push_tokens']]) {
+    const h = harness({ ...sneaky, failTables });
+    const got = await h.start();
+    assert.deepEqual([got.status, got.body.started, h.state()], [200, true, 'live'], failTables[0]);
+  }
 });

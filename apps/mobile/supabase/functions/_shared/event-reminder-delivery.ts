@@ -1,10 +1,24 @@
 /** Three-hour reminders only; never issues tickets or changes ownership. */
 import { sendResendEmail, ticketConfirmation } from "./send-resend-email.ts";
+import { isSneakyLynkEvent } from "./event-access.ts";
+import { HOST_NO_SHOW_GRACE_MS } from "./event-lynk-no-show.ts";
 const SITE = (Deno.env.get("PUBLIC_SITE_URL") || "https://dvntapp.live").replace(/\/$/, "");
 function dateLine(iso: string, timezone: string | null | undefined): string {
   const options: Intl.DateTimeFormatOptions = {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"};
   try { return new Date(iso).toLocaleString("en-US", {...options, timeZone: timezone || "UTC"}); }
   catch { return new Date(iso).toLocaleString("en-US", {...options, timeZone: "UTC"}); }
+}
+function sneakyLynkJoinLink(event: {id: number; ticketing_enabled?: boolean | null}) {
+  // The no-show refund only covers ticketed events (isHostNoShow), so an
+  // unticketed Sneaky Lynk event must not be promised one.
+  const refund = event.ticketing_enabled === true
+    ? ` If the host has not started within ${HOST_NO_SHOW_GRACE_MS / 60_000} minutes of the start time, the event is cancelled and your ticket is refunded automatically.`
+    : "";
+  return {
+    url: `${SITE}/e/${event.id}`,
+    label: "Open the event page",
+    note: `This event is a Sneaky Lynk. The event page is where you join once the host starts.${refund}`,
+  };
 }
 export type ReminderResult = { delivery_id: string; event_id: number; status: "delivered" | "failed" | "not_available" };
 type Payload = { to: string; from: string; subject: string; html: string; ticket_ids: string[]; guest_lookup_tokens?: string[]; addon_ids?: string[] };
@@ -66,7 +80,7 @@ async function deliverClaimed(db: any, row: any): Promise<ReminderResult> {
     }
     const [{data: tickets, error: ticketError}, {data: event, error: eventError}] = await Promise.all([
       db.from("tickets").select("id,event_id,user_id,guest_email,status,guest_lookup_token,guest_lookup_expires_at,ticket_type:ticket_types(name,category)").in("id", ids).eq("event_id", row.event_id),
-      db.from("events").select("id,title,start_date,end_date,event_tz,location,location_name,location_address,flyer_image_url,dominant_color,status").eq("id", row.event_id).maybeSingle(),
+      db.from("events").select("id,title,start_date,end_date,event_tz,location,location_name,location_address,flyer_image_url,dominant_color,status,location_type,lynk_room_id,ticketing_enabled").eq("id", row.event_id).maybeSingle(),
     ]);
     if (ticketError || eventError) throw new Error("Reminder source unavailable");
     const startMs = Date.parse(event?.start_date || "");
@@ -118,6 +132,10 @@ async function deliverClaimed(db: any, row: any): Promise<ReminderResult> {
         preheader: `${event.title || "Your event"} starts soon — your ticket${ids.length > 1 ? "s are" : " is"} inside.`,
         greeting: `${event.title || "Your event"} starts in about 3 hours. Open your ticket${ids.length > 1 ? "s" : ""} below and have the QR ready at the door.`,
         calendar: {startIso: event.start_date}, summary: [{label: "Tickets", value: String(ids.length)}],
+        // A Sneaky Lynk event has no door: the event page is where a ticket
+        // holder gets in. Other events must render exactly as before, so the
+        // key is absent rather than null.
+        ...(isSneakyLynkEvent(event) ? {joinLink: sneakyLynkJoinLink(event)} : {}),
         addons: addons.map(addon => {
           const definition = Array.isArray(addon.ticket_addon) ? addon.ticket_addon[0] : addon.ticket_addon;
           const variant = Array.isArray(addon.variant) ? addon.variant[0] : addon.variant;
