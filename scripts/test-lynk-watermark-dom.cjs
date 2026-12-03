@@ -11,7 +11,9 @@ const resolve = name => require.resolve(name, { paths });
 
 (async () => {
   const { Window } = await import(resolve('happy-dom'));
-  const window = new Window();
+  // Narrower than the 1024px dock breakpoint: the SidePanel case below is about
+  // recovery escaping a MODAL panel's isolation, and happy-dom defaults to 1024.
+  const window = new Window({ width: 1023, height: 768 });
   Object.assign(global, { window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   let hidden = false, focused = true, clipboardWrites = 0;
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' });

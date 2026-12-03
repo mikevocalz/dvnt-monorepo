@@ -13,6 +13,9 @@ type RoomHeaderProps = {
   raisedHandCount: number;
   timer?: ReactNode;
   event?: { title: string; id: string } | null;
+  /** Which header-opened panel is docked beside the stage. Left undefined while
+   *  panels are modal, where an open dialog already says so and the header is inert. */
+  expandedPanel?: "participants" | "hands" | "devices" | null;
   onBack: () => void;
   onShare: () => void;
   onParticipants: () => void;
@@ -39,6 +42,8 @@ export function RoomHeader(props: RoomHeaderProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const [placement, setPlacement] = useState({ top: 0, left: 0, maxHeight: 240 });
+  const expanded = (panel: NonNullable<RoomHeaderProps["expandedPanel"]>) =>
+    props.expandedPanel === undefined ? undefined : props.expandedPanel === panel;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -117,14 +122,14 @@ export function RoomHeader(props: RoomHeaderProps) {
       </div>
       <div data-room-header-actions className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
         <button type="button" onClick={props.onShare} aria-label="Share invite link" title="Share invite link" className={buttonStyle}><Share2 size={16} /></button>
-        <button type="button" onClick={props.onParticipants} aria-label="Participants" title={`${participantCount} participants`} className={`${buttonStyle} relative`}>
+        <button type="button" onClick={props.onParticipants} aria-label="Participants" aria-expanded={expanded("participants")} title={`${participantCount} participants`} className={`${buttonStyle} relative`}>
           <Users size={17} /><span aria-hidden="true" className="absolute bottom-0.5 right-1 text-[10px] font-bold">{participantCount}</span>
         </button>
         <>
           <div className="hidden items-center gap-1.5 sm:flex">
-            <button type="button" onClick={props.onDevices} aria-label="Audio and camera settings" title="Audio and camera settings" className={buttonStyle}><Settings2 size={18} /></button>
+            <button type="button" onClick={props.onDevices} aria-label="Audio and camera settings" aria-expanded={expanded("devices")} title="Audio and camera settings" className={buttonStyle}><Settings2 size={18} /></button>
             {isHost ? <>
-            {raisedHandCount > 0 ? <button type="button" onClick={props.onHandQueue} aria-label={`${raisedHandCount} raised hands`} className={`${buttonStyle} gap-0.5 text-[#FF5BFC]`}><Hand size={14} /><span className="text-xs font-bold">{raisedHandCount}</span></button> : null}
+            {raisedHandCount > 0 ? <button type="button" onClick={props.onHandQueue} aria-label={`${raisedHandCount} raised hands`} aria-expanded={expanded("hands")} className={`${buttonStyle} gap-0.5 text-[#FF5BFC]`}><Hand size={14} /><span className="text-xs font-bold">{raisedHandCount}</span></button> : null}
             <button type="button" onClick={props.onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${buttonStyle} text-[#FC253A]`}><VolumeX size={16} /></button>
             <button type="button" onClick={props.onUnmuteAll} aria-label="Let everyone unmute" title="Lift the mute — participants choose when to speak" className={buttonStyle}><Volume2 size={16} /></button>
             </> : null}

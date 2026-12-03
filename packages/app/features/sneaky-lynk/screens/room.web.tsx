@@ -115,9 +115,12 @@ import { useRoomReactions } from "../hooks/useRoomReactions";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../ui/hand-queue";
 import {
   ChatPanel,
+  DOCKED_PANEL_INSET,
+  DOCKED_PANEL_OFFSET,
   HandQueuePanel,
   ParticipantsPanel,
   SidePanel,
+  useDockedRoomPanels,
   SquareAvatar,
   type WebMember,
 } from "../ui/web/room-panels";
@@ -473,6 +476,15 @@ function RoomInner({
   // Web-only moderation/paywall surfaces (Law 3: panels/dialogs, not sheets).
   const isParticipantsOpen = useRoomUIStore((s) => s.isParticipantsOpen);
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
+  const panelsDocked = useDockedRoomPanels();
+  // A docked panel leaves every other toggle reachable, so opening one has to
+  // close the rest itself: the column holds one panel, never a stack.
+  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices") => {
+    if (panel === "chat") openChat(); else closeChat();
+    if (panel === "hands") openHandQueue(); else closeHandQueue();
+    setParticipantsOpen(panel === "participants");
+    setDeviceSettingsOpen(panel === "devices");
+  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen]);
   const isPaidHost = useRoomUIStore((s) => s.isPaidHost);
   const setIsPaidHost = useRoomUIStore((s) => s.setIsPaidHost);
   const timerStartedAt = useRoomUIStore((s) => s.timerStartedAt);
@@ -1464,6 +1476,8 @@ function RoomInner({
   // Falls back to the entitlement read only when the backend returned no
   // endsAt field at all (pre-deploy), which is the only case the client still
   // has to guess.
+  const isHandQueueShown = isHandQueueOpen && isHost;
+  const sidePanelOpen = isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
   const showTimer = serverEndsAt != null ||
     (serverEndsAt === undefined && isHost && timerStartedAt != null && isPaidHost === false);
 
@@ -1492,7 +1506,7 @@ function RoomInner({
         data-can-publish={canPublish ? "true" : "false"}
         data-camera-on={isCameraOn ? "true" : "false"}
         data-has-local-stream={lynk.localStream ? "true" : "false"}
-        className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#06070d] text-white"
+        className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#06070d] text-white ${sidePanelOpen ? DOCKED_PANEL_INSET : ""}`}
       >
       {/* The session machine is the single source now — it is what knows a
           first join from a reconnect, and what is driving the retries. */}
@@ -1514,9 +1528,10 @@ function RoomInner({
         event={lynkEvent}
         onBack={requestLeave}
         onShare={shareRoom}
-        onParticipants={() => setParticipantsOpen(true)}
-        onDevices={() => { closeChat(); closeHandQueue(); setParticipantsOpen(false); setDeviceSettingsOpen(true); }}
-        onHandQueue={openHandQueue}
+        expandedPanel={!panelsDocked ? undefined : isParticipantsOpen ? "participants" : isHandQueueShown ? "hands" : isDeviceSettingsOpen ? "devices" : null}
+        onParticipants={() => isParticipantsOpen ? setParticipantsOpen(false) : showPanel("participants")}
+        onDevices={() => isDeviceSettingsOpen ? setDeviceSettingsOpen(false) : showPanel("devices")}
+        onHandQueue={() => isHandQueueShown ? closeHandQueue() : showPanel("hands")}
         onMuteAll={muteAll}
         onUnmuteAll={unmuteAll}
         onReport={openReport}
@@ -1536,7 +1551,7 @@ function RoomInner({
       {admitted && audioOutputState.message && !isDeviceSettingsOpen ? (
         <div role={audioOutputState.phase === "error" ? "alert" : "status"} className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/15 bg-amber-300/10 px-4 py-3 text-sm text-amber-100" data-audio-output-notice>
           <p className="min-w-0 flex-1 leading-5">{audioOutputState.message}</p>
-          <button type="button" onClick={() => { closeChat(); closeHandQueue(); setParticipantsOpen(false); setDeviceSettingsOpen(true); }} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Audio settings</button>
+          <button type="button" onClick={() => showPanel("devices")} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Audio settings</button>
         </div>
       ) : null}
       {admitted && !rosterReady && (
@@ -1621,7 +1636,66 @@ function RoomInner({
       {/* One renderer. The GPU overlay used to suppress this one whenever it
           reported available, so a canvas that failed to initialise made
           reactions silently invisible. */}
-      <FloatingReactions reactions={reactions} />
+      <div className={`pointer-events-none absolute inset-y-0 left-0 right-0 ${sidePanelOpen ? DOCKED_PANEL_OFFSET : ""}`}>
+        <FloatingReactions reactions={reactions} />
+      </div>
+
+      {/* Side panels sit before the dock in the document so that, when one is
+          docked beside the stage, Tab leaves it straight into the controls. */}
+      <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title="Audio & camera">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+          <DeviceSelectors roomHasVideo={roomHasVideo} refreshKey={`${lynk.cameraActive}:${lynk.microphoneActive}`} />
+          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm">
+            <p className="font-semibold">Your microphone</p>
+            <p role="status" className="mt-1 text-white/70">{!canPublish ? "You are listening. Raise your hand to speak." : hostMuteLocked ? "Muted by host" : !lynk.micEnabled ? "Muted" : lynk.microphoneError ? "Unavailable. Check permissions or choose another device." : isMicOn ? "Connected" : "Waiting for microphone access or audio"}</p>
+            <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#3FDCFF]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
+            <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
+          </div>
+          <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged.</p>
+        </div>
+      </SidePanel>
+
+      {/* Chat (side-panel) */}
+      <ChatPanel
+        roomId={id}
+        open={isChatOpen}
+        onClose={closeChat}
+        comments={comments}
+        onSend={sendChat}
+        currentUserId={localUserId}
+        loading={chatLoading}
+        error={chatError}
+        disabled={!admitted}
+      />
+
+      {/* Hand-queue moderation (host) */}
+      <HandQueuePanel
+        open={isHandQueueShown}
+        onClose={closeHandQueue}
+        order={raisedHandOrder}
+        externalPending={moderationPending}
+        localUserId={localUserId}
+        members={members}
+        onInviteToSpeak={promote}
+        onLowerHand={dismissHand}
+        onLowerAll={dismissAllHands}
+      />
+
+      {/* Participants list + moderation */}
+      <ParticipantsPanel
+        externalPending={moderationPending}
+        open={isParticipantsOpen}
+        onClose={() => setParticipantsOpen(false)}
+        members={members}
+        localUserId={localUserId}
+        onPromote={promote}
+        onDemote={demote}
+        onKick={kick}
+        onMute={muteOne}
+        onUnmute={unmuteOne}
+        onMuteAll={muteAll}
+        speakingByUserId={speakingByUserId}
+      />
 
       {/* Controls bar */}
       <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(min-width:600px)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
@@ -1665,7 +1739,7 @@ function RoomInner({
           </ControlButton>
 
           <ControlButton
-            onClick={isChatOpen ? closeChat : openChat}
+            onClick={isChatOpen ? closeChat : () => showPanel("chat")}
             active={isChatOpen}
             label="Chat"
           >
@@ -1683,61 +1757,6 @@ function RoomInner({
           {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
         </p>
       </footer>
-
-      <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title="Audio & camera">
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
-          <DeviceSelectors roomHasVideo={roomHasVideo} refreshKey={`${lynk.cameraActive}:${lynk.microphoneActive}`} />
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm">
-            <p className="font-semibold">Your microphone</p>
-            <p role="status" className="mt-1 text-white/70">{!canPublish ? "You are listening. Raise your hand to speak." : hostMuteLocked ? "Muted by host" : !lynk.micEnabled ? "Muted" : lynk.microphoneError ? "Unavailable. Check permissions or choose another device." : isMicOn ? "Connected" : "Waiting for microphone access or audio"}</p>
-            <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#3FDCFF]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
-            <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
-          </div>
-          <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged.</p>
-        </div>
-      </SidePanel>
-
-      {/* Chat (side-panel) */}
-      <ChatPanel
-        roomId={id}
-        open={isChatOpen}
-        onClose={closeChat}
-        comments={comments}
-        onSend={sendChat}
-        currentUserId={localUserId}
-        loading={chatLoading}
-        error={chatError}
-        disabled={!admitted}
-      />
-
-      {/* Hand-queue moderation (host) */}
-      <HandQueuePanel
-        open={isHandQueueOpen && isHost}
-        onClose={closeHandQueue}
-        order={raisedHandOrder}
-        externalPending={moderationPending}
-        localUserId={localUserId}
-        members={members}
-        onInviteToSpeak={promote}
-        onLowerHand={dismissHand}
-        onLowerAll={dismissAllHands}
-      />
-
-      {/* Participants list + moderation */}
-      <ParticipantsPanel
-        externalPending={moderationPending}
-        open={isParticipantsOpen}
-        onClose={() => setParticipantsOpen(false)}
-        members={members}
-        localUserId={localUserId}
-        onPromote={promote}
-        onDemote={demote}
-        onKick={kick}
-        onMute={muteOne}
-        onUnmute={unmuteOne}
-        onMuteAll={muteAll}
-        speakingByUserId={speakingByUserId}
-      />
 
       {/* Free-host duration-limit paywall */}
       <TimeUpDialog open={showTimeUp} onUpgrade={onUpgrade} onLeave={doLeave} />
