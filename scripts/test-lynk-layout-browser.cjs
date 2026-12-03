@@ -1435,7 +1435,7 @@ async function partyOfSevenCases(browser,url) {
         assert.equal(await counter.getAttribute('title'),expected+' participants',name+': header count');
         assert.equal((await counter.textContent()).trim(),String(expected),name+': header count badge');
       };
-      const panel=expected=>page.getByRole('dialog',{name:'In the room · '+expected,exact:true});
+      const panel=expected=>roomPanel(page,{name:'In the room · '+expected,exact:true});
       const openPanel=async expected=>{await counter.click();await panel(expected).waitFor();return panel(expected)};
       const close=async dialog=>{await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'detached'})};
       const roomAction=async label=>{
@@ -1486,14 +1486,14 @@ async function partyOfSevenCases(browser,url) {
       await showRoomTop(page);
       if(seat==='host') {
         await roomAction('1 raised hands');
-        const queue=page.getByRole('dialog',{name:'Raised hands · 1',exact:true});
+        const queue=roomPanel(page,{name:'Raised hands · 1',exact:true});
         await queue.waitFor();
         assert.deepEqual(await queue.locator('ol[aria-label="Raised hands, oldest first"] > li').evaluateAll(entries=>entries.map(entry=>[...entry.querySelectorAll('p')].map(text=>text.textContent))),
           [[raiser.name,'Wants to speak']],name+': the hand queue holds that guest alone');
         await close(queue);
       } else {
         assert.deepEqual(await hostOnly(),[],name+': a guest gets no hand queue');
-        assert.equal(await page.getByRole('dialog',{name:/^Raised hands/}).count(),0,name+': a guest never sees the hand queue');
+        assert.equal(await roomPanel(page,{name:/^Raised hands/}).count(),0,name+': a guest never sees the hand queue');
       }
       roster=await openPanel(7);
       assert.deepEqual((await rosterRows(roster)).filter(row=>row.hand).map(row=>row.name),[raiser.name],name+': the roster marks that guest’s hand alone');
@@ -1504,7 +1504,7 @@ async function partyOfSevenCases(browser,url) {
 
       // 4. Chat: the six others and the viewer each speak once, in turn.
       await dock.getByRole('button',{name:'Chat',exact:true}).click();
-      const chat=page.getByRole('dialog',{name:'Chat',exact:true});
+      const chat=roomPanel(page,{name:'Chat',exact:true});
       await chat.waitFor();
       const line=person=>'Seven-seat '+seat+' line from '+person.name;
       const spoken=body=>page.waitForFunction(body=>[...document.querySelectorAll('[data-room-chat-messages] p.whitespace-pre-wrap')].filter(text=>text.textContent===body&&!text.classList.contains('opacity-60')).length===1,body);
