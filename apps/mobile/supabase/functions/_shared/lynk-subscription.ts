@@ -17,7 +17,7 @@ export const LYNK_PLAN_LIMITS: Record<string, {
   family: string; maxParticipants: number; sessionMinutes: number | null; rank: number;
 }> = {
   free: { family: "dvnt_membership", maxParticipants: 5, sessionMinutes: 5, rank: 0 },
-  sneaky_tier_1: { family: "sneaky_lynk", maxParticipants: 10, sessionMinutes: null, rank: 1 },
+  sneaky_tier_1: { family: "sneaky_lynk", maxParticipants: 25, sessionMinutes: null, rank: 1 },
   sneaky_tier_2: { family: "sneaky_lynk", maxParticipants: 50, sessionMinutes: null, rank: 2 },
   dvnt_core: { family: "dvnt_membership", maxParticipants: 10, sessionMinutes: null, rank: 3 },
   dvnt_insider: { family: "dvnt_membership", maxParticipants: 20, sessionMinutes: null, rank: 4 },

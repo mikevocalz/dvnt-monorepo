@@ -100,14 +100,14 @@ const STRIPE_PLANS: Plan[] = [
   },
   {
     id: "host_25",
-    name: "Host 15",
+    name: "Host 25",
     price: "$15",
     priceNote: "/ month",
-    maxParticipants: 15,
+    maxParticipants: 25,
     durationLabel: "Unlimited duration",
     highlight: true,
     features: [
-      "Up to 15 screens per session",
+      "Up to 25 people per session",
       "Unlimited duration",
       "Cancel anytime",
     ],
