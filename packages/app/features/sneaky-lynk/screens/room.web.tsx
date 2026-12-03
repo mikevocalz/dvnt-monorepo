@@ -80,6 +80,7 @@ import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
 import { PreJoinSetup } from "../ui/web/PreJoinSetup";
 import { CaptureErrorBanner } from "../ui/web/CaptureErrorBanner";
+import { RoomRejoinAction } from "../ui/web/RoomRejoinAction";
 import { useSpeakingDetection } from "@dvnt/app/lib/lynk/useSpeakingDetection.web";
 import { useSpeakingPresence } from "@dvnt/app/lib/lynk/useSpeakingPresence";
 import { speakingSenderId } from "@dvnt/app/lib/lynk/speaking-presence";
@@ -378,11 +379,13 @@ function RoomInner({
   paramTitle,
   roomHasVideo,
   isCreator,
+  onRejoin,
 }: {
   id: string;
   paramTitle?: string;
   roomHasVideo: boolean;
   isCreator: boolean;
+  onRejoin: () => boolean;
 }) {
   const router = useRouter();
   const authUser = useAuthStore((s) => s.user);
@@ -1510,7 +1513,7 @@ function RoomInner({
       >
       {/* The session machine is the single source now — it is what knows a
           first join from a reconnect, and what is driving the retries. */}
-      <ConnectionBanner phase={connectionPhase} detail={connectionFeedback.detail} />
+      <ConnectionBanner phase={connectionPhase} detail={connectionFeedback.detail} className="flex-wrap" action={connectionPhase === "disconnected" && admitted && !isLeaving && !eject ? <RoomRejoinAction busy={phase === "looking-up"} onRejoin={onRejoin} onLeave={requestLeave} /> : undefined} />
       <CaptureNotificationBannerWeb />
 
       {/* Only room content scrolls. The dock never competes with a tall header,
@@ -2044,6 +2047,15 @@ export function SneakyLynkRoomScreen() {
   );
 
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
+  // Rejoin after the media connection gives up: the same lookup and pre-join
+  // entry as a first visit, so the room is rechecked and media choices reviewed.
+  const handleRejoin = useCallback(() => {
+    if (!isCurrentEntry()) return false;
+    setLookupFailed(false);
+    setPhase("looking-up");
+    setLookupAttempt(value => value + 1);
+    return true;
+  }, [isCurrentEntry, setPhase]);
 
   if (!accountKey) {
     return <RoomShell title={getLynkDisplayName()} onBack={handleBack}>
@@ -2109,6 +2121,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      onRejoin={handleRejoin}
     />
   );
 }

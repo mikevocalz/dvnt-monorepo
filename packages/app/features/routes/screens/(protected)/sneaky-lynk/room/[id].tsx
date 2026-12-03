@@ -2728,7 +2728,7 @@ function RoomLayout({
             </Pressable> : null}
           </View> : null}
         </View>
-        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} /> : null}
+        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} onLeave={onLeave} /> : null}
 
         {rosterStatus ? (
           <View accessibilityLiveRegion="polite" className="mx-3 mb-3 rounded-xl bg-amber-400/10 px-4 py-3">
