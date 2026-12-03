@@ -23,7 +23,7 @@ export function RoomFullSheet({ visible, capacity, retrying = false, automatic =
   const insets = useSafeAreaInsets();
   const isHost = !!capacity?.isHost;
   const showCount = !!capacity && Number.isFinite(capacity.max) && capacity.max > 0 && Number.isFinite(capacity.current) && capacity.current >= 0;
-  const accent = isHost ? "#FF5BFC" : "#3FDCFF";
+  const accent = isHost ? "#FF5BFC" : "#379ED8";
   const retryDisabled = retrying || (!isHost && cooldownSeconds > 0);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>

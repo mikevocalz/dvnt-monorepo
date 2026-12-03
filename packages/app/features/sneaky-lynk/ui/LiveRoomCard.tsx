@@ -86,7 +86,7 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
         {actionLabel && (
           <View style={styles.meta}>
             <Text style={styles.join}>{actionLabel}</Text>
-            <ArrowUpRight size={15} color="#3FDCFF" />
+            <ArrowUpRight size={15} color="#379ED8" />
           </View>
         )}
       </View>
@@ -110,5 +110,5 @@ const styles = StyleSheet.create({
   topic: { fontSize: 13, lineHeight: 20, color: "#9CA3AF" },
   footer: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", paddingTop: 12 },
   host: { fontSize: 12, fontWeight: "600", color: "#E5E7EB", marginBottom: 3 },
-  join: { fontSize: 12, fontWeight: "600", color: "#3FDCFF" },
+  join: { fontSize: 12, fontWeight: "600", color: "#379ED8" },
 });

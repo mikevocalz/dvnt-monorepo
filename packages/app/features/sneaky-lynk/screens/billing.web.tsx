@@ -17,7 +17,7 @@
  *
  * Law 3 (web): raw semantic HTML + Tailwind only (NativeWind interop off) —
  * no <View>/<Text>. Sticky header like legal-page.web.tsx. State = Zustand
- * (no useState) — `useSneakyBillingStore`. bg #06070d, accent cyan #3FDCFF.
+ * (no useState) — `useSneakyBillingStore`. bg #06070d, accent cyan #379ED8.
  * Avatars n/a here. No list of N rows, so no TanStack Virtual needed.
  */
 
@@ -51,7 +51,7 @@ import {
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 
 // Plan names, prices, people and time limits all come from the plan catalogue
 // (LYNK_PAID_PLANS), which a test holds equal to the server's enforced limits.
@@ -234,7 +234,7 @@ export function SneakyLynkBillingScreen() {
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#379ED8] animate-spin" />
         </div>
       ) : isError ? (
         <main className="mx-auto max-w-2xl p-4" role="alert">

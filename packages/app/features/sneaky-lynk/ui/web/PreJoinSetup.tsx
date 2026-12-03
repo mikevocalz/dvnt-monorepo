@@ -39,17 +39,17 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
       microphoneTest.stop();
     });
   };
-  const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF] focus-visible:outline-offset-2";
+  const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8] focus-visible:outline-offset-2";
   // Off is the default, not a fault, so it is drawn neutral with the action
   // as its label; on adds the accent. Same treatment as the native prejoin.
   const toggle = `flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors motion-reduce:transition-none ${focus}`;
-  const toggleOn = "bg-[#3FDCFF]/10 ring-1 ring-inset ring-[#3FDCFF]/50 hover:bg-[#3FDCFF]/15";
+  const toggleOn = "bg-[#379ED8]/10 ring-1 ring-inset ring-[#379ED8]/50 hover:bg-[#379ED8]/15";
   const toggleOff = "bg-white/10 hover:bg-white/15";
   return (
     <section aria-label="Set up your Lynk" className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)] lg:items-center lg:gap-10"
       style={{ paddingBottom: "max(24px, env(safe-area-inset-bottom))" }}>
       <div className="min-w-0">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[#3FDCFF]">Before you join</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[#379ED8]">Before you join</p>
         <h1 className="break-words text-2xl font-bold sm:text-3xl">{roomTitle || "Sneaky Lynk"}</h1>
         <p className="mb-5 mt-2 text-sm text-white/60">{roomHasVideo ? "Check your camera and choose how you arrive." : "An audio-only room. Your camera stays off."}</p>
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
@@ -69,12 +69,12 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
             {roomHasVideo ? <button type="button" aria-pressed={cameraOn} onClick={() => useRoomUIStore.getState().setJoinCameraOn(!cameraOn)}
               className={`${toggle} ${cameraAccent ? toggleOn : toggleOff}`}
               aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}>
-              {cameraOn ? <Video size={18} aria-hidden="true" className={cameraAccent ? "text-[#3FDCFF]" : "text-white/60"} /> : <VideoOff size={18} aria-hidden="true" className="text-white/60" />}{cameraOn ? cameraReady ? "Camera on" : preview.state === "requesting" ? "Starting camera" : "Camera unavailable" : "Turn camera on"}
+              {cameraOn ? <Video size={18} aria-hidden="true" className={cameraAccent ? "text-[#379ED8]" : "text-white/60"} /> : <VideoOff size={18} aria-hidden="true" className="text-white/60" />}{cameraOn ? cameraReady ? "Camera on" : preview.state === "requesting" ? "Starting camera" : "Camera unavailable" : "Turn camera on"}
             </button> : null}
             <button type="button" aria-pressed={micOn} onClick={() => useRoomUIStore.getState().setJoinMicOn(!micOn)}
               className={`${toggle} ${micOn ? toggleOn : toggleOff}`}
               aria-label={micOn ? "Mute microphone" : "Unmute microphone"}>
-              {micOn ? <Mic size={18} aria-hidden="true" className="text-[#3FDCFF]" /> : <MicOff size={18} aria-hidden="true" className="text-white/60" />}{micOn ? "Mic on" : "Unmute microphone"}
+              {micOn ? <Mic size={18} aria-hidden="true" className="text-[#379ED8]" /> : <MicOff size={18} aria-hidden="true" className="text-white/60" />}{micOn ? "Mic on" : "Unmute microphone"}
             </button>
           </div>
         </div>
@@ -90,7 +90,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
               </button>
               <p className="mt-2 text-xs leading-5 text-white/60">The test stays on this device. Nothing is recorded or sent to the room.</p>
               {microphoneTest.testing ? <div className="mt-3">
-                <meter min={0} max={1} value={microphoneTest.level} aria-label="Microphone input level" className="h-3 w-full accent-[#3FDCFF]" />
+                <meter min={0} max={1} value={microphoneTest.level} aria-label="Microphone input level" className="h-3 w-full accent-[#379ED8]" />
                 <p role="status" className="mt-1 text-xs text-white/70">{microphoneTest.state === "requesting" ? "Waiting for microphone access…" : microphoneTest.state === "ready" ? "Speak to check your microphone level." : "Microphone unavailable"}</p>
               </div> : null}
               {microphoneTest.message ? <p role="status" className="mt-2 text-xs text-amber-200">{microphoneTest.message}</p> : null}

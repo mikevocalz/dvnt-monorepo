@@ -65,7 +65,7 @@ export function RoomConnectionNotice({
             accessibilityState={{ disabled: retrying, busy: retrying }}
             disabled={retrying}
             onPress={retry}
-            style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#3FDCFF", borderRadius: 8, opacity: pressed || retrying ? 0.65 : 1 })}
+            style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#379ED8", borderRadius: 8, opacity: pressed || retrying ? 0.65 : 1 })}
           >
             <RotateCcw size={17} color="#06070D" />
             <Text style={{ color: "#06070D", fontSize: 14, fontWeight: "700" }}>{retrying ? "Rejoining…" : "Rejoin"}</Text>
@@ -83,8 +83,8 @@ export function RoomConnectionNotice({
         </View>
       ) : null}
       {!exhausted && !admitted && !waiting && onRetry ? <Pressable accessibilityRole="button" accessibilityLabel="Retry joining this Lynk" accessibilityState={{ disabled: retrying, busy: retrying }} disabled={retrying} onPress={retry} style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 8, opacity: pressed || retrying ? 0.65 : 1 })}>
-        <Radio size={17} color="#3FDCFF" />
-        <Text style={{ color: "#3FDCFF", fontSize: 13, fontWeight: "700" }}>{retrying ? "Trying again…" : "Try again"}</Text>
+        <Radio size={17} color="#379ED8" />
+        <Text style={{ color: "#379ED8", fontSize: 13, fontWeight: "700" }}>{retrying ? "Trying again…" : "Try again"}</Text>
       </Pressable> : null}
     </View>
   );

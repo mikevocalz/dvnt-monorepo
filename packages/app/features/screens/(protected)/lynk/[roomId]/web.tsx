@@ -10,7 +10,7 @@
  * not a new room concept (see docs/lynk-moq-fit.md).
  *
  * `?isHost=1` (or a publish-capable role) → broadcaster stage; otherwise viewer.
- * Web convention: semantic HTML + Tailwind, explicit capture opt-in, avatars rounded SQUARE, bg #06070d, accent cyan #3FDCFF.
+ * Web convention: semantic HTML + Tailwind, explicit capture opt-in, avatars rounded SQUARE, bg #06070d, accent cyan #379ED8.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -107,7 +107,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
           <button
             onClick={() => { setCaptureError(null); setCaptureOptIn(true); }}
             disabled={captureOptIn}
-            className="rounded-full bg-[#3FDCFF] px-6 py-3 text-sm font-bold text-black"
+            className="rounded-full bg-[#379ED8] px-6 py-3 text-sm font-bold text-black"
           >
             {captureOptIn ? "Connecting…" : "Go Live"}
           </button>
@@ -213,7 +213,7 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-white">
           <p role="status">{session.message || (session.phase === "joining" ? "Joining Lynk…" : "Lynk paused")}</p>
           {session.phase === "error" && <button onClick={() => void session.join()}
-            className="rounded-full bg-[#3FDCFF] px-6 py-3 font-bold text-black">Try again</button>}
+            className="rounded-full bg-[#379ED8] px-6 py-3 font-bold text-black">Try again</button>}
           <button onClick={() => void session.leave()} className="rounded-full bg-white/10 px-6 py-3">Leave</button>
         </div>
       )}

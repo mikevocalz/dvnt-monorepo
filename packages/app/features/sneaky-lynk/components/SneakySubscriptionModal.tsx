@@ -384,12 +384,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-center gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.08)",
+                backgroundColor: "rgba(55,158,216,0.08)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.3)",
+                borderColor: "rgba(55,158,216,0.3)",
               }}
             >
-              <ActivityIndicator size="small" color="#3FDCFF" />
+              <ActivityIndicator size="small" color="#379ED8" />
               <Text className="text-sm text-foreground flex-1">
                 Activating {PLANS[activatingPlanKey].name}… this usually takes
                 a few seconds.
@@ -404,15 +404,15 @@ function NativeSneakySubscriptionModal({
               onPress={() => useSneakyPurchaseStore.getState().clearError()}
               className="rounded-2xl p-4 mb-2 flex-row items-center gap-3"
               style={{
-                backgroundColor: "rgba(63,220,255,0.10)",
+                backgroundColor: "rgba(55,158,216,0.10)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.30)",
+                borderColor: "rgba(55,158,216,0.30)",
               }}
               accessibilityRole="button"
               accessibilityLabel={purchaseNotice}
             >
               {restoreSettling ? (
-                <ActivityIndicator size="small" color="#3FDCFF" />
+                <ActivityIndicator size="small" color="#379ED8" />
               ) : null}
               <Text className="text-sm text-foreground flex-1">
                 {purchaseNotice}
@@ -442,12 +442,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Globe size={18} color="#3FDCFF" />
+              <Globe size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Your subscription is managed on the web
@@ -468,7 +468,7 @@ function NativeSneakySubscriptionModal({
                   >
                     <Text
                       className="text-xs font-sans-bold"
-                      style={{ color: "#3FDCFF" }}
+                      style={{ color: "#379ED8" }}
                     >
                       OPEN WEB BILLING
                     </Text>
@@ -482,12 +482,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#3FDCFF" />
+              <Store size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Already subscribed
@@ -506,12 +506,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#3FDCFF" />
+              <Store size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Subscribed via {OWN_STORE_NAME}
@@ -653,11 +653,11 @@ function NativeSneakySubscriptionModal({
               accessibilityRole="button"
             >
               {restoring ? (
-                <ActivityIndicator size="small" color="#3FDCFF" />
+                <ActivityIndicator size="small" color="#379ED8" />
               ) : (
                 <Text
                   className="text-sm font-sans-bold"
-                  style={{ color: "#3FDCFF" }}
+                  style={{ color: "#379ED8" }}
                 >
                   Restore Purchases
                 </Text>
