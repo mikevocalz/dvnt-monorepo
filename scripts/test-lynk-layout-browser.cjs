@@ -1235,6 +1235,7 @@ async function groupStageCase(browser,url) {
     assert.equal(await page.locator('[data-tile]').count(),30,'every publisher must have one tile');
     await assertWebGeometry(page,c);
     assert.equal(await page.locator('[data-room-listeners]').count(),0,'all30 guests are publishers in this stage fixture');
+    await assertNoVerticalScroll(page,c,c.name);
     if(c.width>=600&&c.height<=500) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
@@ -1326,7 +1327,8 @@ const partyViewports=[
   {name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024},
   // perPage is how many guests one gallery page holds at that size.
   {name:'phone',width:390,height:844,perPage:4},{name:'small-phone',width:320,height:568,perPage:2},
-  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'small-phone-landscape',width:568,height:320,perPage:3},
+  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'phone-landscape-667',width:667,height:375,perPage:4},
+  {name:'small-phone-landscape',width:568,height:320,perPage:3},
 ];
 const readPartyStage=page=>page.evaluate(()=>{
   const gallery=document.querySelector('[data-stage-scroll]'),box=gallery.getBoundingClientRect();
@@ -1344,9 +1346,18 @@ async function turnGuestPage(page,label,target) {
   await page.locator('[data-room-stage]').getByRole('button',{name:label,exact:true}).click();
   await page.waitForFunction(target=>{const gallery=document.querySelector('[data-stage-scroll]');return gallery.dataset.stagePage===String(target)&&Math.abs(gallery.scrollLeft-target*gallery.clientWidth)<=1},target);
 }
-// A short landscape room scrolls its content, and reaching the pager moves it.
-// The frames let the scroll event land first: it closes the room-actions menu.
+// Room content may still scroll for extras such as a listener row; resetting it
+// keeps every check on the room's opening composition. The frames let the
+// scroll event land first: it closes the room-actions menu.
 const showRoomTop=async page=>{await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page)};
+// A landscape phone fits the whole room: header, stage and dock, no vertical scroll.
+async function assertNoVerticalScroll(page,c,context) {
+  if(!(c.width>c.height&&c.height<=500))return;
+  const scroll=await page.evaluate(()=>{const content=document.querySelector('[data-room-content]'),page=document.scrollingElement;
+    return {content:content.scrollHeight-content.clientHeight,page:page.scrollHeight-innerHeight};});
+  assert.ok(scroll.content<=1,context+': the room content fits '+c.width+'x'+c.height+' without scrolling, overflow '+scroll.content+'px');
+  assert.ok(scroll.page<=1,context+': the page does not scroll at '+c.width+'x'+c.height+', overflow '+scroll.page+'px');
+}
 // people[0] is the host. Checks the stage holds exactly these people, laid out
 // on one page (tablet and up) or in whole pages that reach everyone (phone),
 // and that the dock is clear of them.
@@ -1410,6 +1421,7 @@ async function assertPartyStage(page,c,context,people) {
     }
   }
   await showRoomTop(page);
+  await assertNoVerticalScroll(page,c,context);
   await assertWebGeometry(page,c);
   const controls=await dimensions(page.locator('main[data-room-phase] > footer button:visible'));
   const [content]=await dimensions(page.locator('[data-room-content]'));
