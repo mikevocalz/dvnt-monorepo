@@ -38,10 +38,10 @@ test("short landscape rooms keep the host above a one-row guest page", () => {
 });
 
 test("a short group stage grows the focus past an even split and keeps a guest row", () => {
-  const layout = roomGalleryLayout(579, 210, 29);
+  const layout = roomGalleryLayout(579, 193, 29);
   assert.ok(layout.host.height > Math.floor((layout.contentHeight - layout.gap) / 2), "the focus takes more than half");
   assert.ok(layout.host.height >= 80, `focus is ${layout.host.height}px`);
-  assert.ok(layout.guestHeight >= 64, `guest row is ${layout.guestHeight}px`);
+  assert.ok(layout.guestHeight >= 56, `guest row is ${layout.guestHeight}px`);
   const tall = roomGalleryLayout(390, 650, 9);
   assert.equal(tall.host.height, Math.floor((tall.contentHeight - tall.gap) / 2), "a tall stage keeps the even split");
 });

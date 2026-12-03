@@ -73,7 +73,7 @@ test("a landscape phone keeps the focused person at least 80px high in a seven- 
     for (const guests of [6, 29]) {
       const layout = roomGalleryLayout(stageWidth, stage, guests);
       assert.ok(layout.host.height >= 80, `${viewport.name}, ${guests} guests: focus is ${layout.host.height}px high`);
-      assert.ok(layout.tileHeight >= 64, `${viewport.name}, ${guests} guests: guest tiles keep ${layout.tileHeight}px for a name and a 44px control`);
+      assert.ok(layout.tileHeight >= 56, `${viewport.name}, ${guests} guests: guest tiles keep ${layout.tileHeight}px for a name and a 44px control`);
       assert.ok(layout.host.height + layout.gap + layout.guestHeight + layout.footerHeight <= stage, `${viewport.name}, ${guests} guests: the stage still fits`);
     }
   }

@@ -13,7 +13,7 @@ const PAGE_FOOTER = 44;
  * focus control. Taller stages already give the focus more than this.
  */
 const SHORT_STAGE_FOCUS = 120;
-const GUEST_ROW_MIN = 64;
+const GUEST_ROW_MIN = 56;
 
 export interface RoomGalleryLayout {
   width: number;

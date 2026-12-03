@@ -1244,7 +1244,7 @@ async function groupStageCase(browser,url) {
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
       const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
       const [focusControl]=await dimensions(focusButton);
-      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage');
+      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage, header '+(await dimensions(page.locator('[data-room-header]')))[0].height+'px, dock '+(await dimensions(page.locator('main[data-room-phase] > footer')))[0].height+'px');
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
       await assertReachable(focusButton,c.name+' initial landscape focus');
     }
@@ -1862,11 +1862,12 @@ async function entryCancellationCases(browser,url) {
   }
 
   for(const cancel of ['back','account-roundtrip','auth-roundtrip','identity-roundtrip','microphone-roundtrip']) {
-    // Prejoin starts with the microphone off; the roundtrip case is a person who had turned it on.
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,{...c,chosenMedia:cancel==='microphone-roundtrip'},'participant','entry');
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
     try {
       await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
       await page.evaluate(()=>window.fixture.deferVerify=true);
+      // Prejoin starts with the microphone off; this case is a person who turned it on before joining.
+      if(cancel==='microphone-roundtrip')await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();
       await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
       if(cancel==='back')await page.getByRole('button',{name:'Back',exact:true}).click();
       if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});
