@@ -4,7 +4,11 @@
  * POST /event-cancel
  * Body: { eventId: number, reason?: string }
  *
- * Owner only: cancellation moves money and cannot be undone.
+ * Owner only: cancellation moves money and cannot be undone. The one other
+ * caller is the event Lynk lifecycle sweep, authenticated by the cron secret,
+ * for a host no-show: `{ eventId, system: "host_no_show" }`. That path takes
+ * no reason from the caller and re-derives the no-show from the event and its
+ * Lynk lifecycle before it cancels anything.
  * Content editing and staff management do not grant refunds. Supersedes the legacy
  * `cancel-event` fn (owner-only, no batching/resume, no waitlist
  * close-out, no guest email) — that directory is frozen by the identity
@@ -51,6 +55,13 @@ import {
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { sendResendEmail, broadcast } from "../_shared/send-resend-email.ts";
 
+import {
+  HOST_NO_SHOW_REASON,
+  isHostNoShow,
+  isHostNoShowRefundResumable,
+} from "../_shared/event-lynk-no-show.ts";
+
+const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -115,11 +126,15 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` } },
     });
 
-    const authId = await verifySession(supabase, req);
-    if (!authId)
+    const cronSecret = req.headers.get("x-cron-secret") || "";
+    const fromSweep = !!CRON_SECRET && cronSecret === CRON_SECRET;
+    if (cronSecret && !fromSweep)
+      return json({ ok: false, error: { message: "Unauthorized" } }, 401, req);
+    const authId = fromSweep ? null : await verifySession(supabase, req);
+    if (!fromSweep && !authId)
       return json({ ok: false, error: { message: "Unauthorized" } }, 401, req);
 
-    let body: { eventId?: number | string; reason?: string } = {};
+    let body: { eventId?: number | string; reason?: string; system?: string } = {};
     try {
       body = await req.json();
     } catch {
@@ -138,13 +153,22 @@ Deno.serve(async (req: Request) => {
         req,
       );
     }
-    const reason =
-      typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
+    if (fromSweep && body.system !== "host_no_show") {
+      return json(
+        { ok: false, error: { message: "Unknown system cancellation" } },
+        400,
+        req,
+      );
+    }
+    const hostNoShow = fromSweep;
+    const reason = hostNoShow
+      ? HOST_NO_SHOW_REASON
+      : typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
 
     const { data: event, error: eventErr } = await supabase
       .from("events")
       .select(
-        "id, host_id, status, title, cancelled_at, cancel_reason, flyer_image_url, cover_image_url, dominant_color",
+        "id, host_id, status, title, cancelled_at, cancel_reason, flyer_image_url, cover_image_url, dominant_color, start_date, ticketing_enabled, location_type, lynk_room_id",
       )
       .eq("id", eventId)
       .maybeSingle();
@@ -156,9 +180,35 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Destructive cancellation and refund authority belongs to the owner only.
-    // Recheck every invocation, including resumable refund sweeps.
-    if (String(event.host_id) !== String(authId)) {
+    if (hostNoShow) {
+      // The sweep's word is not enough to move money: prove the no-show here,
+      // on every invocation, from the event and its Lynk lifecycle.
+      const { data: lifecycle, error: lifecycleErr } = await supabase
+        .from("event_lynk_lifecycle")
+        .select("state")
+        .eq("event_id", eventId)
+        .maybeSingle();
+      if (lifecycleErr) {
+        return json(
+          { ok: false, error: { message: "Could not read the Lynk lifecycle" } },
+          500,
+          req,
+        );
+      }
+      const now = Date.now();
+      if (
+        !isHostNoShow(event, lifecycle?.state, now) &&
+        !isHostNoShowRefundResumable(event, now)
+      ) {
+        return json(
+          { ok: false, error: { message: "This event is not a host no-show" } },
+          409,
+          req,
+        );
+      }
+    } else if (String(event.host_id) !== String(authId)) {
+      // Destructive cancellation and refund authority belongs to the owner only.
+      // Recheck every invocation, including resumable refund sweeps.
       return json(
         { ok: false, error: { message: "Only the event owner can cancel this event" } },
         403,
@@ -166,7 +216,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const rl = checkRateLimit(authId, `event-cancel:${eventId}`, {
+    const rl = hostNoShow ? { allowed: true } : checkRateLimit(authId!, `event-cancel:${eventId}`, {
       maxRequests: 10,
       windowMs: 60_000,
     });
@@ -277,16 +327,18 @@ Deno.serve(async (req: Request) => {
       if (o.stripe_payment_intent_id) handledPIs.add(o.stripe_payment_intent_id);
     }
 
+    const cancelledLine = hostNoShow
+      ? `${event.title || "This event"} was cancelled because the host did not start it.`
+      : `${event.title || "This event"} has been cancelled by the host.` +
+        (effectiveReason ? `\n\nReason: ${effectiveReason}` : "");
     const emailContent = (kind: "refund" | "notice") =>
       broadcast({
         eventTitle: event.title || "Your event",
         message:
           kind === "refund"
-            ? `${event.title || "This event"} has been cancelled by the host.` +
-              (effectiveReason ? `\n\nReason: ${effectiveReason}` : "") +
+            ? cancelledLine +
               `\n\nYour payment has been refunded in full — funds typically return to your card in 5–10 business days. Your ticket is no longer valid.`
-            : `${event.title || "This event"} has been cancelled by the host.` +
-              (effectiveReason ? `\n\nReason: ${effectiveReason}` : "") +
+            : cancelledLine +
               `\n\nYour ticket is no longer valid.`,
         flyerUrl: event.flyer_image_url || event.cover_image_url || null,
         dominantColor: event.dominant_color || null,
@@ -446,7 +498,9 @@ Deno.serve(async (req: Request) => {
                 entity_id: String(eventId),
                 entity_payload: {
                   title: event.title || "Event cancelled",
-                  body: effectiveReason
+                  body: hostNoShow
+                    ? "The host did not start this Sneaky Lynk. Paid tickets are being refunded."
+                    : effectiveReason
                     ? `Cancelled by the host: ${effectiveReason}. Paid tickets are being refunded.`
                     : "Cancelled by the host. Paid tickets are being refunded.",
                 },

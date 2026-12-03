@@ -8,7 +8,7 @@ const ts = require('typescript');
 // Same loader shape as event-lynk-invite/index.test.cjs. The fake client
 // records every RPC and room update so a test can see which events the
 // sweep touched after one of them failed.
-function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [] } = {}) {
+function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [], states = {}, cancelReplies = {} } = {}) {
   let handler;
   const hour = 60 * 60 * 1000;
   const events = Array.from({ length: eventCount }, (_, i) => ({
@@ -21,6 +21,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   const rpcCalls = [];
   const opened = [];
   const lifted = [];
+  const cancelCalls = [];
   const client = {
     rpc: async (name, args) => {
       if (name === 'expire_event_lynk_room') {
@@ -34,7 +35,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       if (rpcErrorFor.includes(args.p_event_id)) {
         return { data: null, error: { code: '42883', message: 'function does not exist' } };
       }
-      return { data: { ok: true }, error: null };
+      return { data: { ok: true, state: states[args.p_event_id] ?? 'live' }, error: null };
     },
     from: (table) => {
       const eq = {};
@@ -85,7 +86,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   };
   const sharedModules = {};
   const loadShared = (name) => {
-    const shared = ['event-access', 'event-lynk-entitlement'].find(file => name.includes(file));
+    const shared = ['event-access', 'event-lynk-entitlement', 'event-lynk-no-show'].find(file => name.includes(file));
     if (!shared) return { createClient: () => client };
     if (!sharedModules[shared]) {
       const exports = sharedModules[shared] = {};
@@ -101,7 +102,15 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   vm.runInNewContext(source, {
-    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date,
+    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date, JSON,
+    fetch: async (url, options) => {
+      const body = JSON.parse(options.body);
+      cancelCalls.push({ url, headers: options.headers, body });
+      const replies = cancelReplies[body.eventId] || [{ ok: true, done: true }];
+      const reply = replies[Math.min(cancelCalls.filter(c => c.body.eventId === body.eventId).length - 1, replies.length - 1)];
+      if (reply === 'network') throw new Error('offline');
+      return new Response(JSON.stringify(reply), { status: reply.ok ? 200 : 409 });
+    },
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
     require: (name) => loadShared(name),
   });
@@ -112,7 +121,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     try { body = JSON.parse(text); } catch { body = text; }
     return { status: res.status, body };
   };
-  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors };
+  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors, cancelCalls };
 }
 
 test('an unset CRON_SECRET rejects every request with 500', async () => {
@@ -300,4 +309,52 @@ test('a ticketing read failure reports that event and never expires its room on 
   assert.equal(got.status, 500);
   assert.deepEqual(got.body.failed, [1]);
   assert.equal(h.rooms[0].status, 'open');
+});
+
+const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000).toISOString();
+const lynkEvent = (extra = {}) => ({ location_type: 'virtual', ticketing_enabled: true, start_date: minutesAgo(20),
+  end_date: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), ...extra });
+
+test('a Sneaky Lynk event the host never started is refunded after the grace time and its room closed', async () => {
+  const h = harness({ eventOverrides: { 1: lynkEvent(), 2: lynkEvent({ start_date: minutesAgo(10) }) }, states: { 1: 'scheduled', 2: 'scheduled' } });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 200);
+  assert.deepEqual(h.cancelCalls.map(c => c.body), [{ eventId: 1, system: 'host_no_show' }], 'only the event past the grace time');
+  assert.equal(h.cancelCalls[0].url, 'http://db/functions/v1/event-cancel');
+  assert.equal(h.cancelCalls[0].headers['x-cron-secret'], 'cron-secret');
+  assert.deepEqual(h.ended, ['room-1'], 'the cancelled event room is closed; the other keeps waiting');
+  assert.equal(h.rooms[1].status, 'open');
+});
+
+test('events that are not Sneaky Lynk events, or whose host went live, are never refunded by the sweep', async () => {
+  const h = harness({ eventCount: 4, eventOverrides: {
+    1: lynkEvent({ location_type: 'physical' }), 2: lynkEvent({ ticketing_enabled: false }), 3: lynkEvent(), 4: lynkEvent(),
+  }, states: { 1: 'scheduled', 2: 'scheduled', 3: 'live', 4: 'ended' } });
+  await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.deepEqual(h.cancelCalls, []);
+});
+
+test('a large no-show refund is driven in batches and resumed by later sweeps', async () => {
+  const more = { ok: true, done: false };
+  const first = harness({ eventCount: 1, eventOverrides: { 1: lynkEvent() }, states: { 1: 'scheduled' }, cancelReplies: { 1: [more] } });
+  assert.equal((await first.sweep({ 'x-cron-secret': 'cron-secret' })).status, 200);
+  assert.equal(first.cancelCalls.length, 6, 'bounded batches per sweep');
+  const reason = 'The host did not start this Sneaky Lynk within 15 minutes of its start time.';
+  const later = harness({ eventCount: 2, eventOverrides: {
+    1: lynkEvent({ status: 'cancelled', cancel_reason: reason, cancelled_at: minutesAgo(10) }),
+    2: lynkEvent({ status: 'cancelled', cancel_reason: 'Owner cancelled', cancelled_at: minutesAgo(10) }),
+  }, states: { 1: 'cancelled', 2: 'cancelled' } });
+  await later.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.deepEqual(later.cancelCalls.map(c => c.body.eventId), [1], 'only the no-show cancellation is resumed');
+});
+
+test('a refused or unreachable refund is reported and leaves the event and room untouched', async () => {
+  for (const reply of [{ ok: false, error: { message: 'This event is not a host no-show' } }, 'network']) {
+    const h = harness({ eventCount: 1, eventOverrides: { 1: lynkEvent() }, states: { 1: 'scheduled' }, cancelReplies: { 1: [reply] } });
+    const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+    assert.equal(got.status, 500);
+    assert.deepEqual(got.body.failed, [1]);
+    assert.deepEqual(h.ended, []);
+    assert.equal(h.rooms[0].status, 'open');
+  }
 });

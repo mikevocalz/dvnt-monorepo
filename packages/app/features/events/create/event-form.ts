@@ -51,6 +51,8 @@ export const MIN_PAID_TIER_CENTS = 200;
 // ── The slice of the create-event store the shared core reads ────────────────
 export interface TicketTierLike {
   priceCents: number;
+  quantity?: number;
+  category?: string;
 }
 
 export interface EventFormDraft {
@@ -109,6 +111,49 @@ export function hasPaidTier(d: EventFormDraft): boolean {
   if (d.ticketTiers.length > 0) return d.ticketTiers.some((t) => t.priceCents > 0);
   const flat = parseFloat(d.ticketPrice);
   return Number.isFinite(flat) && flat > 0;
+}
+
+// ── Sneaky Lynk event inventory ───────────────────────────────────────
+
+/** Tickets a Sneaky Lynk event can sell: its room seats 50 including the host. */
+export const SNEAKY_LYNK_EVENT_MAX_TICKETS = 49;
+
+type InventoryDraft = Pick<
+  EventFormDraft,
+  "isOnline" | "attachLynkRoom" | "ticketingEnabled" | "maxAttendees" | "ticketTiers"
+>;
+
+/** A ticketed online event held in its Lynk room: every ticket is a seat in that room. */
+export function isSneakyLynkEventDraft(d: InventoryDraft): boolean {
+  return d.isOnline && d.attachLynkRoom && d.ticketingEnabled;
+}
+
+/** Quantity for the single default tier when the organizer leaves capacity blank. */
+export function defaultTierQuantity(d: InventoryDraft): number {
+  return isSneakyLynkEventDraft(d) ? SNEAKY_LYNK_EVENT_MAX_TICKETS : 200;
+}
+
+/**
+ * A Sneaky Lynk event must not sell more tickets than its room has seats, or a
+ * guest pays and is turned away at a full room. Null when the draft is fine or
+ * is not a Sneaky Lynk event.
+ */
+export function sneakyLynkEventInventoryError(d: InventoryDraft): string | null {
+  if (!isSneakyLynkEventDraft(d)) return null;
+  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
+  const admission = d.ticketTiers.filter((tier) => (tier.category ?? "admission") === "admission");
+  if (admission.length === 0) {
+    const flat = d.maxAttendees.trim() ? Number(d.maxAttendees) : defaultTierQuantity(d);
+    if (!Number.isInteger(flat) || flat <= 0) return `${limit} Enter a whole number of tickets.`;
+    return flat > SNEAKY_LYNK_EVENT_MAX_TICKETS ? `${limit} Lower the capacity to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.` : null;
+  }
+  if (admission.some((tier) => !Number.isInteger(tier.quantity) || tier.quantity! <= 0)) {
+    return `${limit} Set a quantity on every ticket tier.`;
+  }
+  const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
+  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
+    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.`
+    : null;
 }
 
 /** Paid tiers (or the flat price) priced below the $2 floor. Empty when clean. */
