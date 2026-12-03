@@ -22,6 +22,16 @@ Targets agreed for this work:
 | Web dock: muted mic and camera-off are red-tinted; on-state toggles are the brighter ones (they were inverted). Camera button says what it will do. | `packages/app/features/sneaky-lynk/ui/web/room-stage.tsx`, `screens/room.web.tsx` |
 | Host + 6 guests test on the real roster and chat modules: seven rosters agree, anonymity masking holds, heartbeats cost zero roster reads, hand raise, chat fan-out and a leave reach every client. | `packages/app/features/sneaky-lynk/api/room-realtime.integration.test.ts` |
 
+## Shipped in pass 2
+
+| Change | Files |
+|---|---|
+| Abandoned seats are recovered. When a join is refused as full, guests whose heartbeat has been silent for three minutes are marked left and admission is tried once more. Hosts and co-hosts are never released. | `migrations/20261202220000_lynk_release_stale_seats.sql`, `supabase/functions/_shared/lynk-seat-recovery.ts`, `video_join_room/index.ts` |
+| `video_join_room` read `room.host_id`, a column `video_rooms` does not have, so `isHost` in full-room and expired responses was always false. It now reads `created_by`. | `video_join_room/index.ts` |
+| Leaving a room returns to the Lynks tab on web and native instead of whichever inbox tab was last open. | `screens/room.web.tsx`, `routes/screens/(protected)/sneaky-lynk/room/[id].tsx`, `messages/messages.web.tsx` |
+| Web hosts confirm before removing a guest or muting everyone. | `screens/room.web.tsx`, `stores/room-ui-store.ts` |
+| `create-test-user` no longer carries its secret in source. It reads `TEST_USER_SECRET` (32+ characters) and is off when that is unset. The old value is in git history and must be treated as public. | `supabase/functions/create-test-user/index.ts` |
+
 ## Why 50 is not the real limit
 
 The room is a full mesh with an O(N²) control plane.
@@ -42,8 +52,8 @@ The room is a full mesh with an O(N²) control plane.
    room (`sneaky-lynk/api/room-snapshot-sync.ts`, DELETE binding has no filter).
 6. Lynk joins still create a Fishjam room and peer and fail if that fails; the
    client never uses the token (`supabase/functions/video_join_room/index.ts:457-636`).
-7. Seats leak: capacity counts every `active` row with no staleness check, web
-   has no `pagehide` leave, and no reaper was found.
+7. Seats leaked: capacity counts every `active` row with no staleness check and
+   web has no `pagehide` leave. Recovered on demand since pass 2.
 8. A host leaving ends the room for everyone
    (`supabase/functions/video_leave_room/index.ts:121-202`).
 

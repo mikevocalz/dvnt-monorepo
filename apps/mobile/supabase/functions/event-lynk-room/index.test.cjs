@@ -307,7 +307,12 @@ test('mass admit does not bypass capacity: start writes no room membership', asy
   // regress to a racy client count + separate member insert.
   const join = fs.readFileSync(path.join(__dirname, '../video_join_room/index.ts'), 'utf8');
   const access = join.indexOf('resolveEventRoomAccess(supabase, room, userId)');
-  const atomic = join.indexOf('"lynk_admit_member_atomic"');
+  // Admission goes through admitWithSeatRecovery, which calls the row-locked
+  // lynk_admit_member_atomic RPC (and only that RPC) to take a seat.
+  const atomic = join.indexOf('admitWithSeatRecovery(');
+  const recovery = fs.readFileSync(path.join(__dirname, '../_shared/lynk-seat-recovery.ts'), 'utf8');
+  assert.ok(recovery.includes('db.rpc("lynk_admit_member_atomic", args)'));
+  assert.ok(!/\.from\(|\.insert\(/.test(recovery), 'seat recovery never writes members directly');
   assert.ok(access > 0 && atomic > access, 'atomic seat admission must follow the event access gate');
   assert.ok(!join.includes('participantCount >= room.max_participants'), 'racy pre-insert capacity checks are forbidden');
   const migration = fs.readFileSync(path.join(__dirname, '../../migrations/20261015031100_lynk_atomic_member_admission.sql'), 'utf8');

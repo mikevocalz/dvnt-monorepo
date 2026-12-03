@@ -154,7 +154,7 @@ import { RoomStage } from "../ui/web/RoomStage";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import { SecureCaptureBoundary } from "@dvnt/app/lib/secure-capture";
-import { useRoomUIStore } from "../stores/room-ui-store";
+import { useRoomUIStore, type ModerationConfirm } from "../stores/room-ui-store";
 
 const ACCENT = "#3FDCFF";
 const ROSE = "#FC253A";
@@ -193,8 +193,8 @@ const EJECT_EVENT_TYPES = new Set(["eject", "member_kicked", "member_banned"]);
 /** Seconds a user gets to read "this Lynk ended" before we take them out. */
 const ROOM_ENDED_GRACE_SECONDS = 10;
 
-/** Where a finished room returns you: the Lynk list, in the messages inbox. */
-const LYNKS_LIST_ROUTE = "/feed/messages";
+/** Where a finished room returns you: the Lynks tab of the inbox, not whichever tab was last open. */
+const LYNKS_LIST_ROUTE = "/feed/messages?tab=lynk";
 
 function isClosedRoomError(message?: string | null) {
   if (!message) return false;
@@ -408,6 +408,9 @@ function RoomInner({
   const microphoneDeviceId = useRoomUIStore(s => s.microphoneDeviceId);
   const isDeviceSettingsOpen = useRoomUIStore(s => s.isDeviceSettingsOpen);
   const setDeviceSettingsOpen = useRoomUIStore(s => s.setDeviceSettingsOpen);
+  const moderationConfirm = useRoomUIStore(s => s.moderationConfirm);
+  const setModerationConfirm = useRoomUIStore(s => s.setModerationConfirm);
+  const moderationConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
   const audioOutput = useRoomAudioOutput();
   const audioOutputState = useRoomUIStore(state => state.audioOutputState);
   const expectedPeerIds = members
@@ -1165,10 +1168,29 @@ function RoomInner({
   }, [accountKey, id, setRaisedHand, showToast]);
   const promote = useCallback((userId: string) => runModeration("promote", userId), [runModeration]);
   const demote = useCallback((userId: string) => runModeration("demote", userId), [runModeration]);
-  const kick = useCallback((userId: string) => runModeration("remove", userId), [runModeration]);
+  // Removing someone and muting the whole room are confirmed first: one stray
+  // tap should not throw a guest out or silence everyone.
+  const confirmModeration = useCallback((request: ModerationConfirm) => new Promise<boolean>((resolve) => {
+    moderationConfirmResolveRef.current?.(false);
+    moderationConfirmResolveRef.current = resolve;
+    setModerationConfirm(request);
+  }), [setModerationConfirm]);
+  const settleModerationConfirm = useCallback((confirmed: boolean) => {
+    moderationConfirmResolveRef.current?.(confirmed);
+    moderationConfirmResolveRef.current = null;
+    setModerationConfirm(null);
+  }, [setModerationConfirm]);
+  useEffect(() => () => settleModerationConfirm(false), [settleModerationConfirm]);
+  const kick = useCallback(async (userId: string) => {
+    const member = moderationContextRef.current.members.find((entry) => entry.userId === userId);
+    const name = member ? getSneakyUserLabel(member) : "this person";
+    return (await confirmModeration({ action: "remove", userId, name })) ? runModeration("remove", userId) : false;
+  }, [confirmModeration, runModeration]);
   const muteOne = useCallback((userId: string) => runModeration("mute", userId), [runModeration]);
   const unmuteOne = useCallback((userId: string) => runModeration("unmute", userId), [runModeration]);
-  const muteAll = useCallback(() => runModeration("muteAll"), [runModeration]);
+  const muteAll = useCallback(async () =>
+    (await confirmModeration({ action: "muteAll" })) ? runModeration("muteAll") : false,
+  [confirmModeration, runModeration]);
   const unmuteAll = useCallback(() => runModeration("unmuteAll"), [runModeration]);
   const dismissHand = useCallback((userId: string) => {
     if (!isHostRef.current || leavingRef.current || moderationPendingRef.current.has("*") || moderationPendingRef.current.has(userId)) return;
@@ -1720,6 +1742,37 @@ function RoomInner({
           You&apos;re hosting. Leaving ends the Lynk for everyone, including
           co-hosts. Hosting does not transfer automatically. To invite more
           people without leaving, use Share.
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={moderationConfirm !== null}
+        onClose={() => settleModerationConfirm(false)}
+        title={moderationConfirm?.action === "remove" ? `Remove ${moderationConfirm.name}?` : "Mute everyone?"}
+        maxWidth={400}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => settleModerationConfirm(false)}
+              className="rounded-xl bg-white/8 px-4 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/15"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => settleModerationConfirm(true)}
+              className="rounded-xl bg-[#F43F5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#E11D48]"
+            >
+              {moderationConfirm?.action === "remove" ? "Remove" : "Mute everyone"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-white/70">
+          {moderationConfirm?.action === "remove"
+            ? "They leave this Lynk right away."
+            : "Every guest is muted until you let them unmute."}
         </p>
       </Dialog>
 
