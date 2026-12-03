@@ -184,7 +184,7 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
     return { status: res.status, body: await res.json() };
   };
   return {
-    tables, writes, pushes: pushRequests,
+    tables, writes, pushes: pushRequests, call,
     rsvp: (as, extra = {}) => call(as, { eventId: 9, ...extra }, rsvpHandler),
     wait: (as) => call(as, { action: 'wait', room_id: 'room-uuid' }),
     list: (as = 'host-auth') => call(as, { action: 'list', event_id: 9 }),
@@ -205,6 +205,37 @@ test('a ticket holder who opens the room before the host starts waits, and the h
   assert.equal(listed.status, 200);
   assert.equal(listed.body.count, 1);
   assert.deepEqual(listed.body.waiting.map((w) => [w.username, w.displayName, w.avatar]), [[null, null, null]]);
+});
+
+test('the waiting answer says whether this is a ticketed Sneaky Lynk event; the server decides, not the caller', async () => {
+  const cases = [
+    [{ location_type: 'virtual' }, true, true],
+    [{ location_type: 'virtual', ticketing_enabled: false, visibility: 'public' }, true, false],
+    [{ location_type: 'physical' }, false, true],
+    [{}, false, true],
+  ];
+  for (const [event, sneakyLynkEvent, ticketed] of cases) {
+    const h = harness({ event });
+    const res = await h.call('ann-auth', { action: 'wait', room_id: 'room-uuid', sneakyLynkEvent: !sneakyLynkEvent, ticketed: !ticketed });
+    assert.equal(res.status, 200, JSON.stringify(event));
+    assert.equal(res.body.admitted, false);
+    assert.equal(res.body.sneakyLynkEvent, sneakyLynkEvent, JSON.stringify(event));
+    assert.equal(res.body.ticketed, ticketed, JSON.stringify(event));
+    assert.equal(res.body.startsAt, h.tables.events[0].start_date);
+  }
+  // The harness ignores select lists, so pin the column the flag is read from.
+  const source = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8');
+  assert.match(source, /const EVENT_COLUMNS =\s*"[^"]*\blocation_type\b[^"]*"/);
+  assert.match(source, /sneakyLynkEvent: isSneakyLynkEvent\(event\)/);
+});
+
+test('a refused caller learns nothing about the event kind', async () => {
+  const h = harness({ event: { location_type: 'virtual' } });
+  const res = await h.wait('nobody-auth');
+  assert.equal(res.status, 403);
+  assert.equal(res.body.reason, 'event_ticket_required');
+  assert.equal('sneakyLynkEvent' in res.body, false);
+  assert.equal('ticketed' in res.body, false);
 });
 
 test('the clock alone never admits a guest: past start_date with no host start still waits', async () => {

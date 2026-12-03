@@ -18,8 +18,20 @@ async function exercise() {
   const next = async () => { await until(() => f.pending.length); return f.pending.shift(); };
   const count = () => f.admitted.length + f.refused.length;
   await next().then(p => p.resolve({ data: { state: 'scheduled', admitted: false } }));
+  await until(() => f.controls.status === 'waiting');
+  check(f.controls.event.ticketIsSeat === false && f.controls.event.startsAt === null, 'an older backend without the event flags promises no seat');
+  const startsAt = '2026-12-05T01:00:00.000Z';
+  await next().then(p => p.resolve({ data: { state: 'scheduled', admitted: false, startsAt, sneakyLynkEvent: true, ticketed: false } }));
+  await until(() => f.controls.event.startsAt === startsAt);
+  check(f.controls.event.ticketIsSeat === false, 'a Sneaky Lynk event without tickets promises no seat');
+  await next().then(p => p.resolve({ data: { state: 'scheduled', admitted: false, startsAt, sneakyLynkEvent: false, ticketed: true } }));
+  await sleep(20);
+  check(f.controls.event.ticketIsSeat === false, 'a ticketed event with a companion Lynk promises no seat');
+  await next().then(p => p.resolve({ data: { state: 'scheduled', admitted: false, startsAt, sneakyLynkEvent: true, ticketed: true } }));
+  await until(() => f.controls.event.ticketIsSeat === true);
   await next().then(p => p.resolve({ error: { status: 500, message: 'Could not verify event ticket' } }));
   await until(() => f.controls.status === 'reconnecting');
+  check(f.controls.event.ticketIsSeat === true, 'a failed heartbeat keeps the last server answer');
   f.controls.retry(); f.controls.retry();
   await next().then(p => p.resolve({ data: { state: 'live', admitted: true } }));
   await until(() => f.admitted.length === 1);
@@ -31,8 +43,10 @@ async function exercise() {
   f.controls.retry();
   await sleep(30);
   check(f.calls.length === admittedCalls, 'retry after ready never repeats admission');
+  check(f.controls.event.ticketIsSeat === true, 'the host-has-started moment still describes the same event');
   f.serial++; f.render();
   const cancelled = await next();
+  check(f.controls.event.ticketIsSeat === false && f.controls.event.startsAt === null, 'a new wait never inherits the last wait\'s event');
   const beforeCancel = count();
   f.controls.cancel(); f.controls.retry();
   cancelled.resolve({ data: { state: 'live', admitted: true } });
@@ -117,12 +131,12 @@ async function exercise() {
       const errors = []; page.on('pageerror', error => errors.push(String(error)));
       await page.setContent('<div id="root"></div>'); await page.addScriptTag({ content: built.outputFiles[0].text });
       await page.evaluate(exercise); assert.deepEqual(errors, []);
-      console.log(`PASS event waiting-room hook and API in ${name}: refusal, retry, exact room, session/unmount cancellation. Synthetic boundaries only.`);
+      console.log(`PASS event waiting-room hook and API in ${name}: event flags, refusal, retry, exact room, session/unmount cancellation. Synthetic boundaries only.`);
     } finally { await browser.close(); }
   } else {
     const dom = new (load('jsdom').JSDOM)('<div id="root"></div>', { url: 'https://fixture.invalid', runScripts: 'outside-only', pretendToBeVisual: true });
     try { dom.window.eval(built.outputFiles[0].text); await dom.window.eval(`(${exercise.toString()})()`);
-      console.log('PASS event waiting-room hook and API: refusal, retry, exact room, session/unmount cancellation. Synthetic jsdom, not live media/device acceptance.');
+      console.log('PASS event waiting-room hook and API: event flags, refusal, retry, exact room, session/unmount cancellation. Synthetic jsdom, not live media/device acceptance.');
     } finally { dom.window.close(); }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

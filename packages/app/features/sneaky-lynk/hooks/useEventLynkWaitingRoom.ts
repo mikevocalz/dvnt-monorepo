@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { eventLynkApi } from "@dvnt/app/lib/api/event-lynk";
 import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { EVENT_LYNK_WAIT_POLL_MS, isEventLynkWaitRefusal } from "@dvnt/app/lib/events/event-lynk";
+import { useEventLynkWaitStore } from "../stores/event-lynk-wait-store";
 
 export type EventWaitingStatus = "checking" | "waiting" | "reconnecting" | "ready" | "stopped";
 interface Options {
@@ -14,6 +15,8 @@ interface Options {
 
 export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused }: Options) {
   const [status, setStatus] = useState<EventWaitingStatus>("checking");
+  const ticketIsSeat = useEventLynkWaitStore((s) => s.roomId === roomId && s.ticketIsSeat);
+  const startsAt = useEventLynkWaitStore((s) => (s.roomId === roomId ? s.startsAt : null));
   const current = useRef({ roomId, enabled });
   current.current = { roomId, enabled };
   const callbacks = useRef({ onAdmitted, onRefused });
@@ -51,6 +54,11 @@ export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused
           callbacks.current.onAdmitted();
           return;
         }
+        // Before the status change, so the first waiting render already has it.
+        useEventLynkWaitStore.getState().setEvent(roomId, {
+          ticketIsSeat: res.sneakyLynkEvent === true && res.ticketed === true,
+          startsAt: typeof res.startsAt === "string" ? res.startsAt : null,
+        });
         setStatus("waiting");
       } catch (err) {
         if (!isCurrent()) return;
@@ -68,7 +76,9 @@ export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused
     };
     retryRef.current = () => { if (isCurrent() && !pending) { setStatus("checking"); void beat(); } };
     void beat();
-    return stop;
+    // Cleared on leaving the wait, not on admission: the "host has started"
+    // moment still shows the same event's copy.
+    return () => { stop(); useEventLynkWaitStore.getState().clear(roomId); };
   }, [enabled, roomId]);
-  return { status, cancel, retry };
+  return { status, cancel, retry, event: { ticketIsSeat, startsAt } };
 }
