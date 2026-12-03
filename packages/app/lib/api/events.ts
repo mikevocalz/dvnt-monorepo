@@ -34,6 +34,26 @@ import { publishAtError } from "../events/event-publication";
 import type { TicketTypeCategory } from "./ticket-types";
 import type { TierType, TierVisibility } from "../tickets/pricing";
 import type { DraftAddon } from "../../features/events/create/addon-form";
+import { becomesSneakyLynkEvent, sneakyLynkConversionError } from "../../features/events/create/event-form";
+
+/**
+ * Why an event cannot move into a Sneaky Lynk room, or null. A read that fails
+ * answers null: the sneaky_lynk_event_conversion trigger makes the decision
+ * either way, so an unreadable tier list must not block an edit that fits.
+ */
+async function sneakyLynkConversionCheck(eventId: number): Promise<string | null> {
+  const [tiers, sold] = await Promise.all([
+    supabase.from("ticket_types").select("category, quantity_total, is_active").eq("event_id", eventId),
+    supabase.from("tickets").select("id", { count: "exact", head: true })
+      .eq("event_id", eventId).eq("category", "admission").in("status", ["active", "scanned"]),
+  ]);
+  if (tiers.error || sold.error) return null;
+  const rows: { category: string | null; quantity_total: number | null; is_active: boolean | null }[] = tiers.data ?? [];
+  return sneakyLynkConversionError({
+    tiers: rows.map((row) => ({ category: row.category, quantity: row.quantity_total, isActive: row.is_active })),
+    ticketsSold: sold.count ?? 0,
+  });
+}
 
 /**
  * A duplicated event's ticket-tier row, shaped for create-event-store's
@@ -1096,10 +1116,22 @@ export const eventsApi = {
       const { data: beforeEvent } = await supabase
         .from(DB.events.table)
         .select(
-          "id, start_date, end_date, location, location_name, age_restriction, publish_at",
+          "id, start_date, end_date, location, location_name, age_restriction, publish_at, location_type, lynk_room_id",
         )
         .eq(DB.events.id, parseInt(eventId))
         .maybeSingle();
+
+      // Linking a room to an online event makes every ticket a seat in that
+      // room. The database refuses the link when the event has more on sale or
+      // sold than the room seats; say why before sending it.
+      if (beforeEvent && updates.lynkRoomId && becomesSneakyLynkEvent(
+        { locationType: beforeEvent.location_type, lynkRoomId: beforeEvent.lynk_room_id },
+        { locationType: beforeEvent.location_type, lynkRoomId: updates.lynkRoomId },
+      )) {
+        const conversionError = await sneakyLynkConversionCheck(parseInt(eventId));
+        assertIdentity();
+        if (conversionError) throw new Error(conversionError);
+      }
 
       // Same media guard as the create-event edge fn: only hosted http(s)
       // URLs may persist. blob:/data:/file: URLs are device-local — dead for
