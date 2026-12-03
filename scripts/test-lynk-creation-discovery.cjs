@@ -31,7 +31,7 @@ function extractFunction(file, name) {
       import {create} from 'zustand';
       const useMessagesTabStore=create(()=>({search:''}));
       function useLynkDiscovery(...args){const result=useProductionLynkDiscovery(...args);globalThis.__discoveryProbe=result;return result;}
-      import {discoveryRoomState} from './packages/app/features/sneaky-lynk/discovery-room-state';
+      import {discoveryRoomState,discoveryUnavailableReason} from './packages/app/features/sneaky-lynk/discovery-room-state';
       import {discoveryEventEntry} from './packages/app/features/sneaky-lynk/discovery-event-entry';
       import {useLynkInviteSearch} from './packages/app/features/sneaky-lynk/hooks/useLynkInviteSearch';
       import {useAuthStore} from '@dvnt/app/lib/stores/auth-store';
@@ -292,6 +292,20 @@ function extractFunction(file, name) {
 
     const room={id:'room-one',title:'Studio hangout',topic:'Music after dark',isLive:true,status:'open',availability:'live',presenceKnown:true,hasVideo:true,isPublic:false,listeners:5,maxParticipants:5,createdAt:'2026-11-07T00:00:00Z',host:{id:'other',displayName:'Bea',username:'bea',avatar:''},speakers:[],description:''};
     const fresh=(overrides={},lease=90_000)=>({...room,observedAt:new Date(Date.now()).toISOString(),presenceExpiresAt:new Date(Date.now()+lease).toISOString(),...overrides});
+    // An unavailable card stays a reachable button that says why it can't be joined.
+    const assertExplains=async(reason,message)=>{
+      const card=node.querySelector('[aria-label^="Studio hangout"]');
+      assert.equal(card.disabled,false,message+': not a silently disabled button');
+      assert.equal(card.getAttribute('aria-disabled'),null,message+': not announced as disabled');
+      const described=document.getElementById(card.getAttribute('aria-describedby')||'missing');
+      assert.ok(described&&card.contains(described),message+': aria-describedby points at the reason');
+      assert.match(described.textContent,reason,message);
+      const routes=f.navigations.length,toasts=f.toasts.length;
+      await act(()=>card.click());
+      assert.equal(f.navigations.length,routes,message+': cannot navigate');
+      assert.equal(f.toasts.length,toasts+1,message+': click explains itself');
+      assert.match(f.toasts.at(-1)[2],reason,message+': toast gives the same reason');
+    };
     const refresh=async(list)=>{
       await waitFor(()=>!global.__discoveryProbe.isFetching,'previous discovery request settled before clicking Refresh');
       f.list=list;f.listFails=false;const before=f.listCalls;
@@ -323,14 +337,14 @@ function extractFunction(file, name) {
     assert.doesNotMatch(node.textContent,/Studio hangout/,'other-account persisted rooms are private');
     await refresh([fresh({isLive:false,availability:'inactive',isInvited:true})]);
     assert.match(node.textContent,/Your rooms & invitations/);assert.match(node.textContent,/Waiting for host/);
-    assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true);
+    await assertExplains(/host hasn't opened this Lynk/,'waiting invitation');
     await refresh([fresh({isLive:false,availability:'inactive'})]);assert.doesNotMatch(node.textContent,/Studio hangout/,'inactive public strangers are omitted');
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'auth-me',resumeExpiresAt:new Date(Date.now()+600_000).toISOString()})]);assert.match(node.textContent,/Resume/);
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'auth-me',resumeExpiresAt:new Date(Date.now()-1).toISOString()})]);assert.doesNotMatch(node.textContent,/Resume/,'expired host window cannot resume');
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'another-host',resumeExpiresAt:new Date(Date.now()+600_000).toISOString()})]);assert.doesNotMatch(node.textContent,/Resume/,'another host cannot grant guest resume');
-    await refresh([fresh({isLive:false,status:'ended',availability:'ended'})]);assert.match(node.textContent,/Recently ended/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true);
+    await refresh([fresh({isLive:false,status:'ended',availability:'ended'})]);assert.match(node.textContent,/Recently ended/);await assertExplains(/has ended and can't be joined/,'ended room');
     await act(()=>global.__historyFixture.setState({rooms:[{...room,source:'sneaky_lynk',host:{...room.host,id:'me'},isOwner:true}]}));
-    await refresh([]);assert.match(node.textContent,/Studio hangout/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true,'local history never grants Join/Resume');
+    await refresh([]);assert.match(node.textContent,/Studio hangout/);await assertExplains(/couldn't confirm this Lynk is live/,'local history never grants Join/Resume');
     await act(()=>global.__historyFixture.setState({rooms:[]}));
     // Drive only the actual timer scheduled by the production hook. No focus,
     // refresh, or extra render is allowed to hide a missing expiry notification.

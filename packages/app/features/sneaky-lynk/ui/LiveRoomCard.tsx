@@ -1,5 +1,5 @@
 /** Native discovery card. Admission remains authoritative in the room, never this snapshot. */
-import { discoveryRoomState } from "../discovery-room-state";
+import { discoveryRoomState, discoveryUnavailableReason } from "../discovery-room-state";
 import { discoveryEventEntry, type DiscoveryEventFields } from "../discovery-event-entry";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Video, Users, Globe, Lock, Headphones, ArrowUpRight, Ticket } from "lucide-react-native";
@@ -22,30 +22,73 @@ interface LiveRoomCardProps {
     speakers: SneakyUser[];
     status?: "open" | "ended";
   };
+  /** Also called for a card that cannot be joined, so the list can say why. */
   onPress: () => void;
 }
 
 export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
-  const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = discoveryRoomState(space);
+  const roomState = discoveryRoomState(space);
+  const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = roomState;
+  const unavailable = discoveryUnavailableReason(roomState);
   const eventEntry = discoveryEventEntry(space);
   const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
   const visibilityLabel = eventEntry?.visibilityLabel ?? (space.isPublic === false ? "Private" : "Public");
   const hostName = space.host.displayName || space.host.username || "Host";
+  const countLabel = countKnown ? `${space.listeners} people` : "Participant count unavailable";
+  const countText = countKnown
+    ? `${space.listeners.toLocaleString()}${!ended && space.maxParticipants ? ` / ${space.maxParticipants}` : ""} ${ended ? "joined" : "in room"}`
+    : ended
+      ? "Session ended"
+      : label;
+  const metaIconColor = "#9CA3AF";
   return (
-    <TouchableOpacity onPress={() => { if (discoveryRoomState(space).actionable) onPress(); }} disabled={!actionable} activeOpacity={0.85}
-      accessibilityRole="button" accessibilityState={{ disabled: !actionable }}
-      accessibilityLabel={`${space.title}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${space.listeners} people` : "Participant count unavailable"}.`}
-      style={[styles.card, !actionable && styles.ended]}>
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={`${space.title}. ${actionLabel || label}. ${visibilityLabel}. ${countLabel}.`}
+      accessibilityHint={unavailable?.body}
+      style={[styles.card, !actionable && styles.ended]}
+    >
       <View style={styles.header}>
-        <View style={[styles.badge, live && styles.liveBadge]}>{live && <View style={styles.dot} />}<Text style={[styles.badgeText, live && styles.liveText]}>{label}</Text></View>
-        <View style={styles.meta}>{eventEntry ? <Ticket size={12} color="#9CA3AF" /> : space.isPublic === false ? <Lock size={12} color="#9CA3AF" /> : <Globe size={12} color="#9CA3AF" />}<Text style={styles.metaText}>{visibilityLabel}</Text></View>
-        <View style={[styles.meta, { marginLeft: "auto" }]}>{space.hasVideo ? <Video size={13} color="#9CA3AF" /> : <Headphones size={13} color="#9CA3AF" />}<Text style={styles.metaText}>{space.hasVideo ? "Video" : "Audio"}</Text></View>
+        <View style={[styles.badge, live && styles.liveBadge]}>
+          {live && <View style={styles.dot} />}
+          <Text style={[styles.badgeText, live && styles.liveText]}>{label}</Text>
+        </View>
+        <View style={styles.meta}>
+          {eventEntry ? (
+            <Ticket size={12} color={metaIconColor} />
+          ) : space.isPublic === false ? (
+            <Lock size={12} color={metaIconColor} />
+          ) : (
+            <Globe size={12} color={metaIconColor} />
+          )}
+          <Text style={styles.metaText}>{visibilityLabel}</Text>
+        </View>
+        <View style={[styles.meta, { marginLeft: "auto" }]}>
+          {space.hasVideo ? <Video size={13} color={metaIconColor} /> : <Headphones size={13} color={metaIconColor} />}
+          <Text style={styles.metaText}>{space.hasVideo ? "Video" : "Audio"}</Text>
+        </View>
       </View>
-      <View style={styles.content}><Text style={styles.title} numberOfLines={2}>{space.title}</Text>{!!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}</View>
+      <View style={styles.content}>
+        <Text style={styles.title} numberOfLines={2}>{space.title}</Text>
+        {!!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}
+      </View>
       <View style={styles.footer}>
         <Avatar uri={space.host.avatar} username={hostName} size={36} />
-        <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.host} numberOfLines={1}>{hostName}</Text><View style={styles.meta}><Users size={12} color="#9CA3AF" /><Text style={styles.metaText}>{countKnown ? `${space.listeners.toLocaleString()}${!ended && space.maxParticipants ? ` / ${space.maxParticipants}` : ""} ${ended ? "joined" : "in room"}` : ended ? "Session ended" : label}</Text></View></View>
-        {actionLabel && <View style={styles.meta}><Text style={styles.join}>{actionLabel}</Text><ArrowUpRight size={15} color="#3FDCFF" /></View>}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.host} numberOfLines={1}>{hostName}</Text>
+          <View style={styles.meta}>
+            <Users size={12} color={metaIconColor} />
+            <Text style={styles.metaText}>{countText}</Text>
+          </View>
+        </View>
+        {actionLabel && (
+          <View style={styles.meta}>
+            <Text style={styles.join}>{actionLabel}</Text>
+            <ArrowUpRight size={15} color="#3FDCFF" />
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
