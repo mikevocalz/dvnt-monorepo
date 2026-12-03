@@ -345,6 +345,10 @@ async function setInsets(page, insets) {
   assert.deepEqual(actual,[insets.top,insets.right,insets.bottom,insets.left],'Chromium must really emulate CSS safe areas');
 }
 
+// Side panels are a modal dialog below the 1024px dock breakpoint and a
+// complementary region beside the stage from it. panelCases pins both sides.
+const roomPanel=(page,options)=>page.getByRole(page.viewportSize().width>=1024?'complementary':'dialog',options);
+
 async function createPage(browser,url,c,role,rail='web',rosterState='ready',deadline='300') {
   const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce',...(c.touch?{hasTouch:true,isMobile:true}:{})});
   const page=await context.newPage();
@@ -415,7 +419,7 @@ async function webCases(browser,url) {
       await assertActiveCaptureGuard(page);
       const mediaBeforeFirstTap=await page.evaluate(()=>window.fixture.attachments.length);
       await page.getByRole('button',{name:'Chat',exact:true}).click();
-      const firstChat=page.getByRole('dialog',{name:'Chat',exact:true});
+      const firstChat=roomPanel(page,{name:'Chat',exact:true});
       await firstChat.waitFor();
       await firstChat.getByRole('button',{name:'Close',exact:true}).click();
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaBeforeFirstTap,'first-tap chat never remounts media');
@@ -503,7 +507,7 @@ async function webCases(browser,url) {
           await more.click();
         }
         await page.locator('button[aria-label="3 raised hands"]:visible').click();
-        const queue=page.getByRole('dialog',{name:/Raised hands/});
+        const queue=roomPanel(page,{name:/Raised hands/});
         await queue.waitFor();
         assert.equal(await page.getByRole('group',{name:'Room actions',exact:true}).count(),0,'queue opens after closing overflow');
         await queue.getByRole('button',{name:'Close',exact:true}).click();
@@ -515,7 +519,7 @@ async function webCases(browser,url) {
         await page.getByRole('button',{name:/^Room actions/}).click();
         await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:'Audio & camera',exact:true}).click();
       } else await page.getByRole('button',{name:'Audio and camera settings',exact:true}).click();
-      const devices=page.getByRole('dialog',{name:'Audio & camera',exact:true});
+      const devices=roomPanel(page,{name:'Audio & camera',exact:true});
       await devices.waitFor();
       await devices.getByLabel('Camera',{exact:true}).selectOption('fixture-camera');
       await devices.getByLabel('Microphone',{exact:true}).selectOption('fixture-microphone');
@@ -532,7 +536,7 @@ async function webCases(browser,url) {
       await page.keyboard.press('Escape');await page.evaluate(()=>window.fixture.outputNotice(null));
       await reactionsToggle.click();
       await page.getByRole('button',{name:'Chat',exact:true}).click();
-      const chat=page.getByRole('dialog',{name:'Chat',exact:true});
+      const chat=roomPanel(page,{name:'Chat',exact:true});
       await chat.waitFor();
       const chatButtons=chat.getByRole('button',{name:/^(Close|Send message)$/});
       assert.equal(await reactionButtons.count(),0,'opening chat dismisses picker');
@@ -554,6 +558,186 @@ async function webCases(browser,url) {
   }
 }
 
+// The 1024px dock breakpoint, asserted from both sides in the production room.
+async function panelCases(browser,url) {
+  const backdrop=page=>page.locator('[data-room-side-panel-root] > button[aria-hidden="true"]');
+  const actions=page=>page.evaluate(()=>[...window.fixture.actions]);
+  const focusInside=(page,selector)=>page.evaluate(selector=>!!document.activeElement?.closest(selector),selector);
+  // Guests on other gallery pages stay mounted but inert and clipped by the stage scroller.
+  const pageTiles=async page=>(await dimensions(page.locator('[data-tile]:not([inert]):not([inert] *)')));
+  const hit=(page,x,y,selector)=>page.evaluate(([x,y,selector])=>!!document.elementFromPoint(x,y)?.closest(selector),[x,y,selector]);
+  for(const c of [{name:'docked-1440',width:1440,height:900},{name:'docked-1024',width:1024,height:768}]) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:12,listeners:6}));await tick(page);
+      const stage=page.locator('[data-stage-participants]');
+      const dock=page.locator('[data-room-controls]');
+      const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
+      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const [stageClosed]=await dimensions(stage);
+      const tilesClosed=await pageTiles(page);
+      const inertBefore=await page.locator('[inert]').count();
+      const mounts=await page.evaluate(()=>window.fixture.attachments.length);
+      assert.ok(Math.abs(stageClosed.right-c.width)<=1,c.name+': a closed panel reserves no stage width');
+
+      await chatToggle.click();
+      const chat=page.getByRole('complementary',{name:'Chat',exact:true});
+      await chat.waitFor();await tick(page);
+      assert.equal(await page.getByRole('dialog').count(),0,c.name+': a docked panel is not a dialog');
+      assert.equal(await chat.getAttribute('aria-modal'),null,c.name+': a docked panel is not aria-modal');
+      assert.equal(await backdrop(page).count(),0,c.name+': no backdrop is rendered');
+      assert.equal(await page.locator('[inert]').count(),inertBefore,c.name+': opening chat makes nothing inert');
+      assert.equal(await chatToggle.getAttribute('aria-pressed'),'true',c.name+': the dock toggle reports the open panel');
+      assert.equal(await focusInside(page,'aside'),true,c.name+': opening moves focus into the panel');
+
+      const [panelBox]=await dimensions(chat);
+      const [stageOpen]=await dimensions(stage);
+      const [dockOpen]=await dimensions(dock);
+      const tilesOpen=await pageTiles(page);
+      const [scroller]=await dimensions(page.locator('[data-stage-scroll]'));
+      assert.ok(Math.abs(panelBox.width-360)<=1,c.name+': the docked panel is 360px wide, got '+panelBox.width);
+      assert.ok(Math.abs(panelBox.right-c.width)<=1&&panelBox.y<=1&&Math.abs(panelBox.bottom-c.height)<=1,c.name+': the panel is a full-height right column');
+      assert.ok(stageOpen.right<=panelBox.x+0.5,c.name+': the stage ends left of the panel ('+stageOpen.right+' > '+panelBox.x+')');
+      assert.ok(Math.abs(stageClosed.width-stageOpen.width-360)<=1,c.name+': the stage gives up exactly the panel width');
+      assert.ok(stageOpen.width>=600,c.name+': the stage keeps a usable width, got '+stageOpen.width);
+      assert.ok(dockOpen.right<=panelBox.x+0.5,c.name+': the dock ends left of the panel');
+      assert.ok(tilesOpen.length>1,c.name+': the current page shows several tiles');
+      assert.ok(scroller.right<=panelBox.x+0.5,c.name+': the gallery scroller, which clips other pages, ends left of the panel');
+      for(const [index,tile] of tilesOpen.entries())assert.ok(tile.right<=panelBox.x+0.5&&tile.x>=-0.5,c.name+': tile '+index+' sits under the panel ('+tile.right+' > '+panelBox.x+')');
+      // The focused tile is height-bound, so it re-centres; the guest row is width-bound, so it narrows.
+      assert.ok(tilesOpen[1].width<tilesClosed[1].width||tilesOpen.length<tilesClosed.length,c.name+': the guest grid re-measured for the narrower stage');
+      assert.ok(Math.abs((tilesOpen[0].x+tilesOpen[0].right)/2-stageOpen.width/2)<=1,c.name+': the focused tile is centred in the remaining stage');
+      assertNoOverlap(tilesOpen,c.name+' docked stage tiles');
+      await assertWebGeometry(page,c);
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,c.name+': docking never remounts media');
+
+      // Nothing intercepts the pointer over the stage or the dock.
+      assert.equal(await hit(page,stageOpen.x+stageOpen.width/2,stageOpen.y+stageOpen.height/2,'[data-stage-participants]'),true,c.name+': the stage centre receives pointer events');
+      assert.equal(await hit(page,stageOpen.right-4,stageOpen.y+stageOpen.height/2,'[data-room-content]'),true,c.name+': the stage edge beside the panel receives pointer events');
+      for(const [index,box] of (await dimensions(dock.locator('button:visible'))).entries()) {
+        const target=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('button')?.getAttribute('aria-label'),[box.x+box.width/2,box.y+box.height/2]);
+        assert.equal(target,await dock.locator('button:visible').nth(index).getAttribute('aria-label'),c.name+': dock control '+index+' is not covered');
+      }
+      await mic.click();
+      await page.waitForFunction(()=>window.fixture.actions.some(action=>action.startsWith('mic:')));
+      await dock.getByRole('button',{name:'Raise hand',exact:true}).click();
+      await dock.getByRole('button',{name:'Lower hand',exact:true}).waitFor();
+      await dock.getByRole('button',{name:'Reactions',exact:true}).click();
+      await page.getByRole('button',{name:'React 🔥',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.actions.includes('reaction:🔥'));
+      assert.equal(await chat.count(),1,c.name+': mic, hand and reactions all work with chat still open');
+      await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Docked message');
+      await chat.getByRole('button',{name:'Send message',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.sent.includes('Docked message'));
+
+      // Keyboard: Tab is free to leave, Escape belongs to the panel only.
+      await chat.getByRole('button',{name:'Send message',exact:true}).focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await focusInside(page,'[data-room-controls]'),true,c.name+': Tab from the end of the panel lands in the dock');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await focusInside(page,'aside'),true,c.name+': Shift+Tab from the dock returns to the panel');
+      await mic.focus();await page.keyboard.press('Escape');
+      await page.locator('[data-tile]').first().click({position:{x:8,y:8}});await page.keyboard.press('Escape');
+      await tick(page);
+      assert.equal(await chat.count(),1,c.name+': Escape outside the panel leaves it open');
+      await chat.getByRole('textbox',{name:'Message',exact:true}).focus();
+      await page.keyboard.press('Escape');
+      await chat.waitFor({state:'detached'});
+      assert.equal(await chatToggle.evaluate(el=>el===document.activeElement),true,c.name+': Escape inside returns focus to the Chat toggle');
+      assert.equal(await chatToggle.getAttribute('aria-pressed'),'false');
+      await tick(page);
+      assert.ok(Math.abs((await dimensions(stage))[0].width-stageClosed.width)<=1,c.name+': closing gives the stage its width back');
+
+      // One column: a second panel replaces the first.
+      await chatToggle.click();await chat.waitFor();
+      const people=page.locator('[data-room-header]').getByRole('button',{name:'Participants',exact:true});
+      await people.click();
+      const roster=page.getByRole('complementary',{name:/^In the room/});
+      await roster.waitFor();
+      assert.equal(await page.locator('aside').count(),1,c.name+': participants replaces chat instead of stacking');
+      assert.equal(await chat.count(),0);
+      assert.equal(await chatToggle.getAttribute('aria-pressed'),'false');
+      assert.equal(await people.getAttribute('aria-expanded'),'true');
+      assert.equal(await focusInside(page,'aside'),true,c.name+': the replacement panel takes focus');
+      await page.locator('[data-room-header]').getByRole('button',{name:'Audio and camera settings',exact:true}).click();
+      await page.getByRole('complementary',{name:'Audio & camera',exact:true}).waitFor();
+      assert.equal(await page.locator('aside').count(),1,c.name+': device settings replaces participants');
+      await chatToggle.click();await chat.waitFor();
+      assert.equal(await page.locator('aside').count(),1,c.name+': chat replaces device settings');
+      assert.equal(await people.getAttribute('aria-expanded'),'false');
+      await people.click();await roster.waitFor();await people.click();
+      await roster.waitFor({state:'detached'});
+      assert.equal(await people.evaluate(el=>el===document.activeElement),true,c.name+': toggling a panel shut leaves focus on its toggle');
+
+      // Crossing the breakpoint with a panel open changes its kind in place.
+      await chatToggle.click();await chat.waitFor();
+      await page.setViewportSize({width:1023,height:c.height});await tick(page);
+      const modal=page.getByRole('dialog',{name:'Chat',exact:true});
+      await modal.waitFor();
+      assert.equal(await modal.getAttribute('aria-modal'),'true',c.name+': narrowing below 1024px makes the open panel modal');
+      assert.equal(await backdrop(page).count(),1);
+      assert.equal(await mic.evaluate(el=>!!el.closest('[inert]')),true);
+      await page.setViewportSize({width:c.width,height:c.height});await tick(page);
+      await chat.waitFor();
+      assert.equal(await backdrop(page).count(),0,c.name+': widening docks it again');
+      assert.equal(await page.locator('[inert]').count(),inertBefore);
+      assert.deepEqual(errors,[],c.name+' runtime errors');
+      assert.deepEqual(unexpectedRequests,[],c.name+' must not access live endpoints');
+      await evidence(page,'panels-'+c.name);
+      console.log('PASS docked panels '+c.name+': complementary region, live stage and dock, re-measured grid, Tab/Escape scope, single column, breakpoint crossing');
+    } catch(error) {await evidence(page,'FAIL-panels-'+c.name,error);recordFailure('panels-'+c.name,error)} finally {await context.close()}
+  }
+  for(const c of [{name:'modal-1023',width:1023,height:768},{name:'modal-390',width:390,height:844}]) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:12,listeners:6}));await tick(page);
+      const stage=page.locator('[data-stage-participants]');
+      const dock=page.locator('[data-room-controls]');
+      const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
+      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const [stageClosed]=await dimensions(stage);
+      const [micBox]=await dimensions(mic);
+      const inertBefore=await page.locator('[inert]').count();
+      await chatToggle.click();
+      const chat=page.getByRole('dialog',{name:'Chat',exact:true});
+      await chat.waitFor();await tick(page);
+      assert.equal(await page.getByRole('complementary').count(),0,c.name+': below 1024px the panel is not a docked region');
+      assert.equal(await chat.getAttribute('aria-modal'),'true',c.name+': the panel is a modal dialog');
+      assert.equal(await backdrop(page).count(),1,c.name+': the backdrop is rendered');
+      assert.equal(await hit(page,12,12,'[data-room-side-panel-root] > button[aria-hidden="true"]'),true,c.name+': the backdrop intercepts the pointer over the room');
+      assert.equal(await mic.evaluate(el=>!!el.closest('[inert]')),true,c.name+': the dock is inert behind the dialog');
+      assert.equal(await page.locator('[data-room-content]').evaluate(el=>el.inert),true,c.name+': the stage is inert behind the dialog');
+      assert.ok(Math.abs((await dimensions(stage))[0].width-stageClosed.width)<=1,c.name+': a modal panel overlays the stage without resizing it');
+      const [sheet]=await dimensions(chat);
+      if(c.width<640)assert.ok(Math.abs(sheet.width-c.width)<=1&&Math.abs(sheet.bottom-c.height)<=1&&sheet.y>0,c.name+': phones keep the bottom sheet');
+      else assert.ok(Math.abs(sheet.width-448)<=1&&Math.abs(sheet.right-c.width)<=1,c.name+': 640–1023px keeps the 448px overlay');
+
+      // Focus stays trapped in both directions.
+      assert.equal(await focusInside(page,'[role="dialog"]'),true,c.name+': focus starts in the dialog');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await focusInside(page,'[role="dialog"]'),true,c.name+': Shift+Tab wraps inside the dialog');
+      for(let press=0;press<12;press++) {
+        await page.keyboard.press('Tab');
+        assert.equal(await focusInside(page,'[role="dialog"]'),true,c.name+': Tab '+press+' stays inside the dialog');
+      }
+      // The pointer cannot reach the microphone: it lands on the backdrop or the sheet.
+      const before=await actions(page);
+      await page.mouse.click(micBox.x+micBox.width/2,micBox.y+micBox.height/2);await tick(page);
+      assert.deepEqual(await actions(page),before,c.name+': the microphone cannot be toggled through an open dialog');
+      if(await chat.count()===0){await chatToggle.click();await chat.waitFor();}
+      // Escape closes from anywhere, because the dialog owns the keyboard.
+      await page.evaluate(()=>document.activeElement?.blur());
+      await page.keyboard.press('Escape');
+      await chat.waitFor({state:'detached'});
+      assert.equal(await page.locator('[inert]').count(),inertBefore,c.name+': closing restores the room');
+      assert.deepEqual(errors,[],c.name+' runtime errors');
+      assert.deepEqual(unexpectedRequests,[],c.name+' must not access live endpoints');
+      await evidence(page,'panels-'+c.name);
+      console.log('PASS modal panels '+c.name+': dialog, backdrop, inert room, trapped focus, Escape');
+    } catch(error) {await evidence(page,'FAIL-panels-'+c.name,error);recordFailure('panels-'+c.name,error)} finally {await context.close()}
+  }
+}
+
 // Exercise the production RoomInner callbacks and ParticipantsPanel, not copied
 // controls. Media/account boundaries remain fixtures; this is not a live call.
 async function moderationCases(browser,url) {
@@ -570,7 +754,7 @@ async function moderationCases(browser,url) {
       },role);
       await tick(page);
       await page.getByRole('button',{name:'Participants',exact:true}).click();
-      const panel=page.getByRole('dialog',{name:'In the room · 12',exact:true});
+      const panel=roomPanel(page,{name:'In the room · 12',exact:true});
       await panel.waitFor();
       const guest='Participant 03';
       const mute=panel.getByRole('button',{name:'Mute '+guest,exact:true});
@@ -1528,7 +1712,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
