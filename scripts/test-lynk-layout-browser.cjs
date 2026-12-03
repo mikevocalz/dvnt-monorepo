@@ -1335,7 +1335,7 @@ const readPartyStage=page=>page.evaluate(()=>{
     box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},previous:pager('Previous guest page')?.disabled,next:pager('Next guest page')?.disabled,
     cards:[...document.querySelectorAll('[data-stage-card]')].map(card=>{
       const r=card.getBoundingClientRect(),name=card.querySelector('[data-tile] span[title]')?.textContent||'';
-      return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,
+      return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,role:card.getAttribute('role'),spoken:card.getAttribute('aria-label')||'',
         named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"]'),
         x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};
     })};
@@ -1362,13 +1362,17 @@ async function assertPartyStage(page,c,context,people) {
     const card=stage.cards.find(card=>card.key===person.key);
     assert.equal(card.name,person.name,context+': the tile for '+person.key+' carries that person’s name');
     assert.ok(card.named,context+': '+person.name+' is named on the tile and on its focus control');
+    assert.equal(card.role,'group',context+': the tile for '+person.name+' is a named group');
+    assert.ok(card.spoken.startsWith(person.name),context+': the tile announces '+person.name+', got "'+card.spoken+'"');
+    assert.equal(card.spoken.endsWith(', host'),person===people[0],context+': only the host tile announces the host role, got "'+card.spoken+'"');
   }
   assert.deepEqual(stage.cards.filter(card=>card.focused).map(card=>card.key),[people[0].key],context+': the host, and only the host, leads the stage');
   if(!c.perPage) {
     assert.equal(stage.pages,1,context+': everyone fits one page');
     assert.ok(stage.overflow<=1,context+': the stage does not scroll sideways');
-    // The pager row still renders the guest count; neither arrow can be used.
-    assert.deepEqual([stage.previous,stage.next],[true,true],context+': a single page offers no usable page control');
+    // The row keeps the guest count so the host tile holds its size; with nowhere to page, it offers no arrows.
+    assert.deepEqual([stage.previous,stage.next],[undefined,undefined],context+': a single page offers no page control');
+    assert.ok(await page.locator('[data-room-stage]').getByText(new RegExp(' '+(people.length-1)+' guests$')).count()>=1,context+': the guest count stays');
     assert.equal(await page.locator('[data-room-stage]').getByText('Swipe or use ← →',{exact:true}).count(),0,context+': no paging hint on a single page');
     for(const card of stage.cards) {
       assert.ok(inside(card,stage.box),context+': '+card.name+' is inside the stage '+JSON.stringify({card,stage:stage.box}));
