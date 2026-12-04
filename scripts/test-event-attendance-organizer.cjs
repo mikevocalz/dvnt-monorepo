@@ -66,7 +66,7 @@ function load(file) {
 const { useCreateEventStore: create } = load('packages/app/lib/stores/create-event-store.ts');
 const { useEventEditStore: edit, eventAttendanceEditFields } = load('packages/app/lib/stores/event-edit-store.ts');
 const { eventDraftsApi: drafts } = load('packages/app/lib/api/event-drafts.ts');
-const { EventAttendanceField: WebField } = load('packages/app/components/event/event-attendance-field.web.tsx');
+const { EventAttendanceField: WebField, EventAttendanceCountField: WebCountField } = load('packages/app/components/event/event-attendance-field.web.tsx');
 const { EventAttendanceField: NativeField } = load('packages/app/components/event/event-attendance-field.native.tsx');
 
 test('new, legacy and malformed hydrated drafts stay off; explicit opt-in survives resume', async () => {
@@ -332,4 +332,47 @@ test('native stale-save failure never restores identities after a newer realtime
   assert.equal(invalidations, 1);
   assert.deepEqual(saving, [false]);
   assert.equal(notices[0][1], 'Save Failed');
+});
+
+test('mounted web count is independent; ordinary events cannot carry an old public opt-in into a sensitive event', async () => {
+  const dom = new JSDOM('<div id="fixture"></div>', { url: 'https://fixture.invalid' });
+  Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const element = document.getElementById('fixture');
+  const view = createRoot(element);
+  const h = React.createElement;
+  create.getState().resetDraft();
+  create.getState().setEventType('party');
+  function Connected() {
+    const state = create();
+    return h(React.Fragment, null,
+      h(WebCountField, { eventType:state.eventType, showAttendanceCount:state.showAttendanceCount, onChange:state.setShowAttendanceCount }),
+      h(WebField, { eventType:state.eventType, showAttendees:state.showAttendees, onChange:state.setShowAttendees }));
+  }
+  try {
+    await React.act(async () => view.render(h(Connected)));
+    const count = () => element.querySelector('[aria-label="Show attendance count"]');
+    const roster = () => element.querySelector('[aria-label="Who’s Going"]');
+    assert.equal(count().checked,true);
+    assert.equal(roster(),null);
+    await React.act(async () => count().click());
+    assert.equal(create.getState().showAttendanceCount,false);
+    await React.act(async () => count().click());
+    assert.equal(create.getState().showAttendanceCount,true);
+    await React.act(async () => create.getState().setEventType('sex_party'));
+    assert.equal(count().checked,false);
+    assert.equal(roster().checked,false);
+    await React.act(async () => count().click());
+    assert.equal(count().checked,true);
+    assert.equal(roster().checked,false);
+    await React.act(async () => roster().click());
+    await React.act(async () => count().click());
+    assert.equal(count().checked,false);
+    assert.equal(roster().checked,true);
+    reply = {ok:true,draft:{id:"count-draft",revision:1,payload:{eventType:"sex_party",showAttendanceCount:false}}};
+    await drafts.saveCurrent();
+    assert.equal(requests.at(-1).payload.showAttendanceCount,false);
+  } finally {
+    await React.act(async () => view.unmount());
+    dom.window.close();
+  }
 });

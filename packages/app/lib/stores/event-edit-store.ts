@@ -209,7 +209,7 @@ export const useEventEditStore = create<EventEditState>((set) => ({
     // An ordinary event becoming protected needs a new, deliberate opt-in.
     ...(!isSensitiveAttendanceEvent({ eventType: s.category, lynkRoomId: s.lynkRoomId }) &&
       isSensitiveAttendanceEvent({ eventType: v, lynkRoomId: s.lynkRoomId })
-      ? { showAttendees: false } : {}),
+      ? { showAttendees: false, showAttendanceCount: s.showAttendanceCount === false ? false : null } : {}),
   })),
   setShowAttendees: (v) => set({ showAttendees: v === true }),
   setShowAttendanceCount: (v) => set({ showAttendanceCount: v }),

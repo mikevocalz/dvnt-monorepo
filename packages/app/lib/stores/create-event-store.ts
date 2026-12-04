@@ -436,7 +436,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         attachLynkRoom: v,
         // Linking an ordinary event must not inherit a past opt-in.
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) && v
-          ? { showAttendees: false } : {}),
+          ? { showAttendees: false, showAttendanceCount: s.showAttendanceCount === false ? false : null } : {}),
       })),
       setShowAttendees: (v) => set({ showAttendees: v === true }),
       setShowAttendanceCount: (v) => set({ showAttendanceCount: v }),
@@ -462,7 +462,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) &&
           isSensitiveAttendanceEvent({ eventType: v,
         ...(isSpicyEventType(v) ? { isNsfw: true } : {}), lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
-          ? { showAttendees: false } : {}),
+          ? { showAttendees: false, showAttendanceCount: s.showAttendanceCount === false ? false : null } : {}),
       })),
       setDisclaimers: (v) => set({ disclaimers: v }),
       setIsNsfw: (v) => set((s) => ({ isNsfw: v || isSpicyEventType(s.eventType) })),
