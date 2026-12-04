@@ -213,6 +213,34 @@ function load(relative) {
   } finally {await flush(()=>root.unmount());node.remove();}
  }
 
+ // Hydrate an existing scheduled standalone tier on a different local clock.
+ resetInteractions();
+ {
+  const priorZone=event.eventTz;
+  const scheduledInstant='2026-12-20T03:00:00.000Z';
+  event.eventTz='America/New_York';
+  state.tierRows=[
+   {...tier,id:'scheduled',name:'Scheduled standalone',category:'product',sale_start:scheduledInstant},
+   {...tier,id:'immediate',name:'Immediate standalone',category:'product'},
+   {...tier,id:'admission',name:'Timed admission',sale_start:scheduledInstant},
+  ];
+  const node=document.createElement('div');document.body.append(node);const root=createRoot(node);
+  try {
+   await flush(()=>root.render(React.createElement(web)));
+   const card=name=>[...node.querySelectorAll('input[placeholder="Tier name"]')].find(i=>i.value===name).parentElement;
+   const scheduled=card('Scheduled standalone');
+   const date=scheduled.querySelector('input[aria-label="Sale starts"]');
+   assert.equal(date.value,'2026-12-19T22:00','saved UTC value opens at 10 p.m. in New York');
+   assert.equal(document.getElementById(date.getAttribute('aria-describedby')).textContent,'Opens Sat, Dec 19 at 10:00 PM EST');
+   assert.equal(card('Immediate standalone').querySelector('[id^="tier-sale-start-"]'),null);
+   assert.equal(card('Timed admission').querySelector('[id^="tier-sale-start-"]'),null);
+   const save=[...node.querySelectorAll('button')].find(b=>b.textContent==='Done');
+   await flush(()=>save.click());
+   assert.equal(state.tierWrites.find(([,id])=>id==='scheduled')[2].sale_start,scheduledInstant,'display does not change the saved UTC instant');
+   count++;
+  } finally {event.eventTz=priorZone;delete state.tierRows;await flush(()=>root.unmount());node.remove();resetInteractions();}
+ }
+
  for(const [platform,Component] of [['web',web],['native',native]])for(const returns of [false,true]){
   resetInteractions();state.switchAccountOnUpload=true;state.returnToAccount=returns;
   const node=document.createElement('div');document.body.append(node);const root=createRoot(node);

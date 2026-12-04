@@ -1183,6 +1183,9 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
   const activeCat = TICKET_TYPE_CATEGORIES.find(
     (c) => c.value === (tier.category || "admission"),
   );
+  const scheduledStandalone = tier.category === "product"
+    ? saleWindowLabel(tier.saleStart, eventTz)
+    : "";
 
   return (
     <div
@@ -1246,6 +1249,11 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
         value={tier.name}
         onChange={(e) => updateTier(idx, { name: e.target.value })}
       />
+      {scheduledStandalone ? (
+        <p id={`tier-sale-start-${idx}`} className="mb-2.5 text-xs font-medium text-white/75">
+          Opens {scheduledStandalone}
+        </p>
+      ) : null}
 
       {/* Price / Quantity / Max-per-order */}
       <div className="grid grid-cols-3 gap-2.5 mb-2.5">
@@ -1308,6 +1316,8 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
           </span>
           <input
             type="datetime-local"
+            aria-label="Sale starts"
+            aria-describedby={scheduledStandalone ? `tier-sale-start-${idx}` : undefined}
             className="bg-transparent text-[14px] font-semibold text-white outline-none w-full"
             value={toLocalInput(tier.saleStart || null)}
             onChange={(e) =>
@@ -1316,11 +1326,13 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
               })
             }
           />
-          <span className="block text-[11px] text-white/40">
-            {tier.saleStart
-              ? saleWindowLabel(tier.saleStart, eventTz)
-              : "In the event's time zone"}
-          </span>
+          {!scheduledStandalone ? (
+            <span className="block text-[11px] text-white/40">
+              {tier.saleStart
+                ? saleWindowLabel(tier.saleStart, eventTz)
+                : "In the event's time zone"}
+            </span>
+          ) : null}
         </div>
         {tier.saleStart ? (
           <button
