@@ -36,6 +36,7 @@ import {
   BarChart3,
   CheckCircle,
   Clock,
+  Link2,
   CloudUpload,
   Megaphone,
   QrCode,
@@ -50,6 +51,8 @@ import {
 import { tickets, ticketsApi, type TicketRecord } from "@dvnt/app/lib/api/tickets";
 import { organizerRosterMetrics } from "@dvnt/app/lib/tickets/organizer-roster-metrics";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
+import { useEvent } from "@dvnt/app/lib/hooks/use-events";
+import { guestCheckoutLink } from "@dvnt/app/lib/tickets/guest-checkout-link";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { canEditEvent, canScanTickets, canManageStaff } from "@dvnt/app/lib/events/event-role";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -254,6 +257,10 @@ export function EventOrganizerScreen() {
   const mayManage = authenticated && access.hasResolved && canEditEvent(access.role);
   const mayAdminister = mayManage && canManageStaff(access.role);
   const isOwner = mayManage && access.role === "owner";
+  const eventDetail = useEvent(mayManage ? eventId : "");
+  const checkoutLink = mayManage && !eventDetail.isError && String(eventDetail.data?.id) === eventId
+    ? guestCheckoutLink(eventDetail.data)
+    : null;
   const assertPermission = useCallback(async (ownerOnly = false) => {
     const fresh = await access.refetch();
     const current = useAuthStore.getState();
@@ -266,6 +273,21 @@ export function EventOrganizerScreen() {
 
   const showToast = useUIStore((s) => s.showToast);
   const duplicateLock = useRef(false);
+  const manualCopy = useRef<HTMLInputElement>(null);
+
+  const handleCopyGuestCheckout = async () => {
+    if (!checkoutLink) return;
+    try {
+      await navigator.clipboard.writeText(checkoutLink);
+      showToast("success", "Guest checkout link copied", "Send it to anyone who needs a ticket.");
+    } catch {
+      // In-app browsers can block Clipboard API access. The URL stays visible
+      // and selectable so they can still copy without leaving the dashboard.
+      manualCopy.current?.focus();
+      manualCopy.current?.select();
+      showToast("info", "Copy the selected link", "Press and hold the link if your browser blocks copying.");
+    }
+  };
 
   const handleDuplicateEvent = useCallback(async () => {
     const numericId = Number(eventId);
@@ -508,6 +530,29 @@ export function EventOrganizerScreen() {
           <span className="h-10 w-px bg-white/10" />
           <StatCard value={countsKnown ? remainingCount : "—"} label="Awaiting check-in" color="#3FDCFF" />
         </div>
+
+        {checkoutLink ? (
+          <section aria-label="Guest checkout link" className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
+            <p className="text-sm text-white/70">Let guests get tickets without signing in.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input
+                ref={manualCopy}
+                aria-label="Guest checkout link"
+                readOnly
+                value={checkoutLink}
+                onFocus={(event) => event.currentTarget.select()}
+                className="min-w-[10rem] flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={handleCopyGuestCheckout}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#3FDCFF]/30 px-3 text-sm font-semibold text-[#3FDCFF]"
+              >
+                <Link2 size={16} aria-hidden="true" /> Copy guest checkout link
+              </button>
+            </div>
+          </section>
+        ) : null}
 
         {/* Actions */}
         <div className="flex flex-col gap-2.5 py-4">

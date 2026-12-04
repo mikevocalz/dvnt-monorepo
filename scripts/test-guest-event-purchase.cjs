@@ -29,7 +29,7 @@ function load(file) {
   cache.set(file, exports);
   const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: 'react', target: ts.ScriptTarget.ES2022 } });
   assert.equal((compiled.diagnostics || []).length, 0);
-  vm.runInNewContext(compiled.outputText, { exports, require: (name) => name.startsWith('.') ? load(path.resolve(path.dirname(file), name)) : require(name), console, Date, Set, URL, URLSearchParams }, { filename: file });
+  vm.runInNewContext(compiled.outputText, { exports, require: (name) => name.startsWith('.') ? load(path.resolve(path.dirname(file), name)) : require(name), console, Date, Set, URL, URLSearchParams, setTimeout, clearTimeout, get window() { return global.window; }, get document() { return global.document; } }, { filename: file });
   return exports;
 }
 const ui = load(path.join(ROOT, 'packages/app/lib/stores/event-detail-ui-store.ts')).useEventDetailUiStore;
@@ -50,7 +50,7 @@ const app = (suffix, values) => Object.assign(mocks['@dvnt/app/' + suffix], valu
 mocks['./ui/EventLynkCard.web'] = load(path.join(ROOT, 'packages/app/features/events/ui/EventLynkCard.web.tsx'));
 mocks.react = React;
 mocks['react/jsx-runtime'] = require('react/jsx-runtime');
-mocks['solito/navigation'] = { useSearchParams: () => null, useParams: () => scenario.params, usePathname: () => '/public/events/42', useRouter: () => ({ push: (url) => scenario.navigation.push(url), back: noop }) };
+mocks['solito/navigation'] = { useSearchParams: () => scenario.searchParams ?? null, useParams: () => scenario.params, usePathname: () => '/public/events/42', useRouter: () => ({ push: (url) => scenario.navigation.push(url), back: noop }) };
 mocks['@tanstack/react-query'] = {
   useQuery: ({ queryKey, enabled }) => {
     if (queryKey[1] === 'share-token') return scenario.tokenQuery;
@@ -84,6 +84,7 @@ app('lib/tickets/ticket-access', { resolveTicketAccess: () => ({ canShowCredenti
 app('lib/hooks/use-ticket-checkout', { useTicketCheckout: () => ({ checkout: noop, isLoading: false }) });
 app('lib/hooks/use-ticket-upgrade', { useTicketUpgradeOptions: () => [], useInitiateUpgrade: () => ({ mutate: noop, isPending: false }) });
 app('lib/hooks/use-event-waitlist', { useEventWaitlistStatus: () => query(null), useJoinWaitlist: () => ({ isPending: false }), useLeaveWaitlist: () => ({ isPending: false }) });
+app('lib/hooks/use-event-private-feedback.web', { useEventFeedbackSettings: () => query(null), useSubmitPrivateEventFeedback: () => ({ isPending: false }) });
 app('lib/hooks/use-event-reviews', { useCreateEventReview: () => ({ isPending: false }) });
 app('lib/hooks/use-age-verification', { useAgeVerificationStatus: () => query(null), needsAgeVerification: () => false });
 app('components/event/TicketsOpeningSoonCard.web', { TicketsOpeningSoonCard: () => React.createElement('div', { 'data-testid': 'tickets-opening-soon' }, 'Tickets coming soon') });
@@ -91,7 +92,7 @@ app('lib/hooks/use-event-role', { useEventRole: () => ({ role: null }) });
 app('lib/hooks/use-event-lynk-host', { useEventLynkHost: () => scenario.lynkHost || ({}) });
 app('lib/hooks/use-event-lynk-entry', { useEventLynkEntry: () => scenario.lynkEntry || ({open: noop, isOpening:false}) });
 app('lib/color/useEventDominantColor', { useEventDominantColor: () => ({ color: '#000' }) });
-app('lib/stores/auth-store', { useAuthStore: (select) => select(scenario.auth) });
+app('lib/stores/auth-store', { useAuthStore: Object.assign((select) => select({...scenario.auth,_hasHydrated:true}), { getState: () => ({...scenario.auth,_hasHydrated:true}) }) });
 app('lib/stores/event-detail-ui-store', { useEventDetailUiStore: ui });
 app('lib/stores/guest-checkout-store', { useGuestCheckoutStore: store({ openSheet: (value) => scenario.guestCheckouts.push(value) }) });
 app('lib/stores/guest-rsvp-store', { useGuestRsvpStore: store({ openSheet: (...value) => scenario.guestRsvps.push(value) }) });
@@ -113,10 +114,11 @@ app('lib/payments/checkout-sheet-totals', { computeCheckoutSheetTotals: () => ({
 app('lib/api/promoters', { promotersApi: { getClaim: async () => null } });
 Object.assign(mocks['./use-checkout-code.web'], { useCheckoutCode: () => ({}) });
 Object.assign(mocks['@dvnt/ui'], { Dialog: Object.assign(Empty, { Root: Empty, Content: Empty, Header: Empty, Title: Empty, Description: Empty, Footer: Empty, Close: Empty }) });
-for (const relative of ['lib/tickets/pricing', 'lib/tickets/guest-purchase-state', 'lib/events/event-detail-state', 'lib/events/event-detail-route', 'lib/events/event-discovery', 'lib/events/event-time', 'lib/events/event-zone', 'lib/auth/return-to']) {
+for (const relative of ['lib/tickets/pricing', 'lib/tickets/guest-checkout-link', 'lib/tickets/web-event-purchase-route', 'lib/tickets/guest-purchase-state', 'lib/events/event-detail-state', 'lib/events/event-detail-route', 'lib/events/event-discovery', 'lib/events/event-time', 'lib/events/event-zone', 'lib/auth/return-to']) {
   mocks['@dvnt/app/' + relative] = load(path.join(ROOT, 'packages/app', relative + '.ts'));
 }
 mocks['./ticket-upgrade-benefits'] = load(path.join(ROOT, 'packages/app/features/events/ticket-upgrade-benefits.ts'));
+mocks['./use-review-section.web'] = load(path.join(ROOT, 'packages/app/features/events/use-review-section.web.ts'));
 const exportsObject = {};
 const compiled = ts.transpileModule(source, { fileName: detailFile, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: 'react', target: ts.ScriptTarget.ES2022 } });
 vm.runInNewContext(compiled.outputText, {
@@ -132,6 +134,7 @@ async function click(node) { assert.ok(node, 'expected button'); await React.act
 function assertNoPurchase() { assert.equal(scenario.guestCheckouts.length, 0); assert.equal(scenario.guestRsvps.length, 0); assert.deepEqual(scenario.navigation, []); }
 beforeEach(() => {
   dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://fixture.invalid/public/events/42' });
+  dom.window.HTMLElement.prototype.scrollIntoView = function () {};
   global.window = dom.window; global.document = dom.window.document; global.IS_REACT_ACT_ENVIRONMENT = true;
   root = createRoot(document.getElementById('root'));
   scenario = {
@@ -618,5 +621,26 @@ test('unavailable live catalog preserves disabled display fallback until success
   await render();
   assert.equal(document.querySelector(`[data-testid="ticket-tier-${paid.id}"]`), null);
   assert.ok(document.querySelector(`[data-testid="ticket-tier-${free.id}"]`));
+  assertNoPurchase();
+});
+
+test('a shared guest link jumps to the existing picker without starting checkout', async () => {
+  scenario.searchParams = new URLSearchParams('section=tickets');
+  await render();
+  const purchase = document.querySelector('[data-testid="event-purchase"]');
+  assert.equal(document.activeElement, purchase);
+  assert.match(purchase.textContent, /without a DVNT account/);
+  assertNoPurchase();
+  await click(button('Get tickets'));
+  assert.equal(scenario.guestCheckouts[0].tierId, paid.id);
+  assert.deepEqual(scenario.navigation, []);
+});
+
+test('a shared link does not activate the guest section for a restricted event', async () => {
+  scenario.searchParams = new URLSearchParams('section=tickets');
+  scenario.eventQuery = query({ ...fixtureEvent, visibility: 'private' });
+  await render();
+  assert.doesNotMatch(document.body.textContent, /without a DVNT account/);
+  assert.equal(document.activeElement === document.querySelector('[data-testid="event-purchase"]'), false);
   assertNoPurchase();
 });

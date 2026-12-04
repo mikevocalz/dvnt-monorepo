@@ -1,6 +1,6 @@
 import { formatEventCardAdmission, formatPublicAdmissionTier, resolveEventCardAdmission } from "@dvnt/app/lib/events/event-card-admission";
 import { EventLynkCard } from "./ui/EventLynkCard.web";
-import { useReviewSection } from "./use-review-section.web";
+import { useEventDetailSection, useReviewSection } from "./use-review-section.web";
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
 import { useEventAttendeePrivacy } from "@dvnt/app/lib/hooks/use-event-attendee-privacy";
 import { EVENT_FLYER_ASPECT } from "@dvnt/app/lib/events/flyer-layout";
@@ -104,6 +104,7 @@ import {
 } from "@dvnt/app/lib/hooks/use-tickets";
 import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
 import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
+import { requestedGuestCheckoutSection } from "@dvnt/app/lib/tickets/guest-checkout-link";
 import { resolveGuestPurchase } from "@dvnt/app/lib/tickets/guest-purchase-state";
 import { eventDetailIsResolving } from "@dvnt/app/lib/events/event-detail-state";
 import { publicEventAttendanceCount } from "@dvnt/app/lib/events/event-attendee-visibility";
@@ -455,6 +456,14 @@ export function EventDetailScreen() {
   });
   const publicAdmissionLabel = formatEventCardAdmission(resolveEventCardAdmission(publicAdmission));
   const purchaseRoute = webEventPurchaseRoute(isAuthenticated, full);
+  // Shared links reveal the real ticket picker, never a payment or a hold.
+  // Signed-in visitors keep their member checkout; the URL grants no access.
+  const guestCheckoutSectionRequested = requestedGuestCheckoutSection(searchParams);
+  const ticketSectionRef = useEventDetailSection(
+    eventId,
+    guestCheckoutSectionRequested,
+    authHydrated && !!full && webEventPurchaseRoute(false, full) === "guest",
+  );
   // Zustand keeps the guest sheet across route and auth changes. Close a
   // leftover sheet before it can keep quoting or cover the member checkout.
   useEffect(() => {
@@ -1544,7 +1553,17 @@ export function EventDetailScreen() {
             </div>
           ) : null}
 
-          <div data-testid="event-purchase" role="group" aria-label="Ticket selection and purchase">
+          <div
+            ref={ticketSectionRef}
+            tabIndex={guestCheckoutSectionRequested ? -1 : undefined}
+            className={guestCheckoutSectionRequested ? "scroll-mt-24" : undefined}
+            data-testid="event-purchase"
+            role="group"
+            aria-label="Ticket selection and purchase"
+          >
+            {guestCheckoutSectionRequested && authHydrated && purchaseRoute === "guest" ? (
+              <p className="mt-4 text-sm font-medium text-white/75">Get tickets without a DVNT account.</p>
+            ) : null}
             {/* Choose a ticket here, then continue with the adjacent action.
                 Selection alone does not open a second purchase flow. The live
                 ticket_types query (useTicketTypes) is the source of truth for

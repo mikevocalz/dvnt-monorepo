@@ -38,9 +38,12 @@ function SuccessBody() {
         >
           Browse more events
         </Link>
-        <p className="mt-4 text-[12px] text-white/40">
-          Want to manage your tickets? Create an account with this email anytime.
+        <p className="mt-4 text-sm text-white/65">
+          No account is needed to use your tickets.
         </p>
+        <Link href="/auth/signup" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#3FDCFF] underline underline-offset-4">
+          Create a DVNT account
+        </Link>
       </div>
     </main>
   );

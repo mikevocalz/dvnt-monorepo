@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 
-/** Reveal the existing detail section; never open or submit its composer.
+/** Reveal the existing detail section; never open or submit a composer or checkout.
  * Public navigation is fixed, and late media/font layout can move the target
  * after scrollIntoView. Keep its heading clear until the visitor takes control. */
-export function useReviewSection(eventId: string | number | null | undefined, requested: boolean, ready: boolean) {
+export function useEventDetailSection(eventId: string | number | null | undefined, requested: boolean, ready: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const section = ref.current;
@@ -52,3 +52,5 @@ export function useReviewSection(eventId: string | number | null | undefined, re
   }, [eventId, requested, ready]);
   return ref;
 }
+
+export const useReviewSection = useEventDetailSection;

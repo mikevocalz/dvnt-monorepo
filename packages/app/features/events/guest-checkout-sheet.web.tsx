@@ -170,8 +170,11 @@ export function GuestCheckoutSheet() {
             to <b className="text-white">{s.email}</b>, each with its own QR for the door.
           </p>
           <p className="max-w-[300px] text-xs text-white/50">
-            No account is needed to use your ticket. Creating a DVNT account is optional.
+            No account is needed to use your ticket.
           </p>
+          <a href="/auth/signup" onClick={s.close} className="inline-flex min-h-11 items-center text-sm font-semibold text-[#3FDCFF] underline underline-offset-4">
+            Create a DVNT account
+          </a>
           <button
             onClick={s.close}
             className="mt-2 h-12 w-full rounded-xl bg-white/10 font-bold text-white"
