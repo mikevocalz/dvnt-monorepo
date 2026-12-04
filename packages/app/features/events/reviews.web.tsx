@@ -25,7 +25,7 @@ import { useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowLeft, Star, PenSquare } from "lucide-react";
-import { useEventFeedbackMode, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
+import { useEventFeedbackSettings, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
 import { useEventReviews, useCreateEventReview } from "@dvnt/app/lib/hooks/use-event-reviews";
 import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -94,24 +94,25 @@ export function EventReviewsScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const eventId = String((params as any)?.id ?? "");
 
-  // SACRED: same hook native uses for the full list (limit 100 like native).
-  const { data: reviewsRaw, isLoading } = useEventReviews(eventId, 100);
-  const reviews = (reviewsRaw as ReviewRow[] | undefined) ?? [];
-
   const viewer = String(useAuthStore((state) => state.user?.authId || state.user?.id || ""));
-  const feedbackMode = useEventFeedbackMode(eventId, viewer);
+  const feedbackMode = useEventFeedbackSettings(eventId, viewer);
+  const showPublicReviews = feedbackMode.data?.showPublicReviews === true;
+  const collectPrivateFeedback = feedbackMode.data?.privateFeedback === true;
+  const canWrite = showPublicReviews || collectPrivateFeedback;
+  const { data: reviewsRaw, isLoading } = useEventReviews(showPublicReviews ? eventId : "", 100);
+  const reviews = useMemo(() => showPublicReviews ? (reviewsRaw as ReviewRow[] | undefined) ?? [] : [], [reviewsRaw, showPublicReviews]);
   const openDraft = useEventReviewDraftStore((s) => s.openComposer);
   const [intent, setIntent] = useState<{ eventId: string; viewer: string; private: boolean } | null>(null);
   const openComposer = () => {
-    if (typeof feedbackMode.data !== "boolean") return;
+    if (!canWrite) return;
     if (!viewer) {
       router.push(loginPathWithReturn(`/feed/events/${eventId}/reviews`));
       return;
     }
-    setIntent({ eventId, viewer, private: feedbackMode.data });
+    setIntent({ eventId, viewer, private: collectPrivateFeedback });
     openDraft();
   };
-  const actionLabel = feedbackMode.data === true ? "Send private feedback" : "Write a review";
+  const actionLabel = collectPrivateFeedback ? "Send private feedback" : "Write a review";
 
   // avg + 5-star distribution, derived from the same review list as native.
   const stats = useMemo(() => {
@@ -154,21 +155,26 @@ export function EventReviewsScreen() {
         >
           <ArrowLeft size={22} color="#fff" />
         </button>
-        <h1 className="flex-1 text-[17px] font-bold">Reviews</h1>
+        <h1 className="flex-1 text-[17px] font-bold">{showPublicReviews ? "Reviews" : "Event feedback"}</h1>
+        {canWrite ? (
         <button
           onClick={openComposer}
           aria-label={actionLabel}
-          disabled={typeof feedbackMode.data !== "boolean"}
           className="flex items-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-sm font-semibold text-[#3FDCFF] active:scale-95"
         >
           <PenSquare size={16} color={ACCENT} />
           {actionLabel}
         </button>
+        ) : null}
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4">
         {feedbackMode.isError ? <button type="button" className="text-sm text-[#3FDCFF]" onClick={() => void feedbackMode.refetch()}>Retry loading feedback options</button> : null}
-        {isLoading && reviews.length === 0 ? (
+        {!showPublicReviews ? (
+          <p className="py-12 text-center text-sm text-white/60">
+            {feedbackMode.isPending ? "Loading feedback options…" : !feedbackMode.isError ? "Public reviews are not displayed for this event." : null}
+          </p>
+        ) : isLoading && reviews.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24">
             <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-cyan-500 animate-spin" />
             <p className="mt-4 text-sm text-white/60">Loading reviews...</p>
@@ -178,12 +184,11 @@ export function EventReviewsScreen() {
             <Star size={36} color="#666" strokeWidth={1.5} />
             <p className="mt-1 text-[17px] font-bold text-white">No reviews yet</p>
             <p className="text-[13px] leading-[18px] text-white/60">
-              {feedbackMode.data === true ? "Attendees can send private feedback after the event." : "Check back after the event. Attendees can rate it then."}
+              {collectPrivateFeedback ? "Attendees can send private feedback after the event." : "Check back after the event. Attendees can rate it then."}
             </p>
             <button
               onClick={openComposer}
-              disabled={typeof feedbackMode.data !== "boolean"}
-              className="mt-4 rounded-xl bg-[#3FDCFF] px-5 py-2.5 text-sm font-bold text-black active:scale-95"
+                  className="mt-4 rounded-xl bg-[#3FDCFF] px-5 py-2.5 text-sm font-bold text-black active:scale-95"
             >
               {actionLabel}
             </button>

@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import {
-  useEventFeedbackMode, usePrivateEventFeedbackInbox, useSetEventFeedbackMode,
+  useEventFeedbackSettings, usePrivateEventFeedbackInbox, useSetEventFeedbackMode,
 } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
 
 export function EventPrivateFeedbackSettings({ eventId, viewer }: { eventId: string; viewer: string }) {
-  const mode = useEventFeedbackMode(eventId, viewer);
+  const mode = useEventFeedbackSettings(eventId, viewer);
   const update = useSetEventFeedbackMode(eventId, viewer);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -15,18 +15,36 @@ export function EventPrivateFeedbackSettings({ eventId, viewer }: { eventId: str
     <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.04] p-4">
       <label className="flex items-start justify-between gap-3">
         <span>
-          <span className="block text-sm font-semibold text-white">Collect new feedback privately</span>
+          <span className="block text-sm font-semibold text-white">Show public reviews</span>
           <span className="mt-1 block text-xs text-white/65">
-            New feedback goes only to the host and admin co-hosts. Existing public reviews stay public. This setting saves immediately.
+            Show the ratings and reviews section on the event website. Turning it off hides the entire section without deleting reviews. This setting saves immediately.
           </span>
         </span>
         <input
           type="checkbox"
           role="switch"
-          checked={mode.data === true}
-          disabled={mode.isError || typeof mode.data !== "boolean" || update.isPending}
+          aria-label="Show public reviews"
+          checked={mode.data?.showPublicReviews === true}
+          disabled={mode.isError || !mode.data || update.isPending}
           className="mt-0.5 h-5 w-5 shrink-0 accent-[#3FDCFF]"
-          onChange={(e) => update.mutate(e.target.checked)}
+          onChange={(e) => update.mutate({ field: "showPublicReviews", value: e.target.checked })}
+        />
+      </label>
+      <label className="flex items-start justify-between gap-3">
+        <span>
+          <span className="block text-sm font-semibold text-white">Collect new feedback privately</span>
+          <span className="mt-1 block text-xs text-white/65">
+            New feedback goes only to the host and admin co-hosts. Existing public reviews are not changed. This setting saves immediately.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Collect new feedback privately"
+          checked={mode.data?.privateFeedback === true}
+          disabled={mode.isError || !mode.data || update.isPending}
+          className="mt-0.5 h-5 w-5 shrink-0 accent-[#3FDCFF]"
+          onChange={(e) => update.mutate({ field: "privateFeedback", value: e.target.checked })}
         />
       </label>
       {mode.isError || update.isError ? (

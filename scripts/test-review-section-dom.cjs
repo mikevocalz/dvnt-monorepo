@@ -31,7 +31,7 @@ function Detail({id, requested, ready}) {
   await React.act(async()=>root.unmount());
   const source = fs.readFileSync('packages/app/features/events/event-detail.web.tsx','utf8');
   assert.match(source, /id="reviews" ref={reviewSectionRef}/);
-  assert.match(source, /useReviewSection\(resolvedId, requestedReviews, !!full\)/);
+  assert.match(source, /useReviewSection\(resolvedId, requestedReviews, !!full && showReviewSurface\)/);
   assert.match(source, /<Section title="Ratings & Reviews"/);
   console.log('PASS: existing section async scroll/focus, stable rerender, history return and event changes');
 })().catch(e=>{console.error(e);process.exitCode=1;});

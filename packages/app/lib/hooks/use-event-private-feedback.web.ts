@@ -3,14 +3,17 @@ import { supabase } from "../supabase/client";
 
 const modeKey = (id: string, viewer: string) => ["event-feedback-mode", id, viewer] as const;
 
-export function useEventFeedbackMode(eventId: string, viewer: string) {
+interface FeedbackSettings { privateFeedback: boolean; showPublicReviews: boolean }
+
+export function useEventFeedbackSettings(eventId: string, viewer: string) {
   return useQuery({
     queryKey: modeKey(eventId, viewer),
     enabled: /^[1-9]\d*$/.test(eventId),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_event_feedback_mode", { p_event_id: Number(eventId) });
+      const { data, error } = await supabase.rpc("get_event_feedback_settings", { p_event_id: Number(eventId) });
       if (error) throw error;
-      return typeof data === "boolean" ? data : null;
+      if (!data || typeof data.privateFeedback !== "boolean" || typeof data.showPublicReviews !== "boolean") return null;
+      return data as FeedbackSettings;
     },
     staleTime: 0,
   });
@@ -19,14 +22,19 @@ export function useEventFeedbackMode(eventId: string, viewer: string) {
 export function useSetEventFeedbackMode(eventId: string, viewer: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (enabled: boolean) => {
-      const { data, error } = await supabase.rpc("set_event_feedback_mode", { p_event_id: Number(eventId), p_enabled: enabled });
+    mutationFn: async ({ field, value }: { field: keyof FeedbackSettings; value: boolean }) => {
+      const p_event_id = Number(eventId);
+      const { data, error } = field === "privateFeedback"
+        ? await supabase.rpc("set_event_feedback_mode", { p_event_id, p_enabled: value })
+        : await supabase.rpc("set_event_public_reviews_visible", { p_event_id, p_visible: value });
       if (error) throw error;
-      if (data !== enabled) throw new Error("Feedback setting could not be verified.");
-      return enabled;
+      if (data !== value) throw new Error("Feedback setting could not be verified.");
+      return { field, value };
     },
-    onSuccess: (enabled) => {
-      client.setQueryData(modeKey(eventId, viewer), enabled);
+    onSuccess: ({ field, value }) => {
+      client.setQueryData<FeedbackSettings | null>(modeKey(eventId, viewer), previous =>
+        previous ? { ...previous, [field]: value } : previous,
+      );
       void client.invalidateQueries({ queryKey: modeKey(eventId, viewer) });
     },
   });

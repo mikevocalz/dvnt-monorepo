@@ -34,6 +34,9 @@ test('private feedback remains separate, permissioned and invisible to public re
       INSERT INTO event_reviews VALUES (11,2,1,'Old negative public review'),(11,7,5,'Old positive public review');
     `);
     await db.exec(fs.readFileSync(path.join(__dirname, '../migrations/20261204170000_event_private_feedback.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../migrations/20261204201000_event_public_reviews_display.sql'), 'utf8'));
+    const settings = async (id) => (await db.query('SELECT public.get_event_feedback_settings($1) AS settings',[id])).rows[0].settings;
+    const setDisplay = (id,visible) => db.query('SELECT public.set_event_public_reviews_visible($1,$2)',[id,visible]);
     async function as(user, role = 'authenticated') {
       await db.exec('RESET ROLE');
       await db.query("SELECT set_config('request.jwt.claims', $1, false)", [JSON.stringify({sub:user, role})]);
@@ -47,10 +50,17 @@ test('private feedback remains separate, permissioned and invisible to public re
 
     await as('host');
     assert.equal(await mode(11), false);
+    assert.deepEqual(await settings(11), {privateFeedback:false,showPublicReviews:true});
+    await setDisplay(11,false);
+    assert.deepEqual(await settings(11), {privateFeedback:false,showPublicReviews:false});
     await setMode(11,true);
     await setMode(13,true);
     await setMode(14,true);
     assert.equal(await mode(11), true);
+    assert.deepEqual(await settings(11), {privateFeedback:true,showPublicReviews:false});
+    await setDisplay(11,true);
+    assert.deepEqual(await settings(11), {privateFeedback:true,showPublicReviews:true});
+    await setDisplay(11,false);
     assert.equal(await mode(12), false);
     await assert.rejects(setMode(12,true), denied);
     await assert.rejects(submit(11,5,'not an attendee'), denied);
@@ -58,6 +68,9 @@ test('private feedback remains separate, permissioned and invisible to public re
     await as(null,'anon');
     assert.equal(await mode(11), true);
     assert.equal(await mode(14), null);
+    assert.equal(await settings(14), null);
+    assert.deepEqual(await settings(11), {privateFeedback:true,showPublicReviews:false});
+    await assert.rejects(setDisplay(11,true), denied);
     await assert.rejects(feedback(11), denied);
     await assert.rejects(submit(11,3,'not anonymous'), denied);
     await assert.rejects(db.query('SELECT * FROM event_private_feedback'), denied);
@@ -65,6 +78,7 @@ test('private feedback remains separate, permissioned and invisible to public re
 
     await as('buyer');
     await assert.rejects(setMode(11,false), denied);
+    await assert.rejects(setDisplay(11,true), denied);
     await assert.rejects(feedback(11), denied);
     await assert.rejects(submit(13,2,'event has not ended'), denied);
     await assert.rejects(submit(11,6,'invalid rating'), {code:'23514'});
@@ -82,6 +96,7 @@ test('private feedback remains separate, permissioned and invisible to public re
       await as(person);
       await assert.rejects(feedback(11), denied);
       await assert.rejects(setMode(11,false), denied);
+    await assert.rejects(setDisplay(11,true), denied);
     }
     await as('cohost');
     const rows = (await feedback(11)).rows;

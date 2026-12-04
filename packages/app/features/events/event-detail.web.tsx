@@ -119,7 +119,7 @@ import {
   useJoinWaitlist,
   useLeaveWaitlist,
 } from "@dvnt/app/lib/hooks/use-event-waitlist";
-import { useEventFeedbackMode, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
+import { useEventFeedbackSettings, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
 import { useCreateEventReview } from "@dvnt/app/lib/hooks/use-event-reviews";
 import { useContentTranslation } from "@dvnt/app/lib/stores/translation-store";
 import { shouldShowTranslateButton } from "@dvnt/app/lib/utils/language-detection";
@@ -356,7 +356,6 @@ export function EventDetailScreen() {
   const { data: full } = eventQuery;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const e = (full ?? listPreview) as any;
-  const reviewSectionRef = useReviewSection(resolvedId, requestedReviews, !!full);
   const showGoing = useEventAttendeePrivacy(resolvedId ? String(resolvedId) : undefined, e);
 
   // Cover dominant color: db value if the edge fn already set it, else extract
@@ -708,16 +707,20 @@ export function EventDetailScreen() {
   // ── 4. REVIEW SUBMIT — real create-review mutation ───────────────────
   const createReview = useCreateEventReview();
   const feedbackViewer = String(useAuthStore((state) => state.user?.authId || state.user?.id || ""));
-  const feedbackMode = useEventFeedbackMode(eventId, feedbackViewer);
+  const feedbackMode = useEventFeedbackSettings(eventId, feedbackViewer);
+  const showPublicReviews = feedbackMode.data?.showPublicReviews === true;
+  const collectPrivateFeedback = feedbackMode.data?.privateFeedback === true;
+  const showReviewSurface = showPublicReviews || collectPrivateFeedback || feedbackMode.isError;
+  const reviewSectionRef = useReviewSection(resolvedId, requestedReviews, !!full && showReviewSurface);
   const privateFeedback = useSubmitPrivateEventFeedback(eventId, feedbackViewer);
   const [reviewIntent, setReviewIntent] = useState<{ eventId: string; viewer: string; private: boolean } | null>(null);
-  const reviewComposerOpen = reviewOpen && !!reviewIntent && reviewIntent.eventId === eventId && reviewIntent.viewer === feedbackViewer;
+  const reviewComposerOpen = reviewOpen && !!reviewIntent && reviewIntent.eventId === eventId && reviewIntent.viewer === feedbackViewer && (reviewIntent.private || showPublicReviews);
   const reviewBusy = createReview.isPending || privateFeedback.isPending;
   const openReviewComposer = () => {
-    if (typeof feedbackMode.data !== "boolean") return;
+    if (!showPublicReviews && !collectPrivateFeedback) return;
     gateAuth(() => {
       privateFeedback.reset();
-      setReviewIntent({ eventId, viewer: feedbackViewer, private: feedbackMode.data === true });
+      setReviewIntent({ eventId, viewer: feedbackViewer, private: collectPrivateFeedback });
       setReviewOpen(true);
     });
   };
@@ -742,7 +745,7 @@ export function EventDetailScreen() {
       { onSuccess, onError },
     );
   };
-  const feedbackAction = feedbackMode.data === true ? "Send private feedback" : "Write a review";
+  const feedbackAction = collectPrivateFeedback ? "Send private feedback" : "Write a review";
 
   // ── 5. TRANSLATION — caption/description translate toggle ────────────
   const descText = ((full ?? listPreview) as any)?.description ?? "";
@@ -2095,9 +2098,18 @@ export function EventDetailScreen() {
           <WhoAllOverThere eventId={eventId} canUpload={isHost || hasAdmissionTicket} />
 
           {/* Existing Ratings & Reviews section: email links reveal, never auto-submit. */}
-          <div id="reviews" ref={reviewSectionRef} tabIndex={-1} className="scroll-mt-24 outline-none" aria-label="Ratings & Reviews">
+          {showReviewSurface ? (
+          <div id="reviews" ref={reviewSectionRef} tabIndex={-1} className="scroll-mt-24 outline-none" aria-label={showPublicReviews ? "Ratings & Reviews" : "Event feedback"}>
           {feedbackMode.isError ? <button type="button" className="text-sm text-[#3FDCFF]" onClick={() => void feedbackMode.refetch()}>Retry loading feedback options</button> : null}
-          {avgRating > 0 || reviews.length > 0 ? (
+          {!showPublicReviews ? (
+            collectPrivateFeedback && !isHost ? (
+              <Section title="Private feedback" Icon={Star}>
+                <button onClick={openReviewComposer} className="inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium">
+                  <Star size={14} /> Send private feedback
+                </button>
+              </Section>
+            ) : null
+          ) : avgRating > 0 || reviews.length > 0 ? (
             <Section title="Ratings & Reviews" Icon={Star}>
               {avgRating > 0 ? (
                 <div className="flex items-center gap-2 mb-3">
@@ -2141,7 +2153,7 @@ export function EventDetailScreen() {
               {!isHost ? (
                 <button
                   onClick={openReviewComposer}
-                  disabled={typeof feedbackMode.data !== "boolean"}
+                  disabled={!feedbackMode.data}
                   className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
                 >
                   <Star size={14} /> {feedbackAction}
@@ -2151,10 +2163,10 @@ export function EventDetailScreen() {
           ) : !isHost ? (
             // No reviews yet — still surface the write-a-review affordance.
             <Section title="Ratings & Reviews" Icon={Star}>
-              <p className="text-white/50 text-sm">{feedbackMode.data === true ? "The organizers are collecting new feedback privately." : "No reviews yet."}</p>
+              <p className="text-white/50 text-sm">{collectPrivateFeedback ? "The organizers are collecting new feedback privately." : "No reviews yet."}</p>
               <button
                 onClick={openReviewComposer}
-                  disabled={typeof feedbackMode.data !== "boolean"}
+                  disabled={!feedbackMode.data}
                 className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
               >
                 <Star size={14} /> {feedbackAction}
@@ -2163,6 +2175,7 @@ export function EventDetailScreen() {
           ) : null}
 
           </div>
+          ) : null}
 
           {/* Comments — members-only; logged-out sees a blurred teaser. */}
           {comments.length > 0 || !isAuthenticated ? (
