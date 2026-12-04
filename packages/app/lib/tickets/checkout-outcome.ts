@@ -117,9 +117,11 @@ export function resolveCheckoutOutcome(input: {
         ? { kind: "issued-empty" }
         : { kind: "issuing" };
     case "paying":
+      // The server sets this on PaymentIntent creation, before confirmation.
+      // It can also outlive a provider cancellation. It is not settlement.
       return input.elapsedMs >= ISSUANCE_GRACE_MS
         ? { kind: "unresolved" }
-        : { kind: "issuing" };
+        : { kind: "checking" };
     case "abandoned":
       return { kind: "not-completed" };
     case "draft":
@@ -180,8 +182,8 @@ export function checkoutCopy(outcome: CheckoutOutcome): CheckoutCopy {
       };
     case "checking":
       return {
-        title: "Confirming your payment",
-        body: "This takes a few seconds.",
+        title: "Checking order status",
+        body: "We haven’t confirmed a payment for this order yet.",
         tone: "working",
       };
     case "issued-empty":

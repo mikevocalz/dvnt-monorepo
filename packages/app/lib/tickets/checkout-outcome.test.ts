@@ -23,11 +23,18 @@ test("issued credentials win, whatever the cart status says", () => {
   });
 });
 
-test("a cart that is still paying is 'issuing', never 'Tickets ready'", () => {
+test("a payment intent without completed checkout does not confirm payment", () => {
   const out = resolveCheckoutOutcome({ ...base, status: "paying", tickets: [] });
-  assert.equal(out.kind, "issuing");
+  assert.equal(out.kind, "checking");
   assert.equal(checkoutCopy(out).tone, "working");
-  assert.notEqual(checkoutCopy(out).title, "Tickets ready");
+  assert.equal(checkoutCopy(out).title, "Checking order status");
+  assert.equal(shouldPollCheckout(out), true);
+});
+
+test("a completed cart still confirms payment while credentials arrive", () => {
+  const out = resolveCheckoutOutcome({ ...base, status: "completed", tickets: [] });
+  assert.equal(out.kind, "issuing");
+  assert.equal(checkoutCopy(out).title, "Payment confirmed");
 });
 
 test("only a real issuance is allowed to celebrate", () => {
