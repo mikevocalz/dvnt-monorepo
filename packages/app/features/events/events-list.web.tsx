@@ -733,7 +733,7 @@ function LargeEventCard({
         <div className="flex items-center justify-between mt-3">
           <span className="flex items-center gap-2">
             {admissionLabel && !eventEnded(e) ? (
-              <span className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">{admissionLabel}</span>
+              <span aria-label={`General admission: ${admissionLabel}`} className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">{admissionLabel}</span>
             ) : null}
             {visibleAttendance ? <span className="text-xs text-white/75">{visibleAttendance} going</span> : null}
           </span>

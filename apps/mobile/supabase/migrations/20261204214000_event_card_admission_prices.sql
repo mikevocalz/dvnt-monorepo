@@ -1,7 +1,7 @@
--- Cards show only currently purchasable public admission, never a service or extra.
+-- Cards advertise public general admission only; the picker can price an individual public admission tier.
 BEGIN;
-CREATE FUNCTION public.get_event_card_admission_prices(p_event_ids integer[])
-RETURNS TABLE(event_id integer, admission_prices_cents integer[], fee_mode text, free_rsvp boolean)
+CREATE FUNCTION public.get_event_card_admission_prices(p_event_ids integer[], p_include_tiers boolean DEFAULT false)
+RETURNS TABLE(event_id integer, admission_prices_cents integer[], fee_mode text, free_rsvp boolean, tier_prices jsonb)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
   WITH eligible_events AS MATERIALIZED (
     SELECT e.id,e.ticketing_enabled,e.price,e.fee_mode
@@ -15,7 +15,9 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
       AND COALESCE(e.end_date,e.start_date + interval '6 hours', 'infinity'::timestamptz)
           - interval '30 minutes' > now()
   ), eligible_tiers AS MATERIALIZED (
-    SELECT t.id,t.event_id
+    SELECT t.id,t.event_id,
+      COALESCE(t.tier_type,'ga') IN ('ga','early_bird')
+        AND COALESCE(t.tier,'ga') IN ('ga','free','early_bird') AS general_admission
     FROM eligible_events e JOIN public.ticket_types t ON t.event_id=e.id
     WHERE COALESCE(t.category,'admission')='admission'
       AND COALESCE(t.tier_visibility,'public')='public'
@@ -39,16 +41,21 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
             ) held
           )))
   ), priced AS MATERIALIZED (
-    SELECT t.event_id, public.ticket_checkout_price(t.id,1) AS p FROM eligible_tiers t
+    SELECT t.id,t.event_id,t.general_admission, public.ticket_checkout_price(t.id,1) AS p FROM eligible_tiers t
   )
   SELECT e.id,
     COALESCE(array_agg(DISTINCT (p.p->>'unit_price_cents')::integer)
-      FILTER (WHERE p.p->>'ok'='true' AND (e.ticketing_enabled IS TRUE OR (p.p->>'unit_price_cents')::integer=0)),
+      FILTER (WHERE p.general_admission AND p.p->>'ok'='true' AND (e.ticketing_enabled IS TRUE OR (p.p->>'unit_price_cents')::integer=0)),
       ARRAY[]::integer[]),
-    e.fee_mode::text, e.ticketing_enabled IS FALSE AND COALESCE(e.price,0) = 0
+    e.fee_mode::text, e.ticketing_enabled IS FALSE AND COALESCE(e.price,0) = 0,
+    CASE WHEN p_include_tiers AND cardinality(p_event_ids) = 1
+      THEN COALESCE(jsonb_object_agg(p.id::text,(p.p->>'unit_price_cents')::integer)
+        FILTER (WHERE p.id IS NOT NULL AND p.p->>'ok'='true'
+          AND (e.ticketing_enabled IS TRUE OR (p.p->>'unit_price_cents')::integer=0)), '{}'::jsonb)
+      ELSE '{}'::jsonb END
   FROM eligible_events e LEFT JOIN priced p ON p.event_id=e.id
   GROUP BY e.id,e.fee_mode,e.ticketing_enabled,e.price
 $$;
-REVOKE ALL ON FUNCTION public.get_event_card_admission_prices(integer[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.get_event_card_admission_prices(integer[]) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.get_event_card_admission_prices(integer[],boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_event_card_admission_prices(integer[],boolean) TO anon, authenticated, service_role;
 COMMIT;

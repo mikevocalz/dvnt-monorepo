@@ -1,4 +1,4 @@
-import { resolveEventCardAdmission, type EventCardAdmission } from "../events/event-card-admission";
+import { resolveEventCardAdmission, type AdmissionPriceRow, type EventCardAdmission } from "../events/event-card-admission";
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
@@ -219,6 +219,16 @@ async function enrichEventsWithTierPrices<T extends { id: string; price: number 
 }
 
 export const eventsApi = {
+  async getEventAdmissionDisplay(eventId: string): Promise<AdmissionPriceRow | null> {
+    const id = Number(eventId);
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    const { data, error } = await supabase.rpc("get_event_card_admission_prices", {
+      p_event_ids: [id], p_include_tiers: true,
+    });
+    if (error || !Array.isArray(data)) return null;
+    return data.find(row => Number(row.event_id) === id) ?? null;
+  },
+
   async toggleEventLike(
     eventId: string,
   ): Promise<{ liked: boolean; likes: number }> {

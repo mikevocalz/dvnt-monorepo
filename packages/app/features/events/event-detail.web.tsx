@@ -1,3 +1,4 @@
+import { formatEventCardAdmission, formatPublicAdmissionTier, resolveEventCardAdmission } from "@dvnt/app/lib/events/event-card-admission";
 import { EventLynkCard } from "./ui/EventLynkCard.web";
 import { useReviewSection } from "./use-review-section.web";
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
@@ -446,6 +447,13 @@ export function EventDetailScreen() {
   useEffect(() => () => resetUi(), [resetUi]);
 
   const eventId = resolvedId ? String(resolvedId) : "";
+  const { data: publicAdmission } = useQuery({
+    queryKey: ["event-admission-display", eventId],
+    enabled: !!eventId && !!full,
+    queryFn: () => eventsApi.getEventAdmissionDisplay(eventId),
+    staleTime: 0,
+  });
+  const publicAdmissionLabel = formatEventCardAdmission(resolveEventCardAdmission(publicAdmission));
   const purchaseRoute = webEventPurchaseRoute(isAuthenticated, full);
   // Zustand keeps the guest sheet across route and auth changes. Close a
   // leftover sheet before it can keep quoting or cover the member checkout.
@@ -1471,9 +1479,11 @@ export function EventDetailScreen() {
                   fill={isLiked ? "#f43f5e" : "transparent"}
                 />
               </button>
-              <span className="px-3 py-1 rounded-lg bg-white/10 text-sm font-medium">
-                {e.price ? `$${e.price}` : "Free"}
-              </span>
+              {publicAdmissionLabel ? (
+                <span className="px-3 py-1 rounded-lg bg-white/10 text-sm font-medium">
+                  {publicAdmissionLabel}
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -1549,9 +1559,8 @@ export function EventDetailScreen() {
                       (lt) => String(lt.id) === String(t.id),
                     );
                     const tperks = ticketTierBenefits(live ?? t);
-                    const priceCents = tierDisplayPriceCents(live, t);
-                    const price = priceCents / 100;
                     const tierId = String(live?.id ?? t.id ?? i);
+                    const tierPriceLabel = formatPublicAdmissionTier(publicAdmission, tierId);
                     const soldOut = live
                       ? tierAvailable(live) <= 0
                       : false;
@@ -1583,11 +1592,7 @@ export function EventDetailScreen() {
                         <div className="flex items-center justify-between gap-4">
                           <span className="min-w-0 break-words font-bold">{t.name || t.title || "Ticket"}</span>
                           <span className="shrink-0 text-[#379ED8] font-bold">
-                            {soldOut
-                              ? "Sold out"
-                              : priceCents
-                                ? `$${price % 1 ? price.toFixed(2) : price}`
-                                : "Free"}
+                            {soldOut ? "Sold out" : !tierUnavailable ? tierPriceLabel ?? "See total" : null}
                           </span>
                         </div>
                         {atLimit ? <p className="mt-1 text-xs text-white/50">Maximum per person reached</p> : null}
