@@ -92,6 +92,7 @@ export interface EventFormDraft {
   attachLynkRoom: boolean;
   /** Attendee profiles are opt-in for protected events; legacy drafts default off. */
   showAttendees?: boolean | null;
+  showAttendanceCount?: boolean | null;
   ticketingEnabled: boolean;
   ticketPrice: string;
   maxAttendees: string;
@@ -239,6 +240,7 @@ export function buildEventInsert(d: EventFormDraft, media: BuiltEventMedia = {})
     visibility: d.visibility,
     isHidden: d.isHidden === true,
     showAttendees: d.showAttendees === true,
+    ...(typeof d.showAttendanceCount === "boolean" ? { showAttendanceCount: d.showAttendanceCount } : {}),
     publishAt: publishAtLocalToInstant(d.publishAt, schedule.eventTz) ?? undefined,
     isOnline: d.isOnline,
     image: media.image,

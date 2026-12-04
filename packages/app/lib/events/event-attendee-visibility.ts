@@ -7,6 +7,8 @@ export interface AttendanceEventSource {
   lynkRoomId?: unknown;
   show_attendees?: unknown;
   showAttendees?: unknown;
+  show_attendance_count?: unknown;
+  showAttendanceCount?: unknown;
 }
 
 /** Sneaky Lynk is a linked room, not every virtual_session or NSFW event. */
@@ -27,12 +29,22 @@ export function canShowEventAttendees(event: AttendanceEventSource | null | unde
   return setting === true;
 }
 
-/** Numeric social proof on buyer-facing cards follows the same privacy rule
- * as the buyer detail's Who's Going section. Do not use on staff counters. */
+/** A nullable override keeps newly sensitive events private by default. */
+export function eventAttendanceCountOverride(event: AttendanceEventSource): boolean | null {
+  const setting = event.show_attendance_count !== undefined
+    ? event.show_attendance_count : event.showAttendanceCount;
+  return typeof setting === "boolean" ? setting : null;
+}
+
+export function canShowEventAttendanceCount(event: AttendanceEventSource): boolean {
+  return eventAttendanceCountOverride(event) ?? !isSensitiveAttendanceEvent(event);
+}
+
+/** Buyer-facing display only; do not use for staff reporting. */
 export function publicEventAttendanceCount(event: AttendanceEventSource & {
   totalAttendees?: number | null; attendees?: unknown;
 }): number | undefined {
-  if (!canShowEventAttendees(event)) return undefined;
+  if (!canShowEventAttendanceCount(event)) return undefined;
   const count = event.totalAttendees ??
     (typeof event.attendees === "number" ? event.attendees :
       Array.isArray(event.attendees) ? event.attendees.length : undefined);

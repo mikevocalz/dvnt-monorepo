@@ -95,3 +95,9 @@ test("adult categories default to Spicy even in restored Sweet drafts", () => {
   }
   assert.equal(buildEventInsert(draft({ eventType: "party", isNsfw: false })).nsfw, undefined);
 });
+
+test("attendance count override preserves false and is independent of showing profiles", () => {
+  assert.equal(buildEventInsert(draft({ eventType: "sex_party", showAttendees: false, showAttendanceCount: true })).showAttendanceCount, true);
+  assert.equal(buildEventInsert(draft({ eventType: "party", showAttendanceCount: false })).showAttendanceCount, false);
+  assert.equal(buildEventInsert(draft({ eventType: "sex_party", showAttendees: true, showAttendanceCount: null })).showAttendanceCount, undefined);
+});

@@ -38,6 +38,10 @@ async function applyRealtimeAttendeePrivacy(queryClient: ReturnType<typeof useQu
     patch.show_attendees = row.show_attendees;
     patch.showAttendees = row.show_attendees;
   }
+  if (row.show_attendance_count !== undefined) {
+    patch.show_attendance_count = row.show_attendance_count;
+    patch.showAttendanceCount = row.show_attendance_count;
+  }
   if (!Object.keys(patch).length) return true;
   const revision = advanceEventAttendanceRevision(eventId);
   // Invalidation alone does not cancel an initial query with no data. Cancel
@@ -281,6 +285,7 @@ export function useEventsFeedRealtime(enabled = true): void {
                   category: realtimeEventType(next, e.category),
                   ...(next.event_type !== undefined ? { event_type: next.event_type } : {}),
                   ...(next.lynk_room_id !== undefined ? { lynk_room_id: next.lynk_room_id, lynkRoomId: next.lynk_room_id } : {}),
+                  ...(next.show_attendance_count !== undefined ? { show_attendance_count: next.show_attendance_count, showAttendanceCount: next.show_attendance_count } : {}),
                   ...(next.show_attendees !== undefined ? { show_attendees: next.show_attendees, showAttendees: next.show_attendees } : {}),
                   visibility: next.visibility ?? e.visibility,
                   ageRestriction: next.age_restriction ?? e.ageRestriction,

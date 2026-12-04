@@ -31,6 +31,7 @@ function snapshotCurrentDraft(): Record<string, unknown> {
     youtubeUrl: s.youtubeUrl,
     attachLynkRoom: s.attachLynkRoom,
     showAttendees: s.showAttendees === true,
+    showAttendanceCount: s.showAttendanceCount,
     ticketingEnabled: s.ticketingEnabled,
     visibility: s.visibility,
     ageRestriction: s.ageRestriction,
@@ -140,6 +141,7 @@ export const eventDraftsApi = {
     useCreateEventStore.getState().loadServerDraft({
       ...data.draft.payload,
       showAttendees: false,
+      showAttendanceCount: null,
     } as any, {
       id: data.draft.id,
       revision: data.draft.revision,

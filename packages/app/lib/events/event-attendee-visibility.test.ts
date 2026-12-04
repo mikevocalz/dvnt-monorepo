@@ -52,12 +52,16 @@ test("redaction strips stale profiles but preserves aggregate counts and unrelat
   assert.equal(sanitizeEventAttendance(optedIn), optedIn);
 });
 
-test("buyer-facing numbers follow sensitive-event privacy even if the API still sends totals", () => {
+test("buyer-facing count defaults independently of attendee identities", () => {
   const event = { event_type: "sex_party", totalAttendees: 7 };
   assert.equal(publicEventAttendanceCount({ ...event, showAttendees: false }), undefined);
-  assert.equal(publicEventAttendanceCount({ ...event, showAttendees: true }), 7);
+  assert.equal(publicEventAttendanceCount({ ...event, showAttendees: true }), undefined);
+  assert.equal(publicEventAttendanceCount({ ...event, showAttendees: false, showAttendanceCount: true }), 7);
+  assert.equal(publicEventAttendanceCount({ ...event, showAttendanceCount: true, show_attendance_count: null }), undefined);
   assert.equal(publicEventAttendanceCount({ ...event, show_attendees: false, showAttendees: true }), undefined);
   assert.equal(publicEventAttendanceCount({ lynkRoomId: "room", attendees: 4 }), undefined);
   assert.equal(publicEventAttendanceCount({ category: "party", totalAttendees: 5 }), 5);
+  assert.equal(publicEventAttendanceCount({ category: "party", totalAttendees: 5, show_attendance_count: false }), undefined);
+  assert.equal(canShowEventAttendees({ category: "party", showAttendanceCount: false }), true);
   assert.equal(publicEventAttendanceCount({ category: "party", attendees: [{}] }), 1);
 });

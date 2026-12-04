@@ -105,6 +105,7 @@ import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
 import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
 import { resolveGuestPurchase } from "@dvnt/app/lib/tickets/guest-purchase-state";
 import { eventDetailIsResolving } from "@dvnt/app/lib/events/event-detail-state";
+import { publicEventAttendanceCount } from "@dvnt/app/lib/events/event-attendee-visibility";
 import { useTicketCheckout } from "@dvnt/app/lib/hooks/use-ticket-checkout";
 import { CheckoutPhoneField } from "./checkout-phone-field.web";
 import { useCheckoutPhoneStore } from "@dvnt/app/lib/stores/checkout-phone-store";
@@ -1003,15 +1004,13 @@ export function EventDetailScreen() {
     initials: a.initials || "",
     color: "#3b82f6",
   }));
-  const going = e.totalAttendees ?? (typeof e.attendees === "number" ? e.attendees : 0);
+  const going = publicEventAttendanceCount(e);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const reviews: any[] = Array.isArray(e.topReviews) ? e.topReviews : [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const comments: any[] = Array.isArray(e.topComments) ? e.topComments : [];
   const avgRating = Number(e.averageRating) || 0;
   const reviewCount = Number(e.reviewCount) || reviews.length;
-  const maxAttendees = Number(e.maxAttendees) || 0;
-  const remaining = maxAttendees > 0 ? Math.max(0, maxAttendees - going) : 0;
   // Gallery photos routed through the resolver: resolvePosterUrl never yields a
   // video URL and returns null for HEIC/unsupported, so videos + dead Live-Photo
   // rows drop out honestly (subsumes the old `type !== "video"` + VIDEO_RE guard)
@@ -2055,9 +2054,12 @@ export function EventDetailScreen() {
           ) : null}
 
           {/* Hidden protected events have no section, identity teaser, or prompt. */}
-          {showGoing ? (
+          {!showGoing && going != null && going > 0 ? (
+            <Section title="Attendance" Icon={Users}><p className="text-white/85 text-sm">{going} going</p></Section>
+          ) : null}
+          {showGoing && (going != null || goingAttendees.length > 0 || !isAuthenticated) ? (
           <Section title="Who's going" Icon={Users}>
-              {going > 0 || goingAttendees.length > 0 || !isAuthenticated ? (
+              {(going ?? 0) > 0 || goingAttendees.length > 0 || !isAuthenticated ? (
                 // Same accordion as native: face pile + "N going", tap expands
                 // to the full attendee grid. Logged-out gets the blurred
                 // teaser + sign-in nudge from inside the component.

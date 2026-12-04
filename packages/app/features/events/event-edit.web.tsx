@@ -79,7 +79,7 @@ import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web
 import { resolveEventSchedule } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePickerWeb } from "@dvnt/app/features/events/ui/event-zone-picker.web";
 import { EventPrivateFeedbackSettings } from "@dvnt/app/components/event/event-private-feedback-settings.web";
-import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
+import { EventAttendanceCountField, EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import {
   publishAtError,
@@ -437,6 +437,7 @@ export function EventEditScreen() {
         eventTz: schedule.eventTz,
         isHidden: s.isHidden,
         showAttendees: s.showAttendees === true,
+        showAttendanceCount: s.showAttendanceCount,
         publishAt: publishAtLocalToInstant(s.publishAt, schedule.eventTz),
         price: s.price ? parseFloat(s.price) : 0,
         maxAttendees: s.maxAttendees ? parseInt(s.maxAttendees) : undefined,
@@ -999,6 +1000,7 @@ export function EventEditScreen() {
             </p>
           </FormField>
           {s.lynkRoomId ? <div className="mb-4"><EventLynkSetup enabled linked /></div> : null}
+          <EventAttendanceCountField eventType={s.category} lynkRoomId={s.lynkRoomId} showAttendanceCount={s.showAttendanceCount} onChange={s.setShowAttendanceCount} />
           <EventAttendanceField
             eventType={s.category}
             lynkRoomId={s.lynkRoomId}
