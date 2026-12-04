@@ -18,24 +18,18 @@ import { supabase } from "../supabase/client";
 import type {
   Addon,
   AddonVariant,
+  AddonType as CatalogAddonType,
 } from "@dvnt/app/lib/contracts/dto";
 
 const MUTATION_TIMEOUT_MS = 15000;
 
-export type AddonType =
-  | "merch"
-  | "coat_check"
-  | "drink_package"
-  | "parking"
-  | "skip_line"
-  | "meet_greet"
-  | "donation";
+export type AddonType = CatalogAddonType;
 
 export type AddonBindingMode = "per_ticket" | "per_order" | "standalone";
 
 export type AddonStatus = "draft" | "on_sale" | "paused" | "sold_out" | "ended";
 
-/** The 7 `ticket_addons.addon_type` CHECK values (migration 20260613000100). */
+/** Organizer-selectable values from the ticket_addons catalog. */
 export const ADDON_TYPE_OPTIONS: Array<{
   value: AddonType;
   label: string;
@@ -47,6 +41,7 @@ export const ADDON_TYPE_OPTIONS: Array<{
   { value: "parking", label: "Parking", hint: "A parking spot at or near the venue." },
   { value: "skip_line", label: "Skip line", hint: "Priority entry — scanned at the door." },
   { value: "meet_greet", label: "Meet & greet", hint: "Time with the artist or host — often tier-gated." },
+  { value: "access", label: "Access", hint: "Scan for extras like extended venue access. This add-on is not an admission ticket. Put the access hours in the description." },
   { value: "donation", label: "Donation", hint: "Pay-what-you-want with an optional floor." },
 ];
 
@@ -79,6 +74,7 @@ export const REDEEMABLE_DEFAULTS: Record<AddonType, boolean> = {
   parking: true,
   skip_line: true,
   meet_greet: true,
+  access: true,
   donation: false,
 };
 

@@ -1,3 +1,4 @@
+import { tierPricingFailure } from "../_shared/checkout-tier-price.ts";
 import { canAccessEvent } from "../_shared/event-access.ts";
 import { checkLinkedProductCart } from "../_shared/linked-admission-product.ts";
 /**
@@ -193,6 +194,9 @@ function validateBody(input: unknown): CartCreateHoldBody | { error: string } {
 
 function errorFromRpc(result: Record<string, unknown>): Response {
   const error = String(result.error || "hold_failed");
+  if (error === "price_band_limit" || error === "quote_changed") {
+    return jsonResponse({ error: tierPricingFailure(error, Number(result.remaining)), code: error, tierId: result.tierId }, 409);
+  }
   const status =
     error === "cart_not_found"
       ? 404

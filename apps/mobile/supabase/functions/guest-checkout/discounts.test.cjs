@@ -203,3 +203,34 @@ test('free attribution retry preserves purchased rates when promoter settings ch
  assert.equal(attr.locked_customer_discount_bps,10000);assert.equal(attr.locked_promoter_commission_bps,1000);
  assert.equal(attr.locked_promoter_commission_amount_cents,0);
 });
+
+test('AFTER PLAY pattern: $20 early-bird quote, Stripe test lines and order agree, not the $25 tier base',async()=>{
+ const f=fixture({tier:{price_cents:2500},pricingDecision:{ok:true,unit_price_cents:2000}});
+ const {q,paid}=await checkoutWith(f,{});
+ assert.equal(paid.status,200);
+ assert.equal(q.subtotal_cents,2000);
+ assert.equal(q.buyer_fee_cents,150);
+ assert.equal(q.total_cents,2150);
+ assert.equal(stripeTotal(f.stripe[0].params),2150);
+ assert.equal(f.tables.orders[0].subtotal_cents,2000);
+ assert.equal(f.writes.find(w=>w.fn==='ticket_purchase_hold_priced_atomic').args.p_expected_unit_price_cents,2000);
+});
+
+test('an order crossing its band fails before payment, and a stale held quote expires its unused session',async()=>{
+ const band=fixture({pricingDecision:{ok:false,error:'price_band_limit',remaining:1}});
+ const quote=await band.quote({quantity:2});
+ assert.equal(quote.status,409);
+ assert.match(quote.data.error.message,/Only 1 ticket left at this price/);
+ assert.equal(band.stripe.length,0);
+ assert.equal(band.writes.length,0);
+ const stale=fixture({tier:{price_cents:2500},pricingDecision:{ok:true,unit_price_cents:2000},
+   holdDecision:{ok:false,error:'quote_changed'}});
+ const priced=await stale.quote({quantity:1});
+ const paid=await stale.pay({expected_quote_key:priced.data.quote.quote_key});
+ assert.equal(paid.status,409);
+ assert.equal(paid.data.error.code,'quote_changed');
+ assert.equal(stale.tables.orders.length,0);
+ assert.equal(stale.stripe.length,2);
+ assert.match(stale.stripe[1].url,/\/expire$/);
+ assert.equal(paid.data.url,undefined);
+});

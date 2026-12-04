@@ -23,6 +23,7 @@ import { allowsSpicyGuestTicketPurchase, guestBirthdayError } from "../_shared/g
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STRIPE_SECRET_KEY, PUBLIC_SITE_URL.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkoutTierPrice, tierPricingFailure } from "../_shared/checkout-tier-price.ts";
 import { priceGuestCheckout, GuestPriceError } from "../_shared/guest-checkout-pricing.ts";
 import { checkoutTicketLines } from "../_shared/checkout-line-items.ts";
 import { incrementPromoUsage } from "../_shared/apply-promo-code.ts";
@@ -316,8 +317,10 @@ Deno.serve(async (req) => {
 
     // The quote is read-only. The charge recomputes this same server pricing,
     // including code validity, buyer caps, and the exact current fee mode.
+    const resolvedPrice = await checkoutTierPrice(supabase, ticketTypeId, quantity);
+    if (!resolvedPrice.ok) return err(resolvedPrice.code, resolvedPrice.message, resolvedPrice.code === "price_band_limit" ? 409 : 503);
     const pricing = await priceGuestCheckout(supabase, {
-      eventId, tierId: ticketTypeId, unitPriceCents: tier.price_cents, quantity,
+      eventId, tierId: ticketTypeId, unitPriceCents: resolvedPrice.unit, quantity,
       feeMode: ev.fee_mode, guestEmail, discountCode: body.discount_code,
       promoCode: body.promo_code, promoterCode: body.promoter_code,
     });
@@ -373,7 +376,7 @@ Deno.serve(async (req) => {
             subtotal_cents: 0,
             total_cents: 0,
             event_id: eventId,
-            expected_unit_price_cents: tier.price_cents,
+            expected_unit_price_cents: resolvedPrice.unit,
             ...pricing.orderFields,
             ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
           },
@@ -390,6 +393,7 @@ Deno.serve(async (req) => {
           return err(code, "This checkout attempt belongs to a different selection.", 409);
         if (code === "checkout_processing" || issueError?.code === "23505")
           return err("checkout_processing", "Your previous checkout is still processing. Please retry shortly.", 409);
+        if (code === "price_band_limit") return err(code, tierPricingFailure(code, issued?.remaining), 409);
         if (code === "quote_changed")
           return err(code, "Your ticket price or discount changed. Review the updated total before paying.", 409);
         if (code === "tier_not_found" || code === "tier_unavailable")
@@ -515,10 +519,11 @@ Deno.serve(async (req) => {
     // Atomic hold — see create-payment-intent for the full rationale. 31 min
     // covers the hosted-Checkout redirect window.
     const { data: guestHold, error: guestHoldErr } = await supabase.rpc(
-      "ticket_purchase_hold_atomic",
+      "ticket_purchase_hold_priced_atomic",
       {
         p_ticket_type_id: ticketTypeId,
         p_quantity: quantity,
+        p_expected_unit_price_cents: resolvedPrice.unit,
         p_payment_intent_id: session.id,
         p_guest_email: guestEmail,
         p_hold_seconds: 31 * 60,
@@ -536,6 +541,9 @@ Deno.serve(async (req) => {
           session.id,
           e,
         );
+      }
+      if (guestHold?.error === "quote_changed" || guestHold?.error === "price_band_limit") {
+        return err(guestHold.error, tierPricingFailure(guestHold.error, guestHold.remaining), 409);
       }
       if (guestHold?.error === "buyer_limit") {
         return err("limit", `Limit ${guestHold.limit} per person for this ticket, including pending checkouts.`, 409);

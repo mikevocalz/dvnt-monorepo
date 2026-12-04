@@ -40,7 +40,7 @@ function fakeDb(options = {}) {
       if (name === 'redeem_addon') {
         const hit = args.p_qr_token === ADDON.qr_token && args.p_event_id === ADDON.event_id;
         return { data: hit
-          ? { result: 'valid', orderAddonId: ADDON.id, addonName: 'VIP table', quantity: 1, status: 'redeemed', redeemedAt: 'now' }
+          ? { result: 'valid', orderAddonId: ADDON.id, addonName: options.addonName || 'VIP table', quantity: 1, status: 'redeemed', redeemedAt: 'now' }
           : { result: 'invalid' }, error: null };
       }
       if (name === 'redeem_ticket') {
@@ -76,6 +76,19 @@ test('signed add-on qr_payload redeems the add-on through redeem_addon', async (
   assert.deepEqual(db.rpcCalls.map(c => c.name), ['redeem_addon']);
   assert.equal(db.rpcCalls[0].args.p_qr_token, ADDON.qr_token);
   assert.equal(db.rpcCalls[0].args.p_event_id, EVENT_ID);
+});
+
+test('Extended-hours Access QR redeems as an add-on, never as general admission', async () => {
+  const { status, body, db } = await scan(
+    { qr_payload: 'addon-payload', event_id: EVENT_ID },
+    { addonName: 'Extended hours after 6 AM' },
+  );
+  assert.equal(status, 200);
+  assert.equal(body.valid, true);
+  assert.equal(body.kind, 'addon');
+  assert.equal(body.addon.name, 'Extended hours after 6 AM');
+  assert.equal(body.ticket, undefined);
+  assert.deepEqual(db.rpcCalls.map(c => c.name), ['redeem_addon']);
 });
 
 test('signed ticket qr_payload still redeems the ticket', async () => {

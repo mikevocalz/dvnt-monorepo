@@ -64,7 +64,7 @@ export function newDraftAddon(addonType: AddonType = "merch"): DraftAddon {
     name: "",
     description: "",
     addonType,
-    bindingMode: "standalone",
+    bindingMode: addonType === "access" ? "per_ticket" : "standalone",
     priceDollars: "",
     minPriceDollars: "",
     quantity: "",
@@ -72,6 +72,16 @@ export function newDraftAddon(addonType: AddonType = "merch"): DraftAddon {
     isRedeemable: REDEEMABLE_DEFAULTS[addonType],
     status: "on_sale",
     variants: [],
+  };
+}
+
+/** Apply safe defaults on the first switch to Access without rewriting saved settings. */
+export function changeDraftAddonType(draft: DraftAddon, addonType: AddonType): Partial<DraftAddon> {
+  if (draft.addonType === addonType) return {};
+  return {
+    addonType,
+    ...(addonTypeSupportsVariants(addonType) ? {} : { variants: [] }),
+    ...(addonType === "access" ? { bindingMode: "per_ticket", isRedeemable: true } : {}),
   };
 }
 

@@ -1,3 +1,4 @@
+import { checkoutTierPrice, tierPricingFailure } from "../_shared/checkout-tier-price.ts";
 import { canAccessEvent } from "../_shared/event-access.ts";
 /**
  * Create Payment Intent Edge Function
@@ -341,7 +342,9 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     }
 
     // ── Promoter + promo code validation (before free/paid branching) ────
-    const rawSubtotal = ticketType.price_cents * quantity;
+    const resolvedPrice = await checkoutTierPrice(supabase, ticket_type_id, quantity);
+    if (!resolvedPrice.ok) return json({ code: resolvedPrice.code, error: resolvedPrice.message }, resolvedPrice.code === "price_band_limit" ? 409 : 503);
+    const rawSubtotal = resolvedPrice.unit * quantity;
     let promoResult: any = null;
     let promoterResult: any = null;
     let discountCents = 0;
@@ -437,13 +440,15 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
         p_ticket_rows: tickets,
         p_order: {
           ...freeOrderInput,
-          expected_unit_price_cents: ticketType.price_cents,
+          expected_unit_price_cents: resolvedPrice.unit,
           discount_cents: discountCents,
         },
       });
       if (freeError) throw freeError;
       if (!freeResult?.ok) {
-        const message = freeResult?.error === "limit" || freeResult?.error === "buyer_limit"
+        const message = freeResult?.error === "quote_changed" || freeResult?.error === "price_band_limit"
+          ? tierPricingFailure(freeResult.error, freeResult.remaining)
+          : freeResult?.error === "limit" || freeResult?.error === "buyer_limit"
           ? "You have reached the per-person limit for this ticket."
           : freeResult?.error === "order_limit"
             ? `Limit ${freeResult.limit} per order for this ticket.`
@@ -514,7 +519,7 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     // floor before we attempt computeFees (which throws on negative
     // organizer transfer). Returns a clear, actionable error instead of
     // a generic 500.
-    if (ticketType.price_cents > 0 && ticketType.price_cents < MIN_TIER_PRICE_CENTS) {
+    if (resolvedPrice.unit > 0 && resolvedPrice.unit < MIN_TIER_PRICE_CENTS) {
       return json(
         {
           error:
@@ -605,10 +610,11 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     // cart_holds at all, so the cart rail's reservations were invisible.
     const holdExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const { data: holdResult, error: holdRpcError } = await supabase.rpc(
-      "ticket_purchase_hold_atomic",
+      "ticket_purchase_hold_priced_atomic",
       {
         p_ticket_type_id: ticket_type_id,
         p_quantity: quantity,
+        p_expected_unit_price_cents: resolvedPrice.unit,
         p_payment_intent_id: pi.id,
         p_user_id: user_id,
         p_hold_seconds: 600,
@@ -627,6 +633,9 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
           pi.id,
           e,
         );
+      }
+      if (holdResult?.error === "quote_changed" || holdResult?.error === "price_band_limit") {
+        return json({ code: holdResult.error, error: tierPricingFailure(holdResult.error, holdResult.remaining) }, 409);
       }
       if (holdResult?.error === "buyer_limit") {
         return json({ error: `Limit ${holdResult.limit} per person for this ticket, including pending checkouts.`, code: "buyer_limit" }, 409);

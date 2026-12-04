@@ -16,6 +16,7 @@ import {
 } from "@dvnt/app/lib/api/addons";
 import {
   addonTypeSupportsVariants,
+  changeDraftAddonType,
   newDraftAddon,
   newVariantRow,
   variantDisplayName,
@@ -82,7 +83,7 @@ export function AddonsEditor({
               </button>
             </div>
 
-            {/* Type chips — the 7 addon_type enum values */}
+            {/* Type chips */}
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-white/55">Type</span>
               <div className="flex flex-wrap gap-1.5">
@@ -90,15 +91,8 @@ export function AddonsEditor({
                   <button
                     key={o.value}
                     type="button"
-                    onClick={() =>
-                      update(idx, {
-                        addonType: o.value,
-                        // Variant matrix only survives on types that use it.
-                        ...(addonTypeSupportsVariants(o.value)
-                          ? {}
-                          : { variants: [] }),
-                      })
-                    }
+                    onClick={() => update(idx, changeDraftAddonType(addon, o.value))}
+                    aria-pressed={addon.addonType === o.value}
                     className={chipCls(addon.addonType === o.value)}
                   >
                     {o.label}

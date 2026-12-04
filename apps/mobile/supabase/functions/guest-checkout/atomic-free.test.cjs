@@ -64,7 +64,7 @@ test('completed order replay is bound to its tier as well as buyer/event/quantit
 test('paid checkout continues to use the existing hold rail, not free issuance',async()=>{
  const f=fixture({projectSelect:true});const r=await f.pay();
  assert.equal(r.data.ok,true);assert.equal(f.stripe.length,1);
- assert.equal(f.writes.filter(w=>w.fn==='ticket_purchase_hold_atomic').length,1);
+ assert.equal(f.writes.filter(w=>w.fn==='ticket_purchase_hold_priced_atomic').length,1);
  assert.equal(f.writes.filter(w=>w.fn==='guest_free_checkout_atomic').length,0);
  assert.equal(f.tables.tickets.length,0);
 });

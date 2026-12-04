@@ -33,8 +33,9 @@ function fixture(options={}){
  promo_codes:options.promos||[],event_promoters:options.promoters||[],promoter_attributions:[]};
  const writes=[],stripe=[],emails=[],usage=[],logs=[],profileCalls=[],qr=[];let serial=0;
  const db={rpc:async(fn,args)=>{
+  if(fn==='ticket_checkout_price') return {data:options.pricingDecision || {ok:true,unit_price_cents:tables.ticket_types[0].price_cents},error:null};
   writes.push({table:'rpc',fn,args});
-  if(fn==='ticket_purchase_hold_atomic')return {data:{ok:true,holdId:'hold-fixture'},error:null};
+  if(fn==='ticket_purchase_hold_priced_atomic')return {data:options.holdDecision || {ok:true,holdId:'hold-fixture'},error:null};
   if(fn==='set_web_ticket_order_contact'){
    if(options.contactError)return {data:null,error:{code:'fixture_contact_error'}};
    tables.web_ticket_order_contacts.push({order_id:args.p_order_id,guest_email:args.p_guest_email,

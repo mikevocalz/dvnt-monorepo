@@ -80,8 +80,9 @@ export type TicketTier = z.infer<typeof TicketTierDTO>;
 
 // ── Add-on DTOs (mirror ticket_addons / variants / order_addons) ──
 export const AddonTypeDTO = z.enum([
-  "merch", "coat_check", "drink_package", "parking", "skip_line", "meet_greet", "donation",
+  "merch", "coat_check", "drink_package", "parking", "skip_line", "meet_greet", "access", "donation",
 ]);
+export type AddonType = z.infer<typeof AddonTypeDTO>;
 export const AddonBindingDTO = z.enum(["per_ticket", "per_order", "standalone"]);
 export const AddonVariantDTO = z.object({
   id: z.string().uuid(),
