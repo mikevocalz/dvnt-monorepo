@@ -1,5 +1,5 @@
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useForm } from '@tanstack/react-form';
 import { useRouter } from 'solito/navigation';
@@ -13,10 +13,11 @@ import { useAuthStore } from '../../../lib/stores/auth-store';
 import { useLoginUiStore } from '../../../lib/stores/login-ui-store';
 import { syncAuthUser } from '../../../lib/api/privileged';
 import { auth } from '../../../lib/api/auth';
-import { isStaffReturnTo, loginPathWithReturn, readReturnToFromUrl, welcomePathWithReturn, authPathWithReturn } from '../../../lib/auth/return-to';
+import { isStaffReturnTo, readReturnToFromUrl, welcomePathWithReturn, authPathWithReturn } from '../../../lib/auth/return-to';
 import { AUTH_PRIMARY_COLOR as P } from './AuthScreens.shared';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
 import { getSessionLifecycle } from '../../../lib/auth/session-lifecycle';
+import { googleLoginNotice, webGoogleCallbacks } from '../../../lib/auth/web-google-signin';
 
 /**
  * Web login — mirrors the native sign-in screen (app/(auth)/login.tsx): the same
@@ -29,8 +30,15 @@ export function LoginScreen() {
   const { setUser } = useAuthStore();
   const { isSubmitting, beginSubmission, finishSubmission } = useLoginUiStore();
   const router = useRouter();
+  const openSignup = () => {
+    const destination = readReturnToFromUrl('');
+    const path = authPathWithReturn('/auth/signup', destination);
+    router.push(path + (destination ? '&' : '?') + 'entry=login');
+  };
   const active = useRef(true);
   const submission = useRef<number | null>(null);
+  const [googleNotice, setGoogleNotice] = useState<ReturnType<typeof googleLoginNotice>>(null);
+  useEffect(() => { setGoogleNotice(googleLoginNotice(window.location.search)); }, []);
   useEffect(() => {
     active.current = true;
     return () => {
@@ -216,11 +224,10 @@ export function LoginScreen() {
               onPress={async () => {
                 try {
                   const destination = readReturnToFromUrl('');
-                  const query = destination ? `?returnTo=${encodeURIComponent(destination)}` : '';
+                  setGoogleNotice(null);
                   const result = await (signIn as any).social({
                     provider: 'google',
-                    callbackURL: `/auth/social-callback${query}`,
-                    errorCallbackURL: loginPathWithReturn(destination),
+                    ...webGoogleCallbacks(window.location.origin, destination),
                   });
                   if (result.error) throw new Error(result.error.message || 'Google sign-in failed');
                 } catch (err: any) {
@@ -234,6 +241,16 @@ export function LoginScreen() {
             >
               <Text style={styles.googleButtonText}>Continue with Google</Text>
             </Pressable>
+            {googleNotice ? (
+              <View accessibilityRole="alert" style={{ gap: 8 }}>
+                <Text style={{ color: '#fda4af', fontSize: 13, lineHeight: 18 }}>{googleNotice.message}</Text>
+                {googleNotice.signup ? (
+                  <Pressable accessibilityRole="link" onPress={openSignup}>
+                    <Text style={[styles.link, { color: P }]}>Create an account to continue</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 12, lineHeight: 18 }}>
               New to DVNT? Create your 18+ account with your date of birth first, then sign in or link Google or Apple.
             </Text>
@@ -277,7 +294,7 @@ export function LoginScreen() {
             <View style={styles.signupRow}>
               <Text style={styles.muted}>Don't have an account?</Text>
               <Pressable
-                onPress={() => router.push(authPathWithReturn('/auth/signup', readReturnToFromUrl('')) + (readReturnToFromUrl('') ? '&' : '?') + 'entry=login')}
+                onPress={openSignup}
                 accessibilityRole="link"
               >
                 <Text style={[styles.link, styles.signupLink, { color: P }]}>Sign up</Text>

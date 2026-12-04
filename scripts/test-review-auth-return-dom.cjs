@@ -25,7 +25,7 @@ auth.getState = () => ({ ...state.auth, setUser });
 auth.subscribe = listener => { authListeners.add(listener); return () => authListeners.delete(listener); };
 const box = ({children}) => React.createElement('div', null, children);
 const button = ({children, onPress, onClick, ...props}) => React.createElement('button', { onClick: onPress || onClick, disabled: props.disabled }, children);
-const real = ['lib/auth/signup-continuation', 'lib/auth/return-to', 'lib/auth/review-return', 'lib/auth/guest-event-route', 'lib/auth/room-return', 'lib/auth/continuation-guard', 'lib/auth/session-lifecycle'];
+const real = ['lib/auth/signup-continuation', 'lib/auth/return-to', 'lib/auth/review-return', 'lib/auth/guest-event-route', 'lib/auth/room-return', 'lib/auth/continuation-guard', 'lib/auth/session-lifecycle', 'lib/auth/web-google-signin', 'lib/auth/web-signup-birthday', 'lib/utils/age-verification'];
 const caches = new Map();
 function load(relative) {
   const file = path.resolve(ROOT, relative);
@@ -44,6 +44,9 @@ function load(relative) {
     if (name === 'react' || name === 'react/jsx-runtime' || name === 'zustand') return require(name);
     const match = real.find(s => name.includes(s));
     if (match) return load(`packages/app/${match}.ts`);
+    if (/\/utils\/age-verification(?:\.ts)?$/.test(name)) return load('packages/app/lib/utils/age-verification.ts');
+    if (/web-signup-birthday$/.test(name)) return load('packages/app/lib/auth/web-signup-birthday.ts');
+    if (/web-google-signin$/.test(name)) return load('packages/app/lib/auth/web-google-signin.ts');
     if (name.startsWith('.') && /(?:return-to|room-return|room-links|session-lifecycle|continuation-guard)(?:\.ts)?$/.test(name)) return load(path.relative(ROOT, path.resolve(path.dirname(file), name.replace(/\.ts$/, '')+'.ts')));
     if (name === 'react-native') return { View: box, Text: box, ScrollView: box, Pressable: button, StyleSheet: { create: x => x } };
     if (name.endsWith('/navigation')) return { useRouter: () => router, usePathname: () => state.pathname, useSearchParams: () => { if (state.suspendSearch) throw state.searchPromise; return new URLSearchParams(window.location.search); } };
@@ -53,7 +56,7 @@ function load(relative) {
     if (name.includes('api/privileged')) return { syncAuthUser: async () => {state.profileCalls=(state.profileCalls||0)+1;return state.profilePromise || ({id:'member-a',authId:'auth-a'});}, updateProfile: async () => {} };
     if (name.includes('use-age-verification')) return {useRefreshVerificationStatus:()=>async()=>{state.refreshCalls=(state.refreshCalls||0)+1;},useVerificationState:()=>({data:{state:'not_started'},refetch:async()=>state.refetchPromise || ({data:{state:'approved'}})}),useStartVerification:()=>({isPending:false,mutateAsync:async args=>{state.didit=args;state.diditCalls=(state.diditCalls||0)+1;return state.diditPromise || {status:'passed'};}})};
     if (name.includes('use-media-upload')) return {useMediaUpload:()=>({uploadSingle:async()=>({success:true,url:'https://fixture.invalid/avatar.jpg'})})};
-    if (name.includes('utils/age-verification')) return {validateDateOfBirth:()=>({errorMessage:null,isValid:true})};
+
     if (name.includes('legal/content')) return {TERMS_OF_SERVICE_MD:'Fixture terms',PRIVACY_POLICY_MD:'Fixture privacy'};
     if (name.includes('new-member-progress')) return { fetchNewMemberProgress: async () => state.progressPromise || state.progress };
     if (name.includes('own-identity')) return { fetchOwnIdentity: async () => ({ ok: true, data: {} }), onboardingState: () => 'complete' };
@@ -134,17 +137,28 @@ async function mount(file, exportName, pathname, options={}) {
     assert.equal(JSON.parse(window.sessionStorage.getItem('dvnt:review-return')).target,target, 'required setup retains intent without bypass');
   }
   const signupUrl='/auth/signup?returnTo='+encodeURIComponent(target);
+  await mount('packages/app/features/auth/screens/LoginScreen.web.tsx','LoginScreen',loginUrl+'&social=google&error=signup_disabled');
+  assert.match(document.body.textContent,/Create your account first to verify your age/);
+  const startSignup = [...document.querySelectorAll('button')].find(b=>b.textContent==='Create an account to continue');
+  assert.ok(startSignup);
+  await React.act(async()=>startSignup.click());
+  assert.deepEqual(state.navigation,[signupUrl+'&entry=login'],'Google signup-required notice retains the original destination');
+
   await mount('packages/app/features/auth/screens/LoginScreen.web.tsx','LoginScreen',loginUrl);
   const signupLink = [...document.querySelectorAll('button')].find(b=>b.textContent==='Sign up');
   assert.ok(signupLink); await React.act(async()=>signupLink.click());
   assert.deepEqual(state.navigation,[signupUrl+'&entry=login'], 'Rate signup handoff remains distinct from a direct Join invitation');
   await mount('packages/app/features/auth/screens/SignupScreen.web.tsx','SignupScreen',signupUrl);
-  await React.act(async () => onSubmit({value:{dateOfBirth:'1990-01-01'}}));
+  await React.act(async () => onSubmit({value:{dateOfBirth:'02302000'}}));
+  assert.equal(state.signup,undefined,'impossible US dates never submit');
+  assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Continue'));
+  await React.act(async () => onSubmit({value:{dateOfBirth:'02292000'}}));
   const terms = [...document.querySelectorAll('button')].find(b=>b.textContent.includes('I agree'));
   assert.ok(terms);
   await React.act(async () => terms.click());
-  await React.act(async () => onSubmit({value:{email:'member@example.invalid',password:'fixture-only',username:'member',dateOfBirth:'1990-01-01'}}));
+  await React.act(async () => onSubmit({value:{email:'member@example.invalid',password:'fixture-only',username:'member',dateOfBirth:'02/29/2000'}}));
   assert.equal(JSON.parse(window.sessionStorage.getItem('dvnt:signup:continuation')).authId, 'auth-a');
+  assert.equal(state.signup.dateOfBirth,'2000-02-29','US birthday is normalized before sending to strict auth API');
   assert.equal(state.signup.callbackURL,'https://fixture.invalid/auth/verify-email?returnTo='+encodeURIComponent(target));
   const start = [...document.querySelectorAll('button')].find(b=>b.textContent.includes('Start secure'));
   await React.act(async () => start.click());
@@ -224,8 +238,8 @@ async function mount(file, exportName, pathname, options={}) {
       const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === label);
       assert.ok(button); await React.act(async () => button.click());
     }
-    assert.equal(state.social.callbackURL, '/auth/social-callback?returnTo=' + encodeURIComponent(target));
-    assert.equal(state.social.errorCallbackURL, loginUrl);
+    assert.equal(state.social.callbackURL, 'https://fixture.invalid/auth/social-callback?social=google&returnTo=' + encodeURIComponent(target));
+    assert.equal(state.social.errorCallbackURL, 'https://fixture.invalid'+loginUrl+'&social=google');
     assert.equal(state.magic.callbackURL, 'https://fixture.invalid/auth/social-callback?returnTo=' + encodeURIComponent(target));
     const forgot = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Forgot password'));
     await React.act(async () => forgot.click());

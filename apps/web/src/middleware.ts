@@ -4,6 +4,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { adminLoginRedirect } from '@dvnt/app/lib/auth/admin-entry'
 import { roomReturnPath } from '@dvnt/app/lib/auth/room-return'
+import { canonicalWebLogin } from '@dvnt/app/lib/auth/web-google-signin'
 
 const BLOG_HOST = 'blog.dvntapp.live'
 
@@ -30,6 +31,9 @@ export function middleware(req: NextRequest) {
   const host = req.headers.get('host') ?? ''
   const url = req.nextUrl
   const path = url.pathname
+  const canonicalLogin = canonicalWebLogin(new URL(req.url))
+  if (canonicalLogin) return NextResponse.redirect(canonicalLogin)
+
   const isBlog = host === BLOG_HOST || host.startsWith('blog.localhost')
 
   if (isBlog) {

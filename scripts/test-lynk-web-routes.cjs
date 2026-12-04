@@ -63,5 +63,12 @@ function request(raw, cookie=false) {
   }
   assert.equal(middleware(request('/admin/collections/posts')).url,'https://dvntapp.live/auth/login?returnTo=%2Fadmin%2Fcollections%2Fposts');
   assert.equal(middleware(request('https://blog.dvntapp.live/hello')).url,'https://blog.dvntapp.live/posts/hello');
+  const aliasLogin='https://www.dvntapp.live/auth/login?returnTo=%2Ffeed%2Fevents%2F133%3Fref%3DPLAY';
+  const canonicalLogin=middleware(request(aliasLogin));
+  assert.deepEqual(JSON.parse(JSON.stringify(canonicalLogin)),{kind:'redirect',url:aliasLogin.replace('www.','')});
+  assert.equal(middleware(request(canonicalLogin.url)).kind,'next');
+  assert.equal(middleware(request('https://www.dvntapp.live/public/events/133')).kind,'next');
+  assert.equal(middleware(request('https://www.dvntapp.live/api/auth/callback/google')).kind,'next');
+
   console.log('PASS: actual Next room redirects + middleware, canonical/legacy aliases, guest/member entry, query injection, malformed/reserved paths and no redirect loops');
 })().catch(error=>{console.error(error);process.exitCode=1;});

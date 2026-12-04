@@ -8,6 +8,7 @@ import { useAuthStore } from '@dvnt/app/lib/stores/auth-store';
 import { resumeAuthSession } from '@dvnt/app/lib/auth-client';
 import { isStaffReturnTo, loginPathWithReturn, readReturnToFromUrl, welcomePathWithReturn } from '@dvnt/app/lib/auth/return-to';
 import { captureAuthContinuation } from '@dvnt/app/lib/auth/continuation-guard';
+import { googleLoginFailurePath } from '@dvnt/app/lib/auth/web-google-signin';
 
 /**
  * OAuth landing (Google → Better Auth → here). The session cookie is already
@@ -44,7 +45,11 @@ function SocialCallbackContent() {
         const destination = readReturnToFromUrl('/feed');
         router.replace(welcomeDone || isStaffReturnTo(destination) ? destination : welcomePathWithReturn(destination));
       } catch {
-        if (stillCurrent()) router.replace(loginPathWithReturn(readReturnToFromUrl('')));
+        if (stillCurrent()) {
+          const destination = readReturnToFromUrl('');
+          const isGoogle = new URLSearchParams(window.location.search).get('social') === 'google';
+          router.replace(isGoogle ? googleLoginFailurePath(destination) : loginPathWithReturn(destination));
+        }
       } finally {
         continuation?.release();
       }
