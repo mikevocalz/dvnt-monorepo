@@ -213,6 +213,22 @@ function load(relative) {
   } finally {await flush(()=>root.unmount());node.remove();}
  }
 
+ // The ticket editor reports a saved visibility restriction without changing it.
+ resetInteractions();
+ {
+  const priorHidden=event.isHidden;
+  event.isHidden=true;
+  const node=document.createElement('div');document.body.append(node);const root=createRoot(node);
+  try {
+   await flush(()=>root.render(React.createElement(web)));
+   assert.match(node.querySelector('[data-testid="ticket-audience"]').textContent,/Hidden event.*invited accounts.*link alone does not give access/is);
+   await flush(()=>store.getState().setIsHidden(false));
+   assert.equal(node.querySelector('[data-testid="ticket-audience"]'),null);
+   assert.equal(state.saves.length,0,'changing a draft switch must not publish anything');
+   count++;
+  } finally {event.isHidden=priorHidden;await flush(()=>root.unmount());node.remove();resetInteractions();}
+ }
+
  // Hydrate an existing scheduled standalone tier on a different local clock.
  resetInteractions();
  {

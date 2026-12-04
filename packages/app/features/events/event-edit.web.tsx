@@ -1049,6 +1049,12 @@ export function EventEditScreen() {
             />
           </label>
 
+          {s.ticketingEnabled && s.isHidden ? (
+            <p className="text-xs text-white/60" data-testid="ticket-audience">
+              Hidden event. Only organizers, invited accounts, and admission
+              ticket holders can open it. A link alone does not give access.
+            </p>
+          ) : null}
           {s.ticketingEnabled ? (
             <div className="flex flex-col gap-3 mt-1">
               <div className="flex items-center justify-between">
