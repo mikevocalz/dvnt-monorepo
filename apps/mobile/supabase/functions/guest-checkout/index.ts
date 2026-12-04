@@ -243,15 +243,13 @@ Deno.serve(async (req) => {
 
     // Tier must belong to the event, be on sale, and have inventory.
     const linkModeEnabled = Deno.env.get("DVNT_LINKED_ADMISSION_PRODUCTS") === "true";
-    const { data: tier } = await supabase
-      .from("ticket_types")
-      .select(
-        "id, event_id, name, price_cents, is_active, is_sold_out, status, sale_start, sale_end, quantity_total, quantity_sold, quantity_held, max_per_user, max_per_order, tier_visibility, unlock_code, unlocks_after_tier_id" + (linkModeEnabled ? ", online_sale_mode" : ""),
-      )
-      .eq("id", ticketTypeId)
-      .single();
+    const tiers = supabase.from("ticket_types");
+    const tierLookup = linkModeEnabled
+      ? tiers.select("id, event_id, name, price_cents, is_active, is_sold_out, status, sale_start, sale_end, quantity_total, quantity_sold, quantity_held, max_per_user, max_per_order, tier_visibility, unlock_code, unlocks_after_tier_id, online_sale_mode")
+      : tiers.select("id, event_id, name, price_cents, is_active, is_sold_out, status, sale_start, sale_end, quantity_total, quantity_sold, quantity_held, max_per_user, max_per_order, tier_visibility, unlock_code, unlocks_after_tier_id");
+    const { data: tier } = await tierLookup.eq("id", ticketTypeId).single();
     if (!tier || tier.event_id !== eventId) return err("tier_not_found", "Ticket type not found.", 404);
-    if (linkModeEnabled && tier.online_sale_mode === "with_admission") {
+    if ("online_sale_mode" in tier && tier.online_sale_mode === "with_admission") {
       return err("linked_product_requires_admission", "Add this extra to an admission ticket in the same checkout.", 409);
     }
     // Sell tickets controls PAID sales, not free RSVP admission. Only a

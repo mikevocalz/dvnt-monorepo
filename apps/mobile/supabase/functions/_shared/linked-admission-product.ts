@@ -39,12 +39,19 @@ export function admitsLinkedProductCart(
 
 /** Read only the server-owned sale mode and category. A failed read blocks
  * the affected checkout rather than silently permitting a different basket. */
+type LinkedProductReadClient = {
+  from(table: "ticket_types"): {
+    select(columns: "id,event_id,category,online_sale_mode"): {
+      in(column: "id", ids: string[]): PromiseLike<{ data: ServerTier[] | null; error: unknown }>;
+    };
+  };
+};
 export async function checkLinkedProductCart(
-  db: { from(table: string): { select(cols: string): { in(key: string, ids: string[]): PromiseLike<{
-    data: ServerTier[] | null; error: unknown;
-  }> } } },
+  client: unknown,
   eventId: number, buyerId: string, lines: readonly CartLine[],
 ): Promise<boolean> {
+  // Only this fixed, extensively tested projection crosses the client boundary.
+  const db = client as LinkedProductReadClient;
   const ids = [...new Set(lines.flatMap(l => l.tierId ? [l.tierId] : []))];
   if (!ids.length) return true;
   const { data, error } = await db.from("ticket_types").select("id,event_id,category,online_sale_mode").in("id", ids);
