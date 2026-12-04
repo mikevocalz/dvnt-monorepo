@@ -125,7 +125,7 @@ function fixture(options={}){
  }
  return{tables,writes,stripe,emails,usage,logs,profileCalls,qr,load,call,
   quote:(body={})=>call({action:'quote',quote_request:{...selection,...body}}),
-  pay:(body={})=>call({...selection,...body})};
+  pay:(body={})=>call({...selection,guest_birthday:"1990-01-01",...body})};
 }
 function stripeTotal(params){
  let total=0;for(let i=0;params[`line_items[${i}][quantity]`];i++)

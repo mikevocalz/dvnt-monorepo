@@ -10,6 +10,8 @@
  */
 import { checkFullName, parseWebGuestTicketContact } from "@dvnt/app/lib/checkout/profile-fields";
 import { useEffect } from "react";
+import { normalizeWebBirthday } from "@dvnt/app/lib/auth/web-signup-birthday";
+import { calculateAge } from "@dvnt/app/lib/utils/age-verification";
 import { Minus, Plus, Lock, CheckCircle2 } from "lucide-react";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { useGuestCheckoutStore } from "@dvnt/app/lib/stores/guest-checkout-store";
@@ -74,6 +76,12 @@ export function GuestCheckoutSheet() {
       s.patch({ error: !contact.ok ? contact.message : !name.ok ? name.message : "Check your contact details." });
       return;
     }
+    const birthday = normalizeWebBirthday(current.birthday);
+    const age = birthday ? calculateAge(birthday) : null;
+    if (age === null || age < 0 || age > 120) {
+      s.patch({ error: "Enter a valid birthday as MM/DD/YYYY." });
+      return;
+    }
     if (namesRequired) {
       for (let i = 0; i < s.quantity; i++) {
         if (!(s.attendeeNames[i] ?? "").trim()) {
@@ -94,6 +102,7 @@ export function GuestCheckoutSheet() {
         guest_username: contact.username,
         guest_name: name.value,
         guest_phone: contact.phone,
+        guest_birthday: birthday,
         idempotency_key: s.requestKey,
         discount_code: s.discountCode,
         promoter_code: s.trackedPromoterCode,
@@ -131,6 +140,7 @@ export function GuestCheckoutSheet() {
       s.patch({
         loading: false,
         done: true,
+        birthday: "",
         resultCount: data.count ?? s.quantity,
         error: null,
       });
@@ -140,6 +150,7 @@ export function GuestCheckoutSheet() {
     }
     if (url) {
       // Redirect to Stripe's hosted checkout.
+      s.patch({ birthday: "" });
       window.location.href = url;
       return;
     }
@@ -175,6 +186,17 @@ export function GuestCheckoutSheet() {
           <div className="text-sm text-white/50">{s.eventTitle}</div>
           {eventWhen ? <div className="text-sm text-white/50">{eventWhen}</div> : null}
         </div>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium uppercase tracking-wide text-white/45">Date of birth</span>
+          <input
+            type="text" inputMode="numeric" autoComplete="bday" required
+            disabled={s.loading} value={s.birthday} placeholder="MM/DD/YYYY"
+            onChange={(e) => s.patch({ birthday: e.target.value, error: null })}
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white outline-none focus:border-[#3FDCFF]"
+          />
+          <span className="text-[11px] text-white/60">Used only to check age eligibility. Bring ID to age-restricted events.</span>
+        </label>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium uppercase tracking-wide text-white/45">Email</span>

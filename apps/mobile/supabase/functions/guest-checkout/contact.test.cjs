@@ -63,7 +63,7 @@ test('free web checkout captures contact in the allocator and binds replays with
 test('new web envelope has no legacy purchase fields and requires explicit final ack',async()=>{
  const f=fixture({projectSelect:true});
  const {event_id,ticket_type_id,quantity}= {event_id:1,ticket_type_id:f.tables.ticket_types[0].id,quantity:1};
- const envelope={action:'checkout',checkout_contact_version:1,web_ticket_checkout:{event_id,ticket_type_id,quantity,guest_email:'fixture@example.test',...webContact}};
+ const envelope={action:'checkout',checkout_contact_version:1,web_ticket_checkout:{event_id,ticket_type_id,quantity,guest_email:'fixture@example.test',guest_birthday:'1990-01-01',...webContact}};
  for(const key of ['event_id','tier_id','ticket_type_id','guest_email'])assert.equal(envelope[key],undefined);
  const r=await f.call(envelope);assert.equal(r.data.ok,true,JSON.stringify(r.data));
  assert.equal(r.data.webTicketContactVersion,1);

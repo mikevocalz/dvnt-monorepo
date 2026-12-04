@@ -50,3 +50,12 @@ test("a previous event’s paying cart cannot hijack a new purchase", () => {
   assert.equal(shouldResumeEventPaymentCart({ ...oldCart, status: "completed" }, "90"), false);
   assert.equal(shouldResumeEventPaymentCart(null, "133"), false);
 });
+
+test("only published, public AFTER PLAY with its 21+ setting has the Spicy guest ticket entry", () => {
+  const event = { ...publicEvent, nsfw: true, id: 133, ageRestriction: "21+" };
+  assert.equal(webEventPurchaseRoute(false, event), "guest");
+  assert.equal(webEventPurchaseRoute(true, event), "member");
+  for (const changed of [{ id: 134 }, { ageRestriction: "18+" }, { isHidden: true }, { visibility: "private" }]) {
+    assert.equal(webEventPurchaseRoute(false, { ...event, ...changed }), "sign-in");
+  }
+});

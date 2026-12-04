@@ -1,6 +1,8 @@
 import { loginPathWithReturn } from "../auth/return-to.ts";
 
 type PurchaseEvent = {
+  id?: string | number | null;
+  ageRestriction?: string | null;
   visibility?: string | null;
   nsfw?: boolean | null;
   isHidden?: boolean | null;
@@ -14,7 +16,10 @@ export function webEventPurchaseRoute(
   now = Date.now(),
 ): "member" | "guest" | "sign-in" {
   if (authenticated) return "member";
-  if (!event || event.visibility !== "public" || event.nsfw === true || event.isHidden === true) return "sign-in";
+  if (!event || event.visibility !== "public" || event.isHidden === true) return "sign-in";
+  // AFTER PLAY only; see server-owned eligibility in guest-birthday.ts.
+  if (event.nsfw === true &&
+    !(String(event.id) === "133" && event.ageRestriction === "21+")) return "sign-in";
   if (event.publishAt) {
     const publishedAt = Date.parse(event.publishAt);
     if (!Number.isFinite(publishedAt) || publishedAt > now) return "sign-in";

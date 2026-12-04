@@ -1,3 +1,4 @@
+import { allowsSpicyGuestTicketPurchase, guestBirthdayError } from "../_shared/guest-birthday.ts";
 /**
  * Edge Function: guest-checkout
  *
@@ -221,12 +222,17 @@ Deno.serve(async (req) => {
     // Enforce guest eligibility here before quotes, holds, orders or payments.
     const { data: ev } = await supabase
       .from("events")
-      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at")
+      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at, age_restriction")
       .eq("id", eventId)
       .single();
     // A guest has no account, so no relationship can open a hidden or
     // not-yet-published event: it reads as missing, like a private one.
-    if (!ev || ev.visibility !== "public" || ev.nsfw === true || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (!ev || ev.visibility !== "public" || (ev.nsfw === true && !allowsSpicyGuestTicketPurchase(ev)) || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (!isQuote) {
+      const birthdayError = guestBirthdayError(body.guest_birthday, ev.age_restriction);
+      if (birthdayError) return err(birthdayError.code, birthdayError.message, 400);
+    }
+
     if (ev.status === "cancelled" || ev.status === "canceled") return err("event_cancelled", "This event was cancelled.");
     if (ev.status !== "active")
       return err("event_unavailable", "Tickets aren't available for this event.", 409);
