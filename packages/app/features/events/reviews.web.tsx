@@ -21,11 +21,13 @@
  * content max-w-2xl, bg #06070d, accent cyan #3FDCFF.
  */
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowLeft, Star, PenSquare } from "lucide-react";
+import { useEventFeedbackMode, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
 import { useEventReviews, useCreateEventReview } from "@dvnt/app/lib/hooks/use-event-reviews";
+import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useEventReviewDraftStore } from "@dvnt/app/lib/stores/event-review-draft-store";
 import { Dialog } from "@dvnt/ui";
@@ -96,7 +98,20 @@ export function EventReviewsScreen() {
   const { data: reviewsRaw, isLoading } = useEventReviews(eventId, 100);
   const reviews = (reviewsRaw as ReviewRow[] | undefined) ?? [];
 
-  const openComposer = useEventReviewDraftStore((s) => s.openComposer);
+  const viewer = String(useAuthStore((state) => state.user?.authId || state.user?.id || ""));
+  const feedbackMode = useEventFeedbackMode(eventId, viewer);
+  const openDraft = useEventReviewDraftStore((s) => s.openComposer);
+  const [intent, setIntent] = useState<{ eventId: string; viewer: string; private: boolean } | null>(null);
+  const openComposer = () => {
+    if (typeof feedbackMode.data !== "boolean") return;
+    if (!viewer) {
+      router.push(loginPathWithReturn(`/feed/events/${eventId}/reviews`));
+      return;
+    }
+    setIntent({ eventId, viewer, private: feedbackMode.data });
+    openDraft();
+  };
+  const actionLabel = feedbackMode.data === true ? "Send private feedback" : "Write a review";
 
   // avg + 5-star distribution, derived from the same review list as native.
   const stats = useMemo(() => {
@@ -142,15 +157,17 @@ export function EventReviewsScreen() {
         <h1 className="flex-1 text-[17px] font-bold">Reviews</h1>
         <button
           onClick={openComposer}
-          aria-label="Write a review"
+          aria-label={actionLabel}
+          disabled={typeof feedbackMode.data !== "boolean"}
           className="flex items-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-sm font-semibold text-[#3FDCFF] active:scale-95"
         >
           <PenSquare size={16} color={ACCENT} />
-          Write
+          {actionLabel}
         </button>
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4">
+        {feedbackMode.isError ? <button type="button" className="text-sm text-[#3FDCFF]" onClick={() => void feedbackMode.refetch()}>Retry loading feedback options</button> : null}
         {isLoading && reviews.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24">
             <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-cyan-500 animate-spin" />
@@ -161,13 +178,14 @@ export function EventReviewsScreen() {
             <Star size={36} color="#666" strokeWidth={1.5} />
             <p className="mt-1 text-[17px] font-bold text-white">No reviews yet</p>
             <p className="text-[13px] leading-[18px] text-white/60">
-              Check back after the event — attendees can rate it then.
+              {feedbackMode.data === true ? "Attendees can send private feedback after the event." : "Check back after the event. Attendees can rate it then."}
             </p>
             <button
               onClick={openComposer}
+              disabled={typeof feedbackMode.data !== "boolean"}
               className="mt-4 rounded-xl bg-[#3FDCFF] px-5 py-2.5 text-sm font-bold text-black active:scale-95"
             >
-              Write a review
+              {actionLabel}
             </button>
           </div>
         ) : (
@@ -282,7 +300,7 @@ export function EventReviewsScreen() {
         )}
       </main>
 
-      <WriteReviewComposer eventId={eventId} />
+      {intent && intent.eventId === eventId && intent.viewer === viewer ? <WriteReviewComposer eventId={eventId} viewer={viewer} isPrivate={intent.private} onModeError={() => void feedbackMode.refetch()} /> : null}
     </div>
   );
 }
@@ -295,7 +313,7 @@ export default EventReviewsScreen;
  * calls the SACRED `useCreateEventReview()` mutation native uses; the rating is
  * picked with raw lucide-react Star buttons (filled cyan when selected).
  */
-function WriteReviewComposer({ eventId }: { eventId: string }) {
+function WriteReviewComposer({ eventId, viewer, isPrivate, onModeError }: { eventId: string; viewer: string; isPrivate: boolean; onModeError: () => void }) {
   const open = useEventReviewDraftStore((s) => s.open);
   const rating = useEventReviewDraftStore((s) => s.rating);
   const comment = useEventReviewDraftStore((s) => s.comment);
@@ -306,10 +324,17 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
   const user = useAuthStore((s) => s.user);
   const createReview = useCreateEventReview();
 
-  const canSubmit = rating > 0 && !createReview.isPending;
+  const privateFeedback = useSubmitPrivateEventFeedback(eventId, viewer);
+  const busy = createReview.isPending || privateFeedback.isPending;
+  const failed = createReview.isError || privateFeedback.isError;
+  const canSubmit = rating > 0 && !busy;
 
   const submit = () => {
     if (!canSubmit) return;
+    if (isPrivate) {
+      privateFeedback.mutate({ rating, comment: comment.trim() }, { onSuccess: reset, onError: onModeError });
+      return;
+    }
     createReview.mutate(
       {
         eventId,
@@ -317,7 +342,7 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
         comment: comment.trim() || undefined,
         authorUsername: user?.username,
       },
-      { onSuccess: () => reset() },
+      { onSuccess: reset, onError: onModeError },
     );
   };
 
@@ -325,14 +350,14 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
     <Dialog
       open={open}
       onClose={() => {
-        if (!createReview.isPending) reset();
+        if (!busy) reset();
       }}
-      title="Write a review"
+      title={isPrivate ? "Send private feedback" : "Write a review"}
       footer={
         <>
           <button
             type="button"
-            disabled={createReview.isPending}
+            disabled={busy}
             onClick={reset}
             className="flex-1 rounded-xl border border-white/10 py-3 font-semibold text-white disabled:opacity-50"
           >
@@ -344,12 +369,13 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
             onClick={submit}
             className="flex-1 rounded-xl bg-[#3FDCFF] py-3 font-bold text-black disabled:opacity-40"
           >
-            {createReview.isPending ? "Submitting…" : "Submit"}
+            {busy ? "Sending…" : isPrivate ? "Send privately" : "Post review"}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
+        {isPrivate ? <p className="text-sm text-white/65">Signed-in attendees can send this after the event. Only the host and admin co-hosts can read it.</p> : null}
         {/* Star picker — raw Star buttons, filled cyan when selected. */}
         <div className="flex flex-col items-center gap-2">
           <span className="text-sm font-medium text-white/60">
@@ -379,6 +405,7 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
 
         {/* Comment */}
         <textarea
+          maxLength={2000}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Share your experience (optional)…"
@@ -386,9 +413,9 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
           className="w-full resize-none rounded-xl border border-white/12 bg-white/4 px-3 py-2.5 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/50"
         />
 
-        {createReview.isError ? (
+        {failed ? (
           <p className="text-sm text-rose-400">
-            Couldn&apos;t submit your review. Please try again.
+            Feedback wasn&apos;t sent. Check the event&apos;s feedback setting and try again.
           </p>
         ) : null}
       </div>

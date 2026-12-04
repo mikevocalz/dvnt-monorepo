@@ -78,6 +78,7 @@ import {
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { resolveEventSchedule } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePickerWeb } from "@dvnt/app/features/events/ui/event-zone-picker.web";
+import { EventPrivateFeedbackSettings } from "@dvnt/app/components/event/event-private-feedback-settings.web";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import {
@@ -154,6 +155,7 @@ export function EventEditScreen() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   // The public host projection uses a different ID space. Ask the server for
   // this account's accepted role instead of comparing it with a display ID.
+  const feedbackViewer = String(useAuthStore((state) => state.user?.authId || state.user?.id || ""));
   const editRole = useEventRole(id);
   const mayEdit = isAuthenticated && editRole.hasResolved && canEditEvent(editRole.role);
   const editAccess = useRef({ id, mayEdit });
@@ -1110,6 +1112,8 @@ export function EventEditScreen() {
         </Section>
 
         {canManageStaff(editRole.role) && <EventFollowupSettings eventId={Number(id)} />}
+
+        {canManageStaff(editRole.role) && <EventPrivateFeedbackSettings key={`${id}:${feedbackViewer}`} eventId={String(id)} viewer={feedbackViewer} />}
 
         {/* More details */}
         <Section title="More Details">

@@ -118,6 +118,7 @@ import {
   useJoinWaitlist,
   useLeaveWaitlist,
 } from "@dvnt/app/lib/hooks/use-event-waitlist";
+import { useEventFeedbackMode, useSubmitPrivateEventFeedback } from "@dvnt/app/lib/hooks/use-event-private-feedback.web";
 import { useCreateEventReview } from "@dvnt/app/lib/hooks/use-event-reviews";
 import { useContentTranslation } from "@dvnt/app/lib/stores/translation-store";
 import { shouldShowTranslateButton } from "@dvnt/app/lib/utils/language-detection";
@@ -705,31 +706,42 @@ export function EventDetailScreen() {
 
   // ── 4. REVIEW SUBMIT — real create-review mutation ───────────────────
   const createReview = useCreateEventReview();
+  const feedbackViewer = String(useAuthStore((state) => state.user?.authId || state.user?.id || ""));
+  const feedbackMode = useEventFeedbackMode(eventId, feedbackViewer);
+  const privateFeedback = useSubmitPrivateEventFeedback(eventId, feedbackViewer);
+  const [reviewIntent, setReviewIntent] = useState<{ eventId: string; viewer: string; private: boolean } | null>(null);
+  const reviewComposerOpen = reviewOpen && !!reviewIntent && reviewIntent.eventId === eventId && reviewIntent.viewer === feedbackViewer;
+  const reviewBusy = createReview.isPending || privateFeedback.isPending;
+  const openReviewComposer = () => {
+    if (typeof feedbackMode.data !== "boolean") return;
+    gateAuth(() => {
+      privateFeedback.reset();
+      setReviewIntent({ eventId, viewer: feedbackViewer, private: feedbackMode.data === true });
+      setReviewOpen(true);
+    });
+  };
   const handleSubmitReview = () => {
-    if (!eventId || createReview.isPending) return;
+    if (!reviewComposerOpen || !eventId || reviewBusy) return;
+    const onSuccess = () => {
+      setReviewOpen(false);
+      setReviewText("");
+      setReviewRating(5);
+      showToast("success", reviewIntent.private ? "Private feedback sent" : "Review posted", "Thanks for the feedback!");
+    };
+    const onError = () => {
+      void feedbackMode.refetch();
+      showToast("error", "Feedback not sent", "Check the event’s feedback setting and try again.");
+    };
+    if (reviewIntent.private) {
+      privateFeedback.mutate({ rating: reviewRating, comment: reviewText.trim() }, { onSuccess, onError });
+      return;
+    }
     createReview.mutate(
-      {
-        eventId,
-        rating: reviewRating,
-        comment: reviewText.trim() || undefined,
-        authorUsername: me,
-      },
-      {
-        onSuccess: () => {
-          setReviewOpen(false);
-          setReviewText("");
-          setReviewRating(5);
-          showToast("success", "Review posted", "Thanks for the feedback!");
-        },
-        onError: (err: any) =>
-          showToast(
-            "error",
-            "Couldn't post review",
-            err?.message || "Try again in a moment.",
-          ),
-      },
+      { eventId, rating: reviewRating, comment: reviewText.trim() || undefined, authorUsername: me },
+      { onSuccess, onError },
     );
   };
+  const feedbackAction = feedbackMode.data === true ? "Send private feedback" : "Write a review";
 
   // ── 5. TRANSLATION — caption/description translate toggle ────────────
   const descText = ((full ?? listPreview) as any)?.description ?? "";
@@ -2082,6 +2094,7 @@ export function EventDetailScreen() {
 
           {/* Existing Ratings & Reviews section: email links reveal, never auto-submit. */}
           <div id="reviews" ref={reviewSectionRef} tabIndex={-1} className="scroll-mt-24 outline-none" aria-label="Ratings & Reviews">
+          {feedbackMode.isError ? <button type="button" className="text-sm text-[#3FDCFF]" onClick={() => void feedbackMode.refetch()}>Retry loading feedback options</button> : null}
           {avgRating > 0 || reviews.length > 0 ? (
             <Section title="Ratings & Reviews" Icon={Star}>
               {avgRating > 0 ? (
@@ -2125,22 +2138,24 @@ export function EventDetailScreen() {
               {/* 4. REVIEW SUBMIT — opens the write-a-review dialog. */}
               {!isHost ? (
                 <button
-                  onClick={() => gateAuth(() => setReviewOpen(true))}
+                  onClick={openReviewComposer}
+                  disabled={typeof feedbackMode.data !== "boolean"}
                   className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
                 >
-                  <Star size={14} /> Write a review
+                  <Star size={14} /> {feedbackAction}
                 </button>
               ) : null}
             </Section>
           ) : !isHost ? (
             // No reviews yet — still surface the write-a-review affordance.
             <Section title="Ratings & Reviews" Icon={Star}>
-              <p className="text-white/50 text-sm">No reviews yet.</p>
+              <p className="text-white/50 text-sm">{feedbackMode.data === true ? "The organizers are collecting new feedback privately." : "No reviews yet."}</p>
               <button
-                onClick={() => gateAuth(() => setReviewOpen(true))}
+                onClick={openReviewComposer}
+                  disabled={typeof feedbackMode.data !== "boolean"}
                 className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
               >
-                <Star size={14} /> Write a review
+                <Star size={14} /> {feedbackAction}
               </button>
             </Section>
           ) : null}
@@ -2512,30 +2527,33 @@ export function EventDetailScreen() {
 
       {/* 4(b). WRITE A REVIEW — star picker + text → useCreateEventReview. */}
       <Dialog
-        open={reviewOpen}
+        open={reviewComposerOpen}
         onClose={() => {
-          if (!createReview.isPending) setReviewOpen(false);
+          if (!reviewBusy) setReviewOpen(false);
         }}
-        title="Write a review"
+        title={reviewIntent?.private ? "Send private feedback" : "Write a review"}
         footer={
           <>
             <button
-              disabled={createReview.isPending}
+              disabled={reviewBusy}
               onClick={() => setReviewOpen(false)}
               className="flex-1 rounded-xl border border-white/10 py-3 font-semibold text-white disabled:opacity-50"
             >
               Cancel
             </button>
             <button
-              disabled={createReview.isPending}
+              disabled={reviewBusy}
               onClick={handleSubmitReview}
               className="flex-1 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] py-3 font-semibold text-white disabled:opacity-50"
             >
-              {createReview.isPending ? "Posting…" : "Post review"}
+              {reviewBusy ? "Sending…" : reviewIntent?.private ? "Send privately" : "Post review"}
             </button>
           </>
         }
       >
+        {reviewIntent?.private ? (
+          <p className="mb-3 text-sm text-white/65">Signed-in attendees can send this after the event. Only the host and admin co-hosts can read it.</p>
+        ) : null}
         <div className="flex items-center gap-1 mb-3">
           {[1, 2, 3, 4, 5].map((n) => (
             <button
@@ -2552,6 +2570,7 @@ export function EventDetailScreen() {
           ))}
         </div>
         <textarea
+          maxLength={2000}
           value={reviewText}
           onChange={(ev) => setReviewText(ev.target.value)}
           placeholder="Share how the event went…"
