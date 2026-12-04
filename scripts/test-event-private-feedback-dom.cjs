@@ -81,3 +81,64 @@ test('organizer web control saves and reloads; private feedback is requested onl
     dom.window.close();
   }
 });
+
+test('attendee review UI explicitly submits to the private channel and never falls back to a public post', async () => {
+  const dom = new JSDOM('<div id="root"></div>', {url:'https://fixture.invalid'});
+  global.window = dom.window;
+  global.document = dom.window.document;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  let mode = true;
+  let publicPosts = 0;
+  const privateRequests = [];
+  const supabase = { async rpc(name,args) {
+    if (name === 'get_event_feedback_mode') return {data:mode};
+    assert.equal(name,'submit_event_private_feedback');
+    privateRequests.push(args);
+    return mode ? {} : {error:new Error('mode changed')};
+  }};
+  const hooks = load('packages/app/lib/hooks/use-event-private-feedback.web.ts', {'../supabase/client':{supabase}});
+  const draft = load('packages/app/lib/stores/event-review-draft-store.ts');
+  const h = React.createElement;
+  const { EventReviewsScreen } = load('packages/app/features/events/reviews.web.tsx', {
+    '@dvnt/app/lib/hooks/use-event-private-feedback.web':hooks,
+    '@dvnt/app/lib/hooks/use-event-reviews': {
+      useEventReviews:() => ({data:[],isLoading:false}),
+      useCreateEventReview:() => ({ mutate:() => { ++publicPosts; } }),
+    },
+    '@dvnt/app/lib/stores/event-review-draft-store':draft,
+    '@dvnt/app/lib/stores/auth-store': { useAuthStore:select=>select({user:{id:7,authId:'guest'}}) },
+    '@dvnt/app/lib/auth/return-to': { loginPathWithReturn:(path)=>'/login?returnTo='+path },
+    'solito/navigation': { useParams:()=>({id:11}), useRouter:()=>({back(){},push(){}}) },
+    '@tanstack/react-virtual': { useVirtualizer:()=>({getVirtualItems:()=>[]}) },
+    'lucide-react': { ArrowLeft:()=>null, Star:()=>null, PenSquare:()=>null },
+    '@dvnt/ui': { Dialog:({open,title,footer,children})=>open ? h('div',{role:'dialog'},title,children,footer) : null },
+  });
+  const client = new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
+  const root = createRoot(document.getElementById('root'));
+  const flush = async () => React.act(async () => new Promise(r=>setTimeout(r,20)));
+  const click = async (el) => { await React.act(async () => el.click()); await flush(); };
+  const open = async () => click(document.querySelector('button[aria-label="Send private feedback"]'));
+  const send = async () => click([...document.querySelectorAll('[role=dialog] button')].find(el=>el.textContent==='Send privately'));
+  try {
+    await React.act(async () => root.render(h(QueryClientProvider,{client},h(EventReviewsScreen))));
+    await flush();
+    await open();
+    assert.match(document.querySelector('[role=dialog]').textContent,/Only the host and admin co-hosts can read it/);
+    await click(document.querySelector('[aria-label="1 star"]'));
+    await send();
+    assert.deepEqual(privateRequests,[{p_event_id:11,p_rating:1,p_comment:''}]);
+    assert.equal(publicPosts,0);
+    assert.equal(document.querySelector('[role=dialog]'),null);
+    await open();
+    await click(document.querySelector('[aria-label="5 stars"]'));
+    mode = false;
+    await send();
+    assert.equal(publicPosts,0);
+    assert.equal(privateRequests.length,2);
+    assert.match(document.querySelector('[role=dialog]').textContent,/wasn.t sent/);
+  } finally {
+    await React.act(async () => root.unmount());
+    client.clear();
+    dom.window.close();
+  }
+});
