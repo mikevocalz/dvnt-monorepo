@@ -95,7 +95,6 @@ type CheckoutSlot = {
   created_at: string;
 };
 
-const SLOTS = "sneaky_checkout_slots";
 // Keep uncertain attempts fail-closed well inside Stripe's idempotency
 // retention. Once the provider id is known, its status decides, not a timer.
 const REPLAY_WINDOW_MS = 60 * 60 * 1000;
@@ -120,12 +119,12 @@ async function checkoutSlot(
 ): Promise<CheckoutSlot> {
   // Postgres uniqueness, not an Edge-process mutex. An ignored conflict
   // must load the winning row, which might bind another plan or attempt.
-  const { data: claimed, error: claimError } = await supabase.from(SLOTS)
+  const { data: claimed, error: claimError } = await supabase.from("sneaky_checkout_slots")
     .upsert(scope, { onConflict: "host_id", ignoreDuplicates: true })
     .select("*").maybeSingle<CheckoutSlot>();
   if (claimError) throw new Error("Checkout reservation unavailable. Try again later.");
   if (claimed) return claimed;
-  const { data: winner, error } = await supabase.from(SLOTS)
+  const { data: winner, error } = await supabase.from("sneaky_checkout_slots")
     .select("*").eq("host_id", scope.host_id).maybeSingle<CheckoutSlot>();
   if (error || !winner) throw new Error("Checkout reservation unavailable. Try again later.");
   return winner;
@@ -373,7 +372,7 @@ Deno.serve(async (req: Request) => {
           ["canceled", "incomplete_expired"].includes(ended.status);
       }
       if (!terminal) return checkoutPending();
-      const { error: releaseError } = await supabase.from(SLOTS).delete()
+      const { error: releaseError } = await supabase.from("sneaky_checkout_slots").delete()
         .eq("host_id", user_id).eq("slot_id", slot.slot_id).eq("stripe_session_id", previous.id);
       if (releaseError) throw new Error("Checkout reservation unavailable. Try again later.");
       // Another waiter may acquire immediately after expiry, so reacquire
