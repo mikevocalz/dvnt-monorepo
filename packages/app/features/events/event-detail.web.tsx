@@ -25,7 +25,7 @@ import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter, usePathname, useSearchParams } from "solito/navigation";
 import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
-import { webEventPurchaseLogin, webEventPurchaseRoute } from "@dvnt/app/lib/tickets/web-event-purchase-route";
+import { shouldResumeEventPaymentCart, shouldShowGuestEventCheckout, webEventPurchaseLogin, webEventPurchaseRoute } from "@dvnt/app/lib/tickets/web-event-purchase-route";
 import {
   formatEventTime,
   eventEnded,
@@ -374,6 +374,7 @@ export function EventDetailScreen() {
   // Comments + the "who's going" attendee list are members-only: logged-out
   // visitors see a blurred teaser with a sign-in prompt, never the real content.
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authHydrated = useAuthStore((s) => s._hasHydrated);
   // Member-only writes require a session. Public ticket purchases use the
   // guest handlers below and never treat missing ticket data as an auth gate.
   const gateAuth = (action: () => void) => {
@@ -388,6 +389,7 @@ export function EventDetailScreen() {
   const openGuestRsvp = useGuestRsvpStore((s) => s.openSheet);
   // Guest paid checkout (paid public events) — no account required (Phase 5.6.3).
   const openGuestCheckout = useGuestCheckoutStore((s) => s.openSheet);
+  const guestCheckoutEventId = useGuestCheckoutStore((s) => s.eventId);
   const menuOpen = useEventDetailUiStore((s) => s.menuOpen);
   const setMenuOpen = useEventDetailUiStore((s) => s.setMenuOpen);
   const inviteOpen = useEventDetailUiStore((s) => s.inviteOpen);
@@ -442,6 +444,16 @@ export function EventDetailScreen() {
   useEffect(() => () => resetUi(), [resetUi]);
 
   const eventId = resolvedId ? String(resolvedId) : "";
+  const purchaseRoute = webEventPurchaseRoute(isAuthenticated, full);
+  // Zustand keeps the guest sheet across route and auth changes. Close a
+  // leftover sheet before it can keep quoting or cover the member checkout.
+  useEffect(() => {
+    if (!authHydrated || !eventId) return;
+    const guest = useGuestCheckoutStore.getState();
+    if (guest.open && (guest.eventId !== eventId || (full && purchaseRoute !== "guest"))) {
+      guest.close();
+    }
+  }, [authHydrated, eventId, full, purchaseRoute]);
   // Tickets links select a service, not an upgrade and never an automatic payment.
   // Keep a missing/sold-out request selected so it cannot silently become GA.
   useEffect(() => {
@@ -929,9 +941,9 @@ export function EventDetailScreen() {
     retryEvent();
     void ticketTypesQuery.refetch();
   };
-  const purchaseRoute = webEventPurchaseRoute(isAuthenticated, full);
   const openGuestPurchase = (selectedId?: string) => {
-    if (purchaseRoute !== "guest") return;
+    const auth = useAuthStore.getState();
+    if (!auth._hasHydrated || webEventPurchaseRoute(auth.isAuthenticated, full) !== "guest") return;
     const purchase = resolveGuestPurchase({
       ...guestPurchaseInput,
       selectedTierId: selectedId,
@@ -1799,12 +1811,15 @@ export function EventDetailScreen() {
                 {isAuthenticated && isFreeRsvp ? <div className="mt-4"><CheckoutPhoneField /></div> : null}
                 <button
                   onClick={() => {
-                    if (purchaseRoute === "sign-in") {
+                    const auth = useAuthStore.getState();
+                    if (!auth._hasHydrated) return;
+                    const route = webEventPurchaseRoute(auth.isAuthenticated, full);
+                    if (route === "sign-in") {
                       router.push(webEventPurchaseLogin(eventId, searchParams));
                       return;
                     }
                     // Eligible public events still allow checkout without an account.
-                    if (purchaseRoute === "guest") {
+                    if (route === "guest") {
                       openGuestPurchase(isFreeRsvp ? undefined : selectedCheckoutTier?.id);
                       return;
                     }
@@ -1828,7 +1843,7 @@ export function EventDetailScreen() {
                     }
                     gateAuth(openCheckout);
                   }}
-                  disabled={isFreeRsvp ? rsvpMutation.isPending : !selectedCheckoutTier || selectedAllowance <= 0}
+                  disabled={!authHydrated || (isFreeRsvp ? rsvpMutation.isPending : !selectedCheckoutTier || selectedAllowance <= 0)}
                   data-testid="event-purchase-action"
                   className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
                 >
@@ -2309,8 +2324,10 @@ export function EventDetailScreen() {
             const cartStore = useCartStore.getState();
             // A payment-bound cart must be recovered, not replaced by a new
             // idempotency key after Back navigation or a second click.
-            if (cartStore.cart && cartStore.cart.status !== "completed" &&
-                (cartStore.cart.paymentIntentId || cartStore.cart.status === "paying")) {
+            // Only recover a payment-bound cart for this event. A cart for
+            // a different event isn't the buyer's current selection. Starting
+            // this cart does not cancel or modify the previous server order.
+            if (shouldResumeEventPaymentCart(cartStore.cart, eventId)) {
               setCheckoutOpen(false);
               router.push("/feed/checkout/review");
               return;
@@ -2690,7 +2707,9 @@ export function EventDetailScreen() {
 
       <Lightbox />
       <GuestRsvpSheet />
-      <GuestCheckoutSheet />
+      {shouldShowGuestEventCheckout(authHydrated, purchaseRoute, eventId, guestCheckoutEventId) ? (
+        <GuestCheckoutSheet />
+      ) : null}
       {/* Private events: "Share" becomes the guest invite — a copied link
           cannot open one (can_view_event gates on event_invites). */}
       <InviteGuestsSheet

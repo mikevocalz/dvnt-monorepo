@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { webEventPurchaseLogin, webEventPurchaseRoute } from "./web-event-purchase-route.ts";
+import { shouldResumeEventPaymentCart, shouldShowGuestEventCheckout, webEventPurchaseLogin, webEventPurchaseRoute } from "./web-event-purchase-route.ts";
 
 const publicEvent = { visibility: "public", nsfw: false };
 
@@ -32,4 +32,21 @@ test("login returns to the member event with ticketing context and no unrelated 
   assert.equal(login.searchParams.get("returnTo"), "/feed/events/42?ref=HOST10&promo=SAVE5&serviceTier=fixture-ticket");
   assert.equal(webEventPurchaseLogin("42", new URLSearchParams("ref=A&ref=B")), "/auth/login?returnTo=%2Ffeed%2Fevents%2F42");
   assert.equal(webEventPurchaseLogin("//other.test", params), "/auth/login");
+});
+
+test("an old guest sheet cannot cover member checkout or persist across event navigation", () => {
+  assert.equal(shouldShowGuestEventCheckout(true, "guest", "42", "42"), true);
+  assert.equal(shouldShowGuestEventCheckout(true, "member", "42", "42"), false);
+  assert.equal(shouldShowGuestEventCheckout(true, "sign-in", "42", "42"), false);
+  assert.equal(shouldShowGuestEventCheckout(true, "guest", "43", "42"), false);
+  assert.equal(shouldShowGuestEventCheckout(false, "guest", "42", "42"), false);
+});
+
+test("a previous event’s paying cart cannot hijack a new purchase", () => {
+  const oldCart = { eventId: "90", status: "paying", paymentIntentId: "fixture-intent" };
+  assert.equal(shouldResumeEventPaymentCart(oldCart, "133"), false);
+  assert.equal(shouldResumeEventPaymentCart(oldCart, "90"), true);
+  assert.equal(shouldResumeEventPaymentCart({ ...oldCart, status: "abandoned" }, "90"), false);
+  assert.equal(shouldResumeEventPaymentCart({ ...oldCart, status: "completed" }, "90"), false);
+  assert.equal(shouldResumeEventPaymentCart(null, "133"), false);
 });

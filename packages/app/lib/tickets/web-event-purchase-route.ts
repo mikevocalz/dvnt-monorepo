@@ -36,3 +36,23 @@ export function webEventPurchaseLogin(
   const suffix = query.toString();
   return loginPathWithReturn(`/feed/events/${eventId}${suffix ? `?${suffix}` : ""}`);
 }
+
+/** Never carry a guest sheet across event navigation or into a member session. */
+export function shouldShowGuestEventCheckout(
+  authHydrated: boolean,
+  route: ReturnType<typeof webEventPurchaseRoute>,
+  eventId: string,
+  guestEventId: string,
+): boolean {
+  return authHydrated && route === "guest" && !!eventId && guestEventId === eventId;
+}
+
+/** Keep duplicate-payment protection on the same event, not on a new event. */
+export function shouldResumeEventPaymentCart(
+  cart: { eventId: string; status: string; paymentIntentId?: string | null } | null | undefined,
+  eventId: string,
+): boolean {
+  return !!cart && cart.eventId === eventId &&
+    cart.status !== "completed" && cart.status !== "abandoned" &&
+    (!!cart.paymentIntentId || cart.status === "paying");
+}
