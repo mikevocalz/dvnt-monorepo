@@ -16,7 +16,7 @@ const PLANS = {
 };
 
 /** One loaded copy of the function with a fake database and a fake Stripe. */
-function harness({ existing = null, customer = 'cus_1', plans = PLANS, legacy = [], providerSubscriptions = [], slotError = false, dropNextResponse = false } = {}) {
+function harness({ existing = null, customer = 'cus_1', plans = PLANS, priceOverrides = {}, legacy = [], providerSubscriptions = [], slotError = false, dropNextResponse = false } = {}) {
   let handler;
   const stripe = [];
   const orders = [];
@@ -84,6 +84,14 @@ function harness({ existing = null, customer = 'cus_1', plans = PLANS, legacy = 
     const method = init.method ?? 'GET';
     if (method === 'POST') {
       stripe.push({ endpoint, key: init.headers['Idempotency-Key'], body: new URLSearchParams(init.body) });
+    }
+    if (method === 'GET' && endpoint.startsWith('/prices/')) {
+      const id = endpoint.split('/').at(-1);
+      const plan = Object.values(PLANS).find(p => p.stripe_price_id === id);
+      if (!plan) return Response.json({ error: { message: 'unknown price' } }, { status: 404 });
+      return Response.json({ id, active: true, currency: 'usd', unit_amount: plan.price_cents,
+        product: plan.stripe_product_id, type: 'recurring', recurring: { interval: 'month', interval_count: 1 },
+        ...priceOverrides });
     }
     if (method === 'GET' && endpoint.startsWith('/checkout/sessions?')) return Response.json({
       has_more: false, data: [...legacy, ...[...sessions.values()].filter(s => s.status === 'open')],
@@ -280,22 +288,36 @@ test('a retried plan change repeats its key; changing back later is a new key', 
   assert.notEqual(h.stripe[2].key, h.stripe[0].key);
 });
 
-test('every Stripe write carries a key; one-time setup keys are stable across retries', async () => {
-  const unseeded = { host_25: { ...PLANS.host_25, stripe_price_id: null, stripe_product_id: null } };
+test('a valid checkout still provisions a customer only with a stable idempotency key', async () => {
   const keys = [];
   for (let i = 0; i < 2; i++) {
-    const h = harness({ customer: null, plans: unseeded });
+    const h = harness({ customer: null });
     await h.call({ plan_id: 'host_25', request_id: REQUEST });
-    assert.deepEqual(h.stripe.map((r) => r.endpoint), ['/customers', '/products', '/prices', '/checkout/sessions']);
+    assert.deepEqual(h.stripe.map((r) => r.endpoint), ['/customers', '/checkout/sessions']);
     for (const r of h.stripe) assert.ok(r.key, `${r.endpoint} has an Idempotency-Key`);
-    keys.push(h.stripe.map((r) => r.key));
+    keys.push(h.stripe[0].key);
   }
-  assert.deepEqual(keys[1].slice(0, 3), keys[0].slice(0, 3));
-  assert.deepEqual(keys[0].slice(0, 3), [
-    `sneaky-customer:${USER}`,
-    'sneaky-product:host_25',
-    'sneaky-price:host_25:prod_new:1500:month',
-  ]);
+  assert.deepEqual(keys, [`sneaky-customer:${USER}`, `sneaky-customer:${USER}`]);
+});
+
+test('missing or wrong provider price never creates a product, price, customer, or checkout', async () => {
+  for (const input of [
+    { plans: { ...PLANS, host_25: { ...PLANS.host_25, stripe_price_id: null } } },
+    { plans: { ...PLANS, host_25: { ...PLANS.host_25, price_cents: 1499 } } },
+    { priceOverrides: { id: 'price_other' } },
+    { priceOverrides: { active: false } },
+    { priceOverrides: { currency: 'cad' } },
+    { priceOverrides: { unit_amount: 1499 } },
+    { priceOverrides: { recurring: { interval: 'year', interval_count: 1 } } },
+    { priceOverrides: { recurring: { interval: 'month', interval_count: 2 } } },
+    { priceOverrides: { type: 'one_time' } },
+    { priceOverrides: { product: 'prod_other' } },
+  ]) {
+    const h = harness({ ...input, customer: null });
+    const denied = await h.call({ plan_id: 'host_25', request_id: REQUEST });
+    assert.equal(denied.code, 'plan_unavailable', JSON.stringify(input));
+    assert.deepEqual(h.stripe, []);
+  }
 });
 
 test('legacy clients without a valid request id reuse the same provider session', async () => {

@@ -11,6 +11,10 @@ import { create } from "zustand";
 
 /** What the billing screens say when sneaky-billing-checkout refuses. */
 export const CHECKOUT_REFUSAL_COPY: Record<string, { title: string; body: string }> = {
+  plan_unavailable: {
+    title: "Plan unavailable",
+    body: "This plan can’t be purchased through web checkout right now.",
+  },
   checkout_pending: {
     title: "Checkout in progress",
     body: "Finish your open Sneaky Lynk checkout, or try again after it expires.",

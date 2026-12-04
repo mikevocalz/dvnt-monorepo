@@ -38,3 +38,30 @@ Provider references: [request idempotency](https://docs.stripe.com/api/idempoten
 [Checkout Session listing](https://docs.stripe.com/api/checkout/sessions/list),
 [subscription listing](https://docs.stripe.com/api/subscriptions/list).
 Provider-side acceptance remains an authorized staging task.
+
+## Follow-up acceptance and rollout order
+
+Apply the combined-seat-cap, no-show claim and approved-catalog migrations
+after the earlier event/inventory/notice and checkout-slot migrations and
+before deploying their callers together. Capacity rejects active capacity
+plus held admissions that the tier's recorded sales do not account for. It
+never trims an old event's tiers, cancels an order or revokes issued tickets.
+
+The existing 15-minute no-show policy remains enabled. The timer is checked by
+the scheduled sweep; a service-only transition takes the same event row lock
+as host Start, so only the winner can cancel or start, not both. Successful
+claims still use existing Stripe refund keys and an existing owner cancellation
+does not need this claim.
+
+Approved catalog: Free 5, Tier 1 $15/month and 25, Tier 2 $25/month and 50.
+Only active catalog rows are updated. A paid plan requires an existing Stripe
+Price that matches the exact amount, currency, monthly interval, and configured
+product; the Edge function does not create a Price or Product on demand. A
+missing Tier 2 pin remains unavailable until an approved price is configured
+and verified. Neither the migration nor the checkout changes existing
+subscriber or catalog Stripe IDs as part of rollout preparation.
+
+Proof: `node scripts/test-lynk-event-release-safety-postgres.cjs` with the
+local disposable socket above loads the exact inventory, Start, no-show and
+catalog migrations and verifies both orders of the Start/cancel race. The
+checkout-slot proof remains separate and both run without a provider.

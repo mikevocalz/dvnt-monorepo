@@ -49,6 +49,7 @@ function json(data: unknown, status = 200) {
 // bill in the billing portal first.
 const PAYMENT_PENDING_STATUSES = ["past_due", "incomplete", "unpaid"];
 const LIVE_STATUSES = ["active", "trialing"];
+const APPROVED_PLAN_CENTS: Record<string, number> = { host_25: 1500, host_50: 2500 };
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -181,6 +182,7 @@ Deno.serve(async (req: Request) => {
       .from("sneaky_subscription_plans")
       .select("*")
       .eq("id", plan_id)
+      .eq("active", true)
       .single();
 
     if (planError || !plan) {
@@ -220,6 +222,23 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // Display and charge must agree. An unset/mismatched pin is not an
+    // authorization to provision a provider product or charge another price.
+    const stripePriceId = plan.stripe_price_id;
+    const expectedCents = APPROVED_PLAN_CENTS[plan_id];
+    const unavailable = () => json({
+      code: "plan_unavailable",
+      error: "This plan cannot be purchased through web checkout right now.",
+    }, 503);
+    if (typeof stripePriceId !== "string" || !/^price_[A-Za-z0-9_]+$/.test(stripePriceId) ||
+      plan.price_cents !== expectedCents || plan.interval !== "month") return unavailable();
+    const verifiedPrice = await stripeGet(`/prices/${encodeURIComponent(stripePriceId)}`);
+    if (verifiedPrice?.id !== stripePriceId || verifiedPrice.active !== true ||
+      verifiedPrice.currency !== "usd" || verifiedPrice.unit_amount !== expectedCents ||
+      verifiedPrice.type !== "recurring" || verifiedPrice.recurring?.interval !== "month" ||
+      verifiedPrice.recurring?.interval_count !== 1 ||
+      (plan.stripe_product_id && verifiedPrice.product !== plan.stripe_product_id)) return unavailable();
+
     // ── Get or create Stripe Customer ────────────────────────
     let stripeCustomerId: string;
     const { data: existingCustomer } = await supabase
@@ -241,59 +260,6 @@ Deno.serve(async (req: Request) => {
         user_id,
         stripe_customer_id: stripeCustomerId,
       });
-    }
-
-    // ── Ensure Stripe product + price exist for this plan ───
-    // Use plan.stripe_price_id if already seeded; otherwise create on-demand.
-    let stripePriceId = plan.stripe_price_id;
-
-    if (!stripePriceId) {
-      // Re-read plan to avoid race with concurrent request that may have just created IDs
-      const { data: freshPlan } = await supabase
-        .from("sneaky_subscription_plans")
-        .select("stripe_product_id, stripe_price_id")
-        .eq("id", plan_id)
-        .single();
-
-      if (freshPlan?.stripe_price_id) {
-        stripePriceId = freshPlan.stripe_price_id;
-      } else {
-        // Create product if needed
-        let stripeProductId =
-          freshPlan?.stripe_product_id || plan.stripe_product_id;
-        if (!stripeProductId) {
-          const product = await stripePost(
-            "/products",
-            { name: `Sneaky Lynk ${plan.name}`, "metadata[plan_id]": plan_id },
-            `sneaky-product:${plan_id}`,
-          );
-          stripeProductId = product.id;
-        }
-
-        // Create price
-        const price = await stripePost(
-          "/prices",
-          {
-            product: stripeProductId,
-            unit_amount: plan.price_cents.toString(),
-            currency: "usd",
-            "recurring[interval]": plan.interval,
-            "metadata[plan_id]": plan_id,
-          },
-          `sneaky-price:${plan_id}:${stripeProductId}:${plan.price_cents}:${plan.interval}`,
-        );
-        stripePriceId = price.id;
-
-        // Persist Stripe IDs back to the plan row for reuse
-        await supabase
-          .from("sneaky_subscription_plans")
-          .update({
-            stripe_product_id: stripeProductId,
-            stripe_price_id: stripePriceId,
-          })
-          .eq("id", plan_id)
-          .is("stripe_price_id", null); // Only write if still null (CAS)
-      }
     }
 
     // ── Existing paid subscription: update the Stripe price directly ──
