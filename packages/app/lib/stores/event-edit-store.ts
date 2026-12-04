@@ -24,11 +24,13 @@ export function eventAttendanceEditFields(event: AttendanceEventSource) {
   const canonicalType = event.event_type !== undefined ? event.event_type : event.eventType;
   const type = typeof canonicalType === "string" && canonicalType.length > 0 ? canonicalType : event.category;
   const room = event.lynk_room_id !== undefined ? event.lynk_room_id : event.lynkRoomId;
+  const countSetting = event.show_attendance_count !== undefined ? event.show_attendance_count : event.showAttendanceCount;
   const setting = event.show_attendees !== undefined ? event.show_attendees : event.showAttendees;
   return {
     category: typeof type === "string" ? type : "",
     lynkRoomId: typeof room === "string" && room.trim().length > 0 ? room : null,
     showAttendees: setting === true,
+    showAttendanceCount: typeof countSetting === "boolean" ? countSetting : null,
   };
 }
 
@@ -85,6 +87,7 @@ interface EventEditState {
   category: string;
   lynkRoomId: string | null;
   showAttendees: boolean | null;
+  showAttendanceCount: boolean | null;
   visibility: string;
   /** E06: hidden from everyone but host, co-hosts, invitees, ticket holders. */
   isHidden: boolean;
@@ -125,6 +128,7 @@ interface EventEditState {
   setMaxAttendees: (v: string) => void;
   setCategory: (v: string) => void;
   setShowAttendees: (v: boolean) => void;
+  setShowAttendanceCount: (v: boolean) => void;
   setVisibility: (v: string) => void;
   setIsHidden: (v: boolean) => void;
   setPublishAt: (v: string) => void;
@@ -167,6 +171,7 @@ const initial = {
   category: "",
   lynkRoomId: null as string | null,
   showAttendees: false,
+  showAttendanceCount: null,
   visibility: "public",
   isHidden: false,
   publishAt: "",
@@ -207,6 +212,7 @@ export const useEventEditStore = create<EventEditState>((set) => ({
       ? { showAttendees: false } : {}),
   })),
   setShowAttendees: (v) => set({ showAttendees: v === true }),
+  setShowAttendanceCount: (v) => set({ showAttendanceCount: v }),
   setVisibility: (v) => set({ visibility: v }),
   setIsHidden: (v) => set({ isHidden: v }),
   setPublishAt: (v) => set({ publishAt: v }),

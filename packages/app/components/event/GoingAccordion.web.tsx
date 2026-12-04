@@ -41,7 +41,7 @@ export interface GoingAccordionProps {
   /** Stable id (event id) for the expand state. */
   id: string;
   attendees: EventAttendee[];
-  totalCount: number;
+  totalCount?: number;
   /** Logged-out → blurred tease. Overridable; defaults to the auth store. */
   isLoggedIn?: boolean;
   restricted?: boolean;
@@ -164,12 +164,12 @@ function VisibleGoingAccordion({ event, id, attendees, totalCount, isLoggedIn, r
 
   // An empty authorized roster can mean guest-only tickets, not just denied
   // access. Do not infer that this viewer is not going from an empty result.
-  if (rows.length === 0 && totalCount > 0) {
+  if (rows.length === 0 && totalCount != null && totalCount > 0) {
     return (
       <div style={container}>
         <div style={{ textAlign: "left" }}>
           <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 14 }}>
-            <span style={{ color: "#fff", fontWeight: 700 }}>{totalCount}</span> going
+            {totalCount == null ? "Member profiles" : <><span style={{ color: "#fff", fontWeight: 700 }}>{totalCount}</span> going</>}
           </span>
           <span style={{ display: "block", color: "rgba(255,255,255,0.35)", fontSize: 11, marginTop: 1 }}>
             No member profiles available. Profiles are only shown to attendees and hosts; guest or additional tickets may not have a profile.
@@ -191,7 +191,7 @@ function VisibleGoingAccordion({ event, id, attendees, totalCount, isLoggedIn, r
         </span>
         <span style={{ flex: 1, marginLeft: 12, textAlign: "left" }}>
           <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 14 }}>
-            <span style={{ color: "#fff", fontWeight: 700 }}>{totalCount}</span> going
+            {totalCount == null ? "Member profiles" : <><span style={{ color: "#fff", fontWeight: 700 }}>{totalCount}</span> going</>}
           </span>
           {attendees.length > 0 && !expanded ? (
             <span style={{ display: "block", color: "rgba(255,255,255,0.35)", fontSize: 11, marginTop: 1 }}>Tap to see member profiles</span>
@@ -230,10 +230,10 @@ function VisibleGoingAccordion({ event, id, attendees, totalCount, isLoggedIn, r
             </button>
           ))}
         </div>
-        <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, margin: "12px 0 0" }}>
+        {totalCount != null ? <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, margin: "12px 0 0" }}>
           {rows.length} member profile{rows.length === 1 ? "" : "s"} shown
-        </p>
-        {totalCount > rows.length ? (
+        </p> : null}
+        {totalCount != null && totalCount > rows.length ? (
           <p style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, lineHeight: 1.5, margin: "4px 0 0" }}>
             Only available member profiles are shown. Attendance counts tickets and RSVPs; guest and additional tickets may not have a member profile.
           </p>

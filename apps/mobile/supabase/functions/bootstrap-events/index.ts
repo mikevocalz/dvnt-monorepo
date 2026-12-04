@@ -188,6 +188,7 @@ Deno.serve(async (req: Request) => {
     const formattedEvents = events.map((event: any) => {
       const host = hostsMap.get(event.host_id);
       const d = event.start_date ? new Date(event.start_date) : null;
+      const countVisible = event.show_attendance_count ?? ((event.event_type || event.category) !== "sex_party" && !event.lynk_room_id);
       const rsvpAttendees = canShowEventAttendees(event) ? attendeesMap.get(event.id) || [] : [];
       const totalCount = Math.max(
         Number(event.total_attendees) || 0,
@@ -201,6 +202,7 @@ Deno.serve(async (req: Request) => {
         event_type: event.event_type || null,
         lynkRoomId: event.lynk_room_id || null,
         showAttendees: event.show_attendees === true,
+        showAttendanceCount: event.show_attendance_count ?? null,
         description: event.description,
         date: d ? d.getDate().toString().padStart(2, "0") : "--",
         month: d
@@ -219,8 +221,8 @@ Deno.serve(async (req: Request) => {
         youtubeVideoUrl: event.youtube_video_url || null,
         price: Number(event.price) || 0,
         likes: 0,
-        attendees: rsvpAttendees.length > 0 ? rsvpAttendees : totalCount,
-        totalAttendees: totalCount,
+        attendees: rsvpAttendees.length > 0 ? rsvpAttendees : countVisible ? totalCount : 0,
+        totalAttendees: countVisible ? totalCount : 0,
         host: {
           username: host?.username || "unknown",
           avatar: host?.avatar || "",

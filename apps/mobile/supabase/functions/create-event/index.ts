@@ -207,6 +207,9 @@ Deno.serve(async (req) => {
       if (existing.data) return jsonResponse(req, { ok: true, data: { event: existing.data, replayed: true } });
     }
 
+    if (body.showAttendanceCount != null && typeof body.showAttendanceCount !== "boolean") {
+      return errorResponse(req, "validation_error", "Attendance count visibility must be a boolean", 400);
+    }
     if (body.showAttendees != null && typeof body.showAttendees !== "boolean") {
       return errorResponse(req, "validation_error", "Attendee visibility must be a boolean", 400);
     }
@@ -305,6 +308,7 @@ Deno.serve(async (req) => {
     if (eventType) insertPayload.event_type = eventType;
     // Only explicit organizer opt-in opens protected event attendance. Ordinary
     // types ignore the setting and never retain a latent opt-in for a later edit.
+    if (typeof body.showAttendanceCount === "boolean") insertPayload.show_attendance_count = body.showAttendanceCount;
     insertPayload.show_attendees = (eventType === "sex_party" || !!insertPayload.lynk_room_id)
       && body.showAttendees === true;
     const category = normalizeCategory(categoryInput);

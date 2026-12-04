@@ -163,6 +163,7 @@ interface DraftFields {
   attachLynkRoom: boolean;
   /** Explicit organizer opt-in; missing and null legacy values stay off. */
   showAttendees: boolean | null;
+  showAttendanceCount: boolean | null;
   ticketingEnabled: boolean;
   visibility: VisibilityOption;
   /** E06: hidden from everyone but host, co-hosts, invitees, ticket holders. */
@@ -259,6 +260,7 @@ interface CreateEventActions {
   setYoutubeUrl: (v: string) => void;
   setAttachLynkRoom: (v: boolean) => void;
   setShowAttendees: (v: boolean) => void;
+  setShowAttendanceCount: (v: boolean) => void;
   setTicketingEnabled: (v: boolean) => void;
   setVisibility: (v: VisibilityOption) => void;
   setIsHidden: (v: boolean) => void;
@@ -357,6 +359,7 @@ const DRAFT_DEFAULTS: DraftFields = {
   youtubeUrl: "",
   attachLynkRoom: false,
   showAttendees: false,
+  showAttendanceCount: null,
   ticketingEnabled: false,
   visibility: "public",
   isHidden: false,
@@ -436,6 +439,7 @@ export const useCreateEventStore = create<CreateEventState>()(
           ? { showAttendees: false } : {}),
       })),
       setShowAttendees: (v) => set({ showAttendees: v === true }),
+      setShowAttendanceCount: (v) => set({ showAttendanceCount: v }),
       setTicketingEnabled: (v) => set({ ticketingEnabled: v }),
       setVisibility: (v) => set({ visibility: v }),
       setIsHidden: (v) => set({ isHidden: v }),
@@ -472,6 +476,7 @@ export const useCreateEventStore = create<CreateEventState>()(
           ...UI_DEFAULTS,
           ...payload,
           showAttendees: payload.showAttendees === true,
+          showAttendanceCount: typeof payload.showAttendanceCount === "boolean" ? payload.showAttendanceCount : null,
           // A duplicated draft carries its source event's zone. A draft saved
           // without one (or with a zone Intl does not know) falls back to this
           // device's zone, which is what its wall clock was typed in.
@@ -669,6 +674,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
         showAttendees: state.showAttendees === true,
+        showAttendanceCount: state.showAttendanceCount,
         ticketingEnabled: state.ticketingEnabled,
         visibility: state.visibility,
         isHidden: state.isHidden,
