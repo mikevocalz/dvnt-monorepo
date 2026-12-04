@@ -11,6 +11,10 @@ import { create } from "zustand";
 
 /** What the billing screens say when sneaky-billing-checkout refuses. */
 export const CHECKOUT_REFUSAL_COPY: Record<string, { title: string; body: string }> = {
+  checkout_pending: {
+    title: "Checkout in progress",
+    body: "Finish your open Sneaky Lynk checkout, or try again after it expires.",
+  },
   subscription_payment_pending: {
     title: "Payment needed",
     body: "Your current plan has a payment to settle. Update your payment method in Manage Subscription, then change plans.",

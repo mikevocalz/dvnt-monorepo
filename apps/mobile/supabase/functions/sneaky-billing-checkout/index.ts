@@ -14,7 +14,7 @@
  * Webhook source of truth: customer.subscription.created / updated / deleted
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") || "";
@@ -82,6 +82,54 @@ async function stripeGet(endpoint: string): Promise<any> {
   return res.json();
 }
 
+
+type CheckoutSlot = {
+  host_id: string;
+  slot_id: string;
+  plan_id: string;
+  attempt_id: string;
+  stripe_customer_id: string;
+  stripe_price_id: string;
+  stripe_session_id: string | null;
+  created_at: string;
+};
+
+const SLOTS = "sneaky_checkout_slots";
+// Keep uncertain attempts fail-closed well inside Stripe's idempotency
+// retention. Once the provider id is known, its status decides, not a timer.
+const REPLAY_WINDOW_MS = 60 * 60 * 1000;
+
+const checkoutPending = () => json({
+  code: "checkout_pending",
+  error: "A Sneaky Lynk checkout is already in progress. Finish it first, or try again after it expires.",
+}, 409);
+
+function sessionMatchesSlot(session: any, slot: CheckoutSlot) {
+  return typeof session?.id === "string" && session.mode === "subscription" &&
+    session.customer === slot.stripe_customer_id &&
+    session.metadata?.type === "sneaky_subscription" &&
+    session.metadata?.user_id === slot.host_id &&
+    session.metadata?.plan_id === slot.plan_id &&
+    session.metadata?.checkout_slot_id === slot.slot_id;
+}
+
+async function checkoutSlot(
+  supabase: SupabaseClient,
+  scope: Pick<CheckoutSlot, "host_id" | "plan_id" | "attempt_id" | "stripe_customer_id" | "stripe_price_id">,
+): Promise<CheckoutSlot> {
+  // Postgres uniqueness, not an Edge-process mutex. An ignored conflict
+  // must load the winning row, which might bind another plan or attempt.
+  const { data: claimed, error: claimError } = await supabase.from(SLOTS)
+    .upsert(scope, { onConflict: "host_id", ignoreDuplicates: true })
+    .select("*").maybeSingle<CheckoutSlot>();
+  if (claimError) throw new Error("Checkout reservation unavailable. Try again later.");
+  if (claimed) return claimed;
+  const { data: winner, error } = await supabase.from(SLOTS)
+    .select("*").eq("host_id", scope.host_id).maybeSingle<CheckoutSlot>();
+  if (error || !winner) throw new Error("Checkout reservation unavailable. Try again later.");
+  return winner;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS")
     return new Response(null, { status: 204, headers: cors });
@@ -110,11 +158,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const { plan_id, request_id } = await req.json();
-    // Stripe replays the first response for a repeated key, so a double click
-    // or a retry of the same attempt cannot open a second session or bill a
-    // plan change twice. A new attempt gets a new id from the client, so a
-    // later genuine change still goes through. Without an id (older clients)
-    // each call is its own attempt.
+    // The client ID deduplicates in-place plan changes. Initial checkout
+    // instead uses the same server-owned slot key across matching tabs.
     const attemptId =
       typeof request_id === "string" && REQUEST_ID.test(request_id)
         ? request_id
@@ -143,11 +188,12 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── Check for existing active subscription ──────────────
-    const { data: existingSub } = await supabase
+    const { data: existingSub, error: subscriptionError } = await supabase
       .from("sneaky_subscriptions")
       .select("status, plan_id, stripe_subscription_id")
       .eq("host_id", user_id)
-      .single();
+      .maybeSingle();
+    if (subscriptionError) throw new Error("Subscription state unavailable. Try again later.");
 
     if (existingSub && PAYMENT_PENDING_STATUSES.includes(existingSub.status)) {
       return json(
@@ -330,6 +376,74 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+
+    let slot = await checkoutSlot(supabase, {
+      host_id: user_id,
+      plan_id,
+      attempt_id: attemptId,
+      stripe_customer_id: stripeCustomerId,
+      stripe_price_id: stripePriceId,
+    });
+
+    if (slot.stripe_session_id) {
+      const previous = await stripeGet(`/checkout/sessions/${encodeURIComponent(slot.stripe_session_id)}`);
+      if (!sessionMatchesSlot(previous, slot) || previous.id !== slot.stripe_session_id) return checkoutPending();
+      if (previous.status === "open") {
+        if (slot.plan_id !== plan_id || slot.stripe_price_id !== stripePriceId ||
+          slot.stripe_customer_id !== stripeCustomerId ||
+          typeof previous.url !== "string" || !previous.url) return checkoutPending();
+        return json({ url: previous.url, session_id: previous.id });
+      }
+      // An expired session cannot later charge. For a completed enrollment,
+      // only a matching, independently confirmed ended subscription can
+      // make a new enrollment safe after cancellation.
+      let terminal = previous.status === "expired";
+      if (previous.status === "complete" && typeof previous.subscription === "string" &&
+        existingSub && previous.subscription === existingSub.stripe_subscription_id &&
+        ["canceled", "incomplete_expired"].includes(existingSub.status)) {
+        const ended = await stripeGet(`/subscriptions/${encodeURIComponent(previous.subscription)}`);
+        terminal = ended?.id === previous.subscription &&
+          ended.customer === slot.stripe_customer_id &&
+          ["canceled", "incomplete_expired"].includes(ended.status);
+      }
+      if (!terminal) return checkoutPending();
+      const { error: releaseError } = await supabase.from(SLOTS).delete()
+        .eq("host_id", user_id).eq("slot_id", slot.slot_id).eq("stripe_session_id", previous.id);
+      if (releaseError) throw new Error("Checkout reservation unavailable. Try again later.");
+      // Another waiter may acquire immediately after expiry, so reacquire
+      // through the same atomic conflict path and never post over its slot.
+      slot = await checkoutSlot(supabase, {
+        host_id: user_id, plan_id, attempt_id: attemptId,
+        stripe_customer_id: stripeCustomerId, stripe_price_id: stripePriceId,
+      });
+      if (slot.stripe_session_id) return checkoutPending();
+    }
+
+    const creationAge = Date.now() - Date.parse(slot.created_at);
+    if (slot.plan_id !== plan_id ||
+      slot.stripe_customer_id !== stripeCustomerId || slot.stripe_price_id !== stripePriceId ||
+      !Number.isFinite(creationAge) || creationAge < 0 || creationAge >= REPLAY_WINDOW_MS) {
+      return checkoutPending();
+    }
+
+    // Older function versions didn't reserve a slot. Refuse to create a
+    // competing link if an already-open Lynk checkout is still outstanding.
+    // Fail closed on a malformed response, incomplete list or Stripe error.
+    const customerSessions = await stripeGet(`/checkout/sessions?customer=${encodeURIComponent(stripeCustomerId)}&status=open&limit=100`);
+    if (!Array.isArray(customerSessions?.data) || customerSessions.has_more !== false ||
+      customerSessions.data.some((candidate: any) => candidate?.mode === "subscription" &&
+        candidate.metadata?.type === "sneaky_subscription" && !sessionMatchesSlot(candidate, slot))) {
+      return checkoutPending();
+    }
+
+    const customerSubscriptions = await stripeGet(`/subscriptions?customer=${encodeURIComponent(stripeCustomerId)}&status=all&limit=100`);
+    if (!Array.isArray(customerSubscriptions?.data) || customerSubscriptions.has_more !== false ||
+      customerSubscriptions.data.some((candidate: any) =>
+        ["host_25", "host_50"].includes(candidate?.metadata?.plan_id) &&
+        !["canceled", "incomplete_expired"].includes(candidate.status))) {
+      return checkoutPending();
+    }
+
     // ── Create Stripe Checkout Session (subscription mode) ──
     const session = await stripePost("/checkout/sessions", {
       mode: "subscription",
@@ -342,32 +456,23 @@ Deno.serve(async (req: Request) => {
       "metadata[type]": "sneaky_subscription",
       "metadata[user_id]": user_id,
       "metadata[plan_id]": plan_id,
+      "metadata[checkout_slot_id]": slot.slot_id,
       // Allow Stripe to collect + save billing address (required for automatic_tax)
       "customer_update[address]": "auto",
       // Stripe Tax: automatic collection
       "automatic_tax[enabled]": "true",
       success_url: `${APP_SCHEME}://sneaky/billing/success?plan=${plan_id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${APP_SCHEME}://sneaky/billing/cancel`,
-    }, `sneaky-checkout:${user_id}:${plan_id}:${stripePriceId}:${attemptId}`);
-
-    // ── Create pending order row ─────────────────────────────
-    // A retried attempt gets the same session back, so it keeps one order.
-    const { data: pendingOrder } = await supabase
-      .from("orders")
-      .select("id")
-      .eq("stripe_checkout_session_id", session.id)
-      .maybeSingle();
-    if (!pendingOrder) {
-      await supabase.from("orders").insert({
-        user_id,
-        type: "sneaky_subscription",
-        status: "payment_pending",
-        subtotal_cents: plan.price_cents,
-        total_cents: plan.price_cents,
-        fee_policy_version: "none",
-        stripe_checkout_session_id: session.id,
-      });
-    }
+    }, `sneaky-checkout-slot:${slot.slot_id}`);
+    if (!sessionMatchesSlot(session, slot) || session.status !== "open" ||
+      typeof session.url !== "string" || !session.url) return checkoutPending();
+    // Recording the provider result and inserting the pending order share one
+    // Postgres row lock. No link is returned after an uncertain database write.
+    const { data: recorded, error: recordError } = await supabase.rpc(
+      "record_sneaky_checkout_session",
+      { p_host: user_id, p_slot: slot.slot_id, p_session: session.id, p_total: plan.price_cents },
+    );
+    if (recordError || recorded !== true) throw new Error("Checkout reservation unavailable. Try again later.");
 
     return json({ url: session.url, session_id: session.id });
   } catch (err: any) {
