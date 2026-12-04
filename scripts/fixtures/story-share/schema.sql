@@ -6,7 +6,7 @@ CREATE TYPE enum_posts_visibility AS ENUM ('public','followers','private');
 CREATE TYPE enum_stories_visibility AS ENUM ('public','followers','close_friends');
 CREATE TYPE enum_media_type AS ENUM ('image','video');
 CREATE TABLE media(id serial PRIMARY KEY,url text NOT NULL,type enum_media_type,mime_type text,filename text UNIQUE);
-CREATE TABLE users(id integer PRIMARY KEY,auth_id text UNIQUE,username text,first_name text,avatar_id integer REFERENCES media(id),is_private boolean DEFAULT false,banned_at timestamptz);
+CREATE TABLE users(id integer PRIMARY KEY,auth_id text UNIQUE,username text,first_name text,avatar_id integer REFERENCES media(id),is_private boolean DEFAULT false,banned_at timestamptz,account_kind text DEFAULT 'member');
 CREATE TABLE user_settings(auth_id text PRIMARY KEY,settings jsonb NOT NULL DEFAULT '{}');
 CREATE TABLE posts(id integer PRIMARY KEY,author_id integer REFERENCES users(id),visibility enum_posts_visibility DEFAULT 'public',content text,post_kind text DEFAULT 'media',is_nsfw boolean DEFAULT false,moderation_status text DEFAULT 'approved',deleted_at timestamptz,is_hidden boolean DEFAULT false);
 CREATE TABLE posts_media(id text PRIMARY KEY,_parent_id integer REFERENCES posts(id) ON DELETE CASCADE,_order integer,type text,url text,thumbnail text);
@@ -41,3 +41,6 @@ INSERT INTO post_text_slides(post_id,slide_index,content) VALUES(104,0,'First ca
 INSERT INTO posts_media VALUES('101_0',101,0,'image','https://fixture.invalid/post.jpg',NULL),('103_0',103,0,'video','https://fixture.invalid/post.mp4','https://fixture.invalid/post-thumb.jpg');
 INSERT INTO events(id,host_id,title,cover_image_url) VALUES(201,'fixture-host','Canonical event','https://fixture.invalid/event.jpg'),(202,'fixture-host','No cover',NULL);
 INSERT INTO posts_media VALUES('105_0',105,0,'animated_video','https://fixture.invalid/animated.mp4','https://fixture.invalid/animated.jpg');
+
+CREATE TABLE editorial_accounts(id uuid PRIMARY KEY,user_id integer REFERENCES users(id),status text NOT NULL);
+CREATE TABLE editorial_content(id uuid PRIMARY KEY,account_id uuid REFERENCES editorial_accounts(id),status text NOT NULL,published_post_id integer REFERENCES posts(id));

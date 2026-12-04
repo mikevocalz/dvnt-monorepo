@@ -47,6 +47,9 @@ verify_jwt = false
 [functions.update-post]
 verify_jwt = false
 
+[functions.update-post-web]
+verify_jwt = false
+
 [functions.delete-post]
 verify_jwt = false
 
@@ -611,4 +614,13 @@ verify_jwt = false
 
 # Better Auth verified internally; every lease rechecks the current post gate.
 [functions.post-media-lease]
+verify_jwt = false
+
+# Better Auth opaque-session validation is mandatory inside these handlers.
+# This is NOT an unauthenticated payment or administration surface.
+[functions.record-external-promoter-payment]
+verify_jwt = false
+[functions.report-external-promoter-payment]
+verify_jwt = false
+[functions.external-promoter-payment-status]
 verify_jwt = false

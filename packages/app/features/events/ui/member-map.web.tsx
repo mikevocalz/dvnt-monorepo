@@ -9,6 +9,7 @@ import { RoundedMapMarker } from "./rounded-map-marker.web";
 import { useRouter } from "solito/navigation";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { savedMapArea } from "./member-map-area";
+import { MapSharingConsent } from "../map-sharing-consent.web";
 import { LocationControls } from "@dvnt/app/features/settings/ui/LocationControls";
 import { useLocationSettings, useMemberMapPresence, useNearbyMembers } from "@dvnt/app/lib/hooks/use-member-map";
 import { mapAvatarUrl, mapMemberInitials, mapMemberProfilePath, visibleMapMembers, type MapMember } from "./member-map-render-policy";
@@ -30,8 +31,7 @@ export default function MemberMap(props: UnifiedMapProps = {}) {
 function MemberMapContent({ eventPins = [], selectedEventId, onSelectEvent, onOpenEvent }: UnifiedMapProps) {
   const status = useApiLoadingStatus();
   const ready = status === APILoadingStatus.LOADED;
-  const location = useLocationSettings();
-  const { sharing, enabled } = location;
+  const { sharing, enabled } = useLocationSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const savedCity = useEventsLocationStore((state) => state.activeCity);
   const savedArea = savedMapArea(savedCity);
@@ -73,24 +73,20 @@ function MemberMapContent({ eventPins = [], selectedEventId, onSelectEvent, onOp
               <ClusteredMembers members={members} selfId={nearby.data?.self?.id} initialZoom={mapZoom} onOpen={open} />
             </Map>
           </div>
-          <div className="flex flex-wrap items-start gap-3">
-            {sharing ? <button type="button" disabled={location.busy} onClick={() => void location.setSharing(false)} className="min-h-11 rounded-xl border border-white/30 px-4 disabled:opacity-50">Stop sharing</button> : null}
-            <details className="min-w-0 flex-1" open={settingsOpen} onToggle={event => setSettingsOpen(event.currentTarget.open)}>
-              <summary className="min-h-11 cursor-pointer rounded-xl px-3 py-3 text-sm text-white/70">Map settings</summary>
-              {settingsOpen ? <div className="space-y-3 pt-3">
-                <p className="text-sm text-white/65">Avatars show an approximate area, not an exact location or event attendance. Only members who choose to share appear.</p>
-                {presence.error ? <p role="alert">{presence.error}</p> : null}
-                {nearby.isError ? (
-                  <div role="alert"><p>Nearby people could not be refreshed. Locations have been hidden.</p><button className="min-h-11 px-4 rounded-xl bg-white/10" onClick={() => void nearby.refetch()}>Retry nearby people</button></div>
-                ) : null}
-                {ready && sharing && !center && !nearby.isError && !presence.error ? <p role="status">{presence.isUpdating || nearby.isPending ? 'Updating your approximate location…' : 'A fresh location is needed to show nearby people.'}</p> : null}
-                {ready && !ownArea && !presence.error ? <p role="status">{savedArea ? `Showing your saved area: ${savedArea.label}. This is not a current device location.` : 'Showing public event locations, not events near you. Your location has not been established on this map.'}</p> : null}
-                {ready && enabled ? <button type="button" disabled={presence.isUpdating} onClick={() => void presence.requestLocation()} className="min-h-11 rounded-xl border border-white/30 px-4 disabled:opacity-50">{presence.isUpdating ? "Updating location…" : "Update my location"}</button> : null}
-                <LocationControls allowSharing={ready} />
-              </div> : null}
-            </details>
-          </div>
-          {location.error && !settingsOpen ? <div role="alert"><p>{location.error}</p>{location.needsLocationStop ? <button type="button" disabled={location.busy} onClick={() => void location.setOverall(false)} className="min-h-11 underline mr-4">Turn all location off</button> : null}<button type="button" onClick={() => void location.refresh()} className="min-h-11 underline">Reload settings</button></div> : null}
+          <details open={settingsOpen} onToggle={event => setSettingsOpen(event.currentTarget.open)}>
+            <summary className="min-h-11 cursor-pointer rounded-xl px-3 py-3 text-sm text-white/70">Map settings</summary>
+            {settingsOpen ? <div className="space-y-3 pt-3">
+              <p className="text-sm text-white/65">Avatars show an approximate area, not an exact location or event attendance. Only members who choose to share appear.</p>
+              {presence.error ? <p role="alert">{presence.error}</p> : null}
+              {nearby.isError ? (
+                <div role="alert"><p>Nearby people could not be refreshed. Locations have been hidden.</p><button className="min-h-11 px-4 rounded-xl bg-white/10" onClick={() => void nearby.refetch()}>Retry nearby people</button></div>
+              ) : null}
+              {ready && sharing && !center && !nearby.isError && !presence.error ? <p role="status">{presence.isUpdating || nearby.isPending ? 'Updating your approximate location…' : 'A fresh location is needed to show nearby people.'}</p> : null}
+              {ready && !ownArea && !presence.error ? <p role="status">{savedArea ? `Showing your saved area: ${savedArea.label}. This is not a current device location.` : 'Showing public event locations, not events near you. Your location has not been established on this map.'}</p> : null}
+              {ready && enabled ? <button type="button" disabled={presence.isUpdating} onClick={() => void presence.requestLocation()} className="min-h-11 rounded-xl border border-white/30 px-4 disabled:opacity-50">{presence.isUpdating ? "Updating location…" : "Update my location"}</button> : null}
+            </div> : null}
+          </details>
+          <MapSharingConsent active={ready} controlsVisible={settingsOpen} />
           {freshArea ? <h2 className="text-lg font-semibold">Near You</h2> : null}
           {freshArea ? <p className="text-sm text-white/60">Public events within about 25 miles of your approximate area.</p> : null}
           {freshArea && nearEvents.length === 0 ? <p role="status">No public events within about 25 miles in the current event list.</p> : null}
