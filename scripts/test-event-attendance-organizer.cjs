@@ -369,7 +369,7 @@ test('mounted web count is independent; ordinary events cannot carry an old publ
     assert.equal(count().checked,false);
     assert.equal(roster().checked,true);
     reply = {ok:true,draft:{id:"count-draft",revision:1,payload:{eventType:"sex_party",showAttendanceCount:false}}};
-    await drafts.saveCurrent();
+    await React.act(async () => drafts.saveCurrent());
     assert.equal(requests.at(-1).payload.showAttendanceCount,false);
   } finally {
     await React.act(async () => view.unmount());
