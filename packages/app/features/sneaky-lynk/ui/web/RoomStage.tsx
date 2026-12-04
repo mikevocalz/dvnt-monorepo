@@ -170,7 +170,7 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
                 data-guest-page={focused ? undefined : position.page}
                 inert={!focused && position.page !== currentPage ? true : undefined}
                 aria-hidden={!focused && position.page !== currentPage ? true : undefined}
-                className={`flex min-h-0 flex-col overflow-hidden rounded-2xl bg-[#0b0d14] ${pinned ? "ring-1 ring-inset ring-[#3FDCFF]/45" : ""}`}
+                className={`isolate flex min-h-0 flex-col overflow-hidden rounded-2xl bg-[#0b0d14] ${pinned ? "ring-1 ring-inset ring-[#3FDCFF]/45" : ""}`}
                 style={style}
               >
                 <div className="min-h-0 flex-1"><StageTile tile={tile} /></div>
@@ -182,11 +182,11 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
                     aria-describedby={helpId}
                     title={pinned ? "Unpin and return to host view" : "Keep this person in focus · only for you"}
                     onClick={() => focus(pinned ? null : tile.key)}
-                    className={`flex h-11 shrink-0 items-center justify-center gap-1.5 border-t border-white/5 px-2 text-[11px] font-semibold transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${pinned ? "bg-[#3FDCFF]/8 text-[#3FDCFF]" : "text-white/75"}`}
+                    className={`flex h-11 shrink-0 items-center justify-center gap-1.5 border-t border-white/5 px-2 text-[11px] font-semibold transition-colors motion-reduce:transition-none hover:bg-white/10 [@media(max-height:500px)_and_(orientation:landscape)]:absolute [@media(max-height:500px)_and_(orientation:landscape)]:bottom-1 [@media(max-height:500px)_and_(orientation:landscape)]:right-1 [@media(max-height:500px)_and_(orientation:landscape)]:z-20 [@media(max-height:500px)_and_(orientation:landscape)]:min-w-11 [@media(max-height:500px)_and_(orientation:landscape)]:rounded-lg [@media(max-height:500px)_and_(orientation:landscape)]:border [@media(max-height:500px)_and_(orientation:landscape)]:border-white/20 [@media(max-height:500px)_and_(orientation:landscape)]:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${pinned ? "bg-[#3FDCFF]/8 text-[#3FDCFF]" : "text-white/75"}`}
                   >
                     {pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
-                    {pinned ? "Pinned for you" : focused ? "In focus" : "Focus"}
-                    {tile.isSpeaking ? <span className="truncate text-[#3FDCFF]">· Speaking</span> : null}
+                    <span className="[@media(max-height:500px)_and_(orientation:landscape)]:sr-only">{pinned ? "Pinned for you" : focused ? "In focus" : "Focus"}</span>
+                    {tile.isSpeaking ? <span className="truncate text-[#3FDCFF] [@media(max-height:500px)_and_(orientation:landscape)]:sr-only">· Speaking</span> : null}
                   </button>
                 ) : null}
               </div>

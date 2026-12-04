@@ -63,6 +63,22 @@ test("a seven-person room fits landscape phones down to 320px tall without scrol
   }
 });
 
+test("a landscape phone keeps the focused person at least 80px high in a seven- or 30-person room", () => {
+  const viewports: Viewport[] = [
+    { name: "667x375 notched", width: 667, height: 375, bottom: 21, side: 44 },
+    { name: "844x390 notched", width: 844, height: 390, bottom: 21, side: 47 },
+  ];
+  for (const viewport of viewports) {
+    const { stage, stageWidth } = budget(viewport, 30);
+    for (const guests of [6, 29]) {
+      const layout = roomGalleryLayout(stageWidth, stage, guests);
+      assert.ok(layout.host.height >= 80, `${viewport.name}, ${guests} guests: focus is ${layout.host.height}px high`);
+      assert.ok(layout.tileHeight >= 56, `${viewport.name}, ${guests} guests: guest tiles keep ${layout.tileHeight}px for a name and a 44px control`);
+      assert.ok(layout.host.height + layout.gap + layout.guestHeight + layout.footerHeight <= stage, `${viewport.name}, ${guests} guests: the stage still fits`);
+    }
+  }
+});
+
 test("portrait and tall viewports keep the stage floor, so notices scroll the content instead of crushing tiles", () => {
   for (const viewport of [{ name: "320x480", width: 320, height: 480 }, { name: "390x844", width: 390, height: 844 }, { name: "1024x768", width: 1024, height: 768 }]) {
     assert.equal(budget(viewport, 7).floor, 320, viewport.name);

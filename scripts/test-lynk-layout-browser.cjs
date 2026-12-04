@@ -141,7 +141,6 @@ async function buildFixture() {
       fixtureDevices.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'fixture-camera',label:'USB camera'},{kind:'audioinput',deviceId:'fixture-microphone',label:'Headset microphone'}];
       fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
-      if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
       if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
       if(location.search.includes('rail=recovery-auto')){useRoomUIStore.getState().setJoinCameraOn(false);useRoomUIStore.getState().setJoinMicOn(false);useRoomUIStore.getState().setJoinAnonymous(true);}
       f.setRoomSnapshot=room=>useRoomUIStore.getState().setRoomSnapshot(room);
@@ -365,7 +364,12 @@ async function prejoinCases(browser,url) {
     try {
       const setup=page.getByRole('region',{name:'Set up your Lynk'});
       await setup.waitFor();
-      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'camera-off entry never requests capture');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'opening setup never requests capture');
+      const mic=setup.getByRole('button',{name:'Unmute microphone',exact:true});
+      assert.equal(await mic.getAttribute('aria-pressed'),'false','mic starts off');
+      assert.equal(await setup.getByRole('button',{name:'Turn camera on',exact:true}).getAttribute('aria-pressed'),'false','camera starts off');
+      await mic.click();
+      assert.equal(await setup.getByRole('button',{name:'Mute microphone',exact:true}).getAttribute('aria-pressed'),'true','person can turn the mic on');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,c.name+' prejoin horizontal overflow');
       const targets=await dimensions(setup.locator('button:visible'));
       for(const target of targets)assert.ok(target.width>=44&&target.height>=44,c.name+' minimum setup control target: '+target.label);
@@ -947,7 +951,7 @@ async function groupStageCase(browser,url) {
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
       const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
       const [focusControl]=await dimensions(focusButton);
-      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high');
+      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high; measured '+picture.height);
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
       await assertReachable(focusButton,c.name+' initial landscape focus');
     }
@@ -966,7 +970,7 @@ async function groupStageCase(browser,url) {
     assert.equal(await gallery.getAttribute('data-stage-page'),'1','next page advances the guest gallery');
     const [galleryBox]=await dimensions(gallery);
     const [fixedHost]=await dimensions(page.locator('[data-stage-card][data-focused="true"]'));
-    assert.ok(fixedHost.x>=galleryBox.x-1&&fixedHost.right<=galleryBox.right+1,'the host stays horizontally fixed while guest pages move');
+    assert.ok(fixedHost.x>=galleryBox.x-1&&fixedHost.right<=galleryBox.right+1,'the host stays horizontally fixed while guest pages move: '+JSON.stringify({galleryBox,fixedHost,position:await gallery.evaluate(el=>{const card=el.querySelector("[data-focused=true]");return {scroll:el.scrollLeft,position:getComputedStyle(card).position,left:getComputedStyle(card).left}})}));
     await gallery.focus();await page.keyboard.press('ArrowLeft');await tick(page);
     assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
@@ -1224,6 +1228,31 @@ async function entryIdentityCases(browser,url) {
   }
 }
 
+async function rejoinCase(browser,url) {
+  const c=cases[0];
+  const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
+  try {
+    const setup=page.getByRole('region',{name:'Set up your Lynk'});
+    await setup.getByRole('button',{name:'Join Lynk',exact:true}).click();
+    await page.waitForFunction(()=>window.fixture.joinCalls===1);
+    await page.locator('main[data-room-phase="connected"]').waitFor();
+    await page.evaluate(()=>window.fixture.configure({transport:'error'}));
+    const rejoin=page.getByRole('button',{name:'Rejoin this Lynk',exact:true});
+    await rejoin.click();
+    await setup.waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),['fixture-room','fixture-room']);
+    assert.equal(await page.evaluate(()=>window.fixture.joinCalls),1,'rejoin goes to setup rather than automatically connecting');
+    assert.equal(await setup.getByRole('button',{name:'Unmute microphone',exact:true}).getAttribute('aria-pressed'),'false','rejoin reviews the mic first');
+    await page.evaluate(()=>window.fixture.configure({transport:'live'}));
+    await setup.getByRole('button',{name:'Join Lynk',exact:true}).click();
+    await page.waitForFunction(()=>window.fixture.joinCalls===2);
+    await page.locator('main[data-room-phase="connected"]').waitFor();
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(unexpectedRequests,[]);
+    console.log('PASS rendered web drop → Rejoin → setup → second successful room entry');
+  } catch(error) {recordFailure('web-rejoin',error)} finally {await context.close();}
+}
+
 async function entryCancellationCases(browser,url) {
   const c=cases.find(c=>c.name==='small-phone')||cases[0];
   {
@@ -1252,7 +1281,7 @@ async function entryCancellationCases(browser,url) {
       if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});
       if(cancel==='auth-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.pendingVerify();});
       if(cancel==='identity-roundtrip'){await page.getByRole('switch',{name:'Join anonymously'}).click();await page.getByRole('switch',{name:'Join anonymously'}).click();}
-      if(cancel==='microphone-roundtrip'){await page.getByRole('button',{name:'Mute microphone',exact:true}).click();await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();}
+      if(cancel==='microphone-roundtrip'){await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();await page.getByRole('button',{name:'Mute microphone',exact:true}).click();}
       await page.evaluate(()=>window.fixture.pendingVerify());await tick(page);
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'cancelled verification must not admit');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
@@ -1344,12 +1373,11 @@ async function main() {
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   let browser;
   try {
-    // Use the version-matched, Playwright-managed browser. Never fall back to a
-    // system executable or change sandbox settings to circumvent a denied run.
-    const engine=process.env.LYNK_LAYOUT_BROWSER==='webkit'?'webkit':'chromium';
-    browser=await load('@playwright/test')[engine].launch({headless:true});
+    // This suite uses Chromium's CDP safe-area overrides. CI uses the pinned
+    // Playwright browser; local runs may explicitly select installed Chrome.
+    browser=await load('@playwright/test').chromium.launch({headless:true,...(process.env.LYNK_CHROMIUM_EXECUTABLE?{executablePath:process.env.LYNK_CHROMIUM_EXECUTABLE}:{})});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={rejoin:rejoinCase,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
