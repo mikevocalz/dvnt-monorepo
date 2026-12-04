@@ -27,6 +27,18 @@ export function canShowEventAttendees(event: AttendanceEventSource | null | unde
   return setting === true;
 }
 
+/** Numeric social proof on buyer-facing cards follows the same privacy rule
+ * as the buyer detail's Who's Going section. Do not use on staff counters. */
+export function publicEventAttendanceCount(event: AttendanceEventSource & {
+  totalAttendees?: number | null; attendees?: unknown;
+}): number | undefined {
+  if (!canShowEventAttendees(event)) return undefined;
+  const count = event.totalAttendees ??
+    (typeof event.attendees === "number" ? event.attendees :
+      Array.isArray(event.attendees) ? event.attendees.length : undefined);
+  return typeof count === "number" && Number.isFinite(count) && count >= 0 ? count : undefined;
+}
+
 /** Strip stale profile previews without changing aggregate attendance counts. */
 export function sanitizeEventAttendance<T extends AttendanceEventSource & {
   attendees?: unknown; attendeeAvatars?: unknown; totalAttendees?: unknown; friendsGoing?: unknown; friends_going?: unknown;

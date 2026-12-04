@@ -1,3 +1,4 @@
+import { publicEventAttendanceCount } from "@dvnt/app/lib/events/event-attendee-visibility";
 import { eventTypeLabel, eventCardActionLabel } from "@dvnt/app/lib/events/event-type";
 /**
  * Events home — WEB (@dvnt/app/features/events/events-list). Mirrors the mobile
@@ -269,7 +270,7 @@ export function EventsListScreen() {
       return !Number.isNaN(d.getTime()) && d >= satStart && d <= sunEnd;
     });
     const trending = [...all]
-      .sort((a, b) => (b.totalAttendees ?? 0) - (a.totalAttendees ?? 0))
+      .sort((a, b) => (publicEventAttendanceCount(b) ?? 0) - (publicEventAttendanceCount(a) ?? 0))
       .slice(0, 8);
     const fresh = all
       .filter((e) => {
@@ -638,6 +639,7 @@ function LargeEventCard({
   onToggleLike: (e: Event) => void;
 }) {
   const { videoUrl, posterUrl } = flyerFor(e);
+  const visibleAttendance = publicEventAttendanceCount(e);
   return (
     <div
       role="button"
@@ -729,7 +731,7 @@ function LargeEventCard({
         <div className="flex items-center justify-between mt-3">
           <span className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">
             {e.price ? `$${e.price}` : "Free"}
-            {e.totalAttendees ? ` · ${e.totalAttendees} going` : ""}
+            {visibleAttendance ? ` · ${visibleAttendance} going` : ""}
           </span>
           {eventEnded(e) ? (
             <span className="px-5 py-1.5 rounded-lg bg-white/10 text-white/60 text-sm font-bold">

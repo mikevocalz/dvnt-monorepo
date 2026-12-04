@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canShowEventAttendees, isSensitiveAttendanceEvent, sanitizeEventAttendance } from "./event-attendee-visibility.ts";
+import { publicEventAttendanceCount, canShowEventAttendees, isSensitiveAttendanceEvent, sanitizeEventAttendance } from "./event-attendee-visibility.ts";
 
 test("classification recognizes only Sex Party and linked Sneaky Lynk", () => {
   for (const event of [{ event_type: "sex_party" }, { eventType: "sex_party" }, { category: "sex_party" }, { lynk_room_id: "room" }, { lynkRoomId: "room" }]) {
@@ -50,4 +50,14 @@ test("redaction strips stale profiles but preserves aggregate counts and unrelat
   assert.equal(sanitizeEventAttendance(ordinary), ordinary);
   const optedIn = { ...event, showAttendees: true };
   assert.equal(sanitizeEventAttendance(optedIn), optedIn);
+});
+
+test("buyer-facing numbers follow sensitive-event privacy even if the API still sends totals", () => {
+  const event = { event_type: "sex_party", totalAttendees: 7 };
+  assert.equal(publicEventAttendanceCount({ ...event, showAttendees: false }), undefined);
+  assert.equal(publicEventAttendanceCount({ ...event, showAttendees: true }), 7);
+  assert.equal(publicEventAttendanceCount({ ...event, show_attendees: false, showAttendees: true }), undefined);
+  assert.equal(publicEventAttendanceCount({ lynkRoomId: "room", attendees: 4 }), undefined);
+  assert.equal(publicEventAttendanceCount({ category: "party", totalAttendees: 5 }), 5);
+  assert.equal(publicEventAttendanceCount({ category: "party", attendees: [{}] }), 1);
 });

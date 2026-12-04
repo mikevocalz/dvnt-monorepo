@@ -1,3 +1,4 @@
+import { publicEventAttendanceCount } from "@dvnt/app/lib/events/event-attendee-visibility";
 import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
 import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
 import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
@@ -150,12 +151,6 @@ class EventCardBoundary extends Component<
  * the component. Attendees can arrive as a count or as an avatar array.
  */
 function toFeedEventCardData(e: Event): FeedEventCardData {
-  const attendees =
-    typeof e.attendees === "number"
-      ? e.attendees
-      : Array.isArray(e.attendees)
-        ? e.attendees.length
-        : 0;
   return {
     id: String(e.id),
     title: e.title,
@@ -164,7 +159,7 @@ function toFeedEventCardData(e: Event): FeedEventCardData {
     month: e.month ?? null,
     location: e.location ?? null,
     time: e.time ?? null,
-    attendeeCount: e.totalAttendees ?? attendees,
+    attendeeCount: publicEventAttendanceCount(e),
     promoted: e.isPromoted ?? false,
     media: {
       eventId: e.id,
