@@ -1,4 +1,7 @@
 "use client";
+
+import { memberDistanceLabel } from "@dvnt/app/lib/location/member-distance-label";
+import { AvatarLightbox } from "./avatar-lightbox.web";
 import { slugify } from "@dvnt/app/lib/slug";
 
 /**
@@ -23,7 +26,11 @@ import { slugify } from "@dvnt/app/lib/slug";
  * Local UI state (menu, avatar lightbox) lives in Zustand, never useState.
  */
 
-import { followButtonLabel } from "@dvnt/app/lib/profile/follow-relationship";
+import { FollowStatusRefresh } from "@dvnt/app/components/feed/follow-status-refresh";
+import { useFollowRequestStatus } from "@dvnt/app/lib/hooks/use-follow-requests";
+import { isProfilePrivacyUnavailable } from "@dvnt/app/lib/profile/effective-profile-privacy";
+import { privateProfilePresentation } from "@dvnt/app/lib/profile/private-profile";
+import { PrivateProfileNotice } from "./private-profile-notice.web";
 import { useWindowScrollRestoration } from "@dvnt/app/lib/hooks/use-scroll-restoration.web";
 import { useCallback, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "solito/navigation";
@@ -101,7 +108,7 @@ export function UserProfileScreen() {
   const isOwnProfile = currentUser?.username === safeUsername;
 
   // Canonical user read by username (matches native useUser).
-  const { data: userData, isLoading, isError } = useUser(safeUsername || "");
+  const { data: userData, isLoading, error: profileError, refetch: retryProfile } = useUser(safeUsername || "");
   const userId = (userData as any)?.id;
 
   // Profile posts (parallel with the user query, no waterfall).
@@ -131,27 +138,6 @@ export function UserProfileScreen() {
     variables: followVars,
   } = useFollow();
 
-  // Eager prefetch followers/following once the profile resolves.
-  useEffect(() => {
-    if (!userId) return;
-    queryClient.prefetchInfiniteQuery({
-      queryKey: ["users", "followers", userId],
-      queryFn: async () => {
-        const result = await usersApi.getFollowers(userId, 1);
-        return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
-      },
-      initialPageParam: 1,
-    });
-    queryClient.prefetchInfiniteQuery({
-      queryKey: ["users", "following", userId],
-      queryFn: async () => {
-        const result = await usersApi.getFollowing(userId, 1);
-        return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
-      },
-      initialPageParam: 1,
-    });
-  }, [userId, queryClient]);
-
   // Redirect to own profile when viewing yourself (matches native).
   useEffect(() => {
     if (!isOwnProfile) return;
@@ -171,11 +157,41 @@ export function UserProfileScreen() {
   const { data: proximityResult } = useMemberProximity(
     !isOwnProfile ? (user?.username || safeUsername) : null,
   );
-  const proximity = proximityResult?.kind === "distance"
-    ? proximityResult.label
-    : null;
+  const proximity = memberDistanceLabel(proximityResult);
 
-  const isFollowing = user?.isFollowing === true;
+  const followStatus = useFollowRequestStatus(String(user?.authId || user?.id || ""));
+  const isFollowing = followStatus.following === true;
+  const requestPending = followStatus.data === "pending";
+  const privateProfile = privateProfilePresentation({
+    isPrivate: user?.isPrivate,
+    isOwnProfile,
+    following: isFollowing,
+    requestPending,
+    mutationPending: isFollowPending,
+    mutationAction: followVars?.action,
+    followsYou: Boolean(user?.followsYou),
+  });
+  // Eager prefetch followers/following once the profile resolves.
+  useEffect(() => {
+    if (!userId || privateProfile.locked) return;
+    queryClient.prefetchInfiniteQuery({
+      queryKey: ["users", "followers", userId],
+      queryFn: async () => {
+        const result = await usersApi.getFollowers(userId, 1);
+        return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
+      },
+      initialPageParam: 1,
+    });
+    queryClient.prefetchInfiniteQuery({
+      queryKey: ["users", "following", userId],
+      queryFn: async () => {
+        const result = await usersApi.getFollowing(userId, 1);
+        return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
+      },
+      initialPageParam: 1,
+    });
+  }, [userId, queryClient, privateProfile.locked]);
+
   const profileAvatarUrl = resolveAvatarUrl(user?.avatar);
   const displayName = user?.name || user?.username || safeUsername || "";
   const displayPostsCount =
@@ -195,10 +211,10 @@ export function UserProfileScreen() {
     if (!followTargetId || !safeUsername) return;
     followMutate({
       userId: followTargetId,
-      action: isFollowing ? "unfollow" : "follow",
+      action: isFollowing || requestPending ? "unfollow" : "follow",
       username: safeUsername,
     });
-  }, [followMutate, followTargetId, isFollowing, safeUsername]);
+  }, [followMutate, followTargetId, isFollowing, requestPending, safeUsername]);
 
   const handleMessagePress = useCallback(async () => {
     if (!safeUsername) return;
@@ -221,17 +237,33 @@ export function UserProfileScreen() {
   }, [safeUsername, followTargetId, queryClient, router, showToast]);
 
   const goFollowers = () => {
+    if (privateProfile.locked) return;
     if (!userId) return;
     router.push(
       `/feed/profile/followers?userId=${userId}&username=${encodeURIComponent(safeUsername || "")}`,
     );
   };
   const goFollowing = () => {
+    if (privateProfile.locked) return;
     if (!userId) return;
     router.push(
       `/feed/profile/following?userId=${userId}&username=${encodeURIComponent(safeUsername || "")}`,
     );
   };
+
+  // React Query retains the previous profile after a failed refetch. Never
+  // render a stale Public presentation when effective privacy is unavailable.
+  if (isProfilePrivacyUnavailable(profileError)) {
+    return (
+      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+        <Header onBack={() => router.back()} onMenu={() => {}} title="Profile" />
+        <div role="alert" className="p-8 text-center">
+          <p>Could not verify profile privacy.</p>
+          <button onClick={() => void retryProfile()} className="mt-4 text-[#3FDCFF]">Try Again</button>
+        </div>
+      </div>
+    );
+  }
 
   if (!safeUsername) {
     return (
@@ -287,7 +319,7 @@ export function UserProfileScreen() {
               label="Posts"
               loading={typeof displayPostsCount !== "number" && isLoading}
             />
-            <button onClick={goFollowers}>
+            <button onClick={goFollowers} disabled={privateProfile.locked}>
               <Stat
                 value={
                   typeof displayFollowersCount === "number"
@@ -300,7 +332,7 @@ export function UserProfileScreen() {
                 loading={typeof displayFollowersCount !== "number" && isLoading}
               />
             </button>
-            <button onClick={goFollowing}>
+            <button onClick={goFollowing} disabled={privateProfile.locked}>
               <Stat
                 value={
                   typeof displayFollowingCount === "number"
@@ -354,7 +386,7 @@ export function UserProfileScreen() {
         <div className="mt-4 flex gap-2">
           <button
             onClick={handleFollowPress}
-            disabled={isFollowPending || !followTargetId}
+            disabled={isFollowPending || followStatus.isFetching || followStatus.isError || !followTargetId}
             className={`flex-1 rounded-lg py-2.5 font-semibold disabled:opacity-50 ${
               isFollowing ? "bg-white/8 text-white" : "bg-[#3EA4E5] text-white"
             }`}
@@ -362,11 +394,7 @@ export function UserProfileScreen() {
             {/* While the request is in flight the control shows the state it is
                 MOVING TO, not one it has reached — "Now Following" claimed the
                 server had agreed before it answered. */}
-            {isFollowPending
-              ? followVars?.action === "follow"
-                ? "Following…"
-                : "Unfollowing…"
-              : followButtonLabel({ isFollowing, followsYou: Boolean(user?.followsYou) })}
+            {privateProfile.buttonLabel}
           </button>
           <button
             onClick={handleMessagePress}
@@ -382,6 +410,8 @@ export function UserProfileScreen() {
             <Share2 size={20} color="#fff" />
           </button>
         </div>
+
+        <FollowStatusRefresh targetId={followTargetId} />
 
         {/* Tab bar — Posts grid + hosted Events, mirroring the logged-in
             profile's tab pattern (events sits right after the images tab). */}
@@ -469,7 +499,9 @@ export function UserProfileScreen() {
         ) : (
           /* Posts grid */
           <div className="pt-2">
-            {isLoading || isLoadingPosts ? (
+            {privateProfile.locked ? (
+              <PrivateProfileNotice pending={requestPending} />
+            ) : isLoading || isLoadingPosts ? (
               <GridSkeleton />
             ) : (
               <ProfileMasonryGrid
@@ -515,26 +547,8 @@ export function UserProfileScreen() {
         />
       ) : null}
 
-      {/* Avatar lightbox */}
       {avatarViewerOpen && profileAvatarUrl ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-6"
-          onClick={() => setAvatarViewerOpen(false)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={profileAvatarUrl}
-            alt=""
-            className="max-h-full max-w-full object-contain"
-          />
-          <button
-            onClick={() => setAvatarViewerOpen(false)}
-            aria-label="Close"
-            className="absolute top-12 right-5 w-10 h-10 rounded-full bg-white/12 border border-white/18 flex items-center justify-center"
-          >
-            <X size={20} color="#fff" />
-          </button>
-        </div>
+        <AvatarLightbox src={profileAvatarUrl} onClose={() => setAvatarViewerOpen(false)} />
       ) : null}
     </div>
   );

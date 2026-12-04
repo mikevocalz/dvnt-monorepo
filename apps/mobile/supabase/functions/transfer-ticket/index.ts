@@ -8,7 +8,7 @@
  *   { action: "decline", transfer_id }
  *   { action: "cancel", transfer_id }
  *
- * Transfers a ticket from one user to another with a 24h expiry.
+ * Transfers a ticket until 24h after the event ends (24h fallback without a date).
  * - Initiate: creates a pending transfer, marks ticket as "transfer_pending"
  * - Accept: reassigns ticket to recipient, generates new QR token, and moves
  *   the add-ons bound to the ticket (with fresh QRs) to the recipient
@@ -19,15 +19,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { voidWalletPass } from "../_shared/wallet-push.ts";
-import {
-  sendResendEmail,
-  ticketConfirmation,
-} from "../_shared/send-resend-email.ts";
+import { deliverTicketReceipts } from "../_shared/ticket-receipt-delivery.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const SITE_URL =
-  (Deno.env.get("PUBLIC_SITE_URL") || "https://dvntapp.live").replace(/\/$/, "");
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -66,6 +61,14 @@ async function lookupAppUser(
   };
 }
 
+// Notification lookups happen after the ticket transition commits. Their
+// transport failures must never advertise a failed operation or trigger replay.
+async function bestEffortNotification(send: () => Promise<void>): Promise<void> {
+  try { await send(); } catch {
+    console.warn("[transfer-ticket] notification preparation unavailable (non-fatal)");
+  }
+}
+
 /**
  * Send a push notification + insert in-app notification row.
  * Best-effort — failures are logged but don't break the calling action.
@@ -81,17 +84,29 @@ async function notifyTransfer(
     body: string;
     notificationType: string;
     entityId: string;
+    ticketId: string;
   },
 ): Promise<void> {
   try {
     // In-app notification feed entry
-    await supabase.from("notifications").insert({
+    const { data: ticketContext } = await supabase.from("tickets")
+      .select("event_id").eq("id", params.ticketId).maybeSingle();
+    const { error: notificationError } = await supabase.from("notifications").insert({
       recipient_id: params.recipientIntId,
-      sender_id: params.senderIntId,
+      actor_id: params.senderIntId,
       type: params.notificationType,
-      entity_type: "ticket_transfer",
-      entity_id: params.entityId,
+      // Transfers are not a supported notification entity enum. Keep the
+      // event relationship and carry the transfer reference in the payload.
+      entity_type: ticketContext?.event_id ? "event" : null,
+      entity_id: ticketContext?.event_id ? String(ticketContext.event_id) : null,
+      entity_payload: { title: params.title, body: params.body, transfer_id: params.entityId },
     });
+
+    // PostgREST errors resolve instead of throwing. Never silently discard
+    // this result, or report a ticket operation as failed after it committed.
+    if (notificationError) {
+      console.warn("[transfer-ticket] notification insert failed", notificationError.code);
+    }
 
     // Push
     const { data: tokens } = await supabase
@@ -131,7 +146,7 @@ async function notifyTransfer(
       );
     }
   } catch (err) {
-    console.warn("[transfer-ticket] notifyTransfer failed (non-fatal):", err);
+    console.warn("[transfer-ticket] notification unavailable (non-fatal)");
   }
 }
 
@@ -231,7 +246,7 @@ Deno.serve(async (req: Request) => {
       // Verify ticket ownership
       const { data: ticket, error: ticketErr } = await supabase
         .from("tickets")
-        .select("id, user_id, event_id, status")
+        .select("id, user_id, event_id, status, checked_in_at")
         .eq("id", ticket_id)
         .single();
 
@@ -239,7 +254,7 @@ Deno.serve(async (req: Request) => {
       if (ticket.user_id !== userId) {
         return json({ error: "You don't own this ticket" }, 403);
       }
-      if (ticket.status !== "active") {
+      if (ticket.status !== "active" || ticket.checked_in_at) {
         return json(
           { error: `Cannot transfer ticket with status "${ticket.status}"` },
           400,
@@ -261,12 +276,34 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      // Resolve recipient by username
-      const { data: recipient } = await supabase
+      // Visible handles belong to app profiles, not Better Auth's stale
+      // username field. Never fall back to that field: a renamed handle may
+      // now belong to someone else. Persist only the linked auth identity.
+      const username = typeof to_username === "string"
+        ? to_username.trim().replace(/^@/, "").toLowerCase()
+        : "";
+      if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
+        return json({ error: "Enter a valid DVNT username." }, 400);
+      }
+      const { data: profile, error: recipientError } = await supabase
+        .from("users")
+        .select("auth_id")
+        .ilike("username", username.replace(/_/g, "\\_"))
+        .maybeSingle();
+      if (recipientError) {
+        return json({ error: "Could not verify the recipient. Please try again." }, 503);
+      }
+      if (!profile?.auth_id) {
+        return json({ error: "No DVNT account found with that username. Check the recipient's current username." }, 404);
+      }
+      const { data: recipient, error: accountError } = await supabase
         .from("user")
         .select("id")
-        .eq("username", to_username.toLowerCase())
-        .single();
+        .eq("id", profile.auth_id)
+        .maybeSingle();
+      if (accountError) {
+        return json({ error: "Could not verify the recipient. Please try again." }, 503);
+      }
 
       if (!recipient) {
         return json({ error: "User not found" }, 404);
@@ -293,15 +330,6 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      // Mark ticket as transfer_pending to prevent scanning
-      await supabase
-        .from("tickets")
-        .update({ status: "transfer_pending" })
-        .eq("id", ticket_id);
-
-      // Void sender's wallet pass (if any)
-      await voidWalletPass(supabase, ticket_id);
-
       // A transfer lives until the day after the event, not 24h from now.
       //
       // The column default is `now() + 24h`, which is the wrong clock: a pass
@@ -324,12 +352,27 @@ Deno.serve(async (req: Request) => {
       // A window that has already closed would create a transfer that the
       // sweep expires within five minutes, taking the sender's ticket out of
       // service on the way. Refuse instead of handing back something dead.
-      if (expiresAt.getTime() <= Date.now()) {
+      if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
         return json(
           { error: "This event has already passed, so its tickets can no longer be transferred." },
           400,
         );
       }
+
+      // Cancellation or a door scan may win while recipient lookup is in
+      // flight. Claim only the still-active owned credential, never resurrect
+      // a void/refunded/scanned ticket from the earlier read.
+      const { data: claimedTicket, error: claimError } = await supabase
+        .from("tickets")
+        .update({ status: "transfer_pending" })
+        .eq("id", ticket_id)
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .is("checked_in_at", null)
+        .select("id")
+        .maybeSingle();
+      if (claimError) return json({ error: "Could not start transfer. Please try again." }, 503);
+      if (!claimedTicket) return json({ error: "This ticket is no longer available to transfer." }, 409);
 
       // Create transfer record
       const { data: transfer, error: createErr } = await supabase
@@ -344,12 +387,28 @@ Deno.serve(async (req: Request) => {
         .select("id, expires_at")
         .single();
 
-      if (createErr) throw createErr;
+      if (createErr) {
+        // A transport error may follow a committed insert. Verify absence
+        // before releasing the claim; never activate a pending transfer or
+        // revive a ticket cancelled/scanned while the insert was in flight.
+        const { data: pending, error: lookupError } = await supabase
+          .from("ticket_transfers").select("id")
+          .eq("ticket_id", ticket_id).eq("status", "pending").maybeSingle();
+        if (!lookupError && !pending) {
+          await supabase.from("tickets").update({ status: "active" })
+            .eq("id", ticket_id).eq("user_id", userId)
+            .eq("status", "transfer_pending").is("checked_in_at", null);
+        }
+        throw createErr;
+      }
+      // Do this only after a pending transfer actually exists.
+      await voidWalletPass(supabase, ticket_id, userId);
 
       console.log(
         `[transfer-ticket] Transfer initiated: ${ticket_id} from ${userId} to ${recipient.id}`,
       );
 
+      await bestEffortNotification(async () => {
       // Notify recipient — push + in-app feed entry
       const senderUser = await lookupAppUser(supabase, userId);
       const recipientUser = await lookupAppUser(supabase, recipient.id);
@@ -372,8 +431,11 @@ Deno.serve(async (req: Request) => {
           body: `${senderHandle} sent you a ticket for ${eventTitle}. Tap to accept.`,
           notificationType: "ticket_transfer_initiated",
           entityId: String(transfer.id),
+          ticketId: ticket.id,
         });
       }
+
+      });
 
       return json({
         transfer_id: transfer.id,
@@ -390,7 +452,7 @@ Deno.serve(async (req: Request) => {
       const { data: transfer, error: tErr } = await supabase
         .from("ticket_transfers")
         .select(
-          "*, tickets(id, user_id, event_id, status, ticket_type_id, guest_lookup_token)",
+          "*, tickets(id, user_id, event_id, status, checked_in_at, ticket_type_id, guest_lookup_token)",
         )
         .eq("id", transfer_id)
         .single();
@@ -408,28 +470,22 @@ Deno.serve(async (req: Request) => {
       }
       if (new Date(transfer.expires_at) < new Date()) {
         // Auto-expire and revert ticket to active
-        await supabase
+        const { data: expired, error: expireError } = await supabase
           .from("ticket_transfers")
           .update({ status: "expired", resolved_at: new Date().toISOString() })
-          .eq("id", transfer_id);
+          .eq("id", transfer_id).eq("status", "pending")
+          .select("id").maybeSingle();
+        if (expireError || !expired) return json({ error: "Transfer already processed" }, 409);
         await supabase
           .from("tickets")
           .update({ status: "active" })
-          .eq("id", ticket.id);
+          .eq("id", ticket.id).eq("user_id", transfer.from_user_id)
+          .eq("status", "transfer_pending").is("checked_in_at", null);
         return json({ error: "Transfer has expired" }, 400);
       }
 
-      // Atomically claim the transfer (prevents concurrent accept race)
-      const { data: claimed, error: claimErr } = await supabase
-        .from("ticket_transfers")
-        .update({ status: "accepted", resolved_at: new Date().toISOString() })
-        .eq("id", transfer_id)
-        .eq("status", "pending")
-        .select("id")
-        .single();
-
-      if (claimErr || !claimed) {
-        return json({ error: "Transfer already processed" }, 409);
+      if (ticket.user_id !== transfer.from_user_id || ticket.status !== "transfer_pending" || ticket.checked_in_at) {
+        return json({ error: "This ticket is no longer available to transfer." }, 409);
       }
 
       // Generate new HMAC-signed QR token for security
@@ -438,36 +494,25 @@ Deno.serve(async (req: Request) => {
         ticket.event_id,
       );
 
-      // Reassign ticket to recipient and reactivate
-      // Clear wallet fields so new owner gets a fresh pass
-      const { error: updateErr } = await supabase
-        .from("tickets")
-        .update({
-          user_id: userId,
-          status: "active",
-          qr_token: qrToken,
-          qr_payload: qrPayload,
-          transferred_from: transfer.from_user_id,
-          // The pass belongs to someone else now, so the name on it must not.
-          // The door resolves its guest list from attendee_name FIRST, then
-          // the account, then guest_name — leaving either behind means staff
-          // read out the previous owner's name to the person in front of them,
-          // and the new holder cannot correct it because the row no longer
-          // matches anything they recognise. Cleared here rather than hidden
-          // at render time: the door reads the column, not the screen.
-          attendee_name: null,
-          guest_name: null,
-          guest_email: null,
-          guest_phone: null,
-          wallet_serial_number: null,
-          wallet_auth_token: null,
-          wallet_pass_type_id: null,
-          wallet_voided_at: null,
-          wallet_last_pushed_at: null,
-        })
-        .eq("id", ticket.id);
-
-      if (updateErr) throw updateErr;
+      // Ownership, both credentials and the accepted state commit together.
+      // A failed request either leaves a retryable pending transfer or has
+      // completed all three changes; never accepted + sender-owned/pending.
+      const { data: acceptance, error: acceptanceError } = await supabase.rpc(
+        "accept_ticket_transfer_with_receipt",
+        {
+          p_transfer_id: transfer_id,
+          p_recipient_id: userId,
+          p_event_id: ticket.event_id,
+          p_qr_token: qrToken,
+          p_qr_payload: qrPayload,
+        },
+      );
+      if (acceptanceError) {
+        return json({ error: "Could not accept transfer. Check My Tickets and try again." }, 503);
+      }
+      if (!acceptance?.ok) {
+        return json({ error: acceptance?.error || "This ticket is no longer available to transfer." }, 409);
+      }
 
       await moveTicketAddons(supabase, ticket.id, ticket.event_id, userId);
 
@@ -475,85 +520,15 @@ Deno.serve(async (req: Request) => {
         `[transfer-ticket] Transfer accepted: ${ticket.id} now owned by ${userId}`,
       );
 
-      // Email the new owner — the ticket now belongs to them, so it must
-      // also reach their inbox. Best-effort: a failed send never rolls
-      // back the accepted transfer (they can always open My Tickets).
+      // Acceptance enqueues exactly one receipt atomically. Replace, never
+      // duplicate, the former best-effort direct email. Worker retries only mail.
       try {
-        const { data: authUser } = await supabase
-          .from("user")
-          .select("email")
-          .eq("id", userId)
-          .maybeSingle();
-        if (authUser?.email) {
-          const [{ data: evt }, { data: tierRow }, { data: senderRow }] =
-            await Promise.all([
-              supabase
-                .from("events")
-                .select(
-                  "title, date, start_date, location, flyer_image_url, dominant_color",
-                )
-                .eq("id", ticket.event_id)
-                .maybeSingle(),
-              supabase
-                .from("ticket_types")
-                .select("name")
-                .eq("id", ticket.ticket_type_id)
-                .maybeSingle(),
-              supabase
-                .from("users")
-                .select("username")
-                .eq("auth_id", transfer.from_user_id)
-                .maybeSingle(),
-            ]);
-          const eventStart = evt?.start_date ?? evt?.date ?? null;
-          const dateLine = eventStart
-            ? new Date(eventStart).toLocaleString("en-US", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })
-            : null;
-          const senderHandle = senderRow?.username
-            ? `@${senderRow.username}`
-            : "A friend";
-          await sendResendEmail({
-            to: authUser.email,
-            ...ticketConfirmation({
-              eventTitle: evt?.title ?? "your event",
-              flyerUrl: evt?.flyer_image_url ?? null,
-              dominantColor: evt?.dominant_color ?? null,
-              dateLine,
-              location: evt?.location ?? null,
-              toEmail: authUser.email,
-              greeting:
-                `${senderHandle} sent you a ticket for ${evt?.title ?? "this event"} — it's yours now.`,
-              manageUrl: `${SITE_URL}/my-tickets`,
-              // Recipient already has an account — no guest claim nudge.
-              claimUrl: null,
-              tickets: [{
-                tierLabel: tierRow?.name ?? "Ticket",
-                lookupUrl: ticket.guest_lookup_token
-                  ? `${SITE_URL}/public/tickets/guest/${ticket.guest_lookup_token}`
-                  : null,
-              }],
-              calendar: eventStart
-                ? { startIso: new Date(eventStart).toISOString() }
-                : null,
-            }),
-          });
-          console.log(
-            `[transfer-ticket] Ticket email sent to new owner for ${ticket.id}`,
-          );
-        }
-      } catch (emailErr) {
-        console.warn(
-          "[transfer-ticket] recipient email failed (non-fatal):",
-          emailErr,
-        );
+        await deliverTicketReceipts(supabase, acceptance.receipt_ids || []);
+      } catch {
+        console.warn("[transfer-ticket] receipt processing pending");
       }
 
+      await bestEffortNotification(async () => {
       // Notify sender — their transfer was accepted
       const senderApp = await lookupAppUser(supabase, transfer.from_user_id);
       const accepterApp = await lookupAppUser(supabase, userId);
@@ -570,8 +545,11 @@ Deno.serve(async (req: Request) => {
           body: `${accepterHandle} accepted your ticket.`,
           notificationType: "ticket_transfer_accepted",
           entityId: String(transfer_id),
+          ticketId: ticket.id,
         });
       }
+
+      });
 
       return json({
         success: true,
@@ -588,7 +566,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: transfer } = await supabase
         .from("ticket_transfers")
-        .select("id, to_user_id, ticket_id, status")
+        .select("id, from_user_id, to_user_id, ticket_id, status")
         .eq("id", transfer_id)
         .single();
 
@@ -617,10 +595,14 @@ Deno.serve(async (req: Request) => {
       await supabase
         .from("tickets")
         .update({ status: "active" })
-        .eq("id", transfer.ticket_id);
+        .eq("id", transfer.ticket_id)
+        .eq("user_id", transfer.from_user_id)
+        .eq("status", "transfer_pending")
+        .is("checked_in_at", null);
 
       console.log(`[transfer-ticket] Transfer declined: ${transfer_id}`);
 
+      await bestEffortNotification(async () => {
       // Notify sender — their transfer was declined
       const { data: declineTransferRow } = await supabase
         .from("ticket_transfers")
@@ -649,9 +631,12 @@ Deno.serve(async (req: Request) => {
             body: `${declinerHandle} declined your ticket. It's back in your wallet.`,
             notificationType: "ticket_transfer_declined",
             entityId: String(transfer_id),
+            ticketId: transfer.ticket_id,
           });
         }
       }
+
+      });
 
       return json({ success: true });
     }
@@ -693,10 +678,14 @@ Deno.serve(async (req: Request) => {
       await supabase
         .from("tickets")
         .update({ status: "active" })
-        .eq("id", transfer.ticket_id);
+        .eq("id", transfer.ticket_id)
+        .eq("user_id", transfer.from_user_id)
+        .eq("status", "transfer_pending")
+        .is("checked_in_at", null);
 
       console.log(`[transfer-ticket] Transfer cancelled: ${transfer_id}`);
 
+      await bestEffortNotification(async () => {
       // Notify recipient — the transfer was cancelled by sender
       const { data: cancelTransferRow } = await supabase
         .from("ticket_transfers")
@@ -725,9 +714,12 @@ Deno.serve(async (req: Request) => {
             body: `${senderHandle} cancelled the ticket transfer.`,
             notificationType: "ticket_transfer_cancelled",
             entityId: String(transfer_id),
+            ticketId: transfer.ticket_id,
           });
         }
       }
+
+      });
 
       return json({ success: true });
     }

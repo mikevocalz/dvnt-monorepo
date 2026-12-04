@@ -1,4 +1,8 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
+import { EventLynkSetup } from "./ui/EventLynkSetup.web";
+import { EventFollowupSettings } from "./ui/followup-settings.web";
+import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { eventTypeOptions } from "@dvnt/app/lib/events/event-type";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 /**
@@ -31,8 +35,12 @@ import {
   Search,
   UserPlus,
 } from "lucide-react";
-import { FormField, StickySaveBar, useDirtyGuard } from "@dvnt/ui";
+import { FormField, useDirtyGuard } from "@dvnt/ui";
+import { StickySaveBar } from "@dvnt/ui/sticky-save-bar-web";
+import { useVisualViewportBottom } from "@dvnt/app/components/use-visual-viewport-bottom.web";
 import { useEvent, useUpdateEvent } from "@dvnt/app/lib/hooks/use-events";
+import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
+import { canEditEvent, canManageStaff } from "@dvnt/app/lib/events/event-role";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import {
   EVENT_VISIBILITY_OPTIONS,
@@ -40,6 +48,10 @@ import {
   showsGuestList,
 } from "@dvnt/app/lib/events/event-visibility-copy";
 import { useEventGuestStore } from "@dvnt/app/lib/stores/event-guest-store";
+import { getAuthToken } from "@dvnt/app/lib/auth-client";
+import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
+import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { createEventSaveSession } from "@dvnt/app/lib/events/event-save-session";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import {
   ticketTypesApi,
@@ -53,17 +65,20 @@ import {
 } from "@dvnt/app/lib/tickets/pricing";
 import {
   useEventEditStore,
+  eventAttendanceEditFields,
   TIER_LEVELS,
   type LocalTicketTier,
 } from "@dvnt/app/lib/stores/event-edit-store";
 import { addonsApi } from "@dvnt/app/lib/api/addons";
+import { saveAddonCatalog } from "@dvnt/app/lib/events/save-addon-catalog";
+import { catalogSaveNeedsReload } from "@dvnt/app/lib/events/catalog-save-error";
 import {
   addonRecordToDraft,
-  draftAddonToCreateParams,
 } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { resolveEventSchedule } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePickerWeb } from "@dvnt/app/features/events/ui/event-zone-picker.web";
+import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import {
   publishAtError,
@@ -80,6 +95,7 @@ import {
   saleWindowLabel,
   saleWindowLocalToInstant,
 } from "@dvnt/app/lib/events/sale-window";
+import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
 
 const inputCls =
   "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/60";
@@ -118,6 +134,7 @@ function Section({
 }
 
 export function EventEditScreen() {
+  const queryClient = useQueryClient();
   const params = useParams();
   const router = useRouter();
   const screenMounted = useRef(true);
@@ -131,12 +148,38 @@ export function EventEditScreen() {
   const showToast = useUIStore((st) => st.showToast);
   const updateEventMutation = useUpdateEvent();
   const { data: event, isLoading } = useEvent(id);
-  // Host ownership: only the event's host may edit (mirrors native's auth guard).
   const currentUser = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  // The public host projection uses a different ID space. Ask the server for
+  // this account's accepted role instead of comparing it with a display ID.
+  const editRole = useEventRole(id);
+  const mayEdit = isAuthenticated && editRole.hasResolved && canEditEvent(editRole.role);
+  const editAccess = useRef({ id, mayEdit });
+  editAccess.current = { id, mayEdit };
   const s = useEventEditStore();
+  const saveSession = useRef(createEventSaveSession());
+  useEffect(() => {
+    const unsubscribeSession = subscribeSessionLifecycle(() => saveSession.current.invalidate());
+    const unsubscribeAuth = useAuthStore.subscribe((next, previous) => {
+      if (next.user?.id !== previous.user?.id || next.user?.authId !== previous.user?.authId) {
+        saveSession.current.invalidate();
+        useEventEditStore.getState().reset();
+      }
+    });
+    return () => {
+      unsubscribeSession();
+      unsubscribeAuth();
+      saveSession.current.invalidate();
+    };
+  }, [id]);
   const flyerRef = useRef<HTMLInputElement>(null);
   const flyerPreparation = useEventFlyerPreparation(id);
   const [tierLoadFailed, setTierLoadFailed] = useState(false);
+  const [addonLoadFailed, setAddonLoadFailed] = useState(false);
+  const [catalogPending, setCatalogPending] = useState(true);
+  // The shared store can retain the last draft after navigation. A reopened
+  // editor must fetch fresh catalog rows, even for the same event ID.
+  const hydrationScope = useRef<string | null>(null);
   // A flyer video upload can run for minutes; a bare "Saving…" for that long
   // reads as a hung app, which is what "it won't let me upload" looks like.
   const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -144,7 +187,15 @@ export function EventEditScreen() {
 
   // ── Prefill from the fetched event (mirrors native fetchEvent) ──
   useEffect(() => {
-    if (!event || s.hydratedId === id) return;
+    if (!event || !mayEdit || String(event.id) !== id) return;
+    const hydrationAuthId = getAuthIdFromStore();
+    const hydrationEpoch = getSessionLifecycle().epoch;
+    const scope = JSON.stringify([id, hydrationAuthId, hydrationEpoch]);
+    if (hydrationScope.current === scope && s.hydratedId === id) return;
+    hydrationScope.current = scope;
+    setCatalogPending(true);
+    setTierLoadFailed(false);
+    setAddonLoadFailed(false);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ev = event as any;
 
@@ -192,7 +243,7 @@ export function EventEditScreen() {
       endDate: ev.endDate ? zonedIsoToLocalIso(ev.endDate, eventTz) || null : null,
       price: ev.price != null ? String(ev.price) : "",
       maxAttendees: ev.maxAttendees != null ? String(ev.maxAttendees) : "",
-      category: ev.category || "",
+      ...eventAttendanceEditFields(ev),
       visibility: ev.visibility || "public",
       dressCode: ev.dressCode || "",
       doorPolicy: ev.doorPolicy || "",
@@ -207,8 +258,19 @@ export function EventEditScreen() {
       eventImages: images,
     });
 
+    const hydrationCurrent = () => screenMounted.current &&
+      hydrationScope.current === scope &&
+      editAccess.current.id === id && editAccess.current.mayEdit &&
+      useEventEditStore.getState().hydratedId === id &&
+      getAuthIdFromStore() === hydrationAuthId && getSessionLifecycle().epoch === hydrationEpoch;
+    let remainingLoads = 2;
+    const catalogLoaded = () => {
+      remainingLoads -= 1;
+      if (hydrationCurrent() && remainingLoads === 0) setCatalogPending(false);
+    };
     // Load ticket tiers
-    ticketTypesApi.getByEvent(id).then((dbTiers) => {
+    ticketTypesApi.getByEvent(id, false).then((dbTiers) => {
+      if (!hydrationCurrent()) return;
       const activeTiers = dbTiers.filter(
         (t: any) => t.active !== false && t.is_active !== false,
       );
@@ -251,28 +313,38 @@ export function EventEditScreen() {
       // duplicate row at the default $0 instead of editing the priced one.
       // Say it failed and keep the section empty-but-explained.
       console.error("[EditEvent] Ticket tier load failed:", err);
-      setTierLoadFailed(true);
-    });
+      if (hydrationCurrent()) setTierLoadFailed(true);
+    }).finally(catalogLoaded);
 
     // Load the add-on catalog (WS-3) — working copy + diff baseline.
     addonsApi.getByEvent(id).then((dbAddons) => {
+      if (!hydrationCurrent()) return;
       useEventEditStore.setState({
         addons: dbAddons.map((a) => addonRecordToDraft(a)),
         originalAddonIds: dbAddons.map((a) => a.id),
       });
     }).catch((err) => {
       console.error("[EditEvent] Add-on load failed:", err);
-    });
+      if (hydrationCurrent()) setAddonLoadFailed(true);
+    }).finally(catalogLoaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event, id]);
+  }, [event, id, mayEdit, currentUser?.id, currentUser?.authId]);
 
   const isDirty = s.hydratedId === id && s.title.trim().length > 0;
+  const saveBarRef = useRef<HTMLDivElement>(null);
+  useVisualViewportBottom(saveBarRef, isDirty);
   useDirtyGuard(isDirty);
 
   // ── Save (mirrors native handleSave: event row + tier CRUD diff) ──
   const saveLock = useRef(false);
   const handleSave = async () => {
-    if (!id || saveLock.current || updateEventMutation.isPending || uploadPct != null || flyerPreparation.isBusy()) return;
+    if (!mayEdit || !id || saveLock.current || updateEventMutation.isPending || uploadPct != null || flyerPreparation.isBusy()) return;
+    // Read the latest Remove action from Zustand, not a prior render snapshot.
+    const s = useEventEditStore.getState();
+    if (s.hydratedId !== id || catalogPending || tierLoadFailed || addonLoadFailed) {
+      showToast("error", "Catalog not ready", "Reload the existing tickets and add-ons before saving to avoid duplicate or missing items.");
+      return;
+    }
     if (!s.title.trim()) {
       showToast("error", "Error", "Title is required");
       return;
@@ -292,9 +364,24 @@ export function EventEditScreen() {
       return;
     }
 
+    const expectedAuthId = getAuthIdFromStore();
+    const expectedSessionEpoch = getSessionLifecycle().epoch;
+    if (!expectedAuthId || !getSessionLifecycle().ready) {
+      showToast("error", "Sign in required", "Wait for sign-in to finish, then try again.");
+      return;
+    }
+    const saving = saveSession.current.begin(
+      JSON.stringify([id, expectedAuthId, expectedSessionEpoch]),
+      () => screenMounted.current && editAccess.current.id === id && editAccess.current.mayEdit &&
+        useEventEditStore.getState().hydratedId === id && getAuthIdFromStore() === expectedAuthId &&
+        getSessionLifecycle().epoch === expectedSessionEpoch && getSessionLifecycle().ready,
+    );
     saveLock.current = true;
     setUploadPct(0);
     try {
+      const expectedAuthToken = await getAuthToken();
+      saving.assertCurrent();
+      if (!expectedAuthToken) throw new Error("Please sign in again before saving.");
       const allImages = s.eventImages;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -309,17 +396,16 @@ export function EventEditScreen() {
       // column, and `videoFlyerUrl` was never written at all — so an event's
       // video flyer could not be changed or removed, and the two columns
       // could end up describing different flyers.
-      const uploadIfLocal = async (
-        url: string | null | undefined,
-      ) => {
-        if (!url) return undefined;
-        if (!/^(blob:|data:|file:)/.test(url)) return url;
-        const up = await uploadToServer(url, "events", (p) => setUploadPct(p.percentage));
-        if (!up.success || !up.url) {
-          throw new Error(up.error || "Couldn't upload the flyer. Re-select it and try again.");
-        }
-        return up.url;
-      };
+      const uploadIfLocal = (url: string | null | undefined) =>
+        saving.upload(url, async (localUrl) => {
+          const up = await uploadToServer(localUrl, "events", (p) => {
+            if (saving.current()) setUploadPct(p.percentage);
+          }, { expectedAuthToken });
+          if (!up.success || !up.url) {
+            throw new Error(up.error || "Couldn't upload the flyer. Re-select it and try again.");
+          }
+          return up.url;
+        });
 
       // Upload owns real progress, cancellation and a bounded network timeout.
       const primaryUrl = await uploadIfLocal(s.flyerImage);
@@ -346,6 +432,7 @@ export function EventEditScreen() {
         endDate: schedule.endIso || undefined,
         eventTz: schedule.eventTz,
         isHidden: s.isHidden,
+        showAttendees: s.showAttendees === true,
         publishAt: publishAtLocalToInstant(s.publishAt, schedule.eventTz),
         price: s.price ? parseFloat(s.price) : 0,
         maxAttendees: s.maxAttendees ? parseInt(s.maxAttendees) : undefined,
@@ -373,14 +460,16 @@ export function EventEditScreen() {
         updateData.images = hostedImages.slice(1).map((url) => ({ url }));
       }
 
+      saving.assertCurrent();
       // 1. Event row update — must finish before navigation
       try {
         await withTimeout(
-          updateEventMutation.mutateAsync({ eventId: id, updates: updateData }),
+          updateEventMutation.mutateAsync({ eventId: id, updates: updateData, expectedAuthId, expectedSessionEpoch }),
           20000,
           "event-update",
         );
       } catch (err: any) {
+        if (!saving.current()) return;
         showToast(
           "error",
           "Save Failed",
@@ -389,8 +478,10 @@ export function EventEditScreen() {
         return;
       }
 
+      saving.assertCurrent();
       // 2. Ticket tier creates / updates / deactivates
-      const tierPromises = s.ticketTiers.map(async (tier) => {
+      const tierPromises = s.ticketTiers.map(async (tier, tierIndex) => {
+        saving.assertCurrent();
         const priceCents = Math.round(parseFloat(tier.priceDollars || "0") * 100);
         const qty = parseInt(tier.quantity || "100");
         const maxPerUser = parseInt(tier.maxPerOrder || "4");
@@ -400,10 +491,10 @@ export function EventEditScreen() {
         const subAllocations = bandRowsToSubAllocations(tier.subAllocations);
 
         if (!tier.id) {
-          await withTimeout(
+          const created = await withTimeout(
             ticketTypesApi.create({
               eventId: id,
-              name: tier.name || "General Admission",
+              name: tier.name || defaultTicketTypeName(tier.category),
               category: tier.category || "admission",
               description: tier.description || undefined,
               priceCents,
@@ -420,9 +511,15 @@ export function EventEditScreen() {
             15000,
             "ticket-type-create",
           );
+          if (!created?.id) throw new Error("Ticket creation was not confirmed. Reload before retrying.");
+          saving.assertCurrent();
+          useEventEditStore.setState((current) => ({
+            ticketTiers: current.ticketTiers.map((row, index) => index === tierIndex ? { ...row, id: created.id } : row),
+            originalTierIds: Array.from(new Set([...current.originalTierIds, created.id])),
+          }));
         } else {
           await withTimeout(
-            ticketTypesApi.update(tier.id, {
+            ticketTypesApi.update(id, tier.id, {
               name: tier.name,
               category: tier.category || "admission",
               description: tier.description || null,
@@ -449,95 +546,61 @@ export function EventEditScreen() {
         s.ticketTiers.filter((t) => t.id).map((t) => t.id!),
       );
       const removedIds = s.originalTierIds.filter((tid) => !currentIds.has(tid));
-      const deactivatePromises = removedIds.map((tid) =>
-        withTimeout(ticketTypesApi.deactivate(tid), 15000, "ticket-type-deactivate"),
-      );
-
-      // 3. Add-on catalog creates / updates / removes (WS-3). requiresTierId
-      // already holds ticket_types uuids in the edit flow (identity resolve).
-      const addonPromises = s.addons.map(async (draft, i) => {
-        const params = draftAddonToCreateParams(draft, id, (tid) => tid, i);
-        if (!params) return; // unnamed row — nothing to persist
-        if (!draft.dbId) {
-          await withTimeout(addonsApi.create(params), 15000, "addon-create");
-          return;
-        }
-        await withTimeout(
-          addonsApi.update(draft.dbId, {
-            name: params.name,
-            description: params.description ?? null,
-            addon_type: params.addonType,
-            binding_mode: params.bindingMode,
-            price_cents: params.priceCents,
-            min_price_cents: params.minPriceCents ?? null,
-            // Inventory lives on variants once the matrix exists.
-            quantity_total:
-              (params.variants?.length ?? 0) > 0
-                ? null
-                : (params.quantityTotal ?? null),
-            requires_tier_id: params.requiresTierId ?? null,
-            is_redeemable: params.isRedeemable ?? false,
-            sort_order: i,
-            status: params.status ?? "on_sale",
-          }),
-          15000,
-          "addon-update",
-        );
-        await withTimeout(
-          addonsApi.syncVariants(
-            draft.dbId,
-            draft.variants
-              .filter((row) => row.size.trim() || row.color.trim())
-              .map((row, vi) => ({
-                id: row.dbId,
-                name: [row.size.trim(), row.color.trim()]
-                  .filter(Boolean)
-                  .join(" / "),
-                optionValues: {
-                  ...(row.size.trim() ? { size: row.size.trim() } : {}),
-                  ...(row.color.trim() ? { color: row.color.trim() } : {}),
-                },
-                priceCents:
-                  row.priceDollars.trim() === ""
-                    ? null
-                    : Math.round(parseFloat(row.priceDollars) * 100) || null,
-                quantityTotal:
-                  parseInt(row.quantity, 10) > 0
-                    ? parseInt(row.quantity, 10)
-                    : null,
-                sortOrder: vi,
-              })),
-          ),
-          15000,
-          "addon-variants",
-        );
+      const deactivatePromises = removedIds.map(async (tid) => {
+        saving.assertCurrent();
+        await withTimeout(ticketTypesApi.deactivate(id, tid), 15000, "ticket-type-deactivate");
+        if (saving.current()) useEventEditStore.setState((current) => ({ originalTierIds: current.originalTierIds.filter((value) => value !== tid) }));
       });
-      const currentAddonIds = new Set(
-        s.addons.filter((a) => a.dbId).map((a) => a.dbId!),
-      );
-      const removedAddonIds = s.originalAddonIds.filter(
-        (aid) => !currentAddonIds.has(aid),
-      );
-      const addonRemovePromises = removedAddonIds.map((aid) =>
-        withTimeout(addonsApi.remove(aid), 15000, "addon-remove"),
-      );
 
+      // Shared web/native catalog saving retains confirmed IDs across partial retries.
+      const addonPromise = saveAddonCatalog({
+        eventId: id, addons: s.addons, originalIds: s.originalAddonIds,
+        assertCurrent: saving.assertCurrent, current: saving.current,
+        onCreated: (index, addonId, variants) => useEventEditStore.setState((current) => ({
+          addons: current.addons.map((row, i) => {
+            if (i !== index) return row;
+            let variantIndex = 0;
+            return { ...row, dbId: addonId, variants: row.variants.map((variant) => {
+              if (!variant.size.trim() && !variant.color.trim()) return variant;
+              const persisted = variants?.find((item) => item.sort_order === variantIndex++);
+              return persisted ? { ...variant, dbId: persisted.id } : variant;
+            }) };
+          }),
+          originalAddonIds: Array.from(new Set([...current.originalAddonIds, addonId])),
+        })),
+        onVariantPersisted: (index, variantIndex, persisted) => useEventEditStore.setState((current) => ({
+          addons: current.addons.map((row, i) => i === index ? { ...row,
+            variants: row.variants.map((variant, vi) => vi === variantIndex ? { ...variant, dbId: persisted.id } : variant),
+          } : row),
+        })),
+        onRemoved: (addonId) => useEventEditStore.setState((current) => ({ originalAddonIds: current.originalAddonIds.filter((value) => value !== addonId) })),
+      });
+
+      const outcomes = await Promise.allSettled([
+        ...tierPromises, ...deactivatePromises, addonPromise,
+      ]);
       try {
-        await Promise.all([
-          ...tierPromises,
-          ...deactivatePromises,
-          ...addonPromises,
-          ...addonRemovePromises,
-        ]);
+        const failed = outcomes.find((outcome) => outcome.status === "rejected");
+        if (failed?.status === "rejected") throw failed.reason;
       } catch (err: any) {
+        if (!saving.current()) return;
         console.error("[EditEvent] Tier/add-on sync error:", err);
+        const uncertain = outcomes.some((outcome) => outcome.status === "rejected" && catalogSaveNeedsReload(outcome.reason));
+        if (uncertain) { setTierLoadFailed(true); setAddonLoadFailed(true); }
         showToast(
           "warning",
           "Partial save",
-          "Event saved, but some ticket or add-on changes did not apply. Open Edit and re-save.",
+          uncertain ? "Event details saved, but we couldn't confirm all catalog changes. Reopen this editor to check the saved items before trying again." :
+          "Event details saved, but some ticket or add-on changes did not apply. Your edits are still here. Check the error and try saving again.",
         );
+        await queryClient.invalidateQueries({ queryKey: ["tickets", "types", id] });
+        await queryClient.invalidateQueries({ queryKey: ["events"] });
+        return;
       }
 
+      saving.assertCurrent();
+      await queryClient.invalidateQueries({ queryKey: ["tickets", "types", id] });
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
       showToast("success", "Saved", "Event updated successfully");
       // Go to the event, not `router.back()`. Back is wherever you came from,
       // and this screen is reachable by direct URL and from the host menu — so
@@ -545,18 +608,19 @@ export function EventEditScreen() {
       // worked. The event you edited is the only correct destination.
       if (screenMounted.current) router.push(`/feed/events/${id}`);
     } catch (error: any) {
+      if (!saving.current()) return;
       console.error("[EditEvent] Save error:", error);
       showToast("error", "Error", error?.message || "Failed to save changes");
     } finally {
       saveLock.current = false;
-      setUploadPct(null);
+      if (screenMounted.current) setUploadPct(null);
     }
   };
 
   const onCoverPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
-    const urls = files.map((f) => URL.createObjectURL(f));
+    const urls = files.map((f) => URL.createObjectURL(typedBrowserFile(f)));
     s.setEventImages((prev) => [...prev, ...urls]);
   };
 
@@ -582,10 +646,10 @@ export function EventEditScreen() {
         if (!result) return;
         prepared = result;
       } else {
-        if (!file.type.startsWith("image/")) return;
+        if (!browserFileMime(file).startsWith("image/")) return;
         flyerPreparation.cancel();
       }
-      const url = URL.createObjectURL(prepared);
+      const url = URL.createObjectURL(typedBrowserFile(prepared));
       const current = useEventEditStore.getState();
       if (isVideo) {
         if (current.flyerImage && current.flyerMediaType === "image" && !current.flyerFallbackImage) {
@@ -607,24 +671,28 @@ export function EventEditScreen() {
     }
   };
 
-  if (isLoading || s.hydratedId !== id) {
+  if (isLoading || (isAuthenticated && editRole.isPending && !editRole.isPaused) ||
+    (mayEdit && event && s.hydratedId !== id)) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex items-center justify-center">
+      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white flex items-center justify-center">
         <span className="text-sm text-white/50">Loading event…</span>
       </div>
     );
   }
 
-  // Host-only guard (mirrors native's canEditEvent ownership check).
-  const ev = event as any;
-  const hostId = ev?.hostId ?? ev?.host_id ?? ev?.organizerId ?? ev?.host?.id;
-  const isOwner = !currentUser || !hostId || String(hostId) === String(currentUser.id);
-  if (!isOwner) {
+  if (!mayEdit || !event) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col items-center justify-center gap-3 px-6">
+      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col items-center justify-center gap-3 px-6">
         <span className="text-sm text-white/60 text-center">
-          You don&apos;t have permission to edit this event.
+          {editRole.isPaused || (editRole.isError && editRole.errorStatus !== 403 && editRole.errorStatus !== 401)
+            ? "We couldn't verify editing access. Check your connection and retry."
+            : "You don't have permission to edit this event. Only its host and accepted co-hosts or editors can make changes."}
         </span>
+        {(editRole.isPaused || editRole.isError) && (
+          <button onClick={() => void editRole.refetch()} className="px-4 h-10 rounded-xl bg-white/8 text-sm font-semibold">
+            Retry
+          </button>
+        )}
         <button
           onClick={() => router.back()}
           className="px-4 h-10 rounded-xl bg-white/8 text-sm font-semibold"
@@ -636,7 +704,7 @@ export function EventEditScreen() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white">
       {/* Sticky header */}
       <div
         className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
@@ -653,14 +721,15 @@ export function EventEditScreen() {
           onClick={handleSave}
           // Uploads run BEFORE the mutation starts, so isPending alone left
           // Done tappable for the whole upload — a second tap re-uploads.
-          disabled={updateEventMutation.isPending || uploadPct != null || flyerPreparation.isPreparing}
+          disabled={catalogPending || tierLoadFailed || addonLoadFailed || updateEventMutation.isPending || uploadPct != null || flyerPreparation.isPreparing}
           className="text-[16px] font-semibold text-[#3FDCFF] disabled:text-white/40"
         >
           {uploadPct != null || updateEventMutation.isPending ? "Saving…" : "Done"}
         </button>
       </div>
 
-      <div className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4 flex flex-col gap-4">
+      <div inert={uploadPct != null || updateEventMutation.isPending} className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4 flex flex-col gap-4">
+        {(catalogPending || tierLoadFailed || addonLoadFailed) && <p role="status" className="text-amber-300">{catalogPending ? "Loading existing tickets and add-ons…" : "Tickets or add-ons could not load. Reload this editor before saving."}</p>}
         {uploadPct != null && (
           <div role="status" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70">
             Uploading event media…
@@ -925,6 +994,13 @@ export function EventEditScreen() {
               {eventVisibilityCopy(s.visibility).helper}
             </p>
           </FormField>
+          {s.lynkRoomId ? <div className="mb-4"><EventLynkSetup enabled linked /></div> : null}
+          <EventAttendanceField
+            eventType={s.category}
+            lynkRoomId={s.lynkRoomId}
+            showAttendees={s.showAttendees}
+            onChange={s.setShowAttendees}
+          />
           <div className="mb-4">
             <EventPublicationFieldWeb
               isHidden={s.isHidden}
@@ -978,6 +1054,7 @@ export function EventEditScreen() {
                   Ticket Tiers
                 </span>
                 <button
+                  disabled={catalogPending || tierLoadFailed}
                   onClick={() => s.addTier()}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#8A40CF]/15 border border-[#8A40CF]/30 text-[#8A40CF] text-[13px] font-semibold"
                 >
@@ -1014,14 +1091,16 @@ export function EventEditScreen() {
             Upsells sold alongside tickets. Already-sold add-ons can&apos;t be
             deleted — retire them by setting status to Ended.
           </p>
-          <AddonsEditor
+          {!catalogPending && !addonLoadFailed && <AddonsEditor
             addons={s.addons}
             onChange={s.setAddons}
             tierOptions={s.ticketTiers
               .filter((tier) => tier.id)
               .map((tier) => ({ id: tier.id!, name: tier.name }))}
-          />
+          />}
         </Section>
+
+        {canManageStaff(editRole.role) && <EventFollowupSettings eventId={Number(id)} />}
 
         {/* More details */}
         <Section title="More Details">
@@ -1077,10 +1156,17 @@ export function EventEditScreen() {
       </div>
 
       <StickySaveBar
+        viewportRef={saveBarRef}
+        style={{
+          top: "calc(var(--dvnt-visible-bottom, 100dvh) - var(--dvnt-tabbar-overlay-clearance, 0px) - env(safe-area-inset-bottom, 0px))",
+          bottom: "auto",
+          transform: "translateY(-100%)",
+          paddingBottom: 12,
+        }}
         visible={isDirty}
         onSave={handleSave}
         onCancel={() => router.back()}
-        saving={updateEventMutation.isPending}
+        saving={catalogPending || tierLoadFailed || addonLoadFailed || uploadPct != null || updateEventMutation.isPending}
       />
     </div>
   );
@@ -1100,8 +1186,8 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       className="rounded-2xl bg-white/[0.04] p-4 border"
       style={{ borderColor }}
     >
-      {/* Tier level selector */}
-      <div className="flex gap-1.5 mb-3">
+      {/* Admission styles do not classify separately sold services/products. */}
+      {isAdmissionCategory(tier.category) ? <div className="flex flex-wrap gap-1.5 mb-3">
         {TIER_LEVELS.map((lvl) => {
           const selected = tier.tier === lvl;
           return (
@@ -1119,16 +1205,17 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
             </button>
           );
         })}
-      </div>
+      </div> : null}
 
       {/* Category selector */}
-      <div className="flex gap-1.5 mb-2">
+      <div className="flex flex-wrap gap-1.5 mb-2">
         {TICKET_TYPE_CATEGORIES.map((option) => {
           const selected = (tier.category || "admission") === option.value;
           return (
             <button
               key={option.value}
               onClick={() => updateTier(idx, { category: option.value })}
+              aria-pressed={selected}
               className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${
                 selected
                   ? "bg-[#3FDCFF] text-black border-transparent"
@@ -1162,7 +1249,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
             className="w-full bg-white/[0.05] rounded-lg px-2.5 py-1.5 text-[15px] font-semibold text-white outline-none disabled:text-white/40"
             inputMode="decimal"
             placeholder="0"
-            disabled={tier.tier === "free"}
+            disabled={isAdmissionCategory(tier.category) && tier.tier === "free"}
             value={tier.priceDollars}
             onChange={(e) => updateTier(idx, { priceDollars: e.target.value })}
           />
@@ -1209,7 +1296,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       {/* Sale start */}
       <div className="flex items-center gap-2.5 bg-white/[0.05] rounded-lg px-2.5 py-2 mb-2.5">
         <Calendar size={14} className="text-white/40 shrink-0" />
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <span className="block text-[10px] font-bold tracking-[1.2px] text-white/50">
             SALE STARTS
           </span>
@@ -1240,8 +1327,9 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       </div>
 
       {/* Tier type — v2 enum (GA / VIP / Early Bird / Table / Group). */}
-      <span className="block text-[11px] text-white/50 mb-1">Tier type</span>
-      <div className="flex gap-1.5 mb-2.5">
+      {isAdmissionCategory(tier.category) ? <>
+      <span className="block text-[11px] text-white/50 mb-1">Admission tier type</span>
+      <div className="flex flex-wrap gap-1.5 mb-2.5">
         {TIER_TYPE_OPTIONS.map((o) => {
           const selected = (tier.tierType || "ga") === o.value;
           return (
@@ -1259,10 +1347,11 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
           );
         })}
       </div>
+      </> : null}
 
       {/* Visibility — public / hidden / locked (+ unlock code). */}
       <span className="block text-[11px] text-white/50 mb-1">Visibility</span>
-      <div className="flex gap-1.5 mb-1">
+      <div className="flex flex-wrap gap-1.5 mb-1">
         {TIER_VISIBILITY_OPTIONS.map((o) => {
           const selected = (tier.visibility || "public") === o.value;
           return (

@@ -8,7 +8,7 @@ import { eventTypeLabel, eventCardActionLabel } from "@dvnt/app/lib/events/event
  * (useEventsScreenStore — no local useState). The native screen pulls maps/media
  * that crash on web, so this is the web view.
  */
-import { useMemo, useRef, useEffect } from "react";
+import { useMemo, useRef, useEffect, lazy, Suspense, useCallback } from "react";
 import { useWindowScrollRestoration } from "@dvnt/app/lib/hooks/use-scroll-restoration.web";
 import { useRouter } from "solito/navigation";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -16,6 +16,7 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
   Calendar,
   MapPin,
+  Map,
   Search,
   X,
   SlidersHorizontal,
@@ -43,6 +44,7 @@ import {
   usePromotedEventIds,
 } from "@dvnt/app/lib/hooks/use-promotions";
 import { useEventsScreenStore } from "@dvnt/app/lib/stores/events-screen-store";
+import { MapSharingConsent } from "@dvnt/app/features/events/map-sharing-consent";
 // Resolves to `use-responsive-grid.web.ts` (webpack `.web.ts` extension order),
 // which reads the viewport with a `resize` listener instead of react-native's
 // `useWindowDimensions`. Same `resolveResponsiveGrid` maths as native.
@@ -55,6 +57,8 @@ import {
   resolvePosterUrl,
   resolveRenderableMedia,
 } from "@dvnt/app/lib/media/resolve-renderable";
+
+const EventsMap = lazy(() => import("./ui/events-map.web"));
 
 const TABS = ["Upcoming", "For You", "All", "Past"] as const;
 
@@ -126,12 +130,13 @@ export function EventsListScreen() {
   // Phase 2 — live propagation: patch any event card in place when its row
   // changes elsewhere (host edit / cancel), no refetch/flicker.
   useEventsFeedRealtime();
-  const { data: events, isLoading } = useEvents();
+  const nsfwFilter = useEventsScreenStore((s) => s.nsfwFilter);
+  const { data: events, isLoading } = useEvents({ nsfw: nsfwFilter === true });
   // Personalized "For You" feed — separate query (15min cache native-side).
   const { data: forYouEvents, isLoading: forYouLoading } = useForYouEvents();
   // Past tab needs its own query: get_events_home drops anything >24h old,
   // so filtering `all` client-side could only ever surface yesterday.
-  const { data: pastEvents, isLoading: pastLoading } = usePastEvents();
+  const { data: pastEvents, isLoading: pastLoading } = usePastEvents(nsfwFilter === true);
   const { data: spotlight } = useSpotlightFeed();
   // Promoted/sponsored event IDs — boost to top + badge them.
   const { data: promotedIds } = usePromotedEventIds();
@@ -146,11 +151,17 @@ export function EventsListScreen() {
   const activeFilters = useEventsScreenStore((s) => s.activeFilters) as any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const toggleFilter = useEventsScreenStore((s) => s.toggleFilter) as any;
-  const nsfwFilter = useEventsScreenStore((s) => s.nsfwFilter);
   const setNsfwFilter = useEventsScreenStore((s) => s.setNsfwFilter);
   const filterOpen = useEventsScreenStore((s) => s.filterSheetVisible);
   const setFilterOpen = useEventsScreenStore((s) => s.setFilterSheetVisible);
   const clearAllFilters = useEventsScreenStore((s) => s.clearAllFilters);
+  const showMapView = useEventsScreenStore((s) => s.showMapView);
+  const setShowMapView = useEventsScreenStore((s) => s.setShowMapView);
+  const mapButton = useRef<HTMLButtonElement>(null);
+  const closeMap = useCallback(() => {
+    setShowMapView(false);
+    mapButton.current?.focus({ preventScroll: true });
+  }, [setShowMapView]);
 
   const open = (title?: string | null) =>
     router.push(`/events/${slugify(title)}`);
@@ -162,7 +173,7 @@ export function EventsListScreen() {
   // Whether the user is actively searching/filtering — native falls back to the
   // filtered "All Events" set on the For You tab when this is true so pills +
   // search always apply.
-  const hasActiveFilters = q.length > 0 || activeFilters.length > 0;
+  const hasActiveFilters = q.length > 0 || activeFilters.length > 0 || nsfwFilter === true;
 
   // Merge the is_promoted flag from usePromotedEventIds into every event, then
   // boost promoted events to the top (native's promoted/sponsored ordering).
@@ -270,7 +281,7 @@ export function EventsListScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all]);
 
-  const browsing = q.length > 0 || activeFilters.length > 0 || activeTab !== 0;
+  const browsing = q.length > 0 || activeFilters.length > 0 || activeTab !== 0 || nsfwFilter === true;
   const today = now.toLocaleDateString(undefined, {
     weekday: "long",
     month: "short",
@@ -279,6 +290,8 @@ export function EventsListScreen() {
 
   return (
     <div className="min-h-[100dvh] bg-[#02030A] text-white">
+      {/* Prompt on Events entry; visiting the map is not required. */}
+      {isAuthenticated ? <MapSharingConsent active promptOnly /> : null}
       {/* max-w-3xl (768px) minus px-4 left the list container at exactly
           736px, so the grid could never reach even a 2-column breakpoint —
           a media wall inside a reading column. Search hit this same wall and
@@ -331,13 +344,13 @@ export function EventsListScreen() {
               unconstrained field ran the whole width and left the filter
               button marooned at the far edge — the same correction the
               search screen needed when it was widened. */}
-          <div className="flex-1 max-w-xl flex items-center gap-2 h-11 px-3 rounded-xl border border-white/12 bg-white/[0.05]">
+          <div className="flex-1 min-w-0 max-w-xl flex items-center gap-2 h-11 px-3 rounded-xl border border-white/12 bg-white/[0.05]">
             <Search size={18} color="rgba(255,255,255,0.5)" />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search events, venues, hosts…"
-              className="flex-1 bg-transparent text-[15px] text-white placeholder:text-white/40 outline-none"
+              className="flex-1 min-w-0 bg-transparent text-[16px] text-white placeholder:text-white/40 outline-none"
             />
             {searchQuery ? (
               <button onClick={() => setSearchQuery("")} aria-label="Clear">
@@ -346,9 +359,19 @@ export function EventsListScreen() {
             ) : null}
           </div>
           <button
+            ref={mapButton}
+            onClick={() => { setFilterOpen(false); setShowMapView(!showMapView); }}
+            aria-label="Show events map"
+            aria-pressed={showMapView}
+            title={showMapView ? "Show event list" : "Show events map"}
+            className={`shrink-0 w-11 h-11 rounded-xl border flex items-center justify-center ${showMapView ? "border-[#379ED8] bg-[#379ED8]/20 text-[#379ED8]" : "border-white/12 bg-white/[0.05] text-white"}`}
+          >
+            <Map size={20} aria-hidden="true" />
+          </button>
+          <button
             onClick={() => setFilterOpen(!filterOpen)}
             aria-label="Filters"
-            className="relative w-11 h-11 rounded-xl border border-white/12 bg-white/[0.05] flex items-center justify-center"
+            className="relative shrink-0 w-11 h-11 rounded-xl border border-white/12 bg-white/[0.05] flex items-center justify-center"
           >
             <SlidersHorizontal size={18} color="#fff" />
             {activeFilters.length > 0 ? (
@@ -423,7 +446,11 @@ export function EventsListScreen() {
 
         {/* Content */}
         <div className="mt-5">
-          {(isLoading ||
+          {showMapView ? (
+            <Suspense fallback={<p role="status" className="py-16 text-center text-white/60">Loading map…</p>}>
+              <EventsMap events={filtered} onClose={closeMap} onOpenEvent={(id) => router.push(`${isAuthenticated ? "/feed/events" : "/public/events"}/${encodeURIComponent(id)}`)} />
+            </Suspense>
+          ) : (isLoading ||
             (activeTab === 1 && forYouLoading) ||
             (activeTab === 3 && pastLoading)) &&
           filtered.length === 0 ? (

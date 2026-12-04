@@ -1,5 +1,10 @@
+import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
+import { MemberDistanceBadge } from "@dvnt/app/components/feed/member-distance-badge";
 import { useFeedVideo } from "@dvnt/app/components/feed/use-feed-video.web";
-import { resolveWebPostMedia } from "@dvnt/app/components/feed/web-post-media";
+import { isWebLivePhoto, resolveWebPostMedia } from "@dvnt/app/components/feed/web-post-media";
+import { LivePhotoBadge, LivePhotoMedia, useLivePhoto } from "@dvnt/app/components/feed/live-photo-player.web";
 import { PostUploadStatus } from "@dvnt/app/components/feed/post-upload-status.web";
 import { VerifiedAdmissionBanner } from "@dvnt/app/components/verified-admission-banner.web";
 /**
@@ -29,8 +34,9 @@ import {
 import { useWindowDimensions } from "react-native";
 import { useRouter } from "solito/navigation";
 import { CardLink } from "@dvnt/app/components/ui/card-link.web";
+import { useFeedScrollStore } from "@dvnt/app/lib/stores/feed-scroll-store";
 import { useScrollRestoration } from "@dvnt/app/lib/hooks/use-scroll-restoration.web";
-import { Heart, Bookmark, Play, Grid3x3, Plus } from "lucide-react";
+import { Bookmark, Play, Grid3x3, Plus, Send } from "lucide-react";
 import { useInfiniteFeedPosts, useSyncLikedPosts } from "@dvnt/app/lib/hooks/use-posts";
 import { useEvents } from "@dvnt/app/lib/hooks/use-events";
 // Event cards rendered in the feed on mobile and never on web, because this
@@ -51,6 +57,8 @@ import {
 import { feedEventCardHeight, feedEventCardMeasurementKey } from "@dvnt/app/components/event/feed-event-card-shape";
 import type { Event } from "@dvnt/app/lib/hooks/use-events";
 import { useFeedRealtime } from "@dvnt/app/lib/hooks/use-feed-realtime";
+import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 import { usePostLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import { useToggleBookmark } from "@dvnt/app/lib/hooks/use-bookmarks";
 import { useBookmarkStore } from "@dvnt/app/lib/stores/bookmark-store";
@@ -60,7 +68,7 @@ import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
 import { feedColumnCount } from "@dvnt/app/lib/stores/feed-layout-preference";
 import {
   useStoryViewerStore,
-  type StoryViewerGroup,
+  toStoryViewerGroup,
 } from "@dvnt/app/lib/stores/story-viewer-store";
 // Lazy, because this overlay renders nothing until someone opens a story, and
 // statically importing it put a large subtree on /feed's First Load JS: it
@@ -78,8 +86,14 @@ import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 // Subpath, not the features/post barrel: that barrel also exports ImageTagger,
 // which pulls react-native-keyboard-controller, expo-image, lucide-react-native,
 // @legendapp/motion, expo-haptics and @tanstack/react-pacer at module scope.
+// eslint-disable-next-line no-restricted-imports -- Web feed needs this render-only leaf; the native post barrel loads camera/keyboard modules on first paint.
 import { TextPostSurface } from "@dvnt/app/features/post/ui/TextPostSurface";
 import type { Post } from "@dvnt/app/lib/types";
+import { useLikesSheet } from "@dvnt/app/lib/stores/post-detail-ui-store";
+import { useWebPostShareStore } from "@dvnt/app/lib/stores/web-post-share-store";
+import { sharedPostContext } from "@dvnt/app/lib/posts/share-post";
+const LikesSheet = lazy(() => import("@dvnt/app/features/posts/likes/LikesSheet.web").then((m) => ({ default: m.LikesSheet })));
+const ShareToInboxSheet = lazy(() => import("@dvnt/app/components/share-to-inbox-sheet.web").then((m) => ({ default: m.ShareToInboxSheet })));
 
 const GAP = 10;
 const MAX_W = 1320;
@@ -168,13 +182,13 @@ function coverFor(post: Post): string {
   return "";
 }
 
-function formatCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
 
 export function HomeScreen() {
+  const router = useRouter();
+  const { activePostId: likesPostId, close: closeLikes } = useLikesSheet();
+  const sharePost = useWebPostShareStore((s) => s.post);
+  const closeShare = useWebPostShareStore((s) => s.close);
+  useEffect(() => () => { closeLikes(); closeShare(); }, [closeLikes, closeShare]);
   const { width: winW } = useWindowDimensions();
   const feedMode = useAppStore((s) => s.feedMode);
   const {
@@ -215,7 +229,13 @@ export function HomeScreen() {
   // Back from a post lands where you left the feed, not at the top. The
   // feed owns its scroll (it slides under the glass header), so the
   // browser's own restoration never applied to it.
-  useScrollRestoration(parentRef, "feed");
+  const scrollTrigger = useFeedScrollStore((s) => s.scrollToTopTrigger);
+  const consumedScrollTrigger = useFeedScrollStore((s) => s.consumedTrigger);
+  const resetToTop = scrollTrigger > consumedScrollTrigger;
+  useScrollRestoration(parentRef, "feed", true, false, resetToTop, scrollTrigger);
+  useEffect(() => {
+    if (resetToTop) useFeedScrollStore.getState().consumeScrollToTop(scrollTrigger);
+  }, [resetToTop, scrollTrigger]);
   const [measuredW, setMeasuredW] = useState(0);
   useEffect(() => {
     const el = parentRef.current;
@@ -249,7 +269,6 @@ export function HomeScreen() {
   const eventCardHeight = useCallback((width: number, event: Event) =>
     eventHeights[feedEventCardMeasurementKey(String(event.id), width)] ?? feedEventCardHeight(width),
   [eventHeights]);
-
 
   // Post sizes remain deterministic. Event media has a fixed aspect; only its
   // natural metadata height is measured, then shared by both spanning columns.
@@ -449,6 +468,8 @@ export function HomeScreen() {
       </div>
       <Suspense fallback={null}>
         <StoryViewerOverlay />
+        {likesPostId ? <LikesSheet postId={likesPostId} onClose={closeLikes} onProfilePress={(username) => router.push(`/feed/${username}`)} /> : null}
+        {sharePost ? <ShareToInboxSheet /> : null}
       </Suspense>
     </div>
   );
@@ -456,30 +477,42 @@ export function HomeScreen() {
 
 export default HomeScreen;
 
-function MasonryCell({
-  post,
+function MasonryCell(props: { post: Post; fallbackHeight: number }) {
+  return useSpicyPostLocked(props.post) ? <SpicyFollowGate postId={props.post.id} presentation="feed" author={props.post.author} height={props.fallbackHeight} /> : <UnlockedMasonryCell {...props} />;
+}
+function UnlockedMasonryCell({
+  post: rawPost,
   fallbackHeight,
 }: {
   post: Post;
   fallbackHeight: number;
 }) {
+  const post = useLeasedPost(rawPost)!;
+  const router = useRouter();
   const media = post.media?.[0];
   const isVideo = media?.type === "video";
   const isCarousel = (post.media?.length ?? 0) > 1;
   const isText =
     post.kind === "text" || (post.textSlides?.length ?? 0) > 0;
   const cover = coverFor(post);
-  // Live Photos / animated videos auto-play (muted loop) in the grid, like mobile.
-  const liveVideoUrl = media ? resolveWebPostMedia(media).videoUrl : undefined;
+  const motionUrl = media ? resolveWebPostMedia(media).videoUrl : undefined;
+  // Live Photos sit still with a LIVE badge and move on hover or press-and-hold,
+  // as on iOS. Videos and animated videos auto-play (muted loop), like mobile.
+  const isLivePhoto = !!media && isWebLivePhoto(media);
+  const liveVideoUrl = isLivePhoto ? undefined : motionUrl;
   const playback = useFeedVideo(liveVideoUrl);
+  const live = useLivePhoto(isLivePhoto && cover ? motionUrl : undefined);
   const {
     likes,
     hasLiked,
     toggle: toggleLike,
+    isPending: isLikePending,
   } = usePostLikeState(post.id, post.likes || 0, post.viewerHasLiked || false);
   const bookmarkedPosts = useBookmarkStore((s) => s.bookmarkedPosts);
   const isBookmarked = bookmarkedPosts.includes(post.id);
   const toggleBookmark = useToggleBookmark();
+  const { open: openLikes, prefetch: prefetchLikes } = useLikesSheet();
+  const openShare = useWebPostShareStore((s) => s.open);
 
   // Text posts mirror the mobile TextPostSurface: themed gradient + the
   // resolved preview text (from textSlides, caption fallback).
@@ -496,7 +529,10 @@ function MasonryCell({
     // stop it: liking a post started a navigation progress bar. A button inside
     // a link is also invalid interactive nesting. Keep controls OUT of the link;
     // no-control-inside-link.test.ts enforces it.
-    <div className="group relative overflow-hidden rounded-2xl bg-white/5">
+    <div
+      {...(isLivePhoto ? live.containerProps : null)}
+      className="group relative overflow-hidden rounded-2xl bg-white/5"
+    >
       {/* A post tile goes somewhere, so it is a link. It was `role="button"` with
           no tabIndex and no key handler: focusable by nothing, operable by
           nothing, and announced as a button it could never be. */}
@@ -514,8 +550,20 @@ function MasonryCell({
             variant="grid"
             style={{ minHeight: fallbackHeight, height: fallbackHeight }}
           />
+        ) : isLivePhoto && cover ? (
+          <LivePhotoMedia live={live}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cover}
+              alt={post.caption ?? ""}
+              loading="lazy"
+              draggable={false}
+              className="block w-full object-cover"
+              style={{ height: fallbackHeight }}
+            />
+          </LivePhotoMedia>
         ) : liveVideoUrl ? (
-          // Live Photo / animated video — auto-playing muted loop.
+          // Video / animated video — auto-playing muted loop.
           <video
             ref={playback.ref}
             data-feed-motion
@@ -560,6 +608,8 @@ function MasonryCell({
         ) : null}
       </CardLink>
 
+      {isLivePhoto && cover ? <LivePhotoBadge live={live} className="absolute top-1 left-1" /> : null}
+
       {liveVideoUrl && (isVideo || playback.blocked) ? (
         <div className="absolute top-2 left-2 flex gap-2">
           {playback.blocked ? (
@@ -574,36 +624,36 @@ function MasonryCell({
       ) : null}
 
       {/* Actions layer: a sibling of the link, laid over its bottom edge.
-          Always visible on touch (no hover); on desktop it reveals on hover or
-          when keyboard focus is anywhere in the tile. The layer itself ignores
+          Counts and actions stay visible on touch and desktop. The layer itself ignores
           the pointer so a click on the gradient or the timestamp still opens
           the post; only the buttons take clicks. */}
-      <div className="absolute inset-x-0 bottom-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none">
+      <div className="absolute inset-x-0 bottom-0 pointer-events-none">
         <span
           aria-hidden
           className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/70 to-transparent"
         />
-        <div className="relative flex items-center gap-1 px-1">
-          <button
-            type="button"
-            onClick={toggleLike}
-            className="pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-white text-xs font-medium focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
-            aria-label="Like"
-            aria-pressed={hasLiked}
-          >
-            <Heart
-              size={14}
-              color={hasLiked ? "#ef4444" : "#fff"}
-              fill={hasLiked ? "#ef4444" : "transparent"}
-            />
-            {likes > 0 ? formatCount(likes) : ""}
+        <div className="relative px-2"><MemberDistanceBadge username={post.author?.username} /></div>
+        <div className="relative flex flex-wrap items-center justify-between gap-x-1 px-1">
+          <PostEngagementCounts
+            compact
+            likes={likes}
+            hasLiked={hasLiked}
+            comments={getPostCommentCount(post.comments)}
+            onLike={toggleLike}
+            disabled={isLikePending}
+            onViewLikes={() => openLikes(post.id)}
+            onPrefetchLikes={() => prefetchLikes(post.id)}
+            onComments={() => router.push(`/feed/post/${post.id}#comments`)}
+          />
+          <button type="button" onClick={() => openShare(sharedPostContext(post))} aria-label="Reshare post" className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg text-white focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">
+            <Send size={14} />
           </button>
           <button
             type="button"
             onClick={() =>
               toggleBookmark.mutate({ postId: post.id, isBookmarked })
             }
-            className="pointer-events-auto flex min-h-11 min-w-11 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+            className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
             aria-label="Bookmark"
             aria-pressed={isBookmarked}
           >
@@ -613,28 +663,13 @@ function MasonryCell({
               fill={isBookmarked ? "#3FDCFF" : "transparent"}
             />
           </button>
-          <span className="ml-auto pr-2 text-white/85 text-[11px]">
+          <span className="absolute bottom-11 right-2 text-white/85 text-[11px]">
             {post.timeAgo || ""}
           </span>
         </div>
       </div>
     </div>
   );
-}
-
-// Flatten a story group's segments to the viewer's {type,url} shape (image/video;
-// gif → image; text/url-less segments dropped — they need a dedicated renderer).
-function toViewerGroup(s: any): StoryViewerGroup {
-  const segments = (s.items ?? [])
-    .filter((it: any) => typeof it.url === "string" && it.url)
-    .map((it: any) => ({
-      type: (it.type === "video" ? "video" : "image") as "image" | "video",
-      url: it.url as string,
-      duration: it.duration as number | undefined,
-      storyOverlays: it.storyOverlays,
-      animatedGifOverlays: it.animatedGifOverlays,
-    }));
-  return { id: String(s.id ?? s.username), userId: s.userId == null ? undefined : String(s.userId), username: s.username, avatar: s.avatar, segments };
 }
 
 /* The tile shows the STORY'S media (first frame), not the avatar —
@@ -658,6 +693,11 @@ function StoryTileMedia({ s }: { s: any }) {
           preload="metadata"
           className="w-full h-full object-cover"
         />
+      ) : first?.sharedSource ? (
+        <span className="flex h-full flex-col justify-center bg-gradient-to-br from-[#1A0A2E] via-[#8A40CF] to-[#34A2DF] p-2 text-white">
+          <span className="line-clamp-4 text-[10px] font-semibold">{first.sharedSource.title || first.sharedSource.caption || "Shared post"}</span>
+          <span className="mt-2 text-[8px] font-bold tracking-widest">DVNT</span>
+        </span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -688,7 +728,7 @@ function StoriesRow() {
   const others = (stories ?? []).filter((s) => !s.isYou);
   // Pre-build the viewer groups (only those with playable segments).
   const groups = [...(mine ? [mine] : []), ...others]
-    .map(toViewerGroup)
+    .map(toStoryViewerGroup)
     .filter((g) => g.segments.length > 0);
   const openStory = (storyId: string) => {
     const idx = groups.findIndex((g) => g.id === String(storyId));

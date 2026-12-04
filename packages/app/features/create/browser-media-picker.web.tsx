@@ -1,7 +1,8 @@
 "use client";
+import { useHandoffUploadLease } from "@dvnt/app/lib/media/use-handoff-upload-lease";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageIcon, ImagePlus, Trash2 } from "lucide-react";
 import type { MediaAsset } from "../../lib/hooks/use-media-picker";
 import { videoLimitsLabel } from "../../lib/media/video-pick-policy";
 import { MAX_BROWSER_POST_MEDIA } from "./browser-live-photo-import";
@@ -9,6 +10,7 @@ import {
   associateBrowserMedia,
   BROWSER_MEDIA_ACCEPT,
   MAX_BROWSER_REVIEW_FILES,
+  mergeByAppleContentId,
   readBrowserMediaFiles,
   releaseUnselectedBrowserMedia,
   separateBrowserMedia,
@@ -25,6 +27,73 @@ interface Props {
   columns?: number;
 }
 
+const MEDIA_CHECK_TIMEOUT_MS = 30_000;
+
+const isHeic = (mime?: string) => mime === "image/heic" || mime === "image/heif";
+
+/**
+ * Chrome and Firefox can't decode HEIC, so the card would show a broken image.
+ * Decode a preview copy with libheif (loaded only when needed). The original
+ * HEIC bytes are what upload; this only affects the card.
+ */
+function useStillPreview(src: string, mime?: string): { url: string | null; failed: boolean; onError: () => void } {
+  const [decoded, setDecoded] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [needsDecode, setNeedsDecode] = useState(false);
+  useEffect(() => {
+    if (!needsDecode) return;
+    let cancelled = false, url: string | null = null;
+    (async () => {
+      try {
+        const { heicTo } = await import("heic-to/next");
+        const blob = await heicTo({ blob: await (await fetch(src)).blob(), type: "image/jpeg", quality: 0.7 });
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setDecoded(url);
+      } catch { if (!cancelled) setFailed(true); }
+    })();
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [needsDecode, src]);
+  return {
+    url: decoded ?? (needsDecode ? null : src),
+    failed,
+    onError: () => (isHeic(mime) && !needsDecode ? setNeedsDecode(true) : setFailed(true)),
+  };
+}
+
+function StillPreview({ src, mime, name }: { src: string; mime?: string; name: string }) {
+  const preview = useStillPreview(src, mime);
+  if (preview.failed) {
+    return <div role="img" aria-label={name} className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#161616] px-3 text-center text-xs text-white/55">
+      <ImageIcon size={28} aria-hidden />
+      <span>This browser can&apos;t preview this photo. It will upload and show normally.</span>
+    </div>;
+  }
+  if (!preview.url) return <div role="img" aria-label={name} aria-busy className="h-full w-full animate-pulse bg-[#161616]" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={preview.url} alt={name} onError={preview.onError} className="h-full w-full object-cover" />;
+}
+
+/** A Live Photo's HEIC poster has the same problem; probe it through an img. */
+function LivePreview({ media, motionURI, label }: { media: MediaAsset; motionURI: string; label: string }) {
+  const poster = useStillPreview(media.uri, media.mimeType);
+  return <>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {poster.url && poster.url === media.uri ? <img src={media.uri} alt="" hidden onError={poster.onError} /> : null}
+    <video src={motionURI} poster={poster.url ?? undefined} controls muted loop playsInline preload="metadata"
+      aria-label={label} className="h-full w-full object-cover" />
+  </>;
+}
+
+function MediaPreview({media,index,name}:{media:MediaAsset;index:number;name:string}) {
+  const preview=useHandoffUploadLease(media);
+  if(!preview)return <div role="img" aria-label="Upload preview unavailable" className="h-full w-full bg-[#161616]" />;
+  const motionURI=preview.kind === "livePhoto" ? preview.pairedVideoUri : preview.type === "video" ? preview.uri : undefined;
+  return preview.kind === "livePhoto" && motionURI ? <LivePreview media={preview} motionURI={motionURI} label={`Live Photo ${index+1} motion preview`} /> :
+    motionURI ? <video src={motionURI} controls muted loop playsInline preload="metadata" aria-label={`Video ${index+1} motion preview`} className="h-full w-full object-cover" /> :
+    <StillPreview src={preview.uri} mime={preview.mimeType} name={name} />;
+}
+
 /** One file entry for ordinary media and user-associated Live Photo originals. */
 export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beginUpdate, onPendingChange, columns = 2 }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -36,6 +105,11 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     setPending(label);
   };
   const invalidate = () => { version.current += 1; changePending(null); };
+  const expire = (operation: number, notice: string) => setTimeout(() => {
+    if (operation !== version.current) return;
+    invalidate();
+    setError(notice);
+  }, MEDIA_CHECK_TIMEOUT_MS);
   const notifyExternalPending = useEffectEvent((value: boolean) => onPendingChange(value));
   useEffect(() => {
     // Synchronize the reader lifecycle with an externally replaced draft.
@@ -57,20 +131,28 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     const operation = ++version.current;
     const commit = beginUpdate();
     const original = selectedMedia;
-    changePending("Checking selected files…");
+    changePending("Adding media…");
+    const deadline = expire(operation, "Couldn’t add those files in time. Your draft is unchanged.");
     try {
       const result = await readBrowserMediaFiles(files, { isCurrent: () => operation === version.current });
       if (operation !== version.current) { releaseUnselectedBrowserMedia(result.assets, original); return; }
       if (result.errors.length) {
         releaseUnselectedBrowserMedia(result.assets, original);
         setError(`These files were not added. Your existing items are unchanged.\n${result.errors.join("\n")}`);
-      } else if (result.assets.length && !commit([...original, ...result.assets])) {
-        releaseUnselectedBrowserMedia(result.assets, original);
-        setError("Your draft changed while these files were checked. Please choose them again.");
+      } else if (result.assets.length) {
+        const merged = mergeByAppleContentId(original, result.assets);
+        if (commit(merged.media)) {
+          // Duplicates of a Live Photo already in the draft, and loose halves it replaced.
+          releaseUnselectedBrowserMedia([...result.assets, ...merged.removed], merged.media);
+        } else {
+          releaseUnselectedBrowserMedia(result.assets, original);
+          setError("Your draft changed while these files were checked. Please choose them again.");
+        }
       }
     } catch {
       if (operation === version.current) setError("Could not read those files. Your existing items are unchanged; choose the files again to retry.");
     } finally {
+      clearTimeout(deadline);
       if (operation === version.current) changePending(null);
     }
   };
@@ -87,7 +169,8 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
       return;
     }
     const operation = ++version.current;
-    changePending("Checking motion for this photo…");
+    changePending("Adding Live Photo motion…");
+    const deadline = expire(operation, "Checking that motion timed out. The files remain separate. Choose the motion again to retry.");
     try {
       const result = await associateBrowserMedia(selectedMedia, stillId, motionId);
       if (operation !== version.current) return;
@@ -97,6 +180,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     } catch {
       if (operation === version.current) setError("Could not read that motion. The files remain separate; choose the motion again to retry.");
     } finally {
+      clearTimeout(deadline);
       if (operation === version.current) changePending(null);
     }
   };
@@ -117,35 +201,40 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     beginUpdate()(next);
   };
   const clips = selectedMedia.filter(media => media.type === "video" && media.kind === "video");
+  // iPadOS reports a Mac user agent; touch points tell them apart.
+  const onIOS = typeof navigator !== "undefined" &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  // Stills that carry Apple's Live Photo ID but arrived without their motion clip.
+  const stillsMissingMotion = selectedMedia.filter(media => media.kind === "image" && (media as BrowserPairedMedia).appleContentId);
 
   return <section className="mt-3" aria-label="Post media">
     <input ref={input} type="file" multiple hidden accept={BROWSER_MEDIA_ACCEPT} aria-label="Choose photos or videos" onChange={e => void pick(e)} />
     <button type="button" onClick={() => input.current?.click()} disabled={disabled || selectedMedia.length >= MAX_BROWSER_REVIEW_FILES}
-      aria-describedby="browser-media-help" className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
+      aria-describedby="browser-media-help" aria-busy={pending !== null} className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
       <ImagePlus size={20} />Add Photos or Videos
     </button>
     <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")}. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
     <p id="browser-media-help" className="mt-2 text-xs leading-5 text-white/60">
-      Browser photo selection may include only a still. Live Photos also need their motion file. Select the photo and MOV or MP4 together, then choose its matching motion below. Names alone never pair files.
+      {onIOS
+        ? "On iPhone and iPad, browsers receive only the still of a Live Photo, so it posts as a photo."
+        : "To post a Live Photo from a Mac, open Photos and choose File > Export > Export Unmodified Original. Add both files it saves (the photo and the MOV) and they pair automatically. The Photos list in this file picker sends the still without its motion."}
     </p>
+    {stillsMissingMotion.length ? <p role="status" className="mt-2 text-sm text-amber-200" data-live-photo-missing-motion>
+      {stillsMissingMotion.length === 1 ? `${stillsMissingMotion[0].fileName || "This photo"} is a Live Photo, but` : `${stillsMissingMotion.length} of these photos are Live Photos, but`} {onIOS
+        ? "this browser received only the still, so it will post as a photo."
+        : "your computer sent only the still, so it will post without motion. To keep the motion, open Photos, choose File > Export > Export Unmodified Original, and add both files it saves."}
+    </p> : null}
     {selectedMedia.length > MAX_BROWSER_POST_MEDIA ? <p role="alert" className="mt-2 text-sm text-amber-200">
       {selectedMedia.length} files are in review. Pair matching photo and motion files, or remove items, to reach {MAX_BROWSER_POST_MEDIA} or fewer before sharing.
     </p> : null}
-    {pending ? <div className="mt-3 flex items-center justify-between gap-3 text-sm text-cyan-200" data-browser-media-pending>
-      <span role="status">{pending}</span><button type="button" onClick={() => { invalidate(); setError(null); }} className="underline">Cancel checking</button>
-    </div> : null}
     {error ? <p role="alert" className="mt-3 whitespace-pre-line text-sm text-red-300">{error}</p> : null}
     {selectedMedia.length ? <div className="mt-4 grid gap-4" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       {selectedMedia.map((media, index) => {
         const paired = (media as BrowserPairedMedia).browserPair;
-        const motionURI = media.kind === "livePhoto" ? media.pairedVideoUri : media.type === "video" ? media.uri : undefined;
         const name = media.fileName || `photo ${index + 1}`;
         return <div key={media.id} className="min-w-0 overflow-hidden rounded-2xl bg-[#111]" data-browser-media-id={media.id} data-browser-media-kind={media.kind}>
           <div className="relative aspect-[4/5]">
-            {motionURI ? <video src={motionURI} poster={media.kind === "livePhoto" ? media.uri : undefined} controls muted loop playsInline preload="metadata"
-              aria-label={`${media.kind === "livePhoto" ? "Live Photo" : "Video"} ${index + 1} motion preview`} className="h-full w-full object-cover" /> :
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={media.uri} alt={name} className="h-full w-full object-cover" />}
+            <MediaPreview media={media} index={index} name={name} />
             <div className="absolute left-2 right-2 top-2 flex items-center justify-between gap-2">
               <button type="button" onClick={() => remove(media.id)} disabled={disabled} aria-label={`Remove ${name}`} className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-500/90 text-white disabled:opacity-30"><Trash2 size={14} /></button>
               {media.kind === "livePhoto" ? <span className="pointer-events-none rounded-md bg-black/70 px-2 py-1 text-[10px] font-semibold">LIVE</span> : null}

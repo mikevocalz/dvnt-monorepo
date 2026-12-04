@@ -1,0 +1,179 @@
+name: weekly experience regressions
+
+on:
+  pull_request:
+    paths:
+      - "packages/app/**"
+      - "apps/web/src/components/site-chrome.tsx"
+      - "apps/mobile/supabase/functions/**"
+      - "apps/web/src/app/(frontend)/feed/[username]/post/[id]/**"
+      - "apps/web/src/app/(frontend)/p/[id]/**"
+      - "apps/mobile/supabase/migrations/**"
+      - "docs/security/users-identity-write-prerequisite.sql"
+      - "docs/security/notification-privacy-draft.sql"
+      - "docs/security/private-follow-preservation-cutover.sql"
+      - "scripts/test-*.cjs"
+      - ".github/workflows/weekly-experience-regressions.yml"
+  push:
+    branches: [master, main]
+    paths:
+      - "packages/app/**"
+      - "apps/web/src/components/site-chrome.tsx"
+      - "apps/mobile/supabase/functions/**"
+      - "apps/web/src/app/(frontend)/feed/[username]/post/[id]/**"
+      - "apps/web/src/app/(frontend)/p/[id]/**"
+      - "apps/mobile/supabase/migrations/**"
+      - "docs/security/users-identity-write-prerequisite.sql"
+      - "docs/security/notification-privacy-draft.sql"
+      - "docs/security/private-follow-preservation-cutover.sql"
+      - "scripts/test-*.cjs"
+      - ".github/workflows/weekly-experience-regressions.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  protected-preview-deno:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check actual Edge Function types
+        run: deno check --no-config apps/mobile/supabase/functions/protected-photo-preview/index.ts apps/mobile/supabase/functions/post-media-lease/index.ts
+      - name: Real Deno image codecs and allocation bounds
+        run: deno test --no-config apps/mobile/supabase/functions/_shared/protected-photo-preview.test.ts
+
+  follow-preservation-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated PostgreSQL fixture driver
+        run: npm install --prefix "$RUNNER_TEMP/follow-postgres" --ignore-scripts --no-audit --no-fund --no-save pg@8.16.3
+      - name: Exercise real multi-connection preservation races
+        env:
+          NODE_PATH: ${{ runner.temp }}/follow-postgres/node_modules
+          FOLLOW_FIXTURE_DATABASE_URL: postgres://postgres:fixture-only@127.0.0.1:5432/postgres
+        run: node --test scripts/test-follow-preservation-postgres.cjs
+
+  isolated-regressions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated fixture tools
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/weekly" --ignore-scripts --no-audit --no-fund --no-save
+          imagescript@3.20.2 typescript@5.9.3 esbuild@0.25.12 react@19.2.3 react-dom@19.2.3
+          zustand@5.0.14 @tanstack/react-query@5.90.16 happy-dom@20.0.11 jsdom@26.1.0
+          @electric-sql/pglite@0.3.14
+      - name: Settings, event, location and navigation regressions
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly/node_modules
+        run: |
+          node --test apps/mobile/supabase/functions/user-settings/index.test.cjs
+          node scripts/test-user-settings-account-switch.cjs
+          node --test apps/mobile/supabase/functions/toggle-follow/index.test.cjs
+          node --test apps/mobile/supabase/functions/toggle-follow/notifications.test.cjs
+          node --test packages/supabase/src/bridge-transport.test.ts packages/app/lib/messages/unread-counts.test.ts packages/app/lib/profile/follow-read-failure.test.ts
+          node --test packages/app/lib/api/follows-account.test.ts
+          node --test apps/mobile/supabase/functions/get-follow-relationships/index.test.cjs packages/app/lib/api/follow-relationships.test.cjs
+          node --test apps/mobile/supabase/functions/create-event/index.test.cjs
+          node --test packages/app/lib/events/*.test.ts packages/app/features/events/create/event-form.test.ts
+          node --test packages/app/lib/api/ticket-types-read.test.ts
+          node --test packages/app/lib/location/*.test.ts packages/app/features/events/ui/nearby-event-pins.test.ts
+          node --test packages/app/lib/activity/event-activity.test.ts packages/app/lib/posts/text-post-layout.test.ts
+          node scripts/test-weekly-event-visibility-sql.cjs
+          node scripts/test-weekly-post-follow-sql.cjs
+          node scripts/test-protected-media-catalogue.cjs
+          node scripts/test-protected-post-engagement.cjs
+          node scripts/test-weekly-post-share-metadata.cjs
+          node scripts/test-private-follow-requests-sql.cjs
+          node scripts/test-all-follow-owner-approval.cjs
+          node scripts/test-profile-effective-privacy-sql.cjs
+          node scripts/test-profile-effective-privacy-api.cjs
+          node --test packages/app/lib/profile/effective-profile-privacy.test.ts
+          node scripts/test-spicy-follow-server.cjs
+          node scripts/test-protected-photo-preview.cjs
+          node --test scripts/test-post-media-delivery.cjs scripts/test-post-media-delivery-sql.cjs scripts/test-post-media-lease-client.cjs scripts/test-post-media-secondary.cjs scripts/test-handoff-upload-lease.cjs
+          node scripts/test-follow-hook.cjs
+          node scripts/test-post-bootstrap-revocation.cjs
+          node scripts/test-follow-requests-dom.cjs
+          node scripts/test-private-profile-presentation.cjs
+          node scripts/test-private-social-graph-sql.cjs
+          node --test apps/mobile/supabase/functions/_shared/profile-social-access.test.cjs
+          node scripts/test-weekly-spicy-ui.cjs
+          node scripts/test-member-map-session-sql.cjs
+          node scripts/test-member-map-session-dom.cjs
+          node scripts/test-member-map-recovery-dom.cjs
+          node scripts/test-exact-distance-sql.cjs
+          node scripts/test-exact-distance-hooks.cjs
+          node --test scripts/test-member-proximity-settings-dom.cjs
+          node scripts/test-proximity-observation-hooks.cjs
+          node --test apps/mobile/supabase/functions/member-proximity/exact-consent.test.cjs apps/mobile/supabase/functions/_shared/location-session.test.ts
+          node scripts/test-weekly-location-dom.cjs
+          node scripts/test-weekly-location-consent-dom.cjs
+          node scripts/test-weekly-home-reset.cjs
+          node scripts/test-weekly-logo-actions.cjs
+          node scripts/test-ticket-notification-dom.cjs
+          node scripts/test-legacy-follow-notification.cjs
+
+  web-browser-regressions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated browser tools
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/weekly-web" --ignore-scripts --no-audit --no-fund --no-save
+          imagescript@3.20.2 esbuild@0.25.12 react@19.2.3 react-dom@19.2.3
+          zustand@5.0.14 @tanstack/react-query@5.90.16 playwright@1.58.2 react-native-web@0.21.2 lucide-react@1.30.0 tailwindcss@4.3.0
+      - name: Install Chromium
+        run: $RUNNER_TEMP/weekly-web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Production web components in Chromium with synthetic service boundaries
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly-web/node_modules
+        run: node scripts/test-weekly-web-browser.cjs
+      - name: Actual protected photo preview in Chromium
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly-web/node_modules
+        run: node scripts/test-protected-photo-preview-browser.cjs
+      - name: Production web location and distance in Chromium
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly-web/node_modules
+        run: node scripts/test-weekly-location-browser.cjs
+      - name: Production web navigation and text in Chromium
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly-web/node_modules
+        run: node scripts/test-weekly-navigation-browser.cjs
+      - name: Production Settings with marketing and app shells in Chromium
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/weekly-web/node_modules
+        run: node scripts/test-settings-shell-browser.cjs

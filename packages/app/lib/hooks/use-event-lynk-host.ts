@@ -2,43 +2,60 @@
  * Host view of an event Lynk's waiting room: who is waiting, and Start.
  *
  * Polls event-lynk-room "list" every EVENT_LYNK_WAIT_POLL_MS while the room is
- * not live (the same polling approach useRoomCapacityWatcher and the ticket
- * hooks use; the waiting table is service-role only, so there is no realtime
- * channel a client could subscribe to). Start is optimistic: the panel flips
- * to live at once and rolls back if the server refuses.
+ * active. Terminal rooms stop polling. Start is confirmed by the server,
+ * never optimistically presented as live before admission succeeds.
  */
+import { useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { eventLynkApi, type EventLynkHostView } from "@dvnt/app/lib/api/event-lynk";
+import { eventLynkApi } from "@dvnt/app/lib/api/event-lynk";
 import { EVENT_LYNK_WAIT_POLL_MS } from "@dvnt/app/lib/events/event-lynk";
 
-export const eventLynkHostKey = (eventId: number) => ["event-lynk-host", eventId] as const;
+import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+
+export const eventLynkHostKey = (eventId: number, viewerId: string) => ["event-lynk-host", viewerId, eventId] as const;
 
 export function useEventLynkHost(eventId: number, enabled: boolean) {
   const queryClient = useQueryClient();
-  const key = eventLynkHostKey(eventId);
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  const authenticated = useAuthStore((s) => s.isAuthenticated);
+  const session = useSyncExternalStore(subscribeSessionLifecycle, getSessionLifecycle, getSessionLifecycle);
+  const epoch = session.epoch;
+  const active = enabled && authenticated && session.ready && Number.isSafeInteger(eventId) && eventId > 0;
+  // A same-account sign-in is a new privacy boundary, not a reusable roster.
+  const key = [...eventLynkHostKey(eventId, String(viewerId)), epoch] as const;
+  const isCurrent = () => {
+    const auth = useAuthStore.getState();
+    const latest = getSessionLifecycle();
+    return active && auth.isAuthenticated && String(auth.user?.id ?? "anon") === String(viewerId) &&
+      latest.ready && latest.epoch === epoch;
+  };
+  const assertCurrent = () => {
+    if (!isCurrent()) throw new Error("Your session changed. Refresh the event and try again.");
+  };
 
   const query = useQuery({
     queryKey: key,
-    queryFn: () => eventLynkApi.list(eventId),
-    enabled: enabled && Number.isInteger(eventId) && eventId > 0,
+    queryFn: async ({ signal }) => {
+      assertCurrent();
+      const result = await eventLynkApi.list(eventId);
+      // Consuming the signal lets React Query cancel obsolete observers. The
+      // epoch check also rejects responses arriving before React has rerendered.
+      if (signal.aborted) throw new Error("Waiting room request cancelled");
+      assertCurrent();
+      return result;
+    },
+    enabled: active,
     refetchInterval: (q) =>
-      q.state.data?.state === "live" ? false : EVENT_LYNK_WAIT_POLL_MS,
+      q.state.data?.state === "ended" || q.state.data?.state === "cancelled" ? false : EVENT_LYNK_WAIT_POLL_MS,
     refetchIntervalInBackground: false,
     retry: 1,
   });
 
   const start = useMutation({
-    mutationFn: () => eventLynkApi.start(eventId),
-    onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<EventLynkHostView>(key);
-      queryClient.setQueryData<EventLynkHostView>(key, (old) =>
-        old ? { ...old, state: "live", count: 0, waiting: [] } : old,
-      );
-      return { previous };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(key, ctx.previous);
+    mutationFn: (expectedRoomId: string) => {
+      assertCurrent();
+      return eventLynkApi.start(eventId, expectedRoomId);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
@@ -46,10 +63,12 @@ export function useEventLynkHost(eventId: number, enabled: boolean) {
   });
 
   return {
-    view: query.data ?? null,
+    view: isCurrent() && !query.isError ? query.data ?? null : null,
     isLoading: query.isLoading,
     isError: query.isError,
-    isLive: query.data?.state === "live",
+    isLive: isCurrent() && query.data?.state === "live",
+    isTerminal: isCurrent() && (query.data?.state === "ended" || query.data?.state === "cancelled"),
+    refetch: query.refetch,
     start: start.mutateAsync,
     isStarting: start.isPending,
   };

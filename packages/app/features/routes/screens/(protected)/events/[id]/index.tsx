@@ -1,3 +1,4 @@
+import { useEventAttendeePrivacy } from "@dvnt/app/lib/hooks/use-event-attendee-privacy";
 import { useDeleteEvent } from "@dvnt/app/lib/hooks/use-events";
 import {
   View,
@@ -10,12 +11,13 @@ import {
   Platform,
   Alert,
   TextInput,
+  type ScrollView,
 } from "react-native";
 // Galeria → MediaLightbox temporary swap (iOS 26 gesture issue, no native dep)
-import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
+import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
 import { MediaLightbox as Galeria } from "@dvnt/app/components/media/MediaLightbox";
 import { LegendList } from "@dvnt/app/components/list";
-import React, { useEffect, useCallback, useMemo } from "react";
+import React, { useEffect, useCallback, useMemo, useRef } from "react";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
@@ -45,7 +47,6 @@ import {
   MoreHorizontal,
   Send,
   Ticket,
-  Radio,
   EyeOff,
 } from "lucide-react-native";
 import { publicationBadge } from "@dvnt/app/lib/events/event-publication";
@@ -83,10 +84,12 @@ import {
   normalizeEvent,
   normalizeArray,
 } from "@dvnt/app/lib/normalization/safe-entity";
-import { ticketsApi, type TicketRecord } from "@dvnt/app/lib/api/tickets";
+import { ticketsApi } from "@dvnt/app/lib/api/tickets";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
-import { useTicketViewerId } from "@dvnt/app/lib/hooks/use-tickets";
-import { tierIsHiddenFromBuyers } from "@dvnt/app/lib/tickets/pricing";
+import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
+import { useTicketViewerId, useTicketViewerAuthId } from "@dvnt/app/lib/hooks/use-tickets";
+import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
+import { filterBuyerVisibleTiers, tierIsHiddenFromBuyers, tierIsLockedForBuyer, tierIsPurchasable } from "@dvnt/app/lib/tickets/pricing";
 import { qk } from "@dvnt/app/lib/query/keys";
 import * as WebBrowser from "expo-web-browser";
 import { propagateEntity } from "@dvnt/app/lib/cache/propagate";
@@ -99,6 +102,11 @@ import { useSaleNotifyStore } from "@dvnt/app/lib/stores/sale-notify-store";
 import { SafeCalendar as Calendar } from "@dvnt/app/lib/safe-native-modules";
 import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-store";
 import { useTicketCheckout } from "@dvnt/app/lib/hooks/use-ticket-checkout";
+import { completeNativeTicketCheckout } from "@dvnt/app/lib/tickets/native-checkout-outcome";
+import {
+  nativeTicketCheckoutKey,
+  useNativeTicketCheckoutStore,
+} from "@dvnt/app/lib/stores/native-ticket-checkout-store";
 import { CheckoutPhoneField } from "@dvnt/app/features/events/checkout-phone-field";
 import { MENTION_COLOR } from "@dvnt/app/lib/constants/mentions";
 import { usePromotionStore } from "@dvnt/app/lib/stores/promotion-store";
@@ -119,9 +127,9 @@ import {
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
 import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
-import { EventLynkHostPanel } from "@dvnt/app/features/events/ui/EventLynkHostPanel";
-import { canScanTickets } from "@dvnt/app/lib/events/event-role";
-import { eventEnded } from "@dvnt/app/lib/events/event-time";
+import { EventLynkCard } from "@dvnt/app/features/events/ui/EventLynkCard";
+import { canEditEvent, canScanTickets } from "@dvnt/app/lib/events/event-role";
+import { eventEnded, eventSalesClosed } from "@dvnt/app/lib/events/event-time";
 import type {
   TicketTier,
   EventAttendee,
@@ -146,6 +154,7 @@ import {
 } from "@dvnt/app/lib/hooks/use-ticket-upgrade";
 import { useMyTicketStatusForEvent } from "@dvnt/app/lib/hooks/use-tickets";
 import { useTicketTypes } from "@dvnt/app/lib/hooks/use-tickets";
+import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import {
   useEventWaitlistStatus,
   useJoinWaitlist,
@@ -324,7 +333,8 @@ function EventDetailScreenContent() {
   // DEV-only loop detection
   useRenderLoopDetector("EventDetail");
 
-  const rawParams = useLocalSearchParams<{ id: string; ref?: string }>();
+  const rawParams = useLocalSearchParams<{ id: string; ref?: string; serviceTier?: string; section?: string }>();
+  const requestedServiceTierId = Array.isArray(rawParams.serviceTier) ? rawParams.serviceTier[0] : rawParams.serviceTier;
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -334,6 +344,26 @@ function EventDetailScreenContent() {
     [rawParams.id],
   );
   const eventId = normalizedParams.id || "";
+  const requestedSection = rawParams.section === "reviews" ? "reviews" : null;
+  const detailsScrollRef = useRef<ScrollView>(null);
+  const sectionLayout = useRef<{ eventId: string; contentY?: number; reviewsY?: number; handled: boolean }>({ eventId, handled: false });
+  if (sectionLayout.current.eventId !== eventId) {
+    sectionLayout.current = { eventId, handled: false };
+  }
+  const scrollToRequestedSection = useCallback(() => {
+    const layout = sectionLayout.current;
+    if (requestedSection !== "reviews" || layout.eventId !== eventId || layout.handled ||
+      layout.contentY === undefined || layout.reviewsY === undefined || !detailsScrollRef.current) return;
+    detailsScrollRef.current.scrollTo({
+      y: Math.max(0, layout.contentY + layout.reviewsY - insets.top - 64),
+      animated: false,
+    });
+    layout.handled = true;
+  }, [eventId, requestedSection, insets.top]);
+  useEffect(() => {
+    sectionLayout.current.handled = false;
+    scrollToRequestedSection();
+  }, [scrollToRequestedSection]);
 
   // A tracked promoter ref follows the buyer into checkout and is also bound
   // to the signed-in account, so login/navigation/device changes do not drop
@@ -397,6 +427,7 @@ function EventDetailScreenContent() {
   );
   const { hasValidTicket, clearTicket } = useTicketStore();
   const viewerId = useTicketViewerId();
+  const viewerAuthId = useTicketViewerAuthId();
   const showToast = useUIStore((s) => s.showToast);
   const isSubscribedToSale = useSaleNotifyStore((s) => s.isSubscribed);
   const toggleSaleSubscription = useSaleNotifyStore((s) => s.toggle);
@@ -423,7 +454,6 @@ function EventDetailScreenContent() {
         );
         return;
       }
-      offlineCheckin.setTokensForEvent(eventId, tokens);
       showToast(
         "success",
         "Downloaded",
@@ -468,7 +498,7 @@ function EventDetailScreenContent() {
   );
 
   // Display only — drives the CTA, never opens a pass.
-  const { primary: myTicketData } = useMyTicketStatusForEvent(eventId);
+  const { primary: myTicketData, tickets: myTickets = [] } = useMyTicketStatusForEvent(eventId);
   const { data: liveTicketTypes = [] } = useTicketTypes(eventId);
   // upgradeOptions computed after upgradeSourceTiers is defined below
   const { mutate: initiateUpgrade, isPending: isUpgradePending } =
@@ -554,6 +584,8 @@ function EventDetailScreenContent() {
     refetchOnMount: "always",
   });
 
+  const saleNow = useTicketSaleClock([...(eventData?.ticketTiers ?? []), ...liveTicketTypes]);
+
   // Server-side RSVP status persists across app restarts
   const serverHasTicket = !!(
     eventData?.userRsvpStatus && eventData.userRsvpStatus !== "none"
@@ -578,6 +610,14 @@ function EventDetailScreenContent() {
     ? myTicketData.status === "active" || myTicketData.status === "scanned"
     : hasValidTicket(eventId) || isRsvped[eventId] || serverHasTicket;
 
+  const ownedTickets = myTickets.filter((ticket) =>
+    resolveTicketAccess({ ticket, viewerId, viewerAuthId }).isHolder,
+  );
+  const hasAdmissionTicket = ownedTickets.some((ticket) =>
+    (ticket.category ?? "admission") === "admission" &&
+    ["active", "scanned"].includes(ticket.status),
+  );
+
   // Fall back to eventData.ticketTiers when the standalone ticket_types query returns empty
   const upgradeSourceTiers =
     useMemo((): import("@dvnt/app/lib/api/ticket-types").TicketTypeRecord[] => {
@@ -594,9 +634,11 @@ function EventDetailScreenContent() {
         quantity_total: t.quantity_total ?? 0,
         quantity_sold: t.quantity_sold ?? 0,
         max_per_user: t.max_per_user || 4,
-        sale_start: t.sale_start || null,
-        sale_end: t.sale_end || null,
-        is_active: t.is_active !== false,
+        sale_start: (t.sale_start !== undefined ? t.sale_start : t.saleStart) ?? null,
+        sale_end: (t.sale_end !== undefined ? t.sale_end : t.saleEnd) ?? null,
+        is_active: (t.is_active !== undefined ? t.is_active : t.isActive) !== false,
+        tier_visibility: t.tier_visibility ?? t.tierVisibility,
+        status: t.status,
         created_at: t.created_at || "",
       }));
     }, [liveTicketTypes, eventData?.ticketTiers, eventId]);
@@ -647,6 +689,7 @@ function EventDetailScreenContent() {
   // NORMALIZATION: Create safeEvent with guaranteed non-null values
   // This prevents crashes if TanStack Query updates eventData to null during render
   const safeEvent = useMemo(() => normalizeEvent(eventData), [eventData]);
+  const showGoing = useEventAttendeePrivacy(eventId, safeEvent);
 
   // Derive reviews + comments from batch payload
   const reviews = normalizeArray(safeEvent?.topReviews);
@@ -659,21 +702,20 @@ function EventDetailScreenContent() {
   const ticketTiers = useMemo(() => {
     if (!eventData) return [];
     const dbTiers = eventData.ticketTiers;
-    const buyerDbTiers = Array.isArray(dbTiers)
-      ? dbTiers.filter(
-          (t: any) =>
-            !tierIsHiddenFromBuyers({
-              tier_visibility:
-                t.tier_visibility ?? t.tierVisibility ?? null,
-            }),
-        )
-      : [];
+    const buyerDbTiers = filterBuyerVisibleTiers(
+      (Array.isArray(dbTiers) ? dbTiers : []).map((tier: any) => ({
+        ...tier,
+        ...liveTicketTypes.find((live) => String(live.id) === String(tier.id)),
+      })),
+      undefined,
+      saleNow,
+    ).visible;
     const hasDbTiers = buyerDbTiers.length > 0;
     // If the organizer turned ticketing ON but never configured tiers, don't
     // fabricate a synthetic GA card — it can't actually be sold (no real
     // ticket_type_id for Stripe) and tapping Get Tickets would just toast an
     // error. Better: show an empty state and disable the CTA.
-    if (eventData.ticketingEnabled && !hasDbTiers) return [];
+    if (!hasDbTiers && (eventData.ticketingEnabled || (dbTiers?.length ?? 0) > 0)) return [];
     // If the organizer set a price but ticketing is OFF, also don't
     // fabricate synthetic tiers — sales aren't open yet (NOLA Red Dress Run
     // case: event 44 with price=30 + ticketing_enabled=false). Showing a
@@ -715,7 +757,27 @@ function EventDetailScreenContent() {
     }
     // Fall back to synthetic tiers derived from event price/capacity
     return buildTicketTiers(eventData);
-  }, [safeEvent]);
+  }, [eventData, liveTicketTypes, saleNow]);
+
+  const selectedDbTier = liveTicketTypes.find((tier) => tier.id === selectedTier?.id)
+    ?? eventData?.ticketTiers?.find((tier: any) => tier.id === selectedTier?.id);
+  const selectedAllowance = selectedDbTier
+    ? ticketPurchaseAllowance(selectedDbTier, ownedTickets)
+    : selectedTier?.maxPerOrder ?? 4;
+  const purchaseDisabledReason = requestedServiceTierId && (!selectedTier ||
+    (selectedTier.id === requestedServiceTierId && (!selectedDbTier ||
+      selectedDbTier.category !== "service" || tierIsHiddenFromBuyers(selectedDbTier) || tierIsLockedForBuyer(selectedDbTier) ||
+      (selectedDbTier.event_id != null && String(selectedDbTier.event_id) !== eventId))))
+    ? "Requested service is unavailable. Select an available tier."
+    : eventSalesClosed(eventData)
+    ? "Ticket sales ended"
+    : !selectedTier && (eventData?.ticketTiers?.length ?? 0) > 0
+      ? "No ticket tiers are available yet"
+    : selectedDbTier && (selectedDbTier.is_active === false || !tierIsPurchasable(selectedDbTier))
+      ? "Currently unavailable"
+      : selectedDbTier && selectedAllowance <= 0
+        ? "Maximum per person reached"
+        : undefined;
 
   // Use real attendee avatars from batch payload, fall back to mock
   const realAttendees = useMemo(() => {
@@ -755,17 +817,39 @@ function EventDetailScreenContent() {
     [router, queryClient],
   );
 
+  // A new wallet selection (including Back/Forward on this mounted route)
+  // supersedes an older choice, but later manual selections remain untouched.
+  useEffect(() => {
+    setSelectedTier(null);
+    setTicketQty(1);
+  }, [eventId, requestedServiceTierId, setSelectedTier, setTicketQty]);
+
+  // Clear a stale selection when its sale start is moved into the future.
+  useEffect(() => {
+    if (selectedTier && !ticketTiers.some((tier) => tier.id === selectedTier.id)) {
+      setSelectedTier(null);
+      setTicketQty(1);
+    }
+  }, [ticketTiers, selectedTier, setSelectedTier, setTicketQty]);
+
   // Auto-select first paid tier when paid tiers exist; fall back to first tier
   useEffect(() => {
     if (ticketTiers.length > 0 && !selectedTier) {
+      // Wallet service links never silently select an admission instead.
+      if (requestedServiceTierId) {
+        const service = ticketTiers.find((tier) => tier.id === requestedServiceTierId && tier.category === "service");
+        if (service) setSelectedTier(service);
+        return;
+      }
       const firstPaid = ticketTiers.find((t: any) => (t.price ?? 0) > 0);
       setSelectedTier(firstPaid || ticketTiers[0]);
     }
-  }, [ticketTiers, selectedTier]);
+  }, [ticketTiers, selectedTier, requestedServiceTierId, setSelectedTier]);
 
   const handleSelectTier = useCallback((tier: TicketTier) => {
     setSelectedTier(tier);
-  }, []);
+    setTicketQty(1);
+  }, [setSelectedTier, setTicketQty]);
 
   // ── Waitlist (visible only when the selected tier is sold out) ──
   const waitlistTierId = selectedTier?.id ? String(selectedTier.id) : null;
@@ -837,6 +921,10 @@ function EventDetailScreenContent() {
   // whole event detail screen on every keystroke.
   const isCheckingOut = useEventDetailScreenStore((s) => s.isCheckingOut);
   const setIsCheckingOut = useEventDetailScreenStore((s) => s.setIsCheckingOut);
+  const nativeCheckoutKey = nativeTicketCheckoutKey(viewerId, eventId);
+  const pendingNativeCheckout = useNativeTicketCheckoutStore(
+    (s) => s.pending[nativeCheckoutKey],
+  );
   // B3: deferred ID verification — gate age-restricted RSVP/tickets.
   const verifyOpen = useEventDetailScreenStore((s) => s.verifyOpen);
   const setVerifyOpen = useEventDetailScreenStore((s) => s.setVerifyOpen);
@@ -855,8 +943,96 @@ function EventDetailScreenContent() {
     };
   }, [eventId, resetEventDetailScreen]);
 
+  const handleNativeTicketCheckout = useCallback(async () => {
+    // Read the live flag, not the last render, to close same-frame double taps.
+    if (!eventData || useEventDetailScreenStore.getState().isCheckingOut) return;
+    setIsCheckingOut(true);
+    const pendingCopy = () =>
+      showToast(
+        "info",
+        "Tickets processing",
+        "Your checkout is still being confirmed. Please don't pay again. Check My Tickets shortly, or contact support.",
+      );
+    try {
+      const checkoutStore = useNativeTicketCheckoutStore.getState();
+      const outcome = await completeNativeTicketCheckout({
+        eventId,
+        ticketTypeId: selectedTier?.id || "",
+        quantity: ticketQty,
+        pending: checkoutStore.pending[nativeCheckoutKey],
+        checkout: () =>
+          nativeCheckout({
+            eventId,
+            ticketTypeId: selectedTier?.id || "",
+            quantity: ticketQty,
+            ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+          }),
+        rememberPending: (purchase) =>
+          checkoutStore.remember(nativeCheckoutKey, purchase),
+        clearPending: () => checkoutStore.clear(nativeCheckoutKey),
+        readTickets: () => ticketsApi.getMyTickets(),
+      });
+      if (outcome.kind === "cancelled") return;
+      if (outcome.kind === "failed") {
+        showToast("error", "Checkout Failed", outcome.error);
+        return;
+      }
+
+      // Counts and RSVP state come back from the server. Never invent an
+      // attendee while issuance is pending, or add the same purchase twice.
+      queryClient.invalidateQueries({ queryKey: qk.tickets.mine(viewerId) });
+      queryClient.invalidateQueries({
+        queryKey: qk.tickets.forEvent(viewerId, eventId),
+      });
+      queryClient.invalidateQueries({ queryKey: eventKeys.all });
+      if (outcome.kind === "pending") {
+        pendingCopy();
+        return;
+      }
+      setTicketQty(1);
+      showToast(
+        "success",
+        outcome.ticketCount > 1
+          ? `${outcome.ticketCount} Tickets Confirmed`
+          : "Ticket Confirmed",
+        selectedTier?.category === "service" || selectedTier?.category === "product"
+          ? `${selectedTier.name} is confirmed. Event admission is sold separately.`
+          : `You're going to ${eventData.title}!`,
+      );
+    } catch (err: any) {
+      console.error("[EventDetail] Checkout error:", err);
+      if (useNativeTicketCheckoutStore.getState().pending[nativeCheckoutKey]) {
+        pendingCopy();
+      } else {
+        showToast("error", "Error", err.message || "Checkout failed");
+      }
+    } finally {
+      setIsCheckingOut(false);
+    }
+  }, [
+    eventData,
+    eventId,
+    nativeCheckoutKey,
+    nativeCheckout,
+    selectedTier?.id,
+    selectedTier?.name,
+    selectedTier?.category,
+    ticketQty,
+    setTicketQty,
+    promoCode,
+    queryClient,
+    viewerId,
+    setIsCheckingOut,
+    showToast,
+  ]);
+
   const handleGetTickets = useCallback(async () => {
-    if (!eventData || isCheckingOut) return;
+    if (!eventData || useEventDetailScreenStore.getState().isCheckingOut) return;
+    // A pending purchase is read-only recovery, even if sales have since ended.
+    if (useNativeTicketCheckoutStore.getState().pending[nativeCheckoutKey]) {
+      await handleNativeTicketCheckout();
+      return;
+    }
     loopDetection.log("EventDetail", "checkout:start", { eventId });
     // Block ticket purchase for cancelled events. The UI already hides
     // the CTA when cancelled, but a stale render or a deep-link tap
@@ -873,8 +1049,13 @@ function EventDetailScreenContent() {
     // a missing end_date means the event is assumed to run start+6h
     // (the get_events_home convention) — an 8pm event is still live at
     // 8:30pm, not "Ended" at doors or at viewer-local midnight.
-    if (eventEnded(eventData)) {
-      showToast("warning", "Event Ended", "This event has already ended.");
+    if (eventSalesClosed(eventData)) {
+      showToast("warning", "Ticket sales ended", "Ticket sales are closed for this event.");
+      return;
+    }
+
+    if (purchaseDisabledReason || (selectedDbTier && (ticketQty < 1 || ticketQty > selectedAllowance))) {
+      showToast("warning", "Tickets unavailable", purchaseDisabledReason || "Review the quantity for this tier.");
       return;
     }
 
@@ -943,125 +1124,7 @@ function EventDetailScreenContent() {
       ) {
         return;
       }
-      setIsCheckingOut(true);
-      try {
-        // Use native PaymentSheet for in-app checkout
-        const result = await nativeCheckout({
-          eventId,
-          ticketTypeId: selectedTier?.id || "",
-          quantity: ticketQty,
-          ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
-        });
-
-        if (result.error) {
-          if (result.error !== "Payment cancelled") {
-            showToast("error", "Checkout Failed", result.error);
-          }
-          return;
-        }
-
-        // Free ticket — issued server-side, store locally
-        if (result.free && result.tickets?.length) {
-          const qty = result.tickets.length;
-          // The server issued these; the tickets query is the one place they
-          // live. Mirroring them into Zustand as well gave the app two answers
-          // to "what is my pass", and the local copy had no way to learn about
-          // a later scan, transfer, or refund.
-          queryClient.invalidateQueries({ queryKey: qk.tickets.mine(viewerId) });
-          queryClient.invalidateQueries({
-            queryKey: qk.tickets.forEvent(viewerId, eventId),
-          });
-          toggleRsvp(eventId);
-          queryClient.setQueryData(eventKeys.detail(eventId), (old: any) =>
-            old ? { ...old, attendees: (old.attendees || 0) + qty } : old,
-          );
-          queryClient.setQueriesData(
-            { queryKey: eventKeys.all },
-            (old: any) => {
-              if (!Array.isArray(old)) return old;
-              return old.map((e: any) =>
-                String(e.id) === String(eventId)
-                  ? {
-                      ...e,
-                      attendees: (e.attendees || 0) + qty,
-                      totalAttendees: (e.totalAttendees || 0) + qty,
-                    }
-                  : e,
-              );
-            },
-          );
-          queryClient.invalidateQueries({ queryKey: eventKeys.all });
-          showToast(
-            "success",
-            qty > 1 ? `${qty} Tickets Confirmed` : "Confirmed",
-            `You're going to ${eventData.title}!`,
-          );
-          return;
-        }
-
-        // Paid ticket succeeded — webhook will finalize tickets
-        if (result.success) {
-          // Poll for ticket creation (webhook may take a moment)
-          let newTicket: any = null;
-          for (let attempt = 0; attempt < 5; attempt++) {
-            await new Promise((r) => setTimeout(r, 1500));
-            // A read that fails mid-poll is not a failed purchase. Swallow it
-            // and try the next attempt — the payment already succeeded, and
-            // throwing here would drop the caller into the error branch.
-            let myTickets: TicketRecord[] = [];
-            try {
-              myTickets = await ticketsApi.getMyTickets();
-            } catch {
-              continue;
-            }
-            newTicket = myTickets.find(
-              (t) =>
-                String(t.event_id) === String(eventId) && t.status === "active",
-            );
-            if (newTicket) break;
-          }
-
-          if (newTicket) {
-            queryClient.invalidateQueries({
-              queryKey: qk.tickets.mine(viewerId),
-            });
-            queryClient.invalidateQueries({
-              queryKey: qk.tickets.forEvent(viewerId, eventId),
-            });
-            toggleRsvp(eventId);
-            queryClient.setQueryData(eventKeys.detail(eventId), (old: any) =>
-              old ? { ...old, attendees: (old.attendees || 0) + 1 } : old,
-            );
-            queryClient.setQueriesData(
-              { queryKey: eventKeys.all },
-              (old: any) => {
-                if (!Array.isArray(old)) return old;
-                return old.map((e: any) =>
-                  String(e.id) === String(eventId)
-                    ? {
-                        ...e,
-                        attendees: (e.attendees || 0) + 1,
-                        totalAttendees: (e.totalAttendees || 0) + 1,
-                      }
-                    : e,
-                );
-              },
-            );
-            queryClient.invalidateQueries({ queryKey: eventKeys.all });
-          }
-          showToast(
-            "success",
-            "Ticket Purchased",
-            `You're going to ${eventData.title}!`,
-          );
-          return;
-        }
-      } catch (err: any) {
-        console.error("[EventDetail] Checkout error:", err);
-        showToast("error", "Error", err.message || "Checkout failed");
-      } finally {
-        setIsCheckingOut(false);
-      }
+      await handleNativeTicketCheckout();
       return;
     }
 
@@ -1138,7 +1201,14 @@ function EventDetailScreenContent() {
     eventData,
     selectedTier,
     user?.id,
-    isCheckingOut,
+    nativeCheckoutKey,
+    handleNativeTicketCheckout,
+    purchaseDisabledReason,
+    selectedDbTier,
+    selectedAllowance,
+    ticketQty,
+    verificationStatus,
+    setVerifyOpen,
     toggleRsvp,
     showToast,
     queryClient,
@@ -1165,6 +1235,7 @@ function EventDetailScreenContent() {
    */
   const { role: doorRole } = useEventRole(eventId);
   const mayScanTickets = canScanTickets(doorRole);
+  const mayEditEvent = canEditEvent(doorRole);
 
   const isHost = useMemo(() => {
     if (!user?.id || !eventData?.host?.id) return false;
@@ -1187,6 +1258,14 @@ function EventDetailScreenContent() {
     mayHostLynk && !!(eventData as any)?.lynkRoomId,
   );
 
+  const lynkEntry = useEventLynkEntry({
+    eventId, roomId: eventData?.lynkRoomId, viewerId: user?.id, mayHost: mayHostLynk,
+    start: lynkHost.start,
+    navigate: (roomId) => router.push(`/(protected)/sneaky-lynk/room/${roomId}` as any),
+    onError: (message) => showToast("error", "Couldn't open the Lynk", message),
+  });
+  const openEventLynk = lynkEntry.open;
+
   // ── WS-9 safe destructive flows ──────────────────────────────────
   // Cancel (auto-refund) / Postpone (reversible, no refunds) / Delete
   // (blocked while paid tickets exist) each get their own confirmed
@@ -1195,11 +1274,11 @@ function EventDetailScreenContent() {
   const handleCancelEvent = useCallback(() => {
     Alert.alert(
       "Cancel Event",
-      "Every paid order is automatically refunded (whole payment, including fees) and every attendee is notified. Guest buyers get an email. This can't be undone.",
+      "Any paid orders are automatically refunded (whole payment, including fees). Free RSVPs have no charge to refund. Every attendee is notified. Guest buyers get an email. This can't be undone.",
       [
         { text: "Keep Event", style: "cancel" },
         {
-          text: "Cancel & Refund",
+          text: "Cancel event",
           style: "destructive",
           onPress: async () => {
             try {
@@ -1791,6 +1870,44 @@ function EventDetailScreenContent() {
     return "";
   }, [isPast, hasTicket, isHostUser]);
 
+  const event = safeEvent;
+
+  /**
+   * What the hero chip says about price. `unknown` renders nothing rather than
+   * guessing — a chip that is wrong while loading is worse than no chip.
+   */
+  const heroPrice = useMemo<
+    { kind: "free" } | { kind: "from"; label: string } | { kind: "unknown" }
+  >(() => {
+    const visibleLivePrices = filterBuyerVisibleTiers(liveTicketTypes, undefined, saleNow).visible
+      .map((t) => t.price_cents || 0);
+    const cents = visibleLivePrices.length
+      ? visibleLivePrices
+      : ticketTiers.length
+        ? ticketTiers.map((t) => Math.round((t.price || 0) * 100))
+        : null;
+
+    if (cents && cents.length) {
+      const paid = cents.filter((value) => value > 0);
+      if (paid.length > 0) {
+        return {
+          kind: "from",
+          label: `From ${formatCents(Math.min(...paid))}`,
+        };
+      }
+      return { kind: "free" };
+    }
+    if (isLoading) return { kind: "unknown" };
+    if (event?.price === 0) return { kind: "free" };
+    if (typeof event?.price === "number" && event.price > 0) {
+      return {
+        kind: "from",
+        label: `From ${formatCents(Math.round(event.price * 100))}`,
+      };
+    }
+    return { kind: "unknown" };
+  }, [liveTicketTypes, ticketTiers, isLoading, event?.price, saleNow]);
+
   // Gallery cells follow the window, not the width the app launched with.
   // MUST stay above the loading/error guards below: it used to sit after them,
   // so the skeleton render called one fewer hook than the loaded render and
@@ -1824,51 +1941,6 @@ function EventDetailScreenContent() {
     );
   }
 
-  const event = safeEvent;
-
-  /**
-   * What the hero chip says about price. `unknown` renders nothing rather than
-   * guessing — a chip that is wrong while loading is worse than no chip.
-   */
-  const heroPrice = useMemo<
-    { kind: "free" } | { kind: "from"; label: string } | { kind: "unknown" }
-  >(() => {
-    const visibleLivePrices = liveTicketTypes
-      .filter(
-        (t: any) =>
-          !tierIsHiddenFromBuyers({
-            tier_visibility:
-              t.tier_visibility ?? t.tierVisibility ?? null,
-          }),
-      )
-      .map((t) => t.price_cents || 0);
-    const cents = visibleLivePrices.length
-      ? visibleLivePrices
-      : ticketTiers.length
-        ? ticketTiers.map((t) => Math.round((t.price || 0) * 100))
-        : null;
-
-    if (cents && cents.length) {
-      const paid = cents.filter((value) => value > 0);
-      if (paid.length > 0) {
-        return {
-          kind: "from",
-          label: `From ${formatCents(Math.min(...paid))}`,
-        };
-      }
-      return { kind: "free" };
-    }
-    if (isLoading) return { kind: "unknown" };
-    if (event?.price === 0) return { kind: "free" };
-    if (typeof event?.price === "number" && event.price > 0) {
-      return {
-        kind: "from",
-        label: `From ${formatCents(Math.round(event.price * 100))}`,
-      };
-    }
-    return { kind: "unknown" };
-  }, [liveTicketTypes, ticketTiers, isLoading, event?.price]);
-
   // Two-up off the CONTENT column, not the window. `s.root` caps this screen at
   // CONTENT_MAX_WIDTH, so dividing the 1024pt window gave two 488pt cells that
   // could not both fit in a 768pt column — they wrapped to one photo per row.
@@ -1876,70 +1948,6 @@ function EventDetailScreenContent() {
     (Math.min(liveScreenWidth, CONTENT_MAX_WIDTH) - 40 - 8) / 2;
   const host = event.host;
 
-  /**
-   * Open the event's Lynk — and make sure there is a live one to open.
-   *
-   * The companion room is created when the EVENT is published, so for an event
-   * weeks out its session expires long before anyone arrives and the card is a
-   * dead link on the day it matters most. A free host's session is capped, so
-   * this is not an edge case for them, it is every time. The host's tap is
-   * therefore "start it": if the linked room is gone, ended, or its session has
-   * run out, mint a fresh one and re-point the event first. An open `status` is
-   * not enough to decide that — the row stays open while `ends_at` passes.
-   */
-  const openEventLynk = async () => {
-    const linked = (event as any)?.lynkRoomId as string | undefined;
-    if (!linked) return;
-    const go = (roomId: string) =>
-      router.push(`/(protected)/sneaky-lynk/room/${roomId}` as any);
-    if (!isHost) {
-      go(linked);
-      return;
-    }
-    let roomId = linked;
-    try {
-      const existing = await sneakyLynkApi.getRoomById(linked);
-      const sessionOver =
-        !!existing?.endsAt && new Date(existing.endsAt).getTime() <= Date.now();
-      if (!existing || existing.status === "ended" || sessionOver) {
-        const fresh = await sneakyLynkApi.createRoom({
-          title: (event as any)?.title || "Event Lynk",
-          topic: "",
-          description: (event as any)?.description || "",
-          hasVideo: true,
-          isPublic: false,
-        });
-        if (fresh.ok && fresh.data?.room?.id) {
-          roomId = String(fresh.data.room.id);
-          await eventsApi.updateEvent(eventId, { lynkRoomId: roomId } as any);
-        }
-      }
-    } catch {
-      // Fall through to the linked room — the room screen states the problem
-      // better than a toast here can.
-    }
-    go(roomId);
-  };
-  /** Host's Start: opens the room for everyone waiting, then enters it. */
-  const startEventLynk = async () => {
-    try {
-      const res = await lynkHost.start();
-      showToast(
-        "success",
-        "Lynk started",
-        res.admitted > 0
-          ? `${res.admitted} waiting ${res.admitted === 1 ? "guest is" : "guests are"} joining`
-          : "Guests can join now",
-      );
-      void openEventLynk();
-    } catch (err) {
-      showToast(
-        "error",
-        "Couldn't start the Lynk",
-        err instanceof Error && err.message ? err.message : "Try again in a moment.",
-      );
-    }
-  };
   // CRITICAL: event.date is the day number ("22"), event.fullDate is the ISO string
   const isoDate = event.fullDate || event.date;
   // Day and time in the venue's zone with its abbreviation ("8:00 PM PDT"),
@@ -1959,6 +1967,8 @@ function EventDetailScreenContent() {
       {/* Capped reading column. The header below is deliberately OUTSIDE it. */}
       <View style={s.root}>
       <Animated.ScrollView
+        ref={detailsScrollRef}
+        onContentSizeChange={scrollToRequestedSection}
         style={s.scroll}
         showsVerticalScrollIndicator={false}
         onScroll={scrollHandler}
@@ -2069,7 +2079,11 @@ function EventDetailScreenContent() {
         </View>
 
         {/* ── 2. CORE INFO BLOCK ───────────────────────────────── */}
-        <View style={s.content}>
+        <View key={eventId} style={s.content} onLayout={(event) => {
+          if (sectionLayout.current.eventId !== eventId) return;
+          sectionLayout.current.contentY = event.nativeEvent.layout.y;
+          scrollToRequestedSection();
+        }}>
           {/* Identity first. The title used to be the SEVENTH element on
               this screen — below the hero, a cancellation banner, a sale
               card, the tier selector, a promo-code field and an "Upgrade
@@ -2234,7 +2248,7 @@ function EventDetailScreenContent() {
               />
 
               {/* Promo code input */}
-              {selectedTier && selectedTier.price > 0 && !hasTicket && (
+              {selectedTier && selectedTier.price > 0 && (
                 <View style={{ marginTop: 12, gap: 8 }}>
                   <View
                     style={{
@@ -2330,14 +2344,14 @@ function EventDetailScreenContent() {
               )}
 
               {/* Signed-in buyer with no phone on file: shown after checkout asks. */}
-              {selectedTier && !hasTicket ? <CheckoutPhoneField /> : null}
+              {selectedTier ? <CheckoutPhoneField /> : null}
+              {purchaseDisabledReason ? <Text style={{ color: "#a1a1aa", marginTop: 8 }}>{purchaseDisabledReason}</Text> : null}
 
               {/* Quantity selector — shown for all real DB tiers (free and paid).
                   Excluded for the synthetic "free" id which uses the legacy RSVP path. */}
               {selectedTier &&
-                !hasTicket &&
                 selectedTier.id !== "free" &&
-                (selectedTier.maxPerOrder || 4) > 1 && (
+                selectedAllowance > 0 && (
                   <View
                     style={{
                       flexDirection: "row",
@@ -2396,14 +2410,14 @@ function EventDetailScreenContent() {
                         {ticketQty}
                       </Text>
                       <Pressable
-                        onPress={() => setTicketQty(ticketQty + 1)}
-                        disabled={ticketQty >= (selectedTier.maxPerOrder || 4)}
+                        onPress={() => setTicketQty(Math.min(selectedAllowance, ticketQty + 1))}
+                        disabled={ticketQty >= selectedAllowance}
                         style={{
                           width: 32,
                           height: 32,
                           borderRadius: 16,
                           backgroundColor:
-                            ticketQty >= (selectedTier.maxPerOrder || 4)
+                            ticketQty >= selectedAllowance
                               ? "rgba(255,255,255,0.06)"
                               : "rgba(255,255,255,0.12)",
                           alignItems: "center",
@@ -2413,7 +2427,7 @@ function EventDetailScreenContent() {
                         <Text
                           style={{
                             color:
-                              ticketQty >= (selectedTier.maxPerOrder || 4)
+                              ticketQty >= selectedAllowance
                                 ? "#555"
                                 : "#fff",
                             fontSize: 20,
@@ -2457,8 +2471,11 @@ function EventDetailScreenContent() {
             )}
 
           {/* ── 3. GOING — expandable attendees grid ─────────────── */}
-          <View style={s.section}>
+          {showGoing ? <View style={s.section}>
             <GoingAccordion
+              event={safeEvent}
+              eventId={eventId}
+              visibility={(eventData as any)?.visibility}
               attendees={realAttendees}
               totalCount={
                 typeof event.attendees === "number"
@@ -2468,7 +2485,7 @@ function EventDetailScreenContent() {
               isLoggedIn={true}
               onAttendeePress={handleAttendeePress}
             />
-          </View>
+          </View> : null}
 
           {/* ── Hosted by — organizer card (posh-style) ──────────── */}
           <OrganizerCard eventId={eventId} />
@@ -2484,6 +2501,15 @@ function EventDetailScreenContent() {
               >
                 <ScanLine size={16} color="#22C55E" />
                 <Text style={s.organizerButtonText}>Scan tickets</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {!isHost && mayEditEvent ? (
+            <View style={s.section}>
+              <Pressable onPress={() => router.push(`/(protected)/events/${eventId}/edit` as any)} style={s.organizerButton}>
+                <Pencil size={16} color="#3FDCFF" />
+                <Text style={s.organizerButtonText}>Edit Event</Text>
               </Pressable>
             </View>
           ) : null}
@@ -2589,47 +2615,12 @@ function EventDetailScreenContent() {
             </View>
           )}
 
-          {/* ── Sneaky Lynk — the room this event is hosted in.
-                 Above the details on purpose: when an event HAS a room,
-                 "where do I go" outranks "what's the dress code". The card
-                 says it is private and that entry follows the event's list,
-                 because a guest who taps into a refusal learns that too
-                 late. */}
-          {(event as any).lynkRoomId ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                isHost ? "Open your event's Lynk" : "Join the event's Lynk"
-              }
-              testID="event-lynk-room"
-              onPress={() => void openEventLynk()}
-              className="mx-4 mb-4 flex-row items-center gap-3 rounded-2xl bg-card px-4 py-3 active:opacity-80"
-            >
-              <View className="w-10 h-10 rounded-xl bg-primary/20 items-center justify-center">
-                <Radio size={18} color="#8A40CF" />
-              </View>
-              <View className="flex-1">
-                <Text
-                  className="text-foreground font-semibold"
-                  numberOfLines={1}
-                >
-                  {isHost ? "Open your event's Lynk" : "Join the event's Lynk"}
-                </Text>
-                <Text className="text-xs text-muted-foreground mt-0.5">
-                  Private video room · only people on this event&apos;s list get
-                  in
-                </Text>
-              </View>
-            </Pressable>
-          ) : null}
-          {(event as any).lynkRoomId && mayHostLynk && lynkHost.view ? (
-            <EventLynkHostPanel
-              waiting={lynkHost.view.waiting}
-              count={lynkHost.view.count}
-              isLive={lynkHost.isLive}
-              isStarting={lynkHost.isStarting}
-              onStart={() => void startEventLynk()}
-            />
+          {event.lynkRoomId ? (
+            <EventLynkCard roomId={event.lynkRoomId} signedIn={!!user?.id}
+              mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
+              isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
+              isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
+              onRetry={() => void lynkHost.refetch()} />
           ) : null}
 
           {/* ── 4. COLLAPSIBLE EVENT DETAILS ─────────────────────── */}
@@ -2729,12 +2720,16 @@ function EventDetailScreenContent() {
           <View style={s.section}>
             <WhoAllOverThere
               eventId={eventId}
-              canUpload={isHost || hasTicket}
+              canUpload={isHost || hasAdmissionTicket}
             />
           </View>
 
           {/* ── Ratings & Reviews ─────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section} onLayout={(event) => {
+            if (sectionLayout.current.eventId !== eventId) return;
+            sectionLayout.current.reviewsY = event.nativeEvent.layout.y;
+            scrollToRequestedSection();
+          }}>
             <View style={s.sectionHeader}>
               <View style={s.sectionHeaderLeft}>
                 <Star size={18} color="#FFD700" />
@@ -3035,6 +3030,13 @@ function EventDetailScreenContent() {
 
       {/* ── Sticky CTA ─────────────────────────────────────────── */}
       <StickyCTA
+        checkoutState={
+          isCheckingOut || isNativeCheckoutLoading
+            ? "checking"
+            : pendingNativeCheckout
+              ? "pending"
+              : undefined
+        }
         selectedTier={selectedTier}
         hasTicket={hasTicket}
         isPast={isPast}
@@ -3042,8 +3044,9 @@ function EventDetailScreenContent() {
         onGetTickets={handleGetTickets}
         onViewTicket={handleViewTicket}
         onBuyMore={
-          selectedTier && selectedTier.price > 0 ? handleGetTickets : undefined
+          selectedDbTier ? handleGetTickets : undefined
         }
+        purchaseDisabledReason={purchaseDisabledReason}
         waitlistJoined={waitlistJoined}
         onJoinWaitlist={handleJoinWaitlist}
         onLeaveWaitlist={handleLeaveWaitlist}
@@ -3108,6 +3111,7 @@ function EventDetailScreenContent() {
         visible={showActionSheet}
         onClose={() => setShowActionSheet(false)}
         isHost={isHost}
+        canEdit={mayEditEvent}
         isLiked={isLiked}
         eventStatus={(eventData as any)?.status}
         shareLabel={

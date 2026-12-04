@@ -22,6 +22,22 @@
       "react-native": "./src/ImageProvider.tsx",
       "import": "./src/ImageProvider.tsx",
       "default": "./src/ImageProvider.tsx"
+    },
+    "./sticky-save-bar-web": {
+      "types": "./src/form/StickySaveBar.web.tsx",
+      "import": "./src/form/StickySaveBar.web.tsx",
+      "default": "./src/form/StickySaveBar.web.tsx"
+    },
+    "./google-maps-public-config": {
+      "types": "./src/google-maps-public-config.ts",
+      "import": "./src/google-maps-public-config.ts",
+      "default": "./src/google-maps-public-config.ts"
+    },
+    "./post-engagement-counts": {
+      "types": "./src/social/PostEngagementCounts.tsx",
+      "react-native": "./src/social/PostEngagementCounts.native.tsx",
+      "import": "./src/social/PostEngagementCounts.web.tsx",
+      "default": "./src/social/PostEngagementCounts.web.tsx"
     }
   },
   "scripts": {

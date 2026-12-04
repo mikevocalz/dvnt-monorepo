@@ -15,10 +15,25 @@
  * issued and not delivered.
  */
 
-import type { CompResult } from "@dvnt/app/lib/api/privileged";
+import type { CompClaimLink, CompResult } from "@dvnt/app/lib/api/privileged";
 
 /** One request is capped server-side; the UI stops the host before the trip. */
 export const MAX_COMP_RECIPIENTS = 100;
+
+/** Desired total per recipient/tier, not an additive count on every retry. */
+export const COMP_QUANTITIES = [1, 2, 3] as const;
+export type CompQuantity = (typeof COMP_QUANTITIES)[number];
+export function isCompQuantity(value: unknown): value is CompQuantity {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 3;
+}
+
+/** Distinguish several single-use links sent to the same phone. */
+export function compClaimLinkLabel(links: CompClaimLink[], link: CompClaimLink): string {
+  const recipientLinks = links.filter((item) => item.phone === link.phone);
+  if (recipientLinks.length < 2) return link.recipient;
+  const index = recipientLinks.findIndex((item) => item.ticket_id === link.ticket_id);
+  return `${link.recipient} · Ticket ${index + 1} of ${recipientLinks.length}`;
+}
 
 /**
  * Owner or accepted admin co-organizer, matching the `bulk-comp-tickets`
@@ -73,9 +88,11 @@ export function canSubmitComp(input: {
   tierId: string | null | undefined;
   preview: CompRecipientPreview;
   sending: boolean;
+  quantity?: number;
 }): boolean {
   return (
     !input.sending &&
+    isCompQuantity(input.quantity ?? 1) &&
     !!input.tierId &&
     input.preview.entries.length > 0 &&
     !input.preview.overLimit
@@ -89,11 +106,11 @@ export interface CompSummary {
   guestIssued: number;
   /** Phone comps newly minted. Resends rotate an existing ticket and are not counted. */
   phoneIssued: number;
-  /** Claim links the host still has to text, one per phone. */
+  /** Claim links the host still has to text, one per ticket. */
   claimLinks: number;
   /** Every ticket that now exists. */
   totalIssued: number;
-  /** Claim emails the mailer confirmed. */
+  /** Grouped member/guest email messages accepted by the provider, not inbox delivery. */
   delivered: number;
   /** Minted, not emailed. The tickets are valid; the host has to follow up. */
   undelivered: number;
@@ -117,7 +134,23 @@ export function summarizeCompResult(result: CompResult): CompSummary {
     claimLinks: result.claim_links?.length ?? 0,
     totalIssued: result.issued + guestIssued + phoneIssued,
     delivered,
-    undelivered: delivery.length - delivered,
+    undelivered: delivery.filter((d) => d.status === "failed" || d.status === "not_available").length,
     skipped: result.skipped.length,
+  };
+}
+
+/** Do not equate provider acceptance with inbox receipt or email count with passes. */
+export function compEmailPresentation(result: CompResult) {
+  const summary = summarizeCompResult(result);
+  const queued = (result.delivery ?? []).filter((d) => d.status === "queued").length;
+  return {
+    label: "Ticket emails sent",
+    detail: `${!(result.delivery?.length) && (summary.issued + summary.guestIssued > 0) ? "—" : summary.delivered} accepted for sending${queued ? ` · ${queued} queued` : ""}${summary.undelivered ? ` · ${summary.undelivered} need attention` : ""}`,
+    explanation: "Email counts are messages, not ticket quantities. Inbox delivery is not guaranteed.",
+    unknown: !(result.delivery?.length) && (summary.issued + summary.guestIssued > 0)
+      ? "Email status is unavailable for this batch." : null,
+    phoneNotice: summary.phoneIssued > 0 || summary.claimLinks > 0
+      ? "Phone recipients receive a claim link to text. Ticket email follows account claim when a verified email address is available." : null,
+    failureNotice: "The tickets stay valid. Do not comp again to retry email. Members can find their tickets in My Tickets; check the recipient's email address for follow-up.",
   };
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath, URL } from "node:url";
 import path from "node:path";
+import { existsSync } from "node:fs";
 
 // Explicitly run by lynk-room-regressions.yml with isolated DOM dependencies;
 // kept outside the dependency-light test:node glob. No test is skipped.
@@ -15,7 +16,7 @@ const { JSDOM } = require("jsdom");
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const app = path.join(ROOT, "packages/app");
 const boundaries: Record<string, string> = {
-  "react-native": `import React from 'react'; const f=window.fixture; export const Platform={OS:f.platform}; export const AppState=f.appState;
+  "react-native": `import React from 'react'; const f=window.fixture; export const Platform={OS:f.platform}; export const AppState=f.appState; export const Linking={openSettings:async()=>{}};
     export const View=({children,className,style})=>React.createElement('div',{className,style},children);export const Text=View;export const ScrollView=View;
     export const Pressable=({children,onPress,disabled})=>React.createElement('button',{onClick:onPress,disabled},children);`,
   "react-native-safe-area-context": `export const useSafeAreaInsets=()=>({top:0,bottom:0});`,
@@ -30,14 +31,14 @@ const boundaries: Record<string, string> = {
   "@dvnt/app/features/sneaky-lynk/api/supabase": `const f=window.fixture;export const sneakyLynkApi={heartbeat:f.heartbeat,leaveRoom:f.leave};`,
   "@dvnt/app/lib/api/event-lynk": `export const eventLynkApi={wait:room=>window.fixture.wait(room)};`,
   "lifecycle-source-fixture": `export const createRoomLifecycleSource=options=>window.fixture.lifecycle(options.roomId);`,
-  "@moq/signals": `export const Signal=window.fixture.Signal;export const Computed=window.fixture.Computed;`,
+  "@moq/signals": `export const Signal=window.fixture.Signal;export const Computed=window.fixture.Computed;export const Derived=window.fixture.Derived;`,
   "@moq/net": `export const Connection=window.fixture.Connection;export const Path={from:path=>path};export const Time={Milli:{zero:0}};`,
   "@moq/watch": `export const Player=window.fixture.Player;`,
   "@moq/publish": `export const Broadcast=window.fixture.Publication;export const Source={Camera:window.fixture.Device,Microphone:window.fixture.Device};export const Video={Capture:window.fixture.Capture,Encoder:window.fixture.Encoder};export const Audio=Video;`,
   "react-native-moq": `import React,{useMemo,useRef,useEffect,useState,useCallback,useSyncExternalStore} from 'react';const f=window.fixture;
     export function useSession(url){const session=useMemo(()=>{const signal=new f.Signal('idle');const next={id:Symbol(),signal,connect:()=>signal.set('connected'),disconnect:()=>signal.set('closed')};f.sessions.push(next);return next;},[url]);const state=useSyncExternalStore(cb=>session.signal.subscribe(cb),()=>session.signal.peek());return {...session,state};}
     export function usePublisher(session){const ref=useRef(null);const [state,setState]=useState('idle');const publish=useCallback(options=>{ref.current?.close();ref.current=new f.Publication({name:options.path});setState('publishing');},[session.id]);const stop=useCallback(()=>{ref.current?.close();ref.current=null;setState('idle');},[session.id]);return {state,publish,stop};}
-    function useDevice(options){const ref=useRef(null);if(!ref.current)ref.current=new f.Device();useEffect(()=>{ref.current.enabled.set(options.enabled);return()=>ref.current.enabled.set(false);},[options.enabled]);useEffect(()=>()=>ref.current.close(),[]);return ref.current;}
+    function useDevice(options){const ref=useRef(null);if(!ref.current)ref.current=new f.Device();useEffect(()=>{ref.current.enabled.set(options.enabled);return()=>ref.current.enabled.set(false);},[options.enabled]);useEffect(()=>()=>ref.current.close(),[]);const enabled=useSyncExternalStore(cb=>ref.current.enabled.subscribe(cb),()=>ref.current.enabled.peek());return useMemo(()=>({state:enabled?'active':'idle',lastError:null,position:'front'}),[enabled]);}
     export const useCamera=useDevice;export const useMicrophone=useDevice;
     export function useBroadcasts(session,namespace){const paths=useSyncExternalStore(cb=>f.announcements.subscribe(cb),()=>f.announcements.peek());return useMemo(()=>session.state==='connected'?paths.split('\\n').filter(path=>path.startsWith(namespace+'/')).map(path=>({path,player:f.player(path)})):[],[paths,namespace,session.state]);}
     export const useVideoPlayer=broadcast=>broadcast.player;export const VideoView=()=>React.createElement('canvas');export const PublisherView=()=>React.createElement('div');`,
@@ -61,7 +62,10 @@ const bundles = await Promise.all(["web", "native"].map((platform) => esbuild.bu
       if (Object.hasOwn(boundaries, args.path)) return { path: args.path, namespace: "fixture" };
       if (args.path === "./api/supabase" && args.importer.endsWith("useGenesisRoomAdmission.ts")) return { path: "@dvnt/app/features/sneaky-lynk/api/supabase", namespace: "fixture" };
       if (args.path === "./room-lifecycle-source" && args.importer.endsWith("useRoomLifecycle.ts")) return { path: "lifecycle-source-fixture", namespace: "fixture" };
-      if (args.path.startsWith("@dvnt/app/")) return { path: path.join(app, args.path.slice("@dvnt/app/".length)) + ".ts" };
+      if (args.path.startsWith("@dvnt/app/")) {
+        const source = path.join(app, args.path.slice("@dvnt/app/".length));
+        return { path: existsSync(source + ".tsx") ? source + ".tsx" : source + ".ts" };
+      }
     });
     build.onLoad({ filter: /.*/, namespace: "fixture" }, (args: any) => ({ loader: "tsx", resolveDir: ROOT, contents: boundaries[args.path] }));
   } }],
@@ -73,7 +77,7 @@ class Signal {
   constructor(value: any) { this.value = value; }
   peek() { return this.value; }
   set(value: any) { if (Object.is(value, this.value)) return; this.value = value; for (const callback of [...this.listeners]) callback(); }
-  subscribe(callback: () => void) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
+  subscribe(callback: () => void) { this.listeners.add(callback); return () => { this.listeners.delete(callback); }; }
 }
 class Computed extends Signal {
   stops: (() => void)[] = [];
@@ -89,6 +93,16 @@ class Computed extends Signal {
     queueMicrotask(run);
   }
   close() { this.closed = true; for (const stop of this.stops.splice(0)) stop(); this.set(undefined); }
+}
+class Derived extends Signal {
+  deps: Signal[];
+  fn: () => any;
+  constructor(deps: Signal[], fn: () => any) { super(undefined); this.deps = deps; this.fn = fn; }
+  peek() { return this.fn(); }
+  subscribe(callback: () => void) {
+    const stops = this.deps.map(dep => dep.subscribe(callback));
+    return () => stops.forEach(stop => stop());
+  }
 }
 const deferred = () => {
   let resolve!: (value: any) => void;
@@ -152,13 +166,14 @@ function client(s: ReturnType<typeof server>, owner = "alice", broadcast = false
         subscribe(callbacks: any) { const sub = { room, callbacks, client: f }; s.lifecycle.add(sub); return () => s.lifecycle.delete(sub); },
       };
     },
-    Signal,
+    Signal, Derived,
   };
   f.Computed = class extends Computed { constructor(fn: (effect: any) => any) { super(fn); f.computeds.push(this); } };
   f.Connection = class {
     routes = new Signal(new Map([...s.publishers].map((path) => [path, {}])));
     origin = new Signal({ broadcasts: () => this.routes });
     status = new Signal("connected");
+    error = new Signal(undefined);
     probe = new Signal(undefined);
     closed = false;
     constructor(options: any) {
@@ -170,12 +185,15 @@ function client(s: ReturnType<typeof server>, owner = "alice", broadcast = false
   f.Device = class {
     enabled: Signal;
     in: any;
+    device: any;
     out = { source: new Signal(undefined), error: new Signal(undefined) };
     closed = false;
     constructor(options?: any) {
       this.enabled = options?.enabled ?? new Signal(false);
       assert.ok(this.enabled instanceof Signal);
-      this.in = { enabled: this.enabled }; f.devices.push(this);
+      this.in = { enabled: this.enabled };
+      this.device = { preferred: options?.device?.preferred ?? new Signal(undefined), out: { available: new Signal([]), requested: new Signal(undefined), active: new Signal(undefined) } };
+      f.devices.push(this);
     }
     close() { this.closed = true; this.enabled.set(false); }
   };
@@ -196,6 +214,8 @@ function client(s: ReturnType<typeof server>, owner = "alice", broadcast = false
   };
   f.Watch = class { closed = false; constructor() { f.watches.push(this); } close() { this.closed = true; } };
   f.Player = class {
+    video = { source: { out: { config: new Signal(undefined) } }, out: { frame: new Signal(undefined) } };
+    audio = { out: { context: new Signal(undefined) } };
     props: any; broadcast = new f.Watch(); closed = false;
     constructor(options: any) {
       assert.ok(options.canvas instanceof Signal); assert.ok(options.muted instanceof Signal); assert.ok(options.volume instanceof Signal);

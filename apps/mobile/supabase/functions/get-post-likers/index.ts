@@ -1,18 +1,21 @@
 /**
  * Edge Function: get-post-likers
- * Fetch all users who liked a post. Uses service role to bypass RLS
+ * Fetch a bounded page of users who liked a post. Uses service role to bypass RLS
  * (Better Auth doesn't set auth.uid(), so client queries may miss rows).
  * Requires a verified Better Auth session (x-auth-token / Authorization).
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
+import { readVisiblePostForEngagement } from "../_shared/post-engagement-access.ts";
+import { projectVisiblePosts } from "../_shared/post-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-auth-token, sentry-trace, baggage",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "private, no-store",
 };
 
 interface LikerRow {
@@ -36,7 +39,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    let body: { postId?: number | string };
+    let body: { postId?: number | string; limit?: number; cursor?: { likedAt?: string; userId?: number } | null };
     try {
       body = await req.json();
     } catch {
@@ -53,9 +56,25 @@ Deno.serve(async (req) => {
       });
     }
 
-    const postIdInt = parseInt(postId);
-    if (isNaN(postIdInt)) {
+    const postIdInt = Number(postId);
+    if (!/^\d+$/.test(postId) || !Number.isSafeInteger(postIdInt) || postIdInt <= 0) {
       return new Response(JSON.stringify({ error: "Invalid postId" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Keep the old 500-row default for older mobile clients. New clients pass
+    // a smaller page size and follow the stable (created_at, user_id) cursor.
+    const limit = body.limit ?? 500;
+    const cursor = body.cursor;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500 || (cursor && (
+      typeof cursor.likedAt !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.likedAt) ||
+      !Number.isFinite(Date.parse(cursor.likedAt)) ||
+      !Number.isSafeInteger(cursor.userId) || (cursor.userId ?? 0) <= 0
+    ))) {
+      return new Response(JSON.stringify({ error: "Invalid pagination" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -79,7 +98,7 @@ Deno.serve(async (req) => {
     });
 
     // Require a verified Better Auth session — this function reads with the
-    // service role (and reconciles likes_count), so it must never be open.
+    // service role, so it must never be open.
     const authUserId = await verifySession(supabaseAdmin, req);
     if (!authUserId) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -88,7 +107,41 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data, error } = await supabaseAdmin
+    // A public visibility flag is not sufficient: private profiles, pending
+    // requests, Spicy admission and blocks must match the content read gate.
+    // Resolve the viewer only from the verified session, never request fields.
+    const [{ data: post, error: postError }, { data: viewer, error: viewerError }] = await Promise.all([
+      supabaseAdmin.from("posts")
+        .select("id, author_id, visibility, is_nsfw")
+        .eq("id", postIdInt).maybeSingle(),
+      supabaseAdmin.from("users").select("id")
+        .eq("auth_id", authUserId).maybeSingle(),
+    ]);
+    const viewerId = Number(viewer?.id);
+    const canView = !postError && !!post && !viewerError &&
+      Number.isSafeInteger(viewerId) && viewerId > 0 &&
+      (await projectVisiblePosts(supabaseAdmin, [post], {
+        authId: authUserId, userId: viewerId,
+      })).length === 1;
+    if (!canView) {
+      return new Response(JSON.stringify({ error: "Post not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { count: likesCount, error: countError } = await supabaseAdmin
+      .from("likes")
+      .select("user_id", { count: "exact", head: true })
+      .eq("post_id", postIdInt);
+    if (countError || likesCount == null) {
+      return new Response(JSON.stringify({ error: "Could not load likes" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    let query = supabaseAdmin
       .from("likes")
       .select(
         `
@@ -104,7 +157,14 @@ Deno.serve(async (req) => {
       )
       .eq("post_id", postIdInt)
       .order("created_at", { ascending: false })
-      .limit(500);
+      .order("user_id", { ascending: false })
+      .limit(limit + 1);
+    if (cursor) {
+      query = query.or(
+        `created_at.lt.${cursor.likedAt},and(created_at.eq.${cursor.likedAt},user_id.lt.${cursor.userId})`,
+      );
+    }
+    const { data, error } = await query;
 
     if (error) {
       console.error("[Edge:get-post-likers] Supabase error:", error);
@@ -114,10 +174,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    const actualCount = (data || []).length;
+    const hasMore = (data || []).length > limit;
+    const page = (data || []).slice(0, limit);
 
     // Collect user_ids that have no users row so we can resolve via Better Auth
-    const missingUserIds = (data || [])
+    const missingUserIds = page
       .filter((row: any) => !row.user?.username)
       .map((row: any) => row.user_id);
 
@@ -149,7 +210,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const likers: LikerRow[] = (data || []).map((row: any) => ({
+    const likers: LikerRow[] = page.map((row: any) => ({
       userId: row.user_id,
       username: row.user?.username || authFallback[row.user_id]?.name || "User",
       avatar: row.user?.avatar?.url || "",
@@ -161,24 +222,23 @@ Deno.serve(async (req) => {
       likedAt: row.created_at,
     }));
 
-    // Reconcile likes_count if it drifted from actual count
-    const { data: postRow } = await supabaseAdmin
-      .from("posts")
-      .select("likes_count")
-      .eq("id", postIdInt)
-      .single();
-
-    if (postRow && postRow.likes_count !== actualCount) {
-      console.log(
-        `[Edge:get-post-likers] Reconciling likes_count: ${postRow.likes_count} → ${actualCount} for post ${postIdInt}`,
-      );
-      await supabaseAdmin
-        .from("posts")
-        .update({ likes_count: actualCount })
-        .eq("id", postIdInt);
+    // Reading a capped page must NEVER write that page length to posts.likes_count.
+    // The existing database trigger owns counts; this response reports an exact
+    // total independently of pagination, without mutating any post.
+    const last = likers[likers.length - 1];
+    const nextCursor = hasMore && last
+      ? { likedAt: last.likedAt, userId: last.userId }
+      : null;
+    // Recheck fresh metadata/relationships after the privileged page reads.
+    if (!await readVisiblePostForEngagement(supabaseAdmin, postIdInt, {
+      authId: authUserId, userId: viewerId,
+    })) {
+      return new Response(JSON.stringify({ error: "Post not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
-
-    return new Response(JSON.stringify({ likers, likesCount: actualCount }), {
+    return new Response(JSON.stringify({ likers, likesCount, nextCursor }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

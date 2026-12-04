@@ -13,6 +13,8 @@ import Animated, {
 import type { TicketTier } from "../types";
 
 interface StickyCTAProps {
+  /** Pending checkout taps only recheck the original purchase, never pay again. */
+  checkoutState?: "checking" | "pending";
   selectedTier: TicketTier | null;
   hasTicket: boolean;
   isPast?: boolean;
@@ -20,6 +22,8 @@ interface StickyCTAProps {
   onGetTickets: () => void;
   onViewTicket: () => void;
   onBuyMore?: () => void;
+  /** Availability/cumulative limits do not hide access to an existing pass. */
+  purchaseDisabledReason?: string;
   /** Whether the current user is on the waitlist for the selected tier. */
   waitlistJoined?: boolean;
   onJoinWaitlist?: () => void;
@@ -39,6 +43,7 @@ interface StickyCTAProps {
 }
 
 export const StickyCTA = memo(function StickyCTA({
+  checkoutState,
   selectedTier,
   hasTicket,
   isPast,
@@ -46,6 +51,7 @@ export const StickyCTA = memo(function StickyCTA({
   onGetTickets,
   onViewTicket,
   onBuyMore,
+  purchaseDisabledReason,
   waitlistJoined = false,
   onJoinWaitlist,
   onLeaveWaitlist,
@@ -119,7 +125,34 @@ export const StickyCTA = memo(function StickyCTA({
   const glowColor = selectedTier?.glowColor ?? "rgb(62, 164, 229)";
   const totalPrice = price * ticketQty;
 
-  // Cancelled takes priority over every other CTA state.
+  // Recover an already-submitted purchase before offering any new checkout.
+  if (checkoutState) {
+    return (
+      <View style={[styles.container, { paddingBottom: insets.bottom + 8 }]}>
+        <View style={styles.inner}>
+          <Pressable
+            onPress={onGetTickets}
+            disabled={checkoutState === "checking"}
+            accessibilityRole="button"
+            style={styles.ticketButton}
+          >
+            {checkoutState === "checking" ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Clock size={18} color="#fff" />
+            )}
+            <Text style={styles.ticketButtonText}>
+              {checkoutState === "checking"
+                ? "Confirming tickets..."
+                : "Check ticket status"}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  // Cancelled takes priority over every other sales CTA state.
   // Holders see "View Ticket" (still useful for the receipt + refund
   // record). Non-holders see a disabled, dimmed "Event Cancelled" pill.
   if (isCancelled) {
@@ -259,17 +292,20 @@ export const StickyCTA = memo(function StickyCTA({
     return (
       <View style={[styles.container, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.inner}>
-          <Pressable onPress={onViewTicket} style={[styles.ticketButton, onBuyMore ? { flex: 1 } : { flex: 1 }]}>
+          <Pressable onPress={onViewTicket} accessibilityRole="button" style={styles.ticketButton}>
             <Check size={18} color="#22c55e" />
             <Text style={styles.ticketButtonText}>View Ticket</Text>
           </Pressable>
           {onBuyMore && !isPast && (
             <Pressable
               onPress={onBuyMore}
+              accessibilityRole="button"
+              disabled={isSoldOut || !!purchaseDisabledReason || tiersUnavailable}
+              accessibilityHint={purchaseDisabledReason}
               style={[styles.ticketButton, { flex: 1, backgroundColor: "rgba(138,64,207,0.2)", borderColor: "rgba(138,64,207,0.4)" }]}
             >
               <Ticket size={18} color="#8A40CF" />
-              <Text style={[styles.ticketButtonText, { color: "#8A40CF" }]}>Buy More</Text>
+              <Text style={[styles.ticketButtonText, { color: "#8A40CF" }]}>Buy additional</Text>
             </Pressable>
           )}
         </View>
@@ -344,11 +380,13 @@ export const StickyCTA = memo(function StickyCTA({
           ) : (
             <Pressable
               onPress={onGetTickets}
-              style={[styles.ctaButton, { backgroundColor: glowColor }]}
+              accessibilityRole="button"
+              disabled={!!purchaseDisabledReason}
+              style={[styles.ctaButton, { backgroundColor: glowColor, opacity: purchaseDisabledReason ? 0.5 : 1 }]}
             >
               <Ticket size={18} color="#000" />
               <Text style={[styles.ctaText, { color: "#000" }]}>
-                {price === 0 ? "RSVP Free" : "Get Tickets"}
+                {purchaseDisabledReason || (selectedTier?.category === "service" ? "Get service" : price === 0 ? "RSVP Free" : "Get Tickets")}
               </Text>
             </Pressable>
           )}

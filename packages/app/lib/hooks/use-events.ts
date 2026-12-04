@@ -1,15 +1,19 @@
-import { storedEventType } from "@dvnt/app/lib/events/event-type";
+import { advanceEventAttendanceRevision, getEventAttendanceRevision } from "@dvnt/app/lib/events/event-attendee-revision";
+import { canShowEventAttendees, isSensitiveAttendanceEvent } from "@dvnt/app/lib/events/event-attendee-visibility";
+import { useEventAttendeesStore } from "@dvnt/app/lib/stores/event-attendees-store";
+import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-type";
 /**
  * React Query hooks for events
  */
 
 import { Platform } from "react-native";
+import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
+import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { removeEventFromData } from "../events/event-cache";
 import {
   useQuery,
   useMutation,
   useQueryClient,
-  keepPreviousData,
 } from "@tanstack/react-query";
 import {
   eventsApi as eventsApiClient,
@@ -87,6 +91,8 @@ export interface Event {
   /** The signed-in user hosts this event (My Events rows only). */
   isHost?: boolean;
   category?: string;
+  lynkRoomId?: string | null;
+  showAttendees?: boolean | null;
   likes?: number;
   isLiked?: boolean;
   locationLat?: number;
@@ -118,8 +124,7 @@ function findEventInCache(
 }
 
 // Fetch all events with optional filters
-// placeholderData: keepPreviousData keeps old results visible while new filter query loads
-// This prevents UI "jump" when toggling filter pills
+// Mode changes must not retain results from the previous Sweet/Spicy query.
 // Haversine distance between two lat/lng points in km
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -140,7 +145,7 @@ const LOCATION_FILTER_FETCH_LIMIT = 200;
 
 export function useEvents(filters?: EventFilters) {
   return useQuery({
-    queryKey: eventKeys.list(filters),
+    queryKey: [...eventKeys.list(filters), "spicy-v2"],
     queryFn: async () => {
       const hasClientSideLocationFilter =
         !!filters?.cityName || (filters?.cityLat != null && filters?.cityLng != null);
@@ -218,14 +223,15 @@ export function useEvents(filters?: EventFilters) {
     // Web has no pull-to-refresh — refetch when the tab regains focus so new
     // (or cancelled) events show without a manual reload.
     refetchOnWindowFocus: Platform.OS === "web",
-    placeholderData: keepPreviousData,
+    // Do not keep Spicy results visible while switching back to Sweet.
+    placeholderData: undefined,
   });
 }
 
 // Personalized "For You" events (scored by social + affinity + recency)
 export function useForYouEvents() {
   return useQuery({
-    queryKey: eventKeys.forYou(),
+    queryKey: [...eventKeys.forYou(), "spicy-v2"],
     queryFn: () => eventsApiClient.getForYouEvents(),
     // Same rationale as useEvents — events can be cancelled at any time
     // by hosts, so the personalized list must also revalidate on mount.
@@ -282,10 +288,10 @@ export function useUpcomingEvents() {
 }
 
 // Fetch past events
-export function usePastEvents() {
+export function usePastEvents(nsfw = false) {
   return useQuery({
-    queryKey: eventKeys.past(),
-    queryFn: () => eventsApiClient.getPastEvents(),
+    queryKey: [...eventKeys.past(), { nsfw }],
+    queryFn: () => eventsApiClient.getPastEvents(20, nsfw),
   });
 }
 
@@ -331,8 +337,14 @@ function buildEventCachePatch(updates: any): Record<string, unknown> {
   if (updates.description !== undefined)
     patch.description = updates.description;
   if (updates.location !== undefined) patch.location = updates.location;
-  if (updates.locationName !== undefined)
+  if (updates.locationName !== undefined) {
     patch.location_name = updates.locationName;
+    patch.locationName = updates.locationName;
+  }
+  if (updates.locationAddress !== undefined) {
+    patch.location_address = updates.locationAddress;
+    patch.locationAddress = updates.locationAddress || updates.location || undefined;
+  }
   if (updates.locationLat !== undefined) {
     patch.location_lat = updates.locationLat;
     patch.locationLat = updates.locationLat;
@@ -344,7 +356,25 @@ function buildEventCachePatch(updates: any): Record<string, unknown> {
   if (updates.price !== undefined) patch.price = updates.price;
   if (updates.maxAttendees !== undefined)
     patch.max_attendees = updates.maxAttendees;
-  if (updates.category !== undefined) patch.category = updates.category;
+  if (updates.category !== undefined) {
+    patch.category = updates.category;
+    Object.assign(patch, eventTypeUpdate(updates.category));
+  }
+  if (updates.lynkRoomId !== undefined) {
+    patch.lynk_room_id = updates.lynkRoomId || null;
+    patch.lynkRoomId = updates.lynkRoomId || null;
+  }
+  if (updates.showAttendees === undefined && isSensitiveAttendanceEvent({
+    eventType: updates.category, lynkRoomId: updates.lynkRoomId,
+  })) {
+    // No inherited opt-in when an edit makes an ordinary event protected.
+    patch.show_attendees = false;
+    patch.showAttendees = false;
+  }
+  if (updates.showAttendees !== undefined) {
+    patch.show_attendees = updates.showAttendees === true;
+    patch.showAttendees = updates.showAttendees === true;
+  }
   if (updates.visibility !== undefined) patch.visibility = updates.visibility;
   if (updates.ageRestriction !== undefined)
     patch.age_restriction = updates.ageRestriction;
@@ -403,12 +433,32 @@ export function useUpdateEvent() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ eventId, updates }: { eventId: string; updates: any }) =>
-      eventsApiClient.updateEvent(eventId, updates),
+    mutationFn: ({ eventId, updates, expectedAuthId, expectedSessionEpoch }: {
+      eventId: string; updates: any; expectedAuthId?: string; expectedSessionEpoch?: number;
+    }) => eventsApiClient.updateEvent(eventId, updates, { expectedAuthId, expectedSessionEpoch }),
 
-    onMutate: async ({ eventId, updates }) => {
+    onMutate: async ({ eventId, updates, expectedAuthId, expectedSessionEpoch }) => {
+      const authId = expectedAuthId ?? getAuthIdFromStore();
+      const epoch = expectedSessionEpoch ?? getSessionLifecycle().epoch;
+      // A failed old-account request must never restore its optimistic snapshot
+      // into the new account's freshly cleared query cache (including A → B → A).
+      const isCurrent = () => !!authId && getAuthIdFromStore() === authId &&
+        getSessionLifecycle().ready && getSessionLifecycle().epoch === epoch;
+      const assertCurrent = () => {
+        if (!isCurrent()) throw new Error("Your sign-in changed. Reopen the event before saving.");
+      };
+      assertCurrent();
+      const privacyRevision = updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined
+        ? advanceEventAttendanceRevision(eventId)
+        : getEventAttendanceRevision(eventId);
       const predicate = queryContainsEntity("event", eventId);
-      await queryClient.cancelQueries({ predicate });
+      await queryClient.cancelQueries({ predicate }, { revert: false });
+      assertCurrent();
+      // A realtime decision may arrive while cancellation yields. Never apply
+      // this older optimistic patch over it; the server result will refetch.
+      if (privacyRevision !== getEventAttendanceRevision(eventId)) {
+        return { snapshot: [], isCurrent, privacyRevision };
+      }
       const snapshot = snapshotMatchingQueries(queryClient, predicate);
       // Patch with derived fields included so the event card badge
       // ("26 / JUN") + time pill update instantly along with start_date.
@@ -418,14 +468,29 @@ export function useUpdateEvent() {
         eventId,
         buildEventCachePatch(updates),
       );
-      return { snapshot };
+      if (updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined) {
+        const updated = queryClient.getQueryData<Event>(eventKeys.detail(eventId));
+        if (updated) useEventAttendeesStore.getState().setAllowed(eventId, canShowEventAttendees(updated));
+      }
+      return { snapshot, isCurrent, privacyRevision };
     },
 
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.snapshot) rollback(queryClient, ctx.snapshot);
+    onError: (_err, { eventId }, ctx) => {
+      if (!ctx?.isCurrent()) return;
+      if (ctx.privacyRevision !== getEventAttendanceRevision(eventId)) {
+        // A newer opt-out beats a failed older edit's saved snapshot.
+        queryClient.invalidateQueries({ predicate: queryContainsEntity("event", eventId) });
+        return;
+      }
+      if (ctx.snapshot) rollback(queryClient, ctx.snapshot);
     },
 
-    onSuccess: (result, { eventId }) => {
+    onSuccess: (result, { eventId }, ctx) => {
+      if (!ctx?.isCurrent()) return;
+      if (ctx.privacyRevision !== getEventAttendanceRevision(eventId)) {
+        queryClient.invalidateQueries({ predicate: queryContainsEntity("event", eventId) });
+        return;
+      }
       // Replace optimistic with authoritative server data
       if (result) {
         const r = result as Record<string, unknown>;
@@ -442,11 +507,14 @@ export function useUpdateEvent() {
             description: r.description,
             location: r.location,
             locationName: r.location_name,
+            locationAddress: r.location_address,
             locationLat: r.location_lat,
             locationLng: r.location_lng,
             price: r.price,
             maxAttendees: r.max_attendees,
             category: storedEventType(r),
+            lynkRoomId: r.lynk_room_id,
+            showAttendees: r.show_attendees,
             visibility: r.visibility,
             ageRestriction: r.age_restriction,
             dressCode: r.dress_code,
@@ -669,9 +737,11 @@ export function useRsvpEvent() {
     mutationFn: async ({
       eventId,
       status,
+      webContact,
     }: {
       eventId: string;
       status: "going" | "interested" | "not_going";
+      webContact?: { phone?: string };
     }) => {
       // Prevent concurrent RSVP mutations on the same event
       if (pendingRsvpMutations.has(eventId)) {
@@ -682,12 +752,19 @@ export function useRsvpEvent() {
       }
       pendingRsvpMutations.add(eventId);
       try {
+        if (status === "going" && webContact) {
+          // Validate/issue the web pass before displaying a confirmed RSVP.
+          // Repeated issuance is already idempotent for this event+member.
+          const { ticketsApi } = await import("@dvnt/app/lib/api/tickets");
+          const ticket = await ticketsApi.issueRsvpTicket({ eventId, userId: "", webContact });
+          if (!ticket?.id) throw new Error("Could not confirm your RSVP ticket. Please try again.");
+        }
         const result = await eventsApiClient.rsvpEvent(eventId, status);
         // Every "going" RSVP issues a free ticket via the idempotent
         // issue_rsvp_ticket RPC. Web never did this (only native called it), so
         // web RSVPs had no ticket. Best-effort: a ticket hiccup must NOT fail or
         // hang the RSVP — the query invalidation + next RSVP cover stragglers.
-        if (status === "going") {
+        if (status === "going" && !webContact) {
           try {
             const { ticketsApi } = await import("@dvnt/app/lib/api/tickets");
             await ticketsApi.issueRsvpTicket({ eventId, userId: "" });

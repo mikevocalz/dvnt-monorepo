@@ -1,3 +1,4 @@
+import { projectVisiblePosts } from "../_shared/post-access.ts";
 /**
  * Edge Function: get-post-comments
  * Fetch deterministic 2-level comment threads for a post.
@@ -6,6 +7,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
+
+import { normalizeCommentAttachment, type CommentAttachment } from "../_shared/comment-attachment.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,7 +20,7 @@ const corsHeaders = {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "private, no-store" },
   });
 }
 
@@ -43,6 +46,7 @@ interface CommentNode {
   username: string;
   avatar: string;
   text: string;
+  attachment: CommentAttachment | null;
   timeAgo: string;
   createdAt: string;
   likes: number;
@@ -115,8 +119,14 @@ Deno.serve(async (req) => {
       viewerId = userData?.id ?? null;
     }
 
+    const parent = await supabaseAdmin.from("posts").select("id, author_id, visibility, is_nsfw").eq("id", postId).maybeSingle();
+    const visible = parent.error || !parent.data ? [] : await projectVisiblePosts(
+      supabaseAdmin, [parent.data], { authId: viewerAuthId, userId: viewerId },
+    );
+    if (visible.length === 0) return json({ error: "Post unavailable" }, 403);
+
     const selectColumns =
-      "id, post_id, content, likes_count, created_at, parent_id, root_id, depth, author:author_id(id, username, first_name, avatar:avatar_id(url))";
+      "id, post_id, content, attachment, likes_count, created_at, parent_id, root_id, depth, author:author_id(id, username, first_name, avatar:avatar_id(url))";
 
     let rootRows: any[] = [];
     let replyRows: any[] = [];
@@ -228,6 +238,7 @@ Deno.serve(async (req) => {
       username: row.author?.username || "unknown",
       avatar: row.author?.avatar?.url || "",
       text: row.content || "",
+      attachment: normalizeCommentAttachment(row.attachment),
       timeAgo: formatTimeAgo(row.created_at),
       createdAt: row.created_at,
       likes: Number(row.likes_count) || 0,

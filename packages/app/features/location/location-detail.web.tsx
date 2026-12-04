@@ -1,3 +1,5 @@
+"use client";
+import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
 /**
  * Location detail — WEB variant of native
  * `app/(protected)/location/[placeId].tsx`.
@@ -11,9 +13,10 @@
  * TanStack Virtual (masonry lanes). State = Zustand (no useState). Styling = raw
  * semantic tags + Tailwind only. bg #06070d, accent cyan #3FDCFF.
  */
-"use client";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { isVideoKind } from "@dvnt/app/lib/media/types";
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid.web";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -107,6 +110,15 @@ function coverFor(post: Post): string {
   return "";
 }
 
+
+function LocationPostGate({ post, height, children }: { post: Post; height: number; children: (cover: string | undefined) => ReactNode }) {
+  const cover = usePostPreviewLease(post.id, coverFor(post));
+  // Same per-post boundary as native: account changes and revoked access also
+  // erase detached media overlays before protected content can paint again.
+  return useSpicyPostLocked(post)
+    ? <SpicyFollowGate author={post.author} height={height} />
+    : <>{children(cover)}</>;
+}
 
 export function LocationDetailScreen() {
   const router = useRouter();
@@ -346,7 +358,7 @@ export function LocationDetailScreen() {
             {items.map((item) => {
               const post = posts[item.index];
               if (!post) return null;
-              const cover = coverFor(post);
+
               const isVideo = isVideoKind(post.media?.[0]?.type);
               const isCarousel =
                 post.hasMultipleImages || (post.media?.length ?? 0) > 1;
@@ -364,6 +376,7 @@ export function LocationDetailScreen() {
                     paddingBottom: GAP,
                   }}
                 >
+                  <LocationPostGate post={post} height={cellHeight(post)}>{(cover) => (
                   <div
                     onClick={() => openPost(post)}
                     role="button"
@@ -395,6 +408,7 @@ export function LocationDetailScreen() {
                       </span>
                     ) : null}
                   </div>
+                  )}</LocationPostGate>
                 </div>
               );
             })}

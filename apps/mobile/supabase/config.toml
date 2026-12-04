@@ -47,6 +47,9 @@ verify_jwt = false
 [functions.update-post]
 verify_jwt = false
 
+[functions.update-post-web]
+verify_jwt = false
+
 [functions.delete-post]
 verify_jwt = false
 
@@ -584,4 +587,40 @@ verify_jwt = false
 
 # Better Auth verified inside; service-only handoff RPC enforces ownership.
 [functions.live-photo-handoff]
+verify_jwt = false
+
+# Better Auth session verified internally; service-only consent/presence RPCs.
+[functions.member-map]
+verify_jwt = false
+
+[functions.organizer-cancel-free-ticket]
+verify_jwt = false
+
+# Reporting-only cron: constant-time CRON_SECRET validation in the handler.
+# Separate activation/schedule approval required; never invokes recovery workers.
+[functions.refresh-platform-fees]
+verify_jwt = false
+
+[functions.get-posts]
+verify_jwt = false
+
+# Authenticated internally with verified Better Auth session, never caller IDs.
+[functions.get-follow-relationships]
+verify_jwt = false
+
+# Verified Better Auth session and current post-access projection checked internally.
+[functions.protected-photo-preview]
+verify_jwt = false
+
+# Better Auth verified internally; every lease rechecks the current post gate.
+[functions.post-media-lease]
+verify_jwt = false
+
+# Better Auth opaque-session validation is mandatory inside these handlers.
+# This is NOT an unauthenticated payment or administration surface.
+[functions.record-external-promoter-payment]
+verify_jwt = false
+[functions.report-external-promoter-payment]
+verify_jwt = false
+[functions.external-promoter-payment-status]
 verify_jwt = false

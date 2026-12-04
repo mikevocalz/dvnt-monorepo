@@ -1,4 +1,8 @@
 "use client";
+import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
+import { FollowRequestsSetting } from "@dvnt/app/features/settings/follow-requests-setting.web";
+import { cohostActivityRoute } from "@dvnt/app/features/sneaky-lynk/cohost-invite-policy";
+import { markActivityRead, markAllActivityRead } from "@dvnt/app/lib/activity/mark-activity-read";
 import { webEventDetailRoute } from "@dvnt/app/lib/events/event-detail-route";
 
 /**
@@ -28,6 +32,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { create } from "zustand";
 import { useRouter } from "solito/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { notificationKeys } from "@dvnt/app/lib/notifications/query-keys";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Heart,
@@ -57,8 +62,7 @@ import { useFollow } from "@dvnt/app/lib/hooks/use-follow";
 import { useBootstrapNotifications } from "@dvnt/app/lib/hooks/use-bootstrap-notifications";
 import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites";
 import { notificationsApiClient } from "@dvnt/app/lib/api/notifications";
-import { notificationKeys } from "@dvnt/app/lib/hooks/use-notifications-query";
-import { useUnreadCountsStore } from "@dvnt/app/lib/stores/unread-counts-store";
+import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { roomInviteActivityText } from "@dvnt/app/lib/events/event-lynk";
@@ -182,7 +186,10 @@ function PostThumb({ src, className }: { src: string; className: string }) {
 // ── Web route helpers (clean web routes, NOT native (protected) groups) ──────
 export function webRouteForActivity(activity: Activity): string {
   const { type, entityType, entityId, post, postId, event, user } = activity;
-  const detailPostId = post?.id || postId || (entityType === "post" ? entityId : undefined);
+  if (type === "follow_request") return "/settings/privacy#follow-requests";
+  const cohostRoute = cohostActivityRoute(type, "web");
+  if (cohostRoute) return cohostRoute;
+  const detailPostId = (entityType === "post" ? entityId : undefined) || post?.id || postId;
 
   // Promoter taps land on the promoter dashboard, not the public event
   // page — must run before the generic entityType "event" branch below.
@@ -208,9 +215,10 @@ export function webRouteForActivity(activity: Activity): string {
     case "mention":
     case "tag":
       if (detailPostId)
-        return `/feed/${encodeURIComponent(user.username)}/post/${encodeURIComponent(detailPostId)}`;
+        return `/feed/post/${encodeURIComponent(detailPostId)}`;
       return `/profile/${encodeURIComponent(user.username)}`;
     case "follow":
+    case "follow_request_approved":
       return `/profile/${encodeURIComponent(user.username)}`;
     case "event_invite":
     case "event_update":
@@ -259,6 +267,8 @@ function ActivityIcon({ type }: { type: Activity["type"] }) {
     case "comment":
       return <MessageCircle size={14} color="#3EA4E5" />;
     case "follow":
+    case "follow_request":
+    case "follow_request_approved":
       return <UserPlus size={14} color="#8A40CF" />;
     case "mention":
       return <AtSign size={14} color="#34A2DF" />;
@@ -286,6 +296,9 @@ function ActivityIcon({ type }: { type: Activity["type"] }) {
     case "event_time_changed":
     case "event_venue_changed":
       return <Calendar size={14} color="#10B981" />;
+    case "lynk_cohost_invited":
+    case "lynk_cohost_accepted":
+    case "lynk_cohost_declined":
     case "room_invite":
     case "sneaky_lynk":
       return <Radio size={14} color="#38BDF8" />;
@@ -312,6 +325,10 @@ function getActivityText(activity: Activity): string {
         : " commented on a post.";
     case "follow":
       return " started following you.";
+    case "follow_request":
+      return " requested to follow you.";
+    case "follow_request_approved":
+      return " accepted your follow request.";
     case "mention":
       return activity.comment
         ? ` mentioned you: "${activity.comment}"`
@@ -339,7 +356,7 @@ function getActivityText(activity: Activity): string {
     case "event_promoter_added":
       return ` added you as a promoter for ${activity.event?.title || "an event"}.`;
     case "ticket_transfer_initiated":
-      return ` sent you a ticket transfer. Tap to accept or decline.`;
+      return ` sent you a ticket transfer. View your tickets.`;
     case "ticket_transfer_accepted":
       return ` accepted your ticket transfer.`;
     case "ticket_transfer_declined":
@@ -361,6 +378,12 @@ function getActivityText(activity: Activity): string {
       return roomInviteActivityText(
         activity.event?.title || activity.payload?.event_title,
       );
+    case "lynk_cohost_invited":
+      return " invited you to co-host a Lynk.";
+    case "lynk_cohost_accepted":
+      return " accepted your invitation to co-host a Lynk.";
+    case "lynk_cohost_declined":
+      return " declined your invitation to co-host a Lynk.";
     case "sneaky_lynk":
       return " invited you to a Sneaky Lynk.";
     default:
@@ -376,6 +399,7 @@ function getLikedDescriptor(item: LikedActivity): string {
 
 // ── New 4-action co-organizer invite buttons (privileged edge fn wrappers). ──
 function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
+  const queryClient = useQueryClient();
   const resolved = useRef<null | "accepted" | "declined">(null);
   const showToast = useUIStore((s) => s.showToast);
   // Transient render flags held in refs (mirrors native local resolved/loading).
@@ -383,6 +407,8 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
   const loading = useRef<null | "accept" | "decline">(null);
 
   const handle = async (action: "accept" | "decline") => {
+    const viewerId = useAuthStore.getState().user?.id;
+    if (!viewerId) return;
     if (loading.current || resolved.current) return;
     loading.current = action;
     force();
@@ -393,9 +419,18 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
           : privileged.declineCoOrganizerInvite;
       const res = await fn(inviteId);
       if ((res as any)?.error) throw new Error(String((res as any).error));
+      if (action === "accept") {
+        for (const queryKey of [
+          activityKeys.list(viewerId), notificationKeys.list(viewerId), notificationKeys.badges(viewerId),
+        ]) {
+          void queryClient.invalidateQueries({ queryKey, exact: true }).catch(() => {});
+        }
+      }
+      if (useAuthStore.getState().user?.id !== viewerId) return;
       resolved.current = action === "accept" ? "accepted" : "declined";
       showToast("success", action === "accept" ? "Accepted" : "Declined", "");
     } catch (err: any) {
+      if (useAuthStore.getState().user?.id !== viewerId) return;
       showToast(
         "error",
         action === "accept" ? "Couldn't accept" : "Couldn't decline",
@@ -509,10 +544,18 @@ export function ActivityRow({
   onPostPress: (postId: string) => void;
   onFollowBack: (a: Activity) => void;
 }) {
+  const postPreview = usePostPreviewLease(activity.post?.id, activity.post?.thumbnail);
   return (
     <div
       onClick={() => onActivityPress(activity)}
       role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onActivityPress(activity);
+        }
+      }}
       className={`flex items-center gap-3 border-b border-white/8 px-4 py-4 cursor-pointer active:bg-white/6 ${
         !activity.isRead ? "bg-[#3FDCFF]/10" : ""
       }`}
@@ -531,8 +574,7 @@ export function ActivityRow({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (activity.type === "event_broadcast") onActivityPress(activity);
-            else onUserPress(activity.user.username, activity.user.avatar);
+            onUserPress(activity.user.username, activity.user.avatar);
           }}
           className="relative shrink-0"
           style={{ width: 48, height: 48 }}
@@ -552,16 +594,16 @@ export function ActivityRow({
       <div className="min-w-0 flex-1">
         <p className="text-sm text-white line-clamp-2">
           {activity.type === "system" ? null : (
-            <span
+            <button
+              type="button"
               className="font-semibold text-white"
               onClick={(e) => {
                 e.stopPropagation();
-                if (activity.type === "event_broadcast") onActivityPress(activity);
-                else onUserPress(activity.user.username, activity.user.avatar);
+                onUserPress(activity.user.username, activity.user.avatar);
               }}
             >
               {activitySenderLabel(activity)}
-            </span>
+            </button>
           )}
           {getActivityText(activity)}
         </p>
@@ -580,17 +622,17 @@ export function ActivityRow({
         <p className="mt-0.5 text-xs text-white/50">{activity.timeAgo}</p>
       </div>
 
-      {activity.post?.thumbnail ? (
+      {postPreview ? (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onPostPress(activity.post!.id);
+            onActivityPress(activity);
           }}
           className="shrink-0"
         >
           <PostThumb
-            src={activity.post.thumbnail}
+            src={postPreview}
             className="ml-3 h-12 w-12 rounded-lg object-cover bg-white/10"
           />
         </button>
@@ -635,6 +677,8 @@ function LikedRow({
   onUserPress: (username: string, avatar?: string) => void;
 }) {
   const isEvent = item.entityType === "event";
+  const leasedPreview = usePostPreviewLease(isEvent ? undefined : item.entityId, item.previewImage);
+  const preview = isEvent ? item.previewImage : leasedPreview;
   const accent = isEvent ? "#10B981" : "#FF5BFC";
   const border = isEvent
     ? "border-emerald-500/20 bg-emerald-950/40"
@@ -701,9 +745,9 @@ function LikedRow({
         <div
           className="flex h-[104px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/8"
         >
-          {item.previewImage ? (
+          {preview ? (
             <PostThumb
-              src={item.previewImage}
+              src={preview}
               className="h-full w-full object-cover"
             />
           ) : isEvent ? (
@@ -721,9 +765,6 @@ export function ActivityScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((s) => s.user?.id) || "";
-  const setNotificationsUnread = useUnreadCountsStore(
-    (s) => s.setNotificationsUnread,
-  );
   const showToast = useUIStore((s) => s.showToast);
   useBootstrapNotifications();
 
@@ -736,12 +777,12 @@ export function ActivityScreen() {
   const removePending = useActivityUIStore((s) => s.removePending);
 
   // SACRED data hooks — identical to native.
-  const { data: queryActivities, isLoading: queryLoading } =
+  const { data: queryActivities, isLoading: queryLoading, isError: queryError, refetch, hasMore, loadingMore, loadMoreError, loadMore } =
     useActivitiesQuery();
   const { data: likedQueryActivities, isLoading: likedQueryLoading } =
     useLikedActivitiesQuery();
 
-  const { markActivityAsRead, subscribeToNotifications } = useActivityStore();
+  const { markActivityAsRead } = useActivityStore();
   const followedUsers = useActivityStore((s) => s.followedUsers);
   const { mutate: followMutate } = useFollow();
 
@@ -749,15 +790,15 @@ export function ActivityScreen() {
   const likedActivities: LikedActivity[] = (likedQueryActivities ||
     []) as LikedActivity[];
 
-  const unreadCount = useMemo(
-    () => activities.filter((a) => !a.isRead).length,
-    [activities],
-  );
+  const { data: notificationBadges } = useBadges();
+  const unreadCount = notificationBadges?.unread ?? activities.filter((a) => !a.isRead).length;
 
   const tabCounts = useMemo(
     () => ({
       All: activities.length,
-      Follows: activities.filter((a) => a.type === "follow").length,
+      Follows: activities.filter((a) =>
+        ["follow", "follow_request", "follow_request_approved"].includes(a.type),
+      ).length,
       Likes: activities.filter((a) => a.type === "like").length,
       Comments: activities.filter((a) => a.type === "comment").length,
       Mentions: activities.filter((a) => a.type === "mention").length,
@@ -767,13 +808,7 @@ export function ActivityScreen() {
     [activities, likedActivities],
   );
 
-  // Realtime subscription — instant notifications (follow/like/comment/...).
-  useEffect(() => {
-    const unsubscribe = subscribeToNotifications();
-    return () => {
-      unsubscribe?.();
-    };
-  }, [subscribeToNotifications]);
+  // Realtime query refresh is owned by useActivitiesQuery on both platforms.
 
   const filteredActivities = useMemo(
     () =>
@@ -794,7 +829,8 @@ export function ActivityScreen() {
         })
         .filter((activity) => {
           if (activeTab === "All") return true;
-          if (activeTab === "Follows") return activity.type === "follow";
+          if (activeTab === "Follows")
+            return ["follow", "follow_request", "follow_request_approved"].includes(activity.type);
           if (activeTab === "Likes") return activity.type === "like";
           if (activeTab === "Comments") return activity.type === "comment";
           if (activeTab === "Mentions") return activity.type === "mention";
@@ -847,12 +883,9 @@ export function ActivityScreen() {
   };
 
   const handleActivityPress = (activity: Activity) => {
-    markActivityAsRead(activity.id);
-    queryClient.setQueryData(
-      activityKeys.list(viewerId),
-      (old: Activity[] | undefined) =>
-        old?.map((a) => (a.id === activity.id ? { ...a, isRead: true } : a)),
-    );
+    void markActivityRead(queryClient, viewerId, activity, markActivityAsRead,
+      () => useAuthStore.getState().user?.id || "",
+      () => showToast("error", "Couldn't mark read", "Check your connection and try again."));
     router.push(webRouteForActivity(activity));
   };
 
@@ -863,48 +896,12 @@ export function ActivityScreen() {
   const handleMarkAllAsRead = async () => {
     if (activeTab === "Liked" || unreadCount === 0 || isMarkingAllRead) return;
 
-    const previousActivities =
-      queryClient.getQueryData<Activity[]>(activityKeys.list(viewerId)) || [];
-    const previousBadges = queryClient.getQueryData(
-      notificationKeys.badges(viewerId),
-    );
     setIsMarkingAllRead(true);
-
-    queryClient.setQueryData(
-      activityKeys.list(viewerId),
-      (old: Activity[] | undefined) =>
-        old?.map((a) => ({ ...a, isRead: true })) ?? old,
-    );
-    queryClient.setQueryData(notificationKeys.badges(viewerId), (old: any) => ({
-      ...(old || {}),
-      unread: 0,
-      unreadCount: 0,
-      total: old?.total || 0,
-    }));
-    setNotificationsUnread(0);
-
     try {
-      await notificationsApiClient.markAllAsRead();
-      await queryClient.invalidateQueries({
-        queryKey: activityKeys.list(viewerId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: notificationKeys.badges(viewerId),
-      });
-    } catch {
-      queryClient.setQueryData(activityKeys.list(viewerId), previousActivities);
-      queryClient.setQueryData(
-        notificationKeys.badges(viewerId),
-        previousBadges,
-      );
-      setNotificationsUnread(
-        previousActivities.filter((a) => !a.isRead).length,
-      );
-      showToast(
-        "error",
-        "Couldn't mark all read",
-        "Check your connection and try again.",
-      );
+      await markAllActivityRead(queryClient, viewerId,
+        () => notificationsApiClient.markAllAsRead(),
+        () => useAuthStore.getState().user?.id || "",
+        () => showToast("error", "Couldn't mark all read", "Check your connection and try again."));
     } finally {
       setIsMarkingAllRead(false);
     }
@@ -946,10 +943,6 @@ export function ActivityScreen() {
           ) : null}
         </div>
 
-      {/* Pending co-host invitations sit ABOVE the feed: they are the only rows
-          here that expire, and an invite you scroll past is an invite you
-          missed. Renders nothing when there are none. */}
-      <PendingCohostInvites />
         {!showLiked && unreadCount > 0 ? (
           <button
             type="button"
@@ -964,6 +957,14 @@ export function ActivityScreen() {
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 py-4">
+        {!showLiked && <FollowRequestsSetting />}
+        {!showLiked && <PendingCohostInvites />}
+        {queryError && activeTab !== "Liked" && (
+          <div role="alert" className="mb-4 rounded-xl bg-white/10 p-3 text-sm">
+            <span>Notifications couldn't refresh. Your saved activity is still available. </span>
+            <button type="button" className="text-primary underline" onClick={() => void refetch()}>Retry</button>
+          </div>
+        )}
         {/* Tabs */}
         <nav
           className="mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-white/15 bg-[#18181b]/85 px-2 py-2 no-scrollbar"
@@ -1111,6 +1112,14 @@ export function ActivityScreen() {
                 );
               })}
             </div>
+          </div>
+        )}
+        {activeTab !== "Liked" && hasMore && (
+          <div className="flex justify-center py-5">
+            <button type="button" onClick={() => void loadMore()} disabled={loadingMore}
+              className="rounded-full px-5 py-2 bg-white/10 text-primary disabled:opacity-50">
+              {loadingMore ? "Loading…" : loadMoreError ? "Retry loading older notifications" : "Load older notifications"}
+            </button>
           </div>
         )}
       </main>

@@ -1,4 +1,5 @@
 "use client";
+import { ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
  * My Tickets — web (port of native `app/(protected)/events/my-tickets.tsx`).
@@ -154,7 +155,7 @@ function TicketCard({
     <CardLink
       href={`/feed/ticket/${ticket.id}`}
       ariaLabel={`${
-        isCoatCheck ? "Coat check" : ticket.ticket_type_name || "Admission"
+        isCoatCheck ? "Coat check" : ticket.ticket_type_name || ticketCategoryLabel(ticket.category)
       } for ${ticket.event_title || "event"}. ${status.label}.`}
       // A spent pass is dimmed so the eye skips it when scanning a list for
       // tonight's ticket. Not hidden and still tappable — the detail screen is
@@ -480,6 +481,12 @@ export function MyTicketsScreen() {
           })}
         </div>
 
+        {transfers.isError ? (
+          <div role="status" className="mb-3 flex items-center gap-3 rounded-xl border border-white/10 p-3 text-sm text-white/70">
+            <span className="flex-1">Could not refresh incoming transfers. Your saved tickets are still shown below.</span>
+            <button type="button" onClick={() => transfers.refetch()} className="font-semibold text-cyan-400">Retry transfers</button>
+          </div>
+        ) : null}
         {isLoading ? (
           <div className="flex flex-col gap-3">
             {Array.from({ length: 4 }).map((_, i) => (

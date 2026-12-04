@@ -1,3 +1,7 @@
+import { EventLynkSetup } from "./ui/EventLynkSetup.web";
+import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
+import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
+import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
 import { webEventDetailRoute } from "@dvnt/app/lib/events/event-detail-route";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 /**
@@ -28,6 +32,7 @@ import {
   isValidElement,
   type ReactElement,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "solito/navigation";
 import { useEventFlyerPreparation } from "@dvnt/app/lib/media/use-event-flyer-preparation.web";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
@@ -44,6 +49,7 @@ import {
 } from "lucide-react";
 import { VenueSearchInput } from "@dvnt/ui";
 import { EventZonePickerWeb } from "@dvnt/app/features/events/ui/event-zone-picker.web";
+import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
 import {
@@ -57,6 +63,7 @@ import { usePlacesAutocomplete } from "@dvnt/app/lib/hooks/use-places-autocomple
 import type { PlacesLocationData } from "@dvnt/app/lib/places/types";
 import {
   ticketTypesApi,
+  TICKET_TYPE_CATEGORIES,
   TIER_TYPE_OPTIONS,
   TIER_VISIBILITY_OPTIONS,
 } from "@dvnt/app/lib/api/ticket-types";
@@ -93,6 +100,7 @@ import {
   sortPromoTemplates,
   type EventFormErrors,
 } from "@dvnt/app/features/events/create/event-form";
+import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
 
 function Section({
   title,
@@ -168,6 +176,7 @@ function Field({
 
 export function CreateEventScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -204,6 +213,7 @@ export function CreateEventScreen() {
         maxAttendees: state.maxAttendees,
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
+        showAttendees: state.showAttendees === true,
         ticketingEnabled: state.ticketingEnabled,
         visibility: state.visibility,
         ageRestriction: state.ageRestriction,
@@ -242,6 +252,7 @@ export function CreateEventScreen() {
         current.setIsSavingDraft(true);
         void import("@dvnt/app/lib/api/event-drafts")
           .then(({ eventDraftsApi }) => eventDraftsApi.saveCurrent())
+          .then(() => void queryClient.invalidateQueries({ queryKey: ["event-drafts"] }))
           .catch((error) => console.warn("[event-drafts] autosave failed", error))
           .finally(() => useCreateEventStore.getState().setIsSavingDraft(false));
       }, 1500);
@@ -251,7 +262,7 @@ export function CreateEventScreen() {
       if (timer) clearTimeout(timer);
       unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const saveDraft = async () => {
     if (s.isSavingDraft || flyerPreparation.isBusy()) return;
@@ -259,6 +270,7 @@ export function CreateEventScreen() {
     try {
       const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -332,6 +344,7 @@ export function CreateEventScreen() {
     if (publishLock.current || busy || createEvent.isPending || flyerPreparation.isBusy()) return;
     publishLock.current = true;
     const publishingAuthId = getAuthIdFromStore();
+    const publishingRequestId = useCreateEventStore.getState().getPublishRequestId();
     setBusy(true);
     try {
 
@@ -424,44 +437,23 @@ export function CreateEventScreen() {
         }
       }
 
-      // Companion Sneaky Lynk room. Created BEFORE the event so its uuid can
-      // go in with the insert — one row, one truth, no second write that can
-      // half-fail. If the room cannot be created the event still publishes:
-      // an event without its room is a real event, an event that failed to
-      // publish because a room failed is not.
-      let lynkRoomId: string | undefined;
-      if (s.attachLynkRoom) {
-        try {
-          const room = await withTimeout(
-            sneakyLynkApi.createRoom({
-              title: s.title.trim() || "Event Lynk",
+      // A requested virtual room is required, not optional publish setup.
+      const lynkRoomId = s.attachLynkRoom
+        ? await prepareEventLynkRoom({
+            authId: publishingAuthId,
+            expectedRequestId: publishingRequestId,
+            currentAuthId: getAuthIdFromStore,
+            getState: useCreateEventStore.getState,
+            save: (preparedLynkRoom) => useCreateEventStore.setState({ preparedLynkRoom }),
+            create: () => sneakyLynkApi.createRoom({
+              title: (s.title.trim() || "Event Lynk").slice(0, 100),
               topic: s.eventType || "",
-              description: s.description.trim(),
+              description: s.description.trim().slice(0, 500),
               hasVideo: true,
-              // Private: the guest list is the event's, enforced at the door
-              // by the event, not by a public room anyone can walk into.
               isPublic: false,
             }),
-            20000,
-            "create-lynk-room",
-          );
-          if (room.ok && room.data?.room?.id) {
-            lynkRoomId = String(room.data.room.id);
-          } else {
-            showToast(
-              "warning",
-              "Lynk room not created",
-              "The event will publish without it. You can add one from Edit.",
-            );
-          }
-        } catch {
-          showToast(
-            "warning",
-            "Lynk room not created",
-            "The event will publish without it. You can add one from Edit.",
-          );
-        }
-      }
+          })
+        : undefined;
 
       const payload = buildEventInsert(s, {
         image,
@@ -472,7 +464,7 @@ export function CreateEventScreen() {
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const created = await withTimeout(
-        createEvent.mutateAsync({ ...payload, clientRequestId: s.getPublishRequestId(), expectedAuthId: publishingAuthId } as any),
+        createEvent.mutateAsync({ ...payload, clientRequestId: publishingRequestId, expectedAuthId: publishingAuthId } as any),
         20000,
         "create-event-insert",
       );
@@ -513,7 +505,8 @@ export function CreateEventScreen() {
               const createdTier = await withTimeout(
                 ticketTypesApi.create({
                   eventId: String(id),
-                  name: tier.name || "General Admission",
+                  name: tier.name || defaultTicketTypeName(tier.category),
+                  category: tier.category || "admission",
                   priceCents: tier.priceCents,
                   quantityTotal: tier.quantity > 0 ? tier.quantity : 0,
                   maxPerUser:
@@ -698,6 +691,9 @@ export function CreateEventScreen() {
       }
       if (screenMounted.current) router.push(id ? webEventDetailRoute(id) : "/events");
     } catch (e) {
+      if (shouldDiscardPreparedRoom(e, { authId: publishingAuthId, requestId: publishingRequestId }, {
+        authId: getAuthIdFromStore(), preparedRoom: useCreateEventStore.getState().preparedLynkRoom,
+      })) useCreateEventStore.setState({ preparedLynkRoom: null });
       showToast(
         "error",
         "Couldn't publish",
@@ -742,9 +738,9 @@ export function CreateEventScreen() {
   const onImageFlyerPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) return;
+    if (!browserFileMime(file).startsWith("image/")) return;
     flyerPreparation.cancel();
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(typedBrowserFile(file));
     if (s.flyerMediaType === "video" && s.flyerImage) {
       // Video is in the primary slot — this image becomes the fallback.
       s.setFlyerFallbackImage(url);
@@ -760,24 +756,25 @@ export function CreateEventScreen() {
   const publishing = busy || createEvent.isPending;
 
   return (
-    <div className="min-h-[100dvh] bg-[#02030A] text-white">
+    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
       <div className="mx-auto max-w-5xl px-4 pt-4 pb-28">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold">Create event</h1>
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold">{s.serverDraftId ? "Edit event draft" : "Create event"}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/feed/events/host#saved-event-drafts")}
+              disabled={publishing || s.isSavingDraft || flyerPreparation.isPreparing}
+              className="h-10 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              Saved drafts
+            </button>
             <button
               onClick={() => void saveDraft()}
               disabled={s.isSavingDraft || publishing || flyerPreparation.isPreparing || !s.hasDraft()}
               className="h-10 px-4 rounded-full border border-white/15 bg-white/5 text-sm font-semibold text-white disabled:opacity-40"
             >
               {s.isSavingDraft ? "Saving…" : s.serverDraftId ? "Update draft" : "Save draft"}
-            </button>
-            <button
-              onClick={() => guardVerified("host_event", () => void publish())}
-              disabled={publishing || flyerPreparation.isPreparing}
-              className="h-10 px-5 rounded-full bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] text-white font-bold disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
             </button>
           </div>
         </div>
@@ -827,7 +824,7 @@ export function CreateEventScreen() {
           is optional.
         </p>
 
-        <div className="grid lg:grid-cols-[1fr_380px] gap-5 mt-5 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-5 mt-5 items-start">
           {/* ── Form ── */}
           <div className="flex flex-col gap-4">
             <Section title="Basics">
@@ -1081,7 +1078,7 @@ export function CreateEventScreen() {
                         const files = e.target.files;
                         if (!files || files.length === 0) return;
                         const urls = Array.from(files).map((f) =>
-                          URL.createObjectURL(f),
+                          URL.createObjectURL(typedBrowserFile(f)),
                         );
                         s.setEventImages([...s.eventImages, ...urls]);
                         e.currentTarget.value = "";
@@ -1092,26 +1089,7 @@ export function CreateEventScreen() {
               </Field>
 
               <Field label="Sneaky Lynk room">
-                <label className="flex items-start gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4 accent-[#8A40CF]"
-                    checked={s.attachLynkRoom}
-                    onChange={(e) => s.setAttachLynkRoom(e.target.checked)}
-                  />
-                  <span className="flex-1">
-                    <span className="block text-sm font-medium text-white">
-                      Host this event in a Sneaky Lynk
-                    </span>
-                    {/* Says what it DOES, not what it is. A checkbox whose
-                        consequence is a second object being created has to
-                        name that consequence before the tap, not after. */}
-                    <span className="mt-0.5 block text-xs text-white/55">
-                      Creates a private video room for this event. Guests join it
-                      from the event page — you can start it any time.
-                    </span>
-                  </span>
-                </label>
+                <EventLynkSetup enabled={s.attachLynkRoom} onChange={s.setAttachLynkRoom} />
               </Field>
 
               <Field label="YouTube video (optional)">
@@ -1291,6 +1269,12 @@ export function CreateEventScreen() {
                   {eventVisibilityCopy(s.visibility).helper}
                 </p>
               </Field>
+              <EventAttendanceField
+                eventType={s.eventType}
+                lynkRoomId={s.attachLynkRoom ? "draft-room" : null}
+                showAttendees={s.showAttendees}
+                onChange={s.setShowAttendees}
+              />
               <EventPublicationFieldWeb
                 isHidden={s.isHidden}
                 onHiddenChange={s.setIsHidden}
@@ -1501,6 +1485,7 @@ export function CreateEventScreen() {
                 </div>
               </div>
             </div>
+            {s.attachLynkRoom ? <div className="mt-3"><EventLynkSetup enabled /></div> : null}
             {s.ticketingEnabled ? (
               <div className="mt-2 text-sm text-white/60">
                 {parseFloat(s.ticketPrice) > 0
@@ -1511,6 +1496,17 @@ export function CreateEventScreen() {
               <div className="mt-2 text-sm text-white/60">Free RSVP</div>
             )}
           </div>
+        </div>
+        <div data-event-publish-footer="" className="mt-6 border-t border-white/10 pt-5">
+          <button
+            type="button"
+            onClick={() => guardVerified("host_event", () => void publish())}
+            disabled={publishing || flyerPreparation.isPreparing}
+            aria-busy={publishing}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] text-white disabled:opacity-40"
+          >
+            {publishing ? "Publishing…" : "Publish"}
+          </button>
         </div>
       </div>
     </div>
@@ -1671,6 +1667,21 @@ function TicketTiersEditor() {
               <Trash2 size={16} />
             </button>
           </div>
+          <div className="flex flex-wrap gap-1.5" aria-label="Ticket category">
+            {TICKET_TYPE_CATEGORIES.map((option) => {
+              const selected = (tier.category || "admission") === option.value;
+              return (
+                <button key={option.value} type="button" aria-pressed={selected}
+                  onClick={() => update(idx, { category: option.value })}
+                  className={`flex-1 h-8 rounded-lg text-[11px] font-semibold border ${selected ? "bg-[#3FDCFF] text-black border-transparent" : "text-white/50 border-white/12"}`}>
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-white/50">
+            {TICKET_TYPE_CATEGORIES.find((option) => option.value === (tier.category || "admission"))?.hint}
+          </p>
           <div className="grid grid-cols-3 gap-2">
             <input
               className="h-9 rounded-lg bg-white/8 px-2 text-sm text-white outline-none"
@@ -1745,10 +1756,10 @@ function TicketTiersEditor() {
             </label>
           </div>
 
-          {/* Tier type — v2 enum (GA / VIP / Early Bird / Table / Group). */}
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-white/55">Tier type</span>
-            <div className="flex gap-1.5">
+          {/* Admission styles do not classify separately sold services/products. */}
+          {isAdmissionCategory(tier.category) ? <div className="flex flex-col gap-1">
+            <span className="text-[11px] text-white/55">Admission tier type</span>
+            <div className="flex flex-wrap gap-1.5">
               {TIER_TYPE_OPTIONS.map((o) => {
                 const selected = (tier.tierType ?? "ga") === o.value;
                 return (
@@ -1767,12 +1778,12 @@ function TicketTiersEditor() {
                 );
               })}
             </div>
-          </div>
+          </div> : null}
 
           {/* Visibility — public / hidden / locked (+ unlock code). */}
           <div className="flex flex-col gap-1">
             <span className="text-[11px] text-white/55">Visibility</span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {TIER_VISIBILITY_OPTIONS.map((o) => {
                 const selected = (tier.visibility ?? "public") === o.value;
                 return (

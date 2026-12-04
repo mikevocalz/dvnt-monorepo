@@ -31,7 +31,7 @@ const fixture = `
   const defaults = { role:params.get('role') || 'host', publishers:2, listeners:0, hasVideo:true, overlayOpen:false,
     insets:{top:0,right:0,bottom:0,left:0}, reactions:[], connection:'connected', rosterState:params.get('roster') || 'ready' };
   export const useFixture = create(() => ({...defaults}));
-  export const f = window.fixture = { actions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null };
+  export const f = window.fixture = { actions:[], toasts:[], failActions:[], routes:[], sent:[], attachments:[], nativeMounts:[], roster:[], membersSync:null, membersError:null, commentsSync:null };
   const names = index => 'Participant ' + String(index).padStart(2,'0');
   function roster() {
     const c = useFixture.getState();
@@ -39,6 +39,7 @@ const fixture = `
       ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:false,displayName:names(i+1)})),
       ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))];
   }
+  f.deadline = params.get('deadline') === 'unlimited' ? null : new Date(Date.now() + Number(params.get('deadline') || 300) * 1000).toISOString();
   f.deliverRoster = () => {
     const state=useFixture.getState().rosterState;
     if(state==='ready')f.membersSync?.(f.roster);
@@ -48,20 +49,28 @@ const fixture = `
   f.configure({});
   export const attachCanvas = (peer, element) => { f.attachments.push({peer, attached:!!element}); };
   const mediaActions = { goLive:async()=>{}, end:noop, setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
-  export function useLynkBroadcast() {
+  export function useLynkBroadcast(_id,_canPublish,preferences) {
+    f.mediaPreferences=preferences;if(_id&&_canPublish)f.publishRequests=(f.publishRequests||0)+1;
     const c=useFixture();
-    return { ...mediaActions, state:'live', isLive:true, error:null, micEnabled:false,cameraEnabled:false,
-      localStream:null,localAudioStream:null,coPublishers:f.roster.filter(m=>m.role!=='listener' && m.userId!==localUser.id).map(m=>({peerId:m.userId,path:'fixture/'+m.userId})) };
+    return { ...mediaActions, state:c.transport || 'live', isLive:true, error:c.transport==='error'?'SECRET relay error':null, micEnabled:false,cameraEnabled:false,cameraActive:false,microphoneActive:false,
+      localStream:null,localAudioStream:null,coPublishers:f.roster.filter(m=>m.role!=='listener' && m.userId!==localUser.id).map(m=>({peerId:m.userId,path:'fixture/'+m.userId,videoAvailable:c.hasVideo})) };
   }
+  const moderationResult = (action, userId) => {
+    f.actions.push(action+':'+userId);
+    return f.failActions.includes(action) ? {ok:false,error:{message:'Fixture permission changed'}} : {ok:true};
+  };
   export const videoApi = {
     subscribeToMembers:(_id,_change,options)=> {f.membersSync=options.onSync;f.membersError=options.onError;queueMicrotask(()=>f.deliverRoster());return()=>{f.membersSync=null;f.membersError=null}},
-    subscribeToRoomEvents:()=>noop,
-    muteAll:async()=>{f.actions.push('muteAll');return {ok:true}},unmuteAll:async()=>{f.actions.push('unmuteAll');return {ok:true}},mutePeer:async()=>({ok:true}),unmutePeer:async()=>({ok:true}),
-    promotePeer:async()=>({ok:true}),demotePeer:async()=>({ok:true}),kickUser:async()=>({ok:true})
+    subscribeToRoomEvents:(_room,_user,callback)=>{f.roomEvent=callback;return()=>{f.roomEvent=null}},
+    muteAll:async()=>{f.actions.push('muteAll');return {ok:true}},unmuteAll:async()=>{f.actions.push('unmuteAll');return {ok:true}},mutePeer:async({targetUserId})=>moderationResult('mute',targetUserId),unmutePeer:async({targetUserId})=>moderationResult('unmute',targetUserId),
+    promotePeer:async()=>({ok:true}),demotePeer:async()=>({ok:true}),kickUser:async({targetUserId})=>moderationResult('kick',targetUserId),changeRole:async({targetUserId,newRole})=>moderationResult(newRole,targetUserId)
   };
   // The production timer only renders during the final minute. Keep a real
   // server deadline in that window so host header geometry includes the badge.
-  export const sneakyLynkApi = { joinRoom:async()=>({ok:true,data:{peer:{role:useFixture.getState().role},user:localUser,room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:new Date(Date.now()+55000).toISOString()}}}),
+  f.joinMode=params.get('join');f.joinCalls=0;f.joinArgs=[];f.lookupCalls=0;f.lookupArgs=[];
+  const success=()=>({ok:true,data:{peer:{role:useFixture.getState().role},user:localUser,room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:f.deadline}}});
+  export const sneakyLynkApi = { joinRoom:async(...args)=>{f.joinCalls++;f.joinArgs.push(args);if(f.joinMode==='throw')throw new Error('SECRET server failure');if(f.joinMode==='full')return {ok:false,error:{code:'conflict',message:'Room is full'}};if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveJoin=()=>resolve(success()));return success()},
+    getRoomById:async(id)=>{f.lookupCalls++;f.lookupArgs.push(id);if(f.joinMode==='throw')throw new Error('SECRET lookup failure');if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveLookup=()=>resolve({id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}));return {id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}},
     endRoom:async()=>{f.actions.push('endRoom');return {ok:true}},leaveRoom:async()=>{f.actions.push('leaveRoom');return {ok:true}},toggleHand:async()=>({ok:true}) };
   const comments = Array.from({length:30},(_,i)=>({id:i+1,roomId:'fixture-room',authorId:'publisher-1',body:'Earlier message '+i+' with enough text to wrap on a narrow phone.',parentId:null,rootId:null,depth:0,mentions:[],createdAt:new Date(1700000000000+i).toISOString(),author:{displayName:'Participant 01',username:'Participant 01',avatar:''}}));
   export const subscribeToRoomComments=(_id,_new,options)=>{f.commentsSync=options.onSync;queueMicrotask(()=>f.commentsSync?.(comments));return()=>{f.commentsSync=null}};
@@ -70,20 +79,21 @@ const fixture = `
 
 const boundaries = new Map([
   ['fixture', fixture],
-  ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),back:()=>{}};export const useRouter=()=>router;export const useParams=()=>({id:'fixture-room'});export const useSearchParams=()=>new URLSearchParams();`],
-  ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {localUser} from 'fixture';export const useAuthStore=create(()=>({user:localUser}));`],
-  ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {noop} from 'fixture';export const useUIStore=create(()=>({showToast:noop}));`],
+  ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),back:()=>{}};export const useRouter=()=>router;export const useParams=()=>({id:new URLSearchParams(location.search).get('roomId')??'fixture-room'});export const useSearchParams=()=>new URLSearchParams(location.search);`],
+  ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {f,localUser} from 'fixture';const mode=new URLSearchParams(location.search).get('auth');export const useAuthStore=create(()=>({user:localUser,isAuthenticated:mode!=='signed-out',_hasHydrated:mode!=='unhydrated',authStatus:mode==='loading'?'loading':mode==='signed-out'?'unauthenticated':'authenticated'}));f.switchAccount=user=>useAuthStore.setState({user,isAuthenticated:!!user,authStatus:user?'authenticated':'unauthenticated'});f.setAuthState=patch=>useAuthStore.setState(patch);f.originalUser=localUser;`],
+  ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
   ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],
-  ['@dvnt/app/lib/hooks/use-verified-gate', `export const useVerifiedGate=()=>callback=>callback();`],
+  ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify=callback;else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
   ['@dvnt/app/lib/api/events', `export const eventsApi={getEventByLynkRoom:async()=>({id:'fixture-event',title:'A long linked event title',slug:null})};`],
   ['@dvnt/observability', `export const addSentryBreadcrumb=()=>{};`],
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   ['@dvnt/app/lib/secure-capture', `export {SecureCaptureBoundary} from '${source('packages/app/lib/secure-capture/SecureCaptureBoundary.tsx')}';`],
   [source(lynk+'api/supabase'), `export {sneakyLynkApi} from 'fixture';`],
+  [source(lynk+'api/room-entry-identity'), `import {f} from 'fixture';export const getRoomEntryIdentity=async()=>{const kind=new URLSearchParams(location.search).get('identity');if(kind==='error'&&!f.identityRecovered)throw Error('SECRET identity failure');return kind==='named'?{kind:'active',anonymous:false,anonLabel:null}:kind==='anonymous'?{kind:'active',anonymous:true,anonLabel:'Anon 07'}:{kind:'choice'}};`],
   [source(lynk+'api/comments'), `export {subscribeToRoomComments,postRoomComment} from 'fixture';`],
   [source('packages/app/features/video/api'), `export {videoApi} from 'fixture';`],
   [source(lynk+'hooks/useRoomHeartbeat'), `export const useRoomHeartbeat=()=>{};`],
@@ -93,12 +103,14 @@ const boundaries = new Map([
   [source(lynk+'session/useRoomSession'), `import {useFixture} from 'fixture';export const useRoomSession=()=>({state:useFixture(s=>s.connection)});export const bannerPhaseFor=s=>s.state;`],
   [source(lynk+'stores/lynk-history-store'), `import {create} from 'zustand';export const useLynkHistoryStore=create(()=>({endRoom:()=>{}}));`],
   [source(lynk+'hooks/useRoomReactions'), `import {useFixture,f} from 'fixture';export const useRoomReactions=()=>({reactions:useFixture(s=>s.reactions),sendReaction:emoji=>f.actions.push('reaction:'+emoji)});`],
-  [source('packages/app/lib/secure-capture/useSecureCaptureGuard'), `export const shouldEnableWebSecureCapture=()=>true;export const useSecureCaptureGuard=()=>({blackoutReason:null});`],
   ['react-native-safe-area-context', `import {useFixture} from 'fixture';export const useSafeAreaInsets=()=>useFixture(s=>s.insets);`],
   ['expo-haptics', `export const impactAsync=async()=>{};export const notificationAsync=async()=>{};export const ImpactFeedbackStyle={Light:'light',Medium:'medium'};export const NotificationFeedbackType={Warning:'warning'};`],
-  ['react-native-reanimated', `import {View} from 'react-native';const chain={springify:()=>chain,damping:()=>chain,stiffness:()=>chain,duration:()=>chain};export const FadeInRight=chain,FadeOutRight=chain;export default {View};`],
+  ['react-native-reanimated', `import {View} from 'react-native';const chain={springify:()=>chain,damping:()=>chain,stiffness:()=>chain,duration:()=>chain};export const FadeInRight=chain,FadeOutRight=chain;export const useReducedMotion=()=>true;export default {View};`],
   ['expo-blur', `import {View} from 'react-native';export function BlurView({children,style,pointerEvents}){return <View style={style} pointerEvents={pointerEvents}>{children}</View>}`],
   ['@dvnt/app/lib/safe-native-modules', `export {View as SafeLiquidGlassView} from 'react-native';export const safeIsLiquidGlassSupported=false;`],
+  // Native geometry fixtures intentionally have no broadcasts. Playback is
+  // tested separately by test-lynk-native-playback-ownership.cjs.
+  ['react-native-moq', `export function useVideoPlayer(){throw new Error('Native playback is outside this geometry adapter');}`],
   ['native-media-tile', `
     import {useEffect} from 'react';import {View,Text} from 'react-native';import {f} from 'fixture';
     export function VideoTile({participant,tileWidth,tileHeight}) {
@@ -115,15 +127,35 @@ async function buildFixture() {
   const bundle = await esbuild.build({
     stdin: { resolveDir:ROOT, loader:'tsx', contents:`
       import React from 'react';import {createRoot} from 'react-dom/client';
-      import {RoomInner} from './${lynk}screens/room.web';
+      import {RoomInner,RoomShell,SneakyLynkRoomScreen} from './${lynk}screens/room.web';
+      import {PreJoinSetup} from './${lynk}ui/web/PreJoinSetup';
+      import {completePreJoin} from './${lynk}session/complete-prejoin';
+      import {StageTile} from './${lynk}ui/web/room-stage';
       import {ControlsBar} from './${lynk}ui/ControlsBar';
       import {RoomStage as NativeRoomStage} from './${lynk}ui/RoomStage';
       import {useSneakyLynkCaptureStore} from '@dvnt/app/lib/stores/sneaky-lynk-capture-store';
       import {useRoomUIStore} from './${lynk}stores/room-ui-store';
       import {useFixture,f,localUser} from 'fixture';
+      f.previewRequests=0;
+      const fixtureDevices=new EventTarget();
+      fixtureDevices.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'fixture-camera',label:'USB camera'},{kind:'audioinput',deviceId:'fixture-microphone',label:'Headset microphone'}];
+      fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
+      if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
+      if(location.search.includes('rail=recovery-auto')){useRoomUIStore.getState().setJoinCameraOn(false);useRoomUIStore.getState().setJoinMicOn(false);useRoomUIStore.getState().setJoinAnonymous(true);}
+      f.setRoomSnapshot=room=>useRoomUIStore.getState().setRoomSnapshot(room);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);
+      f.outputNotice=message=>useRoomUIStore.setState({audioOutputState:{...useRoomUIStore.getState().audioOutputState,message,phase:message?'error':'default'}});
       useSneakyLynkCaptureStore.getState().setWebPeerPresent(true);
+      const portrait=document.createElement('canvas');portrait.width=180;portrait.height=320;
+      const paint=()=>{const ctx=portrait.getContext('2d');ctx.fillStyle='#21b981';ctx.fillRect(0,0,180,320);ctx.fillStyle='#ef4444';ctx.fillRect(0,0,20,320);ctx.fillStyle='#3b82f6';ctx.fillRect(160,0,20,320);};if(location.search.includes('rail=fill'))paint();
+      const preview=location.search.includes('rail=fill') ? portrait.captureStream?.(10) : undefined;
+      const attachFill=(_path,canvas)=>{if(canvas){canvas.width=180;canvas.height=320;canvas.getContext('2d').drawImage(portrait,0,0);f.attachments.push({peer:'fill',attached:true});}};
+      const fillTile={key:'remote',name:'Portrait caller',isHost:false,isCoHost:false,isLocal:false,isCameraOn:true,isMicOn:true,canvasPath:'fill/portrait',attachCanvas:attachFill};
       function App(){const c=useFixture();const action=name=>()=>f.actions.push(name);
+        if(location.search.includes('rail=entry'))return <SneakyLynkRoomScreen/>;
+        if(location.search.includes('rail=prejoin'))return <RoomShell title="A room for friends" onBack={action('prejoinBack')}><PreJoinSetup roomTitle="A long room title for friends joining from their phones tonight" roomHasVideo={c.hasVideo} onJoin={(anonymous,prepareJoin)=>{if(completePreJoin({anonymous,isCurrent:()=>true,prepareJoin}))f.actions.push('prejoinAccepted:'+useRoomUIStore.getState().joinCameraOn)}}/></RoomShell>;
+        if(location.search.includes('rail=fill'))return <div style={{height:'100dvh',display:'grid',gridTemplateRows:'1fr 1fr',gap:8,padding:8,background:'#06070d'}}><StageTile tile={{...fillTile,key:'local',isLocal:true,canvasPath:undefined,videoStream:preview}}/><StageTile tile={{...fillTile,isCameraOn:c.hasVideo}}/></div>;
         return location.search.includes('rail=native') ? <div data-native-room style={{position:'fixed',inset:0,background:'#06070d',display:'flex',flexDirection:'column'}}>
           <div data-native-header style={{height:96+c.insets.top,paddingTop:c.insets.top,flexShrink:0,color:'white'}}>Native room header</div>
           <NativeRoomStage participants={f.roster.map(member=>({id:member.userId,user:{id:member.userId,displayName:member.displayName},role:member.role,isLocal:member.userId===localUser.id,isCameraOn:c.hasVideo,isMicOn:false}))}
@@ -139,7 +171,8 @@ async function buildFixture() {
     bundle:true, write:false, platform:'browser', format:'iife', jsx:'automatic',
     tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},
     nodePaths, resolveExtensions:['.web.tsx','.web.ts','.tsx','.ts','.jsx','.js','.json'],
-    define:{'process.env.NODE_ENV':'"test"','process.env.EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION':'"true"','__DEV__':'false'},
+    // The guard checks typeof process. Field-only defines leave it disabled in a browser.
+    define:{process:JSON.stringify({env:{NODE_ENV:'test',EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION:'true'}}),'__DEV__':'false'},
     plugins:[{name:'room-service-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         if(args.path==='./VideoGrid'&&args.importer===source(lynk+'ui/RoomStage.tsx'))return {path:'native-media-tile',namespace:'fixture'};
@@ -151,7 +184,7 @@ async function buildFixture() {
         if(args.path.startsWith('@dvnt/app/'))return build.resolve(source('packages/app/'+args.path.slice('@dvnt/app/'.length)),{resolveDir:ROOT,kind:args.kind});
       });
       build.onLoad({filter:/.*/,namespace:'fixture'},args=>({loader:'tsx',resolveDir:ROOT,contents:boundaries.get(args.path)}));
-      build.onLoad({filter:/screens\/room\.web\.tsx$/},args=>({loader:'tsx',resolveDir:path.dirname(args.path),contents:fs.readFileSync(args.path,'utf8')+'\nexport { RoomInner };\n'}));
+      build.onLoad({filter:/screens\/room\.web\.tsx$/},args=>({loader:'tsx',resolveDir:path.dirname(args.path),contents:fs.readFileSync(args.path,'utf8')+'\nexport { RoomInner, RoomShell };\n'}));
     }}],
   });
   // Match the production layered theme/preflight and important utilities.
@@ -239,7 +272,7 @@ async function evidence(page,name,error) {
     fs.writeFileSync(path.join(directory,name+'.txt'),String(error.stack||error));
     const geometry=await page.evaluate(()=>({
       viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height,offsetTop:visualViewport?.offsetTop},
-      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,#anticapture-wrapper,[data-secure-capture-boundary],main,[data-room-content],[data-room-content]>header,footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
+      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-content]>header,footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
         const r=el.getBoundingClientRect(),s=getComputedStyle(el);
         return {tag:el.tagName,id:el.id,classes:el.getAttribute('class'),testId:el.getAttribute('data-testid'),card:el.getAttribute('data-stage-card'),
           x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,
@@ -265,7 +298,7 @@ async function assertWebGeometry(page, c, visible={top:0,height:c.height},checkH
     assertNoOverlap(headerTargets,c.name+' header');
     assertNoOverlap(await dimensions(header.locator(':scope > button,:scope > div,:scope > span')),c.name+' header title and control regions');
     await assertReachable(header.locator('button:visible'),c.name+' header');
-    const [back]=await dimensions(header.getByRole('button',{name:'Back',exact:true}));
+    const [back]=await dimensions(header.getByRole('button',{name:'Leave Lynk',exact:true}));
     const [identity]=await dimensions(header.locator('[data-room-header-title]'));
     const [actions]=await dimensions(header.locator('[data-room-header-actions]'));
     assert.ok(Math.abs(back.y+back.height/2-(identity.y+identity.height/2))<=1,c.name+': title stays in the same header row as Back');
@@ -284,6 +317,16 @@ async function assertWebGeometry(page, c, visible={top:0,height:c.height},checkH
     c.name+': room must follow the visible viewport, including keyboard offsets');
 }
 
+async function assertActiveCaptureGuard(page) {
+  assert.doesNotMatch(await page.locator('body').innerText(), /Web viewers in room|capture protection limited on web/i, 'mixed-platform rooms do not render the removed disclosure banner');
+  assert.equal(await page.locator('[data-secure-capture-boundary="sneaky-lynk"]').count(),1,'real capture guard must be enabled');
+  assert.equal(await page.locator('#anticapture-wrapper,[class*="alert-anticapture"]').count(),0,'no Enter-only third-party gate');
+  assert.equal(await page.locator('[data-secure-capture-blackout]').count(),0,'focused first entry is usable without keyboard unlock');
+  assert.equal(await page.locator('[data-secure-capture-content]').evaluate(el=>{
+    const event=new Event('copy',{bubbles:true,cancelable:true});el.dispatchEvent(event);return event.defaultPrevented;
+  }),true,'actual scoped capture listener must be active, not mocked');
+}
+
 async function setInsets(page, insets) {
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets});
@@ -294,7 +337,7 @@ async function setInsets(page, insets) {
   assert.deepEqual(actual,[insets.top,insets.right,insets.bottom,insets.left],'Chromium must really emulate CSS safe areas');
 }
 
-async function createPage(browser,url,c,role,rail='web',rosterState='ready') {
+async function createPage(browser,url,c,role,rail='web',rosterState='ready',deadline='300') {
   const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce'});
   const page=await context.newPage();
   page.setDefaultTimeout(8000);
@@ -305,7 +348,8 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready') {
     if(target.origin===url)return route.continue();
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
-  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState);
+  if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
+  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
@@ -314,26 +358,64 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready') {
   return {page,context,errors,unexpectedRequests};
 }
 
+async function prejoinCases(browser,url) {
+  for(const c of cases.filter(c=>['small-phone','notched-phone','landscape-667','tablet-landscape','desktop'].includes(c.name))) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','prejoin');
+    try {
+      const setup=page.getByRole('region',{name:'Set up your Lynk'});
+      await setup.waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'camera-off entry never requests capture');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,c.name+' prejoin horizontal overflow');
+      const targets=await dimensions(setup.locator('button:visible'));
+      for(const target of targets)assert.ok(target.width>=44&&target.height>=44,c.name+' minimum setup control target: '+target.label);
+      assertNoOverlap(targets,c.name+' prejoin controls');
+      await setup.locator('summary').click();
+      await setup.getByLabel('Camera',{exact:true}).selectOption('fixture-camera');
+      await setup.getByLabel('Microphone',{exact:true}).selectOption('fixture-microphone');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'selecting hardware never opens it');
+      const settingsTargets=await dimensions(setup.locator('select'));
+      for(const target of settingsTargets)assert.ok(target.width>=44&&target.height>=44,c.name+' device selector target');
+      await setup.locator('summary').click();
+      const join=setup.getByRole('button',{name:'Join Lynk',exact:true});
+      await join.scrollIntoViewIfNeeded();await assertReachable(join,c.name+' prejoin Join');
+      const camera=setup.getByRole('button',{name:'Turn camera on',exact:true});
+      await camera.click();await setup.getByRole('alert').waitFor();
+      assert.match(await setup.getByRole('alert').textContent(),/Camera access is blocked/);
+      await setup.getByRole('button',{name:'Retry camera',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.previewRequests===2);
+      const anonymous=setup.getByRole('switch',{name:'Join anonymously'});
+      await anonymous.click();assert.equal(await anonymous.getAttribute('aria-checked'),'true');
+      await page.evaluate(()=>window.fixture.configure({hasVideo:false}));await tick(page);
+      assert.equal(await setup.getByRole('button',{name:'Turn camera off',exact:true}).count(),0);
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),2,'audio-only mode adds no camera requests');
+      const joinAnonymous=setup.getByRole('button',{name:'Join Anonymously',exact:true});
+      await joinAnonymous.scrollIntoViewIfNeeded();await assertReachable(joinAnonymous,c.name+' anonymous Join');
+      await evidence(page,'prejoin-audio-'+c.name);
+      await page.evaluate(()=>window.fixture.configure({hasVideo:true}));await tick(page);
+      if(process.env.LYNK_LAYOUT_OUTPUT)await page.screenshot({path:path.join(path.resolve(process.env.LYNK_LAYOUT_OUTPUT),'prejoin-video-'+c.name+'.png'),fullPage:true});
+      await joinAnonymous.click();await page.waitForFunction(()=>window.fixture.actions.includes('prejoinAccepted:false'));
+      assert.deepEqual(errors,[],c.name+' prejoin runtime errors');assert.deepEqual(unexpectedRequests,[],c.name+' prejoin live request guard');
+      console.log('PASS actual prejoin '+c.name+': no overflow, 44px targets, reachable Join, permissions/retry, anonymity, audio-only no capture');
+    } catch(error) {await evidence(page,'FAIL-prejoin-'+c.name,error);recordFailure('prejoin-'+c.name,error)} finally {await context.close()}
+  }
+}
+
 async function webCases(browser,url) {
   for(const c of cases)for(const role of ['host','participant']) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
     try {
-      const privacyNotice=page.locator('[data-room-viewport] > [class*="alert-anticapture"]');
-      assert.match(await privacyNotice.textContent(),/Press enter to continue/,'the real privacy notice is part of initial layout');
+      await assertActiveCaptureGuard(page);
+      const mediaBeforeFirstTap=await page.evaluate(()=>window.fixture.attachments.length);
+      await page.getByRole('button',{name:'Chat',exact:true}).click();
+      const firstChat=page.getByRole('dialog',{name:'Chat',exact:true});
+      await firstChat.waitFor();
+      await firstChat.getByRole('button',{name:'Close',exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaBeforeFirstTap,'first-tap chat never remounts media');
       await assertWebGeometry(page,c);
       if(c.insets?.top) {
-        const [noticeRect]=await dimensions(privacyNotice);
-        const [backRect]=await dimensions(page.getByRole('button',{name:'Back',exact:true}));
-        assert.ok(Math.abs(backRect.y-noticeRect.bottom-8)<=1,c.name+': the visible notice consumes top safe area once, without a second header inset');
+        const [backRect]=await dimensions(page.locator('[data-room-header]').getByRole('button',{name:'Leave Lynk',exact:true}));
+        assert.ok(Math.abs(backRect.y-c.insets.top-8)<=1,c.name+': room header owns its top safe area');
       }
-      const mountedBeforeNoticeDismiss=await page.evaluate(()=>window.fixture.attachments.length);
-      await page.keyboard.press('Enter');await privacyNotice.waitFor({state:'hidden'});await tick(page);
-      await assertWebGeometry(page,c);
-      if(c.insets?.top) {
-        const [backRect]=await dimensions(page.getByRole('button',{name:'Back',exact:true}));
-        assert.ok(Math.abs(backRect.y-c.insets.top-8)<=1,c.name+': dismissed notice restores the header top safe area');
-      }
-      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mountedBeforeNoticeDismiss,'privacy notice dismissal must not remount media');
       // Exercise the production stage's distinct solo/duo layouts before
       // switching to the crowd view. No copied HTML is used for any mode.
       for(const publishers of [1,2]) {
@@ -344,6 +426,9 @@ async function webCases(browser,url) {
         const sizes=await dimensions(tiles);
         if(publishers===2) {
           assert.ok(Math.abs(sizes[0].width-sizes[1].width)<=1&&Math.abs(sizes[0].height-sizes[1].height)<=1,c.name+': duo tiles must be equal-sized');
+          const stacked=[...sizes].sort((a,b)=>a.y-b.y);
+          assert.ok(stacked[0].bottom<=stacked[1].y,c.name+': two-person videos must stack vertically at every width, never side by side');
+          assert.ok(Math.abs(stacked[0].x-stacked[1].x)<=1,c.name+': stacked videos align horizontally');
         }
         for(let index=0;index<publishers;index++) {
           await tiles.nth(index).scrollIntoViewIfNeeded();await tick(page);
@@ -412,6 +497,27 @@ async function webCases(browser,url) {
         await queue.getByRole('button',{name:'Close',exact:true}).click();
         assert.equal(await page.getByRole('group',{name:'Room actions',exact:true}).count(),0,'closing queue does not resurrect overflow');
       }
+      // Device settings live outside the six primary media controls.
+      const settingsMounts=await page.evaluate(()=>window.fixture.attachments.length);
+      if(c.width<640) {
+        await page.getByRole('button',{name:/^Room actions/}).click();
+        await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:'Audio & camera',exact:true}).click();
+      } else await page.getByRole('button',{name:'Audio and camera settings',exact:true}).click();
+      const devices=page.getByRole('dialog',{name:'Audio & camera',exact:true});
+      await devices.waitFor();
+      await devices.getByLabel('Camera',{exact:true}).selectOption('fixture-camera');
+      await devices.getByLabel('Microphone',{exact:true}).selectOption('fixture-microphone');
+      await page.waitForFunction(()=>window.fixture.mediaPreferences?.microphoneDeviceId==='fixture-microphone');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'settings never capture or unmute');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),settingsMounts,'settings keep peer playback mounted');
+      await assertReachable(devices.getByRole('button',{name:'Close',exact:true}),c.name+' device settings Close');
+      if(process.env.LYNK_LAYOUT_OUTPUT)await page.screenshot({path:path.join(path.resolve(process.env.LYNK_LAYOUT_OUTPUT),'devices-'+c.name+'-'+role+'.png')});
+      await page.keyboard.press('Escape');assert.equal(await devices.count(),0,'Escape dismisses device settings');
+      await page.evaluate(()=>window.fixture.outputNotice('Room audio is paused. Choose an available speaker or system default.'));
+      const outputNotice=page.locator('[data-audio-output-notice]');await outputNotice.waitFor();
+      assert.match(await outputNotice.innerText(),/Room audio is paused/,'output failure remains visible with settings closed');
+      await outputNotice.getByRole('button',{name:'Audio settings',exact:true}).click();await devices.waitFor();
+      await page.keyboard.press('Escape');await page.evaluate(()=>window.fixture.outputNotice(null));
       await reactionsToggle.click();
       await page.getByRole('button',{name:'Chat',exact:true}).click();
       const chat=page.getByRole('dialog',{name:'Chat',exact:true});
@@ -434,6 +540,201 @@ async function webCases(browser,url) {
       console.log('PASS rendered web '+c.name+' '+role+': 1/2/12-person layouts, dock, header, listeners, reactions, chat send/close');
     } catch(error) {await evidence(page,'FAIL-web-'+c.name+'-'+role,error);recordFailure('web-'+c.name+'-'+role,error)} finally {await context.close()}
   }
+}
+
+// Exercise the production RoomInner callbacks and ParticipantsPanel, not copied
+// controls. Media/account boundaries remain fixtures; this is not a live call.
+async function moderationCases(browser,url) {
+  for(const c of cases)for(const role of (process.env.LYNK_MODERATION_ROLES || 'host,co-host,participant,moderator').split(',')) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
+    try {
+      await assertActiveCaptureGuard(page);
+      await page.evaluate(role=>{
+        const f=window.fixture;
+        f.configure({publishers:12,listeners:0});
+        f.roster[1].role=role==='host'?'co-host':'host';
+        if(role==='moderator')f.roster[2].role='moderator';
+        f.deliverRoster();
+      },role);
+      await tick(page);
+      await page.getByRole('button',{name:'Participants',exact:true}).click();
+      const panel=page.getByRole('dialog',{name:'In the room · 12',exact:true});
+      await panel.waitFor();
+      const guest='Participant 03';
+      const mute=panel.getByRole('button',{name:'Mute '+guest,exact:true});
+      const allowed=role!=='participant';
+      assert.equal(await mute.count(),allowed?1:0,role+' individual moderation');
+      assert.equal(await panel.getByRole('button',{name:'Mute Local Host',exact:true}).count(),0,'never moderate self');
+      if(role!=='host')assert.equal(await panel.getByRole('button',{name:'Mute Participant 01',exact:true}).count(),0,'never moderate room host');
+      assert.equal(await panel.getByRole('button',{name:'Make '+guest+' a co-host',exact:true}).count(),role==='host'?1:0,'promotion is host-only');
+      assert.equal(await panel.getByRole('button',{name:'Mute everyone',exact:true}).count(),role==='host'?1:0,'bulk mute is host-only');
+      if(role==='moderator')assert.equal(await panel.getByRole('button',{name:'Remove Participant 02 from the room',exact:true}).count(),0,'moderator cannot kick peer moderator');
+      if(allowed) {
+        for(const [name,action] of [['Mute '+guest,'mute'],['Let '+guest+' unmute','unmute'],['Remove '+guest+' from the room','kick']]) {
+          const button=panel.getByRole('button',{name,exact:true});
+          await button.scrollIntoViewIfNeeded();await tick(page);
+          await assertReachable(button,c.name+' '+role+' '+action);
+          await button.click();
+          await page.waitForFunction(action=>window.fixture.actions.includes(action+':publisher-03'),action);
+          await page.evaluate(action=>window.fixture.failActions=[action],action);
+          await button.click();
+          await page.waitForFunction(()=>window.fixture.toasts.some(t=>t[0]==='error'&&t[1]==='Change not saved'));
+          await page.evaluate(()=>{window.fixture.failActions=[];window.fixture.toasts=[]});
+        }
+      }
+      if(role==='host') {
+        await panel.getByRole('button',{name:'Make '+guest+' a co-host',exact:true}).click();
+        await panel.getByRole('button',{name:'Remove co-host from Participant 01',exact:true}).click();
+        await page.waitForFunction(()=>window.fixture.actions.includes('co-host:publisher-03')&&window.fixture.actions.includes('participant:publisher-01'));
+      }
+      await evidence(page,'moderation-'+c.name+'-'+role);
+      // Realtime role changes must remove and restore controls with the panel open.
+      await page.evaluate(()=>{const f=window.fixture;f.roster[0].role='participant';f.deliverRoster()});await tick(page);
+      assert.equal(await panel.getByRole('button',{name:'Mute '+guest,exact:true}).count(),0,'demotion removes controls immediately');
+      assert.equal(await page.locator('[data-tile="local"]').getByText('Co-host',{exact:true}).count(),0,'demotion removes stale local cohost badge');
+      await page.evaluate(()=>{const f=window.fixture;f.roster[0].role='co-host';f.deliverRoster()});await tick(page);
+      assert.equal(await panel.getByRole('button',{name:'Mute '+guest,exact:true}).count(),1,'promotion restores per-peer controls');
+      if(role!=='host')assert.equal(await page.locator('[data-tile="local"]').getByText('Co-host',{exact:true}).count(),1,'promotion updates local cohost badge');
+      assert.equal(await panel.getByRole('button',{name:'Make '+guest+' a co-host',exact:true}).count(),0,'cohost promotion does not grant host controls');
+      await panel.getByRole('button',{name:'Close',exact:true}).click();
+      await page.getByRole('button',{name:'Participants',exact:true}).click();
+      await panel.waitFor();
+      assert.equal(await panel.getByRole('button',{name:'Mute '+guest,exact:true}).count(),1,'reopen preserves current role');
+      if(role==='host') {
+        await panel.getByRole('button',{name:'Close',exact:true}).click();
+        await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
+        await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+        assert.equal(await page.evaluate(()=>window.fixture.actions.includes('endRoom')),false,'a demoted host exits as co-host without ending everyone’s room');
+        assert.equal(await page.getByRole('dialog',{name:'End this Lynk?',exact:true}).count(),0,'former host must not keep host-end confirmation');
+        assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+        console.log('PASS production moderation '+c.name+' '+role+': 12 members, guarded callbacks, role changes and co-host-only departure');
+        continue;
+      }
+      await page.evaluate(()=>{const f=window.fixture;f.roster[0].status='left';f.deliverRoster()});await tick(page);
+      assert.equal(await page.getByRole('button',{name:'Mute '+guest,exact:true}).count(),0,'inactive actor has no controls');
+      assert.deepEqual(errors,[],role+' moderation runtime errors');
+      assert.deepEqual(unexpectedRequests,[],role+' no live endpoints');
+      console.log('PASS production moderation '+c.name+' '+role+': 12 members, callbacks, failure feedback, role changes, close/reopen');
+    } catch(error) {await evidence(page,'FAIL-moderation-'+c.name+'-'+role,error);recordFailure('moderation-'+c.name+'-'+role,error)} finally {await context.close()}
+  }
+}
+
+async function consentCases(browser,url) {
+  for (const initialRole of ['participant','listener']) {
+    const {page,context}=await createPage(browser,url,cases[0],initialRole);
+    try {
+      if(initialRole==='listener') {
+        await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
+        await tick(page);
+        await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
+        const first=await page.evaluate(()=>window.fixture.actions);
+        assert.ok(!first.includes('mic:true'),'first promotion must respect existing host mute');
+      }
+      // Media adapter currently reports both intents false (manual-off state).
+      // Repeated role changes must not write the original pre-join true values.
+      await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
+      for(let i=0;i<3;i++) {
+        await page.evaluate(()=>window.fixture.configure({role:'listener'}));await tick(page);
+        await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),[], 'promotion must not reset camera/mic intent or override host mute');
+      console.log('PASS capture consent across repeated demotion/promotion from '+initialRole);
+    } finally {await context.close()}
+  }
+}
+
+async function fillCases(browser,url) {
+  for(const c of cases) {
+    const context=await browser.newContext({viewport:{width:c.width,height:c.height}});
+    const page=await context.newPage();
+    try {
+      await page.goto(url+'?rail=fill');
+      await page.locator('[data-tile="local"] video').waitFor();await tick(page);
+      for(const selector of ['[data-tile="local"] video','[data-tile="remote"] canvas']) {
+        assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).objectFit),'cover','portrait media must fill rather than pillarbox');
+        const box=await page.locator(selector).boundingBox();const tile=await page.locator(selector.split(' ')[0]).boundingBox();
+        assert.ok(Math.abs(box.width-tile.width)<3&&Math.abs(box.height-tile.height)<3,'media box fills tile');
+      }
+      const mounts=await page.evaluate(()=>window.fixture.attachments.length);
+      for(let rotation=90;rotation<=360;rotation+=90) {
+        await page.getByRole('button',{name:"Rotate Portrait caller's video clockwise"}).click();await tick(page);
+        const box=await page.locator('[data-tile="remote"] canvas').boundingBox();const tile=await page.locator('[data-tile="remote"]').boundingBox();
+        assert.ok(Math.abs(box.width-tile.width)<3&&Math.abs(box.height-tile.height)<3,'rotated cover fills same tile');
+        assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'rotation never rebuilds media');
+      }
+      for(let interruption=0;interruption<3;interruption++) {
+        await page.evaluate(()=>window.fixture.configure({hasVideo:false}));await tick(page);
+        assert.equal(await page.locator('[data-tile="remote"] canvas').evaluate(el=>getComputedStyle(el).opacity),'0','unavailable video reveals avatar');
+        await page.evaluate(()=>window.fixture.configure({hasVideo:true}));await tick(page);
+        assert.equal(await page.locator('[data-tile="remote"] canvas').evaluate(el=>getComputedStyle(el).opacity),'1','available video returns');
+        assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'fallback preserves decoder and audio subscription');
+      }
+      await page.setViewportSize({width:c.height,height:c.width});await tick(page);
+      const resized=await page.locator('[data-tile="remote"] canvas').boundingBox();const resizedTile=await page.locator('[data-tile="remote"]').boundingBox();
+      assert.ok(Math.abs(resized.width-resizedTile.width)<3&&Math.abs(resized.height-resizedTile.height)<3,'viewport rotation stays filled');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'viewport rotation never rebuilds media');
+      await evidence(page,'fill-'+c.name);
+      console.log('PASS portrait local video and remote canvas cover '+c.name+' with stable quarter turns');
+    } catch(error){recordFailure('fill-'+c.name,error)}finally{await context.close()}
+  }
+}
+
+async function countdownCases(browser,url) {
+  for (const role of ['host','co-host','participant','moderator']) {
+    const c={name:'countdown-'+role,width:320,height:700};
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
+    try {
+      await page.evaluate(()=>{const now=Date.now();Date.now=()=>now;window.dispatchEvent(new Event('pageshow'));});await tick(page);
+      const timer=page.getByRole('timer');
+      assert.match(await timer.textContent(), /Time left [45]:[0-5][0-9]/, 'all roles see the initial five-minute allowance');
+      assert.equal(await timer.getAttribute('aria-live'), 'off', 'do not announce every tick');
+      const row=page.locator('[data-room-countdown]');
+      assert.equal(await row.getAttribute('data-warning'), 'false');
+      await assertFullyVisibleCard(row,'countdown remains legible on narrow phone');
+      const [stageBounds]=await dimensions(page.locator('[data-stage-participants]'));
+      const [dockBounds]=await dimensions(page.locator('[data-room-controls]'));
+      assert.ok(stageBounds.bottom<=dockBounds.y,'settled countdown stage must end above dock');
+      for(const tile of await dimensions(page.locator('[data-tile]')))assert.ok(tile.bottom<=dockBounds.y,'initial participant tile must not extend behind dock');
+      console.log('PASS countdown initial bounds '+role+': '+JSON.stringify({stageBottom:stageBounds.bottom,dockTop:dockBounds.y}));
+      await evidence(page,'countdown-'+role+'-initial');
+      const initial=await timer.textContent();
+      await page.evaluate(()=>window.fixture.configure({publishers:12}));await tick(page);
+      assert.equal(await timer.textContent(),initial,'roster changes do not reset the deadline');
+      await page.evaluate(()=>{Date.now=()=>Date.parse(window.fixture.deadline)-30000;window.dispatchEvent(new Event('pageshow'));});await tick(page);
+      assert.equal(await row.getAttribute('data-warning'),'true');
+      assert.match(await row.textContent(),/Time left 0:30.*Ending in 30 seconds or less/);
+      await assertFullyVisibleCard(row,'thirty-second warning is not truncated');
+      await evidence(page,'countdown-'+role+'-30sec');
+      await page.setViewportSize({width:700,height:320});await tick(page);
+      await assertFullyVisibleCard(row,'warning remains visible in landscape');
+      // Simulate suspended timers: only a visibility event, not a timer tick,
+      // may catch the display up. No new local budget on resume.
+      await page.evaluate(()=>{Date.now=()=>Date.parse(window.fixture.deadline)-7000;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'));});await tick(page);
+      assert.match(await timer.textContent(),/0:07/);
+      await page.evaluate(()=>{window.fixture.actions.length=0;Date.now=()=>Date.parse(window.fixture.deadline)+1000;window.dispatchEvent(new Event('pageshow'));});await tick(page);
+      assert.ok((await page.evaluate(()=>window.fixture.actions)).includes('camera:false'));
+      assert.ok((await page.evaluate(()=>window.fixture.actions)).includes('mic:false'));
+      const stoppedActions=await page.evaluate(()=>window.fixture.actions.slice());
+      await page.evaluate(()=>{window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'));});await tick(page);
+      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),stoppedActions,'expiry callback fires once across repeated resumes');
+      if(role!=='host') {
+        assert.equal(await page.getByRole('dialog',{name:'Session time limit'}).count(),0,'guests never see host billing paywall');
+        assert.match(await timer.textContent(),/Session ended/);
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+    } finally {await context.close()}
+  }
+  for(const deadline of ['22','unlimited']) {
+    const {page,context}=await createPage(browser,url,{name:'latejoin',width:390,height:844},'participant','web','ready',deadline);
+    try {
+      if(deadline==='unlimited')assert.equal(await page.getByRole('timer').count(),0,'unlimited server room has no fabricated countdown');
+      else {
+        assert.match(await page.getByRole('timer').textContent(),/0:2[0-2]/,'late join uses remaining server time, not five minutes');
+        assert.equal(await page.locator('[data-room-countdown]').getAttribute('data-warning'),'true');
+      }
+    } finally {await context.close()}
+  }
+  console.log('PASS countdown all roles, initial/late join, 30-second warning, background return, expiry and unlimited rooms');
 }
 
 async function timeUpCases(browser,url) {
@@ -536,32 +837,40 @@ async function keyboardCase(browser,url) {
     await page.reload();
     await page.locator('main[data-room-phase="connected"]').waitFor();
     await tick(page);
-    const privacyNotice=page.locator('[data-room-viewport] > [class*="alert-anticapture"]');
-    const initialNoticeHeight=(await privacyNotice.boundingBox()).height;
+    await assertActiveCaptureGuard(page);
     const mediaMounts=await page.evaluate(()=>window.fixture.attachments.length);
     await assertWebGeometry(page,c);
-    await page.keyboard.press('Enter');await privacyNotice.waitFor({state:'hidden'});
-    // Drive the installed privacy library's own warning state. Its wrapped
-    // message must take space away from content without pushing the dock out.
-    await page.keyboard.down('F12');await tick(page);await page.keyboard.up('F12');
-    await privacyNotice.waitFor({state:'visible'});
-    assert.match(await privacyNotice.textContent(),/prohibited from being copied or captured/);
-    // Exercise user-enlarged text independently of the notice's normal font.
-    // Preserve the real message, DOM and events; only increase its font size.
-    await privacyNotice.evaluate(el=>el.style.setProperty('font-size','20px','important'));await tick(page);
-    assert.ok((await privacyNotice.boundingBox()).height>initialNoticeHeight,'capture warning must exercise a multiline notice');
-    const noticeLines=await privacyNotice.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el.querySelector('p'));return range.getClientRects().length});
-    assert.ok(noticeLines>=2,'enlarged privacy warning must actually wrap across multiple lines');
     await page.evaluate(()=>window.setFixtureViewport({height:310,offsetTop:70}));await tick(page);
     await assertWebGeometry(page,c,{top:70,height:310});
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts,'multiline notice and keyboard resize preserve media mounts');
     await page.getByRole('button',{name:'Chat',exact:true}).click();
     const chat=page.getByRole('dialog',{name:'Chat',exact:true});
     await page.evaluate(()=>window.setFixtureViewport({height:310,offsetTop:70}));await tick(page);
     const targets=page.getByRole('dialog',{name:'Chat',exact:true}).locator('button[aria-label="Close"],button[aria-label="Send message"],input');
     assertContained(await dimensions(targets),{left:0,right:390,top:70,bottom:380},'keyboard chat');
     await assertReachable(targets,'keyboard chat');
-    await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Keyboard remains usable');
+    const input=chat.getByRole('textbox',{name:'Message',exact:true});
+    await input.fill('Keyboard remains usable');
+    await page.keyboard.press('Control+p');
+    const recovery=page.getByRole('dialog',{name:'Sneaky Lynk is protected.',exact:true});
+    await recovery.waitFor();
+    await page.evaluate(()=>window.setFixtureViewport({height:240,offsetTop:70}));await tick(page);
+    const returnButton=recovery.getByRole('button',{name:'Return to room',exact:true});
+    assert.equal(await returnButton.evaluate(el=>!!el.closest('[inert]')),false,'recovery escapes the open chat inert subtree');
+    await page.keyboard.press('Tab');
+    assert.equal(await returnButton.evaluate(el=>el===document.activeElement),true,'Tab stays on recovery above the chat focus trap');
+    const recoveryScroll=recovery.locator('[data-secure-capture-blackout-scroll]');
+    assert.equal(await recoveryScroll.evaluate(el=>el.scrollHeight>el.clientHeight),true,'short keyboard viewport has a real recovery scroll surface');
+    await returnButton.scrollIntoViewIfNeeded();
+    assertContained(await dimensions(returnButton),{left:0,right:390,top:70,bottom:310},'short keyboard Return');
+    await assertReachable(returnButton,'short keyboard Return');
+    await returnButton.click();
+    await recovery.waitFor({state:'detached'});
+    assert.equal(await input.evaluate(el=>el===document.activeElement),true,'Return restores the chat input');
+    assert.equal(await input.inputValue(),'Keyboard remains usable','recovery retains the draft');
+    await page.evaluate(()=>window.setFixtureViewport({height:310,offsetTop:70}));await tick(page);
+    const log=chat.getByRole('log',{name:'Room messages'});
+    await log.evaluate(el=>{el.scrollTop=0});await log.focus();await page.keyboard.press('PageDown');await tick(page);
+    assert.ok(await log.evaluate(el=>el.scrollTop)>0,'focused message history supports PageDown');
     await chat.getByRole('button',{name:'Send message',exact:true}).click();
     await page.waitForFunction(()=>window.fixture.sent.length===1);
     await chat.getByRole('button',{name:'Close',exact:true}).click();
@@ -570,7 +879,7 @@ async function keyboardCase(browser,url) {
     await assertWebGeometry(page,c,{top:110,height:310});
     await page.evaluate(()=>window.setFixtureViewport({height:844,offsetTop:0}));await tick(page);
     await assertWebGeometry(page,c);
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts,'notice, chat and keyboard resize/scroll never detach media');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts,'recovery, chat and keyboard resize/scroll never detach media');
     assert.deepEqual(errors,[]);
     await evidence(page,'web-keyboard-restored');
     console.log('PASS keyboard visualViewport resize, scroll offset, send, close and restore');
@@ -627,10 +936,10 @@ async function groupStageCase(browser,url) {
   const c={...viewport,name:'large-room-'+viewport.name};
   const {page,context,errors}=await createPage(browser,url,c,'host');
   try {
-    await page.evaluate(()=>window.fixture.configure({publishers:20,listeners:12}));await tick(page);
-    assert.equal(await page.locator('[data-tile]').count(),20,'every publisher must have one tile');
+    await page.evaluate(()=>window.fixture.configure({publishers:30,listeners:0}));await tick(page);
+    assert.equal(await page.locator('[data-tile]').count(),30,'every publisher must have one tile');
     await assertWebGeometry(page,c);
-    assert.match(await page.locator('[data-room-listeners] > p').textContent(),/^Listeners · 12/,'audience row must be labelled as listeners');
+    assert.equal(await page.locator('[data-room-listeners]').count(),0,'all30 guests are publishers in this stage fixture');
     if(c.width>=600&&c.height<=500) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
@@ -643,45 +952,73 @@ async function groupStageCase(browser,url) {
     }
     await evidence(page,'web-'+c.name+'-initial');
     const count=await page.evaluate(()=>window.fixture.attachments.length);
-    assert.ok(count>=19,'real remote canvas refs must be mounted before checking media stability');
-    const lastCard=page.locator('[data-stage-card="publisher-19"]');
-    const last=page.getByRole('button',{name:'Focus Participant 19',exact:true});
+    assert.ok(count>=29,'real remote canvas refs must be mounted before checking media stability');
+    const gallery=page.locator('[data-stage-scroll]');
+    const pageCount=Number(await gallery.getAttribute('data-stage-pages'));
+    assert.ok(pageCount>1,'large rooms use multiple guest pages');
+    assert.equal(await gallery.evaluate(el=>getComputedStyle(el).overflowX),'auto','the gallery pages horizontally');
+    assert.equal(await gallery.evaluate(el=>getComputedStyle(el).overflowY),'hidden','the guest gallery is not a vertical feed');
+    const hiddenGuestButton=page.locator('[data-guest-page="1"] button').first();
+    await hiddenGuestButton.evaluate(el=>el.focus());
+    assert.equal(await hiddenGuestButton.evaluate(el=>el===document.activeElement),false,'inactive gallery pages are inert to keyboard focus');
+    await page.getByRole('button',{name:'Next guest page',exact:true}).click();await tick(page);
+    assert.equal(await gallery.getAttribute('data-stage-page'),'1','next page advances the guest gallery');
+    const [galleryBox]=await dimensions(gallery);
+    const [fixedHost]=await dimensions(page.locator('[data-stage-card][data-focused="true"]'));
+    assert.ok(fixedHost.x>=galleryBox.x-1&&fixedHost.right<=galleryBox.right+1,'the host stays horizontally fixed while guest pages move');
+    await gallery.focus();await page.keyboard.press('ArrowLeft');await tick(page);
+    assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
+    const lastCard=page.locator('[data-stage-card="publisher-29"]');
+    const last=page.getByRole('button',{name:'Focus Participant 29',exact:true});
     await lastCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(lastCard,c.name+' last participant');
     await evidence(page,'web-'+c.name+'-last-participant');
     await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate video canvases');
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
-    const focused=page.locator('[data-stage-card="publisher-19"][data-focused="true"]');
+    const focused=page.locator('[data-stage-card="publisher-29"][data-focused="true"]');
     assert.equal(await focused.count(),1,'clicked participant becomes focused');
     await assertFullyVisibleCard(focused,c.name+' newly focused participant');
     await evidence(page,'web-'+c.name+'-focused-participant');
     // Pinning exposes Reset focus, which must not steal enough height to trap
     // another thumbnail underneath the sticky featured participant.
-    const nextCard=page.locator('[data-stage-card="publisher-18"]');
+    const nextCard=page.locator('[data-stage-card="publisher-28"]');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(nextCard,c.name+' participant after pinning');
-    await assertReachable(page.getByRole('button',{name:'Focus Participant 18',exact:true}),c.name+' focus after pinning');
+    await assertReachable(page.getByRole('button',{name:'Focus Participant 28',exact:true}),c.name+' focus after pinning');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'browsing after pinning must preserve media mounts');
-    // Re-clicking the already pinned participant does not change its React
-    // state key. It must still reveal the full picture after outer scrolling.
-    await last.click();await tick(page);
-    await assertFullyVisibleCard(focused,c.name+' refocused same participant');
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'refocusing the same publisher preserves media mounts');
+    // A pinned card has an explicit Unpin action. Toggling it and pinning
+    // again changes the view without changing any media ownership.
+    await page.getByRole('button',{name:'Unpin Participant 29',exact:true}).click();await tick(page);
+    assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'unpin restores host view');
+    await lastCard.scrollIntoViewIfNeeded();await tick(page);await last.click();await tick(page);
+    await assertFullyVisibleCard(focused,c.name+' repinned participant');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'unpin/repin preserves media mounts');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
-    await page.evaluate(()=>window.fixture.configure({publishers:19}));await tick(page);
-    assert.equal(await page.locator('[data-tile]').count(),19,'departed publisher is removed');
+    await page.evaluate(()=>window.fixture.configure({publishers:29}));await tick(page);
+    assert.equal(await page.locator('[data-tile]').count(),29,'departed publisher is removed');
     assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'departed focus falls back to the host');
     await assertFullyVisibleCard(page.locator('[data-stage-card="local"][data-focused="true"]'),c.name+' fallback focus after departure');
-    await page.evaluate(()=>window.fixture.configure({publishers:20}));await tick(page);
-    assert.equal(await page.locator('[data-tile]').count(),20,'new participant joins without duplicates');
+    await page.evaluate(()=>window.fixture.configure({publishers:30}));await tick(page);
+    assert.equal(await page.locator('[data-tile]').count(),30,'new participant joins without duplicates');
+    // Leave from the last guest page all the way back to a two-person call.
+    // The survivor remains mounted and the gallery must not retain blank pages.
+    await gallery.evaluate(el=>{el.scrollLeft=el.scrollWidth;el.dispatchEvent(new Event('scroll'))});await tick(page);
+    await page.evaluate(()=>window.fixture.configure({publishers:2,listeners:0}));await tick(page);
+    assert.equal(await gallery.getAttribute('data-stage-pages'),'1');
+    assert.equal(await gallery.getAttribute('data-stage-page'),'0');
+    assert.equal(await gallery.evaluate(el=>el.scrollLeft),0,'departed final pages reset the scroll offset');
+    const duo=await dimensions(page.locator('[data-stage-card]'));
+    assert.ok(duo[0].bottom<=duo[1].y,'group-to-duo transition restores the vertical stack');
+    await page.evaluate(()=>window.fixture.configure({publishers:30,listeners:0}));await tick(page);
     // A separate default-view capture avoids presenting the intentional
     // roster-browsing scroll position as the room's initial composition.
     await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page);
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
     assert.deepEqual(errors,[]);
     await evidence(page,'web-'+c.name);
-    console.log('PASS 20-person rendered stage '+c.name+': full last tile visible, focus, stable canvas mounts, leave fallback, rejoin');
+    console.log('PASS 30-person rendered stage '+c.name+': full last tile visible, focus, stable canvas mounts, leave fallback, rejoin');
   } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
 }
@@ -690,7 +1027,7 @@ async function nativeCases(browser,url) {
   for(const c of cases) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','native');
     try {
-      for(const publishers of [1,2,12,20]) {
+      for(const publishers of [1,2,10,20,30]) {
         await page.evaluate(publishers=>window.fixture.configure({publishers}),publishers);await tick(page);
         assert.equal(await page.locator('[data-testid^="native-tile-"]').count(),publishers,c.name+' real native stage count');
       }
@@ -699,7 +1036,7 @@ async function nativeCases(browser,url) {
       const [stageRect]=await dimensions(stage),[dockRect]=await dimensions(dock);
       assert.ok(stageRect.height>0&&stageRect.bottom<=dockRect.y+1,c.name+': measured native stage stays above dock');
       const nativeMounts=await page.evaluate(()=>window.fixture.nativeMounts.length);
-      assert.ok(nativeMounts>=20,'real native stage must mount every media boundary');
+      assert.ok(nativeMounts>=30,'real native stage must mount every media boundary');
       const last=page.getByTestId('native-tile-publisher-19');
       await last.scrollIntoViewIfNeeded();await tick(page);
       await assertFullyVisibleCard(last,c.name+' native last participant');
@@ -729,8 +1066,232 @@ async function nativeCases(browser,url) {
       assert.deepEqual(errors,[],c.name+' native runtime errors');
       assert.deepEqual(unexpectedRequests,[],c.name+' native must not access live endpoints');
       await evidence(page,'native-'+c.name);
-      console.log('PASS actual native stage+dock via RNW '+c.name+': 1/2/12/20 participants, last tile, stable mounts, video/audio, safe areas, reactions, overlay restore');
+      console.log('PASS actual native stage+dock via RNW '+c.name+': 1/2/10/20/30 participants, last tile, stable mounts, video/audio, safe areas, reactions, overlay restore');
     } catch(error) {await evidence(page,'FAIL-native-'+c.name,error);recordFailure('native-'+c.name,error)} finally {await context.close()}
+  }
+}
+
+async function recoveryCases(browser,url) {
+  const c={name:'room-recovery',width:390,height:844};
+  for(const mode of ['throw','full','timeout']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','recovery&join='+mode);
+    try {
+      if(mode==='timeout')await page.clock.runFor(25001);
+      const retry=page.getByRole('button',{name:'Try again',exact:true});await retry.waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),1);
+      assert.doesNotMatch(await page.locator('body').innerText(),/SECRET|slide you in|Notify me/);
+      if(mode==='timeout') {
+        await page.evaluate(()=>window.fixture.resolveJoin());await tick(page);
+        assert.equal(await page.locator('main[data-room-phase="connected"]').count(),0,'late timed-out admission must not activate capture');
+      }
+      await page.evaluate(()=>window.fixture.joinMode=null);await retry.click();
+      await page.locator('main[data-room-phase="connected"]').waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),2,'manual retry performs one new checked admission');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      await assertActiveCaptureGuard(page);await tick(page);
+      const canvas=await page.locator('canvas').first().elementHandle();
+      const mounted=await page.evaluate(()=>window.fixture.attachments.length);
+      await page.evaluate(()=>window.fixture.configure({transport:'error'}));await tick(page);
+      assert.match(await page.locator('[role=status]').allTextContents().then(parts=>parts.join(' ')),/Disconnected/);
+      assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'transport error retains admitted room');
+      assert.equal(await page.locator('canvas').first().evaluate((el,old)=>el===old,canvas),true);
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');
+      assert.doesNotMatch(await page.locator('body').innerText(),/SECRET relay/);
+      await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual room recovery '+mode+': bounded admission, safe retry/copy, controls and player retained on transport failure, leave');
+    }catch(error){recordFailure('recovery-'+mode,error)}finally{await context.close()}
+  }
+  for(const mode of ['join','cancel','hidden','hidden-batch','account-batch']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','recovery-auto&join=full');
+    try {
+      const automatic=page.getByRole('button',{name:'Try automatically',exact:true});await automatic.waitFor();
+      await page.clock.runFor(31000);assert.equal(await page.evaluate(()=>window.fixture.joinCalls),1,'full rooms never retry without opt-in');
+      await automatic.click();await page.clock.runFor(5001);await tick(page);
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),2,'opt-in performs one checked admission after five seconds');
+      assert.match(await page.locator('body').innerText(),/Next attempt in/);
+      await page.getByRole('button',{name:'Stop automatic tries',exact:true}).click();
+      await page.clock.runFor(31000);assert.equal(await page.evaluate(()=>window.fixture.joinCalls),2,'Stop cancels scheduled retries');
+      await automatic.click();
+      if(mode==='join') {
+        await page.evaluate(()=>window.fixture.joinMode=null);
+        await page.clock.runFor(5001);await page.locator('main[data-room-phase="connected"]').waitFor();
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),3);
+        assert.equal(await page.evaluate(()=>window.fixture.joinArgs.every(args=>args[1]===true)),true,'automatic admission preserves anonymous intent');
+        assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'automatic entry never starts unreviewed capture');
+      } else {
+        await page.evaluate(()=>window.fixture.joinMode='timeout');
+        await page.clock.runFor(5001);await tick(page);
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),3);
+        await page.evaluate(()=>window.fixture.configure({hasVideo:false}));await tick(page);
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),3,'media metadata cannot replace an owned admission request');
+        if(mode==='cancel')await page.getByRole('button',{name:'Stop automatic tries',exact:true}).click();
+        else if(mode==='account-batch')await page.evaluate(()=>{window.fixture.switchAccount({id:'another-account'});window.fixture.switchAccount(window.fixture.originalUser)});
+        else await page.evaluate(batch=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));if(batch){Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))}},mode==='hidden-batch');
+        await page.evaluate(()=>window.fixture.resolveJoin());await tick(page);
+        assert.equal(await page.locator('main[data-room-phase="connected"]').count(),0,'cancelled/backgrounded late admission cannot start media');
+        assert.equal(await page.evaluate(()=>window.fixture.actions.filter(action=>action==='leaveRoom').length),mode==='account-batch'?0:1,'only the unchanged owner can release an abandoned seat');
+        await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))});
+        await page.clock.runFor(31000);assert.equal(await page.evaluate(()=>window.fixture.joinCalls),3,'returning to foreground never opts in again');
+        await automatic.waitFor();
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS full-room '+mode+': opt-in, paced single-flight admission, stop, preserved anonymity, cancelled late-seat cleanup and foreground boundaries');
+    }catch(error){recordFailure('full-room-'+mode,error)}finally{await context.close()}
+  }
+  for(const mode of ['throw','timeout']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry&join='+mode);
+    try {
+      if(mode==='timeout')await page.clock.runFor(20001);
+      const retry=page.getByRole('button',{name:'Try again',exact:true});await retry.waitFor();
+      assert.match(await page.locator('body').innerText(),/Couldn't load this Lynk/);
+      assert.doesNotMatch(await page.locator('body').innerText(),/SECRET/);
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      if(mode==='timeout'){await page.evaluate(()=>window.fixture.resolveLookup());await tick(page);await retry.waitFor();}
+      await page.evaluate(()=>window.fixture.joinMode=null);await retry.click();
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'retried audio-room lookup must not capture video');
+      assert.equal(await page.evaluate(()=>window.fixture.lookupCalls),2);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual room lookup '+mode+': bounded no-capture failure, ignores late result, retry reaches prejoin');
+    }catch(error){recordFailure('entry-'+mode,error)}finally{await context.close()}
+  }
+}
+
+async function entryIdentityCases(browser,url) {
+  const c=cases.find(c=>c.name==='small-phone')||cases[0];
+  for(const auth of ['unhydrated','loading','signed-out']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry&auth='+auth);
+    try {
+      await page.getByRole('heading',{name:auth==='signed-out'?'Sign in to open this Lynk':'Checking your account',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.lookupCalls),0,'signed-out/persisted/loading profile cannot look up room');
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      if(auth==='signed-out'){await page.getByRole('button',{name:'Sign in',exact:true}).click();assert.equal(await page.evaluate(()=>window.fixture.routes.at(-1)),'/auth/login?returnTo=%2Ffeed%2Fsneaky-lynk%2Froom%2Ffixture-room');}
+      await page.evaluate(()=>window.fixture.setAuthState({_hasHydrated:true,isAuthenticated:true,authStatus:'authenticated'}));
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),['fixture-room']);
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web auth '+auth+': no lookup/media until signed in; exact-room prejoin retained');
+    }catch(error){recordFailure('entry-auth-'+auth,error)}finally{await context.close()}
+  }
+  for(const id of ['', '..', 'room/other', 'room?isHost=1', 'room%252fother', 'room\n']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry&roomId='+encodeURIComponent(id));
+    try {
+      await page.getByText('This Lynk link is incomplete or invalid. Ask the host for a new link.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.lookupCalls),0,'malformed room ID cannot look up another room');
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web malformed room link: terminal guidance, no lookup/admission/media');
+    }catch(error){recordFailure('entry-malformed-'+JSON.stringify(id),error)}finally{await context.close()}
+  }
+  for(const hint of ['isHost=1','viaInvite=1','identity=named','identity=anonymous','identity=error']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry&'+hint);
+    try {
+      if(hint==='identity=error') {
+        await page.getByRole('button',{name:'Try again',exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);
+        assert.doesNotMatch(await page.locator('body').innerText(),/SECRET/);
+        await page.evaluate(()=>window.fixture.identityRecovered=true);
+        await page.getByRole('button',{name:'Try again',exact:true}).click();
+      }
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'hints never admit or grant media consent');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'authoritative audio-only mode suppresses camera preview');
+      if(hint==='identity=named'||hint==='identity=anonymous') {
+        assert.equal(await page.getByRole('switch',{name:'Join anonymously'}).count(),0,'active identity cannot be deceptively changed');
+        assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Rejoining as Anon 07/:/Rejoining with your profile/);
+      } else {
+        await page.evaluate(()=>window.fixture.deferVerify=true);
+        await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+        await page.getByRole('switch',{name:'Join anonymously'}).click();
+        await page.evaluate(()=>window.fixture.pendingVerify());
+        await tick(page);
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
+        await page.evaluate(()=>window.fixture.deferVerify=false);
+      }
+      await page.getByRole('button',{name:hint==='identity=named'?'Join Lynk':'Join Anonymously',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.joinCalls===1);
+      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
+      assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);
+      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][0]),'fixture-room','the reviewed exact room reaches admission');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web entry '+hint+': explicit media review, authoritative membership identity, guarded deferred verification');
+    }catch(error){recordFailure('entry-identity-'+hint,error)}finally{await context.close()}
+  }
+}
+
+async function entryCancellationCases(browser,url) {
+  const c=cases.find(c=>c.name==='small-phone')||cases[0];
+  {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
+    try {
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.evaluate(()=>{window.fixture.joinMode='timeout';window.fixture.publishRequests=0;});
+      await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+      await page.waitForFunction(()=>window.fixture.joinCalls===1&&window.fixture.resolveJoin);
+      await page.evaluate(()=>{const f=window.fixture;f.joinMode=null;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.resolveJoin();});
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.publishRequests),0,'cached identity cannot revive admission after status-only sign-out');
+      assert.equal(await page.locator('main[data-room-phase="connected"]').count(),0);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web admission auth roundtrip: delayed success cannot enable publishing');
+    }catch(error){recordFailure('entry-admission-auth-roundtrip',error)}finally{await context.close()}
+  }
+
+  for(const cancel of ['back','account-roundtrip','auth-roundtrip','identity-roundtrip','microphone-roundtrip']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
+    try {
+      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.evaluate(()=>window.fixture.deferVerify=true);
+      await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+      if(cancel==='back')await page.getByRole('button',{name:'Back',exact:true}).click();
+      if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});
+      if(cancel==='auth-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.pendingVerify();});
+      if(cancel==='identity-roundtrip'){await page.getByRole('switch',{name:'Join anonymously'}).click();await page.getByRole('switch',{name:'Join anonymously'}).click();}
+      if(cancel==='microphone-roundtrip'){await page.getByRole('button',{name:'Mute microphone',exact:true}).click();await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();}
+      await page.evaluate(()=>window.fixture.pendingVerify());await tick(page);
+      assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'cancelled verification must not admit');
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web entry '+cancel+': synchronous stale-consent revocation');
+    }catch(error){recordFailure('entry-cancel-'+cancel,error)}finally{await context.close()}
+  }
+}
+
+async function roomShareCases(browser,url) {
+  const c=cases.find(c=>c.name==='small-phone')||cases[0];
+  for(const cancel of ['leave','dismiss','private-copy']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant');
+    try {
+      await assertActiveCaptureGuard(page);
+      await page.locator('main[data-room-phase="connected"]').waitFor();
+      await page.evaluate(cancel=>{
+        const f=window.fixture;f.shareCalls=[];f.copies=[];
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>f.copies.push(text)}});
+        Object.defineProperty(navigator,'share',{configurable:true,value:cancel==='private-copy'?undefined:data=>new Promise((resolve,reject)=>{f.shareCalls.push(data);f.rejectShare=reject;f.resolveShare=resolve;})});
+        if(cancel==='private-copy')f.setRoomSnapshot({id:'fixture-room',title:'Private friends',status:'open',isPublic:false,hasVideo:true});
+      },cancel);
+      const share=page.getByRole('button',{name:'Share invite link',exact:true});
+      await share.click();
+      if(cancel==='private-copy'){
+        await page.waitForFunction(()=>window.fixture.copies.length===1);
+        assert.match(await page.evaluate(()=>window.fixture.copies[0]),/requires access/);
+        assert.equal((await page.evaluate(()=>window.fixture.copies[0])).split('\n').at(-1),'https://dvntapp.live/sneaky-lynk/room/fixture-room','clipboard points to the exact active room without media/identity hints');
+        assert.match(await page.evaluate(()=>window.fixture.toasts.at(-1)[2]),/Only people with access/);
+      }else{
+        await share.click();assert.equal(await page.evaluate(()=>window.fixture.shareCalls.length),1,'repeat taps do not stack share sheets');
+        assert.equal(await page.evaluate(()=>window.fixture.shareCalls[0].url),'https://dvntapp.live/sneaky-lynk/room/fixture-room','system share points to the exact active room');
+        if(cancel==='leave')await page.locator('header').getByRole('button',{name:'Leave Lynk',exact:true}).click();
+        await page.evaluate(cancel=>window.fixture.rejectShare(Object.assign(Error('sheet closed'),{name:cancel==='dismiss'?'AbortError':'UnknownError'})),cancel);await tick(page);
+        assert.equal(await page.evaluate(()=>window.fixture.copies.length),0,'dismissed/abandoned sharing never falls back to clipboard');
+        assert.equal(await page.evaluate(()=>window.fixture.toasts.some(t=>String(t[1]).includes("Couldn't share"))),false);
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS actual web sharing '+cancel+': single flight, private access copy, interruption-safe fallback');
+    }catch(error){recordFailure('sharing-'+cancel,error)}finally{await context.close()}
   }
 }
 
@@ -751,8 +1312,9 @@ async function main() {
         window.eval(assets.js);await new Promise(resolve=>setTimeout(resolve,350));
         assert.ok(window.fixture,rail+' fixture mounted');
         assert.ok(window.document.querySelector(rail==='web'?'main[data-room-phase="connected"]':'[data-native-room] [role="button"]'),rail+' actual component mounted: '+window.document.body.innerHTML.slice(0,1200));
-        if(rail==='web')assert.ok(window.document.querySelector('[role="timer"]'),'host fixture must exercise the real final-minute timer badge');
-        for(const publishers of [1,2,12,20]) {
+        if(rail==='web')assert.doesNotMatch(window.document.body.textContent,/Web viewers in room|capture protection limited on web/i,'the actual room omits the banner even with a web peer present');
+        if(rail==='web')assert.ok(window.document.querySelector('[role="timer"]'),'host fixture must exercise the real always-visible timer badge');
+        for(const publishers of [1,2,10,20,30]) {
           window.fixture.configure({publishers});await new Promise(resolve=>setTimeout(resolve,30));
           assert.equal(window.document.querySelectorAll(rail==='web'?'[data-tile]':'[data-testid^="native-tile-"]').length,publishers,rail+' rendered participant count');
         }
@@ -771,7 +1333,7 @@ async function main() {
         assert.deepEqual(errors,[],rail+' runtime errors');
       } finally {await window.happyDOM.close()}
     }
-    console.log('PASS actual React web/native stage+dock DOM smoke, 1/2/12/20 rosters and time-limit handlers; browser geometry was not run');return;
+    console.log('PASS actual React web/native stage+dock DOM smoke, 1/2/10/20/30 rosters and time-limit handlers; browser geometry was not run');return;
   }
   const server=http.createServer((req,res)=>{
     if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript');res.end(assets.js)}
@@ -785,7 +1347,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');

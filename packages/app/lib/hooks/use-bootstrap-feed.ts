@@ -1,3 +1,4 @@
+import { capturePostReadOwner } from "@dvnt/app/lib/posts/post-read-owner";
 /**
  * Bootstrap Feed Hook
  *
@@ -10,7 +11,7 @@
  * Cache hydration strategy:
  * 1. Call bootstrap-feed edge function (1 request)
  * 2. Seed the infinite feed query cache with posts
- * 3. Seed the unread counts cache with viewer context
+ * 3. Leave unread totals to the authoritative viewer-scoped query
  * 4. Seed like state cache per post
  * 5. Return stories data for the StoriesBar
  */
@@ -22,10 +23,8 @@ import { useAppStore } from "@dvnt/app/lib/stores/app-store";
 import { isFeatureEnabled } from "@dvnt/app/lib/feature-flags";
 import { bootstrapApi, type BootstrapFeedResponse } from "@dvnt/app/lib/api/bootstrap";
 import { postKeys } from "@dvnt/app/lib/hooks/use-posts";
-import { messageKeys } from "@dvnt/app/lib/hooks/use-messages";
 import { seedLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import { useScreenTrace } from "@dvnt/app/lib/perf/screen-trace";
-import { useUnreadCountsStore } from "@dvnt/app/lib/stores/unread-counts-store";
 import {
   normalizeTextPostTheme,
   resolveTextPostPresentation,
@@ -35,33 +34,6 @@ import {
  * Hydrate TanStack Query cache from bootstrap response.
  * This replaces 5+ individual queries with cache writes from a single response.
  */
-/**
- * Would hydrating this response destroy data we already have?
- *
- * Bootstrap is an ACCELERATION — it exists to put the first page on screen
- * without waiting on five round-trips. It is not authoritative. When the edge
- * function answers with an empty feed while the ordinary paginated query has
- * already filled the cache, writing it through blanks the screen: observed live
- * as `getFeedPostsPaginated success, count: 10` followed by
- * `[BootstrapFeed] Hydrated cache: 0 posts, 0 stories` and a "No Posts Yet"
- * empty state over ten perfectly good posts. Same mechanism empties the stories
- * row.
- *
- * An empty accelerator is a no-op, never a wipe.
- */
-function wouldClobber(
-  queryClient: ReturnType<typeof useQueryClient>,
-  data: BootstrapFeedResponse,
-): boolean {
-  if (data.posts?.length) return false;
-  const existing = queryClient.getQueryData<{ pages?: { data?: unknown[] }[] }>(
-    postKeys.feedInfinite(useAppStore.getState().nsfwEnabled),
-  );
-  const cachedCount =
-    existing?.pages?.reduce((n, page) => n + (page?.data?.length ?? 0), 0) ?? 0;
-  return cachedCount > 0;
-}
-
 function hydrateFromBootstrap(
   queryClient: ReturnType<typeof useQueryClient>,
   userId: string,
@@ -98,6 +70,8 @@ function hydrateFromBootstrap(
           kind === "text" ? textPresentation.textSlides.length : undefined,
         createdAt: p.createdAt,
         isNSFW: p.isNSFW,
+        isSpicyLocked: p.isSpicyLocked,
+        spicyAccessViewerId: p.spicyAccessViewerId,
         location: p.location,
         likes: p.likes,
         comments: p.commentsCount,
@@ -108,7 +82,8 @@ function hydrateFromBootstrap(
           avatar: p.author.avatar,
           verified: p.author.verified,
         },
-        media: media.map((m) => ({
+        media: media.map((m, index) => ({
+          order: m.order ?? index,
           type: m.type,
           url: m.url,
           ...(m.mimeType ? { mimeType: m.mimeType } : {}),
@@ -128,27 +103,14 @@ function hydrateFromBootstrap(
     hasMore: data.hasMore,
   };
 
-  // Never seed an EMPTY page. The bootstrap edge function scopes spicy to
-  // followed authors only, while the client feed query returns all public
-  // spicy posts — so seeding its 0 results marked the cache "loaded" and the
-  // real query never ran, leaving the spicy feed blank after the toggle.
-  if (feedPage.data.length > 0) {
-    queryClient.setQueryData(
-      postKeys.feedInfinite(useAppStore.getState().nsfwEnabled),
-      { pages: [feedPage], pageParams: [0] },
-    );
-  }
+  // Bootstrap and pagination share the same server access projection.
+  queryClient.setQueryData(
+    postKeys.feedInfinite(useAppStore.getState().nsfwEnabled),
+    { pages: [feedPage], pageParams: [0] },
+  );
 
-  // 2. Seed unread counts only when backend confirms the source is authoritative.
-  if (data.viewer?.unreadMessagesAuthoritative) {
-    queryClient.setQueryData(messageKeys.unreadCount(userId), {
-      inbox: data.viewer.unreadMessages,
-      spam: 0,
-    });
-    const store = useUnreadCountsStore.getState();
-    store.setMessagesUnread(data.viewer.unreadMessages);
-    store.setSpamUnread(0);
-  }
+  // Unread totals are fetched independently. This accelerator's bounded
+  // history count must not overwrite the canonical inbox/Requests snapshot.
 
   // 3. Seed like state per post
   data.posts.forEach((post) => {
@@ -209,6 +171,7 @@ export function useBootstrapFeed() {
   const nsfwEnabled = useAppStore((s) => s.nsfwEnabled);
   const hasRun = useRef(false);
   const isBootstrapping = useRef(false);
+  const requestSequence = useRef(0);
   const [bootstrapState, setBootstrapState] = useState<{
     key: string;
     status: "idle" | "bootstrapping" | "ready";
@@ -227,6 +190,7 @@ export function useBootstrapFeed() {
 
   useEffect(() => {
     if (bootstrapState.key !== bootstrapKey) {
+      requestSequence.current++;
       hasRun.current = false;
       isBootstrapping.current = false;
       setBootstrapState({
@@ -275,12 +239,26 @@ export function useBootstrapFeed() {
     isBootstrapping.current = true;
     setBootstrapState({ key: bootstrapKey, status: "bootstrapping" });
 
+    // Capture both viewer and mode; a late accelerator must not seed a newer session.
+    const requestAuthId = useAuthStore.getState().user?.authId;
+    const requestId = ++requestSequence.current;
+    const accessIsCurrent = capturePostReadOwner(queryClient);
+    const requestIsLatest = () => requestId === requestSequence.current &&
+      useAuthStore.getState().user?.id === userId &&
+      useAuthStore.getState().user?.authId === requestAuthId &&
+      useAppStore.getState().nsfwEnabled === nsfwEnabled;
     // Fire bootstrap request
     console.log("[BootstrapFeed] No cached data, running bootstrap");
     bootstrapApi
       .feed({ userId, includeNSFW: nsfwEnabled })
       .then((data) => {
+        if (!requestIsLatest()) return;
         isBootstrapping.current = false;
+        // Let ordinary queries recover, but never hydrate a revoked response.
+        if (!accessIsCurrent()) {
+          setBootstrapState({ key: bootstrapKey, status: "ready" });
+          return;
+        }
 
         if (!data) {
           console.warn(
@@ -290,18 +268,12 @@ export function useBootstrapFeed() {
           return;
         }
 
-        if (wouldClobber(queryClient, data)) {
-          console.warn(
-            "[BootstrapFeed] Empty bootstrap over a populated feed — skipping " +
-              "hydration so the real query's posts survive",
-          );
-        } else {
-          hydrateFromBootstrap(queryClient, userId, data);
-        }
+        hydrateFromBootstrap(queryClient, userId, data);
         trace.markUsable();
         setBootstrapState({ key: bootstrapKey, status: "ready" });
       })
       .catch((error) => {
+        if (!requestIsLatest()) return;
         isBootstrapping.current = false;
         setBootstrapState({ key: bootstrapKey, status: "ready" });
         console.error("[BootstrapFeed] Bootstrap error:", error);

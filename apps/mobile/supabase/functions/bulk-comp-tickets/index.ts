@@ -6,13 +6,14 @@
  *   event_id: number,
  *   tier_id: string,                // ticket_types.id (must belong to event)
  *   recipients: string[],           // usernames, emails or phone numbers, mixed
+ *   quantity?: number,              // desired total per recipient/tier, 1–3 (default 1)
  *   note?: string,                  // optional message tucked in entity_payload
  * }
  *
  * Owner or accepted admin only. Issues free tickets (status=active,
- * purchase_amount_cents=0) to every resolved recipient. Skips silently
- * if a recipient already has an active/transfer_pending ticket on
- * this tier (no duplicates). Enforces tier capacity — if the comp
+ * purchase_amount_cents=0) to every resolved recipient. Tops up to the
+ * requested total (1–3) per recipient/tier; active, scanned and
+ * transfer_pending tickets count. Retries do not add duplicate seats. Enforces tier capacity — if the comp
  * batch would exceed quantity_total, returns 409 with a "would_exceed"
  * indicator and issues NOTHING.
  *
@@ -47,12 +48,8 @@ import {
   normalizeCompRecipient as normRecipient,
   dedupeCompAccounts,
   routeCompRecipient,
-  summarizeCompDelivery,
 } from "../_shared/comp-recipients.ts";
-import {
-  sendResendEmail,
-  ticketConfirmation,
-} from "../_shared/send-resend-email.ts";
+import { deliverTicketReceipts } from "../_shared/ticket-receipt-delivery.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import {
   type CompClaimLink,
@@ -98,6 +95,7 @@ Deno.serve(async (req: Request) => {
       event_id?: number | string;
       tier_id?: string;
       recipients?: string[];
+      quantity?: number;
       note?: string;
     } = {};
     try {
@@ -112,6 +110,11 @@ Deno.serve(async (req: Request) => {
     }
     const tierId = typeof body.tier_id === "string" ? body.tier_id : "";
     if (!tierId) return err("tier_id required", 400, req);
+
+    const quantity = body.quantity === undefined ? 1 : body.quantity;
+    if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 3) {
+      return err("quantity must be a whole number from 1 to 3", 400, req);
+    }
 
     const recipientsRaw = Array.isArray(body.recipients) ? body.recipients : [];
     if (recipientsRaw.length === 0) {
@@ -323,14 +326,16 @@ Deno.serve(async (req: Request) => {
     // Dedupe identities after resolution: @name and name@email may be one user.
     const accounts = dedupeCompAccounts(resolved);
     skipped.push(...accounts.skipped);
+    const receiptIds: string[] = [];
     let inserted: { id: string; user_id: string }[] = [];
     let toIssue: Resolved[] = [];
     if (accounts.unique.length > 0) {
-      const { data: issuance, error: issueError } = await supabase.rpc("issue_comp_tickets_atomic", {
+      const { data: issuance, error: issueError } = await supabase.rpc("issue_comp_tickets_with_receipts", {
         p_event_id: eventId,
         p_tier_id: tierId,
         p_actor_id: authId,
         p_user_ids: accounts.unique.map((recipient) => recipient.authId),
+        p_quantity: quantity,
       });
       if (issueError) {
         console.error("[bulk-comp-tickets] atomic issuance failed:", issueError.code);
@@ -342,12 +347,13 @@ Deno.serve(async (req: Request) => {
           remaining: issuance?.remaining,
         });
       }
+      receiptIds.push(...(issuance.receipt_ids || []));
       inserted = (issuance.tickets || []) as { id: string; user_id: string }[];
       const issuedIds = new Set(inserted.map((ticket) => ticket.user_id));
       toIssue = accounts.unique.filter((recipient) => issuedIds.has(recipient.authId));
       for (const recipient of accounts.unique) {
         if (!issuedIds.has(recipient.authId)) skipped.push({
-          recipient: recipient.raw, reason: "Already holds a ticket in this tier",
+          recipient: recipient.raw, reason: "Already holds the requested number of tickets in this tier",
         });
       }
     }
@@ -357,37 +363,41 @@ Deno.serve(async (req: Request) => {
     // transaction. Both take the same event lock so capacity can never be
     // oversold, but a guest half that hits the cap leaves the member half
     // issued. Upgrade path is one RPC taking both arrays.
-    let guestIssued: { guest_email: string; guest_lookup_token: string }[] = [];
+    let guestIssued: { id: string; guest_email: string; guest_lookup_token: string }[] = [];
     if (guests.length > 0) {
       const { data: guestIssuance, error: guestError } = await supabase.rpc(
-        "issue_guest_comp_tickets_atomic",
+        "issue_guest_comp_tickets_with_receipts",
         {
           p_event_id: eventId,
           p_tier_id: tierId,
           p_actor_id: authId,
           p_guest_emails: guests.map((g) => g.email),
+          p_quantity: quantity,
         },
       );
       if (guestError) {
         console.error("[bulk-comp-tickets] guest issuance failed:", guestError.code);
-        return err("Could not issue guest tickets. Try again.", 500, req);
+        // Earlier member issuance is already committed; preserve its outcome.
+        for (const g of guests) skipped.push({ recipient: g.raw, reason: "Guest ticket issuance could not be confirmed. Check the roster before trying again." });
       }
-      if (!guestIssuance?.ok) {
+      if (!guestError && !guestIssuance?.ok) {
         // Capacity is a per-recipient outcome here, not a batch failure: the
         // member half may already be issued and the host needs both numbers.
         const reason = guestIssuance?.would_exceed === true
           ? `Tier capacity reached — ${guestIssuance?.remaining ?? 0} left, no guest tickets issued`
           : guestIssuance?.error || "Could not issue guest ticket";
         for (const g of guests) skipped.push({ recipient: g.raw, reason });
-      } else {
+      } else if (!guestError) {
+        receiptIds.push(...(guestIssuance.receipt_ids || []));
         guestIssued = (guestIssuance.tickets || []) as {
+          id: string;
           guest_email: string;
           guest_lookup_token: string;
         }[];
         const mintedEmails = new Set(guestIssued.map((t) => t.guest_email));
         for (const g of guests) {
           if (!mintedEmails.has(g.email)) skipped.push({
-            recipient: g.raw, reason: "Already holds a ticket in this tier",
+            recipient: g.raw, reason: "Already holds the requested number of tickets in this tier",
           });
         }
       }
@@ -406,18 +416,19 @@ Deno.serve(async (req: Request) => {
           p_tier_id: tierId,
           p_actor_id: authId,
           p_guest_phones: phoneGuests.map((g) => g.phone),
+          p_quantity: quantity,
         },
       );
       if (phoneIssueError) {
         console.error("[bulk-comp-tickets] phone issuance failed:", phoneIssueError.code);
-        return err("Could not issue phone guest tickets. Try again.", 500, req);
+        for (const g of phoneGuests) skipped.push({ recipient: g.raw, reason: "Phone ticket issuance could not be confirmed. Check the roster before trying again." });
       }
-      if (!phoneIssuance?.ok) {
+      if (!phoneIssueError && !phoneIssuance?.ok) {
         const reason = phoneIssuance?.would_exceed === true
           ? `Tier capacity reached — ${phoneIssuance?.remaining ?? 0} left, no phone guest tickets issued`
           : phoneIssuance?.error || "Could not issue phone guest ticket";
         for (const g of phoneGuests) skipped.push({ recipient: g.raw, reason });
-      } else {
+      } else if (!phoneIssueError) {
         const issuedLinks = (phoneIssuance.links || []) as IssuedPhoneLink[];
         const claimed = new Set<string>((phoneIssuance.claimed || []) as string[]);
         const rawByPhone = new Map(phoneGuests.map((g) => [g.phone, g.raw]));
@@ -426,7 +437,7 @@ Deno.serve(async (req: Request) => {
         );
         for (const g of phoneGuests) {
           if (claimed.has(g.phone)) skipped.push({
-            recipient: g.raw, reason: "Already claimed a ticket in this tier",
+            recipient: g.raw, reason: "Already holds the requested number of phone tickets in this tier",
           });
         }
       }
@@ -437,129 +448,91 @@ Deno.serve(async (req: Request) => {
       .map((r) => r.intId)
       .filter((id): id is number => typeof id === "number");
     if (intIds.length > 0) {
-      const note = (body.note || "").toString().trim().slice(0, 240) || null;
-      await supabase.from("notifications").insert(
-        intIds.map((uid) => ({
-          recipient_id: uid,
-          actor_id: hostIntId,
-          type: "ticket_comped",
-          entity_type: "event",
-          entity_id: String(eventId),
-          entity_payload: {
-            title: event.title || "You're on the list",
-            body: note || `${event.title || "An event"} — comped`,
-            tier: tier.name,
-          },
-        })),
-      );
-
-      // Push
-      const { data: tokens } = await supabase
-        .from("push_tokens")
-        .select("token")
-        .in("user_id", intIds);
-      if (tokens && tokens.length > 0) {
-        const pushTitle = `${event.title || "Event"}: You're comped`;
-        const pushBody =
-          (body.note || "").toString().trim().slice(0, 180) ||
-          `${tier.name} ticket added to your wallet.`;
-        const messages = tokens.map((t: any) => ({
-          to: t.token,
-          title: pushTitle,
-          body: pushBody,
-          data: {
+      try {
+        const note = (body.note || "").toString().trim().slice(0, 240) || null;
+        const { error: notificationError } = await supabase.from("notifications").insert(
+          intIds.map((uid) => ({
+            recipient_id: uid,
+            actor_id: hostIntId,
             type: "ticket_comped",
-            entityType: "event",
-            entityId: String(eventId),
-            // The pass, not the event page (T04). /ticket/<event id> resolves
-            // to the recipient's own pass for this event.
-            url: `https://dvntapp.live/ticket/${eventId}`,
-          },
-          sound: "default",
-          channelId: "default",
-        }));
-        try {
-          await fetch("https://exp.host/--/api/v2/push/send", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
+            entity_type: "event",
+            entity_id: String(eventId),
+            entity_payload: {
+              title: event.title || "You're on the list",
+              body: note || `${event.title || "An event"} — comped`,
+              tier: tier.name,
             },
-            body: JSON.stringify(messages),
-          });
-        } catch (pushErr) {
-          console.warn("[bulk-comp-tickets] push failed:", pushErr);
+          })),
+        );
+        if (notificationError) {
+          // Issuance already committed. Report the feed failure without asking
+          // the host to issue the same tickets again or logging recipient data.
+          console.warn("[bulk-comp-tickets] notification insert failed:", notificationError.code || "insert_failed");
         }
+
+        // Push
+        const { data: tokens } = await supabase
+          .from("push_tokens")
+          .select("token")
+          .in("user_id", intIds);
+        if (tokens && tokens.length > 0) {
+          const pushTitle = `${event.title || "Event"}: You're comped`;
+          const pushBody =
+            (body.note || "").toString().trim().slice(0, 180) ||
+            `${tier.name} ticket added to your wallet.`;
+          const messages = tokens.map((t: any) => ({
+            to: t.token,
+            title: pushTitle,
+            body: pushBody,
+            data: {
+              type: "ticket_comped",
+              entityType: "event",
+              entityId: String(eventId),
+              // The pass, not the event page (T04). /ticket/<event id> resolves
+              // to the recipient's own pass for this event.
+              url: `https://dvntapp.live/ticket/${eventId}`,
+            },
+            sound: "default",
+            channelId: "default",
+          }));
+          try {
+            await fetch("https://exp.host/--/api/v2/push/send", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify(messages),
+            });
+          } catch (pushErr) {
+            console.warn("[bulk-comp-tickets] push unavailable");
+          }
+        }
+      } catch {
+        // Ticket issuance is already committed; feed/push transport failure
+        // must not invite a second issuance or prevent guest email delivery.
+        console.warn("[bulk-comp-tickets] notifications unavailable");
       }
     }
 
-    // Email every guest ticket. A send that throws leaves the ticket alone:
-    // it exists, it just hasn't reached anyone yet, and the host is told so.
-    const rawByEmail = new Map(guests.map((g) => [g.email, g.raw]));
-    const guestNote = (body.note || "").toString().trim().slice(0, 240);
-    const dateLine = event.date
-      ? new Date(event.date).toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })
-      : null;
-    const sends = await Promise.all(
-      guestIssued.map(async (ticket) => {
-        const recipient = rawByEmail.get(ticket.guest_email) || ticket.guest_email;
-        try {
-          const messageId = await sendResendEmail({
-            to: ticket.guest_email,
-            ...ticketConfirmation({
-              eventTitle: event.title || "your event",
-              flyerUrl: event.flyer_image_url ?? null,
-              dominantColor: event.dominant_color ?? null,
-              dateLine,
-              location: event.location ?? null,
-              toEmail: ticket.guest_email,
-              guestNudge: true,
-              greeting:
-                guestNote ||
-                `The host comped you a ticket to ${event.title || "their event"}. Open it below — the QR at the door is inside, no account needed.`,
-              tickets: [
-                {
-                  tier: tier.name,
-                  lookupUrl: `${SITE_URL}/public/tickets/guest/${ticket.guest_lookup_token}`,
-                },
-              ],
-            }),
-          });
-          // sendResendEmail returns null when RESEND_API_KEY is unset — nothing
-          // was sent, so that is a delivery failure, not a quiet success.
-          if (!messageId) {
-            return { recipient, delivered: false, error: "Email provider not configured" };
-          }
-          return { recipient, delivered: true, email: ticket.guest_email };
-        } catch (sendErr: any) {
-          console.error("[bulk-comp-tickets] guest email failed:", sendErr?.name || "send error");
-          return { recipient, delivered: false, error: "Email delivery failed" };
-        }
-      }),
-    );
-    const deliveredEmails = sends
-      .filter((s) => s.delivered)
-      .map((s) => (s as { email: string }).email);
-    if (deliveredEmails.length > 0) {
-      // ponytail: one timestamp, no failure reason column and no retry queue.
-      // Upgrade path is a Resend webhook writing bounce/complaint state here.
-      const { error: stampError } = await supabase
-        .from("tickets")
-        .update({ guest_email_sent_at: new Date().toISOString() })
-        .eq("event_id", eventId)
-        .eq("ticket_type_id", tierId)
-        .in("guest_email", deliveredEmails);
-      if (stampError) {
-        console.warn("[bulk-comp-tickets] delivery stamp failed:", stampError.code);
-      }
+    // Receipt rows commit with issuance. Email failures never reissue tickets;
+    // the service-only worker retries these same future-only durable receipts.
+    let delivery: { recipient: string; status: string; error?: string }[] = [];
+    try {
+      const outcomes = await deliverTicketReceipts(supabase, receiptIds);
+      const recipientLabels = new Map(accounts.unique.map((r) => [r.authId, r.raw]));
+      for (const g of guests) recipientLabels.set(g.email, g.raw);
+      delivery = outcomes.map((r) => ({
+        recipient: recipientLabels.get(r.recipient) || "Ticket recipient",
+        status: r.status,
+        ...(r.error ? { error: r.error } : {}),
+      }));
+    } catch {
+      // Safe response even if the mail transport / queue read is unavailable.
+      console.warn("[bulk-comp-tickets] receipt processing unavailable");
+      delivery = [...new Set([...toIssue.map((r) => r.raw), ...guestIssued.map((t) => t.guest_email)])]
+        .map((recipient) => ({ recipient, status: "queued", error: "Ticket issued; email confirmation is pending." }));
     }
-    const emailDelivery = summarizeCompDelivery(sends);
 
     return json(
       {
@@ -569,7 +542,7 @@ Deno.serve(async (req: Request) => {
           guest_issued: guestIssued.length,
           phone_guest_issued: claimLinks.filter((l) => !l.reissued).length,
           skipped,
-          delivery: emailDelivery.results,
+          delivery,
           claim_links: claimLinks,
           tier: tier.name,
         },

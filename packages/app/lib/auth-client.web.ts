@@ -1,9 +1,11 @@
+import { authPathWithReturn, readReturnToFromUrl } from "./auth/return-to";
 /**
  * Better Auth Client for Web (Vite)
  * Uses cookies + credentials:include — no expo-secure-store, no @better-auth/expo
  */
 
-import { publishSessionBoundary } from "./auth/session-lifecycle";
+import { publishSessionBoundary, subscribeSessionLifecycle, getSessionLifecycle } from "./auth/session-lifecycle";
+import { installSessionCrossTab } from "./auth/session-cross-tab";
 import { QueryClient } from "@tanstack/react-query";
 import { logAuth, type SignOutReason } from "./auth/auth-logger";
 // Better Auth client now lives in @dvnt/auth (PROMPT 0 §3); web plumbing stays here.
@@ -28,6 +30,32 @@ const tokenCache = createAccountTokenCache({
   onError: (error) => logAuth("AUTH_REFRESH_FAIL", { error: String(error) }),
   onSessionBoundary: publishSessionBoundary,
 });
+
+// Cookie changes in another tab must never leave this tab's cached token alive.
+// Revalidate through Better Auth; never adopt another tab's supplied identity.
+if (typeof window !== "undefined") {
+  const target = window as Window & { __dvntSessionBoundaryCleanup?: () => void };
+  target.__dvntSessionBoundaryCleanup?.();
+  target.__dvntSessionBoundaryCleanup = installSessionCrossTab({
+  target: window,
+  subscribe: subscribeSessionLifecycle,
+  revalidate: () => {
+    const lifecycle = getSessionLifecycle();
+    if (!lifecycle.ready) return;
+    // Returning from a file picker is not an account change. Only a failed
+    // identity check cancels editor work; successful same-account focus does not.
+    void tokenCache.getToken(true).then((token) => {
+      if (!token && getSessionLifecycle().epoch === lifecycle.epoch) {
+        publishSessionBoundary({ ready: true });
+      }
+    });
+  },
+  invalidate: () => {
+    tokenCache.invalidate();
+    publishSessionBoundary({ ready: getSessionLifecycle().ready });
+  },
+  });
+}
 
 // Both named methods and authClient.signIn.* pass through the same boundary.
 export const authClient = withAccountTokenInvalidation(baseAuthClient, tokenCache);
@@ -57,7 +85,10 @@ export async function requestPasswordReset(email: string) {
   // function serves); fall back to the legacy alias for older servers.
   const fn = recoveryClient.requestPasswordReset ?? recoveryClient.forgetPassword;
   if (!fn) throw new Error("Password reset not available");
-  return fn({ email, redirectTo: AUTH_RECOVERY_REDIRECT });
+  const redirectTo = typeof window !== "undefined"
+    ? `${window.location.origin}${authPathWithReturn('/auth/reset-password', readReturnToFromUrl(''))}`
+    : AUTH_RECOVERY_REDIRECT;
+  return fn({ email, redirectTo });
 }
 
 export async function submitPasswordReset(newPassword: string, token?: string) {
@@ -84,7 +115,7 @@ export async function resendVerificationEmail(email: string) {
   // verify screen so the click lands back on a working page.
   const callbackURL =
     typeof window !== "undefined"
-      ? `${window.location.origin}/auth/verify-email`
+      ? `${window.location.origin}${authPathWithReturn('/auth/verify-email', readReturnToFromUrl(''))}`
       : "https://dvntapp.live/auth/verify-email";
   return recoveryClient.sendVerificationEmail({ email, callbackURL });
 }
@@ -104,6 +135,13 @@ export function clearAllCachedData() {
 
 export async function handleSignOut(reason: SignOutReason = "USER_REQUESTED") {
   logAuth("AUTH_SIGNOUT_TRIGGERED", { reason });
+  // Withdraw while this sign-in's credentials still exist. Never block local
+  // sign-out indefinitely when offline; the helper preserves denial intent.
+  try {
+    const { revokeLocationOnSignOut } = await import("./location/revoke-location-on-signout");
+    await revokeLocationOnSignOut();
+  } catch { /* Session deletion and stale-point expiry remain server safeguards. */ }
+
   invalidateTokenCache();
   try { await signOut(); } catch (e) { console.warn("[Auth] Server sign-out failed:", e); }
   clearAllCachedData();

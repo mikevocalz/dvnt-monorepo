@@ -251,6 +251,7 @@
     "@tanstack/react-pacer": "^0.21.1",
     "@tanstack/react-query": "^5.99.0",
     "@tanstack/react-query-persist-client": "^5.99.0",
+    "@tensorflow/tfjs": "4.22.0",
     "@zod/mini": "4.5.0",
     "babel-preset-expo": "~57.0.1",
     "better-auth": "^1.6.26",
@@ -304,12 +305,14 @@
     "expo-video-thumbnails": "~57.0.2",
     "expo-web-browser": "~57.0.3",
     "gsap": "^3.15.0",
+    "heic-to": "1.6.6",
     "hls.js": "^1.6.16",
     "i18next": "^26.0.5",
     "i18next-http-backend": "^4.0.1",
     "lucide-react-native": "^1.8.0",
     "mediabunny": "1.61.5",
     "nativewind": "5.0.0-preview.4",
+    "nsfwjs": "4.4.0",
     "pg": "^8.18.0",
     "react-anticapture": "^0.1.5",
     "react-dom": "19.2.3",
@@ -365,7 +368,8 @@
     "typegpu": "^0.12.5",
     "yjs": "^13.6.31",
     "zod": "4.5.0",
-    "zustand": "^5.0.12"
+    "zustand": "^5.0.12",
+    "@vis.gl/react-google-maps": "1.8.3"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

@@ -52,12 +52,12 @@ export const TICKET_TYPE_CATEGORIES: Array<{
   {
     value: "product",
     label: "Add-on",
-    hint: "Physical items sold alongside entry — drink tokens, merch.",
+    hint: "Sold separately — drink tokens, merch. Does not include event admission.",
   },
   {
     value: "service",
     label: "Service",
-    hint: "Experiences sold alongside entry — coat check, bottle service.",
+    hint: "Sold separately — coat check, bottle service. Does not include event admission.",
   },
 ];
 
@@ -181,6 +181,9 @@ export const ticketTypesApi = {
         .single();
 
       if (error) throw error;
+      if (!data?.id || String(data.event_id) !== params.eventId) {
+        throw new Error("Ticket creation was not confirmed. Reload before retrying.");
+      }
       return data;
     } catch (err) {
       console.error("[TicketTypes] create error:", err);
@@ -189,20 +192,26 @@ export const ticketTypesApi = {
   },
 
   /**
-   * Get all ticket types for an event
+   * Get buyer-safe ticket types by default; editors opt into private fields.
    */
-  async getByEvent(eventId: string): Promise<TicketTypeRecord[]> {
+  async getByEvent(eventId: string, publicOnly = true): Promise<TicketTypeRecord[]> {
     try {
+      if (!publicOnly) await ensureBridgeAuth();
       const { data, error } = await supabase
-        .from("ticket_types")
+        .from(publicOnly ? "ticket_types_public" : "ticket_types")
         .select("*")
         .eq("event_id", parseInt(eventId))
         .order("price_cents", { ascending: true });
 
       if (error) throw error;
+      if (!publicOnly && !Array.isArray(data)) {
+        throw new Error("Existing ticket tiers could not be confirmed.");
+      }
       return data || [];
     } catch (err) {
       console.error("[TicketTypes] getByEvent error:", err);
+      // An editor must not treat an unavailable catalog as an empty one.
+      if (!publicOnly) throw err;
       return [];
     }
   },
@@ -211,6 +220,7 @@ export const ticketTypesApi = {
    * Update a ticket type
    */
   async update(
+    eventId: string,
     id: string,
     updates: Partial<
       Pick<
@@ -233,13 +243,20 @@ export const ticketTypesApi = {
   ): Promise<boolean> {
     try {
       await ensureBridgeAuth();
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("ticket_types")
         .update(updates)
+        .eq("event_id", Number(eventId))
         .eq("id", id)
-        .abortSignal(timeoutSignal(MUTATION_TIMEOUT_MS));
+        .select("id,event_id,is_active")
+        .abortSignal(timeoutSignal(MUTATION_TIMEOUT_MS))
+        .single();
 
       if (error) throw error;
+      if (data?.id !== id || String(data.event_id) !== eventId ||
+        (updates.is_active !== undefined && data.is_active !== updates.is_active)) {
+        throw new Error("Ticket update was not confirmed. Reload before retrying.");
+      }
       return true;
     } catch (err) {
       console.error("[TicketTypes] update error:", err);
@@ -250,8 +267,8 @@ export const ticketTypesApi = {
   /**
    * Deactivate a ticket type (soft delete)
    */
-  async deactivate(id: string): Promise<boolean> {
-    return ticketTypesApi.update(id, { is_active: false });
+  async deactivate(eventId: string, id: string): Promise<boolean> {
+    return ticketTypesApi.update(eventId, id, { is_active: false });
   },
 
   /**

@@ -1,5 +1,9 @@
+import { eventLocationUpdate } from "../events/event-location-update";
+import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
+import { canShowEventAttendees } from "../events/event-attendee-visibility";
+import { getSessionLifecycle } from "../auth/session-lifecycle";
 import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-type";
-import { supabase } from "../supabase/client";
+import { supabase, getBridgeRequestEpoch } from "../supabase/client";
 import { DB } from "../supabase/db-map";
 import {
   requireBetterAuthToken,
@@ -215,7 +219,7 @@ async function enrichEventsWithTierPrices<
   if (eventIds.length === 0) return events;
 
   const { data, error } = await supabase
-    .from("ticket_types")
+    .from("ticket_types_public")
     .select("event_id, price_cents, is_active")
     .in("event_id", eventIds)
     .eq("is_active", true);
@@ -304,7 +308,7 @@ export const eventsApi = {
         p_search: filters?.search || null,
         p_category: category || null,
         p_sort: filters?.sort || "soonest",
-        p_nsfw: filters?.nsfw ?? null,
+        p_nsfw: filters?.nsfw ?? false,
       });
 
       if (error) throw error;
@@ -317,7 +321,7 @@ export const eventsApi = {
       const mapped = filterDiscoverableEvents((data as any[]) || []).map((event: any) => {
         const zone = listRowZoneFields(event);
         const dateParts = formatEventDate(event.start_date, zone);
-        const avatars = Array.isArray(event.attendee_avatars)
+        const avatars = canShowEventAttendees(event) && Array.isArray(event.attendee_avatars)
           ? event.attendee_avatars
           : [];
         const totalCount = Math.max(
@@ -340,13 +344,14 @@ export const eventsApi = {
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
-          lynkRoomId: event.lynk_room_id || null,
           price: Number(event.price) || 0,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
           totalAttendees: totalCount,
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           // Surface status so the feed card can render the CANCELLED
           // badge. RPC now returns this; we just pass it through.
           status: event.status || undefined,
@@ -418,7 +423,7 @@ export const eventsApi = {
       const mapped = filterDiscoverableEvents((data as any[]) || []).map((event: any) => {
         const zone = listRowZoneFields(event);
         const dateParts = formatEventDate(event.start_date, zone);
-        const avatars = Array.isArray(event.attendee_avatars)
+        const avatars = canShowEventAttendees(event) && Array.isArray(event.attendee_avatars)
           ? event.attendee_avatars
           : [];
         const totalCount = Math.max(
@@ -438,18 +443,19 @@ export const eventsApi = {
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
-          lynkRoomId: event.lynk_room_id || null,
           price: Number(event.price) || 0,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
           totalAttendees: totalCount,
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
           event_tz: zone.event_tz,
           isOnline: zone.is_online,
-          friendsGoing: event.friends_going || 0,
+          friendsGoing: canShowEventAttendees(event) ? event.friends_going || 0 : 0,
           host: {
             username: event.host_username || "unknown",
             avatar: event.host_avatar || "",
@@ -534,6 +540,8 @@ export const eventsApi = {
           image: resolveEventImage(event),
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -568,6 +576,7 @@ export const eventsApi = {
         .from(DB.events.table)
         .select("*")
         .eq(DB.events.hostId, hostAuthId)
+        .or("nsfw.is.null,nsfw.eq.false")
         .order(DB.events.startDate, { ascending: false })
         .limit(limit);
       if (error) throw error;
@@ -590,6 +599,8 @@ export const eventsApi = {
           image: resolveEventImage(event),
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -610,7 +621,7 @@ export const eventsApi = {
   /**
    * Get past events
    */
-  async getPastEvents(limit: number = 20) {
+  async getPastEvents(limit: number = 20, nsfw = false) {
     try {
       const now = new Date().toISOString();
       // "Past" is end-aware: events with no end_date are assumed to run
@@ -625,6 +636,7 @@ export const eventsApi = {
         .or(
           `end_date.lt.${now},and(end_date.is.null,start_date.lt.${assumedEndBefore})`,
         )
+        .or(nsfw ? "nsfw.eq.true" : "nsfw.is.null,nsfw.eq.false")
         .order(DB.events.startDate, { ascending: false })
         .limit(limit);
 
@@ -671,6 +683,8 @@ export const eventsApi = {
           image: resolveEventImage(event),
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
@@ -705,10 +719,12 @@ export const eventsApi = {
         p_offset: opts.offset,
       });
       if (error) throw error;
-      return Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) throw new Error("Invalid attendee page response");
+      return data;
     } catch (error) {
       console.error("[Events] getEventAttendeePage error:", error);
-      return [];
+      // A failed request is not an empty final page. Let the roster offer a retry.
+      throw error;
     }
   },
 
@@ -753,10 +769,9 @@ export const eventsApi = {
       // visibility hid the guest list from the host and from the people
       // actually going, while get_event_detail shipped it to anyone holding the
       // link anyway.
-      const { data: avatarsJson } = await supabase.rpc(
-        "get_event_attendee_avatars",
-        { p_event_id: parseInt(id) },
-      );
+      const { data: avatarsJson } = canShowEventAttendees(ev)
+        ? await supabase.rpc("get_event_attendee_avatars", { p_event_id: parseInt(id) })
+        : { data: [] };
       const attendeeAvatars = Array.isArray(avatarsJson) ? avatarsJson : [];
 
       return {
@@ -774,6 +789,7 @@ export const eventsApi = {
         youtubeVideoUrl: ev.youtube_video_url || null,
         // Sneaky Lynk room this event is hosted in (video_rooms.uuid).
         lynkRoomId: ev.lynk_room_id || null,
+        showAttendees: ev.show_attendees === true,
         price: Number(ev.price) || 0,
         likes: Number(data.likes_count) || 0,
         isLiked: data.is_liked || false,
@@ -801,6 +817,7 @@ export const eventsApi = {
         locationLng:
           ev.location_lng != null ? Number(ev.location_lng) : undefined,
         locationName: ev.location_name || undefined,
+        locationAddress: ev.location_address || ev.location || undefined,
         locationType: ev.location_type || undefined,
         visibility: ev.visibility || undefined,
         ticketingEnabled: ev.ticketing_enabled || false,
@@ -989,9 +1006,9 @@ export const eventsApi = {
         expectedAuthId: eventData.expectedAuthId || getAuthIdFromStore(),
       });
 
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) throw eventPublishError(result.error);
       if (!result.data?.ok || !result.data.data?.event) {
-        throw new Error(result.data?.error?.message || "Failed to create event");
+        throw eventPublishError(result.data?.error);
       }
 
       const data = result.data.data.event;
@@ -1025,6 +1042,8 @@ export const eventsApi = {
         attendees: 0,
         totalAttendees: 0,
         category: storedEventType(data),
+        lynkRoomId: data.lynk_room_id || null,
+        showAttendees: data.show_attendees === true,
         likes: 0,
         host: {
           username: "You",
@@ -1044,10 +1063,18 @@ export const eventsApi = {
   /**
    * Update event (only host or co-organizer can update)
    */
-  async updateEvent(eventId: string, updates: any) {
+  async updateEvent(eventId: string, updates: any, expected?: { expectedAuthId?: string; expectedSessionEpoch?: number }) {
     try {
+      const epoch = expected?.expectedSessionEpoch ?? getSessionLifecycle().epoch;
       const authId = await getCurrentUserAuthId();
       if (!authId) throw new Error("Not authenticated");
+      const assertIdentity = () => {
+        if (!getSessionLifecycle().ready || getSessionLifecycle().epoch !== epoch ||
+          (expected?.expectedAuthId && expected.expectedAuthId !== authId) || getAuthIdFromStore() !== authId) {
+          throw new Error("Your account changed. Reopen the event before saving.");
+        }
+      };
+      assertIdentity();
 
       // Check if user is host or co-organizer
       const canEdit = await this.canEditEvent(eventId, authId);
@@ -1078,8 +1105,7 @@ export const eventsApi = {
         updateData[DB.events.description] = updates.description;
       if (updates.startDate || updates.date)
         updateData[DB.events.startDate] = updates.startDate || updates.date;
-      if (updates.location !== undefined)
-        updateData[DB.events.location] = updates.location;
+      Object.assign(updateData, eventLocationUpdate(updates, beforeEvent?.location));
       if (hosted(updates.coverImage))
         updateData[DB.events.coverImageUrl] = updates.coverImage;
       if (updates.price !== undefined)
@@ -1099,6 +1125,10 @@ export const eventsApi = {
       if (typeof updates.isHidden === "boolean") updateData.is_hidden = updates.isHidden;
       if (updates.publishAt !== undefined)
         updateData.publish_at = updates.publishAt || null;
+      if (updates.showAttendees !== undefined) {
+        if (typeof updates.showAttendees !== "boolean") throw new Error("Attendee visibility must be a boolean");
+        updateData.show_attendees = updates.showAttendees;
+      }
       if (updates.category !== undefined)
         Object.assign(updateData, eventTypeUpdate(updates.category));
       if (updates.visibility !== undefined)
@@ -1116,12 +1146,7 @@ export const eventsApi = {
         updateData.youtube_video_url = updates.youtubeVideoUrl || null;
       if (updates.lynkRoomId !== undefined)
         updateData.lynk_room_id = updates.lynkRoomId || null;
-      if (updates.locationLat !== undefined)
-        updateData.location_lat = updates.locationLat;
-      if (updates.locationLng !== undefined)
-        updateData.location_lng = updates.locationLng;
-      if (updates.locationName !== undefined)
-        updateData.location_name = updates.locationName || null;
+
       if (updates.ticketingEnabled !== undefined)
         updateData.ticketing_enabled = updates.ticketingEnabled;
       if (updates.isOnline !== undefined)
@@ -1163,23 +1188,23 @@ export const eventsApi = {
       const publishError = publishAtError(nextPublishAt, nextStart);
       if (publishError) throw new Error(publishError);
 
-      // Ensure the Supabase JWT bridge is attached so PostgREST sees
-      // us as `authenticated` (not `anon`) — RLS on events_update_own
-      // only applies to the authenticated role, and a missing JWT
-      // produces a SILENT zero-row update that previously looked like
-      // a successful save.
-      try {
-        const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
-        await ensureSupabaseJwt();
-      } catch {
-        // Non-fatal: continue with whatever session the client has.
+      // Never attempt an authenticated write using an unresolved or other-account
+      // bridge. Recheck after async ownership/media work and before dispatch.
+      const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
+      assertIdentity();
+      if (!await ensureSupabaseJwt(authId)) {
+        throw new Error("We couldn't verify the active account. Your uploads are kept; sign in to the event owner's account and retry.");
       }
+      assertIdentity();
 
       const { data, error } = await supabase
         .from(DB.events.table)
         .update(updateData)
         .eq(DB.events.id, parseInt(eventId))
-        .select();
+        .select()
+        .setHeader("x-dvnt-bridge-epoch", getBridgeRequestEpoch());
+
+      assertIdentity();
 
       if (error) throw error;
       if (!Array.isArray(data) || data.length === 0) {
@@ -1187,7 +1212,7 @@ export const eventsApi = {
         // hard failure so the UI rolls back the optimistic patch and
         // shows the user a real error instead of a silent no-op.
         throw new Error(
-          "Save blocked. Sign out and back in, then try again — your session may have expired.",
+          "Save blocked: the active account could not update this event. Check that you are signed in as its owner or an editor, then retry.",
         );
       }
 
@@ -1432,8 +1457,8 @@ export const eventsApi = {
       import("./addons"),
     ]);
     const [sourceTiers, sourceAddons] = await Promise.all([
-      ticketTypesApi.getByEvent(eventId).catch(() => []),
-      addonsApi.getByEvent(eventId).catch(() => []),
+      ticketTypesApi.getByEvent(eventId, false),
+      addonsApi.getByEvent(eventId),
     ]);
 
     const seed = Date.now();
@@ -1504,6 +1529,7 @@ export const eventsApi = {
    */
   async canEditEvent(eventId: string, authId: string): Promise<boolean> {
     try {
+      if (!authId || !Number.isSafeInteger(Number(eventId)) || Number(eventId) <= 0) return false;
       // Check if user is host (host_id is text/auth_id)
       const { data: event } = await supabase
         .from(DB.events.table)
@@ -1519,6 +1545,7 @@ export const eventsApi = {
         .select("role")
         .eq("event_id", parseInt(eventId))
         .eq("user_id", authId)
+        .eq("accepted", true)
         .in("role", ["editor", "admin"])
         .maybeSingle();
 
@@ -1747,6 +1774,8 @@ export const eventsApi = {
           image: resolveEventImage(event),
           flyerVideoUrl: resolveFlyerVideoUrl(event),
           category: storedEventType(event),
+          lynkRoomId: event.lynk_room_id || null,
+          showAttendees: event.show_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {

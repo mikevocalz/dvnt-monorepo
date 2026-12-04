@@ -43,8 +43,8 @@ function harness(config = {}) {
     if (name === 'door_free_sale_atomic') return config.rpcError
       ? { error: { message: 'RPC unavailable' } }
       : { data: config.soldOut ? { ok: false } : { ok: true, order_id: 'order', tickets: args.p_ticket_rows } };
-    if (name === 'ticket_hold_create_atomic' && config.soldOut) return { data: { ok: false, available: 0 } };
-    if (name === 'cart_complete_issuance') return config.rpcError
+    if (['ticket_hold_create_atomic', 'ticket_purchase_hold_atomic'].includes(name) && config.soldOut) return { data: { ok: false, available: 0 } };
+    if (name === 'complete_paid_cart_atomic') return config.rpcError
       ? { error: { message: 'issuance failed' } } : { data: { ok: false, error: 'hold_expired' } };
     return { data: { ok: true } };
   }};
@@ -69,9 +69,9 @@ function harness(config = {}) {
     const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
-    vm.runInNewContext(source, { exports, Response, Request, URLSearchParams, crypto, TextEncoder,
+    vm.runInNewContext(source, { exports, Response, Request, URLSearchParams, crypto, TextEncoder, AbortSignal, AbortController, setTimeout, clearTimeout,
       console: { log() {}, error() {}, warn() {} },
-      Deno: { env: { get: () => 'test' }, serve: fn => { handler = fn; } },
+      Deno: { env: { get: name => config.env && Object.hasOwn(config.env,name) ? config.env[name] : 'test' }, serve: fn => { handler = fn; } },
       fetch: async (url, init) => { requests.push({ url, body: new URLSearchParams(init.body) });
         assert.ok(!url.includes('/refunds'), 'must never refund a paid cart on issuance failure');
         if (config.stripeFetch) return config.stripeFetch(url, init);
@@ -82,10 +82,10 @@ function harness(config = {}) {
     return exports;
   }
   return { writes, calls, requests, load,
-    async invoke(fn, body, headers = {}) {
+    async invoke(fn, body, headers = {}, method = "POST") {
       load(path.resolve(__dirname, '..', fn, 'index.ts'));
-      return handler(new Request('http://test', { method: 'POST', headers,
-        body: typeof body === 'string' ? body : JSON.stringify(body) }));
+      return handler(new Request('http://test', { method, headers,
+        ...(method === 'GET' || method === 'HEAD' ? {} : {body: typeof body === 'string' ? body : JSON.stringify(body)}) }));
     } };
 }
 
@@ -140,15 +140,20 @@ for (const scenario of [{}, { soldOut: true }, { rpcError: true }]) test(`free d
   assert.equal(h.requests.length, 0, 'free sale never calls Stripe');
 });
 for (const rpcError of [false, true]) test(`signed webhook issuance failure stays retryable without refund (RPC error=${rpcError})`, async () => {
-  const h = harness({ rpcError });
+  const h = harness({ rpcError, stripeFetch: async () => Response.json({
+    id: 'pi_old', status: 'succeeded', amount: 1000, amount_received: 1000, currency: 'usd',
+    metadata: { type: 'cart_checkout', cart_id: 'cart', user_id: 'member', event_id: '1' },
+    latest_charge: { payment_intent: 'pi_old', status: 'succeeded', paid: true, captured: true, refunded: false, amount_refunded: 0, disputed: false },
+  }) });
   const timestamp = Math.floor(Date.now() / 1000);
   const body = JSON.stringify({ id: 'evt_test', type: 'payment_intent.succeeded', created: timestamp,
     data: { object: { id: 'pi_old', metadata: { type: 'cart_checkout', cart_id: 'cart', event_id: '1' } } } });
   const signature = createHmac('sha256', 'test').update(`${timestamp}.${body}`).digest('hex');
   const r = await h.invoke('stripe-webhook', body, { 'stripe-signature': `t=${timestamp},v1=${signature}` });
   assert.equal(r.status, 500);
-  assert.ok(h.calls.some(c => c.name === 'cart_complete_issuance'));
-  assert.equal(h.requests.length, 0);
+  assert.ok(h.calls.some(c => c.name === 'complete_paid_cart_atomic'));
+  assert.equal(h.requests.length, 1, 'current Stripe payment read is required before allocation');
+  assert.ok(h.requests.every(r => r.url.includes('/payment_intents/pi_old?expand[]=latest_charge')));
   assert.ok(!h.writes.some(w => w.table === 'stripe_events' && w.payload.processed_at));
 });
 
@@ -181,7 +186,7 @@ test('hosted checkout reserves against the same atomic inventory as door sales',
   const h = harness();
   const r = await h.invoke('ticket-checkout', { event_id: 1, ticket_type_id: 'tier', quantity: 2 });
   assert.equal(r.status, 200);
-  const hold = h.calls.find(c => c.name === 'ticket_hold_create_atomic');
+  const hold = h.calls.find(c => c.name === 'ticket_purchase_hold_atomic');
   assert.equal(hold.args.p_quantity, 2);
   assert.equal(hold.args.p_payment_intent_id, 'cs_test');
   assert.ok(!h.writes.some(w => w.table === 'ticket_holds' && w.operation === 'insert'));

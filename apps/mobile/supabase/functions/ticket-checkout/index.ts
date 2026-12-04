@@ -25,6 +25,7 @@ import { canAccessEvent } from "../_shared/event-access.ts";
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readCheckoutReplay, CHECKOUT_REPLAY_UNAVAILABLE } from "../_shared/checkout-replay.ts";
 import { computeFeesWithMode } from "../_shared/fee-calculator.ts";
 import {
   enforceTierVisibility,
@@ -54,11 +55,13 @@ import {
   provisionCheckoutProfile,
   recordCheckoutProfileIntake,
 } from "../_shared/checkout-profile.ts";
-import { requireMemberPhone } from "../_shared/member-phone.ts";
+import { requireMemberPhone, requireWebMemberTicketContact } from "../_shared/member-phone.ts";
+import { unwrapWebTicketContactRequest, isWebTicketContactRequest } from "../_shared/checkout-profile-fields.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { checkoutTicketLines } from "../_shared/checkout-line-items.ts";
 import { withSentry } from "../_shared/sentry.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
+import { tierSaleAvailabilityError } from "../_shared/tier-sale-availability.ts";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -125,7 +128,12 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       global: { headers: { Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` } },
     });
 
-    const requestBody = await req.json();
+    const requestBody: any = unwrapWebTicketContactRequest(await req.json());
+    if (requestBody.action === "contact_capability") {
+      return new Response(JSON.stringify({ webTicketContactVersion: 1 }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
+    }
     const {
       event_id,
       ticket_type_id,
@@ -178,6 +186,12 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
 
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedGuestEmail);
     const isGuest = !user_id && !!trimmedGuestEmail && isValidEmail;
+    const webContact = isWebTicketContactRequest(requestBody.checkout_contact_version, req.headers.get("origin"), Deno.env.get("DVNT_REQUIRE_WEB_TICKET_CONTACT") === "true");
+    if (isGuest && webContact) {
+      return new Response(JSON.stringify({
+        error: "Use guest checkout to add your ticket contact details.", code: "use_guest_checkout",
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
+    }
     // Profile fields only matter for guests: a signed-in buyer already has
     // the account, so whatever a client sends for them is ignored.
     let profileFields: CheckoutProfileFields | null = null;
@@ -200,32 +214,6 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
         ? idempotency_key
         : null;
 
-    // Replay short-circuit BEFORE any cap/inventory checks: a retried
-    // request would otherwise trip max_per_user on the tickets it already
-    // minted. Returns the SAME order's tickets, never a second issuance.
-    if (idemKey) {
-      const { data: existing } = await supabase
-        .from("orders")
-        .select("id")
-        .eq("idempotency_key", idemKey)
-        .maybeSingle();
-      if (existing) {
-        const { data: existingTickets } = await supabase
-          .from("tickets")
-          .select("id, qr_token")
-          .eq("order_id", existing.id);
-        return new Response(
-          JSON.stringify({
-            tickets: existingTickets || [],
-            free: true,
-            order_id: existing.id,
-            idempotent: true,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-    }
-
     if (!user_id && !isGuest) {
       return new Response(
         JSON.stringify({
@@ -237,12 +225,51 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       );
     }
 
+    if (!event_id || !ticket_type_id) {
+      return new Response(
+        JSON.stringify({ error: "Missing required fields" }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return new Response(JSON.stringify({ error: "Invalid quantity" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (webContact && user_id) {
+      const memberPhone = await requireWebMemberTicketContact(supabase, user_id, requestBody.phone, "[ticket-checkout]");
+      if (!memberPhone.ok) {
+        return new Response(JSON.stringify({ error: memberPhone.message, code: memberPhone.code }), {
+          status: memberPhone.status, headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    // Replay is allowed before caps/cutoff, but only for this buyer's exact
+    // completed free purchase. An attempt key is never authentication.
+    const replayRequest = {
+      idempotencyKey: idemKey || "", eventId: Number(event_id),
+      ticketTypeId: ticket_type_id, quantity, userId: user_id,
+      guestEmail: isGuest ? trimmedGuestEmail : null,
+    };
+    if (idemKey) {
+      const replay = await readCheckoutReplay(supabase, replayRequest);
+      if (replay) {
+        return new Response(JSON.stringify({ ...replay.body, ...(webContact && replay.status === 200 ? { webTicketContactVersion: 1 } : {}) }), {
+          status: replay.status, headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // No verified-admission check here. Buying a ticket is open to unverified
     // and guest buyers (checklist A01/A03); the adult gate sits on what the
     // ticket is used for (joining a Lynk room, posting), not on the purchase.
     // Signed-in buyers still need a phone on file before inventory moves.
     // Guest checkout keeps its own identity rules.
-    if (user_id) {
+    if (user_id && !webContact) {
       const memberPhone = await requireMemberPhone(
         supabase, user_id, requestBody?.phone, "[ticket-checkout]",
       );
@@ -271,20 +298,6 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
         }),
         { status: 429, headers: { "Content-Type": "application/json" } },
       );
-    }
-
-    if (!event_id || !ticket_type_id) {
-      return new Response(
-        JSON.stringify({ error: "Missing required fields" }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      );
-    }
-
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      return new Response(JSON.stringify({ error: "Invalid quantity" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
     }
 
     if (!await canAccessEvent(supabase, Number(event_id), user_id)) {
@@ -325,32 +338,6 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       );
     }
 
-    // Enforce tier sale window — early-bird style pricing.
-    // `sale_start` / `sale_end` already exist on ticket_types; until now
-    // they were declarative only. Reject purchases outside the window
-    // with an actionable message.
-    const now = new Date();
-    if (ticketType.sale_start) {
-      const saleStartAt = new Date(ticketType.sale_start);
-      if (!isNaN(saleStartAt.getTime()) && now < saleStartAt) {
-        return new Response(
-          JSON.stringify({
-            error: `This tier goes on sale ${saleStartAt.toLocaleString()}.`,
-          }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        );
-      }
-    }
-    if (ticketType.sale_end) {
-      const saleEndAt = new Date(ticketType.sale_end);
-      if (!isNaN(saleEndAt.getTime()) && now >= saleEndAt) {
-        return new Response(
-          JSON.stringify({ error: "Sales for this tier have ended." }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        );
-      }
-    }
-
     // ── Tier visibility guard (mirror of cart_create_hold v3) ──
     // This rail inserts ticket_holds directly, bypassing the RPC's
     // hidden/locked enforcement — so enforce it here. Never echo the code.
@@ -372,9 +359,24 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       );
     }
 
+    if (ticketType.max_per_order > 0 && quantity > ticketType.max_per_order) {
+      return new Response(JSON.stringify({ error: `Limit ${ticketType.max_per_order} per order for this ticket.`, code: "order_limit" }), {
+        status: 400, headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Apply the same sale policy before paid checkout AND free/promo issuance.
+    // Visibility runs first so hidden tiers do not disclose their sale state.
+    const saleError = tierSaleAvailabilityError(ticketType);
+    if (saleError) {
+      return new Response(JSON.stringify(saleError), {
+        status: 400, headers: { "Content-Type": "application/json" },
+      });
+    }
+
     // Check availability (including active holds from other checkouts)
     const remaining =
-      (ticketType.quantity_total || Infinity) - (ticketType.quantity_sold || 0);
+      (ticketType.quantity_total ?? Infinity) - (ticketType.quantity_sold || 0);
 
     const { count: activeHolds } = await supabase
       .from("ticket_holds")
@@ -403,7 +405,8 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     ownedQuery = isGuest
       ? ownedQuery.eq("guest_email", trimmedGuestEmail)
       : ownedQuery.eq("user_id", user_id as string);
-    const { count: ownedCount } = await ownedQuery;
+    const { count: ownedCount, error: ownedError } = await ownedQuery;
+    if (ownedError) throw ownedError;
 
     if ((ownedCount || 0) + quantity > maxPerUser) {
       const ticketsRemaining = maxPerUser - (ownedCount || 0);
@@ -468,12 +471,9 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
 
     // Free tickets (or fully discounted): issue directly without Stripe
     if (effectiveSubtotal === 0) {
-      // ── Order row FIRST — it carries the idempotency key, so a losing
-      // racer fails here before any tickets exist, and the winner's rows
-      // are returned below. Tickets then stamp order_id directly.
-      const { data: freeOrder, error: freeOrderErr } = await supabase
-        .from("orders")
-        .insert({
+      // Order, credentials, inventory and cap enforcement commit together.
+      // A fresh purchase uses a fresh key; retries return only that order.
+      const freeOrderInput = {
           user_id: isGuest ? null : user_id,
           guest_email: isGuest ? trimmedGuestEmail : null,
           type: "event_ticket",
@@ -502,36 +502,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
               }
             : {}),
           ...(idemKey ? { idempotency_key: idemKey } : {}),
-        })
-        .select("id")
-        .single();
-
-      // Lost the same-key race → return the winner's tickets. No tickets
-      // were minted on this attempt, so nothing is orphaned or doubled.
-      if (freeOrderErr?.code === "23505" && idemKey) {
-        const { data: won } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("idempotency_key", idemKey)
-          .maybeSingle();
-        if (won) {
-          const { data: wonTickets } = await supabase
-            .from("tickets")
-            .select("id, qr_token")
-            .eq("order_id", won.id);
-          return new Response(
-            JSON.stringify({
-              tickets: wonTickets || [],
-              free: true,
-              order_id: won.id,
-              idempotent: true,
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          );
-        }
-      }
-      if (freeOrderErr) throw freeOrderErr;
-
+        };
       const tickets = [];
       const eventIdInt = parseInt(event_id);
       for (let i = 0; i < quantity; i++) {
@@ -552,29 +523,39 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
           qr_token: qrToken,
           qr_payload: qrPayload,
           purchase_amount_cents: 0,
-          order_id: freeOrder?.id ?? null,
         });
       }
 
-      const { data: issued, error: issueError } = await supabase
-        .from("tickets")
-        .insert(tickets)
-        .select("id, qr_token");
-
-      if (issueError) {
-        // Order exists but no tickets — drop it so a retry starts clean
-        // rather than replaying an empty order off the idempotency key.
-        await supabase.from("orders").delete().eq("id", freeOrder?.id);
-        throw issueError;
+      const { data: freeResult, error: freeError } = await supabase.rpc("free_ticket_checkout_atomic", {
+        p_ticket_type_id: ticket_type_id,
+        p_ticket_rows: tickets,
+        p_order: {
+          ...freeOrderInput,
+          expected_unit_price_cents: ticketType.price_cents,
+          discount_cents: discountCents,
+        },
+      });
+      if (freeError) throw freeError;
+      if (!freeResult?.ok) {
+        const message = freeResult?.error === "limit" || freeResult?.error === "buyer_limit"
+          ? "You have reached the per-person limit for this ticket."
+          : freeResult?.error === "order_limit"
+            ? `Limit ${freeResult.limit} per order for this ticket.`
+          : freeResult?.error === "idempotency_conflict"
+            ? "This checkout attempt belongs to another selection. Start a new purchase."
+            : "That selection is no longer available. Please refresh and try again.";
+        return new Response(JSON.stringify({ error: message, code: freeResult?.error || "checkout_unavailable" }), {
+          status: 409, headers: { "Content-Type": "application/json" },
+        });
       }
-
-      // Increment sold count
-      await supabase
-        .from("ticket_types")
-        .update({
-          quantity_sold: (ticketType.quantity_sold || 0) + quantity,
-        })
-        .eq("id", ticket_type_id);
+      const freeOrder = freeResult.order;
+      const issued = freeResult.tickets;
+      if (freeResult.idempotent) {
+        const replay = await readCheckoutReplay(supabase, replayRequest);
+        return new Response(JSON.stringify({ ...(replay?.body ?? CHECKOUT_REPLAY_UNAVAILABLE), ...(webContact && replay?.status === 200 ? { webTicketContactVersion: 1 } : {}) }), {
+          status: replay?.status ?? 409, headers: { "Content-Type": "application/json" },
+        });
+      }
 
       // Capacity milestone alerts (75 / 90 / 100 %) — idempotent
       await maybeFireCapacityAlerts(supabase, {
@@ -607,16 +588,6 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       }
 
       if (freeOrder?.id) {
-        await supabase.from("order_timeline").insert([
-          { order_id: freeOrder.id, type: "created", label: "Order created" },
-          {
-            order_id: freeOrder.id,
-            type: "payment_captured",
-            label: promoResult
-              ? "Free ticket issued (100% promo discount)"
-              : "Free ticket issued",
-          },
-        ]);
         // Guests have no account/My Tickets — the bundle email IS their
         // delivery. Authed free orders have no guest_email; the delivery
         // helper returns no_recipient and skips cleanly.
@@ -632,7 +603,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
         }
       }
 
-      return new Response(JSON.stringify({ tickets: issued, free: true }), {
+      return new Response(JSON.stringify({ tickets: issued, free: true, ...(webContact ? { webTicketContactVersion: 1 } : {}) }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -783,7 +754,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     const holdExpiresAt = asyncSettlement
       ? asyncSettlementHoldExpiresAt()
       : new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    const { data: hold, error: holdError } = await supabase.rpc("ticket_hold_create_atomic", {
+    const { data: hold, error: holdError } = await supabase.rpc("ticket_purchase_hold_atomic", {
       p_user_id: isGuest ? null : user_id,
       p_guest_email: isGuest ? trimmedGuestEmail : null,
       p_ticket_type_id: ticket_type_id,
@@ -798,7 +769,9 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       } catch (expireError) {
         console.error("[ticket-checkout] failed to expire unallocated session", expireError);
       }
-      return new Response(JSON.stringify({ error: "Not enough tickets available", code: "sold_out" }), {
+      return new Response(JSON.stringify(hold?.error === "buyer_limit"
+        ? { error: `Limit ${hold.limit} per person for this ticket, including pending checkouts.`, code: "buyer_limit" }
+        : { error: "Not enough tickets available", code: "sold_out" }), {
         status: 409, headers: { "Content-Type": "application/json" },
       });
     }
@@ -853,7 +826,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     }
 
     return new Response(
-      JSON.stringify({ url: session.url, session_id: session.id }),
+      JSON.stringify({ url: session.url, session_id: session.id, ...(webContact ? { webTicketContactVersion: 1 } : {}) }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
   } catch (err: any) {

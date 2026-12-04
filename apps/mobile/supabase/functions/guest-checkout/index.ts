@@ -1,16 +1,19 @@
 /**
  * Edge Function: guest-checkout
  *
- * Paid ticket purchase for a GUEST (no account) — the paid sibling of the RSVP
- * flow. Validates the event/tier/availability + per-email cap, then creates a
- * hosted Stripe Checkout Session (mode=payment) carrying the same event_ticket
- * metadata the stripe-webhook already issues guest tickets from. The buyer pays
- * on Stripe's page; the webhook issues + emails the ticket(s). No card data ever
- * touches us, no account required.
+ * Ticket checkout for a GUEST (no account), including free RSVP tiers when
+ * Sell tickets is off. Validates the event/tier/availability + per-email cap,
+ * then issues a $0 order directly or creates a hosted Stripe Checkout Session
+ * (mode=payment) carrying the same event_ticket metadata the stripe-webhook
+ * already issues guest tickets from. Paid buyers use Stripe's page; the webhook
+ * issues + emails their ticket(s). No card data touches us, no account required.
  *
- *   POST { event_id, ticket_type_id, quantity, guest_email, guest_name?,
+ *   POST { event_id, ticket_type_id, quantity, guest_email, guest_name?, guest_phone?,
  *          username?, full_name?, phone? }
  *   -> { ok, url }   // redirect the browser to `url`
+ *
+ * guest_phone: optional E.164-normalizable ticket contact, with guest_name.
+ * It stays on the private order/ticket and never provisions a profile.
  *
  * username/full_name/phone: send all three or none. With them, the buyer gets
  * a restricted profile once the ticket is issued (_shared/checkout-profile.ts).
@@ -27,10 +30,11 @@ import {
   TIER_VISIBILITY_MESSAGES,
 } from "../_shared/tier-visibility.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
+import { tierSaleAvailabilityError } from "../_shared/tier-sale-availability.ts";
 import { isUnpublished } from "../_shared/event-access.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { deliverTicketBundleEmail } from "../_shared/ticket-email-delivery.ts";
-import { parseCheckoutProfileFields } from "../_shared/checkout-profile-fields.ts";
+import { unwrapWebTicketContactRequest, checkFullName, checkPhone, isWebTicketContactRequest, parseCheckoutProfileFields, parseWebGuestTicketContact } from "../_shared/checkout-profile-fields.ts";
 import {
   provisionCheckoutProfile,
   recordCheckoutProfileIntake,
@@ -125,10 +129,9 @@ Deno.serve(async (req) => {
       return err("invalid_request", "Unknown checkout action.", 400);
     // A nested quote payload cannot accidentally execute a purchase against an
     // older deployed guest-checkout version that does not understand quotes.
-    const body = isQuote ? envelope.quote_request : envelope;
+    const body = isQuote ? envelope.quote_request : unwrapWebTicketContactRequest(envelope);
     if (!body || typeof body !== "object" || Array.isArray(body))
       return err("invalid_request", "Invalid checkout request.", 400);
-    if (!isQuote && !STRIPE_SECRET_KEY) return err("config", "Payments are not configured.", 500);
     const eventId = Number(body.event_id);
     const ticketTypeId = String(body.ticket_type_id || "");
     const quantity = Number(body.quantity ?? 1);
@@ -136,12 +139,27 @@ Deno.serve(async (req) => {
       return err("invalid_quantity", "Choose between 1 and 10 tickets.", 400);
     const guestEmail = String(body.guest_email || "").trim().toLowerCase();
     const guestName = body.guest_name ? String(body.guest_name).trim() : "";
+    const webContact = !isQuote && (
+      Object.prototype.hasOwnProperty.call(body, "guest_username") ||
+      isWebTicketContactRequest(body.checkout_contact_version, req.headers.get("origin"), Deno.env.get("DVNT_REQUIRE_WEB_TICKET_CONTACT") === "true")
+    ) ? parseWebGuestTicketContact({ email: body.guest_email, username: body.guest_username, phone: body.guest_phone }) : null;
+    if (webContact && !webContact.ok) return err(webContact.code, webContact.message, 400);
+    // Independent contact field: never routes a guest into profile creation.
+    // Older clients may omit it; new web clients send a validated name/phone pair.
+    let guestPhone: string | null = null;
+    if (!isQuote && Object.prototype.hasOwnProperty.call(body, "guest_phone")) {
+      const phone = checkPhone(body.guest_phone);
+      const name = checkFullName(guestName);
+      if (!phone.ok) return err(phone.code, phone.message, 400);
+      if (!name.ok) return err(name.code, name.message, 400);
+      guestPhone = phone.value;
+    }
     const attendeeNames: string[] = Array.isArray(body.attendee_names)
       ? body.attendee_names.slice(0, quantity).map((n: unknown) => (n == null ? "" : String(n).trim()))
       : [];
     if ((!isQuote || guestEmail) && (!EMAIL_RE.test(guestEmail) || guestEmail.length > 254))
       return err("invalid_email", "Enter a valid email.");
-    const profile = isQuote ? { ok: true as const, fields: null } : parseCheckoutProfileFields(body);
+    const profile = isQuote || webContact ? { ok: true as const, fields: null } : parseCheckoutProfileFields(body);
     if (!profile.ok) return err(profile.code, profile.message);
     const profileFields = profile.fields;
     if (!Number.isSafeInteger(eventId) || eventId <= 0 || !ticketTypeId) return err("invalid_request", "Missing event or tier.");
@@ -167,17 +185,30 @@ Deno.serve(async (req) => {
       if (existing) {
         if (existing.event_id !== eventId || existing.guest_email !== guestEmail || existing.quantity !== quantity)
           return err("idempotency_conflict", "This checkout attempt belongs to a different selection.", 409);
+        if (webContact) {
+          const { data: recorded, error: contactError } = await supabase.from("web_ticket_order_contacts")
+            .select("guest_email,guest_username,guest_phone").eq("order_id", existing.id).maybeSingle();
+          if (contactError) return err("checkout_processing", "Please retry shortly.", 503);
+          if (recorded?.guest_email !== webContact.email || recorded?.guest_username !== webContact.username ||
+              recorded?.guest_phone !== webContact.phone) {
+            return err("idempotency_conflict", "This checkout attempt has different contact details. Reopen checkout to start again.", 409);
+          }
+        }
         if (existing.status !== "paid" || existing.total_cents !== 0)
           return err("checkout_processing", "Your previous checkout is still processing.", 409);
-        const { count } = await supabase
+        const { data: existingTickets, error: replayError } = await supabase
           .from("tickets")
-          .select("id", { count: "exact", head: true })
+          .select("ticket_type_id")
           .eq("order_id", existing.id);
-        if (count !== existing.quantity)
+        if (replayError || existingTickets?.length !== existing.quantity)
           return err("checkout_processing", "Your tickets are still being issued. Please retry shortly.", 409);
+        if (existingTickets.some((ticket: { ticket_type_id: string }) => ticket.ticket_type_id !== ticketTypeId))
+          return err("idempotency_conflict", "This checkout attempt belongs to a different selection.", 409);
+        const count = existingTickets.length;
         await recordFreePromoterAttribution(supabase, existing);
         return json({
           ok: true,
+          ...(webContact ? { webTicketContactVersion: 1 } : {}),
           free: true,
           order_id: existing.id,
           count: count ?? existing.quantity ?? quantity,
@@ -197,7 +228,7 @@ Deno.serve(async (req) => {
     // not-yet-published event: it reads as missing, like a private one.
     if (!ev || ev.visibility !== "public" || ev.nsfw === true || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
     if (ev.status === "cancelled" || ev.status === "canceled") return err("event_cancelled", "This event was cancelled.");
-    if (ev.status !== "active" || ev.ticketing_enabled !== true)
+    if (ev.status !== "active")
       return err("event_unavailable", "Tickets aren't available for this event.", 409);
     // Card-not-present sales stop 30 min before the event ends — after
     // that the only legitimate way to sell is card-present (Tap to Pay).
@@ -214,13 +245,17 @@ Deno.serve(async (req) => {
     const { data: tier } = await supabase
       .from("ticket_types")
       .select(
-        "id, event_id, name, price_cents, is_active, status, sale_start, sale_end, quantity_total, quantity_sold, quantity_held, max_per_user, tier_visibility, unlock_code, unlocks_after_tier_id",
+        "id, event_id, name, price_cents, is_active, is_sold_out, status, sale_start, sale_end, quantity_total, quantity_sold, quantity_held, max_per_user, max_per_order, tier_visibility, unlock_code, unlocks_after_tier_id",
       )
       .eq("id", ticketTypeId)
       .single();
     if (!tier || tier.event_id !== eventId) return err("tier_not_found", "Ticket type not found.", 404);
-    if (tier.is_active === false || tier.status === "paused" || tier.status === "ended")
-      return err("tier_unavailable", "That ticket isn't on sale.");
+    // Sell tickets controls PAID sales, not free RSVP admission. Only a
+    // server-priced $0 tier may use a non-ticketed event; discounts must never
+    // reopen a disabled paid tier. Unknown flags/prices still fail closed.
+    if (ev.ticketing_enabled !== true &&
+        !(ev.ticketing_enabled === false && tier.price_cents === 0))
+      return err("event_unavailable", "Tickets aren't available for this event.", 409);
 
     // Tier visibility guard (mirror of cart_create_hold v3) — this rail
     // inserts ticket_holds directly, bypassing the RPC's hidden/locked
@@ -238,14 +273,16 @@ Deno.serve(async (req) => {
         visibilityError === "tier_hidden" ? 404 : 403,
       );
     }
-    const now = Date.now();
-    if (tier.sale_start && new Date(tier.sale_start).getTime() > now)
-      return err("not_started", "Sales haven't started yet.");
-    if (tier.sale_end && new Date(tier.sale_end).getTime() < now)
-      return err("sale_ended", "Sales have ended.");
+    if (tier.max_per_order > 0 && quantity > tier.max_per_order) {
+      return err("order_limit", `Limit ${tier.max_per_order} per order for this ticket.`, 400);
+    }
+    // The quote and both paid/free checkout use the same online sale policy.
+    // Keep visibility first so unavailable tiers cannot disclose hidden state.
+    const saleError = tierSaleAvailabilityError(tier);
+    if (saleError) return err(saleError.code, saleError.error);
 
     // Advisory pre-check only — fails an obviously sold-out tier before we
-    // create a Stripe session. The binding check is ticket_hold_create_atomic
+    // create a Stripe session. The binding check is ticket_purchase_hold_atomic
     // below, which locks the tier and counts BOTH hold tables by seat. The
     // count-based arithmetic that used to live here counted hold ROWS (a hold
     // for 5 seats counted as 1) and never saw cart_holds at all.
@@ -257,13 +294,14 @@ Deno.serve(async (req) => {
 
     // Per-email cap (the posh.vip pattern — guests are NOT unlimited).
     if (guestEmail && tier.max_per_user && tier.max_per_user > 0) {
-      const { count } = await supabase
+      const { count, error: ownedError } = await supabase
         .from("tickets")
         .select("id", { count: "exact", head: true })
         .eq("event_id", eventId)
         .eq("ticket_type_id", ticketTypeId)
         .eq("guest_email", guestEmail)
-        .eq("status", "active");
+        .in("status", ["active", "scanned", "transfer_pending"]);
+      if (ownedError) throw ownedError;
       if ((count ?? 0) + quantity > tier.max_per_user)
         return err("limit", `Limit ${tier.max_per_user} per person for this ticket.`);
     }
@@ -275,95 +313,19 @@ Deno.serve(async (req) => {
       feeMode: ev.fee_mode, guestEmail, discountCode: body.discount_code,
       promoCode: body.promo_code, promoterCode: body.promoter_code,
     });
-    if (isQuote) return json({ ok: true, quote: pricing.quote });
+    if (isQuote) {
+      const { error } = await supabase.from("web_ticket_order_contacts").select("order_id").limit(0);
+      return json({ ok: true, quote: pricing.quote, ...(error ? {} : { webTicketContactVersion: 1 }) });
+    }
     if ((body.discount_code || body.promo_code) && !body.expected_quote_key)
       return err("quote_required", "Apply your code and review the total before paying.", 409);
     if (body.expected_quote_key && body.expected_quote_key !== pricing.quote.quote_key)
       return err("quote_changed", "Your ticket price or discount changed. Review the updated total before paying.", 409);
 
-    // ── Free tier or fully discounted ticket — existing direct issuance ─────
-    // A $0 tier is still real inventory: capacity is serialized by the
-    // same atomic hold the paid rails use (counts live ticket_holds +
-    // cart_holds), converted to sold on success, released on failure.
-    // The guest gets the standard ticket-bundle email — the QR + lookup
-    // link is the whole delivery contract for account-less buyers.
+    // Free issuance is a single database transaction. The RPC holds the tier
+    // lock until order + tickets + sold count + hold conversion all commit;
+    // there is no gap where an issued seat becomes available again.
     if (pricing.quote.total_cents === 0) {
-      const { data: freeHold, error: freeHoldErr } = await supabase.rpc(
-        "ticket_hold_create_atomic",
-        {
-          p_ticket_type_id: ticketTypeId,
-          p_quantity: quantity,
-          p_guest_email: guestEmail,
-          p_hold_seconds: 600,
-        },
-      );
-      if (freeHoldErr || !freeHold?.ok) {
-        const available = freeHold?.available;
-        return err(
-          "sold_out",
-          typeof available === "number" && available > 0
-            ? `Only ${available} left.`
-            : "Those tickets just sold out.",
-          409,
-        );
-      }
-
-      // Order first so every ticket stamps the authoritative order_id.
-      const { data: freeOrder, error: freeOrderErr } = await supabase
-        .from("orders")
-        .insert({
-          user_id: null,
-          guest_email: guestEmail,
-          type: "event_ticket",
-          status: "paid",
-          quantity,
-          subtotal_cents: 0,
-          total_cents: 0,
-          event_id: eventId,
-          paid_at: new Date().toISOString(),
-          currency: "usd",
-          ...pricing.orderFields,
-          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-        })
-        .select("id")
-        .single();
-      if (freeOrderErr || !freeOrder?.id) {
-        await supabase
-          .from("ticket_holds")
-          .update({ status: "released" })
-          .eq("id", freeHold.holdId);
-        // Lost the same-key race → the winner's order is the answer.
-        if (freeOrderErr?.code === "23505" && idempotencyKey) {
-          const { data: won } = await supabase
-            .from("orders")
-            .select("id, quantity, event_id, guest_email, total_cents, status, promoter_id, promoter_customer_discount_bps, promoter_commission_bps, promoter_discount_amount_cents, promoter_commission_amount_cents")
-            .eq("idempotency_key", idempotencyKey)
-            .maybeSingle();
-          if (won) {
-            if (won.event_id !== eventId || won.guest_email !== guestEmail || won.quantity !== quantity)
-              return err("idempotency_conflict", "This checkout attempt belongs to a different selection.", 409);
-            if (won.status !== "paid" || won.total_cents !== 0)
-              return err("checkout_processing", "Your previous checkout is still processing.", 409);
-            const { count } = await supabase
-              .from("tickets")
-              .select("id", { count: "exact", head: true })
-              .eq("order_id", won.id);
-            if (count !== won.quantity)
-              return err("checkout_processing", "Your tickets are still being issued. Please retry shortly.", 409);
-            await recordFreePromoterAttribution(supabase, won);
-            return json({
-              ok: true,
-              free: true,
-              order_id: won.id,
-              count: count ?? won.quantity ?? quantity,
-              idempotent: true,
-            });
-          }
-        }
-        console.error("[guest-checkout] free order insert failed:", freeOrderErr);
-        return err("internal_error", "Could not issue your ticket.", 500);
-      }
-
       const ticketRows = [];
       for (let i = 0; i < quantity; i++) {
         const ticketUuid = crypto.randomUUID();
@@ -378,48 +340,62 @@ Deno.serve(async (req) => {
           user_id: null,
           guest_email: guestEmail,
           guest_name: guestName || null,
+          guest_phone: webContact ? null : guestPhone,
           attendee_name: attendeeNames[i] || guestName || null,
           guest_lookup_token: crypto.randomUUID(),
           status: "active",
           qr_token: qrToken,
           qr_payload: qrPayload,
           purchase_amount_cents: 0,
-          order_id: freeOrder.id,
           order_index: i + 1,
           order_count: quantity,
         });
       }
-      const { error: ticketErr } = await supabase
-        .from("tickets")
-        .insert(ticketRows);
-      if (ticketErr) {
-        // Roll back: release the hold and drop the orphaned order so a
-        // retry starts clean rather than stranding a paid-status $0 order.
-        await supabase
-          .from("ticket_holds")
-          .update({ status: "released" })
-          .eq("id", freeHold.holdId);
-        await supabase.from("orders").delete().eq("id", freeOrder.id);
-        console.error("[guest-checkout] free ticket insert failed:", ticketErr);
+
+      const { data: issued, error: issueError } = await supabase.rpc(
+        webContact ? "guest_free_checkout_with_contact" : "guest_free_checkout_atomic",
+        {
+          ...(webContact ? { p_guest_username: webContact.username, p_guest_phone: webContact.phone } : {}),
+          p_ticket_type_id: ticketTypeId,
+          p_ticket_rows: ticketRows,
+          p_order: {
+            guest_email: guestEmail,
+            guest_phone: webContact ? null : guestPhone,
+            quantity,
+            subtotal_cents: 0,
+            total_cents: 0,
+            event_id: eventId,
+            expected_unit_price_cents: tier.price_cents,
+            ...pricing.orderFields,
+            ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+          },
+        },
+      );
+      if (issueError || !issued?.ok) {
+        const code = issued?.error;
+        if (code === "insufficient_inventory")
+          return err("sold_out", typeof issued.available === "number" && issued.available > 0
+            ? `Only ${issued.available} left.` : "Those tickets just sold out.", 409);
+        if (code === "order_limit") return err("order_limit", `Limit ${issued.limit} per order for this ticket.`, 409);
+        if (code === "limit" || code === "buyer_limit") return err("limit", `Limit ${issued.limit} per person for this ticket.`, 409);
+        if (code === "idempotency_conflict")
+          return err(code, "This checkout attempt belongs to a different selection.", 409);
+        if (code === "checkout_processing" || issueError?.code === "23505")
+          return err("checkout_processing", "Your previous checkout is still processing. Please retry shortly.", 409);
+        if (code === "quote_changed")
+          return err(code, "Your ticket price or discount changed. Review the updated total before paying.", 409);
+        if (code === "tier_not_found" || code === "tier_unavailable")
+          return err("tier_unavailable", "That ticket isn't on sale.", 409);
+        console.error("[guest-checkout] atomic free issuance failed:", issueError || issued);
         return err("internal_error", "Could not issue your ticket.", 500);
       }
-
-      await supabase
-        .from("ticket_holds")
-        .update({ status: "converted" })
-        .eq("id", freeHold.holdId);
-      await supabase
-        .from("ticket_types")
-        .update({ quantity_sold: (tier.quantity_sold || 0) + quantity })
-        .eq("id", ticketTypeId);
-      await supabase.from("order_timeline").insert([
-        { order_id: freeOrder.id, type: "created", label: "Order created" },
-        {
-          order_id: freeOrder.id,
-          type: "payment_captured",
-          label: "Free guest ticket issued",
-        },
-      ]);
+      const freeOrder = { id: issued.order_id };
+      // A simultaneous same-key request may have committed while this request
+      // prepared its QR rows. Only the winning transaction runs side effects.
+      if (issued.idempotent) {
+        await recordFreePromoterAttribution(supabase, issued.order);
+        return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), free: true, order_id: freeOrder.id, count: issued.count, idempotent: true });
+      }
 
       // Count a promo only after the ticket insert succeeds, never on quote,
       // abandoned checkout, or the existing idempotent replay path.
@@ -446,11 +422,15 @@ Deno.serve(async (req) => {
 
       return json({
         ok: true,
+        ...(webContact ? { webTicketContactVersion: 1 } : {}),
         free: true,
         order_id: freeOrder.id,
         count: quantity,
       });
     }
+
+    // Free RSVPs need neither Stripe configuration nor organizer onboarding.
+    if (!STRIPE_SECRET_KEY) return err("config", "Payments are not configured.", 500);
 
     // Organizer must be onboarded to Stripe Connect — the charge is a
     // destination charge to their account (same as the authed flow); otherwise
@@ -527,7 +507,7 @@ Deno.serve(async (req) => {
     // Atomic hold — see create-payment-intent for the full rationale. 31 min
     // covers the hosted-Checkout redirect window.
     const { data: guestHold, error: guestHoldErr } = await supabase.rpc(
-      "ticket_hold_create_atomic",
+      "ticket_purchase_hold_atomic",
       {
         p_ticket_type_id: ticketTypeId,
         p_quantity: quantity,
@@ -549,6 +529,9 @@ Deno.serve(async (req) => {
           e,
         );
       }
+      if (guestHold?.error === "buyer_limit") {
+        return err("limit", `Limit ${guestHold.limit} per person for this ticket, including pending checkouts.`, 409);
+      }
       const available = guestHold?.available;
       return err(
         "sold_out",
@@ -565,9 +548,10 @@ Deno.serve(async (req) => {
     // nothing to attach to. Fee columns are server-truth from computeFees;
     // in absorb mode the buyer-side fee is zeroed (organizer eats it) and
     // total is just the subtotal.
-    const { error: guestOrderError } = await supabase.from("orders").insert({
+    const orderInsert = supabase.from("orders").insert({
       user_id: null,
       guest_email: guestEmail,
+      guest_phone: webContact ? null : guestPhone,
       type: "event_ticket",
       status: "payment_pending",
       quantity,
@@ -588,10 +572,25 @@ Deno.serve(async (req) => {
       stripe_checkout_session_id: session.id,
       ...pricing.orderFields,
     });
-    if (guestOrderError) {
-      // Non-fatal: the Stripe session is already live. Log loudly —
-      // reconciliation can still repair the order later.
-      console.error("[guest-checkout] order insert failed:", guestOrderError);
+    if (webContact) {
+      const { data: order, error: orderError } = await orderInsert.select("id").single();
+      const contactResult = !orderError && order?.id
+        ? await supabase.rpc("set_web_ticket_order_contact", {
+            p_order_id: order.id, p_guest_email: webContact.email,
+            p_guest_username: webContact.username, p_guest_phone: webContact.phone,
+          })
+        : { error: orderError ?? { code: "missing_order" } };
+      if (contactResult.error) {
+        // The payment URL has not been shared. Expire the exact Stripe session
+        // and leave hold/order reconciliation to existing timeout handling.
+        try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}); }
+        catch { console.error("[guest-checkout] could not expire orphan checkout session"); }
+        console.error("[guest-checkout] guest contact capture failed:", contactResult.error.code);
+        return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
+      }
+    } else {
+      const { error: guestOrderError } = await orderInsert;
+      if (guestOrderError) console.error("[guest-checkout] order insert failed:", guestOrderError);
     }
 
     // The profile is made when the webhook issues the tickets, not now: an
@@ -601,7 +600,7 @@ Deno.serve(async (req) => {
       await recordCheckoutProfileIntake(supabase, session.id, profileFields, "[guest-checkout]");
     }
 
-    return json({ ok: true, url: session.url });
+    return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), url: session.url });
   } catch (e) {
     if (e instanceof GuestPriceError) return err("invalid_discount", e.message, 400);
     console.error("[guest-checkout]", e);

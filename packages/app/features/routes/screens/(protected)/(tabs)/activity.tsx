@@ -1,3 +1,7 @@
+import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
+import { FollowRequestsSetting } from "@dvnt/app/features/settings/follow-requests-setting";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites";
+import { markActivityRead, markAllActivityRead } from "@dvnt/app/lib/activity/mark-activity-read";
 import { activitySenderLabel } from "@dvnt/app/lib/activity/event-activity";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
@@ -46,8 +50,7 @@ import { navigateToPost } from "@dvnt/app/lib/routes/post-routes";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
 import { useBootstrapNotifications } from "@dvnt/app/lib/hooks/use-bootstrap-notifications";
 import { notificationsApiClient } from "@dvnt/app/lib/api/notifications";
-import { notificationKeys } from "@dvnt/app/lib/hooks/use-notifications-query";
-import { useUnreadCountsStore } from "@dvnt/app/lib/stores/unread-counts-store";
+import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { roomInviteActivityText } from "@dvnt/app/lib/events/event-lynk";
@@ -73,6 +76,8 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     case "comment":
       return <MessageCircle size={16} color="#3EA4E5" />;
     case "follow":
+    case "follow_request":
+    case "follow_request_approved":
       return <UserPlus size={16} color="#8A40CF" />;
     case "mention":
       return <AtSign size={16} color="#34A2DF" />;
@@ -100,6 +105,9 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     case "event_time_changed":
     case "event_venue_changed":
       return <Calendar size={16} color="#10B981" />;
+    case "lynk_cohost_invited":
+    case "lynk_cohost_accepted":
+    case "lynk_cohost_declined":
     case "room_invite":
     case "sneaky_lynk":
       return <Radio size={16} color="#38BDF8" />;
@@ -129,6 +137,10 @@ function getActivityText(activity: Activity): string {
         : " commented on a post.";
     case "follow":
       return " started following you.";
+    case "follow_request":
+      return " requested to follow you.";
+    case "follow_request_approved":
+      return " accepted your follow request.";
     case "mention":
       return activity.comment
         ? ` mentioned you: "${activity.comment}"`
@@ -156,7 +168,7 @@ function getActivityText(activity: Activity): string {
     case "event_promoter_added":
       return ` added you as a promoter for ${activity.event?.title || "an event"}.`;
     case "ticket_transfer_initiated":
-      return ` sent you a ticket transfer. Tap to accept or decline.`;
+      return ` sent you a ticket transfer. View your tickets.`;
     case "ticket_transfer_accepted":
       return ` accepted your ticket transfer.`;
     case "ticket_transfer_declined":
@@ -178,6 +190,12 @@ function getActivityText(activity: Activity): string {
       return roomInviteActivityText(
         activity.event?.title || activity.payload?.event_title,
       );
+    case "lynk_cohost_invited":
+      return " invited you to co-host a Lynk.";
+    case "lynk_cohost_accepted":
+      return " accepted your invitation to co-host a Lynk.";
+    case "lynk_cohost_declined":
+      return " declined your invitation to co-host a Lynk.";
     case "sneaky_lynk":
       return " invited you to a Sneaky Lynk.";
     default:
@@ -345,7 +363,9 @@ export const ActivityItem = memo(
     onUserPress,
     onPostPress,
     onFollowBack,
-  }: ActivityItemProps) => (
+  }: ActivityItemProps) => {
+    const postPreview = usePostPreviewLease(activity.post?.id, activity.post?.thumbnail);
+    return (
     <Pressable
       onPress={() => onActivityPress(activity)}
       className={`flex-row items-center py-4 border-b border-border ${
@@ -365,11 +385,10 @@ export const ActivityItem = memo(
         </View>
       ) : (
       <Pressable
-        onPress={() =>
-          activity.type === "event_broadcast"
-            ? onActivityPress(activity)
-            : onUserPress(activity.user.username, activity.user.avatar)
-        }
+        onPress={(e) => {
+          e.stopPropagation();
+          onUserPress(activity.user.username, activity.user.avatar);
+        }}
         style={{ overflow: "visible", marginRight: 4 }}
       >
         <View style={{ overflow: "visible", width: 48, height: 48 }}>
@@ -394,11 +413,10 @@ export const ActivityItem = memo(
           {activity.type === "system" ? null : (
             <Text
               className="font-semibold text-foreground"
-              onPress={() =>
-                activity.type === "event_broadcast"
-                  ? onActivityPress(activity)
-                  : onUserPress(activity.user.username, activity.user.avatar)
-              }
+              onPress={(e) => {
+                e.stopPropagation();
+                onUserPress(activity.user.username, activity.user.avatar);
+              }}
             >
               {activitySenderLabel(activity)}
             </Text>
@@ -429,13 +447,13 @@ export const ActivityItem = memo(
         </Text>
       </View>
 
-      {activity.post && (
-        <Pressable onPress={() => onPostPress(activity.post!.id)}>
+      {postPreview && (
+        <View>
           <Image
-            source={{ uri: activity.post.thumbnail }}
+            source={{ uri: postPreview }}
             className="w-12 h-12 rounded-lg ml-3"
           />
-        </Pressable>
+        </View>
       )}
 
       {activity.type === "follow" && (
@@ -465,7 +483,7 @@ export const ActivityItem = memo(
         <CoOrgInviteActions inviteId={activity.entityId} />
       )}
     </Pressable>
-  ),
+  ); },
 );
 
 interface LikedItemProps {
@@ -475,6 +493,8 @@ interface LikedItemProps {
 }
 
 const LikedItem = memo(({ item, onPress, onUserPress }: LikedItemProps) => {
+  const leasedPreview = usePostPreviewLease(item.entityType === "post" ? item.entityId : undefined, item.previewImage);
+  const preview = item.entityType === "post" ? leasedPreview : item.previewImage;
   const palette = getLikedAccent(item.entityType);
 
   return (
@@ -607,9 +627,9 @@ const LikedItem = memo(({ item, onPress, onUserPress }: LikedItemProps) => {
             backgroundColor: "rgba(255,255,255,0.08)",
           }}
         >
-          {item.previewImage ? (
+          {preview ? (
             <Image
-              source={{ uri: item.previewImage }}
+              source={{ uri: preview }}
               style={{ width: 82, height: 104 }}
               contentFit="cover"
             />
@@ -648,9 +668,6 @@ function ActivityScreenContent() {
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((s) => s.user?.id) || "";
-  const setNotificationsUnread = useUnreadCountsStore(
-    (s) => s.setNotificationsUnread,
-  );
   const showToast = useUIStore((s) => s.showToast);
   useBootstrapNotifications();
 
@@ -658,7 +675,8 @@ function ActivityScreenContent() {
   const {
     data: queryActivities,
     isLoading: queryLoading,
-    refetch,
+    isError: queryError,
+    refetch, hasMore, loadingMore, loadMoreError, loadMore,
   } = useActivitiesQuery();
   const {
     data: likedQueryActivities,
@@ -667,7 +685,7 @@ function ActivityScreenContent() {
   } = useLikedActivitiesQuery();
 
   // Store — follow state + mutations only (query is source of truth for activities)
-  const { markActivityAsRead, subscribeToNotifications } = useActivityStore();
+  const { markActivityAsRead } = useActivityStore();
 
   // REACTIVE follow state — subscribe to followedUsers Set so component re-renders
   const followedUsers = useActivityStore((s) => s.followedUsers);
@@ -722,15 +740,14 @@ function ActivityScreenContent() {
   const likedActivities: LikedActivity[] = (likedQueryActivities ||
     []) as LikedActivity[];
 
-  const unreadCount = useMemo(
-    () => activities.filter((a) => !a.isRead).length,
-    [activities],
-  );
+  const { data: notificationBadges } = useBadges();
+  const unreadCount = notificationBadges?.unread ?? activities.filter((a) => !a.isRead).length;
   const tabCounts = useMemo(
     () => ({
       All: activities.length,
-      Follows: activities.filter((activity) => activity.type === "follow")
-        .length,
+      Follows: activities.filter((activity) =>
+        ["follow", "follow_request", "follow_request_approved"].includes(activity.type),
+      ).length,
       Likes: activities.filter((activity) => activity.type === "like").length,
       Comments: activities.filter((activity) => activity.type === "comment")
         .length,
@@ -744,13 +761,7 @@ function ActivityScreenContent() {
     [activities, likedActivities],
   );
 
-  // Realtime subscription for instant notifications (follow, like, comment, etc.)
-  useEffect(() => {
-    const unsubscribe = subscribeToNotifications();
-    return () => {
-      unsubscribe?.();
-    };
-  }, [subscribeToNotifications]);
+  // Realtime query refresh is owned by useActivitiesQuery on both platforms.
 
   // Soft refetch on tab focus — only if data is stale (> 60s old)
   // Replaces aggressive invalidateQueries which forced refetch on EVERY tab switch
@@ -794,7 +805,8 @@ function ActivityScreenContent() {
         })
         .filter((activity) => {
           if (activeTab === "All") return true;
-          if (activeTab === "Follows") return activity.type === "follow";
+          if (activeTab === "Follows")
+            return ["follow", "follow_request", "follow_request_approved"].includes(activity.type);
           if (activeTab === "Likes") return activity.type === "like";
           if (activeTab === "Comments") return activity.type === "comment";
           if (activeTab === "Mentions") return activity.type === "mention";
@@ -892,14 +904,9 @@ function ActivityScreenContent() {
 
   const handleActivityPress = useCallback(
     (activity: Activity) => {
-      // Mark as read (persists to backend + patches query cache)
-      markActivityAsRead(activity.id);
-      // Also patch query cache for instant UI update
-      queryClient.setQueryData(
-        activityKeys.list(viewerId),
-        (old: Activity[] | undefined) =>
-          old?.map((a) => (a.id === activity.id ? { ...a, isRead: true } : a)),
-      );
+      void markActivityRead(queryClient, viewerId, activity, markActivityAsRead,
+        () => useAuthStore.getState().user?.id || "",
+        () => showToast("error", "Couldn't mark read", "Check your connection and try again."));
 
       // Use entityType/entityId-based routing for correct navigation
       const route = getRouteForActivity(activity);
@@ -908,9 +915,9 @@ function ActivityScreenContent() {
         entityType: activity.entityType,
         entityId: activity.entityId,
       });
-      router.push(route as any);
+      if (route) router.push(route as any);
     },
-    [markActivityAsRead, queryClient, viewerId, router],
+    [markActivityAsRead, queryClient, viewerId, router, showToast],
   );
 
   const handleLikedPress = useCallback(
@@ -921,7 +928,7 @@ function ActivityScreenContent() {
       }
 
       const route = getRouteForLikedActivity(item);
-      router.push(route as any);
+      if (route) router.push(route as any);
     },
     [router, queryClient],
   );
@@ -929,50 +936,12 @@ function ActivityScreenContent() {
   const handleMarkAllAsRead = useCallback(async () => {
     if (activeTab === "Liked" || unreadCount === 0 || isMarkingAllRead) return;
 
-    const previousActivities =
-      queryClient.getQueryData<Activity[]>(activityKeys.list(viewerId)) || [];
-    const previousBadges = queryClient.getQueryData(
-      notificationKeys.badges(viewerId),
-    );
-
     setIsMarkingAllRead(true);
-
-    queryClient.setQueryData(
-      activityKeys.list(viewerId),
-      (old: Activity[] | undefined) =>
-        old?.map((activity) => ({ ...activity, isRead: true })) ?? old,
-    );
-    queryClient.setQueryData(notificationKeys.badges(viewerId), (old: any) => ({
-      ...(old || {}),
-      unread: 0,
-      unreadCount: 0,
-      total: old?.total || 0,
-    }));
-    setNotificationsUnread(0);
-
     try {
-      await notificationsApiClient.markAllAsRead();
-      await queryClient.invalidateQueries({
-        queryKey: activityKeys.list(viewerId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: notificationKeys.badges(viewerId),
-      });
-    } catch (error) {
-      console.error("[Activity] mark all as read failed:", error);
-      queryClient.setQueryData(activityKeys.list(viewerId), previousActivities);
-      queryClient.setQueryData(
-        notificationKeys.badges(viewerId),
-        previousBadges,
-      );
-      setNotificationsUnread(
-        previousActivities.filter((activity) => !activity.isRead).length,
-      );
-      showToast(
-        "error",
-        "Couldn't mark all read",
-        "Check your connection and try again.",
-      );
+      await markAllActivityRead(queryClient, viewerId,
+        () => notificationsApiClient.markAllAsRead(),
+        () => useAuthStore.getState().user?.id || "",
+        () => showToast("error", "Couldn't mark all read", "Check your connection and try again."));
     } finally {
       setIsMarkingAllRead(false);
     }
@@ -982,7 +951,6 @@ function ActivityScreenContent() {
     isMarkingAllRead,
     queryClient,
     viewerId,
-    setNotificationsUnread,
     showToast,
   ]);
 
@@ -1063,6 +1031,9 @@ function ActivityScreenContent() {
             </Pressable>
           )}
         </View>
+
+        {activeTab !== "Liked" && <FollowRequestsSetting />}
+        {activeTab !== "Liked" && <PendingCohostInvites />}
 
         {/* Tabs */}
         <View
@@ -1245,6 +1216,14 @@ function ActivityScreenContent() {
           background stopped short of the edges and left a band either
           side. The cap belongs on the content, not the canvas. */}
       <View className="flex-1 w-full max-w-3xl self-center">
+      {queryError && activeTab !== "Liked" && (
+        <View accessibilityRole="alert" className="px-4 py-3">
+          <Text className="text-foreground">Notifications couldn't refresh. Your saved activity is still available.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refetch()}>
+            <Text className="text-primary py-2">Retry</Text>
+          </Pressable>
+        </View>
+      )}
       {activeTab === "Liked" ? (
         <LegendList
           data={likedActivities}
@@ -1264,6 +1243,13 @@ function ActivityScreenContent() {
         <LegendList
           data={filteredActivities}
           renderItem={renderItem}
+          ListFooterComponent={hasMore ? (
+            <Pressable onPress={() => void loadMore()} disabled={loadingMore}
+              accessibilityRole="button" className="items-center py-5">
+              <Text className="text-primary">{loadingMore ? "Loading…" : loadMoreError
+                ? "Retry loading older notifications" : "Load older notifications"}</Text>
+            </Pressable>
+          ) : null}
           keyExtractor={keyExtractor}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ paddingBottom: tabBarInset }}

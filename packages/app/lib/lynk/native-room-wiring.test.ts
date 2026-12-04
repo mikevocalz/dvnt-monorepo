@@ -19,7 +19,16 @@ test("native roster-count changes do not recreate the callback that owns join/le
 });
 
 test("native room and account switches own separate component lifetimes", () => {
-  assert.match(route, /<ServerRoom\s+key=\{id\}/);
+  const entry = route.slice(route.indexOf("function SneakyLynkRoomScreenContent("), route.indexOf("// ── LocalRoom:"));
+  // The room mount must own both the route and account session. Generation
+  // also distinguishes A → B → A changes that React can batch into one render.
+  assert.match(entry, /const entryKey = JSON\.stringify\(\[id, accountKey, accountGeneration\]\)/);
+  assert.match(entry, /<ServerRoom\s+key=\{entryKey\}\s+id=\{id\}/);
+  assert.match(entry, /reviewedJoin\?\.key !== entryKey/);
+  assert.match(entry, /roomLookup\.key === entryKey \? roomLookup : null/);
+  const accountSubscription = entry.slice(entry.indexOf("useEffect(() => useAuthStore.subscribe("), entry.indexOf("const roomHasVideo ="));
+  assert.match(accountSubscription, /accountEpochRef\.current \+= 1/);
+  assert.match(accountSubscription, /setAccountGeneration\(\(generation\) => generation \+ 1\)/);
   assert.match(route, /const roomAccountKey = JSON.stringify\(\[roomId, accountKey\]\)/);
   assert.match(route, /<SneakyLynkRoomScreenContent key=\{roomAccountKey\}/);
 });
@@ -30,16 +39,13 @@ test("native media cannot mint before this account and room receive admission", 
   assert.match(hook, /useLynkBroadcast\(admitted \? roomId : undefined, canPublish\)/);
 });
 
-test("late room-session refresh results cannot revive a departed room", () => {
-  const refresh = hook.slice(hook.indexOf("const scheduleTokenRefresh = useCallback("), hook.indexOf("const join = useCallback("));
-  assert.match(refresh, /const epoch = joinEpoch.current/);
-  assert.match(refresh, /const key = admissionKeyRef.current/);
-  const afterRequest = refresh.slice(refresh.indexOf("await videoApi.refreshToken("));
-  assert.match(afterRequest, /if \(epoch !== joinEpoch.current \|\| key !== admissionKeyRef.current\) return/);
+test("native MoQ room never schedules an unused legacy Fishjam token rotation", () => {
+  assert.doesNotMatch(hook, /videoApi\.refreshToken|scheduleTokenRefresh|currentJtiRef/);
+  assert.match(hook, /useLynkBroadcast\(admitted \? roomId : undefined, canPublish\)/);
   const leave = hook.slice(hook.indexOf("const leave = useCallback("), hook.indexOf("// ── Media toggles"));
   assert.match(leave, /\+\+joinEpoch.current/);
   assert.match(leave, /setAdmittedKey\(null\)/);
-  assert.match(leave, /mediaRef.current.end\(\)/);
+  assert.match(leave, /mediaRef\.current.end\(\)/);
 });
 
 test("authoritative room-end observation revokes native admission and media", () => {

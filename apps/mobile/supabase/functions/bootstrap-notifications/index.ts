@@ -1,3 +1,4 @@
+import { projectVisiblePosts } from "../_shared/post-access.ts";
 /**
  * Bootstrap Notifications Edge Function
  *
@@ -16,32 +17,35 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { verifySession } from "../_shared/verify-session.ts";
+import { verifySession, CORS_HEADERS } from "../_shared/verify-session.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
 Deno.serve(async (req: Request) => {
+  const responseHeaders = {
+    ...CORS_HEADERS,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers":
-          "Content-Type, Authorization, x-auth-token",
-      },
+      headers: responseHeaders,
     });
   }
 
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return new Response("Method not allowed", { status: 405, headers: responseHeaders });
   }
 
   const t0 = Date.now();
 
   try {
-    const { limit = 50 } = await req.json();
+    const body = await req.json();
+    const limit = typeof body.limit === "number" && Number.isInteger(body.limit)
+      ? Math.max(1, Math.min(100, body.limit)) : 50;
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -55,7 +59,7 @@ Deno.serve(async (req: Request) => {
     if (!sessionUserId) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
-        headers: { "Content-Type": "application/json" },
+        headers: responseHeaders,
       });
     }
 
@@ -71,7 +75,7 @@ Deno.serve(async (req: Request) => {
     if (!intUserId) {
       return new Response(JSON.stringify({ error: "User not found" }), {
         status: 404,
-        headers: { "Content-Type": "application/json" },
+        headers: responseHeaders,
       });
     }
 
@@ -83,7 +87,7 @@ Deno.serve(async (req: Request) => {
         .from("notifications")
         .select(
           `
-          id, type, created_at, read_at, content,
+          id, type, created_at, read_at, entity_payload,
           entity_type, entity_id, actor_id,
           sender:users!notifications_actor_id_fk(
             id, username, avatar:avatar_id(url)
@@ -92,6 +96,7 @@ Deno.serve(async (req: Request) => {
         )
         .eq("recipient_id", intUserId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(limit),
 
       // 2. Unread count
@@ -102,17 +107,24 @@ Deno.serve(async (req: Request) => {
         .is("read_at", null),
     ]);
 
+    if (notificationsResult.error || unreadCountResult.error || unreadCountResult.count == null) {
+      // Never cache a permission/schema/network failure as an empty private feed.
+      console.warn("[bootstrap-notifications] private feed unavailable");
+      return new Response(JSON.stringify({ error: "Could not load private activity. Please retry." }), {
+        status: 503, headers: responseHeaders,
+      });
+    }
     const notifications = notificationsResult.data || [];
     const isCommentActivity = (notification: any) =>
       notification.type === "comment" || notification.type === "mention";
 
-    // ── Resolve event titles for event_invite / event_update notifications ──
+    // ── Resolve event titles for event activity, including ticket notices ──
     const eventNotifIds = [
       ...new Set(
         notifications
           .filter(
             (n: any) =>
-              (n.type === "event_invite" || n.type === "event_update") &&
+              (n.entity_type === "event" || n.type === "event_invite" || n.type === "event_update") &&
               n.entity_id,
           )
           .map((n: any) => parseInt(String(n.entity_id), 10))
@@ -244,12 +256,20 @@ Deno.serve(async (req: Request) => {
       ),
     ];
 
-    const postThumbnailById: Record<string, string> = {};
+    const visiblePostIds = new Set<string>();
     if (resolvedPostIds.length > 0) {
+      const result = await supabase.from("posts").select("id, author_id, visibility, is_nsfw").in("id", resolvedPostIds);
+      if (!result.error) {
+        const visible = await projectVisiblePosts(supabase, result.data || [], { authId: sessionUserId, userId: intUserId });
+        for (const post of visible) visiblePostIds.add(String(post.id));
+      }
+    }
+    const postThumbnailById: Record<string, string> = {};
+    if (visiblePostIds.size > 0) {
       const { data: mediaRows } = await supabase
         .from("posts_media")
         .select("_parent_id, type, url, _order")
-        .in("_parent_id", resolvedPostIds)
+        .in("_parent_id", [...visiblePostIds])
         .order("_order", { ascending: true });
 
       for (const row of mediaRows || []) {
@@ -338,9 +358,10 @@ Deno.serve(async (req: Request) => {
           n.entity_type === "comment" && n.entity_id
             ? String(n.entity_id)
             : commentContext?.commentId,
-        commentText: commentContext?.content || n.content || undefined,
+        commentText: resolvedPostId && visiblePostIds.has(resolvedPostId) ? commentContext?.content || undefined : undefined,
+        payload: resolvedPostId && !visiblePostIds.has(resolvedPostId) ? null : n.entity_payload ?? null,
         event:
-          (n.type === "event_invite" || n.type === "event_update") && n.entity_id
+          (n.entity_type === "event" || n.type === "event_invite" || n.type === "event_update") && n.entity_id
             ? {
                 id: String(n.entity_id),
                 title: eventTitleById.get(parseInt(String(n.entity_id), 10)) || undefined,
@@ -367,16 +388,13 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify(response), {
       status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "private, max-age=15",
-      },
+      headers: responseHeaders,
     });
   } catch (err: any) {
-    console.error("[bootstrap-notifications] Error:", err);
+    console.error("[bootstrap-notifications] request unavailable");
     return new Response(
-      JSON.stringify({ error: err.message || "Internal error" }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
+      JSON.stringify({ error: "Could not load private activity. Please retry." }),
+      { status: 500, headers: responseHeaders },
     );
   }
 });

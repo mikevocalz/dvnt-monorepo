@@ -1,3 +1,4 @@
+import { canShowEventAttendees, type AttendanceEventSource } from "@dvnt/app/lib/events/event-attendee-visibility";
 import React, { memo, useCallback, useEffect } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
@@ -26,13 +27,14 @@ const COLS = 5;
 const GRID_HEIGHT = 300;
 
 interface GoingAccordionProps {
+  event: AttendanceEventSource;
   attendees: EventAttendee[];
   totalCount: number;
   isLoggedIn?: boolean;
   onAttendeePress?: (attendee: EventAttendee) => void;
   /** Enables paging past the 20 the detail RPC ships. Omit → static list. */
   eventId?: string;
-  /** Gate: only a public event's list is fetched. */
+  /** Kept for API compatibility; the server enforces viewer access. */
   visibility?: unknown;
 }
 
@@ -86,7 +88,15 @@ const AvatarTile = memo(function AvatarTile({
   );
 });
 
-export const GoingAccordion = memo(function GoingAccordion({
+export const GoingAccordion = memo(function GoingAccordion(props: GoingAccordionProps) {
+  const allowed = canShowEventAttendees(props.event);
+  const setAllowed = useEventAttendeesStore((s) => s.setAllowed);
+  useEffect(() => { if (props.eventId) setAllowed(props.eventId, allowed); }, [props.eventId, allowed, setAllowed]);
+  return allowed ? <VisibleGoingAccordion {...props} /> : null;
+});
+
+const VisibleGoingAccordion = memo(function VisibleGoingAccordion({
+  event,
   attendees,
   totalCount,
   isLoggedIn = true,
@@ -104,19 +114,19 @@ export const GoingAccordion = memo(function GoingAccordion({
   const seed = useEventAttendeesStore((s) => s.seed);
   const loadMore = useEventAttendeesStore((s) => s.loadMore);
   useEffect(() => {
-    if (eventId && attendees.length > 0) seed(eventId, attendees);
-  }, [eventId, attendees, seed]);
-  const rows = eventId ? paged.rows : attendees;
+    if (eventId) seed(eventId, attendees, event);
+  }, [eventId, attendees, seed, event]);
+  const rows = eventId ? (attendees.length > 0 ? paged.rows : []) : attendees;
   const canLoadMore =
-    !!eventId &&
+    attendees.length > 0 && !!eventId &&
     hasMoreAttendees({
       loaded: rows.length,
       totalCount,
       lastPageSize: paged.lastPageSize,
     });
   const onEndReached = useCallback(() => {
-    if (eventId && canLoadMore && !paged.loading) loadMore(eventId, visibility);
-  }, [eventId, canLoadMore, paged.loading, loadMore, visibility]);
+    if (isLoggedIn && eventId && canLoadMore && !paged.loading && !paged.error) loadMore(eventId, visibility, event);
+  }, [isLoggedIn, eventId, canLoadMore, paged.loading, paged.error, loadMore, visibility, event]);
 
   // The list is measured while the panel is collapsed, so onEndReached cannot
   // be relied on to prime the first page. The web port hit exactly this: the
@@ -127,9 +137,9 @@ export const GoingAccordion = memo(function GoingAccordion({
   // ponytail: one page per effect pass. Each fetch grows rows, re-running
   // this, so it walks to the end and a failed request stops it.
   useEffect(() => {
-    if (!expanded || !eventId || !canLoadMore || paged.loading) return;
-    loadMore(eventId, visibility);
-  }, [expanded, eventId, canLoadMore, paged.loading, loadMore, visibility]);
+    if (!isLoggedIn || !expanded || !eventId || !canLoadMore || paged.loading || paged.error) return;
+    loadMore(eventId, visibility, event);
+  }, [isLoggedIn, expanded, eventId, canLoadMore, paged.loading, paged.error, loadMore, visibility, event]);
 
   const toggle = useCallback(() => {
     const next = !expanded;
@@ -176,9 +186,8 @@ export const GoingAccordion = memo(function GoingAccordion({
     );
   }
 
-  // Nothing to expand into: the viewer is not going, so the server withheld the
-  // guest list. An accordion that opens onto an empty grid reads as broken —
-  // say the count and why the faces are missing, and drop the chevron.
+  // Guest-only tickets and denied access can both produce an empty roster.
+  // Do not infer this viewer is not going from an empty result.
   if (rows.length === 0 && totalCount > 0) {
     return (
       <View style={styles.container}>
@@ -186,7 +195,7 @@ export const GoingAccordion = memo(function GoingAccordion({
           <Text style={styles.countText}>
             <Text style={styles.countBold}>{totalCount}</Text> going
           </Text>
-          <Text style={styles.tapHint}>Only people going can see who's going</Text>
+          <Text style={styles.tapHint}>No member profiles available. Profiles are only shown to attendees and hosts; guest or additional tickets may not have a profile.</Text>
         </View>
       </View>
     );
@@ -223,7 +232,7 @@ export const GoingAccordion = memo(function GoingAccordion({
             <Text style={styles.countBold}>{totalCount}</Text> going
           </Text>
           {attendees.length > 0 && !expanded && (
-            <Text style={styles.tapHint}>Tap to see everyone</Text>
+            <Text style={styles.tapHint}>Tap to see member profiles</Text>
           )}
         </View>
 
@@ -250,9 +259,23 @@ export const GoingAccordion = memo(function GoingAccordion({
             </View>
           )}
           ListFooterComponent={
-            paged.loading ? (
-              <Text style={styles.footerText}>Loading more…</Text>
-            ) : null
+            <View>
+              <Text style={styles.footerText}>
+                {rows.length} member profile{rows.length === 1 ? "" : "s"} shown
+              </Text>
+              {totalCount > rows.length ? (
+                <Text style={styles.footerText}>
+                  Only available member profiles are shown. Attendance counts tickets and RSVPs; guest and additional tickets may not have a member profile.
+                </Text>
+              ) : null}
+              {paged.loading ? (
+                <Text style={styles.footerText}>Loading member profiles…</Text>
+              ) : paged.error && eventId ? (
+                <Pressable accessibilityRole="button" onPress={() => loadMore(eventId, visibility, event)}>
+                  <Text style={styles.footerText}>Couldn’t load more member profiles. Try again</Text>
+                </Pressable>
+              ) : null}
+            </View>
           }
         />
       </Animated.View>

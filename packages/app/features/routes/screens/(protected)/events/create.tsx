@@ -1,3 +1,7 @@
+import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
+import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
+import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
+import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
 import { useEffect, useCallback, useMemo, useState, useRef } from "react";
@@ -13,6 +17,7 @@ import {
   Switch,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
 import { useNavigation } from "expo-router";
@@ -46,7 +51,6 @@ import {
   ChevronRight,
   Check,
   Eye,
-  Radio,
 } from "lucide-react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
@@ -117,6 +121,7 @@ import {
   sortPromoTemplates,
 } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
+import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
 import { EventPublicationField } from "@dvnt/app/features/events/ui/event-publication-field";
 import {
   publishAtError,
@@ -172,6 +177,7 @@ const SUGGESTED_TAGS = [
 
 function CreateEventScreenContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -236,6 +242,8 @@ function CreateEventScreenContent() {
   const youtubeUrl = useCreateEventStore((s) => s.youtubeUrl);
   const setYoutubeUrl = useCreateEventStore((s) => s.setYoutubeUrl);
   const attachLynkRoom = useCreateEventStore((s) => s.attachLynkRoom);
+  const showAttendees = useCreateEventStore((s) => s.showAttendees);
+  const setShowAttendees = useCreateEventStore((s) => s.setShowAttendees);
   const setAttachLynkRoom = useCreateEventStore((s) => s.setAttachLynkRoom);
   const isSubmitting = useCreateEventStore((s) => s.isSubmitting);
   const setIsSubmitting = useCreateEventStore((s) => s.setIsSubmitting);
@@ -340,6 +348,7 @@ function CreateEventScreenContent() {
     setIsSavingDraft(true);
     try {
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -356,7 +365,7 @@ function CreateEventScreenContent() {
     } finally {
       setIsSavingDraft(false);
     }
-  }, [setIsSavingDraft, showToast]);
+  }, [queryClient, setIsSavingDraft, showToast]);
 
   // Convert ISO strings to Date objects for pickers
   const eventDate = useMemo(() => new Date(eventDateISO), [eventDateISO]);
@@ -542,6 +551,7 @@ function CreateEventScreenContent() {
     }
 
     const publishingAuthId = getAuthIdFromStore();
+    const publishingRequestId = useCreateEventStore.getState().getPublishRequestId();
     setIsSubmitting(true);
     try {
       if (!title.trim()) {
@@ -761,41 +771,26 @@ function CreateEventScreenContent() {
         }
       }
 
-      // Companion Sneaky Lynk room, same rule as web: created BEFORE the event
-      // so its uuid goes in with the insert — one row, one truth, no second
-      // write that can half-fail. A room that cannot be created never blocks
-      // the event: an event without its room is a real event.
-      let lynkRoomId: string | undefined;
-      if (attachLynkRoom) {
-        try {
-          const room = await sneakyLynkApi.createRoom({
-            title: title.trim() || "Event Lynk",
-            topic: eventType || "",
-            description: description.trim(),
-            hasVideo: true,
-            // Private: the guest list is the event's.
-            isPublic: false,
-          });
-          if (room.ok && room.data?.room?.id) {
-            lynkRoomId = String(room.data.room.id);
-          } else {
-            showToast(
-              "warning",
-              "Lynk room not created",
-              "The event will publish without it. You can add one from Edit.",
-            );
-          }
-        } catch {
-          showToast(
-            "warning",
-            "Lynk room not created",
-            "The event will publish without it. You can add one from Edit.",
-          );
-        }
-      }
+      // A requested virtual room is required, not optional publish setup.
+      const lynkRoomId = attachLynkRoom
+        ? await prepareEventLynkRoom({
+            authId: publishingAuthId,
+            expectedRequestId: publishingRequestId,
+            currentAuthId: getAuthIdFromStore,
+            getState: useCreateEventStore.getState,
+            save: (preparedLynkRoom) => useCreateEventStore.setState({ preparedLynkRoom }),
+            create: () => sneakyLynkApi.createRoom({
+              title: (title.trim() || "Event Lynk").slice(0, 100),
+              topic: eventType || "",
+              description: description.trim().slice(0, 500),
+              hasVideo: true,
+              isPublic: false,
+            }),
+          })
+        : undefined;
 
       const eventData: Record<string, any> = {
-        clientRequestId: useCreateEventStore.getState().getPublishRequestId(),
+        clientRequestId: publishingRequestId,
         expectedAuthId: publishingAuthId,
         title: title.trim(),
         description: description.trim(),
@@ -826,6 +821,7 @@ function CreateEventScreenContent() {
         endDate: schedule.endIso || undefined,
         visibility,
         isHidden,
+        showAttendees: showAttendees === true,
         publishAt: publishAtIso ?? undefined,
         ageRestriction: ageRestriction !== "none" ? ageRestriction : undefined,
         dressCode: dressCode.trim() || undefined,
@@ -863,7 +859,7 @@ function CreateEventScreenContent() {
           for (const tier of ticketTiers) {
             const createdTier = await ticketTypesApi.create({
               eventId: String(data.id),
-              name: tier.name,
+              name: tier.name || defaultTicketTypeName(tier.category),
               category: tier.category || "admission",
               description: tier.description || undefined,
               priceCents: tier.priceCents,
@@ -1062,6 +1058,9 @@ function CreateEventScreenContent() {
       }
       if (screenMounted.current) router.back();
     } catch (error: any) {
+      if (shouldDiscardPreparedRoom(error, { authId: publishingAuthId, requestId: publishingRequestId }, {
+        authId: getAuthIdFromStore(), preparedRoom: useCreateEventStore.getState().preparedLynkRoom,
+      })) useCreateEventStore.setState({ preparedLynkRoom: null });
       setIsSubmitting(false);
       console.error("[CreateEvent] Unexpected error:", error);
       showToast(
@@ -1154,6 +1153,14 @@ function CreateEventScreenContent() {
         bottomOffset={100}
         enabled={true}
       >
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/(protected)/events/host" as any)}
+          disabled={isSubmitting || isSavingDraft}
+          className="self-end justify-center px-3 min-h-11 mb-2"
+        >
+          <Text className="text-sm font-semibold text-foreground">Saved drafts</Text>
+        </Pressable>
         {/* Step Progress Indicator */}
         <View className="flex-row items-center justify-center gap-2 mb-6">
           {WIZARD_STEPS.map((step, idx) => {
@@ -1669,6 +1676,12 @@ function CreateEventScreenContent() {
                 </View>
               </View>
 
+              <EventAttendanceField
+                eventType={eventType}
+                lynkRoomId={attachLynkRoom ? "draft-room" : null}
+                showAttendees={showAttendees}
+                onChange={setShowAttendees}
+              />
               <EventPublicationField
                 isHidden={isHidden}
                 onHiddenChange={setIsHidden}
@@ -1838,39 +1851,8 @@ function CreateEventScreenContent() {
         {/* ==================== STEP 1: MEDIA ==================== */}
         {currentStep === 1 && (
           <>
-            {/* Sneaky Lynk room — same control and copy as the web create
-                screen. Says what it DOES, not what it is: a toggle whose
-                consequence is a second object being created has to name that
-                consequence before the tap, not after. */}
             <View className="mb-6">
-              <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Sneaky Lynk Room
-              </Text>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: attachLynkRoom }}
-                onPress={() => setAttachLynkRoom(!attachLynkRoom)}
-                className="flex-row items-start gap-3 bg-card rounded-2xl px-4 py-4"
-              >
-                <View className="w-10 h-10 rounded-xl bg-primary/20 items-center justify-center">
-                  <Radio size={20} color={colors.primary} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-foreground font-semibold">
-                    Host this event in a Sneaky Lynk
-                  </Text>
-                  <Text className="text-xs text-muted-foreground mt-0.5 leading-5">
-                    Creates a private video room for this event. Guests join it
-                    from the event page — you can start it any time.
-                  </Text>
-                </View>
-                <Switch
-                  value={attachLynkRoom}
-                  onValueChange={setAttachLynkRoom}
-                  trackColor={{ false: "#374151", true: colors.primary }}
-                  thumbColor="#fff"
-                />
-              </Pressable>
+              <EventLynkSetup enabled={attachLynkRoom} onChange={setAttachLynkRoom} />
             </View>
 
             {/* YouTube Video URL */}
@@ -2460,6 +2442,8 @@ function CreateEventScreenContent() {
                           return (
                             <Pressable
                               key={option.value}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
                               onPress={() =>
                                 setTicketTiers((prev) =>
                                   prev.map((t) =>
@@ -2513,7 +2497,7 @@ function CreateEventScreenContent() {
                           className="flex-1 text-[11px] font-semibold text-muted-foreground"
                           style={{ letterSpacing: 0.4 }}
                         >
-                          MAX / ORDER
+                          MAX / PERSON
                         </Text>
                       </View>
 
@@ -2690,12 +2674,13 @@ function CreateEventScreenContent() {
                         </View>
                       )}
 
-                      {/* Tier type — v2 enum (GA / VIP / Early Bird / Table / Group) */}
+                      {/* Admission styles do not classify services/products. */}
+                      {isAdmissionCategory(tier.category) ? <>
                       <Text
                         className="text-[11px] font-semibold text-muted-foreground mt-3 mb-1 px-1"
                         style={{ letterSpacing: 0.4 }}
                       >
-                        TIER TYPE
+                        ADMISSION TIER TYPE
                       </Text>
                       <View className="flex-row gap-2 mb-2">
                         {TIER_TYPE_OPTIONS.map((option) => {
@@ -2704,6 +2689,8 @@ function CreateEventScreenContent() {
                           return (
                             <Pressable
                               key={option.value}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
                               onPress={() =>
                                 setTicketTiers((prev) =>
                                   prev.map((t) =>
@@ -2735,6 +2722,7 @@ function CreateEventScreenContent() {
                           );
                         })}
                       </View>
+                      </> : null}
 
                       {/* Visibility — public / hidden / locked (+ unlock code) */}
                       <Text
@@ -2750,6 +2738,8 @@ function CreateEventScreenContent() {
                           return (
                             <Pressable
                               key={option.value}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
                               onPress={() =>
                                 setTicketTiers((prev) =>
                                   prev.map((t) =>
@@ -3325,6 +3315,8 @@ function CreateEventScreenContent() {
             <Text className="text-lg font-semibold text-foreground mb-2">
               Review Your Event
             </Text>
+
+            <EventLynkSetup enabled={attachLynkRoom} />
 
             {/* Title */}
             <View className="bg-card rounded-2xl p-4">

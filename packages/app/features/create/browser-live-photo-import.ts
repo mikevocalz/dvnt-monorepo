@@ -1,6 +1,7 @@
 import type { MediaAsset } from "../../lib/hooks/use-media-picker";
 import { sizeLimitForKind } from "../../lib/media/upload-policy.ts";
 import { validateVideoPick } from "../../lib/media/video-pick-policy.ts";
+import { browserFileMime } from "../../lib/media/browser-file-mime.ts";
 
 export const MAX_BROWSER_POST_MEDIA = 10;
 export const LIVE_PHOTO_STILL_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic";
@@ -12,9 +13,7 @@ const EXTENSION_MIMES: Record<string, string> = {
   mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime",
 };
 
-function fileMime(file: File): string {
-  return file.type.trim().toLowerCase() || EXTENSION_MIMES[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
-}
+const fileMime = (file: File) => browserFileMime(file, EXTENSION_MIMES);
 
 /** Adding MIME metadata never changes or re-encodes the original file bytes. */
 function typedOriginal(file: File, mime: string): Blob {
@@ -48,7 +47,7 @@ export function validateLivePhotoFiles(still: File | null, motion: File | null):
 }
 
 /** Metadata alone does not prove the browser can decode an Apple HEVC clip. */
-export function readPlayableLivePhotoSource(uri: string): Promise<number | null> {
+export function readPlayableLivePhotoSource(uri: string, timeoutMs = 10_000): Promise<number | null> {
   return new Promise(resolve => {
     if (typeof document === "undefined") return resolve(null);
     const video = document.createElement("video");
@@ -68,15 +67,15 @@ export function readPlayableLivePhotoSource(uri: string): Promise<number | null>
     };
     video.onloadeddata = ready; video.oncanplay = ready;
     video.onerror = () => done(null);
-    timeout = setTimeout(() => done(null), 10_000);
+    timeout = setTimeout(() => done(null), timeoutMs);
     video.preload = "auto"; video.muted = true; video.playsInline = true;
     video.src = uri;
   });
 }
 
-export async function readPlayableLivePhotoDuration(file: File): Promise<number | null> {
+export async function readPlayableLivePhotoDuration(file: File, timeoutMs?: number): Promise<number | null> {
   const url = URL.createObjectURL(typedOriginal(file, fileMime(file)));
-  try { return await readPlayableLivePhotoSource(url); }
+  try { return await readPlayableLivePhotoSource(url, timeoutMs); }
   finally { URL.revokeObjectURL(url); }
 }
 

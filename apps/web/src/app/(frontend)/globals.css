@@ -43,17 +43,40 @@
      phone the message input sat underneath it, half visible and unusable.
      Bottom-anchored surfaces add this to their own padding. Zero on desktop,
      where AppShell renders the side rail instead of the bar.
-     Geometry mirrors `web-tab-bar.web.tsx` styles.wrapMobile/barMobile:
-     bottom 2 + paddingTop 8 + item 40 + paddingBottom 8. EXCLUDES the safe-area
+     Geometry mirrors `web-tab-bar.web.tsx` barMobile:
+     a 58px minimum-height bar, flush to the viewport bottom. EXCLUDES the safe-area
      inset on purpose — every consumer already adds `env(safe-area-inset-bottom)`
      itself, and the bar's own bottom padding is that same inset, so folding it
      in here would reserve it twice. */
   --dvnt-tabbar-clearance: 0px;
+  --dvnt-tabbar-overlay-clearance: 0px;
 }
 
 @media (max-width: 767px) {
   :root {
     --dvnt-tabbar-clearance: 58px;
+    /* Includes the raised Create control for a separate floating save bar. */
+    --dvnt-tabbar-overlay-clearance: 78px;
+  }
+}
+
+/* Event editors contain nested date, tier, add-on and RNW venue controls.
+   Intrinsic input widths must not expand their grid/flex tracks on a phone.
+   These rules do not clip content or create another scroll container. */
+[data-dvnt-event-editor] :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-dvnt-event-editor] :is(section, section > div) {
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  /* iOS auto-zooms focused controls below 16px and can retain that zoom after
+     keyboard dismissal. Keep pinch zoom enabled; fix the controls, not the
+     viewport meta. !important also covers Tailwind's important utilities and
+     RNW's inline venue-input font. Desktop typography is unchanged. */
+  [data-dvnt-event-editor] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+    font-size: 16px !important;
   }
 }
 

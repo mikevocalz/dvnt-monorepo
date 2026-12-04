@@ -128,6 +128,10 @@ const NATIVE_ONLY_WIRING = new Set([
   // @stripe/stripe-js, so these native hooks have no web counterpart.
   "useStripe", "useStripeSafe", "use-stripe-safe", "useConfirmPayment",
   "useMixedCartCheckout", "use-mixed-cart-checkout",
+  // Native single-tier PaymentSheet returns a PI; this store retains that
+  // purchase while webhook issuance is pending. Web uses its cart/status
+  // checkout flow instead, not this native PaymentSheet recovery state.
+  "native-ticket-checkout-store", "useNativeTicketCheckoutStore",
   // react-native-vision-camera (native camera) — web uses the html5-qrcode
   // QrScanner kit, so these native camera hooks have no web counterpart.
   "useCameraDevice", "useCameraFormat", "useCameraPermission",
@@ -173,6 +177,17 @@ const NATIVE_ONLY_WIRING = new Set([
   // landing-only animation/scroll hooks (platform-divergent rendering)
   "useClock", "useLandingScroll", "useSectionProgress", "useScrollProgress",
 ]);
+
+// Route-specific implementation mechanisms, not missing product data.
+const PLATFORM_SPECIFIC_WIRING = {
+  // Native Lynk Back clears an Expo pending-link replay; web uses URL and
+  // auth return helpers. Other web routes still legitimately use this store.
+  "sneaky-lynk/screens/room.web.tsx": new Set(["deep-link-store", "useDeepLinkStore"]),
+  // Native's app-store read selects a feed key for optimistic writes. The web
+  // editor deliberately never writes unconfirmed updates to feed caches; after
+  // server confirmation it invalidates all scoped post queries instead.
+  "post/edit-post.web.tsx": new Set(["app-store", "useAppStore"]),
+};
 
 // Genuine PORTABLE product features deferred to a later web-port phase. Each is a
 // real gap (must eventually be ported) but accepted now so the gate is green and
@@ -291,7 +306,9 @@ function stripComments(src) {
 
 // ── Extract data-wiring signals from a source file ─────────────────────────
 function extractWiring(rawSrc) {
-  const src = stripComments(rawSrc);
+  // Type-only imports are erased at runtime and cannot carry data wiring.
+  // Keep value/mixed imports subject to the existing parity checks.
+  const src = stripComments(rawSrc).replace(/\bimport\s+type\s+(?:\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*\{[^}]*\})?)\s+from\s*["'][^"']+["']\s*;?/g, "");
   const stores = new Set();
   const hooks = new Set();
   // @/lib/stores/<x>  and  @dvnt/app/lib/stores/<x>
@@ -309,8 +326,25 @@ function extractWiring(rawSrc) {
     .length;
   // domain hooks = use<Something> calls that aren't React/RN/router built-ins.
   // These carry the data wiring (useEvents, usePost, useToggleBookmark, …).
+  // Expo's useImage decodes presentation assets, not product/domain data.
+  // Match the exact named import and its local binding, never the hook name
+  // globally: a first-party useImage (including beside an aliased Expo import)
+  // must still be checked. Remove only the import specifier before scanning.
+  const presentationBindings = new Set();
+  const domainSrc = src.replace(
+    /import\s*\{([^}]+)\}\s*from\s*["']expo-image["']/g,
+    (statement, specifiers) => statement.replace(specifiers,
+      specifiers.split(",").filter((specifier) => {
+        const match = specifier.trim().match(/^useImage(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+        if (!match) return true;
+        presentationBindings.add(match[1] || "useImage");
+        return false;
+      }).join(",")),
+  );
   const domainHooks = new Set(
-    [...usedHooks].filter((h) => !BUILTIN_HOOKS.has(h)),
+    [...domainSrc.matchAll(/\buse[A-Z][A-Za-z0-9]+\b/g)]
+      .map((m) => m[0])
+      .filter((h) => !BUILTIN_HOOKS.has(h) && !presentationBindings.has(h)),
   );
   // explicit react-query key literals: useQuery({ queryKey: ["events", …] })
   const queryKeys = new Set();
@@ -431,11 +465,11 @@ const webDataDiffs = [];   // hard failures — dropped portable wiring
 const webDataDebt = [];    // accepted deferrals (KNOWN_WEB_DEBT) seen this run
 const webDataChecked = [];
 // Filter a missing-list: drop native-only, equivalent-covered, + accepted-debt.
-function classify(missing, debtSet, webWiring) {
+function classify(missing, debtSet, webWiring, platformSpecific = new Set()) {
   const real = [];
   const debt = [];
   for (const x of missing) {
-    if (NATIVE_ONLY_WIRING.has(x)) continue;
+    if (NATIVE_ONLY_WIRING.has(x) || platformSpecific.has(x)) continue;
     // covered by an equivalent convenience hook the web file references?
     const equivs = EQUIVALENT_WIRING[x];
     if (equivs && equivs.some((e) => webWiring.has(e))) continue;
@@ -538,9 +572,10 @@ for (const webRel of allWebScreens) {
   const debtEntry = KNOWN_WEB_DEBT[webRel];
   const debtSet = debtEntry ? debtEntry.items : new Set();
   const wAll = new Set([...w.stores, ...w.hooks, ...w.domainHooks]);
-  const s = classify(setDiff(n.stores, w.stores), debtSet, wAll);
-  const h = classify(setDiff(n.hooks, w.hooks), debtSet, wAll);
-  const d = classify(setDiff(n.domainHooks, w.domainHooks), debtSet, wAll);
+  const platformSpecific = PLATFORM_SPECIFIC_WIRING[webRel];
+  const s = classify(setDiff(n.stores, w.stores), debtSet, wAll, platformSpecific);
+  const h = classify(setDiff(n.hooks, w.hooks), debtSet, wAll, platformSpecific);
+  const d = classify(setDiff(n.domainHooks, w.domainHooks), debtSet, wAll, platformSpecific);
   // queryKeys are INFORMATIONAL only — literal `queryKey:["x"]` matching misses
   // key-factory usage (bookmarkKeys/activityKeys/notificationKeys), so it's too
   // brittle to gate on. Stores + lib-hooks + domain-hooks are the real teeth.

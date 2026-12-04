@@ -1,4 +1,9 @@
-import { followButtonLabel } from "@dvnt/app/lib/profile/follow-relationship";
+import { isProfilePrivacyUnavailable } from "@dvnt/app/lib/profile/effective-profile-privacy";
+import { MemberDistanceBadge } from "@dvnt/app/components/feed/member-distance-badge";
+import { FollowStatusRefresh } from "@dvnt/app/components/feed/follow-status-refresh";
+import { useFollowRequestStatus } from "@dvnt/app/lib/hooks/use-follow-requests";
+import { privateProfilePresentation } from "@dvnt/app/lib/profile/private-profile";
+import { PrivateProfileNotice } from "@dvnt/app/features/profile/private-profile-notice";
 import * as Haptics from "expo-haptics";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
 import {
@@ -385,10 +390,11 @@ function UserProfileScreenComponent() {
     isError,
     error,
     isPlaceholderData: isPlaceholderUserData,
+    refetch: retryUser,
   } = useUser(safeUsername || "");
 
   // Fallback: fetch from Better Auth `user` table if no app profile found
-  const { data: authUserData, isLoading: isLoadingAuthUser } = useQuery({
+  const { data: authUserData, isLoading: isLoadingAuthUser, error: authProfileError, refetch: retryAuthUser } = useQuery({
     queryKey: ["auth-user", previewAuthId],
     queryFn: () => usersApi.getProfileByAuthUserId(previewAuthId!),
     enabled: !!previewAuthId && !userData && !isLoadingUser,
@@ -405,7 +411,9 @@ function UserProfileScreenComponent() {
     typeof (resolvedUserData as any)?.isFollowing === "boolean"
       ? Boolean((resolvedUserData as any)?.isFollowing)
       : previewIsFollowing;
-  const isFollowing = resolvedFollowState === true;
+  const followStatus = useFollowRequestStatus(String((resolvedUserData as any)?.authId || (resolvedUserData as any)?.id || previewAuthId || ""));
+  const isFollowing = followStatus.following === true;
+  const requestPending = followStatus.data === "pending";
 
   const shouldKeepPreviewCounts =
     isPlaceholderUserData &&
@@ -467,33 +475,6 @@ function UserProfileScreenComponent() {
 
   // Get userId for follow queries
   const userId = (resolvedUserData as any)?.id;
-
-  // Eager prefetch followers/following when profile resolves — data in cache before user taps
-  useEffect(() => {
-    if (!userId) return;
-    queryClient.prefetchInfiniteQuery({
-      queryKey: ["users", "followers", userId],
-      queryFn: async () => {
-        const result = await usersApi.getFollowers(userId, 1);
-        return {
-          users: result.docs || [],
-          nextPage: result.hasNextPage ? 2 : null,
-        };
-      },
-      initialPageParam: 1,
-    });
-    queryClient.prefetchInfiniteQuery({
-      queryKey: ["users", "following", userId],
-      queryFn: async () => {
-        const result = await usersApi.getFollowing(userId, 1);
-        return {
-          users: result.docs || [],
-          nextPage: result.hasNextPage ? 2 : null,
-        };
-      },
-      initialPageParam: 1,
-    });
-  }, [userId, queryClient]);
 
   // CRITICAL: Redirect to tabs profile if viewing own profile
   // This ensures consistent UI/UX and correct avatar display
@@ -585,6 +566,42 @@ function UserProfileScreenComponent() {
     isPending: isFollowPending,
     mutate: followMutate,
   };
+  const privateProfile = privateProfilePresentation({
+    isPrivate: (resolvedUserData as any)?.isPrivate,
+    isOwnProfile,
+    following: isFollowing,
+    requestPending,
+    mutationPending: followMutation.isPending,
+    mutationAction: followVars?.action,
+    followsYou: Boolean((resolvedUserData as any)?.followsYou),
+  });
+  // Eager prefetch followers/following when profile resolves — data in cache before user taps
+  useEffect(() => {
+    if (!userId || privateProfile.locked) return;
+    queryClient.prefetchInfiniteQuery({
+      queryKey: ["users", "followers", userId],
+      queryFn: async () => {
+        const result = await usersApi.getFollowers(userId, 1);
+        return {
+          users: result.docs || [],
+          nextPage: result.hasNextPage ? 2 : null,
+        };
+      },
+      initialPageParam: 1,
+    });
+    queryClient.prefetchInfiniteQuery({
+      queryKey: ["users", "following", userId],
+      queryFn: async () => {
+        const result = await usersApi.getFollowing(userId, 1);
+        return {
+          users: result.docs || [],
+          nextPage: result.hasNextPage ? 2 : null,
+        };
+      },
+      initialPageParam: 1,
+    });
+  }, [userId, queryClient, privateProfile.locked]);
+
   const followTargetId = String(
     (user as any).authId || user.id || previewAuthId || "",
   );
@@ -595,9 +612,9 @@ function UserProfileScreenComponent() {
   const handleFollowPress = useCallback(() => {
     if (!followTargetId || !username) return;
 
-    const action = isFollowing ? "unfollow" : "follow";
+    const action = isFollowing || requestPending ? "unfollow" : "follow";
     followMutate({ userId: followTargetId, action, username });
-  }, [followMutate, followTargetId, isFollowing, username]);
+  }, [followMutate, followTargetId, isFollowing, requestPending, username]);
 
   // State for message button loading
   const [isCreatingConversation, setIsCreatingConversation] = useState(false);
@@ -751,6 +768,20 @@ function UserProfileScreenComponent() {
     queryClient,
   ]);
 
+  if (isProfilePrivacyUnavailable(error) || (!userData && isProfilePrivacyUnavailable(authProfileError))) {
+    return (
+      <SafeAreaView edges={["top"]} className="flex-1 bg-background">
+        <DetailBackButton />
+        <View className="flex-1 items-center justify-center p-4">
+          <Text accessibilityRole="alert" className="text-foreground">Could not verify profile privacy.</Text>
+          <Pressable onPress={() => { void retryUser(); if (previewAuthId) void retryAuthUser(); }} className="mt-4">
+            <Text className="text-primary">Try Again</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   // DEFENSIVE: Early return for missing username - show safe error state
   if (!safeUsername) {
     return (
@@ -896,8 +927,10 @@ function UserProfileScreenComponent() {
                 </View>
                 <Pressable
                   className="items-center"
+                  disabled={privateProfile.locked}
+                  accessibilityState={{ disabled: privateProfile.locked }}
                   onPress={() => {
-                    if (userId) {
+                    if (userId && !privateProfile.locked) {
                       // Prefetch before navigation — data in cache when screen mounts
                       queryClient.prefetchInfiniteQuery({
                         queryKey: ["users", "followers", userId],
@@ -935,8 +968,10 @@ function UserProfileScreenComponent() {
                 </Pressable>
                 <Pressable
                   className="items-center"
+                  disabled={privateProfile.locked}
+                  accessibilityState={{ disabled: privateProfile.locked }}
                   onPress={() => {
-                    if (userId) {
+                    if (userId && !privateProfile.locked) {
                       // Prefetch before navigation — data in cache when screen mounts
                       queryClient.prefetchInfiniteQuery({
                         queryKey: ["users", "following", userId],
@@ -990,6 +1025,7 @@ function UserProfileScreenComponent() {
                 inline
               />
             </View>
+            <MemberDistanceBadge username={isOwnProfile ? null : user.username} />
             {user.bio && (
               <Text className="mt-1 text-sm text-foreground/90">
                 {user.bio}
@@ -1042,7 +1078,7 @@ function UserProfileScreenComponent() {
                 ) : (
                   <Motion.Pressable
                     onPress={handleFollowPress}
-                    disabled={followMutation.isPending || !followTargetId}
+                    disabled={followMutation.isPending || followStatus.isFetching || followStatus.isError || !followTargetId}
                     style={{ flex: 1 }}
                   >
                     <Motion.View
@@ -1066,12 +1102,8 @@ function UserProfileScreenComponent() {
                         {/* Same state-labelled control as web: the pending text
                             is the state being moved TO, not one already
                             reached. Native and web must not drift here — they
-                            share followButtonLabel for exactly that reason. */}
-                        {followMutation.isPending
-                          ? followVars?.action === "follow"
-                            ? "Following…"
-                            : "Unfollowing…"
-                          : followButtonLabel({ isFollowing, followsYou: Boolean((user as any)?.followsYou) })}
+                            share privateProfilePresentation for that reason. */}
+                        {privateProfile.buttonLabel}
                       </Text>
                     </Motion.View>
                   </Motion.Pressable>
@@ -1100,6 +1132,8 @@ function UserProfileScreenComponent() {
             )}
           </View>
         </View>
+
+        {!isOwnProfile && <FollowStatusRefresh targetId={followTargetId} />}
 
         {/* Tab Bar. Was a single Grid pressable with no onPress — it looked
             interactive and did nothing, and there was no way to link to this
@@ -1188,7 +1222,9 @@ function UserProfileScreenComponent() {
         ) : null}
 
         {/* Posts Grid — Masonry */}
-        {activeTab === "posts" && (isLoading || isLoadingPosts) ? (
+        {activeTab === "posts" && privateProfile.locked ? (
+          <PrivateProfileNotice pending={requestPending} />
+        ) : activeTab === "posts" && (isLoading || isLoadingPosts) ? (
           <View className="flex-row flex-wrap">
             {Array.from({ length: 6 }).map((_, i) => (
               <View

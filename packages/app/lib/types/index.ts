@@ -1,8 +1,20 @@
+/** Provider-hosted animation metadata. Comment GIFs are not uploaded or rehosted. */
+export type CommentAttachment = {
+  provider: "klipy" | "noto";
+  id: string;
+  url: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+  title: string;
+};
+
 export type Comment = {
   id: string;
   username: string;
   avatar: string;
   text: string;
+  attachment?: CommentAttachment | null;
   timeAgo: string;
   createdAt?: string;
   likes: number;
@@ -30,6 +42,11 @@ export type TextPostSlide = {
 };
 
 export type PostMediaItem = {
+  /** Stable row identity, only included in an owner’s detail response. */
+  mediaId?: string;
+  order?: number;
+  postId?: string;
+  expiresAt?: number;
   type: MediaKind;
   url: string;
   thumbnail?: string;
@@ -59,12 +76,23 @@ export type Post = {
   createdAt?: string;
   location?: string;
   isNSFW?: boolean;
+  isSpicyLocked?: boolean;
+  spicyAccessViewerId?: string | null;
   thumbnail?: string; // First media thumbnail for grid display
   type?: MediaKind; // Primary media type
   hasMultipleImages?: boolean; // Has carousel/multiple media
 };
 
 export type StoryItemType = "image" | "gif" | "video" | "livePhoto" | "text";
+
+/** Server-resolved, persisted attribution. Never supplied by the sharing client. */
+export type StorySharedSource = {
+  type: "post" | "event";
+  id: string;
+  author: { id: string; username: string; name: string; avatar: string; profileUnavailable?: boolean };
+  title?: string;
+  caption?: string;
+};
 
 export type StoryAnimatedGifOverlay = {
   id: string;
@@ -172,6 +200,7 @@ export type StoryOverlay =
     };
 
 export type StoryItem = {
+  sharedSource?: StorySharedSource;
   url?: string;
   thumbnail?: string;
   type: StoryItemType;
@@ -202,6 +231,7 @@ export type Story = {
   hasCloseFriendsStory?: boolean;
   stories?: StoryItem[];
   items?: Array<{
+    sharedSource?: StorySharedSource;
     id?: string;
     type: StoryItemType;
     url?: string;

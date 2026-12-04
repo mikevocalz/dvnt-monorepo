@@ -1,4 +1,7 @@
+import { getOwnFollowingIds } from "./follow-relationships";
+import { getFollowIdentity, assertFollowIdentity } from "../auth/follow-identity";
 import type { Conversation } from "./messages";
+import { fetchUnreadConversationCounts, type UnreadConversationCounts } from "@dvnt/app/lib/messages/unread-counts";
 import type { ThreadCursor, ThreadPage } from "./messages";
 import { threadPageBounds, threadPageFromRows } from "./thread-pagination";
 import { supabase } from "../supabase/client";
@@ -14,6 +17,8 @@ import {
   getCurrentUserId as getCurrentUserIdAsync,
 } from "../auth/identity";
 import { useAuthStore } from "../stores/auth-store";
+import { getSessionLifecycle } from "../auth/session-lifecycle";
+import { parseMessageReactions } from "../messages/reactions";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
 
 /**
@@ -543,6 +548,10 @@ export const messagesApi = {
     metadata?: Record<string, unknown>;
     operationId?: string;
     expectedViewerId?: string;
+    /** Local view/account lifecycle check, never sent over the wire. */
+    isCurrent?: () => boolean;
+    /** Optional source-visibility check after token refresh, before transmission. */
+    beforeSend?: () => Promise<void>;
   }) {
     try {
       console.log(
@@ -551,8 +560,13 @@ export const messagesApi = {
       );
 
       if (data.expectedViewerId && useAuthStore.getState().user?.id !== data.expectedViewerId) throw new Error("Account changed");
+      if (data.isCurrent && !data.isCurrent()) throw new Error("Story viewer changed");
       const token = await requireBetterAuthToken();
       if (data.expectedViewerId && useAuthStore.getState().user?.id !== data.expectedViewerId) throw new Error("Account changed");
+      if (data.isCurrent && !data.isCurrent()) throw new Error("Story viewer changed");
+      await data.beforeSend?.();
+      if (data.expectedViewerId && useAuthStore.getState().user?.id !== data.expectedViewerId) throw new Error("Account changed");
+      if (data.isCurrent && !data.isCurrent()) throw new Error("Story viewer changed");
       const conversationIdInt = parseInt(data.conversationId);
 
       const body: Record<string, unknown> = {
@@ -560,6 +574,7 @@ export const messagesApi = {
         content: data.content,
       };
       if (data.operationId) body.operationId = data.operationId;
+      if (data.expectedViewerId) body.expectedViewerId = data.expectedViewerId;
       if (data.media && data.media.length > 0) {
         body.mediaItems = data.media;
         // Backwards compat: also set mediaUrl for single items
@@ -779,34 +794,19 @@ export const messagesApi = {
     return spam;
   },
 
-  /**
-   * PERF: Combined unread counts — fetches conversations + followingIds ONCE
-   * and computes both inbox and spam counts in a single pass.
-   * Old pattern: 4 heavy queries (2× getConversations + 2× getFollowingIds).
-   * New pattern: 2 queries total (1× getConversations + 1× getFollowingIds).
-   */
-  async getUnreadCounts(): Promise<{ inbox: number; spam: number }> {
-    try {
-      const [authId, conversations, followingState] = await Promise.all([
-        getCurrentUserAuthId(),
-        this.getConversations(),
-        this.getFollowingState(),
-      ]);
-      if (!authId) return { inbox: 0, spam: 0 };
-
-      const { primary, requests } = partitionConversationsByFollowState(
-        conversations,
-        followingState.ids,
-        { isAuthoritative: followingState.isAuthoritative },
-      );
-      return {
-        inbox: primary.filter((c: any) => c.unread).length,
-        spam: requests.filter((c: any) => c.unread).length,
-      };
-    } catch (error) {
-      console.error("[Messages] getUnreadCounts error:", error);
-      return { inbox: 0, spam: 0 };
-    }
+  /** Count unread threads without loading or truncating message history. */
+  async getUnreadCounts(): Promise<UnreadConversationCounts> {
+    const [authId, viewerId] = await Promise.all([
+      getCurrentUserAuthId(), resolveVisitorIdInt(),
+    ]);
+    if (!authId || !viewerId) throw new Error("Sign in to load unread messages");
+    const identity = getFollowIdentity();
+    assertFollowIdentity(identity);
+    if (identity.authId !== authId || Number(identity.viewerId) !== viewerId)
+      throw new Error("Account changed");
+    const result = await fetchUnreadConversationCounts(supabase, authId, viewerId, () => getOwnFollowingIds(identity));
+    assertFollowIdentity(identity);
+    return result;
   },
 
   /**
@@ -1026,20 +1026,25 @@ export const messagesApi = {
    * React to a message with an emoji (toggle)
    * Stores reactions in the metadata JSONB column as an array
    */
-  async reactToMessage(messageId: string, emoji: string, options: { desiredPresent?: boolean; expectedViewerId?: string } = {}) {
+  async reactToMessage(messageId: string, emoji: string, options: { desiredPresent?: boolean; expectedViewerId?: string; expectedSessionEpoch?: number } = {}) {
     try {
-      if (options.expectedViewerId && useAuthStore.getState().user?.id !== options.expectedViewerId) throw new Error("Account changed");
+      const assertAccount = () => {
+        if (!getSessionLifecycle().ready || (options.expectedViewerId && useAuthStore.getState().user?.id !== options.expectedViewerId) ||
+            (options.expectedSessionEpoch !== undefined && getSessionLifecycle().epoch !== options.expectedSessionEpoch)) throw new Error("Account changed");
+      };
+      if (!/^[1-9]\d*$/.test(messageId) || !Number.isSafeInteger(Number(messageId))) throw new Error("This message is not sent yet");
+      assertAccount();
       const token = await requireBetterAuthToken();
-      if (options.expectedViewerId && useAuthStore.getState().user?.id !== options.expectedViewerId) throw new Error("Account changed");
+      assertAccount();
 
       // Use Edge Function to bypass RLS (messages table RLS checks auth.uid()
       // which is null for Better Auth sessions — direct updates silently fail)
       const { data: response, error } = await supabase.functions.invoke<{
         ok: boolean;
-        data?: { reactions: any[]; toggled: string };
+        data?: { reactions: unknown[]; toggled: string; present: boolean };
         error?: { code: string; message: string };
       }>("react-message", {
-        body: { messageId: parseInt(messageId), emoji, ...(options.desiredPresent === undefined ? {} : { desiredPresent: options.desiredPresent }) },
+        body: { messageId: Number(messageId), emoji, ...(options.desiredPresent === undefined ? {} : { desiredPresent: options.desiredPresent }) },
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -1047,13 +1052,9 @@ export const messagesApi = {
       if (!response?.ok) {
         throw new Error(response?.error?.message || "Failed to react");
       }
-
-      console.log(
-        "[Messages] reactToMessage success:",
-        messageId,
-        emoji,
-        response.data?.toggled,
-      );
+      assertAccount();
+      if (!Array.isArray(response.data?.reactions)) throw new Error("Could not confirm reaction");
+      return { ...response.data, reactions: parseMessageReactions(response.data.reactions) };
     } catch (error) {
       console.error("[Messages] reactToMessage error:", error);
       throw error;

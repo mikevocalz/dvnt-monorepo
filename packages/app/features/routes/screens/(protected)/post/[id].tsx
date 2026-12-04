@@ -1,3 +1,6 @@
+import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
 import {
   View,
@@ -23,8 +26,6 @@ import React, {
 import * as Haptics from "expo-haptics";
 
 import {
-  Heart,
-  MessageCircle,
   Send,
   Bookmark,
   MoreHorizontal,
@@ -81,7 +82,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
-import { formatLikeCount } from "@dvnt/app/lib/utils/format-count";
+import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
 import { Alert } from "react-native";
 import { TagOverlayViewer } from "@dvnt/app/features/tags";
 // Galeria's native gestureRecognizer doesn't fire on iOS 26 — the
@@ -261,68 +262,15 @@ function PostDetailActionBar({
 
   const controls = (
     <>
-      <Pressable
-        onPress={onLike}
+      <PostEngagementCounts
+        likes={likeCount}
+        hasLiked={isLiked}
+        comments={commentCount}
+        onLike={onLike}
         disabled={isLikePending}
-        hitSlop={8}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-      >
-        <Heart
-          size={variant === "glass" ? 22 : 20}
-          color={isLiked ? "#FF5BFC" : "#fff"}
-          fill={isLiked ? "#FF5BFC" : "none"}
-        />
-        <Text
-          style={{
-            color: "#fff",
-            fontSize: variant === "glass" ? 14 : 13,
-            fontWeight: "700",
-            ...(variant === "glass"
-              ? {
-                  textShadowColor: "rgba(0,0,0,0.8)",
-                  textShadowOffset: { width: 0, height: 1 },
-                  textShadowRadius: 3,
-                }
-              : null),
-          }}
-        >
-          {formatLikeCount(likeCount)}
-        </Text>
-      </Pressable>
-
-      {variant === "glass" && (
-        <View
-          style={{
-            width: 1,
-            height: 18,
-            backgroundColor: "rgba(255,255,255,0.2)",
-          }}
-        />
-      )}
-
-      <Pressable
-        hitSlop={8}
-        onPress={onComments}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-      >
-        <MessageCircle size={variant === "glass" ? 22 : 20} color="#fff" />
-        <Text
-          style={{
-            color: "#fff",
-            fontSize: variant === "glass" ? 14 : 13,
-            fontWeight: "700",
-            ...(variant === "glass"
-              ? {
-                  textShadowColor: "rgba(0,0,0,0.8)",
-                  textShadowOffset: { width: 0, height: 1 },
-                  textShadowRadius: 3,
-                }
-              : null),
-          }}
-        >
-          {commentCount}
-        </Text>
-      </Pressable>
+        onComments={onComments}
+        iconSize={variant === "glass" ? 22 : 20}
+      />
 
       {variant === "glass" && (
         <View
@@ -902,7 +850,8 @@ function PostDetailScreenContent() {
 
   // CRITICAL: ALL HOOKS MUST BE CALLED UNCONDITIONALLY
   // Pass empty string if invalid - hooks will handle gracefully
-  const { data: post, isLoading, error: postError } = usePost(postId);
+  const { data: rawPost, isLoading, error: postError } = usePost(postId);
+  const post = useLeasedPost(rawPost);
   // Limit must match the comments sheet (app/(protected)/comments/[postId].tsx
   // also uses 50) so they share a React Query cache key. Different limits
   // → different keys → sheet refetches on open even though detail just
@@ -2038,6 +1987,12 @@ function PostDetailScreenContent() {
 export default function PostDetailScreen() {
   const router = useRouter();
 
+  const params = useLocalSearchParams();
+  const normalized = normalizeRouteParams(params);
+  const validated = validatePostParams(normalized);
+  const { data: post } = usePost(validated.valid ? validated.postId : "");
+  const locked = useSpicyPostLocked(post ?? {});
+  if (post && locked) return <View style={{ flex: 1, padding: 16 }}><Pressable accessibilityRole="button" onPress={() => router.back()}><Text>Back</Text></Pressable><SpicyFollowGate author={post.author} /></View>;
   return (
     <ErrorBoundary
       screenName="PostDetail"

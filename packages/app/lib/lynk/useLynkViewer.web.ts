@@ -1,6 +1,6 @@
 /**
  * useLynkViewer (WEB) — subscribe to a Lynk room namespace over MoQ and render
- * one canvas per live publisher, discovery-driven (no reload when a cohost joins
+ * one canvas per admitted/discovered publisher (no reload when a cohost joins
  * or drops).
  *
  * Transport: `@moq` directly (browser WebTransport + WebCodecs → `<canvas>`).
@@ -19,11 +19,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Moq from "@moq/net";
 import * as Watch from "@moq/watch";
-import { Signal, Computed } from "@moq/signals";
+import { Signal, Computed, Derived } from "@moq/signals";
 import { useMoqToken } from "./useMoqToken";
+import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { deriveLynkState } from "./lynkState";
 import { useSignalValue, useSignalSetKey } from "./moq-signals-react";
 import type { LynkPublisher, LynkViewerBase } from "./types";
+import type { AudioOutputRouter } from "./audio-output-router";
 
 export interface UseLynkViewerResult extends LynkViewerBase {
   /** Attach/detach a `<canvas>` for a publisher path. Pass `null` to detach. */
@@ -33,17 +35,27 @@ export interface UseLynkViewerResult extends LynkViewerBase {
 /** A single connection + its empty-Set fallback live outside React state. */
 const EMPTY_PATHS = new Set<Moq.Path.Valid>();
 
-export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
-  const { token, error: tokenError } = useMoqToken(roomId, "subscribe", !!roomId);
+export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOutputRouter, expectedPeerIds: readonly string[] = []): UseLynkViewerResult {
+  const { token, error: tokenError, authorizationScope } = useMoqToken(roomId, "subscribe", !!roomId);
 
-  // One reactive URL signal feeds Connection; token refresh updates it.
+  // One URL signal feeds Connection; healthy same-scope renewal does not redial.
   const urlSignal = useRef(new Signal<URL | undefined>(undefined));
   const reloadRef = useRef<Moq.Connection | null>(null);
   const backends = useRef(new Map<string, {
     player: Watch.Player;
     canvas: Signal<HTMLCanvasElement | undefined>;
+    disposeVideo: () => void;
+    bindAudioOutput: (output?: AudioOutputRouter) => void;
   }>());
 
+  const audioOutputRef = useRef(audioOutput);
+  useEffect(() => {
+    audioOutputRef.current = audioOutput;
+    for (const entry of backends.current.values()) entry.bindAudioOutput(audioOutput);
+  }, [audioOutput]);
+
+  const [videoAvailability, setVideoAvailability] = useState<Record<string, boolean>>({});
+  const [audioAvailability, setAudioAvailability] = useState<Record<string, boolean>>({});
   const [muted, setMutedState] = useState(false);
   const [volume, setVolumeState] = useState(1);
   const [ended, setEnded] = useState(false);
@@ -75,6 +87,7 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
     setReload(connection);
     return () => {
       for (const entry of backends.current.values()) {
+        entry.disposeVideo();
         entry.player.close();
       }
       backends.current.clear();
@@ -86,10 +99,8 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
     };
   }, [roomId]);
 
-  // Push the relay URL into the signal whenever the token (re)mints.
-  useEffect(() => {
-    urlSignal.current.set(!ended && token?.relayUrl ? new URL(token.relayUrl) : undefined);
-  }, [token?.relayUrl, ended, reload]);
+  useMoqRelayAuthorization(reload, urlSignal.current, ended ? null : token,
+    authorizationScope ?? roomId ?? "");
 
   // Reactive connection status + announced publisher paths.
   const status = useSignalValue(
@@ -105,23 +116,33 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
     paths ?? new Signal<Set<Moq.Path.Valid>>(EMPTY_PATHS),
   );
 
-  // Map announced paths under our namespace → publishers (1..N).
+  // Resolve discovered paths and admitted roster candidates within our namespace.
   const namespace = token?.namespace ?? (roomId ? `lynk/${roomId}` : "");
+  // A relay may announce only a namespace prefix, or advertise no discovery.
+  // The SDK can still subscribe to a known authorized path. Never make the
+  // admitted roster wait for an exact announcement before mounting its player.
+  const expectedKey = [...new Set(expectedPeerIds.filter(peer => /^[a-zA-Z0-9_-]+$/.test(peer)))].sort().join("\n");
   const publishers = useMemo<LynkPublisher[]>(() => {
     const out: LynkPublisher[] = [];
-    for (const path of announcedKey ? announcedKey.split("\n") : []) {
+    const announced = new Set(announcedKey ? announcedKey.split("\n") : []);
+    const candidates = new Set(announced);
+    if (token && namespace) for (const peer of expectedKey ? expectedKey.split("\n") : []) candidates.add(`${namespace}/${peer}`);
+    for (const path of candidates) {
       if (!path) continue;
       if (namespace && !path.startsWith(namespace + "/")) continue;
-      out.push({ path, peerId: path.slice(path.lastIndexOf("/") + 1) });
+      const peerId = path.slice(namespace.length + 1);
+      if (!/^[a-zA-Z0-9_-]+$/.test(peerId)) continue;
+      out.push({ path, peerId, videoAvailable: videoAvailability[path] === true, ...(audioAvailability[path] ? { audioAvailable: true } : {}), ...(announced.has(path) ? {} : { announced: false }) });
     }
     return out;
-  }, [announcedKey, namespace]);
+  }, [announcedKey, namespace, videoAvailability, audioAvailability, expectedKey, !!token]);
 
-  // Detach backends for publishers that dropped.
+  // Detach backends once neither the admitted roster nor discovery retains them.
   useEffect(() => {
     const live = new Set(publishers.map((p) => p.path));
     for (const [path, entry] of backends.current) {
       if (!live.has(path)) {
+        entry.disposeVideo();
         entry.player.close();
         backends.current.delete(path);
       }
@@ -132,10 +153,16 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
     (path: string, canvas: HTMLCanvasElement | null) => {
       const existing = backends.current.get(path);
       if (!canvas) {
-        if (existing) {
+        // React ref callbacks may detach/reattach in the same commit. Do not
+        // restart the decoder/audio for that churn, but release a truly removed
+        // tile (e.g. a roster removal before relay discovery catches up).
+        existing?.canvas.set(undefined);
+        if (existing) queueMicrotask(() => {
+          if (backends.current.get(path) !== existing || existing.canvas.peek()) return;
+          existing.disposeVideo();
           existing.player.close();
           backends.current.delete(path);
-        }
+        });
         return;
       }
       if (existing) {
@@ -144,6 +171,8 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
       }
       if (!reload || reloadRef.current !== reload || ended) return;
       const target = new Signal<HTMLCanvasElement | undefined>(canvas);
+      const audioReady = new Signal(!audioOutputRef.current);
+      const outputVolume = new Derived([audioReady, volumeSignal.current], (ready, volume) => ready ? volume : 0);
       const player = new Watch.Player({
         origin: reload.origin,
         probe: reload.probe,
@@ -154,9 +183,62 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
         delay: Moq.Time.Milli.zero,
         paused: false,
         muted: mutedSignal.current,
-        volume: volumeSignal.current,
+        volume: outputVolume,
       });
-      backends.current.set(path, { player, canvas: target });
+      // MoQ decodes to Web Audio, not an HTMLMediaElement. Follow the actual
+      // context signal through rendition changes; no player/decoder rebuild.
+      let disposeAudio = () => {};
+      const bindAudioOutput = (output?: AudioOutputRouter) => {
+        disposeAudio();
+        let unregister = () => {};
+        const update = () => {
+          unregister();
+          const context = player.audio.out.context.peek();
+          const hasAudio = !!context && context.state !== "closed";
+          setAudioAvailability(current => current[path] === hasAudio ? current : { ...current, [path]: hasAudio });
+          if (!output) { audioReady.set(true); return; }
+          audioReady.set(false);
+          unregister = context ? output.register(context, ready => audioReady.set(ready)) : () => {};
+        };
+        const unsubscribeAudio = player.audio.out.context.subscribe(update);
+        update();
+        disposeAudio = () => { unsubscribeAudio(); unregister(); };
+      };
+      bindAudioOutput(audioOutputRef.current);
+      // Discovery also announces audio-only publishers. Wait for a usable
+      // rendition and decoded frame; publisher capture suspension removes the
+      // rendition without disconnecting the peer's audio.
+      let unavailableFrame: VideoFrame | undefined;
+      const available = new Computed((effect) => {
+        const config = effect.get(player.video.source.out.config);
+        const frame = effect.get(player.video.out.frame);
+        if (!config || config.stalled) {
+          unavailableFrame = frame;
+          return false;
+        }
+        // The SDK can retain its last frame after a rendition disappears.
+        // Restoration is not usable until a NEW frame arrives for this epoch.
+        return !!frame && frame !== unavailableFrame;
+      });
+      const updateVideo = () => {
+        const value = available.peek() === true;
+        setVideoAvailability(current => current[path] === value ? current : { ...current, [path]: value });
+      };
+      const unsubscribe = available.subscribe(updateVideo);
+      updateVideo();
+      backends.current.set(path, { player, canvas: target, bindAudioOutput, disposeVideo: () => {
+        disposeAudio();
+        unsubscribe();
+        available.close();
+        setAudioAvailability(current => {
+          if (!(path in current)) return current;
+          const next = { ...current }; delete next[path]; return next;
+        });
+        setVideoAvailability(current => {
+          if (!(path in current)) return current;
+          const next = { ...current }; delete next[path]; return next;
+        });
+      } });
     },
     [reload, ended],
   );
@@ -175,6 +257,7 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
   const leave = useCallback(() => {
     setEnded(true);
     for (const b of backends.current.values()) {
+      b.disposeVideo();
       b.player.close();
     }
     backends.current.clear();
@@ -185,7 +268,7 @@ export function useLynkViewer(roomId: string | undefined): UseLynkViewerResult {
   const state = deriveLynkState({
     hasToken: !!token,
     connection: reload ? status : undefined,
-    hasMedia: publishers.length > 0,
+    hasMedia: publishers.some(p => p.announced !== false || p.videoAvailable || p.audioAvailable),
     ended,
     error: !!error,
   });

@@ -36,6 +36,7 @@ import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import {
   rememberDoorRole,
   recallDoorRole,
+  forgetDoorRole,
 } from "@dvnt/app/lib/events/confirmed-door-role";
 import {
   useDoorOfflineKit,
@@ -49,7 +50,7 @@ import {
   signalVerdict,
   useDoorFeedbackStore,
 } from "./door-feedback.web";
-import { canScanTickets } from "@dvnt/app/lib/events/event-role";
+import { scannerAccessGate } from "@dvnt/app/lib/events/scanner-access";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   X,
@@ -66,6 +67,7 @@ import type { ScanAddonSummary } from "@dvnt/app/lib/api/tickets";
 import { useScanTicket } from "@dvnt/app/lib/hooks/use-tickets";
 import { useEvent } from "@dvnt/app/lib/hooks/use-events";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { OfflineScanConflicts } from "./offline-scan-conflicts";
 import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-store";
 import { getCurrentUserIdSync } from "@dvnt/app/lib/auth/identity";
 import {
@@ -559,7 +561,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
               const planKey = data.membership_tier?.planKey ?? null;
               setScanResult({
                 type: "success",
-                kind: data.kind ?? "ticket",
+                kind: data.kind ?? "unknown",
                 name,
                 tierName,
                 addons: data.addons,
@@ -569,7 +571,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
                 planColor: planAccent(planKey),
                 perkLabels: (data.perks ?? []).map((p) => PERK_LABELS[p]),
               });
-              recordSuccess({ kind: data.kind ?? "ticket", name, tierName });
+              recordSuccess({ kind: data.kind ?? "unknown", name, tierName });
               // Seed local knowledge so a re-scan flips instantly.
               offlineStore.markScannedLocal(eventId, qrToken);
             } else {
@@ -585,7 +587,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
                   : ("not_found" as const);
               setScanResult({
                 type: resultType,
-                kind: data.kind ?? "ticket",
+                kind: data.kind ?? "unknown",
                 name:
                   data.kind === "addon" && data.addon
                     ? [data.addon.name, data.addon.variant_name]
@@ -626,10 +628,12 @@ function ScannerActive({ eventId }: { eventId: string }) {
                 offlineStore.markScannedOffline(eventId, qrToken, authUser?.id);
                 setScanResult({
                   type: "success",
-                  name: "Verified Offline",
+                  reason: "offline_pending",
+                  message: "Provisional only. Refunds, transfers and scans on other devices cannot be checked until sync.",
+                  name: "Offline admission queued",
                   tierName: undefined,
                 });
-                recordSuccess({ name: "Verified Offline" });
+                recordSuccess({ name: "Offline admission queued" });
               } else if (offlineStore.isAddonTokenValid(eventId, qrToken)) {
                 // Add-on rail — queue with the kind discriminator.
                 offlineStore.markScannedOffline(
@@ -641,9 +645,11 @@ function ScannerActive({ eventId }: { eventId: string }) {
                 setScanResult({
                   type: "success",
                   kind: "addon",
-                  name: "Add-on Verified Offline",
+                  reason: "offline_pending",
+                  message: "Provisional only. Server confirmation is pending sync.",
+                  name: "Offline redemption queued",
                 });
-                recordSuccess({ kind: "addon", name: "Add-on Verified Offline" });
+                recordSuccess({ kind: "addon", name: "Offline redemption queued" });
               } else {
                 // Amber, NOT red. The downloaded list is active tickets as of
                 // the last refresh, and it is frozen for as long as this phone
@@ -662,7 +668,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
               setScanResult({
                 type: "error",
                 reason: "network_error",
-                message: "Network error. Download tickets for offline scanning.",
+                message: scanVerdictMessage("network_error"),
               });
             }
           },
@@ -751,7 +757,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
             mode === "list" ? "bg-white text-black" : "border border-white/15 text-white/75"
           }`}
         >
-          Guest list
+          Guest list · camera off
         </button>
         <button
           type="button"
@@ -771,17 +777,9 @@ function ScannerActive({ eventId }: { eventId: string }) {
 
       {/* Camera / QR surface — the kit QrScanner, expo-camera's CameraView. */}
       <div className={mode === "scan" ? "relative mt-3" : "hidden"}>
-        {/* `paused` stops the decode loop while a verdict is up. Without it the
-            card from the previous guest is still on screen while the NEXT
-            guest's code is already being decoded behind it — the stale-card
-            failure, and the most dangerous one per guest. The camera itself
-            stays live, so resuming costs nothing. */}
-        {/* Paused for BOTH reasons, and the second one is not cosmetic: in list
-            mode the camera is only `hidden`, so it stays mounted and keeps
-            decoding. It re-read the code in frame, re-armed handleToken's
-            guard, and swallowed the guest list's "Check in" — intermittently,
-            depending on whether a decode landed before the tap. */}
-        <QrScanner
+        {/* Results pause decoding for fast throughput. Guest-list mode instead
+            releases the camera and wake lock entirely, including the legacy engine. */}
+        {mode === "scan" ? <QrScanner
           onScan={handleToken}
           oneShot={false}
           paused={mode !== "scan" || !!scanResult}
@@ -793,7 +791,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
           // from every other failure. The modern engine renders its own panel
           // and calls this too; a second channel costs nothing.
           onError={(message) => setScannerError(message)}
-        />
+        /> : null}
         {scannerError && legacyEngine ? (
           <div
             role="alert"
@@ -837,6 +835,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
       ) : null}
 
       <DoorSyncRow phase={syncPhase} queued={queued} listUpdatedAt={listUpdatedAt} />
+      <OfflineScanConflicts eventId={eventId} />
 
       {/* Manual entry — type / paste a ticket token at the door. Scan mode
           only: in list mode the list IS the fallback. */}
@@ -865,7 +864,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
           disabled={!manualToken.trim() || scanMutation.isPending}
           className="shrink-0 rounded-lg bg-[#3FDCFF] px-3 py-1.5 text-[13px] font-semibold text-black disabled:opacity-40"
         >
-          Check in
+          Check / redeem
         </button>
       </div>
 
@@ -1003,9 +1002,11 @@ function DoorSyncRow({ phase, queued, listUpdatedAt }: {
         }
       : phase === "syncing"
         ? { dot: "bg-[#3FDCFF]", text: "Syncing…" }
-        : phase === "synced"
-          ? { dot: "bg-[#22C55E]", text: "Synced" }
-          : {
+        : queued > 0
+          ? { dot: "bg-[#F59E0B]", text: `${queued} ${queued === 1 ? "scan needs" : "scans need"} sync or staff review — not confirmed` }
+          : phase === "synced"
+            ? { dot: "bg-[#22C55E]", text: "Synced" }
+            : {
               dot: "bg-[#22C55E]",
               text:
                 minutesAgo === null
@@ -1041,8 +1042,11 @@ export function EventScannerScreen() {
    * The owner-only comparison this replaces refused the scanner screen to
    * anyone given the `scanner` role — the people it exists for.
    */
-  const { role, isLoading: roleLoading, isError: roleError, refetch: refetchRole } =
-    useEventRole(eventId);
+  const {
+    role, isLoading: roleLoading, isError: roleError, errorStatus,
+    isPending: rolePending, isPaused: rolePaused, hasResolved, refetch: refetchRole,
+  } = useEventRole(eventId);
+  const viewerId = user?.id == null ? "" : String(user.id);
   const isAuthenticated = useAuthStore((st) => st.isAuthenticated);
   const hasHydrated = useAuthStore((st) => st._hasHydrated);
   const offlineStore = useOfflineCheckinStore();
@@ -1050,8 +1054,12 @@ export function EventScannerScreen() {
   // A confirmed role is remembered so a phone that has already been told it is
   // staff can still open the door when the venue's signal drops.
   useEffect(() => {
-    if (!roleError && !roleLoading && role) rememberDoorRole(eventId, role);
-  }, [role, roleError, roleLoading, eventId]);
+    if (errorStatus === 401 || errorStatus === 403 || (hasResolved && !role)) {
+      forgetDoorRole(viewerId, eventId);
+    } else if (isAuthenticated && hasResolved && role) {
+      rememberDoorRole(viewerId, eventId, role);
+    }
+  }, [role, errorStatus, isAuthenticated, hasResolved, viewerId, eventId]);
 
   /**
    * Three different problems used to render one "Not authorized", which sends
@@ -1067,20 +1075,12 @@ export function EventScannerScreen() {
    * remembering a role you were granted is not granting yourself one, and a
    * device that has never been confirmed for this event still does not get in.
    */
-  const remembered = recallDoorRole(eventId);
+  const remembered = recallDoorRole(viewerId, eventId);
   const canOpenOffline = !!remembered && offlineStore.hasOfflineData(eventId);
-  const gate: "loading" | "signed_out" | "not_staff" | "cannot_verify" | "open" =
-    !hasHydrated || eventLoading || roleLoading
-      ? "loading"
-      : !isAuthenticated
-        ? "signed_out"
-        : canScanTickets(role)
-          ? "open"
-          : roleError
-            ? canOpenOffline
-              ? "open"
-              : "cannot_verify"
-            : "not_staff";
+  const gate = scannerAccessGate({
+    hasHydrated, isAuthenticated, loading: eventLoading || roleLoading,
+    role, roleError, errorStatus, canOpenOffline, rolePending, rolePaused,
+  });
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">

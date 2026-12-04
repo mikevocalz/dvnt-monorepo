@@ -1,4 +1,5 @@
 "use client";
+import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
  * Event Organizer Dashboard — web (port of native
@@ -47,7 +48,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { tickets, ticketsApi, type TicketRecord } from "@dvnt/app/lib/api/tickets";
+import { organizerRosterMetrics } from "@dvnt/app/lib/tickets/organizer-roster-metrics";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
+import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
+import { canEditEvent, canScanTickets, canManageStaff } from "@dvnt/app/lib/events/event-role";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-store";
 
@@ -55,12 +60,16 @@ import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-sto
 interface OrganizerUIState {
   roster: TicketRecord[];
   isLoading: boolean;
+  loadError: boolean;
+  loadedEventId: string;
   isRefreshing: boolean;
   isDownloading: boolean;
   isSyncing: boolean;
   refundingTicketId: string | null;
   setRoster: (roster: TicketRecord[]) => void;
   setLoading: (v: boolean) => void;
+  setLoadError: (v: boolean) => void;
+  setLoadedEventId: (v: string) => void;
   setRefreshing: (v: boolean) => void;
   setDownloading: (v: boolean) => void;
   setSyncing: (v: boolean) => void;
@@ -71,12 +80,16 @@ interface OrganizerUIState {
 const useOrganizerUIStore = create<OrganizerUIState>((set) => ({
   roster: [],
   isLoading: true,
+  loadError: false,
+  loadedEventId: "",
   isRefreshing: false,
   isDownloading: false,
   isSyncing: false,
   refundingTicketId: null,
   setRoster: (roster) => set({ roster }),
   setLoading: (isLoading) => set({ isLoading }),
+  setLoadError: (loadError) => set({ loadError }),
+  setLoadedEventId: (loadedEventId) => set({ loadedEventId }),
   setRefreshing: (isRefreshing) => set({ isRefreshing }),
   setDownloading: (isDownloading) => set({ isDownloading }),
   setSyncing: (isSyncing) => set({ isSyncing }),
@@ -85,6 +98,8 @@ const useOrganizerUIStore = create<OrganizerUIState>((set) => ({
     set({
       roster: [],
       isLoading: true,
+      loadError: false,
+      loadedEventId: "",
       isRefreshing: false,
       isDownloading: false,
       isSyncing: false,
@@ -130,7 +145,7 @@ function StatCard({
   label,
   color,
 }: {
-  value: number;
+  value: number | string;
   label: string;
   color: string;
 }) {
@@ -149,7 +164,7 @@ function StatusChip({ ticket }: { ticket: TicketRecord }) {
     return (
       <span className="flex items-center gap-1.5 rounded-full bg-green-500/15 px-3 py-1.5 text-xs font-semibold text-green-400">
         <CheckCircle size={14} color="#22c55e" />
-        Checked In
+        {hasAdmissionPurpose(ticket.category) ? "Checked In" : "Redeemed"}
       </span>
     );
   }
@@ -164,7 +179,7 @@ function StatusChip({ ticket }: { ticket: TicketRecord }) {
   return (
     <span className="flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold text-white/60">
       <Clock size={14} color="rgba(255,255,255,0.6)" />
-      Valid
+      {hasAdmissionPurpose(ticket.category) ? "Valid" : `${ticketCategoryLabel(ticket.category)} · No admission`}
     </span>
   );
 }
@@ -176,7 +191,7 @@ function TicketRow({
 }: {
   ticket: TicketRecord;
   isRefunding: boolean;
-  onRefund: () => void;
+  onRefund?: () => void;
 }) {
   const refundable = !isRevoked(ticket) && !isCheckedIn(ticket);
   return (
@@ -203,11 +218,11 @@ function TicketRow({
 
       {ticket.checked_in_at ? (
         <p className="mt-2 text-xs text-white/60">
-          Checked in: {formatDate(ticket.checked_in_at)}
+          {hasAdmissionPurpose(ticket.category) ? "Checked in" : "Redeemed"}: {formatDate(ticket.checked_in_at)}
         </p>
       ) : null}
 
-      {refundable ? (
+      {refundable && onRefund ? (
         <button
           type="button"
           onClick={onRefund}
@@ -233,6 +248,21 @@ export function EventOrganizerScreen() {
   const params = useParams();
   const rawId = (params as Record<string, string | string[]>)?.id;
   const eventId = Array.isArray(rawId) ? rawId[0] ?? "" : rawId ?? "";
+  const viewerId = useAuthStore((state) => state.user?.id);
+  const authenticated = useAuthStore((state) => state.isAuthenticated);
+  const access = useEventRole(eventId);
+  const mayManage = authenticated && access.hasResolved && canEditEvent(access.role);
+  const mayAdminister = mayManage && canManageStaff(access.role);
+  const isOwner = mayManage && access.role === "owner";
+  const assertPermission = useCallback(async (ownerOnly = false) => {
+    const fresh = await access.refetch();
+    const current = useAuthStore.getState();
+    if (!current.isAuthenticated || current.user?.id !== viewerId || !fresh.isSuccess || fresh.fetchStatus === "paused" ||
+        (ownerOnly ? fresh.data !== "owner" : !canEditEvent(fresh.data ?? null))) {
+      throw new Error("Your event access changed. Reopen event management before trying again.");
+    }
+  }, [access.refetch, viewerId]);
+
 
   const showToast = useUIStore((s) => s.showToast);
   const duplicateLock = useRef(false);
@@ -240,8 +270,10 @@ export function EventOrganizerScreen() {
   const handleDuplicateEvent = useCallback(async () => {
     const numericId = Number(eventId);
     if (!Number.isSafeInteger(numericId) || numericId <= 0 || duplicateLock.current) return;
+    if (!isOwner) return;
     duplicateLock.current = true;
     try {
+      await assertPermission(true);
       const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
       await eventDraftsApi.duplicateEvent(numericId);
       showToast(
@@ -259,7 +291,7 @@ export function EventOrganizerScreen() {
     } finally {
       duplicateLock.current = false;
     }
-  }, [eventId, router, showToast]);
+  }, [eventId, router, showToast, isOwner, assertPermission]);
 
   // Offline check-in state (Zustand — exact native store)
   const offlineStore = useOfflineCheckinStore();
@@ -273,6 +305,12 @@ export function EventOrganizerScreen() {
   // Local UI flags (Zustand)
   const roster = useOrganizerUIStore((s) => s.roster);
   const isLoading = useOrganizerUIStore((s) => s.isLoading);
+  const loadError = useOrganizerUIStore((s) => s.loadError);
+  const loadedEventId = useOrganizerUIStore((s) => s.loadedEventId);
+  const setLoadError = useOrganizerUIStore((s) => s.setLoadError);
+  const setLoadedEventId = useOrganizerUIStore((s) => s.setLoadedEventId);
+  const requestSequence = useRef(0);
+  const countsKnown = requestSequence.current > 0 && !isLoading && !loadError && loadedEventId === `${viewerId}:${eventId}`;
   const isRefreshing = useOrganizerUIStore((s) => s.isRefreshing);
   const isDownloading = useOrganizerUIStore((s) => s.isDownloading);
   const isSyncing = useOrganizerUIStore((s) => s.isSyncing);
@@ -285,21 +323,34 @@ export function EventOrganizerScreen() {
   const setRefundingTicketId = useOrganizerUIStore((s) => s.setRefundingTicketId);
 
   const loadTickets = useCallback(async () => {
+    if (!mayManage) return;
+    const request = ++requestSequence.current;
+    setLoading(true);
+    setLoadError(false);
     try {
       const result = await tickets.getEventTickets(eventId);
+      if (request !== requestSequence.current) return;
       setRoster(result || []);
+      setLoadedEventId(`${viewerId}:${eventId}`);
     } catch (error: any) {
+      if (request !== requestSequence.current) return;
+      setLoadError(true);
       console.error("[Organizer] Load tickets error:", error);
       showToast("error", "Error", error?.error || "Failed to load tickets");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === requestSequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [eventId, setRoster, setLoading, setRefreshing, showToast]);
+  }, [eventId, viewerId, mayManage, setRoster, setLoading, setLoadError, setLoadedEventId, setRefreshing, showToast]);
 
   useEffect(() => {
-    if (eventId) loadTickets();
-  }, [eventId, loadTickets]);
+    setRoster([]);
+    setLoadedEventId("");
+    if (eventId && mayManage) void loadTickets();
+    return () => { requestSequence.current++; };
+  }, [eventId, viewerId, mayManage, loadTickets, setRoster, setLoadedEventId]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -309,9 +360,11 @@ export function EventOrganizerScreen() {
   const handleDownloadForOffline = useCallback(async () => {
     setDownloading(true);
     try {
+      // This API checks accepted scanner/staff access and revokes stale offline
+      // evidence on authoritative denial. Do not short-circuit that contract
+      // with the dashboard's stricter editor-only UI gate.
       const tokens = await ticketsApi.downloadOfflineTokens(eventId);
       if (tokens.length > 0) {
-        offlineStore.setTokensForEvent(eventId, tokens);
         showToast(
           "success",
           "Downloaded",
@@ -359,6 +412,7 @@ export function EventOrganizerScreen() {
 
   const handleRefundTicket = useCallback(
     async (ticketId: string, buyerName: string) => {
+      if (!isOwner) return;
       if (
         typeof window !== "undefined" &&
         !window.confirm(
@@ -369,6 +423,7 @@ export function EventOrganizerScreen() {
       }
       setRefundingTicketId(ticketId);
       try {
+        await assertPermission(true);
         const res = await organizerApi.refundTicket(ticketId);
         if (res.error) {
           showToast("error", "Refund failed", res.error);
@@ -392,15 +447,13 @@ export function EventOrganizerScreen() {
         setRefundingTicketId(null);
       }
     },
-    [showToast, loadTickets, setRefundingTicketId],
+    [showToast, loadTickets, setRefundingTicketId, isOwner, assertPermission],
   );
 
-  const checkedInCount = useMemo(
-    () => roster.filter(isCheckedIn).length,
+  const { issued: totalCount, checkedIn: checkedInCount, awaitingCheckIn: remainingCount } = useMemo(
+    () => organizerRosterMetrics(roster),
     [roster],
   );
-  const totalCount = roster.length;
-  const remainingCount = totalCount - checkedInCount;
 
   // ── Virtualized roster (TanStack Virtual, never FlatList/FlashList) ──
   const parentRef = useRef<HTMLDivElement>(null);
@@ -410,6 +463,17 @@ export function EventOrganizerScreen() {
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
   });
+
+  if (!mayManage) return (
+    <div className="min-h-[100dvh] bg-[#06070d] p-6 text-white">
+      <button onClick={() => router.back()}>Back</button>
+      <p role="status">{access.isPending && !access.isPaused && authenticated ? "Checking event access…"
+        : access.isError || access.isPaused ? "Could not verify event access. Try again."
+        : "You don't have permission to manage this event."}</p>
+      {(access.isError || access.isPaused) && <button onClick={() => void access.refetch()}>Retry</button>}
+      {authenticated && access.hasResolved && canScanTickets(access.role) && <button onClick={() => router.push(`/feed/events/${eventId}/scanner`)}>Open scanner</button>}
+    </div>
+  );
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">
@@ -438,11 +502,11 @@ export function EventOrganizerScreen() {
       <main className="mx-auto w-full max-w-2xl px-4">
         {/* Stats bar */}
         <div className="flex items-center gap-3 border-b border-white/8 py-4">
-          <StatCard value={totalCount} label="Total Tickets" color="#fff" />
+          <StatCard value={countsKnown ? totalCount : "—"} label="Issued tickets" color="#fff" />
           <span className="h-10 w-px bg-white/10" />
-          <StatCard value={checkedInCount} label="Checked In" color="#22c55e" />
+          <StatCard value={countsKnown ? checkedInCount : "—"} label="Checked In" color="#22c55e" />
           <span className="h-10 w-px bg-white/10" />
-          <StatCard value={remainingCount} label="Remaining" color="#3FDCFF" />
+          <StatCard value={countsKnown ? remainingCount : "—"} label="Awaiting check-in" color="#3FDCFF" />
         </div>
 
         {/* Actions */}
@@ -513,14 +577,14 @@ export function EventOrganizerScreen() {
 
           {/* Sub-tool nav: Analytics + Promo Codes */}
           <div className="flex gap-2">
-            <button
+            {mayAdminister && <button
               type="button"
               onClick={() => router.push(`/feed/events/${eventId}/analytics`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
               <BarChart3 size={16} color="#22c55e" />
               Analytics
-            </button>
+            </button>}
             <button
               type="button"
               onClick={() => router.push(`/feed/events/${eventId}/promo-codes`)}
@@ -541,39 +605,45 @@ export function EventOrganizerScreen() {
               <Users size={16} color="#3FDCFF" />
               Attendees
             </button>
-            <button
+            {mayAdminister && <button
               type="button"
               onClick={() => router.push(`/feed/events/${eventId}/staff`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
               <User size={16} color="#EAB308" />
               Staff
-            </button>
+            </button>}
           </div>
 
           {/* Sub-tool nav: Promoters + intentional duplicate-to-draft */}
           <div className="flex gap-2">
-            <button
+            {mayAdminister && <button
               type="button"
               onClick={() => router.push(`/feed/events/${eventId}/promoters`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
               <Megaphone size={16} color="#C084FC" />
               Promoters
-            </button>
-            <button
+            </button>}
+            {isOwner && <button
               type="button"
               onClick={() => void handleDuplicateEvent()}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
               <span aria-hidden className="text-base leading-none text-[#3FDCFF]">＋</span>
               Duplicate Event
-            </button>
+            </button>}
           </div>
         </div>
 
         {/* Roster */}
-        {isLoading ? (
+        {loadError ? (
+          <div role="alert" className="py-12 text-center">
+            <p className="font-semibold">Ticket counts unavailable</p>
+            <p className="mt-2 text-sm text-white/60">We couldn't load the complete roster. Please try again.</p>
+            <button onClick={handleRefresh} className="mt-4 rounded-full bg-cyan-400 px-6 py-2 font-semibold text-black">Retry</button>
+          </div>
+        ) : !countsKnown ? (
           <div className="flex flex-col gap-3 pb-12">
             {Array.from({ length: 4 }).map((_, i) => (
               <div
@@ -630,9 +700,9 @@ export function EventOrganizerScreen() {
                       <TicketRow
                         ticket={ticket}
                         isRefunding={refundingTicketId === ticket.id}
-                        onRefund={() =>
+                        onRefund={isOwner ? () =>
                           handleRefundTicket(ticket.id, displayName(ticket))
-                        }
+                        : undefined}
                       />
                     </div>
                   );

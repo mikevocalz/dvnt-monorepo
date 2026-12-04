@@ -26,15 +26,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Moq from "@moq/net";
 import * as Publish from "@moq/publish";
 import { Signal, Computed } from "@moq/signals";
+import { createSelectedCamera, createSelectedMicrophone } from "./selected-capture-source.web";
 import { useMoqToken } from "./useMoqToken";
+import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { useLynkViewer } from "./useLynkViewer.web";
 import { deriveLynkState } from "./lynkState";
 import { useSignalValue } from "./moq-signals-react";
 import type { LynkBroadcastBase, LynkPublisher } from "./types";
+import type { AudioOutputRouter } from "./audio-output-router";
 
 export interface UseLynkBroadcastResult extends LynkBroadcastBase {
   /** Local camera preview for the broadcaster's own tile. */
   localStream: MediaStream | null;
+  /** Usable capture, separate from the user's camera intent. */
+  cameraActive: boolean;
+  /** Usable microphone track, not merely an unmuted intent. */
+  microphoneActive: boolean;
   /**
    * The local microphone capture, for client-side VAD (`useSpeakingDetection`).
    * MoQ carries no voice-activity signal, so a speaking ring is computed from
@@ -48,25 +55,61 @@ export interface UseLynkBroadcastResult extends LynkBroadcastBase {
 export function useLynkBroadcast(
   roomId: string | undefined,
   canPublish = true,
+  devicePreferences: { cameraDeviceId?: string; microphoneDeviceId?: string; audioOutput?: AudioOutputRouter; expectedPeerIds?: readonly string[] } = {},
 ): UseLynkBroadcastResult {
-  const { token, error: tokenError } = useMoqToken(
+  const { token, error: tokenError, authorizationScope } = useMoqToken(
     roomId,
     "publish",
     !!roomId && canPublish,
   );
   // Compose the viewer for co-publisher discovery + canvas mounting.
-  const viewer = useLynkViewer(roomId);
+  const viewer = useLynkViewer(roomId, devicePreferences.audioOutput, devicePreferences.expectedPeerIds);
 
   const urlSignal = useRef(new Signal<URL | undefined>(undefined));
   const reloadRef = useRef<Moq.Connection | null>(null);
   const cameraRef = useRef<Publish.Source.Camera | null>(null);
   const micRef = useRef<Publish.Source.Microphone | null>(null);
   const broadcastRef = useRef<{ close(): void } | null>(null);
+  const captureLifetimeActive = useRef(false);
 
   const [isLive, setIsLive] = useState(false);
   const [cameraEnabled, setCameraEnabledState] = useState(true);
   const [micEnabled, setMicEnabledState] = useState(true);
   const [ended, setEnded] = useState(false);
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === "undefined" || document.visibilityState !== "hidden");
+  const [visibilityRevision, setVisibilityRevision] = useState(0);
+  const videoAvailable = useRef(new Signal(false));
+  const cameraPreference = useRef(new Signal<string | undefined>(devicePreferences.cameraDeviceId || undefined));
+  const microphonePreference = useRef(new Signal<string | undefined>(devicePreferences.microphoneDeviceId || undefined));
+  useEffect(() => {
+    cameraPreference.current.set(devicePreferences.cameraDeviceId || undefined);
+    microphonePreference.current.set(devicePreferences.microphoneDeviceId || undefined);
+  }, [devicePreferences.cameraDeviceId, devicePreferences.microphoneDeviceId]);
+  // Blur alone includes browser chrome and permission dialogs: only actual
+  // page lifecycle transitions suspend capture. Keep microphone intent intact.
+  useEffect(() => {
+    const update = (visible: boolean) => {
+      if (!visible) {
+        videoAvailable.current.set(false);
+        // Stop immediately, without waiting for React's next render.
+        devicesRef.current?.cameraOn.set(false);
+      }
+      setPageVisible(visible);
+      setVisibilityRevision(value => value + 1);
+    };
+    const visibility = () => update(document.visibilityState !== "hidden");
+    const hide = () => update(false);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", visibility);
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", visibility);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
 
   const isBrowser = typeof window !== "undefined";
 
@@ -95,8 +138,12 @@ export function useLynkBroadcast(
     micOn: Signal<boolean>;
   } | null>(null);
 
+  const devicesRef = useRef(devices);
+  devicesRef.current = devices;
+
   useEffect(() => {
     if (!isBrowser || !roomId) return;
+    captureLifetimeActive.current = true;
     urlSignal.current.set(undefined);
     const reload = new Moq.Connection({
       url: urlSignal.current,
@@ -109,8 +156,8 @@ export function useLynkBroadcast(
     // know this member may publish. See the header note.
     const cameraOn = new Signal(false);
     const micOn = new Signal(false);
-    const camera = new Publish.Source.Camera({ enabled: cameraOn });
-    const mic = new Publish.Source.Microphone({ enabled: micOn });
+    const camera = createSelectedCamera(cameraOn, cameraPreference.current);
+    const mic = createSelectedMicrophone(micOn, microphonePreference.current);
     reloadRef.current = reload;
     cameraRef.current = camera;
     micRef.current = mic;
@@ -128,6 +175,10 @@ export function useLynkBroadcast(
     return () => {
       broadcastRef.current?.close();
       broadcastRef.current = null;
+      captureLifetimeActive.current = false;
+      // Explicit retries may have replaced either source during this lifetime.
+      cameraRef.current?.close();
+      micRef.current?.close();
       camera.close();
       mic.close();
       reload.close();
@@ -142,9 +193,8 @@ export function useLynkBroadcast(
   const camera = devices?.camera ?? null;
   const mic = devices?.mic ?? null;
 
-  useEffect(() => {
-    urlSignal.current.set(!ended && token?.relayUrl ? new URL(token.relayUrl) : undefined);
-  }, [token?.relayUrl, ended, reload]);
+  useMoqRelayAuthorization(reload, urlSignal.current, ended ? null : token,
+    authorizationScope ?? roomId ?? "");
 
   const status = useSignalValue(
     reload?.status ?? new Signal<Moq.Connection.Status>("connecting"),
@@ -152,17 +202,53 @@ export function useLynkBroadcast(
   const connectionError = useSignalValue(
     reload?.error ?? new Signal<Error | undefined>(undefined),
   );
-  const cameraError = useSignalValue(
+  const cameraFailure = useSignalValue(
     camera?.out.error ?? new Signal<Error | undefined>(undefined),
   );
-  const microphoneError = useSignalValue(
+  const microphoneFailure = useSignalValue(
     mic?.out.error ?? new Signal<Error | undefined>(undefined),
   );
-  // Rejected credentials and terminal capture failures do not keep retrying.
-  // Surface them instead of claiming a live publication with no media.
-  const error = tokenError ?? connectionError?.message
-    ?? (cameraEnabled ? cameraError?.message : undefined)
-    ?? (micEnabled ? microphoneError?.message : undefined) ?? null;
+  const cameraChoices = useSignalValue(camera?.device.out.available ?? new Signal<MediaDeviceInfo[] | undefined>(undefined));
+  const microphoneChoices = useSignalValue(mic?.device.out.available ?? new Signal<MediaDeviceInfo[] | undefined>(undefined));
+  const cameraSelectionError = devicePreferences.cameraDeviceId && cameraChoices && !cameraChoices.some(item => item.deviceId === devicePreferences.cameraDeviceId)
+    ? "Selected camera unavailable. Reconnect it or choose another in device settings." : null;
+  const microphoneSelectionError = devicePreferences.microphoneDeviceId && microphoneChoices && !microphoneChoices.some(item => item.deviceId === devicePreferences.microphoneDeviceId)
+    ? "Selected microphone unavailable. Reconnect it or choose another in device settings." : null;
+  // A local permission/device failure does not disconnect reception. Fatal
+  // auth/transport errors retain their existing room recovery path separately.
+  const error = tokenError ?? connectionError?.message ?? null;
+  const cameraError = canPublish && !ended && cameraEnabled ? cameraSelectionError ?? cameraFailure?.message ?? null : null;
+  const microphoneError = canPublish && !ended && micEnabled ? microphoneSelectionError ?? microphoneFailure?.message ?? null : null;
+  const captureError = microphoneError ?? cameraError;
+  const captureIntent = useRef({ devices, canPublish, ended, cameraEnabled, micEnabled });
+  captureIntent.current = { devices, canPublish, ended, cameraEnabled, micEnabled };
+  const retryCapture = useCallback(() => {
+    const current = captureIntent.current;
+    const previous = current.devices;
+    if (!captureLifetimeActive.current || !previous || current.ended || !current.canPublish) return;
+    if (previous.reload !== reloadRef.current) return;
+    const retryCamera = current.cameraEnabled && cameraRef.current === previous.camera && !!previous.camera.out.error.peek();
+    const retryMic = current.micEnabled && micRef.current === previous.mic && !!previous.mic.out.error.peek();
+    if (!retryCamera && !retryMic) return;
+    // The SDK's terminal retry budget is private. Replacing only the failed
+    // source guarantees a fresh budget (a synchronous off/on signal can coalesce).
+    // Start disabled: even a mute/role change batched with this click wins before
+    // the enable effects run. Never recreate the receiver or healthy device.
+    const next = { ...previous };
+    if (retryCamera) {
+      previous.camera.close();
+      next.cameraOn = new Signal(false);
+      next.camera = createSelectedCamera(next.cameraOn, cameraPreference.current);
+      cameraRef.current = next.camera;
+    }
+    if (retryMic) {
+      previous.mic.close();
+      next.micOn = new Signal(false);
+      next.mic = createSelectedMicrophone(next.micOn, microphonePreference.current);
+      micRef.current = next.mic;
+    }
+    setDevices(next);
+  }, []);
   // Source outputs contain media tracks, while capture/encoders own frames.
   const cameraMedia = useSignalValue(
     camera?.out.source ?? new Signal<Publish.Source.Media | undefined>(undefined),
@@ -171,9 +257,29 @@ export function useLynkBroadcast(
   const cameraTrack = videoSource && !("frames" in videoSource)
     ? ("track" in videoSource ? videoSource.track : videoSource)
     : undefined;
+  const [trackUsable, setTrackUsable] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const usable = !!cameraTrack && cameraTrack.readyState === "live" && !cameraTrack.muted;
+      if (!usable) videoAvailable.current.set(false);
+      setTrackUsable(usable);
+    };
+    update();
+    cameraTrack?.addEventListener("mute", update);
+    cameraTrack?.addEventListener("unmute", update);
+    cameraTrack?.addEventListener("ended", update);
+    return () => {
+      cameraTrack?.removeEventListener("mute", update);
+      cameraTrack?.removeEventListener("unmute", update);
+      cameraTrack?.removeEventListener("ended", update);
+    };
+  }, [cameraTrack]);
+  const cameraActive = !!cameraTrack && cameraTrack.readyState === "live" &&
+    !cameraTrack.muted && (!devicePreferences.cameraDeviceId || cameraTrack.getSettings().deviceId === devicePreferences.cameraDeviceId) && trackUsable && pageVisible && cameraEnabled && canPublish && !ended;
+  useEffect(() => { videoAvailable.current.set(cameraActive); }, [cameraActive, visibilityRevision]);
   const localStream = useMemo(
-    () => (cameraTrack ? new MediaStream([cameraTrack]) : null),
-    [cameraTrack],
+    () => (cameraActive && cameraTrack ? new MediaStream([cameraTrack]) : null),
+    [cameraTrack, cameraActive],
   );
 
   const microphoneMedia = useSignalValue(
@@ -183,16 +289,31 @@ export function useLynkBroadcast(
   const micTrack = audioSource && !("samples" in audioSource)
     ? ("track" in audioSource ? audioSource.track : audioSource)
     : undefined;
+  const [micTrackUsable, setMicTrackUsable] = useState(false);
+  useEffect(() => {
+    const update = () => setMicTrackUsable(!!micTrack && micTrack.readyState === "live" && !micTrack.muted);
+    update();
+    micTrack?.addEventListener("mute", update);
+    micTrack?.addEventListener("unmute", update);
+    micTrack?.addEventListener("ended", update);
+    return () => {
+      micTrack?.removeEventListener("mute", update);
+      micTrack?.removeEventListener("unmute", update);
+      micTrack?.removeEventListener("ended", update);
+    };
+  }, [micTrack]);
+  const microphoneActive = !!micTrack && micTrack.readyState === "live" && !micTrack.muted &&
+    (!devicePreferences.microphoneDeviceId || micTrack.getSettings().deviceId === devicePreferences.microphoneDeviceId) && micTrackUsable && micEnabled && canPublish && !ended;
   const localAudioStream = useMemo(
-    () => (micTrack ? new MediaStream([micTrack]) : null),
-    [micTrack],
+    () => (microphoneActive && micTrack ? new MediaStream([micTrack]) : null),
+    [micTrack, microphoneActive],
   );
 
   // Capture follows the flags AND the role. Same rule as the native hook, where
   // it is `useCamera({ enabled: cameraEnabled && !ended && canPublish })`.
   useEffect(() => {
-    devices?.cameraOn.set(cameraEnabled && !ended && canPublish);
-  }, [devices, cameraEnabled, ended, canPublish]);
+    devices?.cameraOn.set(cameraEnabled && !ended && canPublish && pageVisible);
+  }, [devices, cameraEnabled, ended, canPublish, pageVisible, visibilityRevision]);
 
   useEffect(() => {
     devices?.micOn.set(micEnabled && !ended && canPublish);
@@ -236,7 +357,7 @@ export function useLynkBroadcast(
       // Keep AVC for the existing native receiver. The SDK probes supported
       // profiles; a software VP8 diagnostic is not evidence of AVC support.
       own(new Publish.Video.Encoder("video/hd", {
-        broadcast, capture, enabled: true, bandwidth: reload.bandwidth,
+        broadcast, capture, enabled: videoAvailable.current, bandwidth: reload.bandwidth,
         config: { codec: "avc1" },
       }));
       own(new Publish.Audio.Encoder("audio", {
@@ -263,6 +384,7 @@ export function useLynkBroadcast(
   }, []);
 
   const end = useCallback(() => {
+    captureLifetimeActive.current = false;
     setEnded(true);
     setIsLive(false);
     broadcastRef.current?.close();
@@ -314,9 +436,15 @@ export function useLynkBroadcast(
     error: canPublish ? error : viewer.error,
     isLive,
     localStream,
+    cameraActive,
+    microphoneActive,
     localAudioStream,
     cameraEnabled,
     micEnabled,
+    cameraError,
+    microphoneError,
+    captureError,
+    retryCapture,
     setCameraEnabled,
     setMicEnabled,
     coPublishers,

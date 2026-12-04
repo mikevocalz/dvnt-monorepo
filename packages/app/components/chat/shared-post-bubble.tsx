@@ -1,3 +1,4 @@
+import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -9,12 +10,15 @@ import type { SharedPostContext } from "@dvnt/app/lib/stores/chat-store";
 interface SharedPostBubbleProps {
   sharedPost: SharedPostContext;
   isOwnMessage: boolean;
+  onLongPress?: () => void;
 }
 
 export function SharedPostBubble({
   sharedPost,
   isOwnMessage,
+  onLongPress,
 }: SharedPostBubbleProps) {
+  const preview = usePostPreviewLease(sharedPost.postId, sharedPost.mediaUrl);
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -25,16 +29,21 @@ export function SharedPostBubble({
   };
 
   return (
-    <Pressable onPress={handlePress} style={styles.container}>
+    <Pressable
+      onPress={handlePress}
+      onLongPress={onLongPress}
+      delayLongPress={400}
+      style={styles.container}
+    >
       {/* Post media preview */}
-      {sharedPost.mediaUrl ? (
+      {preview ? (
         <Image
-          source={{ uri: sharedPost.mediaUrl }}
+          source={{ uri: preview }}
           style={styles.mediaPreview}
           contentFit="cover"
           transition={0}
-          cachePolicy="memory-disk"
-          recyclingKey={sharedPost.mediaUrl}
+          cachePolicy="none"
+          recyclingKey={preview}
         />
       ) : (
         <View style={[styles.mediaPreview, styles.noMedia]}>

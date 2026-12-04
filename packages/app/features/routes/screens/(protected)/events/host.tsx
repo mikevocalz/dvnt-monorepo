@@ -1,3 +1,5 @@
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
 /**
  * Host Multi-Event Dashboard
  *
@@ -144,14 +146,13 @@ function EventRow({
         </Text>
         <View style={styles.eventStats}>
           <Text style={styles.eventStat}>
-            {sold}
-            {cap ? `/${cap}` : ""} sold
+            {sold} valid tickets{cap ? ` · Capacity ${cap}` : ""}
           </Text>
           {event.gross_cents > 0 && (
             <>
               <Text style={styles.dotSep}>·</Text>
               <Text style={styles.eventStat}>
-                {formatMoney(event.gross_cents)}
+                {formatMoney(event.gross_cents)} ticket + add-on value
               </Text>
             </>
           )}
@@ -165,7 +166,7 @@ function EventRow({
                   pct >= 75 && pct < 95 && { color: "#F59E0B" },
                 ]}
               >
-                {pct}%
+                {pct}% capacity
               </Text>
             </>
           )}
@@ -219,17 +220,38 @@ function CollapsibleSection({
 
 function SavedDrafts({
   drafts,
+  loading,
+  failed,
+  onRetry,
   onOpen,
   onDelete,
 }: {
   drafts: EventDraftSummary[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  if (drafts.length === 0) return null;
   return (
     <View>
-      <Text style={styles.sectionLabel}>SAVED DRAFTS · {drafts.length}</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>
+        Saved drafts{drafts.length > 0 ? ` · ${drafts.length}` : ""}
+      </Text>
+      {loading ? (
+        <ActivityIndicator accessibilityLabel="Loading saved drafts" color="#3FDCFF" />
+      ) : failed ? (
+        <View style={styles.draftStatus}>
+          <Text style={styles.dim}>Couldn't load saved drafts.</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryBtn}>
+            <Text style={styles.retryBtnText}>Retry drafts</Text>
+          </Pressable>
+        </View>
+      ) : drafts.length === 0 ? (
+        <View style={styles.draftStatus}>
+          <Text style={styles.dim}>No saved drafts yet. Use Save Draft in the event editor.</Text>
+        </View>
+      ) : null}
       {drafts.map((draft) => (
         <View key={draft.id} style={styles.savedDraftRow}>
           <Pressable
@@ -269,13 +291,17 @@ function SavedDrafts({
 
 export default function HostDashboardScreen() {
   const router = useRouter();
+  const user = useAuthStore(s => s.user);
+  const accountKey = user ? `${user.id}:${user.authId || ""}` : "";
   const q = useQuery({
-    queryKey: ["host-dashboard"],
+    queryKey: ["host-dashboard", accountKey],
+    enabled: !!accountKey,
     queryFn: getHostDashboard,
     staleTime: 30_000,
   });
   const savedDrafts = useQuery({
-    queryKey: ["event-drafts"],
+    queryKey: ["event-drafts", accountKey],
+    enabled: !!accountKey,
     queryFn: eventDraftsApi.list,
     staleTime: 10_000,
   });
@@ -331,16 +357,28 @@ export default function HostDashboardScreen() {
     [router],
   );
 
-  if (q.isLoading) {
+  const draftSection = accountKey ? (
+    <SavedDrafts
+      drafts={savedDrafts.data ?? []}
+      loading={savedDrafts.isLoading}
+      failed={savedDrafts.isError}
+      onRetry={() => void savedDrafts.refetch()}
+      onOpen={(id) => void openSavedDraft(id)}
+      onDelete={deleteSavedDraft}
+    />
+  ) : null;
+
+  if (q.isLoading || !accountKey) {
     return (
       <SafeAreaView edges={["top"]} style={styles.container}>
         <View style={styles.header}>
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
         </View>
-        <View style={styles.loadingWrap}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
+          {draftSection}
           <ActivityIndicator color="rgba(255,255,255,0.4)" />
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -353,7 +391,7 @@ export default function HostDashboardScreen() {
           <Text style={styles.headerTitle}>Host Dashboard</Text>
         </View>
         <ScrollView
-          contentContainerStyle={styles.errorWrap}
+          contentContainerStyle={{ paddingBottom: 48 }}
           refreshControl={
             <RefreshControl
               refreshing={q.isFetching}
@@ -362,10 +400,13 @@ export default function HostDashboardScreen() {
             />
           }
         >
-          <Text style={styles.dim}>Couldn't load. Pull to retry.</Text>
-          <Pressable onPress={() => q.refetch()} style={styles.retryBtn}>
-            <Text style={styles.retryBtnText}>Retry</Text>
-          </Pressable>
+          {draftSection}
+          <View style={styles.errorWrap}>
+            <Text style={styles.dim}>Couldn't load the dashboard. Pull to retry.</Text>
+            <Pressable onPress={() => q.refetch()} style={styles.retryBtn}>
+              <Text style={styles.retryBtnText}>Retry dashboard</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -389,16 +430,17 @@ export default function HostDashboardScreen() {
       <ScrollView
         refreshControl={
           <RefreshControl
-            refreshing={q.isFetching && !q.isLoading}
-            onRefresh={q.refetch}
+            refreshing={(q.isFetching && !q.isLoading) || savedDrafts.isRefetching}
+            onRefresh={() => { void q.refetch(); void savedDrafts.refetch(); }}
             tintColor="rgba(255,255,255,0.4)"
           />
         }
         contentContainerStyle={{ paddingBottom: 48 }}
       >
+        {draftSection}
         <View style={styles.statsRow}>
           <StatCard
-            label="This month"
+            label="Issued this month"
             value={String(data.stats.monthSold)}
             Icon={Ticket}
             accent={tierAccent("ga")}
@@ -421,11 +463,16 @@ export default function HostDashboardScreen() {
           />
         </View>
 
-        <SavedDrafts
-          drafts={savedDrafts.data ?? []}
-          onOpen={(id) => void openSavedDraft(id)}
-          onDelete={deleteSavedDraft}
-        />
+        <View accessibilityLabel="DVNT platform fees" style={{marginHorizontal:16,marginBottom:16,padding:16,borderRadius:16,borderWidth:1,borderColor:"rgba(255,255,255,0.1)",backgroundColor:"rgba(255,255,255,0.04)"}}>
+          <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginBottom:12}}>{platformFeePresentation(data.stats.platformFees).period}</Text>
+          <Text style={{color:"rgba(255,255,255,0.8)",fontSize:14}}>DVNT platform fees</Text>
+          <Text style={{color:"#3FDCFF",fontSize:24,fontWeight:"600",fontVariant:["tabular-nums"],marginTop:8}}>{platformFeePresentation(data.stats.platformFees).amount}</Text>
+          <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>Stripe processing fees excluded</Text>
+          {platformFeePresentation(data.stats.platformFees).through && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>{platformFeePresentation(data.stats.platformFees).through}</Text>}
+          {platformFeePresentation(data.stats.platformFees).asOf && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>{platformFeePresentation(data.stats.platformFees).asOf}</Text>}
+          {platformFeePresentation(data.stats.platformFees).noTransactions && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:12}}>No transactions this month</Text>}
+          {platformFeePresentation(data.stats.platformFees).unavailable && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:12}}>{data.stats.platformFees?.status === "pending" ? "Verification pending" : "Verified total unavailable"}</Text>}
+        </View>
 
         {empty ? (
           <View style={styles.emptyWrap}>
@@ -508,11 +555,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: -0.2,
   },
-  loadingWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  draftStatus: { alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
   dim: { color: "rgba(255,255,255,0.4)", fontSize: 13, textAlign: "center" },
   errorWrap: {
     flexGrow: 1,

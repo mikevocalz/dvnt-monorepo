@@ -1,3 +1,6 @@
+import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
 /**
  * Post detail — WEB (@dvnt/app/features/post/post-detail). Instagram-style URL
  * /feed/{username}/post/{id}; id read from Solito route params. The native post
@@ -5,13 +8,11 @@
  * the SHARED data (usePost / useComments / useCreateComment → react-query).
  * Raw semantic tags + Tailwind; threaded comments + composer (draft in Zustand).
  */
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Heart,
-  MessageCircle,
   Bookmark,
   Send,
   MoreHorizontal,
@@ -19,18 +20,19 @@ import {
   Trash2,
   Flag,
   Languages,
+  ImagePlus,
 } from "lucide-react";
 import { UserAvatar } from "@dvnt/app/components/ui/avatar";
 import { usePost, useDeletePost } from "@dvnt/app/lib/hooks/use-posts";
-import { useComments, useCreateComment } from "@dvnt/app/lib/hooks/use-comments";
-import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
+import { useComments } from "@dvnt/app/lib/hooks/use-comments";
+import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
+import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 import { usePostLikeState } from "@dvnt/app/lib/hooks/usePostLikeState";
 import {
   useToggleBookmark,
   useBookmarks,
 } from "@dvnt/app/lib/hooks/use-bookmarks";
 import { usePostTags } from "@dvnt/app/lib/hooks/use-post-tags";
-import { usePostLikers } from "@dvnt/app/lib/hooks/use-post-likers";
 import { useBookmarkStore } from "@dvnt/app/lib/stores/bookmark-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useCommentDraftStore } from "@dvnt/app/lib/stores/comment-draft-store";
@@ -42,6 +44,7 @@ import {
   usePostDetailUIStore,
   useLikesSheet,
 } from "@dvnt/app/lib/stores/post-detail-ui-store";
+import { WebCommentComposer } from "@dvnt/app/features/comments/ui/comment-composer.web";
 import { ThreadedComment } from "@dvnt/app/features/comments";
 import { Lightbox } from "@dvnt/app/components/lightbox.web";
 import { Dialog, Drawer } from "@dvnt/ui";
@@ -50,21 +53,41 @@ import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 import { TextPostSurface } from "./ui/TextPostSurface";
 import { PostMediaCarousel } from "@dvnt/app/components/feed/post-media-carousel.web";
 import { ownsContent } from "@dvnt/app/lib/profile/same-user";
+import { LikesSheet } from "@dvnt/app/features/posts/likes/LikesSheet.web";
+import { useWebPostShareStore } from "@dvnt/app/lib/stores/web-post-share-store";
+import { sharedPostContext } from "@dvnt/app/lib/posts/share-post";
+import { useSharePostToStory } from "@dvnt/app/lib/hooks/use-share-post-to-story";
+const ShareToInboxSheet = lazy(() => import("@dvnt/app/components/share-to-inbox-sheet.web").then((m) => ({ default: m.ShareToInboxSheet })));
+
 
 export function PostDetailScreen() {
   const params = useParams();
   const router = useRouter();
+  const { data: post } = usePost(String((params as any)?.id ?? ""));
+  const locked = useSpicyPostLocked(post ?? {});
+  if (post && locked) return <main className="min-h-screen bg-[#06070d] p-4 text-white"><button type="button" onClick={() => router.back()}>Back</button><SpicyFollowGate author={post.author} /></main>;
+  return <UnlockedPostDetailScreen />;
+}
+function UnlockedPostDetailScreen() {
+  const params = useParams();
+  const router = useRouter();
   const id = String((params as any)?.id ?? "");
-  const { data: post, isLoading } = usePost(id);
+  const { data: rawPost, isLoading } = usePost(id);
+  const post = useLeasedPost(rawPost);
   const { data: comments } = useComments(id);
   const setReplyTo = useCommentDraftStore((s) => s.setReplyTo);
   const openComposer = useCommentDraftStore((s) => s.openComposer);
   const currentUser = useAuthStore((s) => s.user);
+  const openShare = useWebPostShareStore((s) => s.open);
+  const closeShare = useWebPostShareStore((s) => s.close);
+  const sharingPost = useWebPostShareStore((s) => s.post);
+  const shareToStory = useSharePostToStory();
   // Functional like + bookmark (writes authenticate via the same-origin proxy).
   const {
     likes,
     hasLiked,
     toggle: toggleLike,
+    isPending: isLikePending,
   } = usePostLikeState(id, post?.likes || 0, post?.viewerHasLiked || false);
   // Server is the source of truth for is-bookmarked (same hook native uses);
   // the Zustand store mirrors it for instant optimistic flips.
@@ -95,6 +118,7 @@ export function PostDetailScreen() {
   // Who-liked sheet (web mirror of native LikesSheetController).
   const {
     open: openLikesSheet,
+    close: closeLikesSheet,
     prefetch: prefetchLikesSheet,
     activePostId: likesSheetPostId,
   } = useLikesSheet();
@@ -121,7 +145,7 @@ export function PostDetailScreen() {
   });
 
   // Clear transient menu/dialog/sheet flags when leaving the screen.
-  useEffect(() => () => resetPostDetailUI(), [id, resetPostDetailUI]);
+  useEffect(() => () => { resetPostDetailUI(); closeShare(); }, [id, resetPostDetailUI, closeShare]);
 
   // By id, not username. This compared handles, so the moment a member renamed
   // themselves the cached post still carried the old one, the comparison
@@ -174,10 +198,7 @@ export function PostDetailScreen() {
     hydratedTextPost?.textSlides ?? post.textSlides,
     hydratedTextPost?.caption ?? post.caption,
   );
-  const commentCount =
-    typeof post.comments === "number"
-      ? post.comments
-      : post.comments?.length ?? 0;
+  const commentCount = getPostCommentCount(post.comments);
   const metaLine =
     (post.timeAgo ?? "") + (post.location ? ` · ${post.location}` : "");
 
@@ -235,33 +256,18 @@ export function PostDetailScreen() {
         )}
 
         <div className="flex items-center gap-5 px-4 py-3">
-          <div className="flex items-center gap-1.5 text-[15px]">
-            <button onClick={toggleLike} aria-label="Like">
-              <Heart
-                size={22}
-                color={hasLiked ? "#ef4444" : "#fff"}
-                fill={hasLiked ? "#ef4444" : "transparent"}
-              />
-            </button>
-            {/* Tapping the count opens the who-liked sheet (native parity). */}
-            <button
-              onMouseEnter={() => prefetchLikesSheet(id)}
-              onFocus={() => prefetchLikesSheet(id)}
-              onClick={() => openLikesSheet(id)}
-              className="hover:underline"
-              aria-label="View likes"
-              disabled={likes === 0}
-            >
-              {likes}
-            </button>
-          </div>
-          <button
-            onClick={() => openComposer()}
-            className="flex items-center gap-1.5 text-[15px]"
-            aria-label="Comment"
-          >
-            <MessageCircle size={22} color="#fff" />
-            {commentCount}
+          <PostEngagementCounts
+            likes={likes}
+            hasLiked={hasLiked}
+            comments={commentCount}
+            onLike={toggleLike}
+            disabled={isLikePending}
+            onViewLikes={() => openLikesSheet(id)}
+            onPrefetchLikes={() => prefetchLikesSheet(id)}
+            onComments={() => openComposer()}
+          />
+          <button type="button" onClick={() => openShare(sharedPostContext(post))} aria-label="Reshare post">
+            <Send size={22} color="#fff" />
           </button>
           <button
             onClick={() => toggleBookmark.mutate({ postId: id, isBookmarked })}
@@ -340,7 +346,7 @@ export function PostDetailScreen() {
         ) : null}
 
         {/* Threaded comments (Instagram-style). */}
-        <section className="border-t border-white/10 pt-2 pb-28" aria-label="Comments">
+        <section id="comments" className="scroll-mt-20 border-t border-white/10 pt-2 pb-3" aria-label="Comments">
           {comments && comments.length > 0 ? (
             comments.map((c) => (
               <ThreadedComment
@@ -360,9 +366,9 @@ export function PostDetailScreen() {
             </p>
           )}
         </section>
+        {/* The input is discoverable immediately; focus/keyboard stays user-initiated. */}
+        <WebCommentComposer postId={id} alwaysVisible />
       </div>
-
-      <CommentComposer postId={id} />
       <Lightbox />
 
       {/* ⋯ action menu — kit Drawer (bottom sheet on web). */}
@@ -381,6 +387,9 @@ export function PostDetailScreen() {
             className="flex items-center gap-3 py-3 text-left text-[15px] text-white"
           >
             <Send size={18} color="#fff" /> Share
+          </button>
+          <button type="button" disabled={shareToStory.isPending} onClick={() => shareToStory.share(post, () => setShowMenu(false))} className="flex items-center gap-3 py-3 text-left text-[15px] text-white disabled:opacity-50">
+            <ImagePlus size={18} /> {shareToStory.isPending ? "Sharing…" : "Share to Story"}
           </button>
           {isOwner ? (
             <button
@@ -464,8 +473,10 @@ export function PostDetailScreen() {
       {/* Who-liked sheet — opened by tapping the like count. */}
       <LikesSheet
         postId={likesSheetPostId}
+        onClose={closeLikesSheet}
         onProfilePress={(username) => router.push(`/feed/${username}`)}
       />
+      {sharingPost ? <Suspense fallback={null}><ShareToInboxSheet /></Suspense> : null}
     </main>
   );
 }
@@ -491,144 +502,4 @@ async function sharePostLink(postId: string, caption: string) {
   } catch {
     // user cancelled / unsupported — no-op
   }
-}
-
-/**
- * LikesSheet — web "who liked" sheet rendered as a kit Drawer. Opened by
- * tapping the like count via useLikesSheet(); the list is fetched with the
- * same usePostLikers query native uses, enabled only while the sheet is open.
- */
-function LikesSheet({
-  postId,
-  onProfilePress,
-}: {
-  postId: string | null;
-  onProfilePress: (username: string) => void;
-}) {
-  const closeLikesSheet = usePostDetailUIStore((s) => s.closeLikesSheet);
-  const open = !!postId;
-  const { data: likers = [], isLoading } = usePostLikers(
-    postId ?? undefined,
-    open,
-  );
-
-  return (
-    <Drawer
-      open={open}
-      onClose={closeLikesSheet}
-      side="bottom"
-      title="Likes"
-    >
-      {isLoading ? (
-        <p className="py-8 text-center text-sm text-white/40">Loading…</p>
-      ) : likers.length === 0 ? (
-        <p className="py-8 text-center text-sm text-white/40">No likes yet.</p>
-      ) : (
-        <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
-          {likers.map((liker) => (
-            <button
-              key={liker.userId}
-              onClick={() => {
-                closeLikesSheet();
-                onProfilePress(liker.username);
-              }}
-              className="flex items-center gap-3 rounded-xl px-1 py-2 text-left hover:bg-white/5"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={liker.avatar}
-                alt=""
-                className="h-10 w-10 rounded-xl object-cover bg-white/10"
-              />
-              <div className="flex flex-col leading-tight">
-                <span className="text-[15px] font-semibold">
-                  @{liker.username}
-                </span>
-                {liker.displayName ? (
-                  <span className="text-xs text-white/45">
-                    {liker.displayName}
-                  </span>
-                ) : null}
-              </div>
-              <Heart
-                size={16}
-                color="#ef4444"
-                fill="#ef4444"
-                className="ml-auto"
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </Drawer>
-  );
-}
-
-
-function CommentComposer({ postId }: { postId: string }) {
-  const open = useCommentDraftStore((s) => s.open);
-  const text = useCommentDraftStore((s) => s.text);
-  const replyTo = useCommentDraftStore((s) => s.replyTo);
-  const setText = useCommentDraftStore((s) => s.setText);
-  const reset = useCommentDraftStore((s) => s.reset);
-  const user = useAuthStore((s) => s.user);
-  const createComment = useCreateComment();
-  const guardVerified = useVerifiedGate();
-
-  // Hidden until the user taps the comment button (or Reply) — mirrors the
-  // mobile comment sheet, adapted to web as a reveal-on-demand bar.
-  if (!open) return null;
-
-  // Verified-only: commenting needs a verified account. The draft stays put.
-  const submit = () => {
-    if (text.trim()) guardVerified("comment", submitNow);
-  };
-
-  const submitNow = () => {
-    const body = text.trim();
-    if (!body) return;
-    createComment.mutate({
-      post: postId,
-      text: body,
-      parent: replyTo?.commentId,
-      replyToCommentId: replyTo?.commentId,
-      authorUsername: user?.username,
-      authorId: user?.id,
-    });
-    reset();
-  };
-
-  return (
-    <div className="sticky bottom-[100px] z-20 mx-auto max-w-[600px] px-3">
-      <div className="flex items-center justify-between px-3 py-1.5 text-xs text-white/55 bg-white/5 rounded-t-xl">
-        <span>{replyTo ? `Replying to @${replyTo.username}` : "Add a comment"}</span>
-        <button onClick={reset} className="font-medium" aria-label="Close composer">
-          Close
-        </button>
-      </div>
-      <div className="flex items-center gap-2 px-3 py-2 border border-white/12 bg-[#0b0d16]/95 backdrop-blur rounded-b-2xl">
-        <input
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={replyTo ? `Reply to @${replyTo.username}…` : "Add a comment…"}
-          className="flex-1 bg-transparent text-[15px] text-white placeholder:text-white/40 outline-none"
-        />
-        <button
-          onClick={submit}
-          disabled={!text.trim()}
-          aria-label="Post comment"
-          className="text-[#3EA4E5] disabled:opacity-35"
-        >
-          <Send size={20} />
-        </button>
-      </div>
-    </div>
-  );
 }

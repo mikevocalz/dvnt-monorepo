@@ -1,3 +1,5 @@
+import { cohostActivityRoute } from "@dvnt/app/features/sneaky-lynk/cohost-invite-policy";
+import { ticketActivityRoute } from "@dvnt/app/lib/activity/ticket-activity";
 import { eventActivityRoute } from "@dvnt/app/lib/activity/event-activity";
 import { create } from "zustand";
 import { getPostDetailRoute } from "@dvnt/app/lib/routes/post-routes";
@@ -7,7 +9,9 @@ import {
   type NotificationType,
 } from "@dvnt/app/lib/api/notifications";
 import { useUnreadCountsStore } from "@dvnt/app/lib/stores/unread-counts-store";
-import { supabase } from "@dvnt/app/lib/supabase/client";
+import { supabase, ensureBridgeRealtimeAuth } from "@dvnt/app/lib/supabase/client";
+import { requireNotificationAccess } from "@dvnt/app/lib/api/notification-access";
+import { subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { getCurrentUserIdSync } from "@dvnt/app/lib/api/auth-helper";
 import { followsApi } from "@dvnt/app/lib/api/follows";
@@ -20,6 +24,8 @@ export type ActivityType =
   | "like"
   | "comment"
   | "follow"
+  | "follow_request"
+  | "follow_request_approved"
   | "mention"
   | "tag"
   | "event_invite"
@@ -42,6 +48,9 @@ export type ActivityType =
   | "ticket_comped"
   | "ticket_refunded"
   | "room_invite"
+  | "lynk_cohost_invited"
+  | "lynk_cohost_accepted"
+  | "lynk_cohost_declined"
   | "sneaky_lynk"
   // App-wide announcement. No actor and no entity — the copy travels in
   // `entity_payload` as { title, body }.
@@ -76,6 +85,9 @@ export interface Activity {
     body?: string;
     summary?: string;
     changes?: string[];
+    ticket_id?: string;
+    event_id?: string | number;
+    eventId?: string | number;
   } | null;
 }
 
@@ -98,7 +110,7 @@ interface ActivityState {
   getUnreadCount: () => number;
   getRouteForActivity: (activity: Activity) => string;
   syncUnreadCount: () => void;
-  subscribeToNotifications: () => (() => void) | undefined;
+  subscribeToNotifications: (onRefresh?: () => void) => (() => void) | undefined;
   fetchFollowingState: () => Promise<void>;
   reset: () => void;
 }
@@ -216,6 +228,8 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
 
   // Mark single activity as read - persists to backend
   markActivityAsRead: async (activityId) => {
+    const viewerId = getCurrentUserIdSync();
+    const previous = get().activities.find((a) => a.id === activityId)?.isRead;
     // Optimistic update
     set((state) => ({
       activities: state.activities.map((a) =>
@@ -229,7 +243,12 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
       await notificationsApiClient.markAsRead(activityId);
       console.log("[ActivityStore] Marked as read:", activityId);
     } catch (error) {
-      console.error("[ActivityStore] Failed to mark as read:", error);
+      if (getCurrentUserIdSync() === viewerId && previous !== undefined) {
+        set((state) => ({ activities: state.activities.map((a) =>
+          a.id === activityId ? { ...a, isRead: previous } : a) }));
+        get().syncUnreadCount();
+      }
+      throw error;
     }
   },
 
@@ -275,9 +294,9 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
       const activities = allActivities.filter((a) => {
         if (seenIds.has(a.id)) return false;
         seenIds.add(a.id);
-        // Broadcasts are separate messages, even from the same sender/event.
+        // Ticket actions and broadcasts are distinct occurrences, even from the same sender/event.
         // Their notification ID is the only safe deduplication key.
-        if (a.type === "event_broadcast") return true;
+        if (a.type === "event_broadcast" || a.type.startsWith("ticket_")) return true;
         // Composite key: same actor doing the same action on the same entity
         const compositeKey = `${a.type}:${a.user?.id || ""}:${a.entityId || a.post?.id || ""}`;
         if (seenKeys.has(compositeKey)) return false;
@@ -313,6 +332,13 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
   getRouteForActivity: (activity) => {
     const { type, entityType, entityId, post, event, user } = activity;
 
+    if (type === "follow_request") return "/settings/privacy";
+    const cohostRoute = cohostActivityRoute(type, "native");
+    if (cohostRoute) return cohostRoute;
+
+    const ticketRoute = ticketActivityRoute(activity, "native");
+    if (ticketRoute) return ticketRoute;
+
     const eventRoute = eventActivityRoute(activity, "native");
     if (eventRoute) return eventRoute;
 
@@ -343,6 +369,7 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
         }
         return `/(protected)/profile/${user.username}`;
       case "follow":
+      case "follow_request_approved":
         return `/(protected)/profile/${user.username}`;
       case "event_invite":
       case "event_update":
@@ -399,62 +426,67 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
     }
   },
 
-  // Subscribe to realtime notifications for instant updates
-  subscribeToNotifications: () => {
-    const userId = getCurrentUserIdSync();
-    if (!userId) {
-      console.log("[ActivityStore] No user ID for realtime subscription");
-      return undefined;
-    }
-
-    // Cancellation guard: prevents stale callbacks from executing after cleanup
+  // Private channels are opened only after canonical identity + socket auth.
+  // Return cleanup synchronously so unmount during either await cannot leak one.
+  subscribeToNotifications: (onRefresh) => {
+    if (!getCurrentUserIdSync()) return undefined;
     let cancelled = false;
-
-    // Unique channel ID prevents collisions on rapid remount
-    const channelId = `notifications:${userId}:${Date.now()}`;
-    console.log(
-      "[ActivityStore] Subscribing to realtime notifications:",
-      channelId,
-    );
-
-    const channel = freshChannel(channelId)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `recipient_id=eq.${userId}`,
-        },
-        async (payload) => {
-          if (cancelled) {
-            console.log(
-              "[ActivityStore] Ignoring notification - subscription cancelled",
-            );
-            return;
-          }
-          console.log(
-            "[ActivityStore] Realtime notification received:",
-            payload.new?.type,
-          );
-          // Refetch all notifications to get full actor data (the INSERT payload
-          // doesn't include the joined actor info)
-          await get().fetchFromBackend();
-        },
-      )
-      .subscribe((status, err) => {
-        if (cancelled) return;
-        console.log("[ActivityStore] Realtime subscription status:", status);
-        if (err) {
-          console.error("[ActivityStore] Subscription error:", err);
-        }
-      });
-
-    return () => {
-      console.log("[ActivityStore] Unsubscribing from:", channelId);
+    let channel: ReturnType<typeof freshChannel> | undefined;
+    let stopSession = () => {};
+    const cleanup = () => {
+      if (cancelled) return;
       cancelled = true;
-      supabase.removeChannel(channel);
+      stopSession();
+      if (channel) void supabase.removeChannel(channel).catch(() => {});
     };
+    // Invalidate immediately on sign-out, A→B or A→B→A, not only on rerender.
+    stopSession = subscribeSessionLifecycle(cleanup);
+
+    void (async () => {
+      try {
+        const access = await requireNotificationAccess();
+        if (cancelled) return;
+        if (!await ensureBridgeRealtimeAuth()) throw new Error("Realtime session unavailable");
+        if (cancelled) return;
+        access.assertCurrent();
+        const current = () => {
+          if (cancelled) return false;
+          try { access.assertCurrent(); return true; } catch { cleanup(); return false; }
+        };
+        channel = freshChannel(`notifications:${access.userId}`);
+        channel.on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "notifications",
+            filter: `recipient_id=eq.${access.userId}`,
+          }, async (payload) => {
+            if (!current() || String(payload.new?.recipient_id) !== String(access.userId)) return;
+            try {
+              if (onRefresh) onRefresh();
+              else await get().fetchFromBackend();
+            } catch {
+              // A fetch failure is handled by the activity query/retry UI.
+              console.warn("[ActivityStore] Notification refresh unavailable");
+            }
+          })
+          .subscribe((status, error) => {
+            if (!current()) return;
+            if (error) console.warn("[ActivityStore] Notification subscription unavailable");
+            // Catch up rows emitted while initial authentication/reconnect ran.
+            if (status === "SUBSCRIBED") {
+              void Promise.resolve().then(() => {
+                if (!current()) return;
+                if (onRefresh) onRefresh();
+                else return get().fetchFromBackend();
+              }).catch(() => {
+                console.warn("[ActivityStore] Notification refresh unavailable");
+              });
+            }
+          });
+      } catch {
+        cleanup();
+        console.warn("[ActivityStore] Notification realtime unavailable; retry after signing in");
+      }
+    })();
+    return cleanup;
   },
 
   reset: () => {

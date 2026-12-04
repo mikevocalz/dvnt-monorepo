@@ -1,4 +1,5 @@
 "use client";
+import { withLeasedHandoffScan } from "@dvnt/app/lib/media/handoff-upload-lease";
 
 /**
  * Create Post — web port of `(protected)/(tabs)/create.tsx`.
@@ -16,6 +17,9 @@
  * Camera links to /feed/camera. Avatars / media tiles are rounded SQUARES, no pills.
  */
 
+import { clearReviewReturn, consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+
 import { getCaptionMetrics, validatePostCaption, MAX_CAPTION_LENGTH, MAX_CAPTION_RAW_LENGTH } from "@dvnt/app/lib/posts/post-caption";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,6 +33,7 @@ import {
   Type as TypeIcon,
   Image as ImageIcon,
   CalendarPlus,
+  Crop,
 } from "lucide-react";
 import { useCreatePostStore } from "@dvnt/app/lib/stores/create-post-store";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
@@ -39,17 +44,16 @@ import { assertFirstPostPublishable } from "@dvnt/app/lib/posts/first-post-event
 import { useFirstPostOfferStore } from "@dvnt/app/lib/stores/first-post-offer-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import {
-  TEXT_POST_THEMES,
   TEXT_POST_MAX_LENGTH,
   TEXT_POST_MAX_SLIDES,
 } from "@dvnt/app/lib/posts/text-post";
 import type { MediaAsset } from "@dvnt/app/lib/hooks/use-media-picker";
+import { canCropMedia } from "@dvnt/app/lib/media/live-photo-original";
 import { useCameraResultStore } from "@dvnt/app/lib/stores/camera-result-store";
 // Resolves to `use-responsive-grid.web.ts` (webpack `.web.ts` extension order):
 // a `resize` listener instead of react-native's `useWindowDimensions`, feeding
 // the same `resolveResponsiveGrid` the native composer calls.
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
-import type { TextPostThemeKey } from "@dvnt/app/lib/types";
 import { useCreatePostUIStore } from "./create-post-ui-store";
 
 import { NativeLivePhotoHandoff } from "./native-live-photo-handoff.web";
@@ -58,6 +62,10 @@ import { captureBrowserMediaReplacement, releaseUnselectedBrowserMedia } from ".
 import {
   MAX_BROWSER_POST_MEDIA,
 } from "./browser-live-photo-import";
+
+import { reviewFingerprint, type NudityReview } from "./nudity-review-policy";
+import { runNudityReviewTask } from "./nudity-review-task";
+import { NudityReviewDialog } from "./nudity-review-dialog.web";
 
 const MAX_PHOTOS = MAX_BROWSER_POST_MEDIA;
 const MAX_ANIMATED_VIDEO_DURATION = 15; // seconds
@@ -98,7 +106,7 @@ export function CreatePostScreen() {
   const filePickVersion = useRef(0);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; filePickVersion.current += 1; };
+    return () => { mounted.current = false; filePickVersion.current += 1; useCreatePostUIStore.getState().setIsSubmitLocked(false); };
   }, []);
 
   // Preview tiles scale with the window instead of being frozen at two across —
@@ -130,8 +138,6 @@ export function CreatePostScreen() {
     removeTag,
     postKind,
     setPostKind,
-    textTheme,
-    setTextTheme,
     reset,
   } = useCreatePostStore();
 
@@ -140,6 +146,9 @@ export function CreatePostScreen() {
   const publishPost = usePublishPost();
   const guardVerified = useVerifiedGate();
   const submittingRef = useRef(false);
+  const scanAbort = useRef<AbortController | null>(null);
+  const [nudityReview, setNudityReview] = useState<(NudityReview & { fingerprint: string }) | null>(null);
+  useEffect(() => () => scanAbort.current?.abort(), []);
 
   // Same hand-off as native `(tabs)/create.tsx`: the /feed/camera screen writes
   // `useCameraResultStore` before routing back here; consume it into the
@@ -191,6 +200,15 @@ export function CreatePostScreen() {
     );
   };
 
+  const handleCrop = () => {
+    if (submittingRef.current || pendingMediaRef.current || handoffPendingRef.current) return;
+    const draft = useCreatePostStore.getState();
+    if (draft.postKind !== "media" || !draft.selectedMedia.some(canCropMedia)) return;
+    // Invalidate any Share callback waiting on an account verification prompt.
+    filePickVersion.current += 1;
+    router.push("/feed/crop-preview");
+  };
+
   const handleSetPostKind = (nextKind: "media" | "text") => {
     if (nextKind === postKind || submittingRef.current) return;
     filePickVersion.current += 1;
@@ -210,10 +228,15 @@ export function CreatePostScreen() {
 
   // ---- Publish (same upload + mutation path as native) ----
 
-  const handlePost = () => guardVerified("post", () => void submitPost());
+  const handlePost = () => {
+    const operation = filePickVersion.current;
+    guardVerified("post", () => {
+      if (mounted.current && filePickVersion.current === operation) void submitPost();
+    });
+  };
 
-  const submitPost = async () => {
-    if (submittingRef.current) return;
+  const submitPost = async (reviewedFingerprint?: string) => {
+    if (!mounted.current || submittingRef.current) return;
     // A ref closes the same-event/verification-delay race before React rerenders.
     if (pendingMediaRef.current || handoffPendingRef.current) {
       showToast("warning", "Media is still being checked", "Wait for the selected files or motion to finish, or cancel checking before sharing.");
@@ -224,54 +247,103 @@ export function CreatePostScreen() {
       return;
     }
     filePickVersion.current += 1;
+    const submittingUserId = useAuthStore.getState().user?.id;
+    const operation = filePickVersion.current;
+    const stillCurrent = () => mounted.current && filePickVersion.current === operation &&
+      useAuthStore.getState().user?.id === submittingUserId;
     submittingRef.current = true;
     ui.setIsSubmitLocked(true);
     try {
+      const draft = useCreatePostStore.getState();
+      const fingerprint = reviewFingerprint(draft);
+      if (draft.postKind === "media" && !draft.isNSFW && fingerprint !== reviewedFingerprint) {
+        const controller = new AbortController();
+        scanAbort.current = controller;
+        let result: NudityReview;
+        try {
+          result = await runNudityReviewTask(async (signal) => {
+            const { scanPostMedia } = await import("./nudity-scan.web");
+            if (signal.aborted) return { flagged: false, incomplete: true };
+            return withLeasedHandoffScan(draft.selectedMedia, signal, media => scanPostMedia(media, signal));
+          }, controller.signal);
+        } catch { result = { flagged: false, incomplete: true }; }
+        finally {
+          if (scanAbort.current === controller) scanAbort.current = null;
+        }
+        if (!stillCurrent() || controller.signal.aborted) return;
+        if (reviewFingerprint(useCreatePostStore.getState()) !== fingerprint) {
+          showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+          return;
+        }
+        // Only a positive detection interrupts Share. A missing advisory result
+        // leaves the user's label unchanged; all normal publish checks still run.
+        if (result.flagged) {
+          setNudityReview({ ...result, fingerprint });
+          return;
+        }
+      }
       // Same publication-time visibility recheck as native.
       await assertFirstPostPublishable();
+      if (!stillCurrent()) return;
       // Ordinary members keep the background publish queue. During mandatory
       // first-post onboarding, do NOT clear the draft or navigate on enqueue:
       // only a successfully persisted server post unlocks the app.
       const progress = await fetchNewMemberProgress();
+      if (!stillCurrent()) return;
       const mandatoryFirstPost = progress.step === "first_post";
+      if (reviewFingerprint(useCreatePostStore.getState()) !== fingerprint) {
+        showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+        return;
+      }
       const publishId = publishPost(useCreatePostStore.getState());
       if (mandatoryFirstPost) {
         await postPublishQueue.whenFinished(publishId);
+        if (!stillCurrent()) return;
         const checked = await fetchNewMemberProgress();
+        if (!stillCurrent()) return;
         if (checked.step !== "complete" || !checked.hasPost) {
           throw new Error("Your first post is still processing. Please retry after it finishes.");
         }
       }
+      if (!stillCurrent()) return;
       useFirstPostOfferStore.getState().clearPending();
       reset();
       ui.setTagInput("");
-      router.replace("/feed");
+      if (useAuthStore.getState().user?.id === submittingUserId) {
+        router.replace((mandatoryFirstPost ? consumeReviewReturn(submittingUserId) : null) || "/feed");
+      }
     } catch (error) {
-      showToast("error", "Could not share", error instanceof Error ? error.message : "Please try again.");
+      if (stillCurrent()) showToast("error", "Could not share", error instanceof Error ? error.message : "Please try again.");
     } finally {
       submittingRef.current = false;
-      ui.setIsSubmitLocked(false);
+      if (stillCurrent()) ui.setIsSubmitLocked(false);
     }
   };
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      {nudityReview && <NudityReviewDialog result={nudityReview} onCancel={() => setNudityReview(null)} onContinue={(spicy) => {
+        const current = useCreatePostStore.getState();
+        if (reviewFingerprint(current) !== nudityReview.fingerprint) {
+          setNudityReview(null);
+          showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+          return;
+        }
+        if (spicy) setIsNSFW(true);
+        const reviewed = reviewFingerprint(useCreatePostStore.getState());
+        setNudityReview(null);
+        guardVerified("post", () => void submitPost(reviewed));
+      }} />}
       {/* Header */}
       <div
         className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
-        <button onClick={() => { filePickVersion.current += 1; router.back(); }} className="text-white/80 active:opacity-60" aria-label="Close">
+        <button onClick={() => { filePickVersion.current += 1; scanAbort.current?.abort(); clearReviewReturn(); ui.setIsSubmitLocked(false); router.back(); }} className="text-white/80 active:opacity-60" aria-label="Close">
           <X size={22} />
         </button>
         <h1 className="text-[17px] font-semibold">New Post</h1>
-        <button
-          onClick={handlePost}
-          disabled={!isValid || busy || pendingMedia || handoffPending}
-          className="rounded-xl px-4 py-2 text-[15px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
-        >
-          {busy ? "Posting…" : "Share"}
-        </button>
+        <span className="w-[22px]" aria-hidden="true" />
       </div>
 
       <div className="mx-auto w-full max-w-2xl px-4 pb-32">
@@ -319,57 +391,18 @@ export function CreatePostScreen() {
           })}
         </div>
 
-        {/* Text cards retain their existing separate tag/layout workflow. */}
-        {isTextPost ? <div className="mt-4">
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-white/15 bg-[#111] px-3 h-11">
-              <Hash size={16} className="text-[#8A40CF]" strokeWidth={2.5} />
-              <input
-                value={ui.tagInput}
-                onChange={(e) => ui.setTagInput(e.target.value.replace(/\s/g, ""))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddTag();
-                  }
-                }}
-                placeholder="Add tag"
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="flex-1 bg-transparent text-[15px] text-white placeholder:text-white/40 outline-none"
-              />
-            </div>
-            <button
-              onClick={handleAddTag}
-              className={`h-11 rounded-xl px-4 text-sm font-semibold text-white ${
-                ui.tagInput.trim() ? "bg-[#8A40CF]" : "bg-white/15"
-              }`}
-            >
-              Add
-            </button>
-          </div>
-          {tags.length > 0 ? (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => removeTag(tag)}
-                  className="flex items-center gap-1 rounded-lg border border-[#8A40CF]/25 bg-[#8A40CF]/12 px-2.5 py-1.5"
-                >
-                  <Hash size={11} className="text-[#8A40CF]" strokeWidth={2.5} />
-                  <span className="text-[13px] font-semibold text-[#8A40CF]">{tag}</span>
-                  <X size={12} className="text-[#8A40CF]" />
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        : null}
-
         {!isTextPost ? (
-          <BrowserMediaPicker selectedMedia={selectedMedia} draftIdentity={textSlides} disabled={busy}
-            beginUpdate={beginMediaUpdate} onPendingChange={onPendingMediaChange} columns={mediaColumns} />
+          <>
+            <BrowserMediaPicker selectedMedia={selectedMedia} draftIdentity={textSlides} disabled={busy}
+              beginUpdate={beginMediaUpdate} onPendingChange={onPendingMediaChange} columns={mediaColumns} />
+            {selectedMedia.some(canCropMedia) ? (
+              <button type="button" onClick={handleCrop} disabled={busy || pendingMedia || handoffPending}
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/6 px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:opacity-45">
+                <Crop size={17} aria-hidden="true" />
+                Edit photos
+              </button>
+            ) : null}
+          </>
         ) : null}
 
         {!isTextPost && process.env.NEXT_PUBLIC_ENABLE_NATIVE_LIVE_PHOTO_HANDOFF === "true" ? (
@@ -381,29 +414,6 @@ export function CreatePostScreen() {
         {/* Text-post composer */}
         {isTextPost ? (
           <div className="mt-4">
-            {/* Theme picker */}
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(TEXT_POST_THEMES) as TextPostThemeKey[]).map((key) => {
-                const t = TEXT_POST_THEMES[key];
-                const isActive = key === textTheme;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => setTextTheme(key)}
-                    className={`h-9 rounded-xl px-3 text-[13px] font-semibold border ${
-                      isActive ? "text-white" : "text-white/80"
-                    }`}
-                    style={{
-                      backgroundImage: `linear-gradient(150deg, ${t.gradient.join(", ")})`,
-                      borderColor: isActive ? t.accent : "rgba(255,255,255,0.12)",
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Slide tabs + add/remove */}
             <div className="mt-3 flex items-center justify-between">
               <span className="text-[15px] font-bold text-white">
@@ -452,7 +462,7 @@ export function CreatePostScreen() {
             </div>
 
             {/* Plain editor — matches the mobile composer (white text on the dark
-                screen, no themed box; the selected theme styles the PUBLISHED
+                screen, no themed box; DVNT branding styles the published
                 card, shown in the feed/detail, not the input). */}
             <textarea
               value={activeTextSlide?.content ?? ""}
@@ -471,6 +481,54 @@ export function CreatePostScreen() {
             >
               {activeTextSlide?.content.length ?? 0}/{TEXT_POST_MAX_LENGTH}
             </p>
+          </div>
+        ) : null}
+
+        {/* Text-card tags belong directly below the text, not above the editor. */}
+        {isTextPost ? (
+          <div className="mt-4">
+            <div className="flex items-center gap-2">
+              <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-white/15 bg-[#111] px-3 h-11">
+                <Hash size={16} className="text-[#8A40CF]" strokeWidth={2.5} />
+                <input
+                  value={ui.tagInput}
+                  onChange={(e) => ui.setTagInput(e.target.value.replace(/\s/g, ""))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddTag();
+                    }
+                  }}
+                  placeholder="Add tag"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="flex-1 bg-transparent text-[15px] text-white placeholder:text-white/40 outline-none"
+                />
+              </div>
+              <button
+                onClick={handleAddTag}
+                className={`h-11 rounded-xl px-4 text-sm font-semibold text-white ${
+                  ui.tagInput.trim() ? "bg-[#8A40CF]" : "bg-white/15"
+                }`}
+              >
+                Add
+              </button>
+            </div>
+            {tags.length > 0 ? (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    onClick={() => removeTag(tag)}
+                    className="flex items-center gap-1 rounded-lg border border-[#8A40CF]/25 bg-[#8A40CF]/12 px-2.5 py-1.5"
+                  >
+                    <Hash size={11} className="text-[#8A40CF]" strokeWidth={2.5} />
+                    <span className="text-[13px] font-semibold text-[#8A40CF]">{tag}</span>
+                    <X size={12} className="text-[#8A40CF]" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -525,6 +583,18 @@ export function CreatePostScreen() {
             {!captionValidation.valid ? <p role="alert" className="mt-1 text-xs text-red-400">{captionValidation.error}</p> : null}
           </div>
         ) : null}
+        {/* Publish after reviewing the draft, without returning to the header.
+            Bottom content padding keeps this above the mobile navigation. */}
+        <div className="mt-6" data-testid="composer-publish-footer">
+          <button
+            type="button"
+            onClick={handlePost}
+            disabled={!isValid || busy || pendingMedia || handoffPending}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
+          >
+            {busy ? "Posting…" : "Share"}
+          </button>
+        </div>
       </div>
 
     </div>

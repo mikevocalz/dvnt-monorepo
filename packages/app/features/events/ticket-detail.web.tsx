@@ -1,4 +1,5 @@
 "use client";
+import { defaultTicketTypeName, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
  * Ticket Detail — web (port of native `app/(protected)/ticket/[id].tsx`).
@@ -22,7 +23,7 @@
  * Zustand store (`ticket-detail-ui-store`) — never useState.
  */
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useParams } from "solito/navigation";
 import { useRouter } from "solito/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,10 +60,13 @@ import { Dialog } from "@dvnt/ui";
 import {
   useTicketRoute,
   useTicketViewerId,
+  useTicketViewerAuthId,
+  useTicketTypes,
 } from "@dvnt/app/lib/hooks/use-tickets";
 import { ticketsApi, type TicketRecord } from "@dvnt/app/lib/api/tickets";
+import { getTicketSelfServiceAction, ticketSelfServiceCopy } from "@dvnt/app/lib/tickets/self-service-action";
 import { formatEventClock, formatEventDay } from "@dvnt/app/lib/events/event-time";
-import { ticketTypesApi } from "@dvnt/app/lib/api/ticket-types";
+import { resolveTicketDetailPurchases, ticketServicePurchaseHref } from "@dvnt/app/lib/tickets/ticket-detail-purchases";
 import { addonsApi, type OrderAddonRecord } from "@dvnt/app/lib/api/addons";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import {
@@ -77,6 +81,7 @@ import type {
 } from "@dvnt/app/lib/stores/ticket-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
+import { confirmPendingTransfer } from "@dvnt/app/lib/tickets/transfer-cache";
 import { qk } from "@dvnt/app/lib/query/keys";
 import { useEventRealtime } from "@dvnt/app/lib/hooks/use-event-realtime";
 import { useSetAttendeeName, useTransferSender } from "@dvnt/app/lib/hooks/use-tickets";
@@ -139,7 +144,7 @@ function dbToTicket(rec: TicketRecord): Ticket {
         : (rec.purchase_amount_cents ?? 0) === 0
           ? "free"
           : "ga") as TicketTierLevel,
-    tierName: rec.ticket_type_name || "General Admission",
+    tierName: rec.ticket_type_name || defaultTicketTypeName(rec.category),
     eventTitle: rec.event_title || "",
     eventDate: rec.event_date || "",
     eventTz: rec.event_tz ?? null,
@@ -169,6 +174,7 @@ export function TicketDetailScreen() {
   const routeId = Array.isArray(rawId) ? (rawId[0] ?? "") : (rawId ?? "");
 
   const viewerId = useTicketViewerId();
+  const viewerAuthId = useTicketViewerAuthId();
   /**
    * Same identity rule as native: a uuid names one credential, an integer is an
    * event id that resolves to the group. `useMyTicketForEvent` returned
@@ -186,9 +192,11 @@ export function TicketDetailScreen() {
   const dbTicket =
     route.resolution.kind === "ticket" ? route.resolution.ticket : undefined;
   const storeTicket = useTicketStore((s) => s.getTicketByEventId(routeId));
-  const ticket: Ticket | undefined = dbTicket
-    ? dbToTicket(dbTicket)
-    : storeTicket;
+  const ticket: Ticket | undefined = route.resolution.kind === "group"
+    ? undefined
+    : dbTicket
+      ? dbToTicket(dbTicket)
+      : storeTicket;
   // Door time in the venue's zone with its abbreviation ("8:00 PM PDT").
   const ticketZone = {
     eventTz: ticket?.eventTz ?? null,
@@ -238,7 +246,7 @@ export function TicketDetailScreen() {
   useEffect(() => {
     resetUI();
     return () => resetUI();
-  }, [routeId, resetUI]);
+  }, [routeId, viewerId, resetUI]);
 
   // ── Generate QR data url from the token (async → Zustand field) ──
   const qrToken = ticket?.qrToken || "";
@@ -268,26 +276,12 @@ export function TicketDetailScreen() {
     };
   }, [qrToken, setQrDataUrl]);
 
-  // ── Upgrade tiers (existence drives the upgrade card) ──
-  const { data: upgradeTiers = [] } = useQuery({
-    queryKey: [
-      "ticket-upgrade-tiers",
-      dbTicket?.event_id ?? "",
-      dbTicket?.purchase_amount_cents ?? 0,
-    ],
-    enabled: !!dbTicket?.event_id && dbTicket?.status === "active",
-    staleTime: 30 * 1000,
-    queryFn: async () => {
-      if (!dbTicket?.event_id) return [] as any[];
-      const tiers = await ticketTypesApi.getByEvent(String(dbTicket.event_id));
-      const paidCents = dbTicket.purchase_amount_cents ?? 0;
-      return tiers.filter(
-        (t: any) =>
-          t.is_active !== false &&
-          (t.price_cents ?? 0) > paidCents &&
-          t.id !== dbTicket.ticket_type_id,
-      );
-    },
+  // Services are separate purchases, never price-based admission upgrades.
+  const { data: purchaseTiers = [] } = useTicketTypes(eventId);
+  const { upgrades: upgradeTiers, services: serviceTiers, canBuyMore } = resolveTicketDetailPurchases({
+    ticket: dbTicket, tiers: purchaseTiers,
+    tickets: route.resolution.kind === "ticket" ? route.resolution.group : [],
+    viewerId, viewerAuthId,
   });
 
   // ── Owned add-ons (WS-3) — order_addons via RLS owner read. Holder-side
@@ -304,7 +298,7 @@ export function TicketDetailScreen() {
   });
 
   // ── Pending outgoing transfer (for Cancel CTA) ──
-  const { data: pendingTransfers } = useQuery({
+  const { data: pendingTransfers, isError: transferStatusError, refetch: retryTransferStatus } = useQuery({
     queryKey: ["ticket-transfers", "outgoing", dbTicket?.id ?? ""],
     queryFn: () => ticketsApi.getPendingTransfers(),
     enabled: !!dbTicket?.id && dbTicket?.status === "transfer_pending",
@@ -353,51 +347,55 @@ export function TicketDetailScreen() {
     eventId,
   ]);
 
-  // ── Refund eligibility (>24h before event) ──
-  const refundEligible = useMemo(() => {
-    if (!dbTicket?.event_date) return false;
-    const msUntilEvent = new Date(dbTicket.event_date).getTime() - Date.now();
-    return msUntilEvent > 24 * 60 * 60 * 1000;
-  }, [dbTicket?.event_date]);
+  // Server eligibility includes original buyer, actual paid amount and policy.
+  const selfServiceAction = getTicketSelfServiceAction(dbTicket);
+  const actionCopy = ticketSelfServiceCopy(selfServiceAction, dbTicket?.category);
+  const actionIdentity = `${viewerId}:${dbTicket?.id ?? ""}`;
+  const currentActionIdentity = useRef(actionIdentity);
+  currentActionIdentity.current = actionIdentity;
+  const actionInFlight = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    currentActionIdentity.current = actionIdentity;
+    setRefundStep("idle");
+    return () => { currentActionIdentity.current = ""; };
+  }, [actionIdentity, setRefundStep]);
 
   const handleRefund = useCallback(async () => {
-    if (!dbTicket?.id || refundStep === "loading") return;
+    const action = getTicketSelfServiceAction(dbTicket);
+    if (!dbTicket?.id || !action || actionInFlight.current.has(actionIdentity)) return;
+    actionInFlight.current.add(actionIdentity);
     setRefundStep("loading");
-    const res =
-      dbTicket.cart_id && dbTicket.cart_line_item_id
-        ? await ticketsApi.requestLineRefund({
-            cartId: dbTicket.cart_id,
-            lineItemId: dbTicket.cart_line_item_id,
-          })
-        : await ticketsApi.requestRefund(dbTicket.id);
-    if ("error" in res && res.error) {
+    const copy = ticketSelfServiceCopy(action, dbTicket.category);
+    try {
+      const res = action === "cancel_free"
+        ? await ticketsApi.cancelFreeTicket(dbTicket.id)
+        : action === "refund_line"
+          ? await ticketsApi.requestLineRefund({
+              cartId: dbTicket.cart_id!,
+              lineItemId: dbTicket.cart_line_item_id!,
+            })
+          : await ticketsApi.requestRefund(dbTicket.id);
+      if (!res || typeof res !== "object" || !("ok" in res) || res.ok !== true || ("error" in res && res.error)) {
+        throw new Error(res && typeof res === "object" && "error" in res && res.error ? res.error : "The action could not be confirmed. Please try again.");
+      }
+      // A completed request must not dismiss or toast over another ticket/account.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.tickets.forEvent(viewerId, eventId) }),
+        queryClient.invalidateQueries({ queryKey: qk.tickets.mine(viewerId) }),
+        queryClient.invalidateQueries({ queryKey: ["events"] }),
+      ]);
+      if (currentActionIdentity.current !== actionIdentity) return;
+      showToast("success", copy.successTitle, ("message" in res && res.message) || copy.successMessage);
+      setRefundStep("idle");
+      router.back();
+    } catch (err: any) {
+      if (currentActionIdentity.current !== actionIdentity) return;
       setRefundStep("confirm");
-      showToast("error", "Refund failed", res.error);
-      return;
+      showToast("error", copy.errorTitle, err?.message || "Try again in a moment.");
+    } finally {
+      actionInFlight.current.delete(actionIdentity);
     }
-    const refundMessage = "message" in res ? res.message : undefined;
-    showToast(
-      "success",
-      "Ticket cancelled",
-      refundMessage || "Refund processed successfully",
-    );
-    await queryClient.invalidateQueries({
-      queryKey: qk.tickets.forEvent(viewerId, eventId),
-    });
-    await queryClient.invalidateQueries({ queryKey: qk.tickets.mine(viewerId) });
-    setRefundStep("idle");
-    router.back();
-  }, [
-    dbTicket?.cart_id,
-    dbTicket?.cart_line_item_id,
-    dbTicket?.id,
-    refundStep,
-    setRefundStep,
-    showToast,
-    queryClient,
-    eventId,
-    router,
-  ]);
+  }, [dbTicket, actionIdentity, viewerId, setRefundStep, showToast, queryClient, eventId, router]);
 
   // ── Share ──
   const handleShare = useCallback(async () => {
@@ -465,30 +463,72 @@ export function TicketDetailScreen() {
     useSearchUsers(transferQuery);
   const transferResults: any[] = transferSearchData?.docs ?? [];
 
+  const transferInFlight = useRef(false);
+  const transferScope = useRef<object | null>(null);
+  useEffect(() => {
+    transferScope.current = {};
+    return () => {
+      transferScope.current = null;
+    };
+  }, [ticket?.id, viewerId]);
+
   const handleTransferToUser = useCallback(
     async (recipientUsername: string) => {
-      if (!recipientUsername || !ticket) return;
-      setShowTransferModal(false);
-      setTransferState("loading");
-      const result = await ticketsApi.initiateTransfer(
-        ticket.id,
-        recipientUsername,
-      );
-      if (result.error) {
-        setTransferState("error");
-        showToast("error", "Transfer Failed", result.error);
-        setTimeout(() => setTransferState("idle"), 3000);
-      } else {
-        setTransferState("success");
-        showToast(
-          "success",
-          "Transfer Initiated",
-          `Waiting for @${recipientUsername} to accept (expires in 24h)`,
+      if (!recipientUsername || !ticket || transferInFlight.current) return;
+      transferInFlight.current = true;
+      // Supersede any previous attempt's delayed UI reset.
+      const scope = {};
+      transferScope.current = scope;
+      const isCurrent = () => scope !== null && transferScope.current === scope;
+      try {
+        setShowTransferModal(false);
+        setTransferState("loading");
+        const result = await ticketsApi.initiateTransfer(
+          ticket.id,
+          recipientUsername,
         );
-        await queryClient.invalidateQueries({
-          queryKey: qk.tickets.forEvent(viewerId, eventId),
-        });
-        setTimeout(() => setTransferState("idle"), 3000);
+        if (result.transfer_id && !result.error) {
+          await confirmPendingTransfer(
+            queryClient,
+            viewerId,
+            ticket.id,
+            eventId,
+          );
+        }
+        if (!isCurrent()) return;
+        if (result.error || !result.transfer_id) {
+          setTransferState("error");
+          showToast(
+            "error",
+            "Transfer Failed",
+            result.error ??
+              "Transfer could not be confirmed. Refresh your tickets before trying again.",
+          );
+          setTimeout(() => {
+            if (isCurrent()) setTransferState("idle");
+          }, 3000);
+        } else {
+          setTransferState("success");
+          showToast(
+            "success",
+            "Transfer Initiated",
+            `Waiting for @${recipientUsername} to accept (expires in 24h)`,
+          );
+          setTimeout(() => {
+            if (isCurrent()) setTransferState("idle");
+          }, 3000);
+        }
+      } catch {
+        if (isCurrent()) {
+          setTransferState("error");
+          showToast(
+            "error",
+            "Transfer Failed",
+            "Transfer could not be confirmed. Refresh your tickets before trying again.",
+          );
+        }
+      } finally {
+        transferInFlight.current = false;
       }
     },
     [
@@ -498,6 +538,7 @@ export function TicketDetailScreen() {
       showToast,
       queryClient,
       eventId,
+      viewerId,
     ],
   );
 
@@ -523,6 +564,53 @@ export function TicketDetailScreen() {
         <div className="mx-auto w-full max-w-xl px-4 py-6">
           <div className="h-64 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
           <div className="mt-6 h-72 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
+        </div>
+      </div>
+    );
+  }
+
+  // Event-id links (notifications, push and calendar) can name several
+  // owned passes. Make the viewer choose a credential, just like native.
+  // This must precede the missing-ticket branch and any legacy store pass.
+  if (route.resolution.kind === "group") {
+    const passes = route.resolution.group;
+    return (
+      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur">
+          <button onClick={() => router.back()} aria-label="Back" className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95">
+            <ArrowLeft size={18} color="#fff" />
+          </button>
+          <h1 className="flex-1 text-[17px] font-semibold">Your tickets</h1>
+        </div>
+        <div className="mx-auto w-full max-w-xl px-5 py-8">
+          <h2 className="text-2xl font-bold">{passes[0].event_title || "Your passes"}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/60">
+            You have {passes.length} passes for this event. Choose the one to show at the door or transfer.
+          </p>
+          <div className="mt-6 space-y-3">
+            {passes.map((pass, index) => {
+              const label = pass.category === "coat_check" ? "Coat check" : pass.ticket_type_name || ticketCategoryLabel(pass.category);
+              const status = pass.status === "active" ? "Ready to scan"
+                : pass.status === "scanned" ? "Already used"
+                : pass.status === "transfer_pending" ? "Transfer pending"
+                : pass.status === "void" ? "Cancelled"
+                : pass.status === "refunded" ? "Refunded" : pass.status;
+              return (
+                <button key={pass.id} onClick={() => router.replace(`/feed/ticket/${pass.id}`)}
+                  aria-label={`Ticket ${index + 1} of ${passes.length}: ${label}, ${status}`}
+                  className="flex w-full items-center gap-4 rounded-2xl border border-white/10 bg-white/4 p-4 text-left transition-colors hover:bg-white/8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+                  <TicketIcon size={24} className="shrink-0 text-cyan-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-white/50">Ticket {index + 1} of {passes.length}</p>
+                    <p className="mt-1 font-semibold">{label}</p>
+                    {pass.attendee_name && <p className="mt-1 break-words text-sm text-white/70">{pass.attendee_name}</p>}
+                    <p className="mt-1 text-sm text-white/60">{status}</p>
+                  </div>
+                  <ChevronRight size={18} className="shrink-0 text-white/40" />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -758,9 +846,11 @@ export function TicketDetailScreen() {
           >
             <Shield size={16} color="#8A40CF" />
             <span className="flex-1 text-[13px] font-semibold text-[#C084FC]">
-              Transfer pending — waiting for recipient to accept
+              {transferStatusError ? "Could not refresh transfer status" : "Transfer pending — waiting for recipient to accept"}
             </span>
-            {outgoingTransfer ? (
+            {transferStatusError ? (
+              <button onClick={() => retryTransferStatus()} className="text-xs font-semibold text-[#C084FC]">Retry transfer status</button>
+            ) : outgoingTransfer ? (
               <button
                 onClick={handleCancelTransfer}
                 disabled={cancelingTransfer}
@@ -985,8 +1075,23 @@ export function TicketDetailScreen() {
             })()
           : null}
 
+        {/* A service keeps the existing admission and uses the normal checkout. */}
+        {serviceTiers.map((tier) => (
+          <button
+            key={tier.id}
+            type="button"
+            data-testid={`ticket-service-${tier.id}`}
+            onClick={() => router.push(ticketServicePurchaseHref(eventId, tier.id, "web"))}
+            className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-pink-400/30 bg-pink-400/10 px-4 py-3.5 text-left"
+          >
+            <span><span className="block text-sm font-bold">Buy {tier.name}</span>
+              <span className="mt-0.5 block text-xs text-white/55">Separate service · Your admission stays unchanged</span></span>
+            <ChevronRight size={18} color="rgb(255,109,193)" />
+          </button>
+        ))}
+
         {/* ── 2.7 ADD-ONS — link to event detail ── */}
-        {isActive && eventId ? (
+        {canBuyMore && eventId ? (
           <button
             onClick={() => router.push(`/feed/events/${eventId}`)}
             aria-label="Add more for this event"
@@ -1200,8 +1305,8 @@ export function TicketDetailScreen() {
           </section>
         ) : null}
 
-        {/* ── Danger zone: refund (>24h) ── */}
-        {isActive && dbTicket && refundEligible ? (
+        {/* ── Danger zone: server-authorized cancellation or refund ── */}
+        {isActive && dbTicket && selfServiceAction ? (
           <div className="mt-2 flex flex-col items-center">
             {refundStep === "idle" ? (
               <button
@@ -1210,7 +1315,7 @@ export function TicketDetailScreen() {
                 style={{ borderColor: "rgba(239,68,68,0.22)" }}
               >
                 <TicketX size={15} color="#ef4444" />
-                Request Refund
+                {actionCopy.label}
               </button>
             ) : refundStep === "confirm" ? (
               <div
@@ -1221,14 +1326,10 @@ export function TicketDetailScreen() {
                 }}
               >
                 <p className="text-[15px] font-bold text-white">
-                  Cancel this ticket?
+                  {actionCopy.title}
                 </p>
                 <p className="text-[13px] leading-[18px] text-white/50">
-                  {dbTicket.cart_id && dbTicket.cart_line_item_id
-                    ? "This cancels every ticket or pass from this cart line. Other items from the same checkout stay active."
-                    : (dbTicket.purchase_amount_cents ?? 0) > 0
-                      ? "A refund will be issued to your original payment method. Funds typically appear within 5–10 business days."
-                      : "Your free ticket will be cancelled. This cannot be undone."}
+                  {actionCopy.body}
                 </p>
                 <div className="mt-1 flex gap-2.5">
                   <button
@@ -1250,7 +1351,7 @@ export function TicketDetailScreen() {
               <div className="flex items-center gap-2 py-3">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ef4444] border-t-transparent" />
                 <span className="text-[13px] text-white/50">
-                  Processing refund...
+                  {actionCopy.loading}
                 </span>
               </div>
             )}
