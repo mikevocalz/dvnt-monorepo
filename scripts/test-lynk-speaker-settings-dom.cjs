@@ -37,6 +37,8 @@ const { JSDOM } = require('jsdom');
     assert.equal(window.document.querySelector('select[id$="-audiooutput"]'), null);
     assert.equal(picks.length, 0); assert.equal(capture, 0);
     f.hide(); await tick(); f.store.getState().reset();
+    // A person who already turned their microphone and camera on keeps both through a speaker change.
+    f.store.getState().setJoinMicOn(true); f.store.getState().setJoinCameraOn(true);
     window.AudioContext.prototype.setSinkId = async () => {};
     f.render(); await wait(() => window.document.querySelector('select[id$="-audiooutput"] option[value="usb"]'));
     assert.equal(picks.length, 0, 'mount never asks permission'); button('Refresh devices').click(); await tick(); assert.equal(picks.length, 0);

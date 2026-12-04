@@ -27,7 +27,7 @@ type RoomHeaderProps = {
   onEvent: () => void;
 };
 
-const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]";
+const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]";
 
 /** Keep title and controls in one row at every width. Only the title may shrink.
  * The room countdown has its own full-width row so no role can lose it to clipping.
@@ -104,12 +104,12 @@ export function RoomHeader(props: RoomHeaderProps) {
   };
 
   return (
-    <header data-room-header className="relative z-40 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-1.5 pb-2 sm:gap-2 [@media(max-height:500px)_and_(min-width:600px)]:pb-1"
+    <header data-room-header className="relative z-40 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-1.5 pb-2 sm:gap-2 [@media(max-height:500px)_and_(orientation:landscape)]:pb-1"
       style={{ paddingTop: "calc(var(--lynk-safe-top, env(safe-area-inset-top)) + 8px)", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" }}>
       <button type="button" onClick={props.onBack} aria-label="Leave Lynk" title="Leave Lynk" className={buttonStyle}><ArrowLeft size={20} /></button>
       <div data-room-header-title className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="flex w-full min-w-0 items-center gap-1.5">
-          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: connecting ? "#facc15" : "#3FDCFF" }} />
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: connecting ? "#facc15" : "#379ED8" }} />
           <span title={title} className="min-w-0 truncate text-[15px] font-semibold">{title}</span>
           {isHost ? <span className="hidden shrink-0 rounded-md bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-200 sm:inline">HOST</span> : null}
         </span>

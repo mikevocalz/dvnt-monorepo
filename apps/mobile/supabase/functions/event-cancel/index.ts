@@ -57,8 +57,6 @@ import { sendResendEmail, broadcast } from "../_shared/send-resend-email.ts";
 
 import {
   HOST_NO_SHOW_REASON,
-  isHostNoShow,
-  isHostNoShowRefundResumable,
 } from "../_shared/event-lynk-no-show.ts";
 
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -180,32 +178,29 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    let noShowClaim: "cancelled" | "resumed" | null = null;
     if (hostNoShow) {
-      // The sweep's word is not enough to move money: prove the no-show here,
-      // on every invocation, from the event and its Lynk lifecycle.
-      const { data: lifecycle, error: lifecycleErr } = await supabase
-        .from("event_lynk_lifecycle")
-        .select("state")
-        .eq("event_id", eventId)
-        .maybeSingle();
-      if (lifecycleErr) {
+      // The same DB row lock as Start makes proof and cancellation atomic.
+      // No provider operation starts until the service-only RPC accepts.
+      const { data: claim, error: claimError } = await supabase.rpc(
+        "claim_event_lynk_no_show_cancellation",
+        { p_event_id: eventId },
+      );
+      if (claimError) {
         return json(
-          { ok: false, error: { message: "Could not read the Lynk lifecycle" } },
+          { ok: false, error: { message: "Could not verify and cancel the Lynk no-show" } },
           500,
           req,
         );
       }
-      const now = Date.now();
-      if (
-        !isHostNoShow(event, lifecycle?.state, now) &&
-        !isHostNoShowRefundResumable(event, now)
-      ) {
+      if (claim !== "cancelled" && claim !== "resumed") {
         return json(
           { ok: false, error: { message: "This event is not a host no-show" } },
           409,
           req,
         );
       }
+      noShowClaim = claim;
     } else if (String(event.host_id) !== String(authId)) {
       // Destructive cancellation and refund authority belongs to the owner only.
       // Recheck every invocation, including resumable refund sweeps.
@@ -229,8 +224,8 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── 1. Status transition (first run only) ─────────────────────────
-    const firstRun = event.status !== "cancelled";
-    if (firstRun) {
+    const firstRun = hostNoShow ? noShowClaim === "cancelled" : event.status !== "cancelled";
+    if (firstRun && !hostNoShow) {
       const { error: cancelErr } = await supabase
         .from("events")
         .update({

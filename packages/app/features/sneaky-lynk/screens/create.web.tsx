@@ -22,7 +22,7 @@
  * <View>/<Text>. Form built with kit `FormField`. State = Zustand
  * (`useCreateLynkStore`, no useState). Avatars are rounded SQUARES (<img>/<div>
  * rounded-lg, never circular). Navigation via solito `useRouter`. bg #06070d,
- * accent cyan #3FDCFF.
+ * accent cyan #379ED8.
  */
 
 import { useEffect, useCallback, useRef } from "react";

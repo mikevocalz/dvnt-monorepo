@@ -6,6 +6,14 @@ const MIN_TILE_WIDTH = 140;
 const MAX_COLUMNS = 4;
 const MAX_ASPECT = 16 / 9;
 const PAGE_FOOTER = 44;
+/**
+ * On a short stage, such as a phone on its side, an even split leaves the
+ * focused person under 80px. The focus grows toward this height while the
+ * guest row keeps at least GUEST_ROW_MIN, which still holds a name and a 44px
+ * focus control. Taller stages already give the focus more than this.
+ */
+const SHORT_STAGE_FOCUS = 120;
+const GUEST_ROW_MIN = 56;
 
 export interface RoomGalleryLayout {
   width: number;
@@ -62,7 +70,10 @@ export function roomGalleryLayout(
   const footerHeight = count > 1 ? Math.min(PAGE_FOOTER, height) : 0;
   const contentHeight = Math.max(0, height - footerHeight);
   const gap = count > 0 ? Math.min(GAP, contentHeight) : 0;
-  const hostHeight = count > 0 ? Math.floor((contentHeight - gap) / 2) : contentHeight;
+  const evenSplit = Math.floor((contentHeight - gap) / 2);
+  const hostHeight = count === 0 ? contentHeight
+    : count === 1 ? evenSplit
+    : Math.max(evenSplit, Math.min(SHORT_STAGE_FOCUS, contentHeight - gap - GUEST_ROW_MIN));
   const host = { width: Math.min(width, Math.floor(hostHeight * MAX_ASPECT)), height: hostHeight };
   const guestHeight = count > 0 ? Math.max(0, contentHeight - hostHeight - gap) : 0;
   const { columns, rows } = guestGrid(width, guestHeight, gap, count);
