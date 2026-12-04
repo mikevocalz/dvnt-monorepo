@@ -100,6 +100,7 @@ export function VideoTile({
 export function ControlButton({
   onClick,
   active,
+  off,
   danger,
   disabled,
   label,
@@ -107,6 +108,8 @@ export function ControlButton({
 }: {
   onClick: () => void;
   active?: boolean;
+  /** The microphone or camera this button controls is off. */
+  off?: boolean;
   danger?: boolean;
   disabled?: boolean;
   label: string;
@@ -114,9 +117,11 @@ export function ControlButton({
 }) {
   const bg = danger
     ? "bg-[#FC253A] hover:bg-[#FC253A]"
-    : active
-      ? "bg-white/15 hover:bg-white/25"
-      : "bg-white/30 hover:bg-white/40";
+    : off
+      ? "bg-[#FC253A]/25 ring-1 ring-inset ring-[#FC253A]/70 hover:bg-[#FC253A]/35"
+      : active
+        ? "bg-white/30 hover:bg-white/40"
+        : "bg-white/15 hover:bg-white/25";
   return (
     <button
       type="button"

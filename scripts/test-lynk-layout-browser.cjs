@@ -142,6 +142,7 @@ async function buildFixture() {
       fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
+      if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
       if(location.search.includes('rail=recovery-auto')){useRoomUIStore.getState().setJoinCameraOn(false);useRoomUIStore.getState().setJoinMicOn(false);useRoomUIStore.getState().setJoinAnonymous(true);}
       f.setRoomSnapshot=room=>useRoomUIStore.getState().setRoomSnapshot(room);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);
@@ -349,7 +350,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
   if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
-  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
+  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline+(c.chosenMedia?'&media=chosen':''));
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
@@ -621,7 +622,7 @@ async function moderationCases(browser,url) {
 
 async function consentCases(browser,url) {
   for (const initialRole of ['participant','listener']) {
-    const {page,context}=await createPage(browser,url,cases[0],initialRole);
+    const {page,context}=await createPage(browser,url,{...cases[0],chosenMedia:true},initialRole);
     try {
       if(initialRole==='listener') {
         await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
@@ -784,7 +785,7 @@ async function rosterNoticeCases(browser,url) {
       await assertWebGeometry(page,c);
       const dock=page.locator('[data-room-controls]');
       const mic=dock.getByRole('button',{name:'Unmute',exact:true});
-      const camera=dock.getByRole('button',{name:'Camera on',exact:true});
+      const camera=dock.getByRole('button',{name:'Turn camera on',exact:true});
       const leave=dock.getByRole('button',{name:'Leave Lynk',exact:true});
       await assertReachable(mic,name+' microphone');
       await assertReachable(camera,name+' camera');
@@ -1345,7 +1346,8 @@ async function main() {
   try {
     // Use the version-matched, Playwright-managed browser. Never fall back to a
     // system executable or change sandbox settings to circumvent a denied run.
-    browser=await load('@playwright/test').chromium.launch({headless:true});
+    const engine=process.env.LYNK_LAYOUT_BROWSER==='webkit'?'webkit':'chromium';
+    browser=await load('@playwright/test')[engine].launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
     const suites={entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);

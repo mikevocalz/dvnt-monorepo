@@ -97,7 +97,7 @@ export function RoomHeader(props: RoomHeaderProps) {
   };
 
   return (
-    <header data-room-header className="relative z-40 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-1.5 pb-2 sm:gap-2 [@media(max-height:500px)_and_(min-width:600px)]:pb-1"
+    <header data-room-header className="relative z-40 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-1.5 pb-2 sm:gap-2 [@media(max-height:500px)_and_(orientation:landscape)]:pb-1"
       style={{ paddingTop: "calc(var(--lynk-safe-top, env(safe-area-inset-top)) + 8px)", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" }}>
       <button type="button" onClick={props.onBack} aria-label="Leave Lynk" title="Leave Lynk" className={buttonStyle}><ArrowLeft size={20} /></button>
       <div data-room-header-title className="flex min-w-0 flex-col items-start gap-0.5">

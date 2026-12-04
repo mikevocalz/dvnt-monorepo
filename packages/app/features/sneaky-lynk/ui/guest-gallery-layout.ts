@@ -1,6 +1,9 @@
 /** Web room geometry for a host above swipeable pages of guests. */
 const GAP = 8;
-const MAX_WIDTH = 768;
+const MAX_WIDTH = 1280;
+/** Narrowest guest tile that still shows a face and a name label. */
+const MIN_TILE_WIDTH = 140;
+const MAX_COLUMNS = 4;
 const MAX_ASPECT = 16 / 9;
 const PAGE_FOOTER = 44;
 
@@ -20,6 +23,33 @@ export interface RoomGalleryLayout {
   gap: number;
 }
 
+const TILE_ASPECT = 4 / 3;
+/** Height each group tile gives to its Focus bar instead of video. */
+const TILE_CHROME = 44;
+
+/**
+ * Pick the grid that shows the most guests on one page; among grids that show
+ * the same number, the one whose tiles hold the largest 4:3 picture. Six guests
+ * on a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
+ */
+function guestGrid(width: number, guestHeight: number, gap: number, count: number) {
+  const maxColumns = Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (MIN_TILE_WIDTH + gap))));
+  const maxRows = guestHeight >= 200 ? 2 : 1;
+  let best = { columns: 1, rows: 1, shown: 0, picture: -1 };
+  for (let rows = 1; rows <= maxRows; rows++) {
+    for (let columns = 1; columns <= maxColumns; columns++) {
+      const shown = Math.min(count, columns * rows);
+      const tileWidth = (width - gap * (columns - 1)) / columns;
+      const tileHeight = (guestHeight - gap * (rows - 1)) / rows - TILE_CHROME;
+      const picture = Math.min(tileWidth, tileHeight * TILE_ASPECT) ** 2;
+      if (shown > best.shown || (shown === best.shown && picture > best.picture)) {
+        best = { columns, rows, shown, picture };
+      }
+    }
+  }
+  return best;
+}
+
 /** Height is the measured stage space, after the room header and control dock. */
 export function roomGalleryLayout(
   availableWidth: number,
@@ -36,8 +66,7 @@ export function roomGalleryLayout(
   const hostHeight = count > 0 ? Math.floor((contentHeight - gap) / 2) : contentHeight;
   const host = { width: Math.min(width, Math.floor(hostHeight * MAX_ASPECT)), height: hostHeight };
   const guestHeight = count > 0 ? Math.max(0, contentHeight - hostHeight - gap) : 0;
-  const columns = count > 1 && width >= 288 ? 2 : 1;
-  const rows = count > columns && guestHeight >= 200 ? 2 : 1;
+  const { columns, rows } = guestGrid(width, guestHeight, gap, count);
   const pageSize = columns * rows;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const tileHeight = Math.max(0, Math.floor((guestHeight - gap * (rows - 1)) / rows));

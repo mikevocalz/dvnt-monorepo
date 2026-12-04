@@ -80,6 +80,7 @@ import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
 import { PreJoinSetup } from "../ui/web/PreJoinSetup";
 import { CaptureErrorBanner } from "../ui/web/CaptureErrorBanner";
+import { RoomRejoinAction } from "../ui/web/RoomRejoinAction";
 import { useSpeakingDetection } from "@dvnt/app/lib/lynk/useSpeakingDetection.web";
 import { useSpeakingPresence } from "@dvnt/app/lib/lynk/useSpeakingPresence";
 import { speakingSenderId } from "@dvnt/app/lib/lynk/speaking-presence";
@@ -151,6 +152,7 @@ import { eventsApi } from "@dvnt/app/lib/api/events";
 import { isPublisherRole } from "../publish-roles";
 import { RoomViewport } from "../ui/web/RoomViewport";
 import { RoomStage } from "../ui/web/RoomStage";
+import { stageFloorClass } from "../ui/web/room-fit";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import { SecureCaptureBoundary } from "@dvnt/app/lib/secure-capture";
@@ -374,11 +376,13 @@ function RoomInner({
   paramTitle,
   roomHasVideo,
   isCreator,
+  onRejoin,
 }: {
   id: string;
   paramTitle?: string;
   roomHasVideo: boolean;
   isCreator: boolean;
+  onRejoin: () => boolean;
 }) {
   const router = useRouter();
   const authUser = useAuthStore((s) => s.user);
@@ -1443,7 +1447,7 @@ function RoomInner({
       >
       {/* The session machine is the single source now — it is what knows a
           first join from a reconnect, and what is driving the retries. */}
-      <ConnectionBanner phase={connectionPhase} detail={connectionFeedback.detail} />
+      <ConnectionBanner phase={connectionPhase} detail={connectionFeedback.detail} className="flex-wrap" action={connectionPhase === "disconnected" && admitted && !isLeaving && !eject ? <RoomRejoinAction busy={phase === "looking-up"} onRejoin={onRejoin} onLeave={requestLeave} /> : undefined} />
       <CaptureNotificationBannerWeb />
 
       {/* Only room content scrolls. The dock never competes with a tall header,
@@ -1508,7 +1512,7 @@ function RoomInner({
                stay vertically stacked even on desktop and in landscape. */}
            <section
              data-stage-participants={stageTiles.length}
-             className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(min-width:600px)]:py-1 ${stageTiles.length > 2 ? "min-h-80" : "min-h-40"}`}
+             className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(orientation:landscape)]:py-1 ${stageFloorClass(stageTiles.length)}`}
            >
              {rosterReady && stageTiles.length === 1 ? (
                <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111522]/85 px-3 py-2 text-xs text-white/70">
@@ -1570,11 +1574,12 @@ function RoomInner({
       <FloatingReactions reactions={reactions} />
 
       {/* Controls bar */}
-      <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(min-width:600px)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
-        <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(min-width:600px)]:w-auto [@media(max-height:500px)_and_(min-width:600px)]:flex-1">
+      <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(orientation:landscape)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
+        <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
             onClick={toggleMic}
             active={isMicOn}
+            off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
             label={
               hostMuteLocked
@@ -1597,8 +1602,9 @@ function RoomInner({
             <ControlButton
               onClick={toggleCamera}
               active={isCameraOn}
+              off={canPublish && !lynk.cameraEnabled}
               disabled={!canPublish}
-              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Camera off" : "Camera on"}
+              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Turn camera off" : "Turn camera on"}
             >
               {isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
             </ControlButton>
@@ -1621,7 +1627,7 @@ function RoomInner({
             <PhoneOff size={24} />
           </ControlButton>
         </div>
-        <p role="status" className="max-w-full px-2 text-center text-[11px] leading-4 text-white/60 [@media(max-height:500px)_and_(min-width:600px)]:max-w-[180px] [@media(max-height:500px)_and_(min-width:600px)]:text-left">
+        <p role="status" className="max-w-full px-2 text-center text-[11px] leading-4 text-white/60 [@media(max-height:500px)_and_(orientation:landscape)]:max-w-[180px] [@media(max-height:500px)_and_(orientation:landscape)]:text-left">
           {isLeaving ? "Leaving · " : ""}
           {!canPublish ? "Listening · Raise your hand to speak" : hostMuteLocked ? "Microphone muted by host" : !lynk.micEnabled ? "Microphone muted" : lynk.microphoneError ? "Microphone unavailable" : isMicOn ? "Microphone on" : "Waiting for microphone"}
           {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
@@ -1904,6 +1910,15 @@ export function SneakyLynkRoomScreen() {
   );
 
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
+  // Rejoin after the media connection gives up: the same lookup and pre-join
+  // entry as a first visit, so the room is rechecked and media choices reviewed.
+  const handleRejoin = useCallback(() => {
+    if (!isCurrentEntry()) return false;
+    setLookupFailed(false);
+    setPhase("looking-up");
+    setLookupAttempt(value => value + 1);
+    return true;
+  }, [isCurrentEntry, setPhase]);
 
   if (!accountKey) {
     return <RoomShell title={getLynkDisplayName()} onBack={handleBack}>
@@ -1969,6 +1984,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      onRejoin={handleRejoin}
     />
   );
 }
