@@ -11,7 +11,7 @@ db=("$p/psql" -X -h "$root" -U postgres -qv ON_ERROR_STOP=1)
 CREATE ROLE anon; CREATE ROLE authenticated;
 CREATE TABLE public.ticket_types(id uuid PRIMARY KEY,event_id integer,category text,price_cents integer,is_active boolean,unlock_code text);
 CREATE FUNCTION public.can_view_event(integer) RETURNS boolean LANGUAGE sql AS 'SELECT $1=7';
-CREATE VIEW public.ticket_types_public AS SELECT id,event_id,category,price_cents FROM public.ticket_types WHERE is_active AND public.can_view_event(event_id);
+CREATE VIEW public.ticket_types_public WITH (security_invoker=true, security_barrier=true) AS SELECT id,event_id,category,price_cents FROM public.ticket_types WHERE is_active AND public.can_view_event(event_id);
 GRANT SELECT ON public.ticket_types_public TO anon;
 CREATE TABLE public.carts(id uuid PRIMARY KEY,event_id integer,user_id text);
 CREATE TABLE public.cart_line_items(id uuid PRIMARY KEY,cart_id uuid,tier_id uuid,category text,quantity integer);
@@ -32,6 +32,7 @@ BEGIN
  IF (SELECT count(*) FROM ticket_types_public)<>3
   OR (SELECT online_sale_mode FROM ticket_types_public WHERE id=fixture_id(3)) <> 'standalone'
   OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='ticket_types_public' AND column_name='unlock_code')
+  OR NOT (SELECT reloptions @> ARRAY['security_invoker=true','security_barrier=true'] FROM pg_class WHERE oid='public.ticket_types_public'::regclass)
  THEN RAISE EXCEPTION 'public catalog regression'; END IF;
 END $$;
 -- 10 = valid member basket, 11 = no admission, 12 = guest, 13 = other event's

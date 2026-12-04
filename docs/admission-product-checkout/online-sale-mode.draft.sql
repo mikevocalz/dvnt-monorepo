@@ -5,14 +5,22 @@ ALTER TABLE public.ticket_types ADD COLUMN online_sale_mode text NOT NULL DEFAUL
   CHECK (online_sale_mode IN ('standalone','with_admission')
     AND (online_sale_mode <> 'with_admission' OR (category IS NOT DISTINCT FROM 'product' AND coalesce(price_cents,0)>0)));
 DO $$
-DECLARE cols text;
+DECLARE prior_view text;
 BEGIN
-  SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols
-    FROM information_schema.columns WHERE table_schema='public' AND table_name='ticket_types_public';
-  IF cols IS NULL OR EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_schema='public' AND table_name='ticket_types_public' AND column_name='unlock_code')
-    THEN RAISE EXCEPTION 'Expected safe buyer catalog'; END IF;
-  EXECUTE format('CREATE OR REPLACE VIEW public.ticket_types_public WITH (security_invoker=false, security_barrier=true) AS SELECT %s, online_sale_mode FROM public.ticket_types WHERE is_active IS TRUE AND public.can_view_event(event_id)',cols);
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='ticket_types_public' AND column_name='unlock_code')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='ticket_types_public' AND column_name='id') THEN
+    RAISE EXCEPTION 'Expected safe buyer catalog';
+  END IF;
+  -- Keep the deployed projection, predicates and view options. In particular,
+  -- don't replace production RLS semantics with the staging fixture predicate.
+  SELECT rtrim(pg_get_viewdef('public.ticket_types_public'::regclass, true), E';\n\r\t ')
+    INTO prior_view;
+  EXECUTE format('CREATE OR REPLACE VIEW public.ticket_types_public AS
+    SELECT catalog.*, modes.online_sale_mode
+      FROM (%s) AS catalog
+      JOIN public.ticket_types AS modes ON modes.id=catalog.id', prior_view);
 END $$;
 
 CREATE FUNCTION public.guard_linked_admission_hold() RETURNS trigger
