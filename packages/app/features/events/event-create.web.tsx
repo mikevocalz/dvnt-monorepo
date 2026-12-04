@@ -1,3 +1,4 @@
+import { EventFlyerDropZone } from "./ui/event-flyer-drop-zone.web";
 import { EventLynkSetup } from "./ui/EventLynkSetup.web";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
@@ -712,10 +713,12 @@ export function CreateEventScreen() {
   // the previously-picked image stays as the fallback. Uploading an image
   // when a video is already set lands it in the fallback slot. Uploading an
   // image when there's no video makes it the primary.
-  const onVideoFlyerPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.currentTarget.value = "";
-    if (!file || publishLock.current) return;
+  const onVideoFlyerPick = async (file: File) => {
+    if (publishLock.current) return;
+    if (!browserFileMime(file).startsWith("video/")) {
+      showToast("error", "Choose a video", "Add an MP4 or MOV to the video flyer slot.");
+      return;
+    }
     try {
       const prepared = await flyerPreparation.prepare(file);
       if (!prepared) return;
@@ -735,22 +738,26 @@ export function CreateEventScreen() {
     }
   };
 
-  const onImageFlyerPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!browserFileMime(file).startsWith("image/")) return;
-    flyerPreparation.cancel();
+  const onImageFlyerPick = (file: File) => {
+    if (publishLock.current) return;
+    if (!browserFileMime(file).startsWith("image/")) {
+      showToast("error", "Choose an image", "Add a photo to the image flyer slot.");
+      return;
+    }
     const url = URL.createObjectURL(typedBrowserFile(file));
-    if (s.flyerMediaType === "video" && s.flyerImage) {
+    const current = useCreateEventStore.getState();
+    if (current.flyerMediaType === "video" && current.flyerImage) {
       // Video is in the primary slot — this image becomes the fallback.
-      s.setFlyerFallbackImage(url);
+      current.setFlyerFallbackImage(url);
     } else {
       // No video present — image takes the primary slot.
-      s.setFlyerImage(url);
-      s.setFlyerMediaType("image");
+      current.setFlyerImage(url);
+      current.setFlyerMediaType("image");
     }
-    e.currentTarget.value = "";
   };
+
+  const onMultipleFlyerFiles = () =>
+    showToast("error", "One file per slot", "Drop one image or video at a time.");
 
   const isVideo = s.flyerMediaType === "video";
   const publishing = busy || createEvent.isPending;
@@ -946,7 +953,14 @@ export function CreateEventScreen() {
                 {/* Video flyer (priority). */}
                 <div className="flex flex-col gap-1.5">
                   <span className={labelCls}>Video flyer (priority)</span>
-                  <label style={{ aspectRatio: EVENT_FLYER_ASPECT }} className="relative flex w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-white/20 bg-white/[0.03] text-white/55">
+                  <EventFlyerDropZone
+                    accept="video/*"
+                    label="Upload video flyer"
+                    aspectRatio={EVENT_FLYER_ASPECT}
+                    disabled={publishing}
+                    onFile={onVideoFlyerPick}
+                    onMultiple={onMultipleFlyerFiles}
+                  >
                     {isVideo && s.flyerImage ? (
                       <video
                         src={s.flyerImage}
@@ -957,17 +971,10 @@ export function CreateEventScreen() {
                     ) : (
                       <>
                         <ImagePlus size={22} />
-                        <span className="text-xs">Upload .mp4 / .mov</span>
+                        <span className="text-xs">Drop video or choose file</span>
                       </>
                     )}
-                    <input
-                      type="file"
-                      accept="video/*"
-                      aria-label="Upload video flyer"
-                      className="hidden"
-                      onChange={onVideoFlyerPick}
-                    />
-                  </label>
+                  </EventFlyerDropZone>
                   {isVideo && s.flyerImage ? (
                     <button
                       type="button"
@@ -995,7 +1002,14 @@ export function CreateEventScreen() {
                 {/* Image flyer (primary fallback). */}
                 <div className="flex flex-col gap-1.5">
                   <span className={labelCls}>Flyer image</span>
-                  <label style={{ aspectRatio: EVENT_FLYER_ASPECT }} className="relative flex w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-white/20 bg-white/[0.03] text-white/55">
+                  <EventFlyerDropZone
+                    accept="image/*"
+                    label="Upload flyer image"
+                    aspectRatio={EVENT_FLYER_ASPECT}
+                    disabled={publishing}
+                    onFile={onImageFlyerPick}
+                    onMultiple={onMultipleFlyerFiles}
+                  >
                     {(() => {
                       const url = isVideo ? s.flyerFallbackImage : s.flyerImage;
                       return url ? (
@@ -1008,18 +1022,11 @@ export function CreateEventScreen() {
                       ) : (
                         <>
                           <ImagePlus size={22} />
-                          <span className="text-xs">Upload image</span>
+                          <span className="text-xs">Drop image or choose file</span>
                         </>
                       );
                     })()}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      aria-label="Upload flyer image"
-                      className="hidden"
-                      onChange={onImageFlyerPick}
-                    />
-                  </label>
+                  </EventFlyerDropZone>
                   {(isVideo ? s.flyerFallbackImage : s.flyerImage) ? (
                     <button
                       type="button"

@@ -12,6 +12,8 @@
  * are role-less <button>s with colour-only selection — invisible to AT.
  */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
 import { collectPageErrors, gotoAuthed } from "../support/session";
 
@@ -58,6 +60,56 @@ test.describe("event composer (authed, no publish)", () => {
     // silent redirect to a live /events/<id>.
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page).toHaveURL(/\/feed\/events\/create/);
+  });
+
+  test("image and video flyers accept dropped files and keep the picker", async ({ page }) => {
+    // Keep this local to the composer: no media upload or saved draft.
+    await page.route("**/*", (route) => {
+      const method = route.request().method();
+      const url = route.request().url();
+      if (method !== "GET" && /(?:event.?draft|media.?upload)/i.test(url)) {
+        return route.abort();
+      }
+      return route.fallback();
+    });
+    await gotoAuthed(page, "/feed/events/create");
+    const image = page.locator('[data-event-flyer-drop="image/*"]');
+    const video = page.locator('[data-event-flyer-drop="video/*"]');
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==", "base64");
+    const mp4 = readFileSync(resolve(__dirname, "../../../../packages/app/assets/dvntappbackground.mp4"));
+
+    const drop = async (target: typeof image, name: string, type: string, bytes: Buffer) => {
+      const dataTransfer = await page.evaluateHandle(({ name, type, base64 }) => {
+        const transfer = new DataTransfer();
+        const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        transfer.items.add(new File([data], name, { type }));
+        return transfer;
+      }, { name, type, base64: bytes.toString("base64") });
+      try {
+        await target.dispatchEvent("dragover", { dataTransfer });
+        await expect(target).toHaveClass(/border-white\/80/);
+        await target.dispatchEvent("drop", { dataTransfer });
+        await expect(target).not.toHaveClass(/border-white\/80/);
+      } finally {
+        await dataTransfer.dispose();
+      }
+    };
+
+    await drop(image, "flyer.png", "image/png", png);
+    const poster = image.locator("img");
+    await expect(poster).toHaveAttribute("src", /^blob:/);
+    const posterSrc = await poster.getAttribute("src");
+
+    await drop(video, "wrong-slot.png", "image/png", png);
+    await expect(video.locator("video")).toHaveCount(0);
+    await drop(video, "flyer.mp4", "video/mp4", mp4);
+    await expect(video.locator("video")).toHaveAttribute("src", /^blob:/);
+    await expect(poster).toHaveAttribute("src", posterSrc!);
+
+    await page.getByLabel("Upload flyer image", { exact: true })
+      .setInputFiles({ name: "replacement.png", mimeType: "image/png", buffer: png });
+    await expect(poster).not.toHaveAttribute("src", posterSrc!);
+    await expect(video.locator("video")).toHaveCount(1);
   });
 
   test.describe("a11y findings (documented, expected-fail)", () => {
