@@ -36,3 +36,17 @@ export function admitsLinkedProductCart(
   }
   return productCount > 0 && productCount <= admissionCount;
 }
+
+/** Read only the server-owned sale mode and category. A failed read blocks
+ * the affected checkout rather than silently permitting a different basket. */
+export async function checkLinkedProductCart(
+  db: { from(table: string): { select(cols: string): { in(key: string, ids: string[]): PromiseLike<{
+    data: ServerTier[] | null; error: unknown;
+  }> } } },
+  eventId: number, buyerId: string, lines: readonly CartLine[],
+): Promise<boolean> {
+  const ids = [...new Set(lines.flatMap(l => l.tierId ? [l.tierId] : []))];
+  if (!ids.length) return true;
+  const { data, error } = await db.from("ticket_types").select("id,event_id,category,online_sale_mode").in("id", ids);
+  return !error && !!data && data.length === ids.length && admitsLinkedProductCart(eventId, buyerId, lines, data);
+}

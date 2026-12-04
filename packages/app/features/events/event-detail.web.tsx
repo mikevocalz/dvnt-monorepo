@@ -20,7 +20,7 @@ import { canEditEvent, canScanTickets, canViewFullRoster } from "@dvnt/app/lib/e
  * tiers, Attendees, Location (+ Maps), Tags, Disclaimers — plus a header menu
  * popover (Share / Edit / Report / Delete). Raw semantic tags + Tailwind; Solito.
  */
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter, usePathname, useSearchParams } from "solito/navigation";
@@ -153,6 +153,7 @@ import {
   effectiveAddonUnitPriceCents,
   tierDisplayPriceCents,
   tierAvailable,
+  tierIsPurchasable,
 } from "@dvnt/app/lib/tickets/pricing";
 import { addonsApi, type AddonRecord } from "@dvnt/app/lib/api/addons";
 import {
@@ -901,7 +902,7 @@ export function EventDetailScreen() {
     event: full,
     eventPending: eventQuery.isPending || (!full && eventQuery.isFetching),
     eventError: eventQuery.isError,
-    tiers: ticketTypesQuery.data as TicketTypeRecord[] | undefined,
+    tiers: Array.isArray(ticketTypesQuery.data) ? liveList.filter(t => !isLinkedProduct(t)) : undefined,
     tiersPending:
       ticketTypesQuery.isPending ||
       (ticketTypesQuery.isFetching &&
@@ -958,7 +959,7 @@ export function EventDetailScreen() {
   ];
   // A live null start also overrides an older delayed date in the aggregate.
   const { visible: buyerVisibleTiers, hasLockedTiers } = filterBuyerVisibleTiers(
-    displayTiers.map((tier) => ({ ...tier, ...liveById(tier.id) })),
+    displayTiers.map((tier) => ({ ...tier, ...liveById(tier.id) })).filter(t => !isLinkedProduct(t)),
     unlockedSet,
     saleNow,
   );
@@ -2250,13 +2251,17 @@ export function EventDetailScreen() {
           (t) => String(t.id) === String(selectedTierId),
         )}
         addons={eventAddons}
+        linkedProducts={isAuthenticated && selectedCheckoutTier && (selectedCheckoutTier.category ?? "admission") === "admission"
+          ? liveList.filter(t => productCanBeAdded(t, saleNow) && ticketPurchaseAllowance(t, ownedTickets) > 0)
+            .map(tier => ({ tier, max: ticketPurchaseAllowance(tier, ownedTickets) }))
+          : []}
         maxQuantity={selectedAllowance}
         qty={ticketQty}
         setQty={setTicketQty}
         promoCode={promoCode}
         setPromoCode={setPromoCode}
         isCheckingOut={isCheckingOut}
-        onCheckout={async () => {
+        onCheckout={async (linked) => {
           if (!useEventDetailUiStore.getState().checkoutOpen || isCheckingOut) return;
           const tier = (liveTicketTypes as TicketTypeRecord[]).find(
             (t) => String(t.id) === String(selectedTierId),
@@ -2295,8 +2300,15 @@ export function EventDetailScreen() {
           const upsell = useAddonUpsellStore.getState();
           const selections =
             upsell.eventId === eventId ? upsell.selectionList() : [];
+          const extra = linked && liveList.find(t => t.id === linked.id);
+          if (linked && (!extra || !isAuthenticated || (tier.category ?? "admission") !== "admission" ||
+              !productCanBeAdded(extra, Date.now()) || !Number.isSafeInteger(linked.quantity) ||
+              linked.quantity < 1 || linked.quantity > Math.min(ticketQty, ticketPurchaseAllowance(extra, ownedTickets)))) {
+            showToast("error", "Add-on unavailable", "Remove the extra or adjust the quantity.");
+            return;
+          }
           const tierIsPaid = (tier.price_cents ?? 0) > 0;
-          if (selections.length > 0 || tierIsPaid) {
+          if (selections.length > 0 || extra || tierIsPaid) {
             const cartStore = useCartStore.getState();
             // A payment-bound cart must be recovered, not replaced by a new
             // idempotency key after Back navigation or a second click.
@@ -2317,6 +2329,10 @@ export function EventDetailScreen() {
                 tierName: tier.name,
                 eventTitle: e.title ?? "Event",
               },
+            });
+            if (linked && extra) cartStore.addLineItem(eventId, {
+              category: "product", tierId: extra.id, quantity: linked.quantity, unitPriceCents: extra.price_cents,
+              metadata: { tierName: extra.name, eventTitle: e.title ?? "Event" },
             });
             for (const sel of selections) {
               const addon = eventAddons.find((a) => a.id === sel.addonId);
@@ -2711,6 +2727,15 @@ export default EventDetailScreen;
  * drag-to-dismiss) that collects quantity + promo code and fires the real
  * useTicketCheckout flow via onCheckout. Mirrors native's checkout sheet.
  */
+function isLinkedProduct(tier: { category?: unknown; online_sale_mode?: unknown }) {
+  return tier.category === "product" && tier.online_sale_mode === "with_admission";
+}
+function productCanBeAdded(tier: TicketTypeRecord, now: number) {
+  return isLinkedProduct(tier) && tier.is_active && (tier.tier_visibility == null || tier.tier_visibility === "public") &&
+    tier.currency?.toLowerCase() === "usd" && tierIsPurchasable({ ...tier, status: tier.status ?? undefined }, now);
+}
+type LinkedChoice = { id: string; quantity: number };
+
 function CheckoutSheet({
   open,
   onClose,
@@ -2718,6 +2743,7 @@ function CheckoutSheet({
   eventTitle,
   tier,
   addons,
+  linkedProducts,
   maxQuantity,
   qty,
   setQty,
@@ -2732,14 +2758,20 @@ function CheckoutSheet({
   eventTitle: string;
   tier: TicketTypeRecord | undefined;
   addons: AddonRecord[];
+  linkedProducts: { tier: TicketTypeRecord; max: number }[];
   maxQuantity: number;
   qty: number;
   setQty: (q: number) => void;
   promoCode: string;
   setPromoCode: (c: string) => void;
   isCheckingOut: boolean;
-  onCheckout: () => void;
+  onCheckout: (linked?: LinkedChoice) => void;
 }) {
+  const [linked, setLinked] = useState<LinkedChoice>();
+  useEffect(() => { setLinked(undefined); }, [open, eventId, tier?.id]);
+  const product = linkedProducts.find(p => p.tier.id === linked?.id);
+  const linkedValid = !linked || (!!product && linked.quantity <= Math.min(qty, product.max));
+  const linkedCost = linked && linkedValid && product ? linked.quantity * product.tier.price_cents : 0;
   const maxPer = maxQuantity;
   const subtotalCents = (tier?.price_cents ?? 0) * qty;
 
@@ -2748,8 +2780,8 @@ function CheckoutSheet({
     s.eventId === eventId ? s.selections : undefined,
   );
   const selectionList = upsellSelections ? Object.values(upsellSelections) : [];
-  const addonPreviewCents = addonSelectionsTotalCents(addons, selectionList);
-  const hasAddonSelections = selectionList.length > 0;
+  const addonPreviewCents = addonSelectionsTotalCents(addons, selectionList) + linkedCost;
+  const hasAddonSelections = selectionList.length > 0 || !!linked;
 
   const promoterRef = usePromoterRefStore(
     (s) => s.refs[String(eventId)] ?? null,
@@ -2794,9 +2826,9 @@ function CheckoutSheet({
     promoterDiscountBps,
     promo: appliedPromo,
     addonCents: addonPreviewCents,
-    addonQuantity: selectionList.reduce((n, sel) => n + sel.quantity, 0),
+    addonQuantity: selectionList.reduce((n, sel) => n + sel.quantity, 0) + (linked?.quantity ?? 0),
     addonFeeQuantity: selectionList.reduce((n, sel) =>
-      n + (addonSelectionsTotalCents(addons, [sel]) > 0 ? sel.quantity : 0), 0),
+      n + (addonSelectionsTotalCents(addons, [sel]) > 0 ? sel.quantity : 0), 0) + (linkedCost > 0 ? linked!.quantity : 0),
   });
   const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 
@@ -2896,6 +2928,33 @@ function CheckoutSheet({
           />
         ) : null}
 
+        {linkedProducts.length > 0 ? (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-semibold text-white">Add to your ticket</legend>
+            {linkedProducts.map(({ tier: extra, max }) => (
+              <label key={extra.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 px-3 py-2">
+                <span className="text-sm">{extra.name} · {money(extra.price_cents)} each</span>
+                <select aria-label={`Quantity for ${extra.name}`}
+                  className="rounded-lg bg-[#161616] px-2 py-1 text-white"
+                  value={linked?.id === extra.id ? linked.quantity : 0}
+                  onChange={event => {
+                    const quantity = Number(event.target.value);
+                    setLinked(quantity ? { id: extra.id, quantity } : undefined);
+                  }}>
+                  <option value={0}>None</option>
+                  {Array.from({ length: Math.min(qty, max, 20) }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {!linkedValid ? (
+          <p role="alert" className="text-sm text-[#FC253A]">
+            The extra is not available for that quantity.
+            <button type="button" className="ml-2 underline" onClick={() => setLinked(undefined)}>Remove extra</button>
+          </p>
+        ) : null}
+
         {/* Price breakdown */}
         <div className="flex flex-col gap-1.5 border-t border-white/10 pt-3">
           {addonPreviewCents > 0 ? (
@@ -2948,8 +3007,8 @@ function CheckoutSheet({
         <CheckoutPhoneField />
 
         <button
-          onClick={() => { if (codeReady) onCheckout(); }}
-          disabled={isCheckingOut || !tier || !codeReady || qty > maxPer || maxPer <= 0}
+          onClick={() => { if (codeReady && linkedValid) onCheckout(linked); }}
+          disabled={isCheckingOut || !tier || !codeReady || !linkedValid || qty > maxPer || maxPer <= 0}
           className="w-full h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
         >
           {isCheckingOut

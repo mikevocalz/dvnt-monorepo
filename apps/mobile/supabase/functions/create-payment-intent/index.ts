@@ -293,6 +293,9 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
       );
     }
 
+    if (ticketType.category === "product" && ticketType.online_sale_mode === "with_admission") {
+      return json({ error: "Add this extra to an admission ticket in the same checkout.", code: "linked_product_requires_admission" }, 409);
+    }
     if (ticketType.max_per_order > 0 && quantity > ticketType.max_per_order) {
       return json({ error: `Limit ${ticketType.max_per_order} per order for this ticket.`, code: "order_limit" }, 400);
     }

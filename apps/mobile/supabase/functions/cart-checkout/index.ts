@@ -1,4 +1,5 @@
 import { canAccessEvent } from "../_shared/event-access.ts";
+import { checkLinkedProductCart } from "../_shared/linked-admission-product.ts";
 /**
  * cart-checkout Edge Function
  *
@@ -265,6 +266,13 @@ Deno.serve(withSentry("cart-checkout", async (req: Request) => {
       return errorResponse("Could not load cart line items", 500);
     }
     if (!lineItems?.length) return errorResponse("Cart is empty", 400);
+    if (Deno.env.get("DVNT_LINKED_ADMISSION_PRODUCTS") === "true" &&
+        !(await checkLinkedProductCart(supabase, Number(cart.event_id), authId,
+          (lineItems as CartLineItemRow[]).map(l => ({
+            tierId: l.tier_id, category: l.category, quantity: l.quantity,
+          }))))) {
+      return errorResponse("Add this extra to an admission ticket in the same checkout.", 409);
+    }
 
     const { data: activeHolds, error: holdsError } = await supabase
       .from("cart_holds")
