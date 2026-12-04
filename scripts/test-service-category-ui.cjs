@@ -64,14 +64,16 @@ const mocks = {
   const host=document.createElement('div');document.body.append(host);renderer=f.createRoot(host);
   const button=text=>[...host.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
   const click=async text=>{const b=button(text);assert.ok(b,`button ${text} exists`);assert.equal(b.disabled,false);await flush(()=>b.click());};
-  const assertService=()=>{assert.ok(button('Service'));assert.equal(button('Service').getAttribute('aria-pressed'),'true');assert.equal(button('GA'),undefined);assert.equal(button('ga'),undefined);assert.equal(button('VIP'),undefined);assert.match(host.textContent,/Does not include event admission/);};
+  const assertService=()=>{assert.ok(button('Service'));assert.equal(button('Service').getAttribute('aria-pressed'),'true');assert.equal(button('GA'),undefined);assert.equal(button('ga'),undefined);assert.equal(button('VIP'),undefined);assert.match(host.textContent,/Sold separately without event admission, such as coat check or bottle service\./);};
   await flush(()=>renderer.render(f.React.createElement(f.Edit)));await flush();
   assertService();assert.equal(f.editStore.getState().ticketTiers[0].tierType,'ga');
   // Changing a former free-admission style into a service must not lock price.
   await flush(()=>f.editStore.getState().updateTier(0,{tier:'free'}));
   assert.equal(host.querySelector('input[inputmode=decimal]').disabled,false);
   await flush(()=>f.editStore.getState().updateTier(0,{tier:'ga',priceDollars:'10'}));
-  await click('Add-on');assert.equal(button('GA'),undefined);assert.equal(button('Add-on').getAttribute('aria-pressed'),'true');
+  await click('Standalone');assert.equal(button('GA'),undefined);assert.equal(button('Standalone').getAttribute('aria-pressed'),'true');
+  assert.equal(f.editStore.getState().ticketTiers[0].category,'product');
+  assert.match(host.textContent,/Sold separately without event admission\. To attach it to admission, use Ticket add-ons and choose Per ticket\./);
   await click('Service');assertService();
   await click('Admission');assert.ok(button('GA'));assert.ok(button('ga'));
   await click('Service');assertService();await click('Save changes');await flush();
