@@ -17,6 +17,7 @@ import {
 } from "@dvnt/app/lib/api/addons";
 import {
   addonTypeSupportsVariants,
+  changeDraftAddonType,
   newDraftAddon,
   newVariantRow,
   variantDisplayName,
@@ -108,14 +109,7 @@ export function AddonsEditorNative({
                   key={o.value}
                   label={o.label}
                   selected={addon.addonType === o.value}
-                  onPress={() =>
-                    update(idx, {
-                      addonType: o.value,
-                      ...(addonTypeSupportsVariants(o.value)
-                        ? {}
-                        : { variants: [] }),
-                    })
-                  }
+                  onPress={() => update(idx, changeDraftAddonType(addon, o.value))}
                 />
               ))}
             </View>

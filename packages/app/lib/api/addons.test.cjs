@@ -104,3 +104,41 @@ test('inserted ID is retained when final parent flag update fails', async () => 
   await assert.rejects(h.addonsApi.syncVariants('addon', [variant()], (i, row) => persisted.push([i, row.id])));
   assert.deepEqual(persisted, [[0, 'saved-v']]);
 });
+
+test('Access can be selected by organizers and saved as a redeemable add-on', async () => {
+  const h = harness([ok({ id: 'access-created', addon_type: 'access', binding_mode: 'per_ticket', is_redeemable: true })]);
+  const access = h.ADDON_TYPE_OPTIONS.find(({value}) => value === 'access');
+  assert.equal(access.label, 'Access');
+  assert.match(access.hint, /not an admission ticket/i);
+  const formExports = {};
+  const form = ts.transpileModule(fs.readFileSync(`${__dirname}/../../features/events/create/addon-form.ts`, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(form, { exports: formExports, require: name => {
+    if (name.endsWith('/api/addons')) return h;
+    assert.match(name, /tickets\/pricing$/);
+    const pricingExports = {};
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync(`${__dirname}/../tickets/pricing.ts`, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText, { exports: pricingExports });
+    return pricingExports;
+  } });
+  const draft = { ...formExports.newDraftAddon(), name: 'Extended hours', description: 'After 6 AM', priceDollars: '15', variants: [{size:'M'}] };
+  const selected = { ...draft, ...formExports.changeDraftAddonType(draft, 'access') };
+  assert.equal(selected.variants.length, 0);
+  const params = formExports.draftAddonToCreateParams(selected, '42');
+  assert.equal(params.addonType, 'access');
+  assert.equal(params.bindingMode, 'per_ticket');
+  assert.equal(params.isRedeemable, true);
+  assert.equal(params.priceCents, 1500);
+  const saved = await h.addonsApi.create(params);
+  assert.equal(h.calls[0].table, 'ticket_addons');
+  assert.equal(h.calls[0].insert[0].addon_type, 'access');
+  assert.equal(h.calls[0].insert[0].description, 'After 6 AM');
+  assert.equal(h.calls[0].insert[0].is_redeemable, true);
+  const hydrated = formExports.addonRecordToDraft(saved);
+  assert.equal(hydrated.addonType, 'access');
+  assert.equal(hydrated.bindingMode, 'per_ticket');
+  assert.equal(hydrated.isRedeemable, true);
+  assert.equal(Object.keys(formExports.changeDraftAddonType({...hydrated, isRedeemable: false}, 'access')).length, 0);
+});
