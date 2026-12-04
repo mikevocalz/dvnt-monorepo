@@ -28,9 +28,10 @@ export async function renderTemplateSvg(
 export async function renderEditorialCards(
   input: Omit<EditorialTemplateInput, "format">,
   fonts: readonly SatoriFontConfig[],
+  formats: readonly TemplateFormat[] = ["feed", "story"],
 ): Promise<readonly RenderedCard[]> {
   const cards: RenderedCard[] = [];
-  for (const format of ["feed", "story"] as const) {
+  for (const format of formats) {
     const dimensions = FORMAT_DIMENSIONS[format];
     const node = renderTemplateForAccount({ ...input, format });
     const svg = await renderTemplateSvg(node, dimensions.width, dimensions.height, fonts);
@@ -41,7 +42,7 @@ export async function renderEditorialCards(
 
 export async function svgToWebp(svg: string): Promise<Buffer> {
   const sharp = (await import("sharp")).default;
-  return sharp(Buffer.from(svg, "utf8"), { density: 150 })
+  return sharp(Buffer.from(svg, "utf8"))
     .webp({ quality: 88 })
     .toBuffer();
 }

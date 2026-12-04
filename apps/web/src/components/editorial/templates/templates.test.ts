@@ -99,3 +99,55 @@ test("feed and story formats differ in layout dimensions", () => {
   assert.ok(feed.includes("1350"), "feed tree should carry the 1350 height");
   assert.ok(story.includes("1920"), "story tree should carry the 1920 height");
 });
+
+test("templates compose optional artwork as an image layer", () => {
+  const artwork = {
+    url: "https://cdn.example.test/editorial-artwork.jpg",
+    altText: "Artwork supplied for the card",
+    attribution: "Image courtesy of a fixture",
+    width: 1200,
+    height: 900,
+  };
+  for (const account of editorialAccounts) {
+    const images: SatoriNode[] = [];
+    const walk = (child: SatoriChild): void => {
+      if (!child || typeof child !== "object") return;
+      if (Array.isArray(child)) {
+        child.forEach(walk);
+        return;
+      }
+      const element = child as SatoriNode;
+      if (element.type === "img") images.push(element);
+      walk(element.props.children);
+    };
+    walk(templateRenderers[account.handle]({ ...makeInput(account), artwork }));
+    assert.ok(images.length >= 1, `${account.handle} did not compose artwork`);
+    assert.equal(images[0].props.src, artwork.url);
+    assert.equal(images[0].props.alt, artwork.altText);
+  }
+});
+
+
+test("cosmic horoscope details vary accent colors while preserving the shared structure", () => {
+  const account = editorialAccounts.find((candidate) => candidate.handle === "@dvntcosmic")!;
+  const horoscope = {
+    signLabel: "Aries",
+    glyph: "?",
+    element: "fire",
+    modality: "cardinal",
+    energy: "Directed spark",
+    luckyColour: "Ember red",
+    luckyNumber: 1,
+    compatibleSign: "Leo",
+    visualAccent: "#FF6B4A",
+    visualSecondary: "#B79CFF",
+  };
+  const base = serializeNode(templateRenderers["@dvntcosmic"]({ ...makeInput(account), horoscope }));
+  const changed = serializeNode(templateRenderers["@dvntcosmic"]({
+    ...makeInput(account),
+    horoscope: { ...horoscope, visualAccent: "#43D7E8", visualSecondary: "#A78BFA" },
+  }));
+  assert.notEqual(base, changed);
+  assert.ok(base.includes("#ff6b4a".toLowerCase()) || base.includes("#FF6B4A"), "cosmic template should use the sign accent");
+  assert.ok(changed.includes("#43D7E8"), "changed sign accent should flow through the shared template");
+});

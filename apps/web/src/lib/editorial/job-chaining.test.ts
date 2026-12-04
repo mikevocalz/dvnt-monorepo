@@ -86,7 +86,7 @@ test("publish job rows use the content schedule and a deterministic key", () => 
   assert.equal(publishJobIdempotencyKey("content-1"), "publish_content-1");
 });
 
-test("horoscope slots run aries 07:00 through pisces 08:50 Eastern in ten-minute steps", () => {
+test("horoscope slots run aries 05:00 through pisces 13:15 Eastern in forty-five-minute steps", () => {
   // 2026-11-29 is after the November daylight-saving transition, so Eastern is UTC-5.
   const editorialDate = "2026-11-29";
   const signs = zodiacSignSchema.options;
@@ -96,11 +96,11 @@ test("horoscope slots run aries 07:00 through pisces 08:50 Eastern in ten-minute
     assert.ok(slot, `slot exists for ${sign}`);
     return slot;
   });
-  assert.equal(slots[0]!.publishAt.toISOString(), "2026-11-29T12:00:00.000Z", "aries publishes 07:00 Eastern");
-  assert.equal(slots[11]!.publishAt.toISOString(), "2026-11-29T13:50:00.000Z", "pisces publishes 08:50 Eastern");
+  assert.equal(slots[0]!.publishAt.toISOString(), "2026-11-29T10:00:00.000Z", "aries publishes 05:00 Eastern");
+  assert.equal(slots[11]!.publishAt.toISOString(), "2026-11-29T18:15:00.000Z", "pisces publishes 13:15 Eastern");
   for (let index = 1; index < slots.length; index += 1) {
     const gap = slots[index]!.publishAt.getTime() - slots[index - 1]!.publishAt.getTime();
-    assert.equal(gap, 10 * 60_000, `exactly ten minutes between ${signs[index - 1]} and ${signs[index]}`);
+    assert.equal(gap, 45 * 60_000, `exactly forty-five minutes between ${signs[index - 1]} and ${signs[index]}`);
     assert.equal(slots[index]!.sequence, index);
   }
 });
@@ -108,7 +108,7 @@ test("horoscope slots run aries 07:00 through pisces 08:50 Eastern in ten-minute
 test("horoscope slots respect daylight-saving time rather than a fixed offset", () => {
   // 2026-07-01 is inside daylight-saving time, so Eastern is UTC-4.
   const aries = horoscopeSlotForSign("acct-1", "2026-07-01", "aries");
-  assert.equal(aries?.publishAt.toISOString(), "2026-07-01T11:00:00.000Z", "07:00 EDT is 11:00 UTC");
+  assert.equal(aries?.publishAt.toISOString(), "2026-07-01T09:00:00.000Z", "05:00 EDT is 09:00 UTC");
 });
 
 function horoscopeFixture(): HoroscopeBatchOutput {
@@ -208,7 +208,7 @@ test("approved horoscope generation sets per-sign publish slots and enqueues twe
   for (const [index, sign] of zodiacSignSchema.options.entries()) {
     const content = state.insertedContents.find((row) => row.sign === sign);
     assert.ok(content, `content row exists for ${sign}`);
-    const expectedSlot = new Date(Date.UTC(2026, 10, 29, 12, 0, 0) + index * 10 * 60_000).toISOString();
+    const expectedSlot = new Date(Date.UTC(2026, 10, 29, 10, 0, 0) + index * 45 * 60_000).toISOString();
     assert.equal(content.publish_at, expectedSlot, `${sign} publish_at is the correct Eastern slot`);
 
     const renderJob = renderJobsBySign.get(sign);
@@ -282,7 +282,7 @@ test("horoscope retry converges on existing content, repairs publish_at and stil
   assert.ok(!state.insertedContents.some((row) => row.sign === "aries"), "aries content is never re-inserted");
 
   const repair = state.updatedContents.find((update) => update.id === "existing-aries");
-  assert.equal(repair?.patch.publish_at, "2026-11-29T12:00:00.000Z", "missing publish slot repaired on retry");
+  assert.equal(repair?.patch.publish_at, "2026-11-29T10:00:00.000Z", "missing publish slot repaired on retry");
 
   const ariesRender = state.insertedJobs.find((job) => (job.payload as { sign?: string }).sign === "aries");
   assert.ok(ariesRender, "existing content still gets its render job");

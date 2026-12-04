@@ -27,4 +27,4 @@ export function renderTemplateForAccount(input: EditorialTemplateInput): SatoriN
 }
 
 export { FORMAT_DIMENSIONS } from "./types.ts";
-export type { EditorialTemplateInput, SatoriNode, TemplateFormat, TemplateRenderer } from "./types.ts";
+export type { EditorialHoroscopeDetails, EditorialTemplateInput, SatoriNode, TemplateFormat, TemplateRenderer } from "./types.ts";

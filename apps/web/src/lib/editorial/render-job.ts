@@ -7,6 +7,16 @@ import { editorialMediaKey } from "./bunny.ts";
 import type { SatoriFontConfig } from "./fonts.ts";
 import { renderEditorialCards, svgToWebp } from "./render.ts";
 import { buildPublishJobRow } from "./job-chaining.ts";
+import type { EditorialAiImageService, PreparedArtworkByFormat } from "./image-generation.ts";
+import {
+  createOpenAiEditorialImageService,
+  evaluateEditorialAiImageGates,
+  prepareEditorialAiArtwork,
+  redactSecretMaterial,
+} from "./image-generation.ts";
+import type { RenderedCard } from "./render.ts";
+import type { EditorialHoroscopeDetails } from "../../components/editorial/templates/index.ts";
+import { cosmicSignSpecForName } from "./cosmic-signs.ts";
 
 export interface RenderJobDeps {
   store: EditorialStore;
@@ -14,6 +24,9 @@ export interface RenderJobDeps {
   fonts: readonly SatoriFontConfig[];
   now?: Date;
   convertSvg?: (svg: string) => Promise<Buffer>;
+  convertArtwork?: (bytes: Buffer) => Promise<Buffer>;
+  aiImageService?: EditorialAiImageService;
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface EditorialEndpointResult {
@@ -48,6 +61,7 @@ function storedPost(content: EditorialContentRow): StoredGeneratedPost {
   return {};
 }
 
+
 export interface TemplateContentFields {
   headline: string;
   summary: string;
@@ -55,6 +69,44 @@ export interface TemplateContentFields {
   kicker: string;
   dateLabel: string;
   altText: string;
+  horoscope?: EditorialHoroscopeDetails;
+}
+
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function asHoroscopeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 99 ? value : undefined;
+}
+
+function displaySignName(value: string): string {
+  return value.slice(0, 1).toUpperCase() + value.slice(1).toLowerCase();
+}
+
+function extractHoroscopeDetails(content: EditorialContentRow): EditorialHoroscopeDetails | undefined {
+  const raw = content.metadata.horoscope;
+  const record = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const sign = (asString(record.sign) ?? content.sign ?? "").toLowerCase();
+  if (!sign) return undefined;
+  try {
+    const spec = cosmicSignSpecForName(sign);
+    return {
+      signLabel: spec.label,
+      glyph: spec.glyph,
+      element: spec.element,
+      modality: spec.modality,
+      energy: asString(record.energy) ?? asString(record.todaysEnergy) ?? spec.energy,
+      luckyColour: asString(record.luckyColour) ?? spec.luckyColour,
+      luckyNumber: asHoroscopeNumber(record.luckyNumber) ?? spec.luckyNumber,
+      compatibleSign: displaySignName(asString(record.compatibleSign) ?? asString(record.mostCompatibleSign) ?? spec.compatibleSign),
+      visualAccent: spec.visualAccent,
+      visualSecondary: spec.visualSecondary,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 // Alt text always originates in the content input: the generated post when
@@ -72,12 +124,13 @@ export function extractTemplateFields(
   const metadataAlt = typeof content.metadata.altText === "string" ? content.metadata.altText : undefined;
   const altText = (post.altText ?? metadataAlt ?? "").trim()
     || `Editorial card for ${account.display_name} dated ${content.editorial_date}: ${headline}`;
-  return { headline, summary, caption, kicker, dateLabel: content.editorial_date, altText };
+  return { headline, summary, caption, kicker, dateLabel: content.editorial_date, altText, horoscope: extractHoroscopeDetails(content) };
 }
 
 export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBody): Promise<EditorialEndpointResult> {
   const { store } = deps;
   const now = deps.now ?? new Date();
+  const env = deps.env ?? process.env;
 
   const job = await store.getJob(input.jobId);
   if (!job) return { status: 404, body: { ok: false, error: "job_not_found" } };
@@ -148,13 +201,66 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
 
   try {
     const fields = extractTemplateFields(content, account);
-    const cards = await renderEditorialCards(
-      { ...fields, account: accountConfig },
-      deps.fonts,
-    );
+    const formats = content.kind === "horoscope" ? (["feed"] as const) : (["feed", "story"] as const);
+    const gates = evaluateEditorialAiImageGates({ env, systemSettings, account, content, job });
+    let artworkByFormat: PreparedArtworkByFormat = {};
+    if (gates.enabled) {
+      const service = deps.aiImageService ?? createOpenAiEditorialImageService({ env });
+      artworkByFormat = await prepareEditorialAiArtwork({
+        store,
+        uploader: deps.uploader,
+        service,
+        account,
+        accountConfig,
+        content,
+        job,
+        fields,
+        gates,
+        now,
+        convertToWebp: deps.convertArtwork,
+        formats,
+      });
+    }
+
+    const cards: RenderedCard[] = [];
+    if (gates.enabled) {
+      for (const format of formats) {
+        const artwork = artworkByFormat[format];
+        const renderedPair = await renderEditorialCards(
+          {
+            ...fields,
+            account: accountConfig,
+            ...(artwork
+              ? {
+                  artwork: {
+                    url: artwork.dataUri,
+                    altText: `${fields.altText}. AI-generated editorial artwork`,
+                    width: artwork.width,
+                    height: artwork.height,
+                  },
+                }
+              : {}),
+          },
+          deps.fonts,
+          [format],
+        );
+        const card = renderedPair.find((candidate) => candidate.format === format);
+        if (!card) throw new Error(`render missing ${format} card`);
+        cards.push(card);
+      }
+    } else {
+      cards.push(...await renderEditorialCards(
+        { ...fields, account: accountConfig },
+        deps.fonts,
+        formats,
+      ));
+    }
     const convert = deps.convertSvg ?? svgToWebp;
 
-    const renderLicence = "DVNT original rendered editorial template";
+    const aiArtworkActive = gates.enabled && Object.keys(artworkByFormat).length > 0;
+    const renderLicence = aiArtworkActive
+      ? "DVNT rendered editorial template containing AI-generated artwork"
+      : "DVNT original rendered editorial template";
     const reuseAllowed = true;
     const assets: {
       assetId: string;
@@ -166,8 +272,11 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
       altText: string;
       licence: string;
       reuse_allowed: boolean;
+      containsAiGeneratedArtwork?: boolean;
+      sourceArtworkAssetId?: string;
     }[] = [];
     for (const card of cards) {
+      const artwork = artworkByFormat[card.format];
       const webp = await convert(card.svg);
       const key = editorialMediaKey(account.user_id, now);
       const uploaded = await deps.uploader.upload({ key, bytes: webp, contentType: "image/webp" });
@@ -182,8 +291,30 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
         status: "approved",
         licence: renderLicence,
         reuse_allowed: reuseAllowed,
-        attribution: `${account.display_name} editorial template render`,
-        rights: { altText: fields.altText, format: card.format, licence: renderLicence, reuseAllowed, reuse_allowed: reuseAllowed },
+        attribution: artwork
+          ? `${account.display_name} editorial template render with AI-generated artwork`
+          : `${account.display_name} editorial template render`,
+        rights: {
+          altText: fields.altText,
+          format: card.format,
+          licence: renderLicence,
+          reuseAllowed,
+          reuse_allowed: reuseAllowed,
+          ...(artwork
+            ? {
+                containsAiGeneratedArtwork: true,
+                aiArtwork: {
+                  assetId: artwork.assetId,
+                  url: artwork.url,
+                  provider: artwork.provider,
+                  model: artwork.model,
+                  promptHash: artwork.promptHash,
+                  contentHash: artwork.contentHash,
+                  referenceOnly: true,
+                },
+              }
+            : {}),
+        },
       });
       assets.push({
         assetId,
@@ -195,6 +326,7 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
         altText: fields.altText,
         licence: renderLicence,
         reuse_allowed: reuseAllowed,
+        ...(artwork ? { containsAiGeneratedArtwork: true, sourceArtworkAssetId: artwork.assetId } : {}),
       });
     }
 
@@ -207,6 +339,12 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
         altText: asset.altText,
         licence: asset.licence,
         reuse_allowed: asset.reuse_allowed,
+        ...(asset.containsAiGeneratedArtwork
+          ? {
+              containsAiGeneratedArtwork: true,
+              sourceArtworkAssetId: asset.sourceArtworkAssetId,
+            }
+          : {}),
       })),
     };
     await store.updateContent(content.id, {
@@ -246,7 +384,8 @@ export async function executeRenderJob(deps: RenderJobDeps, input: DispatcherBod
       body: { ok: true, jobId: job.id, contentId: content.id, altText: fields.altText, assets, publishJob: publishOutcome },
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "render failed";
+    const rawMessage = error instanceof Error ? error.message : "render failed";
+    const message = redactSecretMaterial(rawMessage, env);
     await safeComplete(store, job.id, "failed", message.slice(0, 500));
     return { status: 500, body: { ok: false, error: "render_failed" } };
   }

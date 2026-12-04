@@ -334,12 +334,12 @@ test("a muted editorial author is removed entirely while member posts remain", (
   assert.deepEqual(masonryPosts(slots).map((post) => post.id), ["m0", "m1"]);
 });
 
-test("Home keeps only the member-sign Cosmic post from a load", () => {
+test("Home releases every Cosmic post through editorial spacing", () => {
   const input = [
     editorialPost("culture", { channel: "culture" }),
     editorialPost("cosmic-taurus", { channel: "cosmic", zodiacSign: "taurus" }),
     editorialPost("cosmic-leo", { channel: "cosmic", zodiacSign: "leo" }),
-    ...memberFixtures(16),
+    ...memberFixtures(24),
   ];
   const { slots } = buildFeedSlots<EditorialFixturePost, E>({
     ...base,
@@ -351,8 +351,8 @@ test("Home keeps only the member-sign Cosmic post from a load", () => {
   const ids = masonryPosts(slots).map((post) => post.id);
 
   assert.equal(ids.includes("cosmic-leo"), true);
-  assert.equal(ids.includes("cosmic-taurus"), false);
-  assert.equal(ids.filter((id) => id.startsWith("cosmic-")).length, 1);
+  assert.equal(ids.includes("cosmic-taurus"), true);
+  assert.equal(ids.filter((id) => id.startsWith("cosmic-")).length, 2);
   assert.equal(ids.includes("culture"), true);
 });
 

@@ -1,7 +1,7 @@
 // Editorial render worker endpoint. The dispatcher POSTs {jobId, idempotencyKey}
 // with the x-editorial-render-secret header. Renders exactly one job's content
-// unit through the brand template system and uploads feed and story webp cards
-// to Bunny Storage. Bunny keys never leave this server module.
+// unit through the brand template system and uploads the selected editorial webp cards
+// to Bunny Storage. Horoscope content intentionally renders only the feed card. Bunny keys never leave this server module.
 import { NextResponse } from "next/server";
 import { verifyEditorialSecret, secretFromHeaders } from "@/lib/editorial/auth";
 import { readBodyWithCap, parseJsonObject, validateDispatcherBody, BodyTooLargeError } from "@/lib/editorial/body";
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     const store = createSupabaseEditorialStore(client);
     const fonts = await loadEditorialFontsCached();
     const result = await executeRenderJob(
-      { store, uploader: createBunnyUploader(bunny), fonts },
+      { store, uploader: createBunnyUploader(bunny), fonts, env: process.env },
       body,
     );
     return NextResponse.json(result.body, { status: result.status });

@@ -47,16 +47,16 @@ test("fallback decision retries before cutoff, falls back after cutoff, or abort
   assert.equal(decideHoroscopeFallback({ primaryValid: true, now, retryUntil, fallbackAvailable: true }), "use_primary");
 });
 
-test("builds twelve independent jobs from Aries through Pisces with ten minute spacing", () => {
+test("builds twelve independent jobs from Aries through Pisces with forty five minute spacing", () => {
   const jobs = buildHoroscopeJobs({ accountId: "acct_dvntcosmic", editorialDate: "2026-11-29", batchHash: "abc" });
   assert.equal(jobs.length, 12);
   assert.deepEqual(jobs.map((job) => job.sign), [...zodiacOrder]);
-  assert.equal(jobs[0]?.slot.localTime, "07:00");
-  assert.equal(jobs[11]?.slot.localTime, "08:50");
+  assert.equal(jobs[0]?.slot.localTime, "05:00");
+  assert.equal(jobs[11]?.slot.localTime, "13:15");
   assert.equal(new Set(jobs.map((job) => job.uniquenessKey)).size, 12);
   assert.equal(new Set(jobs.map((job) => job.idempotencyKey)).size, 12);
   for (let index = 1; index < jobs.length; index += 1) {
-    assert.equal((jobs[index]!.publishAt.getTime() - jobs[index - 1]!.publishAt.getTime()) / 60_000, 10);
+    assert.equal((jobs[index]!.publishAt.getTime() - jobs[index - 1]!.publishAt.getTime()) / 60_000, 45);
   }
   for (const job of jobs) {
     assert.equal((job.expiresAt.getTime() - job.publishAt.getTime()) / 3_600_000, 3);

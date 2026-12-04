@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { createIgdbDraftAction, retryEditorialJobAction, triggerIgdbSyncAction } from '@/app/(frontend)/ai-studio/actions'
 import { DataState, JsonDetails, StatusPill } from '@/components/ai-studio/primitives'
+import { IgdbGameCardPreview } from '@/components/ai-studio/igdb-game-card-preview'
 import type {
   IgdbEdgeHealth,
   IgdbEditorialContentRow,
@@ -183,6 +184,7 @@ export function GamingDetail({
                 <DetailFact label="Genres">{game.genres.length > 0 ? game.genres.join(', ') : 'Unavailable'}</DetailFact>
                 <DetailFact label="Platforms">{game.platforms.length > 0 ? game.platforms.join(', ') : 'Unavailable'}</DetailFact>
               </dl>
+              <IgdbGameCardPreview game={game} />
               {game.releases.length > 0 ? (
                 <div className="aistudio-table-wrap">
                   <table className="aistudio-table">

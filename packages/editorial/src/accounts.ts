@@ -106,7 +106,7 @@ export const editorialAccounts: readonly EditorialAccountConfig[] = [
       motifs: ["crescent moons", "star charts", "metallic gold linework"],
       templates: ["cosmic-sign-card", "moon-phase-card", "transit-alert-card"],
     },
-    cadence: { timeZone: EDITORIAL_TIME_ZONE, kind: "interval", times: [{ hour: 7, minute: 0 }], intervalMinutes: 10, occurrences: 12 },
+    cadence: { timeZone: EDITORIAL_TIME_ZONE, kind: "interval", times: [{ hour: 5, minute: 0 }], intervalMinutes: 45, occurrences: 12 },
     approvalPolicy: autoValidation,
     dailyCap: 12,
     monthlyBudgetUsd: 8,

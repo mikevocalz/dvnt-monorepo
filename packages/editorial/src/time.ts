@@ -182,8 +182,8 @@ export function cosmicHoroscopeSlots(accountId: string, editorialDate: string): 
   return computeEditorialSlots(accountId, editorialDate, {
     timeZone: EDITORIAL_TIME_ZONE,
     kind: "interval",
-    times: [{ hour: 7, minute: 0 }],
-    intervalMinutes: 10,
+    times: [{ hour: 5, minute: 0 }],
+    intervalMinutes: 45,
     occurrences: 12,
   });
 }

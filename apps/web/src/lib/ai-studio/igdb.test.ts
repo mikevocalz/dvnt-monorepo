@@ -48,11 +48,14 @@ test('normalizes protocol-relative media URLs and image identifiers', () => {
     height: 352,
   }, 'cover')
   assert.equal(media?.key, 'cover:88')
-  assert.equal(media?.url, 'https://images.igdb.com/igdb/image/upload/t_cover_big/abc123.jpg')
+  assert.equal(media?.url, 'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/abc123.jpg')
   assert.equal(media?.gameKey, 'igdb:1942')
 
   const constructed = normalizeIgdbMedia({ igdb_id: 89, image_id: 'xyz789' }, 'screenshot')
-  assert.equal(constructed?.url, 'https://images.igdb.com/igdb/image/upload/t_cover_big/xyz789.jpg')
+  assert.equal(constructed?.url, 'https://images.igdb.com/igdb/image/upload/t_1080p/xyz789.jpg')
+
+  const thumbnail = normalizeIgdbMedia({ igdb_id: 90, image_id: 'thumb123', url: '//images.igdb.com/igdb/image/upload/t_thumb/thumb123.jpg' }, 'artwork')
+  assert.equal(thumbnail?.url, 'https://images.igdb.com/igdb/image/upload/t_1080p/thumb123.jpg')
 })
 
 test('normalizes release rows using upstream timestamps or dates', () => {

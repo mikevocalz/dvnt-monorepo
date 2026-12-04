@@ -22,7 +22,6 @@ import {
   editorialAuthorId,
   isCosmicEditorialPost,
   isEditorialPost as hasEditorialMarker,
-  selectCosmicPostForHome,
 } from "../../lib/posts/editorial-post.ts";
 
 /** Conservative editorial spacing: one editorial post per eight ordinary post positions. */
@@ -147,24 +146,7 @@ export function balanceEditorialPostStream<Post>(
     const authorId = editorialAuthorId(post);
     return authorId === null || !muted.has(authorId);
   });
-  const selectedCosmic = selectCosmicPostForHome<Post>({
-    memberZodiacSign: options.memberZodiacSign,
-    posts: unmuted,
-    isEditorial,
-  });
-  let selectedCosmicUsed = false;
-
-  const eligible = unmuted.filter((post) => {
-    if (!isEditorial(post)) return true;
-    if (isCosmicEditorialPost(post, (value) => isEditorial(value as Post))) {
-      if (!selectedCosmicUsed && selectedCosmic === post) {
-        selectedCosmicUsed = true;
-        return true;
-      }
-      return false;
-    }
-    return true;
-  });
+  const eligible = unmuted;
 
   let streamPosition = nonNegativePosition(options.initialPostPosition) ?? 0;
   let lastEditorialPostPosition = nonNegativePosition(
@@ -188,7 +170,10 @@ export function balanceEditorialPostStream<Post>(
   };
 
   for (const post of eligible) {
-    if (!isEditorial(post)) {
+    // Cosmic horoscope batches publish as a set; spacing them out would hide
+    // most signs, so they stay inline while other editorial accounts keep the
+    // spacing rule.
+    if (!isEditorial(post) || isCosmicEditorialPost(post, (value) => isEditorial(value as Post))) {
       balanced.push(post);
       streamPosition += 1;
       drainPendingEditorial();

@@ -84,16 +84,25 @@ export function normalizeIgdbDateValue(value: unknown): string | null {
   return null
 }
 
-export function normalizeIgdbMediaUrl(urlValue: unknown, imageIdValue?: unknown): string | null {
+export function igdbImageSizeForKind(kind: IgdbMediaAsset['kind'] | 'cover'): string {
+  return kind === 'cover' ? 't_cover_big_2x' : 't_1080p'
+}
+
+export function upgradeIgdbImageUrl(url: string, kind: IgdbMediaAsset['kind'] | 'cover'): string {
+  const size = igdbImageSizeForKind(kind)
+  return url.replace(/(\/igdb\/image\/upload\/)t_[^/]+(\/)/i, `$1${size}$2`)
+}
+
+export function normalizeIgdbMediaUrl(urlValue: unknown, imageIdValue?: unknown, kind: IgdbMediaAsset['kind'] | 'cover' = 'cover'): string | null {
   const url = textValue(urlValue)
   if (url) {
-    if (url.startsWith('//')) return `https:${url}`
-    if (/^https:\/\//i.test(url)) return url
+    const normalized = url.startsWith('//') ? `https:${url}` : url
+    if (/^https:\/\//i.test(normalized)) return upgradeIgdbImageUrl(normalized, kind)
     return null
   }
   const imageId = textValue(imageIdValue)
   if (!imageId || !/^[a-zA-Z0-9_-]{3,120}$/.test(imageId)) return null
-  return `https://images.igdb.com/igdb/image/upload/t_cover_big/${imageId}.jpg`
+  return `https://images.igdb.com/igdb/image/upload/${igdbImageSizeForKind(kind)}/${imageId}.jpg`
 }
 
 function stableKeyFragment(value: string): string {
@@ -178,7 +187,7 @@ export function normalizeIgdbMedia(row: unknown, kind: IgdbMediaAsset['kind']): 
   const raw = rawPayloadOf(record)
   const igdbId = numberValue(record.igdb_id, record.id, raw.id)
   const imageId = textValue(record.image_id, raw.image_id)
-  const url = normalizeIgdbMediaUrl(record.url ?? record.image_url ?? raw.url, imageId)
+  const url = normalizeIgdbMediaUrl(record.url ?? record.image_url ?? raw.url, imageId, kind)
   if (!url) return null
   const gameId = numberValue(record.game_id, record.igdb_game_id, raw.game instanceof Object ? asRecord(raw.game).id : raw.game)
   const keyId = igdbId != null ? String(Math.trunc(igdbId)) : textValue(imageId, url ? stableKeyFragment(url) : null)

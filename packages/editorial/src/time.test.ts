@@ -32,12 +32,12 @@ test("editorial date is computed in America/New_York rather than UTC", () => {
   assert.equal(editorialDateForInstant(new Date("2026-11-30T05:30:00.000Z")), "2026-11-30");
 });
 
-test("cosmic schedule creates twelve local slots ten minutes apart", () => {
+test("cosmic schedule creates twelve local slots forty-five minutes apart", () => {
   const slots = cosmicHoroscopeSlots("acct_dvntcosmic", "2026-11-29");
   assert.equal(slots.length, 12);
-  assert.equal(slots[0]?.localTime, "07:00");
-  assert.equal(slots[11]?.localTime, "08:50");
+  assert.equal(slots[0]?.localTime, "05:00");
+  assert.equal(slots[11]?.localTime, "13:15");
   for (let index = 1; index < slots.length; index += 1) {
-    assert.equal((slots[index]!.publishAt.getTime() - slots[index - 1]!.publishAt.getTime()) / 60_000, 10);
+    assert.equal((slots[index]!.publishAt.getTime() - slots[index - 1]!.publishAt.getTime()) / 60_000, 45);
   }
 });

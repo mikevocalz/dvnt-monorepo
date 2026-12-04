@@ -1147,6 +1147,11 @@ interface JobContext {
   now: Date;
 }
 
+function horoscopeHashtags(sign: string): string {
+  const label = sign.slice(0, 1).toUpperCase() + sign.slice(1).toLowerCase();
+  return `#${label} #DailyHoroscope #Horoscope #DVNTCosmic`;
+}
+
 async function runHoroscopeGeneration(
   deps: WorkerDeps,
   generate: StructuredGenerate,
@@ -1219,7 +1224,13 @@ async function runHoroscopeGeneration(
           sign: signOutput.sign,
           kind: "horoscope",
           title: signOutput.headline,
-          body: [signOutput.dailyReading, `Love: ${signOutput.love}`, `Career and money: ${signOutput.careerAndMoney}`, signOutput.closingLine].join("\n\n"),
+          body: [
+            signOutput.dailyReading,
+            `Love: ${signOutput.love}`,
+            `Career and money: ${signOutput.careerAndMoney}`,
+            signOutput.closingLine,
+            horoscopeHashtags(signOutput.sign),
+          ].join("\n\n"),
           summary: signOutput.todaysEnergy,
           status,
           source_policy: "entertainment",
@@ -1227,6 +1238,7 @@ async function runHoroscopeGeneration(
           publish_at: slotPublishAtIso ?? null,
           render_state: "pending",
           metadata: {
+            aiImageOptIn: true,
             altText: `${signOutput.sign} daily horoscope card for ${editorialDate}: ${signOutput.headline}`,
             horoscope: signOutput,
             model: generated.usage.model,

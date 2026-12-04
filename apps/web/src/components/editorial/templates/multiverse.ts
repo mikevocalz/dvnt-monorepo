@@ -1,10 +1,22 @@
 import type { EditorialTemplateInput, SatoriNode, SatoriChild } from "./types.ts";
-import { FORMAT_DIMENSIONS, h, hashToUnitInterval, truncateToFit, uppercaseKicker } from "./types.ts";
+import {
+  DVNT,
+  FORMAT_DIMENSIONS,
+  ambientLayers,
+  artworkCredit,
+  artworkImage,
+  brandRule,
+  editorialMeta,
+  eyebrow,
+  glassStyle,
+  h,
+  hashToUnitInterval,
+  hexToRgba,
+  rootStyle,
+  truncateToFit,
+} from "./types.ts";
 
-// DVNT Multiverse: comic panel composition. Navy field with a deterministic
-// halftone dot cluster in the top right, a tilted accent block behind a heavy
-// retro display headline inside a thick white panel border, and a cartridge
-// label footer strip.
+// DVNT Multiverse: premium comic panel language with controlled halftone energy.
 export function renderMultiverseCard(input: EditorialTemplateInput): SatoriNode {
   const { width, height } = FORMAT_DIMENSIONS[input.format];
   const c = input.account.visualTokens.colours;
@@ -12,127 +24,205 @@ export function renderMultiverseCard(input: EditorialTemplateInput): SatoriNode 
   const secondary = c.secondary ?? "#F47B20";
   const accent = c.accent ?? "#FFF05A";
   const background = c.background ?? "#070B1D";
-  const pad = Math.round(width * 0.06);
+  const pad = Math.round(width * 0.055);
+  const story = input.format === "story";
   const seed = `${input.dateLabel}|${input.kicker}`;
 
   const dots: SatoriChild[] = [];
-  const spacing = Math.round(width * 0.042);
-  for (let row = 0; row < 7; row += 1) {
-    for (let column = 0; column < 7; column += 1) {
-      const fade = 1 - (row + column) / 13;
-      const size = Math.max(3, Math.round(spacing * 0.55 * fade));
+  const spacing = Math.round(width * 0.038);
+  for (let row = 0; row < 8; row += 1) {
+    for (let column = 0; column < 8; column += 1) {
+      const falloff = 1 - (row + column) / 14;
+      const size = Math.max(3, Math.round(spacing * 0.46 * falloff));
       dots.push(h("div", {
         position: "absolute",
-        top: Math.round(width * 0.05) + row * spacing,
-        right: Math.round(width * 0.05) + column * spacing,
+        left: Math.round(width * 0.05) + column * spacing,
+        top: Math.round(height * 0.48) + row * spacing,
         width: size,
         height: size,
         borderRadius: size,
-        backgroundColor: primary,
-        opacity: 0.25 + fade * 0.55 * (0.5 + hashToUnitInterval(seed, `dot-${row}-${column}`) * 0.5),
+        backgroundColor: column % 3 === 0 ? accent : primary,
+        opacity: 0.16 + falloff * (0.24 + hashToUnitInterval(seed, `dot-${row}-${column}`) * 0.24),
       }));
     }
   }
 
-  const tilt = hashToUnitInterval(seed, "tilt") > 0.5 ? "-2deg" : "2deg";
+  const artWidth = Math.round(width * 0.44);
+  const artHeight = Math.round(height * (story ? 0.34 : 0.31));
+  const artX = width - pad - artWidth;
+  const artY = Math.round(height * (story ? 0.13 : 0.12));
+  const tilt = hashToUnitInterval(seed, "tilt") > 0.5 ? -2 : 2;
 
-  return h("div", {
-    width,
-    height,
+  const artPanel = h("div", {
     display: "flex",
-    flexDirection: "column",
-    position: "relative",
-    backgroundColor: background,
-    padding: pad,
-    fontFamily: "SpaceGrotesk",
+    position: "absolute",
+    left: artX,
+    top: artY,
+    width: artWidth,
+    height: artHeight,
   }, [
+    h("div", {
+      position: "absolute",
+      left: 18,
+      top: 18,
+      width: artWidth - 18,
+      height: artHeight - 18,
+      borderRadius: 24,
+      backgroundColor: secondary,
+      opacity: 0.6,
+      transform: `rotate(${tilt}deg)`,
+    }),
+    h("div", {
+      display: "flex",
+      position: "absolute",
+      left: 0,
+      top: 0,
+      width: artWidth - 28,
+      height: artHeight - 28,
+      overflow: "hidden",
+      borderRadius: 24,
+      border: `1px solid ${hexToRgba(accent, 0.54)}`,
+      backgroundColor: hexToRgba(primary, 0.34),
+    }, input.artwork
+      ? [
+        artworkImage(input, { position: "absolute", left: 0, top: 0, width: artWidth - 28, height: artHeight - 28 }),
+        h("div", {
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: artWidth - 28,
+          height: artHeight - 28,
+          backgroundImage: `linear-gradient(180deg, rgba(7,11,29,0) 30%, ${hexToRgba(background, 0.82)} 100%)`,
+        }),
+      ]
+      : [
+        h("div", {
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: artWidth,
+          height: artHeight,
+          backgroundImage: `linear-gradient(135deg, ${hexToRgba(primary, 0.72)} 0%, ${hexToRgba(background, 0.88)} 55%, ${hexToRgba(secondary, 0.5)} 100%)`,
+        }),
+        h("div", {
+          position: "absolute",
+          left: Math.round(artWidth * 0.12),
+          top: Math.round(artHeight * 0.18),
+          width: Math.round(artWidth * 0.52),
+          height: 12,
+          borderRadius: 12,
+          backgroundColor: accent,
+          transform: "rotate(-14deg)",
+        }),
+        h("div", {
+          position: "absolute",
+          left: Math.round(artWidth * 0.2),
+          top: Math.round(artHeight * 0.36),
+          width: Math.round(artWidth * 0.46),
+          height: Math.round(artWidth * 0.46),
+          borderRadius: artWidth,
+          border: `3px solid ${hexToRgba(accent, 0.68)}`,
+        }),
+      ]),
+  ]);
+
+  return h("div", rootStyle(width, height), [
+    ...ambientLayers(width, height, primary, background),
     ...dots,
-    h("div", { display: "flex", flexGrow: 1, flexDirection: "column", position: "relative" }, [
-      h("div", {
-        display: "flex",
-        position: "absolute",
-        top: Math.round(height * 0.3),
-        left: pad,
-        width: width - pad * 2,
-        height: Math.round(height * 0.24),
-        backgroundColor: secondary,
-        transform: `rotate(${tilt})`,
-      }),
+    h("div", {
+      position: "absolute",
+      left: -Math.round(width * 0.1),
+      top: Math.round(height * 0.52),
+      width: Math.round(width * 1.2),
+      height: 4,
+      backgroundImage: `linear-gradient(90deg, rgba(22,93,255,0) 0%, ${primary} 24%, ${secondary} 68%, rgba(244,123,32,0) 100%)`,
+      transform: "rotate(-8deg)",
+      opacity: 0.72,
+    }),
+    artPanel,
+    h("div", {
+      display: "flex",
+      flexDirection: "column",
+      width,
+      height,
+      boxSizing: "border-box",
+      padding: pad,
+      position: "relative",
+    }, [
+      h("div", { display: "flex", flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, [
+        h("div", {
+          display: "flex",
+          paddingLeft: 14,
+          paddingRight: 14,
+          paddingTop: 8,
+          paddingBottom: 8,
+          borderRadius: 10,
+          backgroundColor: accent,
+          color: background,
+          fontFamily: "SpaceGrotesk",
+          fontWeight: 700,
+          fontSize: Math.round(width * 0.017),
+          letterSpacing: 2.4,
+          textTransform: "uppercase",
+        }, input.kicker.toUpperCase()),
+        h("div", {
+          display: "flex",
+          fontSize: Math.round(width * 0.015),
+          letterSpacing: 2,
+          color: accent,
+        }, input.dateLabel.toUpperCase()),
+      ]),
+      h("div", { display: "flex", flexDirection: "column", width: Math.round(width * 0.39), marginTop: story ? 112 : 82 }, [
+        eyebrow("Canon check", width, secondary),
+        h("div", {
+          display: "flex",
+          fontFamily: "SpaceGrotesk",
+          fontWeight: 700,
+          fontSize: Math.round(width * (story ? 0.062 : 0.052)),
+          lineHeight: 1.1,
+          color: DVNT.text,
+          textTransform: "uppercase",
+          marginTop: 18,
+        }, truncateToFit(input.headline, 58)),
+      ]),
       h("div", {
         display: "flex",
         flexDirection: "column",
-        flexGrow: 1,
-        border: `6px solid #FFFFFF`,
-        padding: Math.round(width * 0.055),
-        justifyContent: "space-between",
+        marginTop: "auto",
+        ...glassStyle(22),
+        padding: Math.round(width * 0.034),
       }, [
-        h("div", { display: "flex", flexDirection: "row", justifyContent: "space-between" }, [
+        h("div", { display: "flex", flexDirection: "row", alignItems: "center", marginBottom: 18 }, [
+          brandRule(Math.round(width * 0.14), 3),
           h("div", {
             display: "flex",
-            backgroundColor: accent,
-            color: background,
-            fontWeight: 700,
-            fontSize: Math.round(width * 0.024),
-            letterSpacing: 3,
-            paddingLeft: 14,
-            paddingRight: 14,
-            paddingTop: 8,
-            paddingBottom: 8,
-          }, uppercaseKicker(input.kicker)),
-          h("div", {
-            display: "flex",
-            color: "#FFFFFF",
-            fontSize: Math.round(width * 0.022),
-            letterSpacing: 2,
-            alignItems: "center",
-          }, input.dateLabel.toUpperCase()),
-        ]),
-        h("div", { display: "flex", flexDirection: "column", marginTop: Math.round(height * 0.1) }, [
-          h("div", {
-            display: "flex",
-            fontFamily: "LightBrighter",
-            fontSize: Math.round(width * (input.format === "story" ? 0.095 : 0.085)),
-            lineHeight: 1,
-            color: "#FFFFFF",
-            textTransform: "uppercase" as never,
-          }, truncateToFit(input.headline, 60)),
-          h("div", {
-            display: "flex",
-            marginTop: Math.round(width * 0.04),
-            fontSize: Math.round(width * 0.028),
-            lineHeight: 1.5,
+            marginLeft: 16,
+            fontSize: Math.round(width * 0.014),
+            letterSpacing: 2.8,
             color: accent,
-            maxWidth: Math.round(width * 0.8),
-          }, truncateToFit(input.summary, input.format === "story" ? 260 : 170)),
+            fontFamily: "LightBrighter",
+            textTransform: "uppercase",
+          }, "PLAYER TWO ENTERS"),
         ]),
-        h("div", { display: "flex" }),
+        h("div", {
+          display: "flex",
+          fontSize: Math.round(width * 0.026),
+          lineHeight: 1.5,
+          color: DVNT.textDim,
+          maxWidth: Math.round(width * 0.84),
+        }, truncateToFit(input.summary, story ? 250 : 170)),
+        h("div", { display: "flex", flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 24 }, [
+          h("div", {
+            display: "flex",
+            fontFamily: "SpaceGrotesk",
+            fontWeight: 700,
+            fontSize: Math.round(width * 0.016),
+            letterSpacing: 2.2,
+            color: primary,
+          }, input.account.displayName.toUpperCase()),
+          artworkCredit(input, width) ?? editorialMeta(input, width, accent),
+        ]),
       ]),
-    ]),
-    h("div", {
-      display: "flex",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      backgroundColor: secondary,
-      marginTop: pad,
-      paddingLeft: Math.round(width * 0.04),
-      paddingRight: Math.round(width * 0.04),
-      paddingTop: Math.round(width * 0.026),
-      paddingBottom: Math.round(width * 0.026),
-    }, [
-      h("div", {
-        display: "flex",
-        fontWeight: 700,
-        fontSize: Math.round(width * 0.024),
-        letterSpacing: 2,
-        color: background,
-      }, `${input.account.displayName}`.toUpperCase()),
-      h("div", {
-        display: "flex",
-        fontSize: Math.round(width * 0.02),
-        letterSpacing: 2,
-        color: accent,
-      }, "PLAYER TWO ENTERS · AI-ASSISTED EDITORIAL"),
     ]),
   ]);
 }
