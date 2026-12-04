@@ -221,7 +221,7 @@ function CartPayForm({
           .getState()
           .setPayment({ ...payment, expired: true });
         throw new Error(
-          "Your reservation expired. Start a new cart to reserve tickets again.",
+          "Your reservation expired. Check the order status before trying again.",
         );
       }
     };
@@ -240,7 +240,7 @@ function CartPayForm({
       // Submit may be asynchronous; a replaced cart or a Back navigation must
       // not confirm the old intent after that await.
       requireCurrentReview();
-      const { error } = await stripe.confirmPayment({
+      const { error, paymentIntent } = await stripe.confirmPayment({
         elements,
         redirect: "if_required",
       });
@@ -260,10 +260,11 @@ function CartPayForm({
       usePendingPaymentStore
         .getState()
         .setPayment({ ...payment, confirmed: true });
-      AppTrace.trace("CART", "mixed_cart_payment_sheet_succeeded", {
+      AppTrace.trace("CART", "mixed_cart_payment_sheet_submitted", {
+        status: paymentIntent?.status,
         paymentIntentId: payment.paymentIntentId,
       });
-      // Always follow the order that was actually paid, not a newer store cart.
+      // Follow the submitted order. The server verifies payment and issuance.
       onPaid(payment.reviewedCart.cartId);
     } catch (error) {
       showToast(
@@ -304,7 +305,7 @@ function CartPayForm({
         className="mt-4 h-12 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] font-bold text-white disabled:opacity-50"
       >
         {payment.confirmed
-          ? "Payment received"
+          ? "Checking order status"
           : isLoading
             ? "Paying…"
             : payment.expired || payment.expiresAt <= Date.now()
@@ -643,12 +644,11 @@ export function CheckoutReviewScreen() {
 
   const handlePaid = useCallback(
     (paidCartId: string) => {
-      showToast("success", "Payment received");
       router.replace(
         `/feed/checkout/success?cartId=${encodeURIComponent(paidCartId)}`,
       );
     },
-    [router, showToast],
+    [router],
   );
 
   const isLoading = usePaymentsStore((state) => state.checkoutLoading);
@@ -858,16 +858,10 @@ export function CheckoutReviewScreen() {
     showToast("success", "Cart cleared");
   }, [clearCart, showToast]);
 
-  const handleStartNewCart = useCallback(() => {
-    if (usePaymentsStore.getState().checkoutLoading) return;
-    setPendingPayment(null);
-    clearCart();
-    showToast(
-      "info",
-      "Cart cleared",
-      "Add tickets again to start a new order.",
-    );
-  }, [clearCart, setPendingPayment, showToast]);
+  const viewOrderStatus = useCallback(() => {
+    if (!cart || usePaymentsStore.getState().checkoutLoading) return;
+    router.replace(`/feed/checkout/success?cartId=${encodeURIComponent(cart.cartId)}`);
+  }, [cart, router]);
 
   // Place-order: EXACT native mutation flow (createHold → checkout), then
   // confirm the returned Stripe PaymentIntent client secret on the web with
@@ -1241,8 +1235,8 @@ export function CheckoutReviewScreen() {
                 <>
                   {pendingPayment.reviewKey !== reviewKey ? (
                     <p role="alert" className="mt-4 text-sm text-amber-300">
-                      This cart changed after payment started. Start a new cart
-                      before paying.
+                      This cart changed after payment started. Check its status
+                      before placing another order.
                     </p>
                   ) : (
                     <Elements
@@ -1261,38 +1255,26 @@ export function CheckoutReviewScreen() {
                   )}
                   <button
                     type="button"
-                    onClick={handleStartNewCart}
+                    onClick={viewOrderStatus}
                     disabled={isLoading}
                     className="mt-3 w-full text-sm text-white/60 disabled:opacity-40"
                   >
-                    Start a new cart
+                    View order status
                   </button>
                 </>
               ) : needsPaymentRecovery ? (
                 <div className="mt-4">
                   <p role="alert" className="text-sm text-amber-300">
-                    Payment was already started for this cart. Check its status,
-                    or start a new cart to change your order.
+                    Payment was already started for this cart. Check its status
+                    before placing another order.
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      router.replace(
-                        `/feed/checkout/success?cartId=${encodeURIComponent(cart!.cartId)}`,
-                      )
-                    }
+                    onClick={viewOrderStatus}
                     disabled={isLoading}
                     className="mt-3 w-full text-sm text-white/80"
                   >
                     View order status
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartNewCart}
-                    disabled={isLoading}
-                    className="mt-3 w-full text-sm text-white/60"
-                  >
-                    Start a new cart
                   </button>
                 </div>
               ) : (

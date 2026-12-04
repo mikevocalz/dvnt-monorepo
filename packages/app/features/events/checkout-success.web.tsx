@@ -122,7 +122,9 @@ export function CheckoutSuccessScreen() {
     // abandoned cart polling forever and stopped before issuance finished.
     refetchInterval: (query) => {
       const next = resolveCheckoutOutcome({
-        status: query.state.data?.cart?.status as CartStatus | undefined,
+        status: query.state.data?.cart.retryableCancellation
+          ? "abandoned"
+          : query.state.data?.cart?.status as CartStatus | undefined,
         tickets: query.state.data?.tickets,
         addons: query.state.data?.addons,
         isLoading: !query.state.data,
@@ -137,15 +139,34 @@ export function CheckoutSuccessScreen() {
     statusQuery.dataUpdatedAt,
     statusQuery.errorUpdatedAt,
   );
+  const serverCart = statusQuery.data?.cart;
   const outcome = resolveCheckoutOutcome({
-    status: statusQuery.data?.cart?.status as CartStatus | undefined,
+    status: serverCart?.retryableCancellation
+      ? "abandoned"
+      : serverCart?.status as CartStatus | undefined,
     tickets: statusQuery.data?.tickets,
     addons: statusQuery.data?.addons,
     isLoading: statusQuery.isLoading,
     isError: statusQuery.isError,
     elapsedMs: lastAnswerAt > 0 ? lastAnswerAt - startedAt.current : 0,
   });
-  const copy = checkoutCopy(outcome);
+  const canRetry = outcome.kind === "not-completed" &&
+    serverCart?.retryableCancellation === true &&
+    serverCart.id === effectiveCartId;
+  const copy = canRetry
+    ? { ...checkoutCopy(outcome), body: "This payment was canceled. You can try again." }
+    : checkoutCopy(outcome);
+
+  function returnToEvent() {
+    if (!canRetry || !serverCart) return;
+    const current = useCartStore.getState();
+    // An old status tab must never clear a newer cart.
+    if (current.cart?.cartId === serverCart.id &&
+        current.cart.paymentIntentId === serverCart.paymentIntentId) {
+      current.clearCart();
+    }
+    router.push(`/feed/events/${serverCart.eventId}`);
+  }
 
   useEffect(() => {
     // A return URL can point to an older paid order while a newer cart is
@@ -217,11 +238,6 @@ export function CheckoutSuccessScreen() {
           {effectiveCartId ? (
             <p className="mt-2 font-mono text-[11px] tracking-wide text-white/40">
               Order #{effectiveCartId.slice(0, 8).toUpperCase()}
-            </p>
-          ) : null}
-          {outcome.kind === "issued" ? (
-            <p className="mt-3 text-xs text-white/50">
-              A confirmation has been sent to your email.
             </p>
           ) : null}
         </div>
@@ -307,13 +323,23 @@ export function CheckoutSuccessScreen() {
 
         {/* CTAs */}
         <div className="mt-8 flex flex-col gap-3">
-          <button
-            type="button"
-            onClick={() => router.push("/feed/events/my-tickets")}
-            className="flex h-13 items-center justify-center rounded-xl bg-cyan-500 py-3.5 text-sm font-extrabold text-black active:bg-cyan-400"
-          >
-            View My Tickets
-          </button>
+          {canRetry ? (
+            <button
+              type="button"
+              onClick={returnToEvent}
+              className="flex h-13 items-center justify-center rounded-xl bg-cyan-500 py-3.5 text-sm font-extrabold text-black active:bg-cyan-400"
+            >
+              Try again
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => router.push("/feed/events/my-tickets")}
+              className="flex h-13 items-center justify-center rounded-xl bg-cyan-500 py-3.5 text-sm font-extrabold text-black active:bg-cyan-400"
+            >
+              View My Tickets
+            </button>
+          )}
           <button
             type="button"
             onClick={() => router.push("/feed/events")}

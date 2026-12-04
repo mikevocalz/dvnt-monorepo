@@ -123,6 +123,34 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // A reconciled cancellation is terminal for this exact attempt, unlike
+    // payment_intent.payment_failed, which may still accept another attempt.
+    // Do not mutate the cart, release inventory, query Stripe, or retry payment.
+    let retryableCancellation = false;
+    if (
+      cart.status === "paying" && cart.stripe_pi_id &&
+      !activeHolds?.length && !tickets?.length &&
+      !orderAddonsError && !orderAddons?.length
+    ) {
+      const { data: order, error: orderError } = await supabase
+        .from("orders")
+        .select("status, checkout_failure_reason")
+        .eq("cart_id", cart.id)
+        .eq("user_id", authId)
+        .eq("event_id", cart.event_id)
+        .eq("stripe_payment_intent_id", cart.stripe_pi_id)
+        .maybeSingle();
+
+      if (orderError) {
+        // Ambiguous or unavailable order evidence must never allow a retry.
+        console.error("[get-cart-status] checkout recovery lookup failed", orderError);
+      } else {
+        retryableCancellation = order?.status === "payment_failed" &&
+          (order.checkout_failure_reason === "checkout_abandoned" ||
+            order.checkout_failure_reason === "payment_cancelled");
+      }
+    }
+
     const activeHoldExpiresAt = activeHolds?.[0]?.expires_at ?? null;
     const issuedTickets = (tickets || []).map((ticket: any) => ({
       ...ticket,
@@ -140,6 +168,7 @@ Deno.serve(async (req: Request) => {
         id: cart.id,
         eventId: cart.event_id,
         status: cart.status,
+        retryableCancellation,
         paymentIntentId: cart.stripe_pi_id,
         totalCents: cart.total_cents,
         feeCents: cart.fee_cents,

@@ -194,6 +194,7 @@ export const CartStatusResponseDTO = z.object({
     id: z.string().uuid(),
     eventId: z.number().int().positive(),
     status: CartStatusDTO,
+    retryableCancellation: z.boolean().optional(),
     paymentIntentId: z.string().nullable().optional(),
     totalCents: z.number().int().nonnegative(),
     feeCents: z.number().int().nonnegative(),
