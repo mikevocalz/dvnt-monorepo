@@ -17,7 +17,7 @@ The default `standalone` behavior is unchanged, including delayed opening.
    access without an invitation and no visibility or category leak signed out.
 3. Use the staged web code, SQL and edge adapters together. Set
    `DVNT_LINKED_ADMISSION_PRODUCTS=true` on staging only. Set just the synthetic
-   extension to `with_admission` and leave the bottle fee standalone.
+   extension to `with_admission` and leave the separately scheduled fee standalone.
 4. Buy one admission and one extension with the Stripe sandbox. Verify the
    exact charge, inventory decrement, both real credentials, one receipt,
    organizer payout destination, and replay safety. Verify normal product,

@@ -55,7 +55,7 @@ import {tierIsPurchasable} from '@dvnt/app/lib/tickets/pricing';
 ${ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&['isLinkedProduct','productCanBeAdded'].includes(n.name?.text)).map(n=>n.getText(ast)).join(';')}
 const route=create(()=>({path:'sheet'}));window.__nav=p=>{history.replaceState(null,'',p);route.setState({path:p});};
 const tier={id:'${TIER}',price_cents:3000,name:'General Admission',category:'admission',quantity_total:100,quantity_sold:0,max_per_user:10};
-const extended={id:'00000000-0000-4000-8000-000000000042',price_cents:1500,name:'Extended Play',category:'product',online_sale_mode:'with_admission',event_id:1,is_active:true,currency:'usd',tier_visibility:'public',quantity_total:500,quantity_sold:0,max_per_user:10};
+const extended={id:'00000000-0000-4000-8000-000000000042',price_cents:1500,name:'Venue Extension',category:'product',online_sale_mode:'with_admission',event_id:1,is_active:true,currency:'usd',tier_visibility:'public',quantity_total:500,quantity_sold:0,max_per_user:10};
 window.refs=usePromoterRefStore;window.cart=useCartStore;window.ui=useEventDetailUiStore;
 window.begin=()=>{useCartStore.getState().clearCart();usePromoterRefStore.setState({refs:{}});useEventDetailUiStore.getState().reset();useEventDetailUiStore.getState().setCheckoutOpen(true);useEventDetailUiStore.getState().setSelectedTierId(tier.id);window.__nav('/sheet');};
 function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path);const router=useRouter();
@@ -129,12 +129,12 @@ function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path
  assert.ok((await page.locator('body').innerText()).includes('25.91'),'normal promo stacks after promoter once');
  // Verified/invited synthetic member transport boundary; never make a live charge.
  await page.evaluate(()=>window.begin());
- await page.getByRole('combobox',{name:'Quantity for Extended Play'}).selectOption('1');
+ await page.getByRole('combobox',{name:'Quantity for Venue Extension'}).selectOption('1');
  await page.getByRole('button',{name:'Review order · $48.13',exact:true}).click();
  await page.getByRole('button',{name:'Continue to payment',exact:true}).waitFor();
  const paired=await page.evaluate(()=>window.cart.getState().cart.lineItems.map(l=>[l.category,l.quantity,l.unitPriceCents]));
  assert.deepEqual(paired,[['admission',1,3000],['product',1,1500]]);
- assert.equal(await page.getByText('Extended Play',{exact:true}).count(),1);
+ assert.equal(await page.getByText('Venue Extension',{exact:true}).count(),1);
  assert.deepEqual(errors,[]);console.log('PASS: actual signed-in sheet → actual parent handoff → actual review → actual cart API payload; direct review entry; admission-only promoter discount with add-on; invalid-code payment block; stale response protection. Provider/auth boundaries are mocked; no card charge.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
