@@ -30,7 +30,7 @@ export function EventAttendanceField(props: EventAttendanceFieldProps) {
 }
 
 export function EventAttendanceCountField(props: {
-  eventType?: string;
+  eventType?: string | null;
   lynkRoomId?: string | null;
   showAttendanceCount: boolean | null;
   onChange: (visible: boolean) => void;
