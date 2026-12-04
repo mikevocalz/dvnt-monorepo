@@ -89,6 +89,67 @@ const { createHarness, clientAdapters, root, digest } = require('./fixtures/live
     assert.equal(await page.getByRole('button', { name: 'Add Photos or Videos', exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: 'Add Live Photo', exact: true }).count(), 0, 'no redundant Live Photo entry point');
 
+    if (process.argv.includes('--motion-only')) {
+      // Model a browser that hands back motion but not its Apple still or
+      // pairing metadata. These are synthetic QuickTime containers, not a
+      // claim about every physical iOS picker or Apple Live Photo association.
+      const motions = originals.map((asset, index) => {
+        const file = path.join(directory, 'BROWSER_' + index + '.mov');
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-i', asset.motion, '-c', 'copy', '-f', 'mov', file]);
+        assert.equal(fs.readFileSync(file).toString('ascii', 8, 12), 'qt  ', 'fixture must actually be QuickTime');
+        return file;
+      });
+      await picker.setInputFiles(motions.map(file => filePayload(file, path.basename(file), 'video/quicktime')));
+      await settled(3);
+      assert.deepEqual((await selection()).map(({kind, pairedVideoUri}) => [kind, pairedVideoUri ?? null]), [
+        ['video', null], ['video', null], ['video', null],
+      ]);
+
+      harness.state.failMotion = true;
+      await page.locator('[data-publish]').click();
+      await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent.includes('motion upload failure'));
+      assert.deepEqual(await harness.counts(), { posts: 0, media: 0, requests: 0 });
+      assert.equal(harness.state.creates.length, 0);
+      harness.state.failMotion = false;
+      await page.locator('[data-publish]').click();
+      await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Saved post loaded');
+      assert.deepEqual(await harness.counts(), { posts: 1, media: 3, requests: 1 });
+      const rows = (await harness.db.query('SELECT * FROM posts_media ORDER BY _order')).rows;
+      for (const [index, row] of rows.entries()) {
+        assert.equal(row._order, index);
+        assert.equal(row.type, 'video');
+        assert.equal(row.mime_type, 'video/quicktime');
+        assert.equal(row.live_photo_video_url, null);
+        const upload = harness.state.objects.get(new URL(row.url).pathname);
+        assert.equal(upload?.mime, 'video/quicktime', 'multipart transport retains QuickTime MIME');
+        assert.equal(upload?.sha256, digest(fs.readFileSync(motions[index])), 'uploaded MOV must preserve original bytes');
+      }
+      await page.reload();
+      const selectedVideo = index => page.waitForFunction(index => {
+        const list = [...document.querySelectorAll('[data-post-media-carousel] [data-post-motion]')];
+        return list.length === 3 && list.every((video, i) => i === index
+          ? !video.paused && video.currentTime > 0.1 && video.videoWidth > 0
+          : video.paused);
+      }, index);
+      await selectedVideo(0);
+      assert.ok(harness.state.reads.length >= 2, 'reload must read the persisted post');
+      assert.deepEqual(await page.evaluate(() => window.fixture.getPost().media.map(item => [
+        item.type, item.url, item.livePhotoVideoUrl ?? null,
+      ])), rows.map(row => ['video', row.url, null]));
+      assert.equal(await page.getByRole('button', { name: 'Live Photo', exact: true }).count(), 0);
+      for (const index of [1, 2, 0]) {
+        await page.evaluate(index => {
+          const carousel = document.querySelector('[data-post-media-carousel]');
+          carousel.scrollTo({ left: index * carousel.clientWidth });
+        }, index);
+        await selectedVideo(index);
+      }
+      assert.deepEqual(errors, []);
+      assert.deepEqual(routeErrors, []);
+      console.log('PASS synthetic browser MOV: original QuickTime bytes and MIME, atomic retry, no false Apple pairing, persisted reload and selected-only decoded playback.');
+      return;
+    }
+
     // A JPEG alone and a normal video are ordinary media, never false LIVE.
     await picker.setInputFiles(filePayload(originals[0].still, 'IMG_0.jpg', 'image/jpeg')); await settled(1);
     assert.deepEqual((await selection()).map(asset => asset.kind), ['image']);
