@@ -51,6 +51,7 @@ import {useCartStore} from '@dvnt/app/lib/stores/cart';import {useAddonUpsellSto
 import {usePromoterRefStore} from '@dvnt/app/lib/stores/promoter-ref-store';
 import {ticketPurchaseAllowance} from '@dvnt/app/lib/tickets/purchase-quantity';
 import {eventSalesClosed} from '@dvnt/app/lib/events/event-time';
+import {shouldResumeEventPaymentCart} from '@dvnt/app/lib/tickets/web-event-purchase-route';
 import {tierIsPurchasable} from '@dvnt/app/lib/tickets/pricing';
 ${ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&['isLinkedProduct','productCanBeAdded'].includes(n.name?.text)).map(n=>n.getText(ast)).join(';')}
 const route=create(()=>({path:'sheet'}));window.__nav=p=>{history.replaceState(null,'',p);route.setState({path:p});};
@@ -66,7 +67,7 @@ function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path
  const onCheckout=${handoff};
  return routePath.includes('/checkout/review')?<CheckoutReviewScreen/>:<CheckoutSheet open={s.checkoutOpen} onClose={()=>s.setCheckoutOpen(false)} eventId={eventId} eventTitle={e.title} tier={tier} addons={[]} linkedProducts={[{tier:extended,max:5}]} maxQuantity={selectedAllowance} qty={ticketQty} setQty={s.setTicketQty} promoCode={promoCode} setPromoCode={s.setPromoCode} isCheckingOut={false} onCheckout={onCheckout}/>;
 }createRoot(document.getElementById('root')).render(<App/>);`;
- const result=await esbuild.build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'boundaries',setup(build){
+ const result=await esbuild.build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',nodePaths:(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'boundaries',setup(build){
  build.onResolve({filter:/.*/},args=>{
  if(args.path==='extracted-sheet')return{path:args.path,namespace:'extracted'};
  if(Object.hasOwn(boundaries,args.path))return{path:args.path,namespace:'boundary'};
