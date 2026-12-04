@@ -1,3 +1,4 @@
+import type { EventCardAdmission } from "../events/event-card-admission";
 import { advanceEventAttendanceRevision, getEventAttendanceRevision } from "@dvnt/app/lib/events/event-attendee-revision";
 import { canShowEventAttendees, isSensitiveAttendanceEvent } from "@dvnt/app/lib/events/event-attendee-visibility";
 import { useEventAttendeesStore } from "@dvnt/app/lib/stores/event-attendees-store";
@@ -67,6 +68,7 @@ export interface Event {
   location: string;
   image: string;
   price: number;
+  cardAdmission?: EventCardAdmission | null;
   attendees: number | { image?: string; initials?: string }[];
   totalAttendees?: number;
   images?: { type: string; url: string }[];

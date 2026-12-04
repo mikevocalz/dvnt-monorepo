@@ -1,5 +1,6 @@
+import { formatEventCardAdmission } from "@dvnt/app/lib/events/event-card-admission";
 import { publicEventAttendanceCount } from "@dvnt/app/lib/events/event-attendee-visibility";
-import { eventTypeLabel, eventCardActionLabel } from "@dvnt/app/lib/events/event-type";
+import { eventTypeLabel } from "@dvnt/app/lib/events/event-type";
 /**
  * Events home — WEB (@dvnt/app/features/events/events-list). Mirrors the mobile
  * events screen: date header + NSFW toggle, search bar with filter button, tabs
@@ -640,6 +641,7 @@ function LargeEventCard({
 }) {
   const { videoUrl, posterUrl } = flyerFor(e);
   const visibleAttendance = publicEventAttendanceCount(e);
+  const admissionLabel = formatEventCardAdmission(e.cardAdmission);
   return (
     <div
       role="button"
@@ -729,9 +731,11 @@ function LargeEventCard({
           </div>
         ) : null}
         <div className="flex items-center justify-between mt-3">
-          <span className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">
-            {e.price ? `$${e.price}` : "Free"}
-            {visibleAttendance ? ` · ${visibleAttendance} going` : ""}
+          <span className="flex items-center gap-2">
+            {admissionLabel && !eventEnded(e) ? (
+              <span className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">{admissionLabel}</span>
+            ) : null}
+            {visibleAttendance ? <span className="text-xs text-white/75">{visibleAttendance} going</span> : null}
           </span>
           {eventEnded(e) ? (
             <span className="px-5 py-1.5 rounded-lg bg-white/10 text-white/60 text-sm font-bold">
@@ -739,7 +743,7 @@ function LargeEventCard({
             </span>
           ) : (
             <span className="px-5 py-1.5 rounded-lg bg-[#3EA4E5] text-white text-sm font-bold">
-              {eventCardActionLabel(e.price)}
+              {e.cardAdmission?.totalCents === 0 ? "RSVP" : e.cardAdmission ? "Get tickets" : "View event"}
             </span>
           )}
         </div>

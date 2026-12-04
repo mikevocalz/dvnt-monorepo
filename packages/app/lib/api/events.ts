@@ -1,3 +1,4 @@
+import { resolveEventCardAdmission, type EventCardAdmission } from "../events/event-card-admission";
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
@@ -197,47 +198,23 @@ export function formatEventDate(
 }
 
 /**
- * Enrich a page of events with their cheapest ticket-tier price.
- *
- * The events.price column is a single-tier fallback. When a user creates
- * tiered pricing, those tiers live in `ticket_types` (price_cents per
- * tier) and `events.price` stays at 0 — which is why list cards were
- * showing "FREE" even though the event detail screen rendered the real
- * tiered prices.
- *
- * This runs one batched query per page (not N+1) and overrides
- * `event.price` only when the cheapest active tier is > 0. Events with
- * all-free tiers or no tiers stay as-is.
+ * Get the public admission starting price in one batch. The ticketing server
+ * filters extras, unpublished/locked tiers, current sale windows and inventory.
+ * The nullable card field is deliberate: a stale base value is not a quote.
  */
-async function enrichEventsWithTierPrices<
-  T extends { id: string; price: number },
->(events: T[]): Promise<T[]> {
-  if (events.length === 0) return events;
-  const eventIds = events
-    .map((e) => parseInt(e.id, 10))
-    .filter((n) => Number.isFinite(n) && n > 0);
-  if (eventIds.length === 0) return events;
-
-  const { data, error } = await supabase
-    .from("ticket_types_public")
-    .select("event_id, price_cents, is_active")
-    .in("event_id", eventIds)
-    .eq("is_active", true);
-
-  if (error || !data) return events;
-
-  const minByEvent = new Map<number, number>();
-  for (const row of data as Array<{ event_id: number; price_cents: number }>) {
-    const prev = minByEvent.get(row.event_id);
-    if (prev === undefined || row.price_cents < prev) {
-      minByEvent.set(row.event_id, row.price_cents);
-    }
+async function enrichEventsWithTierPrices<T extends { id: string; price: number }>(
+  events: T[],
+): Promise<Array<T & { cardAdmission: EventCardAdmission | null }>> {
+  const eventIds = [...new Set(events.map((e) => Number(e.id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  if (!eventIds.length) return events.map(e => ({ ...e, cardAdmission: null }));
+  const { data, error } = await supabase.rpc("get_event_card_admission_prices", { p_event_ids: eventIds });
+  const byId = new Map<number, EventCardAdmission | null>();
+  if (!error && Array.isArray(data)) {
+    for (const row of data) byId.set(Number(row.event_id), resolveEventCardAdmission(row));
   }
-
-  return events.map((e) => {
-    const min = minByEvent.get(parseInt(e.id, 10));
-    if (min === undefined || min <= 0) return e;
-    return { ...e, price: min / 100 };
+  return events.map(e => {
+    const cardAdmission = byId.get(Number(e.id)) ?? null;
+    return { ...e, price: cardAdmission ? cardAdmission.baseCents / 100 : e.price, cardAdmission };
   });
 }
 
