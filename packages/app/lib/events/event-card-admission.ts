@@ -29,7 +29,7 @@ export function formatPublicAdmissionTier(row: AdmissionPriceRow | null | undefi
   return total === 0 ? "Free" : formatCents(total);
 }
 
-export function resolveEventCardAdmission(row?: AdmissionPriceRow): EventCardAdmission | null {
+export function resolveEventCardAdmission(row?: AdmissionPriceRow | null): EventCardAdmission | null {
   if (!row) return null;
   const amounts = Array.isArray(row.admission_prices_cents) ? row.admission_prices_cents : [];
   let smallest: EventCardAdmission | null = null;
