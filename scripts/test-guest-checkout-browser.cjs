@@ -11,6 +11,9 @@ f.tables.events.push({...f.tables.events[0],id:2});f.tables.ticket_types.push({.
 const RSVP_TIER='55555555-5555-4555-8555-555555555555';
 f.tables.events.push({...f.tables.events[0],id:3,ticketing_enabled:false});
 f.tables.ticket_types.push({...f.tables.ticket_types[0],id:RSVP_TIER,event_id:3,name:'RSVP',price_cents:0});
+const AFTERPLAY_TIER='66666666-6666-4666-8666-666666666666';
+f.tables.events.push({...f.tables.events[0],id:133,nsfw:true,age_restriction:'21+'});
+f.tables.ticket_types.push({...f.tables.ticket_types[0],id:AFTERPLAY_TIER,event_id:133,price_cents:2500});
 const calls=[];
 const boundaries={
  'react-native':`import React from 'react';const box=tag=>({children,accessibilityRole,accessibilityLabel,accessibilityLiveRegion,...props})=>React.createElement(tag,{...props,role:accessibilityRole,'aria-label':accessibilityLabel,'aria-live':accessibilityLiveRegion},children);export const View=box('div');export const Text=box('span');`,
@@ -122,6 +125,23 @@ const boundaries={
   for(const field of ['username','full_name','phone'])assert.equal(Object.hasOwn(payment,field),false,field+' must not provision an account');
   assert.equal(payment.guest_birthday,'2000-02-29');assert.ok(!JSON.stringify(f.stripe).includes('2000-02-29'));assert.equal(payment.guest_username,'door.test');assert.equal(payment.guest_phone,'+12125550123');
   assert.equal(f.tables.orders.at(-1).total_cents,2868);assert.equal(f.stripe.length,1);
+  // Exact AFTER PLAY policy, not only the ordinary public guest fixture.
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.evaluate(tier=>window.begin({eventId:'133',tierId:tier,priceCents:2500}),AFTERPLAY_TIER);
+  await page.getByRole('button',{name:'Pay $26.63',exact:true}).waitFor();
+  await page.getByRole('textbox',{name:'Date of birth'}).fill('01/01/2010');
+  await page.getByRole('button',{name:'Pay $26.63',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'This event is 21+.'}).waitFor();
+  assert.equal(f.stripe.length,1,'birthdays under 21 never create an AFTER PLAY payment');
+  await page.getByRole('textbox',{name:'Date of birth'}).fill('02162000');
+  await page.getByRole('button',{name:'Pay $26.63',exact:true}).click();
+  await page.waitForURL('https://checkout.stripe.com/**');
+  const sf=f.stripe.at(-1);
+  assert.equal(sf.params['metadata[event_id]'],'133');
+  assert.equal(sf.params['payment_intent_data[transfer_data][destination]'],'acct_fixture');
+  assert.ok(!JSON.stringify(sf).includes('2000-02-16'));
+  assert.equal(f.tables.orders.filter(o=>o.event_id===133).length,1);
+  assert.deepEqual(f.profileCalls,[]);
   assert.deepEqual(pageErrors,[],'no unexpected browser errors');
   console.log('PASS: free RSVP with paid sales off, guest issuance without signup, visible mobile code field, apply/remove, quantity repricing, invalid code, stale quote, new-event reset, reviewed checkout payload and redirect (fixture Stripe).');
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
