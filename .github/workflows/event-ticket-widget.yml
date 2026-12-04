@@ -30,6 +30,7 @@ on:
       - 'packages/app/lib/tickets/guest-checkout-quote.ts'
       - 'apps/web/src/app/(frontend)/public/events/**'
       - 'scripts/test-guest-checkout-browser.cjs'
+      - 'scripts/test-guest-checkout-return.cjs'
       - 'packages/app/components/ui/event-widget*'
       - 'scripts/*event-widget*'
       - '.github/workflows/event-ticket-widget.yml'
@@ -63,7 +64,7 @@ jobs:
       - name: Actual event detail guest loading, retry and tier selection
         run: NODE_PATH="$RUNNER_TEMP/dvnt-guest-dom/node_modules:$PWD/apps/web/node_modules:$PWD/node_modules" node --test scripts/test-guest-event-purchase.cjs
       - name: Existing anonymous checkout and guest ticket delivery contracts
-        run: node --test apps/mobile/supabase/functions/guest-checkout/discounts.test.cjs apps/mobile/supabase/functions/get-guest-ticket/index.test.cjs
+        run: node --test scripts/test-guest-checkout-return.cjs apps/mobile/supabase/functions/guest-checkout/discounts.test.cjs apps/mobile/supabase/functions/get-guest-ticket/index.test.cjs
       - name: Install Chromium for the existing guest checkout flow
         run: pnpm --filter web exec playwright install --with-deps chromium
       - name: Event ticket selection and purchase responsive layout

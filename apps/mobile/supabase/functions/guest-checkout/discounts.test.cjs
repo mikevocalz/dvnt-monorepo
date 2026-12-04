@@ -13,6 +13,14 @@ test('no-code checkout retains the canonical price and fee',async()=>{
  assert.equal(stripeTotal(f.stripe[0].params),q.total_cents);assert.equal(q.total_cents,3175);
  assert.equal(f.tables.orders[0].total_cents,3175);assert.equal(f.tables.orders[0].status,'payment_pending');
 });
+
+test('paid guest return contains no buyer email while Stripe still receives the receipt address',async()=>{
+ const f=fixture();const {paid}=await checkoutWith(f,{});assert.equal(paid.status,200);
+ const params=f.stripe[0].params, url=new URL(params.success_url);
+ assert.equal(url.pathname,'/checkout/success');assert.equal(url.search,'');assert.equal(url.hash,'');
+ assert.equal(params.customer_email,EMAIL);
+ assert.equal(f.tables.orders[0].status,'payment_pending');
+});
 test('a guest can type a promo: server quote, actual Stripe lines and order all agree',async()=>{
  const f=fixture({promos:[promo()]});const {q,paid}=await checkoutWith(f,{discount_code:'  save10  '});
  assert.equal(paid.status,200);assert.equal(q.promo_code,'SAVE10');assert.equal(q.discount_cents,300);assert.equal(q.total_cents,2868);

@@ -477,7 +477,8 @@ Deno.serve(async (req) => {
       // Expire the session in 30min (Stripe min) so an abandoned checkout's hold
       // can be released without leaking inventory.
       expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
-      success_url: `${SITE_URL}/checkout/success?email=${encodeURIComponent(guestEmail)}`,
+      // A browser return does not verify payment, and must not carry buyer PII.
+      success_url: `${SITE_URL}/checkout/success`,
       cancel_url: `${SITE_URL}/events`,
       "metadata[type]": "event_ticket",
       "metadata[event_id]": String(eventId),
