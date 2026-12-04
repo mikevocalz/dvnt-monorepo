@@ -112,7 +112,8 @@ Deno.serve(async (req: Request) => {
     // ── 3. Batch-fetch RSVP attendees with avatars ────────────────────
     const eventIds = events.map((e: any) => e.id);
     const sessionUserId = await verifySession(supabase, req);
-    const visibleAttendeeEventIds = await attendeeVisibleEventIds(supabase, events, sessionUserId);
+    const attendeeCandidates = events.filter((event: Record<string, unknown>): event is { id: number } => typeof event.id === "number");
+    const visibleAttendeeEventIds = await attendeeVisibleEventIds(supabase, attendeeCandidates, sessionUserId);
     const attendeesMap = new Map<
       number,
       { image: string; initials: string }[]
