@@ -25,6 +25,7 @@ import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter, usePathname, useSearchParams } from "solito/navigation";
 import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
+import { webEventPurchaseLogin, webEventPurchaseRoute } from "@dvnt/app/lib/tickets/web-event-purchase-route";
 import {
   formatEventTime,
   eventEnded,
@@ -928,7 +929,9 @@ export function EventDetailScreen() {
     retryEvent();
     void ticketTypesQuery.refetch();
   };
+  const purchaseRoute = webEventPurchaseRoute(isAuthenticated, full);
   const openGuestPurchase = (selectedId?: string) => {
+    if (purchaseRoute !== "guest") return;
     const purchase = resolveGuestPurchase({
       ...guestPurchaseInput,
       selectedTierId: selectedId,
@@ -1796,8 +1799,12 @@ export function EventDetailScreen() {
                 {isAuthenticated && isFreeRsvp ? <div className="mt-4"><CheckoutPhoneField /></div> : null}
                 <button
                   onClick={() => {
-                    // Public events, logged out → guest flow, NEVER /login.
-                    if (!isAuthenticated) {
+                    if (purchaseRoute === "sign-in") {
+                      router.push(webEventPurchaseLogin(eventId, searchParams));
+                      return;
+                    }
+                    // Eligible public events still allow checkout without an account.
+                    if (purchaseRoute === "guest") {
                       openGuestPurchase(isFreeRsvp ? undefined : selectedCheckoutTier?.id);
                       return;
                     }
@@ -1825,7 +1832,9 @@ export function EventDetailScreen() {
                   data-testid="event-purchase-action"
                   className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
                 >
-                  {isFreeRsvp
+                  {purchaseRoute === "sign-in" && (isFreeRsvp || selectedAllowance > 0)
+                    ? (isFreeRsvp ? "Sign in to RSVP" : "Sign in to get tickets")
+                    : isFreeRsvp
                     ? "RSVP"
                     : !selectedCheckoutTier
                       ? "Select an available ticket"

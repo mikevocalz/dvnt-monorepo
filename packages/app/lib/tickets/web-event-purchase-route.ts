@@ -1,0 +1,38 @@
+import { loginPathWithReturn } from "../auth/return-to.ts";
+
+type PurchaseEvent = {
+  visibility?: string | null;
+  nsfw?: boolean | null;
+  isHidden?: boolean | null;
+  publishAt?: string | null;
+};
+
+/** Match the guest quote's eligibility without widening server-side access. */
+export function webEventPurchaseRoute(
+  authenticated: boolean,
+  event: PurchaseEvent | null | undefined,
+  now = Date.now(),
+): "member" | "guest" | "sign-in" {
+  if (authenticated) return "member";
+  if (!event || event.visibility !== "public" || event.nsfw === true || event.isHidden === true) return "sign-in";
+  if (event.publishAt) {
+    const publishedAt = Date.parse(event.publishAt);
+    if (!Number.isFinite(publishedAt) || publishedAt > now) return "sign-in";
+  }
+  return "guest";
+}
+
+/** Resume on the same member event; keep only supported ticketing parameters. */
+export function webEventPurchaseLogin(
+  eventId: string,
+  search: Pick<URLSearchParams, "getAll"> | null | undefined,
+): string {
+  if (!/^[1-9]\d*$/.test(eventId) || !Number.isSafeInteger(Number(eventId))) return loginPathWithReturn();
+  const query = new URLSearchParams();
+  for (const key of ["ref", "promo", "serviceTier"]) {
+    const values = search?.getAll(key);
+    if (values?.length === 1 && /^[A-Za-z0-9_-]{1,80}$/.test(values[0])) query.set(key, values[0]);
+  }
+  const suffix = query.toString();
+  return loginPathWithReturn(`/feed/events/${eventId}${suffix ? `?${suffix}` : ""}`);
+}
