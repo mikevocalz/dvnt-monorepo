@@ -15,7 +15,7 @@ let handoff;
 function visit(n){if(ts.isJsxSelfClosingElement(n)&&n.tagName.getText(ast)==='CheckoutSheet'){
  const attr=n.attributes.properties.find(a=>a.name?.text==='onCheckout');handoff=attr.initializer.expression.getText(ast);
 }ts.forEachChild(n,visit)}visit(ast);assert.ok(handoff,'extract the actual parent checkout handoff');
-const extracted=`import {useEffect} from 'react';import {Minus,Plus,Check} from 'lucide-react';
+const extracted=`import {useEffect,useState} from 'react';import {Minus,Plus,Check} from 'lucide-react';
 import {useCheckoutCode} from '@dvnt/app/features/events/use-checkout-code.web';
 import {canContinueWithCheckoutCode} from '@dvnt/app/lib/payments/checkout-code';
 import {useAddonUpsellStore} from '@dvnt/app/lib/stores/addon-upsell-store';
@@ -51,17 +51,20 @@ import {useCartStore} from '@dvnt/app/lib/stores/cart';import {useAddonUpsellSto
 import {usePromoterRefStore} from '@dvnt/app/lib/stores/promoter-ref-store';
 import {ticketPurchaseAllowance} from '@dvnt/app/lib/tickets/purchase-quantity';
 import {eventSalesClosed} from '@dvnt/app/lib/events/event-time';
+import {tierIsPurchasable} from '@dvnt/app/lib/tickets/pricing';
+${ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&['isLinkedProduct','productCanBeAdded'].includes(n.name?.text)).map(n=>n.getText(ast)).join(';')}
 const route=create(()=>({path:'sheet'}));window.__nav=p=>{history.replaceState(null,'',p);route.setState({path:p});};
 const tier={id:'${TIER}',price_cents:3000,name:'General Admission',category:'admission',quantity_total:100,quantity_sold:0,max_per_user:10};
+const extended={id:'00000000-0000-4000-8000-000000000042',price_cents:1500,name:'Extended Play',category:'product',online_sale_mode:'with_admission',event_id:1,is_active:true,currency:'usd',tier_visibility:'public',quantity_total:500,quantity_sold:0,max_per_user:10};
 window.refs=usePromoterRefStore;window.cart=useCartStore;window.ui=useEventDetailUiStore;
 window.begin=()=>{useCartStore.getState().clearCart();usePromoterRefStore.setState({refs:{}});useEventDetailUiStore.getState().reset();useEventDetailUiStore.getState().setCheckoutOpen(true);useEventDetailUiStore.getState().setSelectedTierId(tier.id);window.__nav('/sheet');};
 function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path);const router=useRouter();
- const liveTicketTypes=[tier],eventId='1',selectedTierId=tier.id,e={title:'MIAMI Moonlight',start_date:'2099-01-01T20:00:00Z',end_date:'2099-01-02T02:00:00Z'},eventAddons=[];
+ const liveTicketTypes=[tier,extended],liveList=liveTicketTypes,isAuthenticated=true,eventId='1',selectedTierId=tier.id,e={title:'MIAMI Moonlight',start_date:'2099-01-01T20:00:00Z',end_date:'2099-01-02T02:00:00Z'},eventAddons=[];
  const isCheckingOut=false,isCancelledEvent=false,selectedCheckoutTier=tier,ownedTickets=[];
  const selectedAllowance=ticketPurchaseAllowance(tier,ownedTickets);
  const {ticketQty,promoCode,setCheckoutOpen,setPromoCode}=s;const resetAddonSelections=()=>{};const showToast=()=>{};
  const onCheckout=${handoff};
- return routePath.includes('/checkout/review')?<CheckoutReviewScreen/>:<CheckoutSheet open={s.checkoutOpen} onClose={()=>s.setCheckoutOpen(false)} eventId={eventId} eventTitle={e.title} tier={tier} addons={[]} maxQuantity={selectedAllowance} qty={ticketQty} setQty={s.setTicketQty} promoCode={promoCode} setPromoCode={s.setPromoCode} isCheckingOut={false} onCheckout={onCheckout}/>;
+ return routePath.includes('/checkout/review')?<CheckoutReviewScreen/>:<CheckoutSheet open={s.checkoutOpen} onClose={()=>s.setCheckoutOpen(false)} eventId={eventId} eventTitle={e.title} tier={tier} addons={[]} linkedProducts={[{tier:extended,max:5}]} maxQuantity={selectedAllowance} qty={ticketQty} setQty={s.setTicketQty} promoCode={promoCode} setPromoCode={s.setPromoCode} isCheckingOut={false} onCheckout={onCheckout}/>;
 }createRoot(document.getElementById('root')).render(<App/>);`;
  const result=await esbuild.build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'boundaries',setup(build){
  build.onResolve({filter:/.*/},args=>{
@@ -124,6 +127,14 @@ function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path
  await page.getByRole('button',{name:'Apply',exact:true}).click();await page.waitForTimeout(850);
  assert.equal(await page.evaluate(()=>window.refs.getState().getRef('1')),'COOLIN','late SLOW did not replace the applied promoter');
  assert.ok((await page.locator('body').innerText()).includes('25.91'),'normal promo stacks after promoter once');
+ // Verified/invited synthetic member transport boundary; never make a live charge.
+ await page.evaluate(()=>window.begin());
+ await page.getByRole('combobox',{name:'Quantity for Extended Play'}).selectOption('1');
+ await page.getByRole('button',{name:'Review order · $48.13',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to payment',exact:true}).waitFor();
+ const paired=await page.evaluate(()=>window.cart.getState().cart.lineItems.map(l=>[l.category,l.quantity,l.unitPriceCents]));
+ assert.deepEqual(paired,[['admission',1,3000],['product',1,1500]]);
+ assert.equal(await page.getByText('Extended Play',{exact:true}).count(),1);
  assert.deepEqual(errors,[]);console.log('PASS: actual signed-in sheet → actual parent handoff → actual review → actual cart API payload; direct review entry; admission-only promoter discount with add-on; invalid-code payment block; stale response protection. Provider/auth boundaries are mocked; no card charge.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

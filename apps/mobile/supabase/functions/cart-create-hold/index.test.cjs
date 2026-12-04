@@ -20,7 +20,7 @@ const body = {
     },
   ],
 };
-function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-01T00:00:00Z" }) {
+function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-01T00:00:00Z" }, linked = null) {
   let handler;
   const writes = [],
     rpcs = [];
@@ -28,6 +28,10 @@ function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-0
     from(table) {
       let fields = "*";
       const query = {
+        async in(_field, ids) {
+          assert.equal(table, "ticket_types");
+          return { data: linked?.tiers.filter(t => ids.includes(t.id)), error: null };
+        },
         select(value) {
           fields = value;
           return query;
@@ -88,11 +92,12 @@ function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-0
     exports: {},
     Response,
     console: { log() {}, warn() {}, error() {} },
-    Deno: { env: { get: () => "" }, serve: (fn) => (handler = fn) },
+    Deno: { env: { get: key => linked && key === "DVNT_LINKED_ADMISSION_PRODUCTS" ? "true" : "" }, serve: (fn) => (handler = fn) },
     require(name) {
       if (name.includes("supabase-js")) return { createClient: () => client };
       if (name.includes("event-access"))
         return { canAccessEvent: async () => true };
+      if (name.includes("linked-admission-product")) return require(name);
       if (name.includes("verify-session"))
         return {
           verifySession: async () => "fixture-buyer",
@@ -109,11 +114,11 @@ function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-0
   return {
     writes,
     rpcs,
-    call: async () => {
+    call: async (input = body) => {
       const response = await handler(
         new Request("https://fixture.invalid/cart-create-hold", {
           method: "POST",
-          body: JSON.stringify(body),
+          body: JSON.stringify(input),
         }),
       );
       return { status: response.status, data: await response.json() };
@@ -244,4 +249,22 @@ test("inactive preflight runs under tier locks before mutations and otherwise pr
     .replace(/    -- Deactivation is independent of status:[\s\S]*?    END IF;\n/, "");
   assert.equal(withoutInactiveCheck, previous.slice(previous.indexOf(functionStart)),
     "sale windows, caps, visibility, inventory, add-ons and grants remain byte-for-byte unchanged");
+});
+
+test("the real hold handler accepts invited member cart pairing but refuses an extra by itself", async () => {
+  if (process.env.CHECKOUT_BASELINE_REF) return;
+  const admission = body.lineItems[0];
+  const extra = { lineItemId: "22222223-2222-4222-8222-222222222222",
+    tierId: "33333334-3333-4333-8333-333333333333", category: "product", quantity: 1, unitPriceCents: 1500 };
+  const tiers = [
+    { id: admission.tierId, event_id: Number(body.eventId), category: "admission" },
+    { id: extra.tierId, event_id: Number(body.eventId), category: "product", online_sale_mode: "with_admission" },
+  ];
+  const accepted = fixture(null, undefined, { tiers });
+  assert.equal((await accepted.call({ ...body, lineItems: [admission, extra] })).status, 200);
+  assert.equal(accepted.rpcs.length, 1);
+  const denied = fixture(null, undefined, { tiers });
+  assert.equal((await denied.call({ ...body, lineItems: [extra] })).status, 409);
+  assert.equal(denied.writes.length, 0);
+  assert.equal(denied.rpcs.length, 0);
 });

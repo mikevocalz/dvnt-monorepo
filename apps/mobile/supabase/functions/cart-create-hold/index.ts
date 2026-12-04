@@ -1,4 +1,5 @@
 import { canAccessEvent } from "../_shared/event-access.ts";
+import { checkLinkedProductCart } from "../_shared/linked-admission-product.ts";
 /**
  * cart-create-hold Edge Function
  *
@@ -243,6 +244,11 @@ Deno.serve(async (req: Request) => {
 
     if (!(await canAccessEvent(supabase, Number(body.eventId), authId))) {
       return errorResponse("Event not found or invitation required", 404);
+    }
+
+    if (Deno.env.get("DVNT_LINKED_ADMISSION_PRODUCTS") === "true" &&
+        !(await checkLinkedProductCart(supabase, Number(body.eventId), authId, body.lineItems))) {
+      return errorResponse("Add this extra to an admission ticket in the same checkout.", 409);
     }
 
     console.log("[cart-create-hold] hold create requested", {

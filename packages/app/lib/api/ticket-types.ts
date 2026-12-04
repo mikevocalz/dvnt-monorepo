@@ -97,6 +97,7 @@ export interface TicketTypeRecord {
   event_id: number;
   name: string;
   category: TicketTypeCategory;
+  online_sale_mode?: "standalone" | "with_admission" | null;
   description: string | null;
   price_cents: number;
   currency: string;
