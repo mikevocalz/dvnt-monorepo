@@ -85,6 +85,8 @@ export interface BuildFeedSlotsInput<Post, Event> {
    * surfaces per screenful.
    */
   railVisible?: boolean;
+  /** A discovery feed can show organic events even when there are few posts. */
+  includeRemainingOrganicEvents?: boolean;
   interval?: number;
   /** Ad unit id for in-feed placements. */
   placementId?: string;
@@ -246,13 +248,6 @@ export function buildFeedSlots<Post, Event>(
   const seen = new Set(cursor.seenEventIds);
   let boundaries = cursor.boundariesCrossed;
 
-  if (!Number.isFinite(interval) || interval < 1 || feedPosts.length === 0) {
-    if (feedPosts.length) {
-      slots.push({ type: "masonry", key: `m-${boundaries}-0`, posts: [...feedPosts] });
-    }
-    return { slots, nextCursor: feedCursor() };
-  }
-
   let promotedIdx = 0;
   let organicIdx = 0;
   let chunkStart = 0;
@@ -272,6 +267,13 @@ export function buildFeedSlots<Post, Event>(
     }
     return null;
   };
+
+  if (!Number.isFinite(interval) || interval < 1) {
+    if (feedPosts.length) {
+      slots.push({ type: "masonry", key: `m-${boundaries}-0`, posts: [...feedPosts] });
+    }
+    return { slots, nextCursor: feedCursor() };
+  }
 
   for (let i = 0; i < feedPosts.length; i++) {
     if ((i + 1) % interval !== 0) continue;
@@ -308,10 +310,15 @@ export function buildFeedSlots<Post, Event>(
     });
   }
 
-  return {
-    slots,
-    nextCursor: feedCursor(),
-  };
+  if (input.includeRemainingOrganicEvents) {
+    for (let event = nextOrganic(); event; event = nextOrganic()) {
+      const id = eventId(event);
+      seen.add(id);
+      slots.push({ type: "organic_event", key: `oe-${id}`, event });
+    }
+  }
+
+  return { slots, nextCursor: feedCursor() };
 
   /** An eligible boost first, then an ordinary recommendation. */
   function eventSlot(): FeedSlot<Post, Event> | null {
