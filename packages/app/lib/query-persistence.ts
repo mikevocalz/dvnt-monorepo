@@ -57,6 +57,7 @@ const PERSISTED_KEY_PREFIXES = [
 function shouldPersistQuery(queryKey: readonly unknown[]): boolean {
   if (!queryKey || queryKey.length === 0) return false;
   const prefix = String(queryKey[0]);
+  if (prefix === "events" && queryKey.includes("home-feed-spicy")) return false;
   // These families can contain embedded post snapshots. Leases are memory-only.
   if (protectedPostMediaEnabled() && ["profile", "messages", "stories"].includes(prefix)) return false;
   return PERSISTED_KEY_PREFIXES.includes(prefix);

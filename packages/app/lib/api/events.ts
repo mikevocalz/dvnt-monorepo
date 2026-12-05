@@ -277,6 +277,7 @@ export const eventsApi = {
       sort?: string;
       cityId?: number | null;
       nsfw?: boolean | null;
+      throwOnError?: boolean;
     },
   ) {
     try {
@@ -377,6 +378,7 @@ export const eventsApi = {
       return enrichEventsWithTierPrices(mapped);
     } catch (error) {
       console.error("[Events] getEvents error:", error);
+      if (filters?.throwOnError) throw error;
       return [];
     }
   },

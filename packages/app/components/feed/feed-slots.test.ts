@@ -379,3 +379,27 @@ test("editorial spacing survives cursor pagination", () => {
     8,
   );
 });
+
+test("Spicy Home renders ranked organic events with zero or few posts", () => {
+  for (const count of [0, 1, 6, 7, 14]) {
+    const upcoming = events(3);
+    const { slots, nextCursor } = buildFeedSlots({
+      ...base,
+      googleSlotsAllowed: false,
+      includeRemainingOrganicEvents: true,
+      posts: posts(count),
+      events: [...upcoming, upcoming[0]],
+    });
+    assert.deepEqual(slots.flatMap((slot) => slot.type === "organic_event" ? [slot.event.id] : []),
+      ["e0", "e1", "e2"]);
+    assert.deepEqual(nextCursor.seenEventIds, ["e0", "e1", "e2"]);
+    assert.deepEqual(slots.flatMap((slot) => slot.type === "masonry" ? slot.posts : []), posts(count));
+  }
+});
+
+test("only organic cards fill sparse Spicy Home; the default Sweet cadence is unchanged", () => {
+  const input = { ...base, posts: posts(1), events: events(1), promoted: boosts(1) };
+  assert.deepEqual(kinds(buildFeedSlots(input).slots), ["masonry"]);
+  assert.deepEqual(kinds(buildFeedSlots({ ...input, includeRemainingOrganicEvents: true }).slots),
+    ["masonry", "organic_event"]);
+});
