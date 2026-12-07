@@ -12,9 +12,8 @@
  * renderer rather than the same component forked.
  *
  * HARD CONVENTIONS: raw semantic HTML + Tailwind className only, no
- * <View>/<Text>. Video fills by default with optional viewer fit; room controls
- * are circular and avatars are
- * rounded SQUARES.
+ * <View>/<Text>. Video fills by default with optional viewer fit; room controls and avatars
+ * use rounded squares.
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -109,6 +108,8 @@ export function VideoTile({
   );
 }
 
+const DOCK_KEY = "flex h-12 w-11 min-[360px]:w-12 sm:w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] leading-3 font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8] [&>svg]:size-[19px]";
+
 export function ControlButton({
   onClick,
   active,
@@ -116,6 +117,7 @@ export function ControlButton({
   danger,
   disabled,
   label,
+  caption,
   children,
 }: {
   onClick: () => void;
@@ -125,31 +127,31 @@ export function ControlButton({
   danger?: boolean;
   disabled?: boolean;
   label: string;
+  caption: string;
   children: React.ReactNode;
 }) {
   const bg = danger
-    ? "bg-[#FC253A] hover:bg-[#FC253A]"
+    ? "bg-[#B91D35] hover:bg-[#A51B30]"
     : off
-      ? "bg-[#FC253A]/25 ring-1 ring-inset ring-[#FC253A]/70 hover:bg-[#FC253A]/35"
+      ? "bg-white/8 text-white/75 hover:bg-white/15"
       : active
-        ? "bg-white/30 hover:bg-white/40"
-        : "bg-white/15 hover:bg-white/25";
+        ? "bg-[#379ED8]/20 text-white ring-1 ring-inset ring-[#379ED8]/45 hover:bg-[#379ED8]/25"
+        : "bg-white/10 hover:bg-white/20";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={label}
+      aria-label={label.toLowerCase().includes(caption.toLowerCase()) ? label : `${caption}. ${label}`}
       // Toggle state was colour-only; expose it so a screen reader can tell a
       // muted mic from a live one. `danger` (Leave) is an action, not a toggle,
       // so it stays unpressed.
       aria-pressed={danger ? undefined : !!active}
-      // Circular by this screen's own convention ("control buttons circular"),
-      // which the design system allows alongside status dots and the shutter.
       title={label}
-      className={`flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 shrink-0 items-center justify-center rounded-full text-white transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8] sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 ${bg}`}
+      className={`${DOCK_KEY} ${bg}`}
     >
       {children}
+      <span aria-hidden="true">{caption}</span>
     </button>
   );
 }
@@ -268,8 +270,8 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
         aria-controls={open ? paletteId : undefined}
         title="Reactions"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 items-center justify-center rounded-full bg-white/15 text-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
-      ><Smile size={24} aria-hidden="true" /></button>
+        className={`${DOCK_KEY} ${open ? "bg-[#379ED8]/20" : "bg-white/10 hover:bg-white/20"}`}
+      ><Smile aria-hidden="true" /><span aria-hidden="true">React</span></button>
       {open ? (
         <div ref={paletteRef} id={paletteId} role="group" aria-label="Choose a reaction" className="absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[calc(100%-16px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#090b15] p-1">
           <ReactionBar onSend={(emoji) => { onSend(emoji); setOpen(false); buttonRef.current?.focus({ preventScroll: true }); }} />

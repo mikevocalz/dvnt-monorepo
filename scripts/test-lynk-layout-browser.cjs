@@ -465,6 +465,10 @@ async function webCases(browser,url) {
       await tick(page);
       await assertWebGeometry(page,c);
       assert.equal(await page.locator('footer button:visible').count(),6,'exactly six dock controls at every video viewport size');
+      const captions=await page.locator('[data-room-controls] button:visible').evaluateAll(buttons=>buttons.map(button=>({
+        visible:button.textContent.trim().toLowerCase(), accessible:button.getAttribute('aria-label').toLowerCase(),
+      })));
+      assert.ok(captions.every(({visible,accessible})=>visible && accessible.includes(visible)),'voice control can use every visible dock caption');
       const reactionsToggle=page.getByRole('button',{name:'Reactions',exact:true});
       assert.equal(await reactionsToggle.count(),1,'one reaction toggle in the dock');
       assert.equal(await page.getByRole('button',{name:/^React /}).count(),0,'no permanent emoji row');
@@ -495,7 +499,7 @@ async function webCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mountsBeforePicker,'picker never remounts media');
       if(role==='host') {
         await page.getByRole('timer').waitFor();
-        const more=page.getByRole('button',{name:'Room actions, 3 raised hands',exact:true});
+        const more=page.getByRole('button',{name:'Room actions',exact:true});
         if(c.width<640) {
           await more.click();
           const menu=page.getByRole('group',{name:'Room actions',exact:true});
@@ -516,9 +520,8 @@ async function webCases(browser,url) {
           await more.click();await reactionsToggle.click();
           assert.equal(await menu.count(),0,'outside tap dismisses room actions');
           await reactionsToggle.click();
-          await more.click();
-        }
-        await page.locator('button[aria-label="3 raised hands"]:visible').click();
+          await page.getByRole('button',{name:'Review 3 raised hands',exact:true}).click();
+        } else await page.locator('button[aria-label="3 raised hands"]:visible').click();
         const queue=roomPanel(page,{name:/Raised hands/});
         await queue.waitFor();
         assert.equal(await page.getByRole('group',{name:'Room actions',exact:true}).count(),0,'queue opens after closing overflow');
@@ -585,7 +588,7 @@ async function panelCases(browser,url) {
       const stage=page.locator('[data-stage-participants]');
       const dock=page.locator('[data-room-controls]');
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
-      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
       const tilesClosed=await pageTiles(page);
       const inertBefore=await page.locator('[inert]').count();
@@ -706,7 +709,7 @@ async function panelCases(browser,url) {
       const stage=page.locator('[data-stage-participants]');
       const dock=page.locator('[data-room-controls]');
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
-      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
       const [micBox]=await dimensions(mic);
       const inertBefore=await page.locator('[inert]').count();
@@ -999,8 +1002,8 @@ async function rosterNoticeCases(browser,url) {
       assert.equal(await page.locator('[data-stage-card="local"]').count(),1,'local preview stays mounted while roster is unknown');
       await assertWebGeometry(page,c);
       const dock=page.locator('[data-room-controls]');
-      const mic=dock.getByRole('button',{name:'Unmute',exact:true});
-      const camera=dock.getByRole('button',{name:'Turn camera on',exact:true});
+      const mic=dock.getByTitle('Unmute',{exact:true});
+      const camera=dock.getByTitle('Turn camera on',{exact:true});
       const leave=dock.getByRole('button',{name:'Leave Lynk',exact:true});
       await assertReachable(mic,name+' microphone');
       await assertReachable(camera,name+' camera');
@@ -1134,7 +1137,8 @@ async function browserChromeCase(browser,url) {
       assertContained(await dimensions(menu.locator('button')),bounds,'Chrome toolbar host actions');await assertReachable(menu.locator('button'),'Chrome toolbar host actions');
       await page.keyboard.press('Escape');
     }
-    await page.getByRole('button',{name:'Share invite link',exact:true}).click();
+    await page.getByRole('button',{name:'Room actions',exact:true}).click();
+    await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:'Share invite link',exact:true}).click();
     await page.waitForFunction(()=>window.fixture.actions.includes('share'));
     assert.ok(!await page.evaluate(()=>window.fixture.actions.includes('endRoom')),'sharing must not leave/end the room');
     await page.getByRole('button',{name:'Reactions',exact:true}).click();
@@ -1506,7 +1510,8 @@ async function partyOfSevenCases(browser,url) {
       for(let index=raiserPage-1;index>=0;index--)await turnGuestPage(page,'Previous guest page',index);
       await showRoomTop(page);
       if(seat==='host') {
-        await roomAction('1 raised hands');
+        if(phone) await page.getByRole('button',{name:'Review 1 raised hand',exact:true}).click();
+        else await roomAction('1 raised hands');
         const queue=roomPanel(page,{name:'Raised hands · 1',exact:true});
         await queue.waitFor();
         assert.deepEqual(await queue.locator('ol[aria-label="Raised hands, oldest first"] > li').evaluateAll(entries=>entries.map(entry=>[...entry.querySelectorAll('p')].map(text=>text.textContent))),
@@ -1520,7 +1525,8 @@ async function partyOfSevenCases(browser,url) {
       assert.deepEqual((await rosterRows(roster)).filter(row=>row.hand).map(row=>row.name),[raiser.name],name+': the roster marks that guest’s hand alone');
       await close(roster);
       await configure({hands:[]});
-      await page.waitForFunction(()=>!document.querySelector('[aria-label$=" raised their hand"],button[aria-label$=" raised hands"]'));
+      await page.waitForFunction(()=>!document.querySelector('[aria-label$=" raised their hand"],button[aria-label^="Review 1 raised"],button[aria-label="1 raised hands"]'));
+      if (seat === 'host' && phone) await page.getByRole('button', {name: 'Review raised hands', exact: true}).waitFor();
       assert.deepEqual(await raisedTiles(),[],name+': a lowered hand clears the tile');
 
       // 4. Chat: the six others and the viewer each speak once, in turn.
@@ -1841,7 +1847,7 @@ async function entryIdentityCases(browser,url) {
         assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
         await page.evaluate(()=>window.fixture.deferVerify=false);
       }
-      await page.getByRole('button',{name:hint==='identity=named'?'Join Lynk':'Join Anonymously',exact:true}).click();
+      await page.getByRole('button',{name:['identity=named','identity=anonymous'].includes(hint)?'Rejoin Lynk':'Join Anonymously',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);

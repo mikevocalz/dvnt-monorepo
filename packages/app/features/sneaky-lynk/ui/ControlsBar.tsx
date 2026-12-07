@@ -461,7 +461,7 @@ export function ControlsBar({
                 // muted is a state to understand, not a failure.
                 <MicOff size={21} color="#F5C518" />
               ) : isMuted ? (
-                <MicOff size={21} color="#F87171" />
+                <MicOff size={21} color="#B7B9C5" />
               ) : (
                 <Mic size={21} color="#F8FAFC" />
               )
@@ -480,7 +480,7 @@ export function ControlsBar({
                 isVideoEnabled ? (
                   <Video size={21} color="#F8FAFC" />
                 ) : (
-                  <VideoOff size={21} color="#F87171" />
+                  <VideoOff size={21} color="#B7B9C5" />
                 )
               }
             />

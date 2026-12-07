@@ -1605,7 +1605,7 @@ function RoomInner({
           {listenerTiles.length > 0 ? (
             <div className="shrink-0 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pb-1" data-room-listeners>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">
-                Listeners · {listenerTiles.length} · Swipe for more
+                Listeners · {listenerTiles.length}
               </p>
               <div ref={listScrollRef} tabIndex={0} role="region" aria-label="Listeners. Scroll horizontally to see everyone." className="overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]" style={{ height: 96 }}>
                 <div
@@ -1709,6 +1709,7 @@ function RoomInner({
         <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
             onClick={toggleMic}
+            caption={hostMuteLocked ? "Locked" : !canPublish || lynk.microphoneError ? "Mic" : isMicOn ? "Mic on" : !lynk.micEnabled ? "Muted" : "Mic"}
             active={isMicOn}
             off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
@@ -1732,6 +1733,7 @@ function RoomInner({
           {roomHasVideo ? (
             <ControlButton
               onClick={toggleCamera}
+              caption={!canPublish || lynk.cameraError ? "Camera" : isCameraOn ? "Cam on" : !lynk.cameraEnabled ? "Cam off" : "Camera"}
               active={isCameraOn}
               off={canPublish && !lynk.cameraEnabled}
               disabled={!canPublish}
@@ -1741,20 +1743,20 @@ function RoomInner({
             </ControlButton>
           ) : null}
 
-          <ControlButton onClick={toggleHand} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
+          <ControlButton onClick={toggleHand} caption={isHandRaised ? "Lower" : "Raise"} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
             <Hand size={24} color={isHandRaised ? ACCENT : "#fff"} />
           </ControlButton>
 
           <ControlButton
             onClick={isChatOpen ? closeChat : () => showPanel("chat")}
             active={isChatOpen}
-            label="Chat"
+            caption="Chat" label="Chat"
           >
             <MessageCircle size={24} />
           </ControlButton>
 
           <ReactionsPicker onSend={sendReaction} overlayOpen={isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || showEndConfirm || showTimeUp} />
-          <ControlButton onClick={requestLeave} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
+          <ControlButton onClick={requestLeave} caption={isLeaving ? "Leaving" : "Leave"} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
             <PhoneOff size={24} />
           </ControlButton>
         </div>

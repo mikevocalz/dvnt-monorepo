@@ -17,6 +17,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
 }) {
   const anonymousChoice = useRoomUIStore(s => s.joinAnonymous);
   const anonymous = identity?.kind === "active" ? identity.anonymous : anonymousChoice;
+  const joinLabel = identity?.kind === "active" ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
   const cameraOn = useRoomUIStore(s => s.joinCameraOn);
   const micOn = useRoomUIStore(s => s.joinMicOn);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
@@ -127,10 +128,10 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-white/50">Your arrival</p>
           <p className="flex items-center gap-2">{cameraReady ? <Video size={16} aria-hidden="true" /> : <VideoOff size={16} aria-hidden="true" />}{roomHasVideo ? cameraReady ? "Camera ready" : "You'll join with your camera off" : "Camera off for this audio room"}</p>
           <p className="mt-1 flex items-center gap-2">{micOn ? <Mic size={16} aria-hidden="true" /> : <MicOff size={16} aria-hidden="true" />}{micOn ? "Mic on if your room role allows it" : "Microphone muted"}</p>
-          <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? "You'll appear as Anon" : "You'll join with your profile"}</p>
+          <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? `You'll appear as ${(identity?.kind === "active" && identity.anonLabel) || "Anon"}` : "You'll join with your profile"}</p>
         </div>
-        <button type="button" onClick={join} className={`min-h-12 w-full rounded-xl bg-[#FC253A] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}>
-          {anonymous ? "Join Anonymously" : "Join Lynk"}
+        <button type="button" onClick={join} className={`min-h-12 w-full rounded-xl bg-[#BF1839] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}>
+          {joinLabel}
         </button>
       </div>
     </section>
