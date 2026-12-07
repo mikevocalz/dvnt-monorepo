@@ -18,10 +18,19 @@ function loadShared(name) {
 const MINUTE = 60 * 1000;
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 
-function harness(actor, membership, status = 'published', { event = {}, lifecycle = null, headers = {}, body = { eventId: 42 }, sessions = [] } = {}) {
+function harness(actor, membership, status = 'published', { event = {}, lifecycle = null, headers = {}, body = { eventId: 42 }, sessions = [], claimError = false, startedWhileClaiming = false } = {}) {
   let handler;
-  const calls = [], refunds = [];
-  const db = { from(table) {
+  const calls = [], refunds = [], claims = [];
+  const db = { rpc: async (name, params) => {
+    claims.push([name, params.p_event_id]);
+    if (claimError) return { data: null, error: { message: 'unavailable' } };
+    const { isHostNoShow, isHostNoShowRefundResumable } = loadShared('event-lynk-no-show.ts');
+    const row = { status, ...event };
+    const now = Date.now();
+    if (isHostNoShowRefundResumable(row, now)) return { data: 'resumed', error: null };
+    if (isHostNoShow(row, startedWhileClaiming ? 'live' : lifecycle?.state, now)) return { data: 'cancelled', error: null };
+    return { data: 'not_no_show', error: null };
+  }, from(table) {
     const call = { table, filters: [] }; calls.push(call);
     const q = {
       select() { return q; }, order() { return q; }, maybeSingle() { return q; },
@@ -53,7 +62,7 @@ function harness(actor, membership, status = 'published', { event = {}, lifecycl
       : name.includes('event-lynk-no-show') ? loadShared(name)
       : { verifySession: async () => { sessions.push(1); return actor; }, corsHeaders: () => ({}), optionsResponse: () => new Response(null, { status: 204 }) },
   });
-  return { calls, refunds, sessions, run: () => handler(new Request('https://fixture.invalid', {
+  return { calls, refunds, sessions, claims, run: () => handler(new Request('https://fixture.invalid', {
     method: 'POST', headers, body: JSON.stringify(body),
   })) };
 }
@@ -63,6 +72,7 @@ for (const status of ['published', 'cancelled']) test(`owner can ${status === 'c
   const response = await h.run(); const body = await response.json();
   assert.equal(response.status, 200); assert.equal(body.ok, true); assert.equal(body.refundsIssued, 1);
   assert.equal(body.resumed, status === 'cancelled');
+  assert.deepEqual(h.claims, [], 'voluntary cancellation does not require the no-show RPC');
   assert.equal(h.calls.some(c => c.table === 'events' && c.update), status !== 'cancelled');
   assert.equal(h.refunds.length, 1);
   assert.equal(h.refunds[0].options.headers['Idempotency-Key'], 'event-cancel-42-order-fixture');
@@ -99,10 +109,19 @@ test('a host no-show past the grace time is cancelled and refunded without any u
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.deepEqual([body.ok, body.refundsIssued, body.resumed], [true, 1, false]);
   assert.equal(h.sessions.length, 0, 'the sweep path never consults a user session');
-  const cancel = h.calls.find(c => c.table === 'events' && c.update);
-  assert.equal(cancel.update.status, 'cancelled');
-  assert.equal(cancel.update.cancel_reason, NO_SHOW);
+  assert.deepEqual(h.claims, [['claim_event_lynk_no_show_cancellation', 42]]);
+  assert.equal(h.calls.some(c => c.table === 'events' && c.update), false, 'cron does not directly update the event');
+  assert.match(h.refunds[0].options.body, /did\+not\+start/);
   assert.equal(h.refunds[0].options.headers['Idempotency-Key'], 'event-cancel-42-order-fixture');
+});
+
+test('an unavailable claim or an intervening host start never triggers a Stripe refund', async () => {
+  for (const [options, expected] of [[{ claimError: true }, 500], [{ startedWhileClaiming: true }, 409]]) {
+    const h = harness(null, null, 'published', { ...sweep, ...options, event: lynkEvent(), lifecycle: { state: 'scheduled' } });
+    assert.equal((await h.run()).status, expected);
+    assert.deepEqual(h.refunds, []);
+    assert.equal(h.calls.some(c => c.update || c.insert), false);
+  }
 });
 
 test('the sweep cannot supply its own reason or cancel anything that is not a proven no-show', async () => {

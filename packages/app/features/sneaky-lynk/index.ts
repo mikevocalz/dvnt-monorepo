@@ -5,9 +5,9 @@
  * (`@dvnt/app/features/sneaky-lynk`) — never a deep path into `api/`, `hooks/`,
  * `stores/`, or `ui/`. Route-bound screens under `screens/` are consumed
  * directly by the app routers (apps/web pages, mobile route files) via their own
- * platform-forked paths and are intentionally NOT re-exported here; test
- * fixtures (`mocks/`) stay feature-private too. The RTC transport lives in
- * `lib/lynk/` (MoQ) — this feature owns no transport of its own.
+ * platform-forked paths and are intentionally NOT re-exported here. The RTC
+ * transport lives in `lib/lynk/` (MoQ) — this feature owns no transport of its
+ * own.
  *
  * The capture hooks keep their own STOP-THE-LINE / honest-scope docstrings in
  * `hooks/useSneakyLynkCapture{Protection,Broadcast}.ts` — this barrel only
@@ -36,7 +36,6 @@ export * from "./hooks/useSneakyLynkCaptureBroadcast";
 // Stores — Zustand (MMKV-persisted where applicable).
 export * from "./stores/room-store";
 export * from "./stores/room-ui-store";
-export * from "./stores/pin-store";
 export * from "./stores/lynk-history-store";
 export * from "./stores/create-store";
 export * from "./stores/billing-store";
@@ -44,8 +43,7 @@ export * from "./stores/billing-store";
 // UI — presentational, feature-private components (existing ui barrel).
 export * from "./ui";
 
-// Components — composed containers (paywall / subscription modals).
-export * from "./components/SneakyPaywallModal";
+// Components — composed containers (subscription modal).
 export * from "./components/SneakySubscriptionModal";
 
 // WS-6 boundary cleanup — deep-import consumers routed through this barrel.
@@ -62,5 +60,5 @@ export { resolveCreatedRoomId, roomInviteeIds } from "./create-room-policy";
 export { useLynkInviteSearch } from "./hooks/useLynkInviteSearch";
 export { useLynkDiscovery } from "./hooks/useLynkDiscovery";
 export { useLynkCreateScope } from "./hooks/useLynkCreateScope";
-export { discoveryRoomState } from "./discovery-room-state";
+export { discoveryRoomState, discoveryUnavailableReason } from "./discovery-room-state";
 export { discoveryEventEntry } from "./discovery-event-entry";

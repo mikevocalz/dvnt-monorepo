@@ -29,7 +29,7 @@ function load(file) {
   cache.set(file, exports);
   const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: 'react', target: ts.ScriptTarget.ES2022 } });
   assert.equal((compiled.diagnostics || []).length, 0);
-  vm.runInNewContext(compiled.outputText, { exports, require: (name) => name.startsWith('.') ? load(path.resolve(path.dirname(file), name)) : require(name), console, Date, Set, URL, URLSearchParams }, { filename: file });
+  vm.runInNewContext(compiled.outputText, { exports, require: (name) => name.startsWith('.') ? load(path.resolve(path.dirname(file), name)) : require(name), console, Date, Set, URL, URLSearchParams, setTimeout, clearTimeout }, { filename: file });
   return exports;
 }
 const ui = load(path.join(ROOT, 'packages/app/lib/stores/event-detail-ui-store.ts')).useEventDetailUiStore;
@@ -75,12 +75,12 @@ app('components/event/GoingAccordion.web', { GoingAccordion: ({ attendees }) => 
 app('lib/hooks/use-event-title-route', { useEventTitleRoute: () => ({ ...scenario.indexQuery, routingIndex: !scenario.indexQuery.isError && !scenario.indexQuery.isFetching ? scenario.indexQuery.data : undefined }) });
 app('lib/hooks/use-tickets', {
   useTicketTypes: () => scenario.tiersQuery,
-  useMyTicketStatusForEvent: () => ({ primary: null, isPending: false, isError: false }),
+  useMyTicketStatusForEvent: () => ({ primary: scenario.myTicket ?? null, tickets: scenario.myTicket ? [scenario.myTicket] : [], isPending: scenario.ticketsPending === true, isError: false }),
   useTicketViewerId: () => scenario.auth.isAuthenticated ? 'member' : 'anon',
   useTicketViewerAuthId: () => scenario.auth.isAuthenticated ? 'member-auth' : null,
   useTicketViewerIdentityPending: () => false,
 });
-app('lib/tickets/ticket-access', { resolveTicketAccess: () => ({ canShowCredential: false }) });
+app('lib/tickets/ticket-access', { resolveTicketAccess: ({ ticket }) => ({ canShowCredential: !!ticket, isHolder: !!ticket }) });
 app('lib/hooks/use-ticket-checkout', { useTicketCheckout: () => ({ checkout: noop, isLoading: false }) });
 app('lib/hooks/use-ticket-upgrade', { useTicketUpgradeOptions: () => [], useInitiateUpgrade: () => ({ mutate: noop, isPending: false }) });
 app('lib/hooks/use-event-waitlist', { useEventWaitlistStatus: () => query(null), useJoinWaitlist: () => ({ isPending: false }), useLeaveWaitlist: () => ({ isPending: false }) });
@@ -113,9 +113,10 @@ app('lib/payments/checkout-sheet-totals', { computeCheckoutSheetTotals: () => ({
 app('lib/api/promoters', { promotersApi: { getClaim: async () => null } });
 Object.assign(mocks['./use-checkout-code.web'], { useCheckoutCode: () => ({}) });
 Object.assign(mocks['@dvnt/ui'], { Dialog: Object.assign(Empty, { Root: Empty, Content: Empty, Header: Empty, Title: Empty, Description: Empty, Footer: Empty, Close: Empty }) });
-for (const relative of ['lib/tickets/pricing', 'lib/tickets/guest-purchase-state', 'lib/events/event-detail-state', 'lib/events/event-detail-route', 'lib/events/event-discovery', 'lib/events/event-time', 'lib/events/event-zone', 'lib/auth/return-to']) {
+for (const relative of ['lib/tickets/pricing', 'lib/tickets/guest-purchase-state', 'lib/events/event-detail-state', 'lib/events/event-detail-route', 'lib/events/event-discovery', 'lib/events/event-time', 'lib/events/event-zone', 'lib/events/event-lynk', 'lib/auth/return-to']) {
   mocks['@dvnt/app/' + relative] = load(path.join(ROOT, 'packages/app', relative + '.ts'));
 }
+app('features/sneaky-lynk/hooks/useEventLynkLive', { useEventLynkLive: (roomId, options) => { scenario.liveChecks.push({ roomId, ...options }); return options.enabled && scenario.lynkLive === true; } });
 mocks['./ticket-upgrade-benefits'] = load(path.join(ROOT, 'packages/app/features/events/ticket-upgrade-benefits.ts'));
 const exportsObject = {};
 const compiled = ts.transpileModule(source, { fileName: detailFile, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: 'react', target: ts.ScriptTarget.ES2022 } });
@@ -124,6 +125,7 @@ vm.runInNewContext(compiled.outputText, {
   require: (name) => { assert.ok(mocks[name], 'unmocked import ' + name); return mocks[name]; },
   console, Date, Set, URLSearchParams,
   get window() { return global.window; },
+  get document() { return global.document; },
 }, { filename: detailFile });
 const Screen = exportsObject.EventDetailScreen;
 async function render() { await React.act(async () => root.render(React.createElement(Screen))); }
@@ -134,8 +136,10 @@ beforeEach(() => {
   dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://fixture.invalid/public/events/42' });
   global.window = dom.window; global.document = dom.window.document; global.IS_REACT_ACT_ENVIRONMENT = true;
   root = createRoot(document.getElementById('root'));
+  // jsdom has no layout; record the scroll target instead.
+  dom.window.HTMLElement.prototype.scrollIntoView = function () { scenario.scrolls.push(this.id); };
   scenario = {
-    params: { id: '42' }, resolvedIds: [], auth: { isAuthenticated: false, user: null }, navigation: [], guestCheckouts: [], guestRsvps: [], memberRsvps: [], retries: [],
+    params: { id: '42' }, resolvedIds: [], auth: { isAuthenticated: false, user: null }, navigation: [], guestCheckouts: [], guestRsvps: [], memberRsvps: [], retries: [], liveChecks: [], scrolls: [],
     eventsQuery: query([]), indexQuery: query([]), tokenQuery: query(undefined, { isPending: true }),
     eventQuery: query(fixtureEvent, { refetch: () => scenario.retries.push('event') }),
     tiersQuery: query([free, paid], { refetch: () => scenario.retries.push('tiers') }),
@@ -512,6 +516,116 @@ test('signed-out event Lynk CTA returns to the linked room without invoking entr
   await click(button('Sign in to join'));
   assert.equal(scenario.navigation.length,1);
   assert.match(decodeURIComponent(scenario.navigation[0]),/\/feed\/sneaky-lynk\/room\/fixture-room/);
+});
+
+// ── A ticketed Sneaky Lynk event: the event is held in its Lynk room and the ticket is the pass.
+const sneakyEvent = { ...fixtureEvent, locationType: 'virtual', lynkRoomId: 'fixture-room' };
+const member = { isAuthenticated: true, user: { id: 'member', username: 'fixture-member' } };
+const admission = { id: 'ticket-1', status: 'active', category: 'admission' };
+const lynkCard = () => document.querySelector('[data-testid="event-lynk-card"]');
+
+test('Sneaky Lynk event without a ticket: the card sends the guest to this page\'s own purchase action', async () => {
+  for (const auth of [{ isAuthenticated: false, user: null }, member]) {
+    scenario.auth = auth; scenario.scrolls = []; scenario.navigation = [];
+    scenario.eventQuery = query(sneakyEvent);
+    scenario.lynkEntry = { isOpening: false, open: () => { throw new Error('buying must not open the Lynk'); } };
+    await render();
+    assert.equal(lynkCard().dataset.guestState, 'buy');
+    assert.match(lynkCard().textContent, /Ticket required/);
+    assert.match(lynkCard().textContent, /Starts /);
+    assert.match(lynkCard().textContent, /You don’t need a Sneaky Lynk subscription/);
+    assert.doesNotMatch(lynkCard().textContent, /Members only|Enter event Lynk|available space/);
+    assert.equal(lynkCard().querySelector('[data-testid="event-lynk-open"]'), null);
+    await click(lynkCard().querySelector('[data-testid="event-lynk-buy"]'));
+    assert.deepEqual(scenario.scrolls, ['event-tickets']);
+    assert.equal(document.activeElement, document.querySelector('[data-testid="event-purchase-action"]'));
+    assert.equal(document.getElementById('event-tickets').contains(document.activeElement), true);
+    // Reaching the purchase action buys nothing by itself; the page's own checkout does.
+    assertNoPurchase();
+    assert.equal(!!lynkCard().querySelector('[data-testid="event-lynk-sign-in"]'), !auth.isAuthenticated);
+  }
+  // From there the page's existing member checkout takes over; the card adds no checkout of its own.
+  assert.equal(ui.getState().checkoutOpen, false);
+  await click(document.activeElement);
+  assert.equal(ui.getState().checkoutOpen, true);
+  assert.deepEqual(scenario.navigation, []);
+});
+
+test('Sneaky Lynk event, signed out: a ticket holder signs in and returns to the linked room', async () => {
+  scenario.eventQuery = query(sneakyEvent);
+  scenario.lynkEntry = { isOpening: false, open: () => { throw new Error('signed-out entry must not execute') } };
+  await render();
+  await click(button('Have a ticket? Sign in'));
+  assert.equal(scenario.navigation.length, 1);
+  assert.match(decodeURIComponent(scenario.navigation[0]), /\/feed\/sneaky-lynk\/room\/fixture-room/);
+  assert.equal(scenario.liveChecks.at(-1).enabled, true);
+});
+
+test('Sneaky Lynk event with a ticket: waiting room before the host starts, Join once the server says live', async () => {
+  const opens = [];
+  scenario.auth = member; scenario.myTicket = admission;
+  scenario.eventQuery = query(sneakyEvent);
+  scenario.lynkEntry = { isOpening: false, open: () => opens.push('open') };
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'upcoming');
+  assert.match(lynkCard().textContent, /You have a ticket/);
+  assert.match(lynkCard().textContent, /Starts in \d+ days/);
+  assert.match(lynkCard().textContent, /Starts .*2099|Starts .*Jan/);
+  assert.match(lynkCard().textContent, /within 15 minutes of the start time, the event is cancelled and your ticket is refunded automatically/);
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-buy"]'), null);
+  await click(button('Enter the waiting room'));
+  assert.deepEqual(opens, ['open']);
+  assert.deepEqual(scenario.liveChecks.at(-1), { roomId: 'fixture-room', enabled: true, startsAt: sneakyEvent.fullDate });
+
+  scenario.lynkLive = true;
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'live');
+  assert.equal(lynkCard().querySelector('[role="status"]').textContent, 'Live now');
+  await click(button('Join'));
+  assert.deepEqual(opens, ['open', 'open']);
+
+  scenario.ticketsPending = true; scenario.myTicket = null; scenario.lynkLive = false;
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'checking');
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-buy"]'), null, 'no buy action while ownership is unknown');
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-open"]').disabled, true);
+});
+
+test('Sneaky Lynk event ended or cancelled: a statement, no action, and a no-show names the automatic refund', async () => {
+  scenario.auth = member; scenario.myTicket = admission; scenario.lynkLive = true;
+  scenario.eventQuery = query({ ...sneakyEvent, status: 'cancelled', hostNoShow: true });
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'no_show');
+  assert.match(lynkCard().textContent, /The host didn’t start within 15 minutes of the start time, so the event was cancelled\. Your ticket is refunded automatically\./);
+  assert.equal(lynkCard().querySelectorAll('button').length, 0);
+  assert.equal(scenario.liveChecks.at(-1).enabled, false, 'a cancelled event is never asked about');
+
+  scenario.eventQuery = query({ ...sneakyEvent, status: 'cancelled' });
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'cancelled');
+  assert.doesNotMatch(lynkCard().textContent, /refund/i);
+  assert.equal(lynkCard().querySelectorAll('button').length, 0);
+
+  scenario.eventQuery = query({ ...sneakyEvent, fullDate: '2020-01-01T20:00:00Z' });
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'ended');
+  assert.match(lynkCard().textContent, /This Lynk has ended/);
+  assert.equal(lynkCard().querySelectorAll('button').length, 0);
+});
+
+test('events that are not ticketed Sneaky Lynk events keep the companion-Lynk card', async () => {
+  scenario.auth = member;
+  for (const event of [{ lynkRoomId: 'fixture-room' }, { lynkRoomId: 'fixture-room', locationType: 'physical' },
+    { lynkRoomId: 'fixture-room', locationType: 'virtual', ticketingEnabled: false }]) {
+    scenario.eventQuery = query({ ...fixtureEvent, ...event });
+    await render();
+    assert.equal(lynkCard().dataset.guestState, undefined);
+    assert.match(lynkCard().textContent, /Members only/);
+    assert.match(lynkCard().textContent, /Your event\. Your people\./);
+    assert.match(lynkCard().textContent, /Entry depends on event access, verification and available space\./);
+    assert.ok(button('Enter event Lynk'));
+    assert.equal(scenario.liveChecks.at(-1).enabled, false);
+  }
 });
 
 test('delayed admission and service tiers are absent, while sold-out and ended tiers remain', async () => {

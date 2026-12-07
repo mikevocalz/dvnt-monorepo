@@ -8,7 +8,7 @@ const ts = require('typescript');
 // Same loader shape as event-lynk-invite/index.test.cjs. The fake client
 // records every RPC and room update so a test can see which events the
 // sweep touched after one of them failed.
-function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [], states = {}, cancelReplies = {} } = {}) {
+function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [], states = {}, cancelReplies = {}, unfinishedNotices = [], noticeResults = {} } = {}) {
   let handler;
   const hour = 60 * 60 * 1000;
   const events = Array.from({ length: eventCount }, (_, i) => ({
@@ -84,8 +84,28 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       return q;
     },
   };
+  // The notice has its own tests (_shared/event-lynk-live-notice.test.cjs and
+  // scripts/test-event-lynk-live-notice-delivery.cjs). Here it is a stand-in
+  // that records what the sweep asks of it and when.
+  const noticeCalls = [];
+  const liveNotice = {
+    unfinishedEventLynkLiveNotices: async (db) => {
+      assert.equal(db, client);
+      noticeCalls.push({ read: true, syncedFirst: [...rpcCalls] });
+      if (unfinishedNotices === 'offline') throw new Error('Could not read unfinished live notices');
+      return unfinishedNotices;
+    },
+    resumeEventLynkLiveNotice: async (db, eventId) => {
+      assert.equal(db, client);
+      noticeCalls.push({ resumed: eventId });
+      const result = noticeResults[eventId] ?? 'sent';
+      if (result === 'throws') throw new Error('Could not open the notice record');
+      return { notified: 0, pushed: 0, state: result };
+    },
+  };
   const sharedModules = {};
   const loadShared = (name) => {
+    if (name.includes('event-lynk-live-notice')) return liveNotice;
     const shared = ['event-access', 'event-lynk-entitlement', 'event-lynk-no-show'].find(file => name.includes(file));
     if (!shared) return { createClient: () => client };
     if (!sharedModules[shared]) {
@@ -121,7 +141,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     try { body = JSON.parse(text); } catch { body = text; }
     return { status: res.status, body };
   };
-  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors, cancelCalls };
+  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors, cancelCalls, noticeCalls };
 }
 
 test('an unset CRON_SECRET rejects every request with 500', async () => {
@@ -357,4 +377,40 @@ test('a refused or unreachable refund is reported and leaves the event and room 
     assert.deepEqual(h.ended, []);
     assert.equal(h.rooms[0].status, 'open');
   }
+});
+
+test('the sweep resumes each unfinished host-live notice, after syncing every lifecycle', async () => {
+  const h = harness({ unfinishedNotices: [2, 7] });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.noticesResumed, 2);
+  assert.deepEqual(h.noticeCalls, [{ read: true, syncedFirst: [1, 2] }, { resumed: 2 }, { resumed: 7 }],
+    'event 7 has no linked room any more and is still resumed, so its notice can be given up');
+  const quiet = harness();
+  assert.deepEqual((await quiet.sweep({ 'x-cron-secret': 'cron-secret' })).body, { ok: true, checked: 2, changed: 0, failed: [], noticesResumed: 0 });
+  assert.deepEqual(quiet.noticeCalls.filter(call => call.resumed), [], 'nothing is resumed when nothing is unfinished');
+});
+
+test('a notice the sweep could not finish is reported as 500 and the others are still resumed', async () => {
+  for (const [result, failed] of [['sending', [1]], ['failed', [1]], ['throws', [1]], ['sent', []], ['not_applicable', []]]) {
+    const h = harness({ unfinishedNotices: [1, 2], noticeResults: { 1: result } });
+    const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+    assert.equal(got.status, failed.length ? 500 : 200, result);
+    assert.deepEqual(got.body.failed, failed, result);
+    assert.deepEqual(h.noticeCalls.filter(call => call.resumed).map(call => call.resumed), [1, 2], result);
+  }
+});
+
+test('an unreadable notice record is a failed sweep, and the room lifecycle work is still done', async () => {
+  const h = harness({ unfinishedNotices: 'offline', eventOverrides: { 2: { status: 'cancelled' } } });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 500);
+  assert.deepEqual({ ok: got.body.ok, changed: got.body.changed, failed: got.body.failed }, { ok: false, changed: 1, failed: [] });
+  assert.deepEqual(h.ended, ['room-2']);
+});
+
+test('the sweep reads the notice module it resumes from, not a copy of its rules', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8');
+  assert.match(source, /import \{ resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices \} from "\.\.\/_shared\/event-lynk-live-notice\.ts"/);
+  assert.doesNotMatch(source, /exp\.host|from\("notifications"\)|from\("push_tokens"\)/, 'the sweep never writes a notification or pushes itself');
 });
