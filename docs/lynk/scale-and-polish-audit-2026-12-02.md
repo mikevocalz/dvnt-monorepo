@@ -42,6 +42,13 @@ Targets agreed for this work:
 | The event page's Lynk card gives a guest of a ticketed Sneaky Lynk event one state each: get a ticket, starts in, live now with Join, ended or cancelled (a no-show says tickets are refunded). The lobby tells ticket holders their ticket is their seat and states the 15 minute refund rule. | `events/ui/event-lynk-card-model.ts`, `events/ui/EventLynkCard*.tsx`, `sneaky-lynk/ui/event-waiting-copy.ts`, `supabase/functions/event-lynk-room/index.ts` |
 | Ticket holders are told when the host starts (in-app and push, once per start, opening the event page). The three-hour reminder for a Sneaky Lynk event links to the event page and no longer talks about a door. | `supabase/functions/_shared/event-lynk-live-notice.ts`, `_shared/event-lynk-start.ts`, `_shared/event-reminder-delivery.ts` |
 
+## Shipped in batch 3
+
+| Change | Files |
+|---|---|
+| From 1024 px the web room's chat, participants, hand queue and device panels dock beside the stage as a non-modal column: no backdrop, no focus trap, and the dock stays usable. Below 1024 px they are the modal sheets they were. | `ui/web/room-panels.tsx`, `screens/room.web.tsx` |
+| A host and six guests through the production web room in Chromium, from both seats, at seven viewports: seven on stage, roster, raised hand, chat fan-in, leave and rejoin, host actions with confirmations, guest restrictions. It uses a fixture: no live backend, no real media. | `scripts/test-lynk-layout-browser.cjs` (`party` suite) |
+
 ## Why 50 is not the real limit
 
 The room is a full mesh with an O(N²) control plane.
@@ -51,15 +58,23 @@ The room is a full mesh with an O(N²) control plane.
    `sneaky-lynk/ui/web/RoomStage.tsx:152`, `sneaky-lynk/ui/RoomVideoPlayback.tsx:31-68`).
    One HD rendition, no simulcast, no active-speaker gating
    (`lib/lynk/useLynkBroadcast.web.ts:359-362`).
-2. One chat message makes every client refetch 200 comments, the roster and
-   author profiles (`sneaky-lynk/api/comments.ts:107-141`).
+2. One chat message made every client refetch 200 comments, the room id, the
+   roster and author profiles: four reads per message per client. Fixed on the
+   client: an inserted or deleted row is applied from its realtime payload
+   (`sneaky-lynk/api/comment-feed.ts`), so a message costs no read unless its
+   author is new to that client (roster + profile, once). Reconnects, edits,
+   rejected payloads and the 15 s poll still take a snapshot, now three reads.
+   Delivery is still one `postgres_changes` RLS check per subscriber per
+   message on the database; the server broadcast in the table below removes
+   that.
 3. MoQ tokens live 120 s and each renewal runs full admission
    (`supabase/functions/_shared/lynk-moq-access.ts:3`).
 4. Native appears to redial the relay on every token renewal because the
    session is keyed on a URL that embeds the JWT
    (`lib/lynk/useNativeMoqSession.ts:11-16`). Needs a device to confirm.
-5. Any member or comment DELETE in any room invalidates every client in every
-   room (`sneaky-lynk/api/room-snapshot-sync.ts`, DELETE binding has no filter).
+5. Any member DELETE in any room invalidates every client in every room
+   (`sneaky-lynk/api/room-snapshot-sync.ts`, DELETE binding has no filter).
+   Comment deletions no longer do: a chat client drops the id if it has it.
 6. Lynk joins still create a Fishjam room and peer and fail if that fails; the
    client never uses the token (`supabase/functions/video_join_room/index.ts:457-636`).
 7. Seats leaked: capacity counts every `active` row with no staleness check and

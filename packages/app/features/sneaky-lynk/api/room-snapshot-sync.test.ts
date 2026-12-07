@@ -83,6 +83,33 @@ test("room inserts/updates stay filtered; primary-key-only deletes invalidate sa
   assert.equal(reloads, 2);
 });
 
+test("a consumer that applies rows gets INSERT and DELETE payloads; everything else still invalidates", () => {
+  const bindings: Record<string, (payload: any) => void> = {};
+  const channel = { on(_kind: string, config: any, callback: (payload: any) => void) { bindings[config.event] = callback; return this; } };
+  let reloads = 0;
+  const inserted: unknown[] = [];
+  const deleted: unknown[] = [];
+  bindRoomSnapshotChanges(channel as any, "room_comments", "fixture-room", () => reloads++, {
+    inserted: (row) => inserted.push(row),
+    deleted: (id) => deleted.push(id),
+  });
+  const row = { id: 10, room_id: "fixture-room", body: "Hello" };
+  bindings.INSERT!({ new: row });
+  bindings.DELETE!({ old: { id: 10 } });
+  bindings.DELETE!({ old: { id: 11, room_id: "fixture-room" } });
+  bindings.DELETE!({ old: { id: 12, room_id: "other-room" } });
+  bindings.DELETE!({ old: {} });
+  bindings.DELETE!({});
+  assert.deepEqual(inserted, [row]);
+  assert.deepEqual(deleted, [10, 11, undefined, undefined], "another room's deletion is dropped; an unusable one is the consumer's to recover");
+  assert.equal(reloads, 0);
+  bindings.INSERT!({ new: row, errors: ["Error 413: Payload Too Large"] });
+  assert.deepEqual(inserted, [row], "a truncated row is never applied");
+  assert.equal(reloads, 1);
+  bindings.UPDATE!({ new: { ...row, body: "Edited" } });
+  assert.equal(reloads, 2, "an edit reloads");
+});
+
 test("fallback polling recovers silent realtime loss and stops with the consumer", async () => {
   let reads = 0;
   let polled!: () => void;
