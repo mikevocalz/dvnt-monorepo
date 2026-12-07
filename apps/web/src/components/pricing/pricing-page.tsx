@@ -14,7 +14,7 @@ import { useAuthStore } from '@dvnt/app/lib/stores/auth-store';
 import {
   PLANS,
   MEMBERSHIP_PLAN_KEYS,
-  SNEAKY_PLAN_KEYS,
+  LYNK_PLANS,
   type PlanKey,
 } from '@dvnt/app/lib/subscription';
 
@@ -147,17 +147,17 @@ export function PricingPage() {
             <p style={{ ...kicker, textAlign: 'left' }}>Sneaky Lynk only</p>
             <h2 style={sneakyHead}>Just here for the video rooms?</h2>
             <div style={sneakyGrid}>
-              {SNEAKY_PLAN_KEYS.map((key) => {
-                const p = PLANS[key];
+              {LYNK_PLANS.map((p) => {
+                const key = p.key;
                 return (
                   <article key={key} style={sneakyCard}>
                     <h3 style={planName}>{p.name}</h3>
                     <div style={planPriceRow}>
-                      <span style={{ ...planPrice, fontSize: 30 }}>{priceLabel(p.priceCents)}</span>
-                      <span style={planPer}>/month</span>
+                      <span style={{ ...planPrice, fontSize: 30 }}>{p.price}</span>
+                      {p.priceNote ? <span style={planPer}>{p.priceNote}</span> : null}
                     </div>
                     <div style={{ flex: 1 }}>
-                      <FeatureList label="" items={p.bullets.sneaky} accent="#8A40CF" />
+                      <FeatureList label="" items={p.features} accent="#8A40CF" />
                     </div>
                     <button
                       type="button"

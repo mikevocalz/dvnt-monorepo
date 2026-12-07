@@ -65,6 +65,38 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     const mounted = attachments.length;
     assert.equal(hostVideo.srcObject, stream);
     assert.equal(guestCanvas.style.objectFit, 'cover', 'fill remains the default');
+    for (const name of ['host', 'guest-1']) {
+      assert.equal(card(name).children.length, 1, 'no bar shares the card with the picture');
+      assert.ok(card(name).firstElementChild.hasAttribute('data-tile'), 'the video tile is the whole card');
+    }
+    for (const label of ['Focus guest-1', "Fit guest-1's full video", "Rotate guest-1's video clockwise"]) {
+      const classes = button(label).className.split(/\s+/);
+      for (const reveal of ['opacity-0', 'group-hover/tile:opacity-100', 'group-focus-within/tile:opacity-100', 'group-data-[controls=open]/tile:opacity-100', '[@media(hover:none)]:pointer-events-none'])
+        assert.ok(classes.includes(reveal), `${label} waits for hover, focus or the touch affordance (${reveal})`);
+      assert.ok(classes.includes('h-11') && (classes.includes('w-11') || classes.includes('min-w-11')), `${label} is a 44px target when shown`);
+    }
+    const tileOf = name => card(name).querySelector('[data-tile]');
+    const controls = name => button(`Video controls for ${name}`);
+    assert.equal(controls('guest-1').getAttribute('aria-expanded'), 'false');
+    assert.ok(controls('guest-1').className.includes('h-11') && controls('guest-1').querySelector('span').className.includes('h-8'), 'touch affordance: 44px target, 32px mark');
+    await click('Video controls for guest-1');
+    assert.equal(controls('guest-1').getAttribute('aria-expanded'), 'true');
+    assert.equal(tileOf('guest-1').dataset.controls, 'open');
+    await click('Video controls for guest-2');
+    assert.equal(tileOf('guest-1').dataset.controls, 'closed', 'one tile shows its controls at a time');
+    await click('Video controls for guest-2');
+    assert.equal(tileOf('guest-2').dataset.controls, 'closed');
+
+    assert.equal(node.querySelectorAll('[aria-label$=" raised their hand"]').length, 0, 'no hand shows until the roster reports one');
+    await render([{ ...host, isHandRaised: true }, guests[0], { ...guests[1], isHandRaised: true }, ...guests.slice(2)]);
+    assert.equal(node.querySelectorAll('[aria-label$=" raised their hand"]').length, 1, 'only the remote member whose hand is up is marked');
+    const hand = card('guest-2').querySelector('[aria-label="guest-2 raised their hand"]');
+    assert.equal(hand.getAttribute('role'), 'img');
+    assert.ok(hand.querySelector('svg'), 'the raised hand is an icon, not a colour');
+    await render([host, ...guests]);
+    assert.equal(node.querySelectorAll('[aria-label$=" raised their hand"]').length, 0);
+    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
+    assert.equal(attachments.length, mounted, 'hand and control state never remount media');
 
     for (const name of ['host', 'guest-1']) {
       const fit = button(`Fit ${name}'s full video`);
@@ -117,6 +149,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     await click('Focus guest-1');
     assert.equal(button('Unpin guest-1').getAttribute('aria-pressed'), 'true');
     assert.match(button('Unpin guest-1').textContent, /Pinned for you/);
+    assert.ok(!button('Unpin guest-1').className.split(/\s+/).includes('opacity-0'), 'a pin stays labelled without hover');
     await click('Unpin guest-1');
     assert.equal(card('host').dataset.focused, 'true');
     assert.equal(document.activeElement, scroller());
@@ -129,7 +162,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
     await render([{ ...host, isCameraOn: false }, ...guests]);
     assert.match(card('host').textContent, /Camera off/);
-    console.log('PASS stage polish: fit/fill + rotation preserve source/ref identity, truthful media states, 44px controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
+    console.log('PASS stage polish: fit/fill + rotation preserve source/ref identity, truthful media states, full-bleed tiles, raised hands, 44px overlay controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();

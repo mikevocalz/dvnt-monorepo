@@ -181,7 +181,7 @@ export const VideoTile = memo(function VideoTile({
       borderColor: showCapture
         ? "rgb(240,82,82)"
         : showSpeaking
-          ? "#3FDCFF"
+          ? "#379ED8"
           : "transparent",
       borderWidth: showCapture
         ? 2 + capturePulse.value * 2
@@ -189,7 +189,7 @@ export const VideoTile = memo(function VideoTile({
       shadowColor: showCapture
         ? "rgb(240,82,82)"
         : showSpeaking
-          ? "#3FDCFF"
+          ? "#379ED8"
           : "#000",
       shadowOpacity:
         0.14 +
@@ -749,6 +749,6 @@ const styles = StyleSheet.create({
   speakingBar: {
     width: 3,
     borderRadius: 1.5,
-    backgroundColor: "#3FDCFF",
+    backgroundColor: "#379ED8",
   },
 });

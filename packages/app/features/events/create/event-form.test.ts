@@ -5,7 +5,14 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildEventInsert, type EventFormDraft } from "./event-form.ts";
+import {
+  buildEventInsert,
+  becomesSneakyLynkEvent,
+  defaultTierQuantity,
+  sneakyLynkConversionError,
+  sneakyLynkEventInventoryError,
+  type EventFormDraft,
+} from "./event-form.ts";
 import { deviceTimeZone } from "../../../lib/events/event-zone.ts";
 
 const draft = (over: Partial<EventFormDraft> = {}): EventFormDraft => ({
@@ -94,4 +101,77 @@ test("adult categories default to Spicy even in restored Sweet drafts", () => {
     assert.equal(buildEventInsert(draft({ eventType, isNsfw: false })).nsfw, true);
   }
   assert.equal(buildEventInsert(draft({ eventType: "party", isNsfw: false })).nsfw, undefined);
+});
+
+const lynkEvent = (over: Partial<EventFormDraft> = {}) =>
+  draft({ isOnline: true, attachLynkRoom: true, ticketingEnabled: true, ...over });
+const tier = (quantity: number, category = "admission") => ({ priceCents: 1500, quantity, category });
+
+test("a Sneaky Lynk event cannot sell more tickets than its room seats", () => {
+  assert.equal(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(49)] })), null);
+  assert.equal(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(20), tier(29)] })), null);
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(20), tier(30)] }))!, /add up to 50/);
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(200)] }))!, /up to 49 tickets/);
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(10), tier(0)] }))!, /quantity on every ticket tier/);
+});
+
+test("add-on tiers do not take seats, and the single default tier follows capacity", () => {
+  assert.equal(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(40), tier(500, "product")] })), null);
+  assert.equal(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: "" })), null, "blank capacity defaults to 49");
+  assert.equal(defaultTierQuantity(lynkEvent()), 49);
+  assert.equal(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: "30" })), null);
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: "120" }))!, /Lower the capacity/);
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: "lots" }))!, /whole number/);
+});
+
+test("every other event keeps its ticket rules", () => {
+  for (const other of [
+    draft({ ticketingEnabled: true, ticketTiers: [tier(5000)] }),
+    lynkEvent({ isOnline: false, ticketTiers: [tier(5000)] }),
+    lynkEvent({ attachLynkRoom: false, ticketTiers: [tier(5000)] }),
+    lynkEvent({ ticketingEnabled: false, ticketTiers: [tier(5000)] }),
+  ]) {
+    assert.equal(sneakyLynkEventInventoryError(other), null);
+    assert.equal(defaultTierQuantity(other), 200);
+  }
+});
+
+test("only an edit that makes an event a Sneaky Lynk event counts as a conversion", () => {
+  const room = "11111111-1111-4111-8111-111111111111";
+  const inPerson = { locationType: "physical", lynkRoomId: null };
+  const online = { locationType: "virtual", lynkRoomId: null };
+  const companion = { locationType: "physical", lynkRoomId: room };
+  const sneaky = { locationType: "virtual", lynkRoomId: room };
+  for (const before of [inPerson, online, companion, { locationType: null, lynkRoomId: null }, {}])
+    assert.equal(becomesSneakyLynkEvent(before, sneaky), true);
+  assert.equal(becomesSneakyLynkEvent(sneaky, { ...sneaky, lynkRoomId: "another-room" }), false, "changing rooms");
+  for (const after of [inPerson, online, companion])
+    for (const before of [inPerson, online, companion, sneaky])
+      assert.equal(becomesSneakyLynkEvent(before, after), false);
+});
+
+test("an event already selling more than a room seats cannot be converted, and says why", () => {
+  const stock = (quantity: number | null, over: { category?: string; isActive?: boolean } = {}) => ({ quantity, ...over });
+  assert.equal(sneakyLynkConversionError({ tiers: [], ticketsSold: 0 }), null);
+  assert.equal(sneakyLynkConversionError({ tiers: [stock(20), stock(29)], ticketsSold: 49 }), null);
+  assert.equal(
+    sneakyLynkConversionError({ tiers: [stock(300)], ticketsSold: 0 }),
+    "A Sneaky Lynk event seats 50 people including you, so it can sell up to 49 tickets. Your tiers add up to 300; lower them to 49 or fewer before making this a Sneaky Lynk event.",
+  );
+  assert.match(sneakyLynkConversionError({ tiers: [stock(25), stock(25)], ticketsSold: 0 })!, /add up to 50/);
+  for (const quantity of [null, 0, 2.5])
+    assert.match(sneakyLynkConversionError({ tiers: [stock(10), stock(quantity)], ticketsSold: 0 })!, /Set a quantity on every ticket tier/);
+  assert.equal(
+    sneakyLynkConversionError({ tiers: [stock(49), stock(5000, { category: "product" }), stock(null, { category: "coat_check" }), stock(400, { isActive: false })], ticketsSold: 12 }),
+    null,
+    "add-ons and switched-off tiers take no seats",
+  );
+});
+
+test("tickets already sold beyond the room are named even when the tiers have been lowered", () => {
+  assert.equal(
+    sneakyLynkConversionError({ tiers: [{ quantity: 49 }], ticketsSold: 120 }),
+    "A Sneaky Lynk event seats 50 people including you, so it can sell up to 49 tickets. This event has already sold 120, so it can't become a Sneaky Lynk event.",
+  );
+  assert.match(sneakyLynkConversionError({ tiers: [{ quantity: 300 }], ticketsSold: 50 })!, /already sold 50/, "sold tickets cannot be lowered away, so they are reported first");
 });

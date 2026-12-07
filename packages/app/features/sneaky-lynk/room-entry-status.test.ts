@@ -76,7 +76,7 @@ test("an expired open snapshot offers prejoin only; server expiry remains before
   assert.equal(getRoomEntryStatus(expired), "prejoin");
   const server = readFileSync(new URL("../../../../apps/mobile/supabase/functions/video_join_room/index.ts", import.meta.url), "utf8");
   const expiry = server.indexOf("Date.parse(room.ends_at) <= Date.now()");
-  const admit = server.indexOf('"lynk_admit_member_atomic"');
+  const admit = server.indexOf("admitWithSeatRecovery(");
   assert.ok(expiry >= 0 && admit > expiry);
   assert.match(server.slice(expiry, admit), /reason: "session_expired"/);
   assert.match(server, /if \(room.status !== "open"\)/);

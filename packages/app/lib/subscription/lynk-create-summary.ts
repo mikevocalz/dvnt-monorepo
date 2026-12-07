@@ -1,4 +1,5 @@
 import { PLANS } from "./plans.ts";
+import { lynkDurationLabel, lynkPeopleLabel } from "./lynk-plan-copy.ts";
 import type { Entitlements } from "./types.ts";
 
 /** Presentation only: room creation still enforces admission on the server. */
@@ -14,8 +15,8 @@ export function lynkCreateSummary({ entitlements, isLoading, isError }: {
     title: entitlements.planKey === "free" ? "Free Lynk access" : `${plan.name} · Lynk included`,
     description: entitlements.planKey === "free" ? "Host a room with your current free benefits." : "Your current membership includes these hosting benefits. No additional Lynk subscription is needed.",
     benefits: [
-      entitlements.sessionMinutes === null ? "Unlimited session duration" : `${entitlements.sessionMinutes}-minute sessions`,
-      `Up to ${entitlements.maxParticipants} people per room`,
+      lynkDurationLabel(entitlements.sessionMinutes),
+      lynkPeopleLabel(entitlements.maxParticipants),
       entitlements.monthlyHostSessions === null ? "No monthly hosting limit" : `${entitlements.monthlyHostSessions} hosting sessions per month`,
     ],
   };

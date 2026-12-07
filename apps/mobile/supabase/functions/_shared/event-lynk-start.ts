@@ -10,7 +10,14 @@
  * The atomic RPC rechecks host authority and holds event/room locks through
  * lifecycle synchronization and start. Read/write failures throw; callers turn
  * that into a 500 or, after a join that already succeeded, into a log line.
+ *
+ * The start that actually opens the room tells a Sneaky Lynk event's ticket
+ * holders the host is live (event-lynk-live-notice.ts). A repeated start does
+ * not, and a notice that fails never fails the start.
  */
+
+import { applyPaidEventLynkLimits } from "./event-lynk-entitlement.ts";
+import { announceEventLynkLive } from "./event-lynk-live-notice.ts";
 
 export interface EventLynkStartEvent {
   id: number;
@@ -32,6 +39,9 @@ export async function startEventLynk(
   // No read/HTTP-write gap: all eligibility and lifecycle mutations happen
   // under database locks. Never fall back to the old non-atomic start when a
   // rollout has not installed the RPC yet.
+  // A paid event's room runs on its tickets and schedule, not the host's
+  // Sneaky Lynk plan. Lift the plan limits before the RPC reads the room.
+  await applyPaidEventLynkLimits(db, event);
   const { data, error } = await db.rpc("start_event_lynk_atomic", {
     p_event_id: event.id, p_actor: actor, p_room_uuid: event.lynk_room_id ?? null,
   });
@@ -40,6 +50,9 @@ export async function startEventLynk(
   if (data.ok) {
     if (typeof data.started !== "boolean" || !Number.isInteger(data.admitted) || data.admitted < 0)
       throw new Error("Could not confirm the Lynk start");
+    // Only the call that moved the room to live: `started` is the RPC's own
+    // record of that transition, so retries and a second host stay silent.
+    if (data.started) await announceEventLynkLive(db, event.id, actor);
     return { ok: true, started: data.started, admitted: data.admitted };
   }
   const reasons = ["event_unavailable", "event_ended", "room_ended", "event_schedule_missing",

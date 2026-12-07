@@ -177,6 +177,7 @@ const hooks = (nodeModule as any).registerHooks({
   },
 });
 const viewers = ["ba-host", "ba-guest", "ba-secret"];
+const readCount = () => fixture.queries.length + fixture.rosterCalls.length;
 const PARTY = ["party-host", ...Array.from({ length: 6 }, (_, index) => `party-guest-${index + 1}`)];
 const activeStops = new Set<() => void>();
 function trackStop(stop: () => void) {
@@ -353,7 +354,7 @@ test("latest-window replies remain visible when their old root is outside the wi
   assert.deepEqual(threads[1].replies.map((c: RoomComment) => c.id), [202]);
 });
 
-test("a local POST invalidates an older hydrated snapshot even before its realtime echo", async () => {
+test("a local POST is in the first hydrated snapshot even before its realtime echo, and costs the sender no reload", async () => {
   const snapshots: RoomComment[][] = [];
   const hold = deferred<void>();
   fixture.holdRoster.set("ba-host", hold);
@@ -364,9 +365,83 @@ test("a local POST invalidates an older hydrated snapshot even before its realti
   hold.resolve();
   await settle();
   assert.deepEqual(snapshots.map((snapshot) => snapshot.map((c) => c.id)), [[1, 2, 3]]);
-  await apis[0]!.comments.deleteRoomComment({ roomId: ROOM, commentId: 3 });
+  const reads = readCount();
+  const second = await apis[0]!.comments.postRoomComment({ roomId: ROOM, authorId: "ba-host", body: "And again" });
+  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 2, 3, 4], "shown as soon as the write is confirmed");
+  fixture.emit("room_comments", "INSERT", fixture.comments.at(-1));
+  await apis[0]!.comments.deleteRoomComment({ roomId: ROOM, commentId: second.id });
+  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 2, 3]);
+  fixture.emit("room_comments", "DELETE", { id: second.id });
   await settle();
-  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 2]);
+  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 2, 3]);
+  assert.equal(readCount(), reads, "the sender's own post, echo and delete read nothing");
+  stop();
+});
+
+test("a live message or deletion costs no reads; a new author costs two, once", async () => {
+  const chats = new Map<string, RoomComment[]>();
+  for (const api of apis) api.comments.subscribeToRoomComments(ROOM, () => {}, { onSync: (rows: RoomComment[]) => chats.set(api.viewer, rows) });
+  await settle();
+  const afterJoin = readCount();
+  const say = (id: number, handle: string, body: string) => {
+    const row = fixture.comment(id, handle, body);
+    fixture.comments.push(row);
+    fixture.emit("room_comments", "INSERT", row);
+  };
+
+  say(3, "ba-host", "Known author");
+  say(4, "member:3", "Known anonymous author");
+  for (const viewer of viewers) assert.deepEqual(chats.get(viewer)!.map((c) => c.id), [1, 2, 3, 4], `${viewer} sees both at once`);
+  fixture.comments = fixture.comments.filter((c) => c.id !== 3);
+  fixture.emit("room_comments", "DELETE", { id: 3 });
+  for (const viewer of viewers) assert.deepEqual(chats.get(viewer)!.map((c) => c.id), [1, 2, 4], `${viewer} loses the moderated message at once`);
+  await settle();
+  assert.equal(readCount(), afterJoin, "two messages and a deletion: no reads on any of the three clients");
+  for (const viewer of viewers) {
+    const masked = chats.get(viewer)!.find((c) => c.id === 4)!;
+    assert.equal(masked.authorId, viewer === "ba-secret" ? "ba-secret" : "member:3");
+    assert.equal(masked.author?.displayName, "Anon 3");
+    assert.equal(masked.author?.avatar, "");
+  }
+
+  say(5, "ba-guest", "First words");
+  await settle();
+  assert.equal(readCount(), afterJoin + viewers.length * 2, "roster and profile, once per client");
+  assert.ok(fixture.queries.every((q) => q.table !== "users" || !q.ids?.some((id) => id === "ba-secret" || id.startsWith("member:"))));
+  say(6, "ba-guest", "Second words");
+  await settle();
+  assert.equal(readCount(), afterJoin + viewers.length * 2, "the author is now known");
+  for (const viewer of viewers) {
+    assert.deepEqual(chats.get(viewer)!.map((c) => c.id), [1, 2, 4, 5, 6]);
+    assert.equal(chats.get(viewer)!.at(-1)!.author?.displayName, "guest");
+  }
+});
+
+test("an edit, a reconnect and an unusable payload each take one authoritative snapshot", async () => {
+  const snapshots: RoomComment[][] = [];
+  const stop = apis[0]!.comments.subscribeToRoomComments(ROOM, () => {}, { onSync: (rows: RoomComment[]) => snapshots.push(rows) });
+  await settle();
+  const commentReads = () => fixture.queries.filter((q) => q.table === "room_comments").length;
+  let expected = commentReads();
+
+  fixture.comments[0]!.body = "Welcome, edited";
+  fixture.emit("room_comments", "UPDATE", fixture.comments[0]);
+  await settle();
+  assert.equal(commentReads(), ++expected);
+  assert.equal(snapshots.at(-1)![0]!.body, "Welcome, edited");
+
+  fixture.comments = [fixture.comments[0]!, fixture.comment(7, "ba-guest", "Missed while offline")];
+  fixture.reconnect("ba-host");
+  await settle();
+  assert.equal(commentReads(), ++expected);
+  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 7], "a missed insert and a missed deletion are both recovered");
+
+  fixture.comments.push(fixture.comment(8, "ba-host", "Row the viewer must re-read"));
+  fixture.emit("room_comments", "INSERT", { id: 8, room_id: ROOM, body: "Forged body", created_at: fixture.comments.at(-1)!.created_at });
+  assert.deepEqual(snapshots.at(-1)!.map((c) => c.id), [1, 7], "an incomplete payload is not rendered");
+  await settle();
+  assert.equal(commentReads(), ++expected);
+  assert.equal(snapshots.at(-1)!.at(-1)!.body, "Row the viewer must re-read");
   stop();
 });
 
@@ -428,6 +503,14 @@ test("a host and six guests share one roster and chat; heartbeats cost no roster
   for (const viewer of PARTY) {
     assert.deepEqual(chats.get(viewer)!.map((comment) => comment.body), ["Welcome in", "Seven of us made it"], `${viewer} receives the message`);
   }
+  const readsBeforeChatter = readCount();
+  for (let n = 1; n <= 10; n++) {
+    await guestTwo.comments.postRoomComment({ roomId: ROOM, authorId: guestTwo.viewer, body: `Chatter ${n}` });
+    fixture.emit("room_comments", "INSERT", fixture.comments.at(-1));
+  }
+  await settle();
+  for (const viewer of PARTY) assert.equal(chats.get(viewer)!.length, 12, `${viewer} receives all ten`);
+  assert.equal(readCount(), readsBeforeChatter, "ten messages reach seven clients without a single read");
 
   fixture.members[5]!.status = "left";
   fixture.emit("video_room_members", "UPDATE", { ...row(6, 6), status: "left" });

@@ -1,6 +1,6 @@
 /**
- * Room-wide host spotlight permission contract; intentionally separate from
- * stores/pin-store.ts, which is a PRIVATE per-viewer layout preference.
+ * Room-wide host spotlight permission contract. A viewer's own pinned layout
+ * is a private preference and is not governed here.
  *
  * No client-side decision can authorize the actual broadcast. Server events
  * must confirm the acting role and active membership before being emitted.

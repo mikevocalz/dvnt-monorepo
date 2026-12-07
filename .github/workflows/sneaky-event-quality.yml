@@ -6,6 +6,8 @@ on:
       - 'apps/mobile/supabase/functions/**'
       - 'scripts/test-event-lynk*'
       - 'apps/mobile/supabase/migrations/*event_lynk*'
+      - 'scripts/test-sneaky-lynk*'
+      - 'apps/mobile/supabase/migrations/*sneaky_lynk*'
       - '.github/workflows/sneaky-event-quality.yml'
 permissions:
   contents: read
@@ -26,7 +28,10 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk/node_modules
         run: |
           node --test packages/app/features/events/ui/event-lynk-card-model.test.ts apps/mobile/supabase/functions/video_refresh_token/index.test.cjs apps/mobile/supabase/functions/create-event/index.test.cjs packages/app/lib/events/event-publish-error.test.ts packages/app/lib/events/prepare-event-lynk-room.test.ts packages/app/lib/events/event-access.test.ts packages/app/lib/events/event-lynk.test.ts apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-invite/index.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
+          node --test apps/mobile/supabase/functions/_shared/event-lynk-entitlement.test.cjs apps/mobile/supabase/functions/_shared/event-lynk-live-notice.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
+          node --test apps/mobile/supabase/functions/event-cancel/index.test.cjs scripts/test-sneaky-lynk-event-inventory.cjs scripts/test-sneaky-lynk-event-conversion.cjs packages/app/features/events/create/event-form.test.ts
           node scripts/test-event-lynk-expiry.cjs --pglite
+          node --test scripts/test-event-lynk-live-notice-delivery.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
           node scripts/test-event-lynk-lobby-presentation.cjs
@@ -34,7 +39,9 @@ jobs:
           node scripts/test-guest-event-purchase.cjs
   event-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Installing WebKit's system packages has taken the whole of a 10 minute
+    # budget on a slow package mirror, cancelling the job before any test ran.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

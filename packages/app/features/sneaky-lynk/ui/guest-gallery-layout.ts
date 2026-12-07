@@ -6,6 +6,14 @@ const MIN_TILE_WIDTH = 140;
 const MAX_COLUMNS = 4;
 const MAX_ASPECT = 16 / 9;
 const PAGE_FOOTER = 44;
+/**
+ * On a short stage, such as a phone on its side, an even split leaves the
+ * focused person under 80px. The focus grows toward this height while the
+ * guest row keeps at least GUEST_ROW_MIN, which still holds a name and a 44px
+ * focus control. Taller stages already give the focus more than this.
+ */
+const SHORT_STAGE_FOCUS = 120;
+const GUEST_ROW_MIN = 56;
 
 export interface RoomGalleryLayout {
   width: number;
@@ -24,13 +32,12 @@ export interface RoomGalleryLayout {
 }
 
 const TILE_ASPECT = 4 / 3;
-/** Height each group tile gives to its Focus bar instead of video. */
-const TILE_CHROME = 44;
 
 /**
  * Pick the grid that shows the most guests on one page; among grids that show
- * the same number, the one whose tiles hold the largest 4:3 picture. Six guests
- * on a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
+ * the same number, the one whose tiles hold the largest 4:3 picture. Video
+ * fills the whole tile, so the tile itself is what gets measured. Six guests on
+ * a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
  */
 function guestGrid(width: number, guestHeight: number, gap: number, count: number) {
   const maxColumns = Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (MIN_TILE_WIDTH + gap))));
@@ -40,7 +47,7 @@ function guestGrid(width: number, guestHeight: number, gap: number, count: numbe
     for (let columns = 1; columns <= maxColumns; columns++) {
       const shown = Math.min(count, columns * rows);
       const tileWidth = (width - gap * (columns - 1)) / columns;
-      const tileHeight = (guestHeight - gap * (rows - 1)) / rows - TILE_CHROME;
+      const tileHeight = (guestHeight - gap * (rows - 1)) / rows;
       const picture = Math.min(tileWidth, tileHeight * TILE_ASPECT) ** 2;
       if (shown > best.shown || (shown === best.shown && picture > best.picture)) {
         best = { columns, rows, shown, picture };
@@ -63,7 +70,10 @@ export function roomGalleryLayout(
   const footerHeight = count > 1 ? Math.min(PAGE_FOOTER, height) : 0;
   const contentHeight = Math.max(0, height - footerHeight);
   const gap = count > 0 ? Math.min(GAP, contentHeight) : 0;
-  const hostHeight = count > 0 ? Math.floor((contentHeight - gap) / 2) : contentHeight;
+  const evenSplit = Math.floor((contentHeight - gap) / 2);
+  const hostHeight = count === 0 ? contentHeight
+    : count === 1 ? evenSplit
+    : Math.max(evenSplit, Math.min(SHORT_STAGE_FOCUS, contentHeight - gap - GUEST_ROW_MIN));
   const host = { width: Math.min(width, Math.floor(hostHeight * MAX_ASPECT)), height: hostHeight };
   const guestHeight = count > 0 ? Math.max(0, contentHeight - hostHeight - gap) : 0;
   const { columns, rows } = guestGrid(width, guestHeight, gap, count);

@@ -3,7 +3,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { readAllRows } from "../_shared/read-all-rows.ts";
-import { hasEventRoomAdmission } from "../_shared/event-access.ts";
+import { hasEventRoomAdmission, isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import {
   buildRoomPresence, HEARTBEAT_FRESHNESS_MS, resolveListAvailability, resolveListEventLink,
 } from "../_shared/lynk-list-availability.ts";
@@ -14,7 +14,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
-const EVENT_SELECT = "id, lynk_room_id, host_id, visibility, status, ticketing_enabled, start_date, end_date";
+const EVENT_SELECT = "id, lynk_room_id, host_id, visibility, status, ticketing_enabled, start_date, end_date, location_type, is_hidden, publish_at";
 const LIFECYCLE_SELECT = "event_id, room_uuid, state";
 function jsonResponse(data: unknown): Response {
   return new Response(JSON.stringify(data), {
@@ -99,6 +99,19 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false }).limit(50);
     if (ownedError || !Array.isArray(owned)) throw new Error("Could not load owned rooms");
     for (const room of owned) rooms.set(room.id, room);
+    // A live Sneaky Lynk event is listed for everyone who can see the event,
+    // so people without a ticket can find it and buy one on the event page.
+    // Its room is private; the eligibility pass below decides who sees it.
+    const { data: liveEvents, error: liveEventsError } = await supabase.from("event_lynk_lifecycle")
+      .select(LIFECYCLE_SELECT).eq("state", "live").order("event_id", { ascending: false }).limit(50);
+    if (liveEventsError || !Array.isArray(liveEvents)) throw new Error("Could not load live events");
+    const liveEventRooms = [...new Set(liveEvents.map((row) => row.room_uuid).filter(Boolean))];
+    if (liveEventRooms.length) {
+      const { data, error } = await supabase.from("video_rooms").select("*")
+        .in("uuid", liveEventRooms).eq("room_kind", "lynk").eq("status", "open").limit(50);
+      if (error || !Array.isArray(data)) throw new Error("Could not load live event rooms");
+      for (const room of data) if (!rooms.has(room.id)) rooms.set(room.id, room);
+    }
     if (!rooms.size) return jsonResponse({ ok: true, data: { rooms: [] } });
 
     const roomIds = [...rooms.keys()];
@@ -137,20 +150,28 @@ Deno.serve(async (req: Request) => {
     for (const room of rooms.values()) {
       const link = resolveListEventLink(String(room.uuid ?? ""), events, lifecycles);
       if (link.kind === "invalid") continue;
+      let sneakyLynkEvent = false;
+      let ticketRequired = false;
       if (link.kind === "linked") {
         const { event } = link;
         if (["cancelled", "deleted"].includes(event.status ?? "")) continue;
+        sneakyLynkEvent = isSneakyLynkEvent(event);
         const access = {
           organizer: event.host_id === userId || staff.some((row) => row.event_id === event.id && row.accepted === true),
           ticket: tickets.some((row) => row.event_id === event.id),
           invited: guestInvites.some((row) => row.event_id === event.id) || staff.some((row) => row.event_id === event.id),
         };
-        if (!hasEventRoomAdmission(event, access)) continue;
+        if (!hasEventRoomAdmission(event, access)) {
+          // Without admission only a public, published Sneaky Lynk event is
+          // shown, as a pointer to its event page. Every other event stays hidden.
+          if (!sneakyLynkEvent || event.visibility === "private" || isUnpublished(event)) continue;
+          ticketRequired = true;
+        }
       }
       const isOwner = room.created_by === userId;
       const isInvited = invited.has(room.id);
-      if (!room.is_public && !isOwner && !isInvited) continue;
-      eligible.push({ room, link, isOwner, isInvited });
+      if (!room.is_public && !isOwner && !isInvited && !sneakyLynkEvent) continue;
+      eligible.push({ room, link, isOwner, isInvited, sneakyLynkEvent, ticketRequired });
     }
     const creatorIds = [...new Set(eligible.map(({ room }) => room.created_by).filter(Boolean))];
     const creators = creatorIds.length ? await readAllRows(() => supabase.from("users")
@@ -161,7 +182,9 @@ Deno.serve(async (req: Request) => {
     const presence = buildRoomPresence(members, now);
     const visible = eligible.map((entry) => ({
       ...entry, availability: resolveListAvailability(entry.room, presence.get(entry.room.id), entry.link, now),
-    })).filter(({ room, availability, isOwner, isInvited }) => {
+    })).filter(({ room, availability, isOwner, isInvited, ticketRequired }) => {
+      // Someone who has not bought in only ever sees the event while it is live.
+      if (ticketRequired) return availability.availability === "live";
       const ended = Date.parse(room.ended_at ?? "");
       const recentHistory = room.status === "ended" && Number.isFinite(ended) && ended <= now && now - ended <= DAY_MS;
       // An expired raw-open room is not persisted ended history. Legacy clients
@@ -171,7 +194,7 @@ Deno.serve(async (req: Request) => {
     const creatorsById = new Map(creators.map((creator) => [creator.auth_id, creator]));
     visible.sort((a, b) => Number(b.availability.availability === "live") - Number(a.availability.availability === "live") ||
       Date.parse(b.room.created_at ?? "") - Date.parse(a.room.created_at ?? ""));
-    return jsonResponse({ ok: true, data: { rooms: visible.map(({ room, link, availability, isOwner, isInvited }) => {
+    return jsonResponse({ ok: true, data: { rooms: visible.map(({ room, link, availability, isOwner, isInvited, sneakyLynkEvent, ticketRequired }) => {
       const creator = creatorsById.get(room.created_by);
       const stats = presence.get(room.id);
       const membership = members.filter((member) => member.room_id === room.id && member.user_id === userId)
@@ -194,6 +217,7 @@ Deno.serve(async (req: Request) => {
         speakers: [], listeners: room.status === "ended" ? stats?.historicalCount ?? 0 : stats?.activeCount ?? 0,
         maxParticipants: room.max_participants || 50, fishjamRoomId: room.fishjam_room_id || undefined,
         ...(link.kind === "linked" ? { eventId: link.event.id, scheduledStart: link.event.start_date, scheduledEnd: link.event.end_date } : {}),
+        ...(sneakyLynkEvent ? { sneakyLynkEvent: true, ticketRequired } : {}),
       };
     }) } });
   } catch (error) {
