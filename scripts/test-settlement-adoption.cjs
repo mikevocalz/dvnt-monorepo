@@ -15,6 +15,7 @@ async function fixture({prior=true}={}){
  await db.exec(read(ordersFixture));await db.exec(read('scripts/fixtures/settlement/external-schema.sql'));await db.exec(sourceSchemaSql());
  await db.exec(`ALTER TABLE events ADD CONSTRAINT events_payout_status_check CHECK(payout_status IN ('pending','on_hold','released','disabled'));
  CREATE TABLE IF NOT EXISTS public.session(id text PRIMARY KEY,"userId" text NOT NULL,"expiresAt" timestamptz NOT NULL,"updatedAt" timestamptz NOT NULL)`);
+ await db.exec(read('apps/mobile/supabase/migrations/20261207171000_pre_adoption_checkout_route.sql'));
  if (prior) {
   const guard = read(receiptFile);
   await db.exec(guard);
@@ -148,4 +149,32 @@ test('adoption verifies the installed receipt guard history, catalog and ledger 
    await db.exec('ROLLBACK');
   }
  } finally { await db.close(); }
+});
+
+test('legacy ownership is checked before its atomic claim permanently fences the event', async () => {
+ const db = await fixture();
+ try {
+  await db.exec(candidate);
+  // Model a source schema where the existing claim transition is supported.
+  await db.exec("ALTER TABLE events DROP CONSTRAINT events_payout_status_check; INSERT INTO events(id,payout_status) VALUES(42,'pending')");
+  const args = {p_event_id:42};
+  assert.equal((await rpc(db,'settlement_legacy_event_eligible',args)).eligible,true);
+  assert.equal((await rpc(db,'settlement_claim_legacy_event',args)).claimed,true);
+  assert.equal((await rpc(db,'settlement_legacy_event_eligible',args)).eligible,false);
+  assert.equal((await rpc(db,'settlement_claim_legacy_event',args)).claimed,false);
+ } finally { await db.close(); }
+});
+
+test('pre-adoption routing preserves ordinary checkout, fences separate-charge history and cannot replace an adopted route',async()=>{
+ const db=await fixture();try{
+  const route=()=>rpc(db,'settlement_checkout_route',{p_event_id:1});
+  assert.equal((await route()).charge_model,'destination_charge');
+  await db.exec("INSERT INTO orders(event_id,charge_model) VALUES(1,'separate_charges_and_transfers')");
+  assert.equal((await route()).charge_model,'separate_charges_and_transfers');
+  await db.exec("DELETE FROM orders");
+  await db.exec(candidate);
+  await db.exec("INSERT INTO dvnt_settlement.release_policies VALUES(1,'end_plus_five_business_days','UTC','synthetic routing test')");
+  await db.exec(read('apps/mobile/supabase/migrations/20261207171000_pre_adoption_checkout_route.sql'));
+  assert.equal((await route()).charge_model,'separate_charges_and_transfers');
+ }finally{await db.close();}
 });

@@ -47,7 +47,7 @@ function harness(options = {}) {
       if(state !== 'pending') return {data:{claimed:false},error:null};
       state='on_hold';return {data:{claimed:true},error:null};
     }
-    return name === 'settlement_legacy_event_eligible' ? {data:{eligible:!options.managed},error:options.ownershipError?new Error('ownership unavailable'):null} : ({error:null});
+    return name === 'settlement_legacy_event_eligible' ? {data:{eligible:!options.managed && state === 'pending'},error:options.ownershipError?new Error('ownership unavailable'):null} : ({error:null});
   } };
   const source = fs.readFileSync(__dirname + '/index.ts','utf8').replace(/^import[\s\S]*?from [^;]+;\n/gm,'');
   vm.runInNewContext(stripTypeScriptTypes(source), { console: {log(){},error(){},warn(){}}, Request, Response, URLSearchParams, crypto,

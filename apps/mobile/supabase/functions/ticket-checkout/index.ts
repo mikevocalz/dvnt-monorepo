@@ -381,16 +381,9 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     const remaining =
       (ticketType.quantity_total ?? Infinity) - (ticketType.quantity_sold || 0);
 
-    const { count: activeHolds } = await supabase
-      .from("ticket_holds")
-      .select("*", { count: "exact", head: true })
-      .eq("ticket_type_id", ticket_type_id)
-      .eq("status", "active")
-      .gt("expires_at", new Date().toISOString());
-
-    const effectiveRemaining = remaining - (activeHolds || 0);
-
-    if (quantity > effectiveRemaining) {
+    // The atomic allocator counts active holds. A preliminary subtraction here
+    // would incorrectly reject retries that already own the last reservation.
+    if (quantity > remaining) {
       return new Response(
         JSON.stringify({ error: "Not enough tickets available" }),
         { status: 400, headers: { "Content-Type": "application/json" } },
@@ -805,7 +798,9 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     const holdExpiresAt = asyncSettlement
       ? asyncSettlementHoldExpiresAt()
       : new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    const { data: hold, error: holdError } = await supabase.rpc("ticket_purchase_hold_atomic", {
+    const { data: hold, error: holdError } = settlement
+      ? await supabase.rpc("settlement_hosted_ticket_hold", { p_order_id: settlement.orderId, p_session_id: session.id })
+      : await supabase.rpc("ticket_purchase_hold_atomic", {
       p_user_id: isGuest ? null : user_id,
       p_guest_email: isGuest ? trimmedGuestEmail : null,
       p_ticket_type_id: ticket_type_id,
@@ -816,7 +811,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     });
     if (holdError || !hold?.ok) {
       try {
-        await stripeRequest(`/checkout/sessions/${session.id}/expire`, {});
+        if (!settlement || !holdError) await stripeRequest(`/checkout/sessions/${session.id}/expire`, {});
       } catch (expireError) {
         console.error("[ticket-checkout] failed to expire unallocated session", expireError);
       }

@@ -171,3 +171,24 @@ test('verified guest replacement preserves private contact through issuance with
   assert.deepEqual(ticket, contact);
  } finally { await f.db.close(); }
 });
+
+test('hosted member and guest checkouts own one hold through the saved session deadline, including exact-limit retries', async () => {
+ for (const rail of ['ticket-checkout','guest-checkout']) {
+  const f = await fixture({rail,guest:rail==='guest-checkout'});
+  try {
+   await f.db.exec('UPDATE ticket_types SET max_per_user=1,quantity_total=1');
+   const hold = () => rpc(f.db,'settlement_hosted_ticket_hold',{p_order_id:f.original.order_id,p_session_id:'cs_fixture'});
+   const first = await hold();
+   assert.equal(first.ok,true);
+   assert.equal((await hold()).holdId,first.holdId);
+   const state = (await f.db.query(`SELECT count(*)::int n, bool_and(expires_at >= to_timestamp((c.stripe_params->>'expires_at')::bigint) + interval '1 minute') covered
+    FROM public.ticket_holds CROSS JOIN dvnt_settlement.checkouts c WHERE payment_intent_id='cs_fixture'`)).rows[0];
+   assert.deepEqual(state,{n:1,covered:true});
+   await assert.rejects(rpc(f.db,'settlement_hosted_ticket_hold',{p_order_id:f.original.order_id,p_session_id:'cs_other'}),/mismatch/);
+   // At minute 40 the one-hour session still owns inventory and the real issuer can fulfill it.
+   await f.db.exec("UPDATE ticket_holds SET expires_at=expires_at-interval '40 minutes'");
+   await require('./fixtures/settlement/issuance.cjs').issuePaidOrder(f.db,f.original.order_id);
+   assert.equal((await f.db.query('SELECT count(*)::int n FROM tickets WHERE order_id=$1',[f.original.order_id])).rows[0].n,1);
+  } finally { await f.db.close(); }
+ }
+});

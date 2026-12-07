@@ -304,6 +304,12 @@ Deno.serve(withSentry("payouts-release", async (req: Request) => {
 
     for (const event of events) {
       try {
+        // The new per-order ledger owns these obligations, including unpaid checkout
+        // reservations. Aggregate settlement must never pay any part of this event.
+        const { data: ownership, error: ownershipError } = await supabase.rpc("settlement_legacy_event_eligible", { p_event_id: event.id });
+        if (ownershipError || ownership?.eligible !== true) {
+          throw new Error("Per-order settlement owns this event or ownership cannot be verified");
+        }
         // Receipt-aware durable claim before any Stripe request. Never reset
         // it automatically: Stripe keys expire and are not a durable ledger.
         const { data: claimed, error: claimError } = await supabase.rpc(

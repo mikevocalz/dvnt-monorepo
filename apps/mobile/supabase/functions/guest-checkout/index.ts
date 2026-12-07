@@ -556,7 +556,9 @@ Deno.serve(async (req) => {
     // expired holds). Keyed to the Checkout Session id like the webhook expects.
     // Atomic hold — see create-payment-intent for the full rationale. 31 min
     // covers the hosted-Checkout redirect window.
-    const { data: guestHold, error: guestHoldErr } = await supabase.rpc(
+    const { data: guestHold, error: guestHoldErr } = settlement
+      ? await supabase.rpc("settlement_hosted_ticket_hold", { p_order_id: settlement.orderId, p_session_id: session.id })
+      : await supabase.rpc(
       "ticket_purchase_hold_atomic",
       {
         p_ticket_type_id: ticketTypeId,
@@ -571,7 +573,7 @@ Deno.serve(async (req) => {
       // Expire the hosted session so the guest cannot pay for inventory that
       // is no longer theirs.
       try {
-        await stripePost(`/checkout/sessions/${session.id}/expire`, {});
+        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {});
       } catch (e) {
         console.error(
           "[guest-checkout] hold failed AND session expire failed",

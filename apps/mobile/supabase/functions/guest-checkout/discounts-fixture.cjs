@@ -37,7 +37,7 @@ function fixture(options={}){
   if(options.settlementRpc && (fn.endsWith('_settlement_checkout') || fn==='settlement_checkout_route'))return options.settlementRpc(fn,args);
   if(fn==='settlement_checkout_route')return{data:{ok:true,charge_model:'destination_charge'}};
   if(fn==='lookup_settlement_checkout')return{data:{exists:false}};
-  if(fn==='ticket_purchase_hold_atomic')return {data:{ok:true,holdId:'hold-fixture'},error:null};
+  if(fn==='settlement_hosted_ticket_hold'||fn==='ticket_purchase_hold_atomic')return {data:{ok:true,holdId:'hold-fixture'},error:null};
   if(fn==='set_web_ticket_order_contact'){
    if(options.contactError)return {data:null,error:{code:'fixture_contact_error'}};
    tables.web_ticket_order_contacts.push({order_id:args.p_order_id,guest_email:args.p_guest_email,

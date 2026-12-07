@@ -6,12 +6,6 @@ export async function checkedWrite(query: any, expectedRows = 1): Promise<void> 
 }
 
 export async function assertSafeRelease(db: any, eventId: number): Promise<number> {
-  // The new per-order ledger owns these obligations, including unpaid checkout
-  // reservations. Aggregate settlement must never pay any part of this event.
-  const { data: ownership, error: ownershipError } = await db.rpc("settlement_legacy_event_eligible", { p_event_id: eventId });
-  if (ownershipError || ownership?.eligible !== true) {
-    throw new Error("Per-order settlement owns this event or ownership cannot be verified");
-  }
   // The aggregate event summary cannot isolate historical destination funding.
   // Reject the whole event instead of transferring an incorrectly prorated sum.
   // Fetch one beyond the bound and fail closed, never silently truncate money.
