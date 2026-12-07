@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+const { liveNoticeRecord } = require('../_shared/__fixtures__/event-lynk-live-notice-record.cjs');
 
 // Same loader shape as event-lynk-invite/index.test.cjs, except the two
 // _shared modules that decide access are the real ones, transpiled the same
@@ -20,7 +21,7 @@ function loadShared(name) {
   const exports = {};
   vm.runInNewContext(transpile(path.join(SHARED, name)), {
     require: (name) => loadShared(path.basename(name)),
-    exports, Date, Promise, Number, String, Error, Math, console: { log() {}, warn() {}, error() {} },
+    exports, Date, Promise, Number, String, Error, Math, AbortSignal, console: { log() {}, warn() {}, error() {} },
     fetch: async (url, init) => { pushRequests.push({ url, messages: JSON.parse(init.body) }); return { ok: true, status: 200 }; },
   });
   return exports;
@@ -59,6 +60,8 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
   };
   pushRequests.length = 0;
   const writes = [];
+  const noticeRecord = liveNoticeRecord({ tables,
+    isLive: (eventId) => tables.event_lynk_lifecycle.some((row) => row.event_id === eventId && row.state === 'live') });
   const client = {
     rpc: async (name, args) => {
       if (name === 'issue_rsvp_ticket') {
@@ -68,6 +71,12 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
         if (!existing) tables.tickets.push({ event_id: args.p_event_id, user_id: args.p_user_auth_id, status: 'active', category: 'admission' });
         writes.push({ table: 'tickets', kind: 'rpc', value: args });
         return { data: { id: 'rsvp-ticket', already_existed: !!existing }, error: null };
+      }
+      // The notice record (20261203110000) is simulated like the start: its
+      // SQL runs in scripts/test-event-lynk-live-notice-delivery.cjs.
+      if (noticeRecord[name]) {
+        if (failTables.includes(name)) return { data: null, error: { message: `${name} offline` } };
+        return { data: noticeRecord[name](args), error: null };
       }
       if (name !== 'start_event_lynk_atomic') throw new Error(`unexpected rpc ${name}`);
       if (['events', 'video_rooms', 'event_lynk_lifecycle'].some(table => failTables.includes(table))) {
@@ -765,7 +774,8 @@ test('a refused start sends no live notice', async () => {
 });
 
 test('a live notice that cannot be delivered still starts the room', async () => {
-  for (const failTables of [['tickets'], ['users'], ['notifications'], ['push_tokens']]) {
+  for (const failTables of [['tickets'], ['users'], ['push_tokens'], ['begin_event_lynk_live_notice'],
+    ['deliver_event_lynk_live_in_app'], ['claim_event_lynk_live_pushes'], ['settle_event_lynk_live_notice']]) {
     const h = harness({ ...sneaky, failTables });
     const got = await h.start();
     assert.deepEqual([got.status, got.body.started, h.state()], [200, true, 'live'], failTables[0]);

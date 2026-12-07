@@ -43,8 +43,7 @@ export * from "./stores/billing-store";
 // UI — presentational, feature-private components (existing ui barrel).
 export * from "./ui";
 
-// Components — composed containers (paywall / subscription modals).
-export * from "./components/SneakyPaywallModal";
+// Components — composed containers (subscription modal).
 export * from "./components/SneakySubscriptionModal";
 
 // WS-6 boundary cleanup — deep-import consumers routed through this barrel.
@@ -61,5 +60,5 @@ export { resolveCreatedRoomId, roomInviteeIds } from "./create-room-policy";
 export { useLynkInviteSearch } from "./hooks/useLynkInviteSearch";
 export { useLynkDiscovery } from "./hooks/useLynkDiscovery";
 export { useLynkCreateScope } from "./hooks/useLynkCreateScope";
-export { discoveryRoomState } from "./discovery-room-state";
+export { discoveryRoomState, discoveryUnavailableReason } from "./discovery-room-state";
 export { discoveryEventEntry } from "./discovery-event-entry";

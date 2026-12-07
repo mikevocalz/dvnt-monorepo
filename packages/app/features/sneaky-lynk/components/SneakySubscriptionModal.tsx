@@ -16,8 +16,6 @@
  *    apps/mobile route files; without it the tier cards render read-only.
  *  - WEB: unchanged legacy Stripe Billing checkout (`sneaky-billing-checkout`,
  *    host_25/host_50 vocabulary) — see StripeSubscriptionModal below.
- *
- * Replaces the one-time $2.99 SneakyPaywallModal for the HOST upgrade flow.
  */
 
 import {
@@ -58,8 +56,9 @@ import {
 } from "@dvnt/app/lib/subscription/use-entitlements";
 import {
   PLANS,
-  SNEAKY_PLAN_KEYS,
   PLAN_RANK,
+  LYNK_PLANS,
+  lynkPlanByLegacyId,
   isSubscriptionActive,
   planKeyFromRCProductId,
   type PlanKey,
@@ -73,56 +72,12 @@ import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 import { fetchSubscriptionRecords, subscriptionAuthId } from "@dvnt/app/lib/subscription/subscription-records";
 import { offeringsUnavailableCopy } from "@dvnt/app/features/screens/membership/billing";
 import { useSneakyPurchaseStore } from "../stores/sneaky-purchase-store";
+import {
+  CHECKOUT_REFUSAL_COPY,
+  useSneakyBillingStore,
+} from "../stores/billing-store";
 import { useSneakyLynkCaptureProtection } from "../hooks/useSneakyLynkCaptureProtection";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-interface Plan {
-  id: string;
-  name: string;
-  price: string;
-  priceNote: string;
-  maxParticipants: number;
-  durationLabel: string;
-  highlight: boolean;
-  features: string[];
-}
-
-const STRIPE_PLANS: Plan[] = [
-  {
-    id: "free",
-    name: "Free",
-    price: "$0",
-    priceNote: "forever",
-    maxParticipants: 5,
-    durationLabel: "5 min / session",
-    highlight: false,
-    features: ["Up to 5 people per session", "5 minute session limit"],
-  },
-  {
-    id: "host_25",
-    name: "Host 25",
-    price: "$15",
-    priceNote: "/ month",
-    maxParticipants: 25,
-    durationLabel: "Unlimited duration",
-    highlight: true,
-    features: [
-      "Up to 25 people per session",
-      "Unlimited duration",
-      "Cancel anytime",
-    ],
-  },
-  {
-    id: "host_50",
-    name: "Unlimited",
-    price: "$25",
-    priceNote: "/ month",
-    maxParticipants: 999,
-    durationLabel: "Unlimited duration",
-    highlight: false,
-    features: ["Unlimited screens", "Unlimited duration", "Cancel anytime"],
-  },
-];
 
 /** How long a restore waits for the RC webhook to land the row before it
  *  stops claiming to be working. Long enough for the usual case, short
@@ -150,9 +105,9 @@ const REASON_TEXT: Record<
   NonNullable<SneakySubscriptionModalProps["reason"]>,
   string
 > = {
-  participant_limit: "Your current plan has reached its participant limit.",
-  duration_limit: "Your session has reached its time limit for the free plan.",
-  upgrade: "Upgrade to host bigger, longer sessions.",
+  participant_limit: "This Lynk is full for your current plan.",
+  duration_limit: `This Lynk reached the free plan's ${PLANS.free.entitlements.sessionMinutes}-minute limit.`,
+  upgrade: "Upgrade to host bigger, longer Lynks.",
 };
 
 export function SneakySubscriptionModal(props: SneakySubscriptionModalProps) {
@@ -173,11 +128,6 @@ const WEB_BASE =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ((globalThis as any)?.process?.env?.EXPO_PUBLIC_WEB_URL as string) ||
   "https://dvntapp.live";
-
-function fallbackPrice(cents: number) {
-  if (cents === 0) return "$0";
-  return `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`;
-}
 
 function NativeSneakySubscriptionModal({
   visible,
@@ -398,6 +348,8 @@ function NativeSneakySubscriptionModal({
             onPress={onClose}
             hitSlop={12}
             className="absolute top-4 right-4 w-8 h-8 items-center justify-center rounded-full bg-muted"
+            accessibilityRole="button"
+            accessibilityLabel="Close"
           >
             <X size={16} color="#999" />
           </Pressable>
@@ -415,7 +367,7 @@ function NativeSneakySubscriptionModal({
 
         {/* Title + sub */}
         <Text className="text-xl font-sans-bold text-foreground text-center mb-1">
-          Upgrade Your Plan
+          Upgrade your plan
         </Text>
         <Text className="text-sm text-muted-foreground text-center mb-5 px-4">
           {REASON_TEXT[reason]}
@@ -432,12 +384,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-center gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.08)",
+                backgroundColor: "rgba(55,158,216,0.08)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.3)",
+                borderColor: "rgba(55,158,216,0.3)",
               }}
             >
-              <ActivityIndicator size="small" color="#3FDCFF" />
+              <ActivityIndicator size="small" color="#379ED8" />
               <Text className="text-sm text-foreground flex-1">
                 Activating {PLANS[activatingPlanKey].name}… this usually takes
                 a few seconds.
@@ -452,15 +404,15 @@ function NativeSneakySubscriptionModal({
               onPress={() => useSneakyPurchaseStore.getState().clearError()}
               className="rounded-2xl p-4 mb-2 flex-row items-center gap-3"
               style={{
-                backgroundColor: "rgba(63,220,255,0.10)",
+                backgroundColor: "rgba(55,158,216,0.10)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.30)",
+                borderColor: "rgba(55,158,216,0.30)",
               }}
               accessibilityRole="button"
               accessibilityLabel={purchaseNotice}
             >
               {restoreSettling ? (
-                <ActivityIndicator size="small" color="#3FDCFF" />
+                <ActivityIndicator size="small" color="#379ED8" />
               ) : null}
               <Text className="text-sm text-foreground flex-1">
                 {purchaseNotice}
@@ -490,12 +442,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Globe size={18} color="#3FDCFF" />
+              <Globe size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Your subscription is managed on the web
@@ -516,7 +468,7 @@ function NativeSneakySubscriptionModal({
                   >
                     <Text
                       className="text-xs font-sans-bold"
-                      style={{ color: "#3FDCFF" }}
+                      style={{ color: "#379ED8" }}
                     >
                       OPEN WEB BILLING
                     </Text>
@@ -530,12 +482,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#3FDCFF" />
+              <Store size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Already subscribed
@@ -554,12 +506,12 @@ function NativeSneakySubscriptionModal({
             <View
               className="flex-row items-start gap-3 rounded-2xl p-4"
               style={{
-                backgroundColor: "rgba(63,220,255,0.06)",
+                backgroundColor: "rgba(55,158,216,0.06)",
                 borderWidth: 1,
-                borderColor: "rgba(63,220,255,0.25)",
+                borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#3FDCFF" />
+              <Store size={18} color="#379ED8" />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Subscribed via {OWN_STORE_NAME}
@@ -579,16 +531,15 @@ function NativeSneakySubscriptionModal({
           ) : null}
 
           {/* Tier cards — canonical Sneaky tiers from plans.ts */}
-          {SNEAKY_PLAN_KEYS.map((key) => {
-            const p = PLANS[key];
+          {LYNK_PLANS.map((p) => {
+            const key = p.key;
             const isFree = key === "free";
             const isCurrentPlan = currentSneakyKey
               ? key === currentSneakyKey
               : key === currentKey;
             const pkg = packageByPlan[key];
             // Store price when the catalog is loaded; plans.ts fallback.
-            const priceLabel =
-              pkg?.product.priceString ?? fallbackPrice(p.priceCents);
+            const priceLabel = pkg?.product.priceString ?? p.price;
             const isPurchasable = canSell && !isFree && !isCurrentPlan && !!pkg;
             const sellableInPrinciple = canSell && !isFree && !isCurrentPlan;
             const ctaUnavailableLabel = unavailableReason
@@ -633,13 +584,13 @@ function NativeSneakySubscriptionModal({
                       {priceLabel}
                     </Text>
                     <Text className="text-xs text-muted-foreground">
-                      {isFree ? "forever" : "/ month"}
+                      {p.priceNote}
                     </Text>
                   </View>
                 </View>
 
                 <View className="gap-1">
-                  {p.bullets.sneaky.map((f) => (
+                  {p.features.map((f) => (
                     <View key={f} className="flex-row items-center gap-2">
                       <Check size={12} color="#22c55e" />
                       <Text className="text-xs text-muted-foreground">{f}</Text>
@@ -672,6 +623,7 @@ function NativeSneakySubscriptionModal({
                       opacity: !!purchasingPlanKey || restoring ? 0.6 : 1,
                     }}
                     accessibilityRole="button"
+                    accessibilityState={{ disabled: !!purchasingPlanKey || restoring, busy: isPurchasing }}
                   >
                     {isPurchasing ? (
                       <ActivityIndicator color="#fff" size="small" />
@@ -681,7 +633,7 @@ function NativeSneakySubscriptionModal({
                         <Text className="text-sm font-sans-bold text-white">
                           {currentSneakyKey
                             ? `Switch to ${p.name}`
-                            : `Subscribe · ${priceLabel}/mo`}
+                            : `Subscribe for ${priceLabel} a month`}
                         </Text>
                         <ChevronRight size={14} color="#fff" />
                       </>
@@ -701,11 +653,11 @@ function NativeSneakySubscriptionModal({
               accessibilityRole="button"
             >
               {restoring ? (
-                <ActivityIndicator size="small" color="#3FDCFF" />
+                <ActivityIndicator size="small" color="#379ED8" />
               ) : (
                 <Text
                   className="text-sm font-sans-bold"
-                  style={{ color: "#3FDCFF" }}
+                  style={{ color: "#379ED8" }}
                 >
                   Restore Purchases
                 </Text>
@@ -779,17 +731,25 @@ function StripeSubscriptionModal({
     setSelectedPlan("host_25");
   }, [currentPlan]);
 
+  // Closing ends the attempt, so reopening and choosing again is a new
+  // request rather than a replay of the last one.
+  useEffect(() => {
+    if (!visible) useSneakyBillingStore.getState().endCheckoutAttempt();
+  }, [visible]);
+
   const handleSubscribe = useCallback(
     async (planId: string) => {
       if (!subscriptionAuthId(authUser) || planId === "free" || !canSell) return;
       setLoadingPlanId(planId);
+      const billingStore = useSneakyBillingStore.getState();
+      const requestId = billingStore.checkoutRequestId(planId);
 
       try {
         const token = await requireBetterAuthToken();
         const { data, error } = await supabase.functions.invoke(
           "sneaky-billing-checkout",
           {
-            body: { plan_id: planId },
+            body: { plan_id: planId, request_id: requestId },
             headers: {
               Authorization: `Bearer ${token}`,
               "x-auth-token": token,
@@ -799,7 +759,16 @@ function StripeSubscriptionModal({
 
         if (error) throw error;
 
+        const refusal = data?.code ? CHECKOUT_REFUSAL_COPY[data.code] : undefined;
+        if (refusal) {
+          billingStore.endCheckoutAttempt();
+          showToast("info", refusal.title, refusal.body);
+          onClose();
+          return;
+        }
+
         if (data?.updated) {
+          billingStore.endCheckoutAttempt();
           showToast(
             "success",
             data?.billing_effect === "upgrade_prorated_now"
@@ -840,14 +809,14 @@ function StripeSubscriptionModal({
 
           if (result.type === "cancel" || result.type === "dismiss") {
             const latest = await fetchSubscriptionRecords(supabase, subscriptionAuthId(authUser)!);
-            const requestedKey = planId === "host_25" ? "sneaky_tier_1" : "sneaky_tier_2";
-            const activated = latest.some((r) => r.planKey === requestedKey && isSubscriptionActive(r));
+            const requested = lynkPlanByLegacyId(planId);
+            const activated = !!requested && latest.some((r) => r.planKey === requested.key && isSubscriptionActive(r));
             refetch();
             if (activated) {
               showToast(
                 "success",
-                "Subscribed!",
-                `You are now on the ${STRIPE_PLANS.find((p) => p.id === planId)?.name} plan.`,
+                "Subscribed",
+                `You're on ${requested.name} now.`,
               );
               onSubscribed?.(planId);
               onClose();
@@ -895,6 +864,7 @@ function StripeSubscriptionModal({
       <Pressable
         className="flex-1"
         onPress={dismissible ? onClose : undefined}
+        accessible={false}
       />
 
       <Animated.View
@@ -910,6 +880,8 @@ function StripeSubscriptionModal({
             onPress={onClose}
             hitSlop={12}
             className="absolute top-4 right-4 w-8 h-8 items-center justify-center rounded-full bg-muted"
+            accessibilityRole="button"
+            accessibilityLabel="Close"
           >
             <X size={16} color="#999" />
           </Pressable>
@@ -927,7 +899,7 @@ function StripeSubscriptionModal({
 
         {/* Title + sub */}
         <Text className="text-xl font-sans-bold text-foreground text-center mb-1">
-          Upgrade Your Plan
+          Upgrade your plan
         </Text>
         <Text className="text-sm text-muted-foreground text-center mb-5 px-4">
           {reasonText}
@@ -948,16 +920,20 @@ function StripeSubscriptionModal({
             <Text className="text-sm text-foreground">Your existing plan includes Sneaky Lynk. Manage it in membership settings or the store where you subscribed.</Text>
           ) : null}
 
-          {STRIPE_PLANS.map((plan) => {
-            const isCurrentPlan = plan.id === currentPlan;
-            const isSelected = plan.id === selectedPlan;
-            const isLoading = loadingPlanId === plan.id;
-            const isFree = plan.id === "free";
+          {LYNK_PLANS.map((plan) => {
+            const isCurrentPlan = plan.legacyId === currentPlan;
+            const isSelected = plan.legacyId === selectedPlan;
+            const isLoading = loadingPlanId === plan.legacyId;
+            const isFree = plan.key === "free";
+            const highlight = plan.key === "sneaky_tier_1";
 
             return (
               <Pressable
-                key={plan.id}
-                onPress={() => !isCurrentPlan && setSelectedPlan(plan.id)}
+                key={plan.key}
+                onPress={() => !isCurrentPlan && !isFree && setSelectedPlan(plan.legacyId)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected, disabled: isCurrentPlan || isFree }}
+                accessibilityLabel={`${plan.name}, ${plan.priceLabel}, ${plan.peopleLabel}, ${plan.durationLabel}${isCurrentPlan ? ", current plan" : ""}`}
                 className="rounded-2xl p-4"
                 style={{
                   backgroundColor:
@@ -977,12 +953,12 @@ function StripeSubscriptionModal({
                   <View className="flex-row items-center gap-2">
                     <Users
                       size={16}
-                      color={plan.highlight ? "#8A40CF" : "#888"}
+                      color={highlight ? "#8A40CF" : "#888"}
                     />
                     <Text className="text-base font-sans-bold text-foreground">
                       {plan.name}
                     </Text>
-                    {plan.highlight && (
+                    {highlight && (
                       <View
                         className="px-2 py-0.5 rounded-full"
                         style={{ backgroundColor: "#8A40CF" }}
@@ -1014,9 +990,11 @@ function StripeSubscriptionModal({
                         <Text className="text-lg font-sans-bold text-foreground">
                           {plan.price}
                         </Text>
-                        <Text className="text-xs text-muted-foreground">
-                          {plan.priceNote}
-                        </Text>
+                        {plan.priceNote ? (
+                          <Text className="text-xs text-muted-foreground">
+                            {plan.priceNote}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
                   </View>
@@ -1033,8 +1011,10 @@ function StripeSubscriptionModal({
 
                 {!isFree && !isCurrentPlan && isSelected && (
                   <Pressable
-                    onPress={() => handleSubscribe(plan.id)}
+                    onPress={() => handleSubscribe(plan.legacyId)}
                     disabled={!!loadingPlanId || !canSell}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !!loadingPlanId || !canSell, busy: isLoading }}
                     className="mt-3 rounded-xl py-3 flex-row items-center justify-center gap-2"
                     style={{
                       backgroundColor: "#8A40CF",
@@ -1048,10 +1028,10 @@ function StripeSubscriptionModal({
                         <Zap size={15} color="#fff" />
                         <Text className="text-sm font-sans-bold text-white">
                           {isChangingPaidPlan
-                            ? plan.id === "host_50"
-                              ? "Upgrade Plan"
-                              : "Downgrade Plan"
-                            : `Subscribe · ${plan.price}/mo`}
+                            ? plan.key === "sneaky_tier_2"
+                              ? "Upgrade plan"
+                              : "Downgrade plan"
+                            : `Subscribe for ${plan.priceLabel}`}
                         </Text>
                         <ChevronRight size={14} color="#fff" />
                       </>
