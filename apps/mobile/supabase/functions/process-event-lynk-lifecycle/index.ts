@@ -10,6 +10,10 @@
  * (event-lynk-room, action "start"), and sync_event_lynk_lifecycle keeps a
  * host-started row live until the event ends.
  *
+ * It also makes the later attempts at a Sneaky Lynk event's "host is live"
+ * notice when the start could not finish it (_shared/event-lynk-live-notice.ts).
+ * The notice record decides what is still owed, so a guest is told once.
+ *
  * Auth: header `x-cron-secret: <CRON_SECRET>`, the same Vault-backed
  * dispatcher shape as event-reminders. Fails closed when CRON_SECRET is unset.
  *
@@ -20,6 +24,7 @@
 
 import { decideEventRoomAccess } from "../_shared/event-access.ts";
 import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
+import { resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices } from "../_shared/event-lynk-live-notice.ts";
 import { isHostNoShow, isHostNoShowRefundResumable } from "../_shared/event-lynk-no-show.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -187,6 +192,26 @@ Deno.serve(async (req: Request) => {
     if (events.length < PAGE_SIZE) break;
   }
 
-  const body = { ok: failed.length === 0, checked, changed, failed };
-  return json(body, failed.length ? 500 : 200);
+  // After the loop, so each notice is judged against a lifecycle this sweep
+  // has just synced: one whose room has ended is given up, not sent late.
+  let noticesResumed = 0;
+  let noticeQueueFailed = false;
+  try {
+    for (const eventId of await unfinishedEventLynkLiveNotices(s)) {
+      noticesResumed++;
+      try {
+        const notice = await resumeEventLynkLiveNotice(s, eventId);
+        if (notice.state === "sending" || notice.state === "failed") fail(eventId, "live notice", `left ${notice.state}`);
+      } catch (error) {
+        fail(eventId, "live notice", error);
+      }
+    }
+  } catch (error) {
+    noticeQueueFailed = true;
+    console.error("[process-event-lynk-lifecycle] unfinished live notices could not be read:", error);
+  }
+
+  const ok = failed.length === 0 && !noticeQueueFailed;
+  const body = { ok, checked, changed, failed, noticesResumed };
+  return json(body, ok ? 200 : 500);
 });

@@ -37,6 +37,15 @@ test("short landscape rooms keep the host above a one-row guest page", () => {
   assert.ok(layout.contentHeight + layout.footerHeight <= 180);
 });
 
+test("a short group stage grows the focus past an even split and keeps a guest row", () => {
+  const layout = roomGalleryLayout(579, 193, 29);
+  assert.ok(layout.host.height > Math.floor((layout.contentHeight - layout.gap) / 2), "the focus takes more than half");
+  assert.ok(layout.host.height >= 80, `focus is ${layout.host.height}px`);
+  assert.ok(layout.guestHeight >= 56, `guest row is ${layout.guestHeight}px`);
+  const tall = roomGalleryLayout(390, 650, 9);
+  assert.equal(tall.host.height, Math.floor((tall.contentHeight - tall.gap) / 2), "a tall stage keeps the even split");
+});
+
 test("join and leave transitions preserve the host region and clamp departed pages", () => {
   const duo = roomGalleryLayout(390, 650, 1);
   const joined = roomGalleryLayout(390, 650, 5);
@@ -108,10 +117,23 @@ test("guest tiles never shrink below a readable width when more people join", ()
   }
 });
 
-test("two guests on a phone sit side by side, leaving room for video under each Focus bar", () => {
-  for (const width of [300, 320, 390, 430]) {
+test("two guests on a phone take whichever arrangement holds the larger 4:3 picture in a full-bleed tile", () => {
+  // Stacked full-width tiles hold a 194px-wide picture. Side by side only
+  // beats that once each half of the stage is wider than 194px.
+  const expected: Array<[number, "stacked" | "side by side"]> = [
+    [300, "stacked"], [320, "stacked"], [390, "stacked"], [430, "side by side"],
+  ];
+  for (const [width, arrangement] of expected) {
     const layout = roomGalleryLayout(width, 650, 2);
-    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], [2, 1, 1], `${width}px`);
-    assert.ok(layout.tileHeight - 44 >= 200, `${width}px leaves ${layout.tileHeight - 44}px of video`);
+    const grid = arrangement === "stacked" ? [1, 2, 1] : [2, 1, 1];
+    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], grid, `${width}px is ${arrangement}`);
+    const picture = (tileWidth: number, tileHeight: number) => Math.min(tileWidth, tileHeight * 4 / 3);
+    const half = (size: number) => (size - layout.gap) / 2;
+    const chosen = picture(layout.tileWidth, layout.tileHeight);
+    const other = arrangement === "stacked"
+      ? picture(half(width), layout.guestHeight)
+      : picture(width, half(layout.guestHeight));
+    assert.ok(chosen >= Math.floor(other), `${width}px: ${chosen}px picture beats ${other}px`);
+    assert.ok(chosen >= 190, `${width}px keeps a ${chosen}px-wide picture`);
   }
 });

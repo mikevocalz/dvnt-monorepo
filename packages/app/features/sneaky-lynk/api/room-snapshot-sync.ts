@@ -136,18 +136,30 @@ function createHeartbeatFilter() {
   };
 }
 
+/**
+ * Lets a consumer apply INSERT and DELETE payloads itself instead of reloading.
+ * It owns the fallback: a payload it cannot use must end in a snapshot.
+ */
+export interface RoomRowChanges {
+  inserted: (row: unknown) => void;
+  deleted: (id: unknown) => void;
+}
+
 /** DELETE may contain only the primary key, so it cannot use room_id filters. */
 export function bindRoomSnapshotChanges(
   channel: RealtimeChannel,
   table: "video_room_members" | "room_comments",
   roomId: string,
   invalidate: () => void,
+  changes?: RoomRowChanges,
 ): RealtimeChannel {
   const filter = `room_id=eq.${roomId}`;
   const isHeartbeat = table === "video_room_members" ? createHeartbeatFilter() : null;
   channel.on("postgres_changes", { event: "INSERT", schema: "public", table, filter }, (payload) => {
     isHeartbeat?.(payload.new);
-    invalidate();
+    // Realtime reports a row it had to truncate in `errors`; never render one.
+    if (changes && !payload.errors) changes.inserted(payload.new);
+    else invalidate();
   });
   channel.on("postgres_changes", { event: "UPDATE", schema: "public", table, filter }, (payload) => {
     if (isHeartbeat?.(payload.new)) return;
@@ -158,9 +170,12 @@ export function bindRoomSnapshotChanges(
     schema: "public",
     table,
   }, (payload) => {
-    const oldRoomId = (payload.old as { room_id?: string | number })?.room_id;
-    // The optional room hint saves a read, but an id-only deletion must still
-    // invalidate. The replacement snapshot is always fetched under RLS.
-    if (oldRoomId == null || String(oldRoomId) === roomId) invalidate();
+    const old = payload.old as { id?: unknown; room_id?: string | number } | undefined;
+    const oldRoomId = old?.room_id;
+    // The optional room hint saves work, but an id-only deletion must still be
+    // handled. A replacement snapshot is always fetched under RLS.
+    if (oldRoomId != null && String(oldRoomId) !== roomId) return;
+    if (changes) changes.deleted(old?.id);
+    else invalidate();
   });
 }

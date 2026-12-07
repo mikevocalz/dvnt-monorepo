@@ -53,12 +53,12 @@ import { useRoomChat } from "../hooks/useRoomChat";
 
 const REACTION_EMOJIS = ["😂", "😢", "😊", "😈", "🥵", "💝"];
 const BUBBLE_BG = "rgba(255,255,255,0.06)";
-const BUBBLE_OWN_BG = "rgba(63,220,255,0.10)";
+const BUBBLE_OWN_BG = "rgba(55,158,216,0.10)";
 const BORDER = "rgba(255,255,255,0.08)";
 const TEXT_PRIMARY = "#F9FAFB";
 const TEXT_SECONDARY = "#9CA3AF";
 const TEXT_TERTIARY = "#9BA1B2";
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 const PANEL_BG = "#1D1D21";
 const SHEET_BG = "#0D1019";
 
@@ -770,7 +770,7 @@ export function ChatSheet({
         </View>
       ) : threads.length === 0 ? (
         <View style={{ alignItems: "center", justifyContent: "center", minHeight: 280, paddingHorizontal: 40, paddingVertical: 48 }}>
-          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "rgba(63,220,255,0.10)", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "rgba(55,158,216,0.10)", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
             <MessageCircleMore size={30} color={ACCENT} />
           </View>
           <Text style={{ color: TEXT_PRIMARY, fontSize: 20, fontWeight: "700", textAlign: "center", marginBottom: 8 }}>
