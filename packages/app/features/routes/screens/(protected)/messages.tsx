@@ -591,7 +591,7 @@ function SneakyLynkContent({
         {isLoading && !allRooms.length ? <View style={lynkStyles.emptyState} accessibilityLiveRegion="polite"><ActivityIndicator color="#FC253A" /><Text style={lynkStyles.emptyText}>Finding Lynks…</Text></View> : (search.trim() || format !== "All rooms") && !visibleRooms.length && !isError ? (
           <Text accessibilityLiveRegion="polite" style={lynkStyles.emptyText}>{search.trim() ? "No Lynks match your search." : `No ${format.toLowerCase()} rooms to show.`}</Text>
         ) : visibleRooms.length ? <>
-          {liveRooms.length > 0 ? <><Text style={lynkStyles.sectionTitle}>LIVE NOW · {liveRooms.length}</Text>{liveRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</> : !isError && <Text style={lynkStyles.emptyText}>No live conversations right now. Start a Lynk and invite your people.</Text>}
+          {liveRooms.length > 0 ? <><Text style={lynkStyles.sectionTitle}>LIVE NOW · {liveRooms.length}</Text>{liveRooms.map((room, index) => <LiveRoomCard key={room.id} space={room} lead={index === 0} onPress={() => handleRoomPress(room)} />)}</> : !isError && <Text style={lynkStyles.emptyText}>No live conversations right now. Start a Lynk and invite your people.</Text>}
           {waitingRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>YOUR ROOMS &amp; INVITATIONS</Text>{waitingRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
           {endedRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>RECENTLY ENDED</Text>{endedRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
         </> : !isError ? <View style={lynkStyles.emptyState}>
@@ -630,7 +630,7 @@ const lynkStyles = StyleSheet.create({
     color: "#fff",
     letterSpacing: -0.5,
   },
-  createButton: { flexDirection: "row", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: "#B91D35", alignItems: "center", justifyContent: "center" },
+  createButton: { flexDirection: "row", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: "#37353E", alignItems: "center", justifyContent: "center" },
   liveList: {
     paddingHorizontal: 16,
     paddingTop: 16,

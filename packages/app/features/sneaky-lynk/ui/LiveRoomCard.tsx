@@ -3,6 +3,9 @@ import { discoveryRoomState, discoveryUnavailableReason } from "../discovery-roo
 import { discoveryEventEntry, type DiscoveryEventFields } from "../discovery-event-entry";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Video, Users, Globe, Lock, Headphones, ArrowUpRight, Ticket } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
+import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { SneakyUser } from "../types";
 
@@ -22,11 +25,12 @@ interface LiveRoomCardProps {
     speakers: SneakyUser[];
     status?: "open" | "ended";
   };
+  lead?: boolean;
   /** Also called for a card that cannot be joined, so the list can say why. */
   onPress: () => void;
 }
 
-export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
+export function LiveRoomCard({ space, lead = false, onPress }: LiveRoomCardProps) {
   const roomState = discoveryRoomState(space);
   const { ended, live, countKnown, label, actionLabel: roomActionLabel } = roomState;
   const unavailable = discoveryUnavailableReason(roomState);
@@ -36,6 +40,8 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
   const hostName = space.host.displayName || space.host.username || "Host";
   const countLabel = countKnown ? `${space.listeners} people` : "Participant count unavailable";
   const countText = countKnown ? `${space.listeners.toLocaleString()}${!ended && space.maxParticipants ? ` / ${space.maxParticipants}` : ""} ${ended ? "joined" : "in room"}` : "";
+  const featured = lead && live;
+  const portrait = featured ? resolveAvatarUrl(space.host.avatar) : undefined;
   const metaIconColor = "#9CA3AF";
   return (
     <TouchableOpacity
@@ -44,8 +50,16 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`${space.title}. Hosted by ${hostName}. ${space.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}. ${countLabel}.`}
       accessibilityHint={unavailable?.body}
-      style={[styles.card, live && styles.liveCard]}
+      style={[styles.card, featured && styles.leadCard]}
     >
+      {featured && <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={styles.portrait}>
+          <Text style={styles.initial}>{hostName.charAt(0).toUpperCase()}</Text>
+          {portrait && <Image source={{ uri: portrait }} recyclingKey={portrait} contentFit="cover" contentPosition="center" style={StyleSheet.absoluteFill} />}
+        </View>
+        <LinearGradient colors={["#21151F", "#21151F", "rgba(33,21,31,0)"]} locations={[0, 0.42, 0.79]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={["rgba(19,15,24,0)", "#130F18"]} locations={[0.58, 1]} style={StyleSheet.absoluteFill} />
+      </View>}
       <View style={styles.header}>
         <View style={[styles.badge, live && styles.liveBadge]}>
           {live && <View style={styles.dot} />}
@@ -61,27 +75,27 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
           )}
           <Text style={styles.metaText}>{visibilityLabel}</Text>
         </View>
-        <View style={[styles.meta, { marginLeft: "auto" }]}>
+        <View style={[styles.meta, featured ? styles.formatTag : { marginLeft: "auto" }]}>
           {space.hasVideo ? <Video size={13} color={metaIconColor} /> : <Headphones size={13} color={metaIconColor} />}
           <Text style={styles.metaText}>{space.hasVideo ? "Video" : "Audio"}</Text>
         </View>
       </View>
-      <View style={styles.identity}>
-        <Avatar uri={space.host.avatar} username={hostName} size={48} />
+      <View style={[styles.identity, featured && styles.leadIdentity]}>
+        {!featured && <Avatar uri={space.host.avatar} username={hostName} size={48} />}
         <View style={styles.content}>
-          <Text style={styles.title} numberOfLines={2}>{space.title || "Untitled Lynk"}</Text>
+          <Text style={[styles.title, featured && styles.leadTitle]} numberOfLines={featured ? 3 : 2}>{space.title || "Untitled Lynk"}</Text>
           <Text style={styles.host} numberOfLines={1}>Hosted by {hostName}</Text>
         </View>
       </View>
-      {!ended && !!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}
-      {(countKnown || actionLabel) && <View style={styles.footer}>
+      {!ended && !!space.topic && <Text style={[styles.topic, featured && styles.leadTopic]} numberOfLines={2}>{space.topic}</Text>}
+      {(countKnown || actionLabel) && <View style={[styles.footer, featured && styles.leadFooter]}>
         {countKnown && <View style={styles.meta}>
           <Users size={14} color={metaIconColor} />
           <Text style={styles.metaText}>{countText}</Text>
         </View>}
         {actionLabel && (
-          <View style={styles.action}>
-            <Text style={styles.join}>{actionLabel}</Text>
+          <View style={[styles.action, featured && styles.leadAction]}>
+            <Text style={styles.join}>{featured && actionLabel === "Join" ? "Join room" : actionLabel}</Text>
             <ArrowUpRight size={15} color="#fff" />
           </View>
         )}
@@ -92,7 +106,15 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
 
 const styles = StyleSheet.create({
   card: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", backgroundColor: "#11131A", padding: 16, gap: 16 },
-  liveCard: { borderColor: "rgba(252,37,58,0.3)", backgroundColor: "#20151D" },
+  leadCard: { minHeight: 256, padding: 20, gap: 12, overflow: "hidden", backgroundColor: "#21151F", borderColor: "#703547" },
+  portrait: { position: "absolute", right: 0, top: 0, bottom: 0, width: "58%", justifyContent: "center", alignItems: "center", backgroundColor: "#322531" },
+  initial: { fontSize: 60, fontWeight: "700", color: "#B7ACB5" },
+  formatTag: { backgroundColor: "#19141C", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  leadIdentity: { width: "62%", paddingTop: 24, marginTop: "auto" },
+  leadTitle: { fontSize: 32, lineHeight: 36, letterSpacing: -1 },
+  leadTopic: { width: "62%", color: "#DDD8DF" },
+  leadFooter: { borderTopWidth: 0, paddingTop: 8 },
+  leadAction: { minHeight: 44, paddingHorizontal: 20, backgroundColor: "#BF1839" },
   header: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   badge: { flexDirection: "row", alignItems: "center", borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, gap: 6, backgroundColor: "rgba(255,255,255,0.08)" },
   liveBadge: { backgroundColor: "rgba(252,37,58,0.15)" },

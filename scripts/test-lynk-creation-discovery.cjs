@@ -319,9 +319,11 @@ function extractFunction(file, name) {
     await act(()=>app.useMessagesTabStore.setState({search:'no such lynk'}));assert.match(node.textContent,/No Lynks match/);assert.doesNotMatch(node.textContent,/Studio hangout/);
     await act(()=>app.useMessagesTabStore.setState({search:'bea'}));assert.match(node.textContent,/Studio hangout/,'search filters by host immediately');
     await act(()=>app.useMessagesTabStore.setState({search:''}));
+    assert.equal(node.querySelectorAll('[data-lead-room]').length,1,'one lead room in the current results');
     await click('Audio');assert.match(node.textContent,/No audio rooms to show/);
+    assert.equal(node.querySelectorAll('[data-lead-room]').length,0,'a filtered-out room cannot remain featured');
     assert.equal(button('Audio').getAttribute('aria-pressed'),'true');
-    await click('Video');assert.match(node.textContent,/Studio hangout/);
+    await click('Video');assert.match(node.querySelector('[data-lead-room]').textContent,/Studio hangout/);
     await click('All rooms');
     f.listFails=true;await click('Refresh Lynks');await act(()=>new Promise(resolve=>setTimeout(resolve,50)));
     assert.match(node.querySelector('[role="alert"]').textContent,/Showing the last available rooms/);assert.match(node.textContent,/Studio hangout/);

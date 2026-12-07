@@ -158,31 +158,46 @@ function SneakyLynkTab() {
     const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
     const visibilityLabel = eventEntry?.visibilityLabel ?? (room.isPublic ? "Public" : "Private");
     const hostName = room.host?.displayName || room.host?.username || "Host";
+    const lead = live && room === liveRooms[0];
+    const portraitSize = lead ? "absolute inset-y-0 right-0 h-full w-[58%]" : "relative h-12 w-12 shrink-0 rounded-xl";
+    const portrait = (
+      <span aria-hidden="true" className={`flex items-center justify-center overflow-hidden bg-[#322531] font-bold text-white/70 ${portraitSize} ${lead ? "text-6xl" : "text-lg"}`}>
+        {hostName.charAt(0).toUpperCase()}
+        {room.host?.avatar && <img key={room.host.avatar} src={room.host.avatar} alt="" loading={lead ? "eager" : "lazy"}
+          onError={(event) => { event.currentTarget.hidden = true; }}
+          className="absolute inset-0 h-full w-full object-cover object-[center_35%] [&[hidden]]:hidden" />}
+      </span>
+    );
     // A card that can't be joined stays focusable and clickable so it can explain itself.
     return (
       <button key={room.id} type="button" onClick={() => openRoom(room)}
         aria-label={`${room.title}. Hosted by ${hostName}. ${room.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
         aria-describedby={unavailable ? unavailableId : undefined}
-        className={`group flex w-full min-w-0 flex-col gap-4 rounded-2xl border p-4 text-left transition-colors motion-reduce:transition-none ${live ? "border-[#FC253A]/30 bg-linear-to-br from-[#26161e] to-[#11121a]" : "border-white/10 bg-[#11131a]"} ${actionable ? "hover:border-white/35" : ""} ${focusClass}`}>
+        data-lead-room={lead || undefined}
+        className={`group relative isolate flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border text-left transition-colors motion-reduce:transition-none ${lead ? "min-h-64 gap-3 border-[#703547] bg-[#1d131d] p-5 sm:col-span-2 sm:min-h-72 sm:p-7" : "gap-3 border-white/10 bg-[#11131a] p-4 only:col-span-full"} ${live && !lead ? "sm:last:even:col-span-full" : ""} ${actionable ? "hover:border-white/35" : ""} ${focusClass}`}>
+        {lead && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+          {portrait}
+          <span className="absolute inset-0 bg-[linear-gradient(90deg,#21151f_15%,#21151f_42%,transparent_79%),linear-gradient(0deg,#130f18_0%,transparent_42%)]" />
+        </span>}
         {unavailable && <span id={unavailableId} className="sr-only">{unavailable.body}</span>}
         <span className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
           <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-[#FC253A]/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
             {live && <span className="h-1.5 w-1.5 rounded-full bg-[#FC253A]" />}{label}
           </span>
           <span className="flex items-center gap-1 text-white/60">{eventEntry ? <Ticket size={12} /> : room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
-          <span className="ml-auto flex items-center gap-1 text-white/60">{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
+          <span className={`flex items-center gap-1 ${lead ? "rounded-md bg-[#19141c] px-2 py-1 text-white/90" : "ml-auto text-white/60"}`}>{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
         </span>
-        <span className="flex min-w-0 items-start gap-3">
-          {room.host?.avatar ? <img src={room.host.avatar} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl object-cover" /> : <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-lg font-bold text-white/75">{hostName.charAt(0).toUpperCase()}</span>}
+        <span className={`flex min-w-0 items-start gap-3 ${lead ? "mt-auto w-[62%] pt-6" : ""}`}>
+          {!lead && portrait}
           <span className="min-w-0">
-            <span className="block break-words text-xl font-bold leading-tight tracking-tight text-white">{room.title || "Untitled Lynk"}</span>
+            <span className={`block break-words font-bold leading-tight tracking-tight text-white ${lead ? "line-clamp-3 text-[32px] sm:text-[40px]" : "text-xl"}`}>{room.title || "Untitled Lynk"}</span>
             <span className="mt-1 block truncate text-xs text-white/70">Hosted by {hostName}</span>
           </span>
         </span>
-        {!ended && !!room.topic && <span className="line-clamp-2 break-words text-sm leading-5 text-white/65">{room.topic}</span>}
-        {(countKnown || actionLabel) && <span className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+        {!ended && !!room.topic && <span className={`line-clamp-2 break-words text-sm leading-5 ${lead ? "w-[62%] text-white/85" : "text-white/65"}`}>{room.topic}</span>}
+        {(countKnown || actionLabel) && <span className={`flex min-w-0 flex-wrap items-center justify-between gap-2 ${lead ? "pt-2" : "mt-auto border-t border-white/10 pt-3"}`}>
           {countKnown && <span className="flex items-center gap-1.5 text-xs text-white/70"><Users size={14} aria-hidden="true" />{room.listeners.toLocaleString()}{!ended && room.maxParticipants ? ` / ${room.maxParticipants}` : ""} {ended ? "joined" : "in room"}</span>}
-          {actionLabel && <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/10 px-2.5 py-2 text-xs font-semibold text-white">{actionLabel}<ArrowUpRight size={15} /></span>}
+          {actionLabel && <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg font-semibold text-white ${lead ? "min-h-11 bg-[#BF1839] px-5 text-sm" : "bg-white/10 px-2.5 py-2 text-xs"}`}>{lead && actionLabel === "Join" ? "Join room" : actionLabel}<ArrowUpRight size={15} /></span>}
         </span>}
       </button>
     );
@@ -193,7 +208,7 @@ function SneakyLynkTab() {
         <h2 className="text-3xl font-bold tracking-tight text-white">Lynks</h2>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh Lynks" className={`flex h-11 w-11 items-center justify-center rounded-lg bg-white/5 text-white/65 disabled:opacity-40 ${focusClass}`}><RefreshCw size={17} className={isFetching ? "motion-safe:animate-spin" : ""} /></button>
-          <button type="button" onClick={createLynk} className={`flex min-h-11 items-center gap-2 rounded-xl bg-[#B91D35] px-4 text-sm font-bold text-white hover:bg-[#A51B30] ${focusClass}`}><Plus size={17} />Start a Lynk</button>
+          <button type="button" onClick={createLynk} className={`flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-semibold text-white/85 hover:bg-white/10 ${focusClass}`}><Plus size={17} />Start a Lynk</button>
         </div>
       </div>
       {(rooms.length > 0 || format !== "All rooms") && (
