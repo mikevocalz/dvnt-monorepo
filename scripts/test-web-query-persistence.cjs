@@ -81,11 +81,20 @@ async function mount(storageDescriptor) {
   good.persistClient(snapshot);
   await new Promise(r => setTimeout(r, 1100));
   assert.equal(writes, 1);
-  assert.deepEqual(good.restoreClient(), snapshot);
+  assert.deepEqual(JSON.parse(JSON.stringify(good.restoreClient())), snapshot);
   good.removeClient();
   assert.equal(data.has(KEY), false);
   assert.equal(shouldDehydrateQuery({ queryKey: ['events'] }), true);
   assert.equal(shouldDehydrateQuery({ queryKey: ['likeState'] }), false);
+  const privateEvent = { queryKey: ['events','list',{nsfw:true},'home-feed-spicy','viewer',1], state: { data: 'private-event-fixture' } };
+  assert.equal(shouldDehydrateQuery(privateEvent), false);
+  const mixed = {...snapshot, clientState: {mutations: [], queries: [privateEvent, {queryKey: ['events','sweet']}]}};
+  data.set(KEY, JSON.stringify(mixed));
+  assert.equal(JSON.stringify(good.restoreClient()).includes('private-event-fixture'), false);
+  good.persistClient(mixed);
+  await new Promise(r => setTimeout(r, 1100));
+  assert.equal(data.get(KEY).includes('private-event-fixture'), false);
+  assert.equal(data.get(KEY).includes('sweet'), true);
   const populated = { timestamp: Date.now(), buster: 'fixture', clientState: { mutations: [], queries: [
     { queryKey: ['events', 'old'], queryHash: 'old', state: { data: 'old', dataUpdatedAt: 1 } },
     { queryKey: ['events', 'new'], queryHash: 'new', state: { data: 'new', dataUpdatedAt: 2 } },
@@ -105,7 +114,7 @@ async function mount(storageDescriptor) {
   await new Promise(r => setTimeout(r, 1100));
   assert.equal(deniedWrites, 1, 'security denial must not retry or prune queries');
   assert.equal(quotaWrites, 2, 'quota failure retries with oldest query removed');
-  assert.deepEqual(quota.restoreClient().clientState.queries.map(q => q.queryHash), ['new']);
+  assert.deepEqual(Array.from(quota.restoreClient().clientState.queries, q => q.queryHash), ['new']);
   assert.equal(populated.clientState.queries.length, 2, 'live snapshot remains unchanged');
   await mount({ value: { getItem: () => null, setItem() {}, removeItem() {} } });
   console.log('PASS: SSR, absent/denied getter, denied read/write/remove, successful persistence, actual provider/network rendering');

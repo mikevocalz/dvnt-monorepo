@@ -43,6 +43,7 @@ import {
   useSpotlightFeed,
   usePromotedEventIds,
 } from "@dvnt/app/lib/hooks/use-promotions";
+import { useSpicyEventAccess } from "@dvnt/app/lib/hooks/use-spicy-event-access";
 import { useEventsScreenStore } from "@dvnt/app/lib/stores/events-screen-store";
 import { MapSharingConsent } from "@dvnt/app/features/events/map-sharing-consent";
 // Resolves to `use-responsive-grid.web.ts` (webpack `.web.ts` extension order),
@@ -130,6 +131,7 @@ export function EventsListScreen() {
   // Phase 2 — live propagation: patch any event card in place when its row
   // changes elsewhere (host edit / cancel), no refetch/flicker.
   useEventsFeedRealtime();
+  const requestSpicyAccess = useSpicyEventAccess();
   const nsfwFilter = useEventsScreenStore((s) => s.nsfwFilter);
   const { data: events, isLoading } = useEvents({ nsfw: nsfwFilter === true });
   // Personalized "For You" feed — separate query (15min cache native-side).
@@ -322,7 +324,7 @@ export function EventsListScreen() {
                 signed-out users (PROMPT 13 §4 / 13B: no leak). */}
             {isAuthenticated ? (
               <button
-                onClick={() => setNsfwFilter(nsfwFilter === true ? false : true)}
+                onClick={() => nsfwFilter ? setNsfwFilter(false) : void requestSpicyAccess(() => setNsfwFilter(true))}
                 aria-label="Toggle spicy events"
                 className="w-10 h-10 rounded-xl border border-white/12 flex items-center justify-center text-lg"
                 style={{
