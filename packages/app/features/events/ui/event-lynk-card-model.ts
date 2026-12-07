@@ -9,6 +9,7 @@ export interface EventLynkGuestContext {
   hasTicket: boolean;
   /** Ownership is still loading: a holder must never be shown a buy action. */
   ticketUnknown: boolean;
+  ticketLookupFailed?: boolean;
   /** events.start_date, the value event-lynk-room returns as startsAt. */
   startsAt: string | null;
   /** Start day and time, formatted by the event page's own helpers. */
@@ -22,7 +23,7 @@ export interface EventLynkGuestContext {
 }
 
 export type EventLynkGuestState =
-  | "checking" | "buy" | "upcoming" | "live" | "ended" | "cancelled" | "no_show";
+  | "checking" | "ticket_error" | "buy" | "upcoming" | "live" | "ended" | "cancelled" | "no_show";
 
 export interface EventLynkCardProps {
   roomId: string;
@@ -48,7 +49,7 @@ interface GuestPresentation {
   description: string;
   /** Null when the state is a plain statement with nothing to do. */
   action: string | null;
-  actionKind: "open" | "buy" | "none";
+  actionKind: "open" | "buy" | "retry" | "none";
   guidance: string | null;
   when: string | null;
   secondaryAction: string | null;
@@ -76,6 +77,10 @@ function guestPresentation(p: EventLynkCardProps, g: EventLynkGuestContext, now:
   const timing = eventLynkStartsInLabel(g.startsAt, now) ??
     (now > 0 && Number.isFinite(start) && now >= start ? "Waiting for the host to start" : "Event Lynk");
   const when = g.startLabel ? `Starts ${g.startLabel}` : null;
+  if (p.signedIn && !g.hasTicket && g.ticketLookupFailed && !g.ticketUnknown) {
+    return { ...statement("ticket_error", "Ticket check unavailable", "Check your ticket", "We couldn’t confirm whether this account has a ticket."),
+      action: "Check again", actionKind: "retry", when };
+  }
   if (p.signedIn && g.ticketUnknown) {
     return { guestState: "checking", badge: "Checking your ticket", title: timing, description: "Checking whether you have a ticket for this event.",
       action: "Checking your ticket…", actionKind: "none", guidance: null, when, secondaryAction: null, loading: true, liveBadge: false };
@@ -130,7 +135,7 @@ export function eventLynkCardModel(p: EventLynkCardProps, now: number = Date.now
       : "If the host hasn’t started, you’ll wait in this event’s room. Entry depends on event access, verification and available space.") as string | null,
     showRoster: host && !!p.view && !error && !terminal && !live,
     guestState: null as EventLynkGuestState | null,
-    actionKind: "open" as "open" | "buy" | "none",
+    actionKind: "open" as "open" | "buy" | "retry" | "none",
     when: null as string | null,
     secondaryAction: null as string | null,
     liveBadge: live,

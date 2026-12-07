@@ -535,15 +535,17 @@ export function ChatSheet({
 
   const threads = useMemo(() => buildCommentThreads(comments), [comments]);
 
-  const lastThreadCountRef = useRef(threads.length);
+  const lastServerId = useRef(0);
   useEffect(() => {
-    const prev = lastThreadCountRef.current;
-    const next = threads.length;
-    lastThreadCountRef.current = next;
-    if (next > prev && !isPinnedToBottom) {
-      setNewMessagesCount((n) => n + (next - prev));
-    }
-  }, [threads.length, isPinnedToBottom]);
+    // Replies and inserts into a full history window do not change the
+    // thread count. Ignore local echoes, deletions and older history.
+    const previous = lastServerId.current;
+    const latest = comments.reduce((id, comment) => Math.max(id, comment.id), previous);
+    lastServerId.current = latest;
+    if (!previous || isPinnedToBottom || !isOpen || latest === previous) return;
+    const incoming = comments.filter(comment => comment.id > previous && comment.authorId !== currentUser.id);
+    if (incoming.length) setNewMessagesCount(count => count + incoming.length);
+  }, [comments, currentUser.id, isOpen, isPinnedToBottom]);
 
   const handleJumpToLatest = useCallback(() => {
     try { listRef.current?.scrollToEnd({ animated: true }); } catch {}

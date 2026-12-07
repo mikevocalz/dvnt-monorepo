@@ -95,7 +95,7 @@
   "pnpm": {
     "patchedDependencies": {
       "react-native-css@3.0.7": "pnpm-patches/react-native-css@3.0.7.patch",
-      "@moq/publish@0.5.2": "pnpm-patches/@moq__publish@0.5.2.patch",
+      "@moq/publish@0.5.6": "pnpm-patches/@moq__publish@0.5.6.patch",
       "@fishjam-cloud/react-client@0.31.0": "pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch"
     },
     "overrides": {

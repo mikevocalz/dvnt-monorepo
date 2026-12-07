@@ -571,6 +571,8 @@ export function EventDetailScreen() {
     tickets: myTickets = [],
     isPending: ticketsPending,
     isError: ticketsFailed,
+    isFetching: ticketsFetching,
+    refetch: refetchAdmissionTickets,
   } = useMyTicketStatusForEvent(eventId);
   const { checkout, isLoading: isCheckingOut } = useTicketCheckout();
   // Authed RSVP for free, tier-less events (no checkout sheet to open).
@@ -1964,7 +1966,8 @@ export function EventDetailScreen() {
                 isOpening={lynkEntry.isOpening}
                 guest={lynkGuestCard ? {
                   hasTicket: hasAdmissionTicket,
-                  ticketUnknown: ownershipUnknown,
+                  ticketUnknown: !hasAdmissionTicket && (ticketsPending || identityPending || (ticketsFailed && ticketsFetching)),
+                  ticketLookupFailed: ticketsFailed,
                   startsAt: lynkStartsAt,
                   startLabel: lynkStartsAt ? fmt(lynkStartsAt, e.event_tz, e.is_online ?? e.isOnline) : null,
                   live: lynkLive,
@@ -1980,7 +1983,7 @@ export function EventDetailScreen() {
                   }
                   void openEventLynk();
                 }}
-                onRetry={() => void lynkHost.refetch()} />
+                onRetry={() => { if (mayHostLynk) void lynkHost.refetch(); else void refetchAdmissionTickets(); }} />
             </Section>
           ) : null}
 

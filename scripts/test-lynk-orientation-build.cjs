@@ -35,14 +35,14 @@ test('cache binding preserves Next options and changes for a patch-only edit', (
 test('installed byte gate checks capture call sites and exact helper against the committed patch', () => {
   const dir = temp(); const pkg = path.join(dir, 'node_modules/@moq/publish');
   fs.mkdirSync(pkg, { recursive: true });
-  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@moq/publish', version: '0.5.2', main: 'index.js' }));
-  fs.writeFileSync(path.join(pkg, 'index.js'), 'import "./encoder-CjcsUSCu.js";');
-  fs.writeFileSync(path.join(pkg, 'encoder-CjcsUSCu.js'), 'import "./video-B0t1PcDc.js";');
-  const patch = fs.readFileSync(path.join(root, 'pnpm-patches/@moq__publish@0.5.2.patch'), 'utf8');
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@moq/publish', version: '0.5.6', main: 'index.js' }));
+  fs.writeFileSync(path.join(pkg, 'index.js'), 'import "./encoder-rLv2ovr2.js";');
+  fs.writeFileSync(path.join(pkg, 'encoder-rLv2ovr2.js'), 'import "./video-B0t1PcDc.js";');
+  const patch = fs.readFileSync(path.join(root, 'pnpm-patches/@moq__publish@0.5.6.patch'), 'utf8');
   for (const file of patch.split(/^diff --git /m).slice(1)) {
     const name = /^\+\+\+ b\/(.+)$/m.exec(file)[1];
     const source = file.split(/^@@ [^\n]+\n/m).slice(1).map(hunk => hunk.split('\n').filter(line => line.startsWith('+') || line.startsWith(' ')).map(line => line.slice(1)).join('\n')).join('\n');
-    fs.mkdirSync(path.dirname(path.join(pkg, name)), { recursive: true }); fs.writeFileSync(path.join(pkg, name), source);
+    fs.mkdirSync(path.dirname(path.join(pkg, name)), { recursive: true }); fs.appendFileSync(path.join(pkg, name), source);
   }
   const importer = path.join(dir, 'package.json'); fs.writeFileSync(importer, '{}');
   assert.match(checkInstalledPublisher(root, importer).hash, /^[a-f0-9]{64}$/);
@@ -61,7 +61,7 @@ test('warm webpack cache must not preserve same-version unpatched hoisted depend
   const dir = temp(); const pkg = path.join(dir, 'node_modules/orientation-package');
   fs.mkdirSync(pkg, { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), '{}');
-  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'orientation-package', version: '0.5.2', main: 'index.js' }));
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'orientation-package', version: '0.5.6', main: 'index.js' }));
   fs.writeFileSync(path.join(dir, 'entry.js'), 'console.log(require("orientation-package"));');
   const source = path.join(pkg, 'index.js');
   const patchFile = path.join(dir, 'orientation.patch');
@@ -97,6 +97,6 @@ test('web builds and Vercel patch-only changes cannot bypass the guards', () => 
   assert.match(manifest.scripts.build, /next build --webpack && node .*lynk-orientation-build\.cjs --bundle$/);
   assert.match(fs.readFileSync(path.join(root, 'apps/web/next.config.ts'), 'utf8'), /withOrientationCache\(config, checkInstalledPublisher\(\)\)/);
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).ignoreCommand, /:\/pnpm-patches/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')).dependencies['@moq/publish'], '0.5.2');
-  assert.match(fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'), /'@moq\/publish':\n        specifier: 0\.5\.2\n/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')).dependencies['@moq/publish'], '0.5.6');
+  assert.match(fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'), /'@moq\/publish':\n        specifier: 0\.5\.6\n/);
 });

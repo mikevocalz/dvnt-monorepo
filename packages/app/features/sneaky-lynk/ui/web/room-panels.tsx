@@ -574,7 +574,12 @@ export function ChatPanel({
           <button
             type="submit"
             aria-label="Send message"
-            disabled={disabled || sending}
+            disabled={disabled || sending || !draftRef.current.trim()}
+            onPointerDown={(event) => {
+              // Keep the mobile keyboard open for the next message. Keyboard
+              // users can still tab to Send and activate it normally.
+              if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
+            }}
             className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold bg-[#379ED8] text-black transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS_RING}`}
           >
             {sending ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}

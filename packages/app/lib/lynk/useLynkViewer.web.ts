@@ -9,7 +9,7 @@
  *     semantics) with the live origin broadcast map
  *   - read the connection origin's broadcasts to mount one `Watch.Player`
  *     per publisher. Player owns its broadcast, decoders, renderer and audio.
- *   - zero target delay keeps audio enabled for real-time conversation.
+ *   - adaptive playback delay absorbs changes in network and rendition timing.
  *
  * A viewer NEVER publishes — the token is subscribe-only and there is no publish
  * affordance here. Teardown on `leave()` (call from unmount/leave/background) is
@@ -44,6 +44,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
   const backends = useRef(new Map<string, {
     player: Watch.Player;
     canvas: Signal<HTMLCanvasElement | undefined>;
+    detached?: boolean;
     disposeVideo: () => void;
     bindAudioOutput: (output?: AudioOutputRouter) => void;
   }>());
@@ -156,9 +157,11 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         // React ref callbacks may detach/reattach in the same commit. Do not
         // restart the decoder/audio for that churn, but release a truly removed
         // tile (e.g. a roster removal before relay discovery catches up).
-        existing?.canvas.set(undefined);
-        if (existing) queueMicrotask(() => {
-          if (backends.current.get(path) !== existing || existing.canvas.peek()) return;
+        if (!existing) return;
+        existing.detached = true;
+        queueMicrotask(() => {
+          if (backends.current.get(path) !== existing || !existing.detached) return;
+          existing.canvas.set(undefined);
           existing.disposeVideo();
           existing.player.close();
           backends.current.delete(path);
@@ -166,6 +169,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         return;
       }
       if (existing) {
+        existing.detached = false;
         existing.canvas.set(canvas);
         return;
       }
@@ -179,8 +183,8 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         name: Moq.Path.from(path),
         enabled: true,
         canvas: target,
-        // "instant" also disables audio; zero delay preserves conversation.
-        delay: Moq.Time.Milli.zero,
+        // Let the SDK size its shared audio/video clock from RTT and jitter.
+        delay: "auto",
         paused: false,
         muted: mutedSignal.current,
         volume: outputVolume,

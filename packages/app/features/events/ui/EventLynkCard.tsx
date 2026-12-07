@@ -8,6 +8,7 @@ import { eventLynkCardModel, type EventLynkCardProps } from "./event-lynk-card-m
 export function EventLynkCard(props: EventLynkCardProps) {
   const m = eventLynkCardModel(props, useMinuteClock());
   const buy = m.actionKind === "buy";
+  const primaryAction = buy ? props.onBuy : m.actionKind === "retry" ? props.onRetry : props.onOpen;
   const busy = props.isOpening || m.loading;
   return <View className="mx-4 mb-4 overflow-hidden rounded-2xl border border-primary/25 bg-card" testID="event-lynk-card">
     <View className="p-5">
@@ -18,7 +19,7 @@ export function EventLynkCard(props: EventLynkCardProps) {
       <Text accessibilityRole="header" className="mt-5 text-xl font-semibold text-foreground">{m.title}</Text>
       {m.when ? <View className="mt-2 flex-row items-start gap-2" testID="event-lynk-when"><CalendarClock size={16} color="#e4e4e7" /><Text className="flex-1 text-sm font-medium text-foreground">{m.when}</Text></View> : null}
       <Text className="mt-2 text-sm leading-5 text-muted-foreground">{m.description}</Text>
-      {m.action ? <Pressable accessibilityRole="button" accessibilityLabel={m.action} accessibilityState={{ busy, disabled: m.disabled }} disabled={m.disabled} onPress={buy ? props.onBuy : props.onOpen} testID={buy ? "event-lynk-buy" : "event-lynk-open"} style={{ minHeight: 48, opacity: m.disabled ? 0.6 : 1 }} className="mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 active:opacity-80">
+      {m.action ? <Pressable accessibilityRole="button" accessibilityLabel={m.action} accessibilityState={{ busy, disabled: m.disabled }} disabled={m.disabled} onPress={primaryAction} testID={buy ? "event-lynk-buy" : "event-lynk-open"} style={{ minHeight: 48, opacity: m.disabled ? 0.6 : 1 }} className="mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 active:opacity-80">
         {busy ? <ActivityIndicator size="small" color="#fff" /> : null}<Text className="text-sm font-semibold text-primary-foreground">{m.action}</Text>
       </Pressable> : null}
       {m.secondaryAction ? <Pressable accessibilityRole="button" accessibilityLabel={m.secondaryAction} onPress={props.onOpen} testID="event-lynk-sign-in" style={{ minHeight: 44, justifyContent: "center" }} className="mt-2"><Text className="text-sm font-semibold text-primary">{m.secondaryAction}</Text></Pressable> : null}

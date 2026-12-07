@@ -33,7 +33,7 @@ const dependency = (name) => require(resolve(name));
           return <div data-testid={testID}>{children}</div>;
         }
         export const Text=({children})=><span>{children}</span>;
-        export const ScrollView=({children,testID})=><div data-testid={testID}>{children}</div>;
+        export const Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>; export const ScrollView=({children,testID})=><div data-testid={testID}>{children}</div>;
         export const StyleSheet={create:styles=>styles};
         export const useWindowDimensions=()=>globalThis.__nativeStageSize;
       ` : name === 'react-native-safe-area-context' ? `export const useSafeAreaInsets=()=>globalThis.__nativeStageInsets;` : name === './RoomVideoPlayback' ? `export const RoomVideoPlaybackProvider=({children})=>children;` : name === './VideoGrid' ? `

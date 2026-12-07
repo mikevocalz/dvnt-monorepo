@@ -590,7 +590,6 @@ async function panelCases(browser,url) {
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
       const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
-      const tilesClosed=await pageTiles(page);
       const inertBefore=await page.locator('[inert]').count();
       const mounts=await page.evaluate(()=>window.fixture.attachments.length);
       assert.ok(Math.abs(stageClosed.right-c.width)<=1,c.name+': a closed panel reserves no stage width');
@@ -619,8 +618,10 @@ async function panelCases(browser,url) {
       assert.ok(tilesOpen.length>1,c.name+': the current page shows several tiles');
       assert.ok(scroller.right<=panelBox.x+0.5,c.name+': the gallery scroller, which clips other pages, ends left of the panel');
       for(const [index,tile] of tilesOpen.entries())assert.ok(tile.right<=panelBox.x+0.5&&tile.x>=-0.5,c.name+': tile '+index+' sits under the panel ('+tile.right+' > '+panelBox.x+')');
-      // The focused tile is height-bound, so it re-centres; the guest row is width-bound, so it narrows.
-      assert.ok(tilesOpen[1].width<tilesClosed[1].width||tilesOpen.length<tilesClosed.length,c.name+': the guest grid re-measured for the narrower stage');
+      // Height-limited camera tiles can keep their width as chat opens.
+      // Both the focused tile and the first guest row must re-center.
+      const guestRow=tilesOpen.slice(1).filter(tile=>Math.abs(tile.y-tilesOpen[1].y)<=1);
+      assert.ok(Math.abs((guestRow[0].x+guestRow.at(-1).right)/2-stageOpen.width/2)<=1,c.name+': the guest row is centered beside the panel');
       assert.ok(Math.abs((tilesOpen[0].x+tilesOpen[0].right)/2-stageOpen.width/2)<=1,c.name+': the focused tile is centred in the remaining stage');
       assertNoOverlap(tilesOpen,c.name+' docked stage tiles');
       await assertWebGeometry(page,c);
@@ -641,11 +642,14 @@ async function panelCases(browser,url) {
       await page.getByRole('button',{name:'React 🔥',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.actions.includes('reaction:🔥'));
       assert.equal(await chat.count(),1,c.name+': mic, hand and reactions all work with chat still open');
+      assert.equal(await chat.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true,'an empty composer has no send action');
       await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Docked message');
       await chat.getByRole('button',{name:'Send message',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.sent.includes('Docked message'));
+      assert.equal(await focusInside(page,'input[aria-label="Message"]'),true,'sending by pointer preserves the composer focus');
 
       // Keyboard: Tab is free to leave, Escape belongs to the panel only.
+      await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Next message');
       await chat.getByRole('button',{name:'Send message',exact:true}).focus();
       await page.keyboard.press('Tab');
       assert.equal(await focusInside(page,'[data-room-controls]'),true,c.name+': Tab from the end of the panel lands in the dock');

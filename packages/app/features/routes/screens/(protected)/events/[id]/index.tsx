@@ -504,6 +504,8 @@ function EventDetailScreenContent() {
     tickets: myTickets = [],
     isPending: ticketsPending,
     isError: ticketsFailed,
+    isFetching: ticketsFetching,
+    refetch: refetchAdmissionTickets,
   } = useMyTicketStatusForEvent(eventId);
   const { data: liveTicketTypes = [] } = useTicketTypes(eventId);
   // upgradeOptions computed after upgradeSourceTiers is defined below
@@ -2639,8 +2641,8 @@ function EventDetailScreenContent() {
               isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
               guest={lynkGuestCard ? {
                 hasTicket: hasAdmissionTicket,
-                // Offline is not unknown: the query has answered and the cached rows stand.
-                ticketUnknown: !hasAdmissionTicket && ticketsPending && !ticketsFailed,
+                ticketUnknown: !hasAdmissionTicket && (ticketsPending || (ticketsFailed && ticketsFetching)),
+                ticketLookupFailed: ticketsFailed,
                 startsAt: lynkStartsAt,
                 startLabel: lynkStartsAt ? `${formatEventDay(lynkStartsAt, zoneFields)}, ${formatEventClock(lynkStartsAt, zoneFields)}` : null,
                 live: lynkLive,
@@ -2649,7 +2651,7 @@ function EventDetailScreenContent() {
                 hostNoShow: eventData?.hostNoShow === true,
               } : null}
               onBuy={() => void handleGetTickets()}
-              onRetry={() => void lynkHost.refetch()} />
+              onRetry={() => { if (mayHostLynk) void lynkHost.refetch(); else void refetchAdmissionTickets(); }} />
           ) : null}
 
           {/* ── 4. COLLAPSIBLE EVENT DETAILS ─────────────────────── */}

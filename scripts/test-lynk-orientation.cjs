@@ -3,11 +3,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const patch = readFileSync(path.join(__dirname, '../pnpm-patches/@moq__publish@0.5.2.patch'), 'utf8');
+const patch = readFileSync(path.join(__dirname, '../pnpm-patches/@moq__publish@0.5.6.patch'), 'utf8');
 const packageRoot = process.env.LYNK_PUBLISH_PACKAGE || path.dirname(require.resolve('@moq/publish', {
   paths: [process.env.LYNK_PROBE_DEPS || process.cwd(), path.join(__dirname, '../apps/web')],
 }));
-assert.equal(JSON.parse(readFileSync(path.join(packageRoot, 'package.json'))).version, '0.5.2');
+assert.equal(JSON.parse(readFileSync(path.join(packageRoot, 'package.json'))).version, '0.5.6');
 const processorName = patch.match(/^\+\+\+ b\/(video-[\w-]+\.js)$/m)[1];
 const processorSource = readFileSync(path.join(packageRoot, processorName), 'utf8');
 const helper = readFileSync(path.join(packageRoot, 'video/normalize-orientation.js'), 'utf8');
