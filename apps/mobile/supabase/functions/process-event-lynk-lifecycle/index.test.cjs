@@ -361,13 +361,14 @@ test('events that are not Sneaky Lynk events, or whose host went live, are never
 test('postponed rooms keep tickets and an expired unstarted room is claimed once eligible', async () => {
   const ended = id => ({room_uuid:'room-'+id,live_at:null,started_by:null});
   const h=harness({eventCount:5,eventOverrides:{
-    1:lynkEvent({status:'postponed'}),2:lynkEvent({event_lynk_lifecycle:ended(2),end_date:minutesAgo(10)}),
+    1:lynkEvent({status:'postponed',end_date:minutesAgo(10)}),2:lynkEvent({event_lynk_lifecycle:ended(2),end_date:minutesAgo(10)}),
     3:lynkEvent({event_lynk_lifecycle:{...ended(3),live_at:minutesAgo(20)}}),
     4:lynkEvent({event_lynk_lifecycle:{...ended(4),started_by:'host'}}),
     5:lynkEvent({event_lynk_lifecycle:ended(8)}),
   },states:{1:'scheduled',2:'ended',3:'ended',4:'ended',5:'ended'}});
   await h.sweep({'x-cron-secret':'cron-secret'});
   assert.deepEqual(h.cancelCalls.map(call=>call.body.eventId),[2]);
+  assert.ok(h.ended.includes('room-1'),'a postponed event keeps its tickets while its expired media session closes');
 });
 
 test('a large no-show refund is driven in batches and resumed by later sweeps', async () => {

@@ -124,8 +124,6 @@ Deno.serve(async (req: Request) => {
     if (!events?.length) break;
     checked += events.length;
     for (const e of events || []) {
-      // A postponement keeps tickets valid until the organizer reschedules.
-      if (e.status === "postponed") continue;
       const { data: synced, error: syncError } = await s.rpc(
         "sync_event_lynk_lifecycle",
         { p_event_id: e.id },
