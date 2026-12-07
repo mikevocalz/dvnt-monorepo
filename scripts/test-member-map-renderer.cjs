@@ -10,14 +10,14 @@ const http = require('node:http');
 const root = path.resolve(__dirname, '..');
 const member = {id:'fixture-1',username:'night owl',displayName:'Night Owl',avatarUrl:null,latitude:40.71,longitude:-74.01,expiresAt:'2099-01-01T00:00:00Z'};
 const mocks = {
- '../map-sharing-consent': `import React from 'react';export const MapSharingConsent=({active})=>React.createElement('button',{'aria-label':'Synthetic sharing toggle',onClick:()=>{window.fixture.sharing=false;window.renderFixture()},disabled:!active},'Stop sharing');`,
+ '../map-sharing-consent': `import React from 'react';export const MapSharingConsent=({active,controlsVisible})=>{const web=typeof controlsVisible==='boolean'; return (!web || window.fixture.sharing) ? React.createElement('button',{'aria-label':web?'Stop sharing':'Synthetic sharing toggle',onClick:()=>{window.fixture.sharing=false;window.renderFixture()},disabled:!active},'Stop sharing') : null;};`,
   '@dvnt/app/lib/stores/events-location-store': `export const useEventsLocationStore=selector=>selector({activeCity:window.fixture.savedCity||null});`,
   '@vis.gl/react-google-maps': require('./fixtures/member-map/google-overlay-boundary.cjs'),
   '@tanstack/react-query': `export const useQuery=()=>({data:[],isPending:false,isError:false,refetch:async()=>{}});`,
   '@dvnt/app/lib/api/event-map': `export const eventMapApi={getLocations:async()=>[]};`,
   'solito/navigation': `export const useRouter=()=>({push:p=>window.fixture.route=p});`,
   '@dvnt/app/features/settings/ui/LocationControls': `import React from 'react';export const LocationControls=({allowSharing})=>React.createElement('button',{'aria-label':'Synthetic sharing toggle',onClick:()=>{window.fixture.sharing=false;window.renderFixture()},disabled:!allowSharing},'Stop sharing');`,
-  '@dvnt/app/lib/hooks/use-member-map': `export const useLocationSettings=()=>({sharing:window.fixture.sharing,enabled:window.fixture.enabled!==false});export const useMemberMapPresence=active=>{window.fixture.presenceActive=active;return{area:window.fixture.area,error:null,isUpdating:false,refresh:async()=>{window.fixture.refreshes++},requestLocation:async()=>{window.fixture.refreshes++}}};export const useNearbyMembers=active=>{window.fixture.nearbyActive=active;return {data:window.fixture.data,isPending:false,isError:window.fixture.error,refetch:()=>{window.fixture.retries++}}};`,
+  '@dvnt/app/lib/hooks/use-member-map': `export const useLocationSettings=()=>({sharing:window.fixture.sharing,enabled:window.fixture.enabled!==false,busy:false,setSharing:async value=>{window.fixture.sharing=value;window.renderFixture()}});export const useMemberMapPresence=active=>{window.fixture.presenceActive=active;return{area:window.fixture.area,error:window.fixture.presenceError||null,isUpdating:false,refresh:async()=>{window.fixture.refreshes++},requestLocation:async()=>{window.fixture.refreshes++}}};export const useNearbyMembers=active=>{window.fixture.nearbyActive=active;return {data:window.fixture.data,isPending:false,isError:window.fixture.error,refetch:()=>{window.fixture.retries++}}};`,
 };
 async function bundle(key, native = false, expoKey = '') {
   const platformMocks = native ? {
@@ -27,7 +27,7 @@ async function bundle(key, native = false, expoKey = '') {
     '@shopify/react-native-skia': require('./fixtures/native-map-icon-boundary.cjs'),
     'expo-maps': `import React from 'react';const Map=({markers=[],annotations=[],onMarkerClick,onAnnotationClick,cameraPosition})=>{window.fixture.camera=cameraPosition;window.fixture.nativePins=[...markers,...annotations];return React.createElement('div',{'data-testid':'native-map'},...markers.map(m=>React.createElement('button',{key:m.id,'data-monogram':m.monogram,onClick:()=>onMarkerClick(m)},m.title)),...annotations.map(m=>React.createElement('button',{key:m.id,'data-photo':!!m.icon,onClick:()=>onAnnotationClick(m)},m.title)))};export const AppleMaps={View:Map},GoogleMaps={View:Map};`,
   } : {};
-  const boundaries = {...mocks, ...platformMocks};
+  const boundaries = {...mocks, ...platformMocks, "../map-sharing-consent.web": mocks["../map-sharing-consent"]};
   return build({jsx:'automatic',tsconfigRaw:{},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import MemberMap from ${JSON.stringify(path.join(root,`packages/app/features/events/ui/member-map${native ? '' : '.web'}.tsx`))};const r=createRoot(document.getElementById('root'));window.renderFixture=()=>r.render(React.createElement(MemberMap,{eventPins:window.fixture.eventPins,selectedEventId:window.fixture.selectedEventId,onSelectEvent:id=>{window.fixture.selectedEventId=id;window.renderFixture()},onOpenEvent:id=>window.fixture.eventOpened=id}));window.renderFixture();`,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY':JSON.stringify(key),'process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY':JSON.stringify(expoKey)},plugins:[{name:'synthetic-boundaries',setup(b){b.onResolve({filter:/.*/},args=>args.path==='@dvnt/app/lib/events/event-map'?{path:path.join(root,'packages/app/lib/events/event-map.ts')}:args.path==='@dvnt/ui/google-maps-public-config'?{path:path.join(root,'packages/ui/src/google-maps-public-config.ts')}:boundaries[args.path]?{path:args.path,namespace:'fixture'}:undefined);b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:boundaries[args.path],loader:'jsx',resolveDir:root}));}}]});
 }
 (async()=>{
@@ -48,9 +48,9 @@ async function bundle(key, native = false, expoKey = '') {
   await page.goto(url);await page.getByRole('button',{name:'Night Owl — approximate area'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Night Owl — approximate area'}).getAttribute('data-lat'),'40.71');
   assert.equal(await page.locator('[data-testid="google-map"]').count(),1,'one map holds events and avatars');
-  assert.ok(await page.locator('[data-testid="google-map"]').evaluate(map=>Boolean(map.compareDocumentPosition(document.querySelector('[aria-label="Synthetic sharing toggle"]'))&Node.DOCUMENT_POSITION_FOLLOWING)),'location sharing controls follow the map in document and keyboard order');
+  assert.ok(await page.locator('[data-testid="google-map"]').evaluate(map=>Boolean(map.compareDocumentPosition(document.querySelector('summary'))&Node.DOCUMENT_POSITION_FOLLOWING)),'location sharing controls follow the map in document and keyboard order');
   const firstMapBounds=await page.locator('[data-testid="google-map"]').boundingBox();
-  const sharingBounds=await page.getByRole('button',{name:'Synthetic sharing toggle'}).boundingBox();
+  const sharingBounds=await page.getByRole('button',{name:'Stop sharing',exact:true}).boundingBox();
   assert.ok(sharingBounds.y>=firstMapBounds.y+firstMapBounds.height,'location sharing section is visually below the map');
   await page.getByRole('button',{name:'You — approximate area'}).waitFor();
   // Multiple consenting members remain available independently, including a
@@ -66,7 +66,20 @@ async function bundle(key, native = false, expoKey = '') {
   await page.evaluate(()=>{window.fixture.selectedEventId='event-1';window.renderFixture()});
   await page.waitForFunction(()=>window.fixture.camera.lat===40.72);
   assert.equal(await page.getByRole('button',{name:'Show my area',exact:true}).count(),0);
-  assert.equal(await page.getByRole('button',{name:'Update my location',exact:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Update my location',exact:true}).count(),0,'no second location prompt on map open');
+  assert.equal(await page.getByRole('button',{name:'Show my avatar',exact:true}).count(),0,'entry consent is not repeated');
+  assert.equal(await page.getByText('Turn on avatar sharing to show yourself and nearby members.').count(),0);
+  await page.evaluate(()=>{window.fixture.presenceError='Your device location needs confirmation';window.renderFixture()});
+  assert.equal(await page.getByText('Your device location needs confirmation',{exact:true}).count(),0,'passive recovery warning does not cover map');
+  await page.getByText('Map settings',{exact:true}).click();
+  await page.getByText('Your device location needs confirmation',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Update my location',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.fixture.refreshes),1,'manual permission recovery remains reachable');
+  await page.getByText('Map settings',{exact:true}).click();
+  await page.getByRole('button',{name:'Update my location',exact:true}).waitFor({state:'detached'});
+  await page.getByText('Map settings',{exact:true}).click();
+  await page.getByRole('button',{name:'Update my location',exact:true}).waitFor();
+  await page.evaluate(()=>{window.fixture.presenceError=null;window.renderFixture()});
   await page.evaluate(()=>{window.fixture.selectedEventId=null;window.renderFixture()});
   await page.waitForFunction(()=>window.fixture.camera.lat===40.7);
   await page.evaluate(()=>{window.fixture.savedCity={id:17,name:'Saved City',state:'NY',lat:42,lng:-75};window.fixture.data={members:[],self:null,center:null,expiresAt:null};window.renderFixture()});
@@ -106,7 +119,7 @@ async function bundle(key, native = false, expoKey = '') {
   await page.getByRole('button',{name:'Night Owl — approximate area'}).click();
   assert.equal(await page.evaluate(()=>window.fixture.route),'/profile/night%20owl');
   await page.evaluate(()=>{window.fixture.selectedEventId=null;window.renderFixture()});
-  await page.getByRole('button',{name:'Synthetic sharing toggle'}).click();
+  await page.getByRole('button',{name:'Stop sharing',exact:true}).click();
   assert.equal(await page.locator('[data-testid="google-map"]').count(),1,'off keeps public event map');
   assert.equal(await page.getByRole('button',{name:'You — approximate area'}).count(),0,'off removes self');
   await page.waitForFunction(()=>window.fixture.zoom===3);
@@ -191,7 +204,7 @@ async function bundle(key, native = false, expoKey = '') {
   await chooser.waitFor({state:'detached'});
   await page.evaluate(()=>window.setFixtureZoom(12));
   await page.getByRole('button',{name:clusterName(2),exact:true}).click();
-  await page.getByRole('button',{name:'Synthetic sharing toggle'}).click();
+  await page.getByRole('button',{name:'Stop sharing',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:/people in this area, including you/}).count(),0,'opt-out removes cluster');
   assert.equal(await chooser.count(),0,'opt-out removes open member chooser');
   assert.equal(await page.getByRole('button',{name:'Event: Synthetic Party',exact:true}).count(),1);

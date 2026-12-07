@@ -1,9 +1,9 @@
-import { useVerifiedAdmission } from "./use-verified-admission";
+import { useVerifiedAdmission } from "@dvnt/app/lib/hooks/use-verified-admission";
 import { getSessionLifecycle } from "../auth/session-lifecycle";
 import { useVerifiedOnlyPromptStore } from "../auth/verified-only-prompt";
-import { useAuthStore } from "../stores/auth-store";
-import { useUIStore } from "../stores/ui-store";
-import { supabase } from "../supabase/client";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import { supabase } from "@dvnt/app/lib/supabase/client";
 
 export function useSpicyEventAccess() {
   const { data: verdict } = useVerifiedAdmission();
