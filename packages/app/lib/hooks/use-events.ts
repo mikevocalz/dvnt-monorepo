@@ -7,8 +7,10 @@ import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-typ
  */
 
 import { Platform } from "react-native";
+import { useSyncExternalStore } from "react";
+import { supabase } from "@dvnt/app/lib/supabase/client";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
-import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { removeEventFromData } from "../events/event-cache";
 import {
   useQuery,
@@ -143,10 +145,26 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 const NEARBY_RADIUS_KM = 225;
 const LOCATION_FILTER_FETCH_LIMIT = 200;
 
-export function useEvents(filters?: EventFilters) {
+export function useEvents(filters?: EventFilters, options?: { homeFeed?: boolean }) {
+  const authId = useAuthStore((state) => state.user?.authId);
+  const session = useSyncExternalStore(subscribeSessionLifecycle, getSessionLifecycle, getSessionLifecycle);
+  const spicyHome = options?.homeFeed === true && filters?.nsfw === true;
+  const currentViewer = () =>
+    !!authId && useAuthStore.getState().user?.authId === authId &&
+    getSessionLifecycle().epoch === session.epoch && getSessionLifecycle().ready;
+
   return useQuery({
-    queryKey: [...eventKeys.list(filters), "spicy-v2"],
+    queryKey: spicyHome
+      ? [...eventKeys.list(filters), "home-feed-spicy", authId, session.epoch]
+      : [...eventKeys.list(filters), "spicy-v2"],
+    enabled: !spicyHome || (!!authId && session.ready),
     queryFn: async () => {
+      if (spicyHome) {
+        if (!currentViewer()) return [];
+        const { data: adult, error } = await supabase.rpc("viewer_is_verified_adult");
+        if (error) throw error;
+        if (adult !== true || !currentViewer()) return [];
+      }
       const hasClientSideLocationFilter =
         !!filters?.cityName || (filters?.cityLat != null && filters?.cityLng != null);
 
@@ -171,8 +189,10 @@ export function useEvents(filters?: EventFilters) {
         sort: filters?.sort,
         cityId: filters?.cityId,
         nsfw: filters?.nsfw,
+        throwOnError: spicyHome,
       });
 
+      if (spicyHome && !currentViewer()) return [];
       let filtered = results;
 
       // Client-side "Near Me" post-filter. Priority:
@@ -213,7 +233,8 @@ export function useEvents(filters?: EventFilters) {
       }
       return filtered;
     },
-    staleTime: STALE_TIMES.events,
+    staleTime: spicyHome ? 0 : STALE_TIMES.events,
+    gcTime: spicyHome ? 0 : undefined,
     // Always background-revalidate on mount so persisted MMKV cache
     // never serves a cancelled/deleted event. Previous version of cache
     // kept showing 5 cancelled-but-deleted events to the user for up to
