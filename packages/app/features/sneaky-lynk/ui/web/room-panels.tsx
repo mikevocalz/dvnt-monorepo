@@ -19,7 +19,7 @@
  * className only, no <View>/<Text>. Avatars are rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -43,14 +43,41 @@ import { participantModeration } from "../moderation-permissions";
 import type { RoomComment } from "../../api/comments";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 const MAGENTA = "#FF5BFC";
-const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]";
+const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]";
 
 // Reference-count background isolation so overlapping panels can close in
 // either order without unlocking the room beneath the remaining dialog.
 const isolatedBranches = new WeakMap<HTMLElement, { count: number; wasInert: boolean }>();
 const panelStack: Array<{ root: HTMLElement; panel: HTMLElement }> = [];
+
+// Tailwind's `lg` breakpoint, in rem so the role switch and the `lg:` layout
+// classes flip at the same width even when the reader has enlarged root text.
+const DOCKED_QUERY = "(min-width: 64rem)";
+/** Stage-side inset that makes room for a docked panel; pairs with the panel's `lg:w-[360px]`. */
+export const DOCKED_PANEL_INSET = "lg:pr-[360px]";
+/** Same inset for absolutely positioned room layers, which padding does not move. */
+export const DOCKED_PANEL_OFFSET = "lg:right-[360px]";
+
+const dockedQuery = () => typeof window.matchMedia === "function" ? window.matchMedia(DOCKED_QUERY) : null;
+function subscribeDocked(onChange: () => void) {
+  const query = dockedQuery();
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+const readDocked = () => dockedQuery()?.matches ?? false;
+// The server cannot know the width. Rendering the modal form there and letting
+// React re-read after hydration keeps the two passes identical.
+const readDockedOnServer = () => false;
+
+/**
+ * Whether side panels dock beside the stage instead of covering it. The one
+ * place that decides between the dialog and the complementary region.
+ */
+export function useDockedRoomPanels(): boolean {
+  return useSyncExternalStore(subscribeDocked, readDocked, readDockedOnServer);
+}
 
 type RoomActionResult = void | boolean | Promise<void | boolean>;
 
@@ -141,7 +168,7 @@ function PanelEmptyState({ icon, title, children }: {
 }) {
   return (
     <div className="mx-auto flex max-w-xs flex-col items-center px-4 py-10 text-center">
-      <span aria-hidden="true" className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#3FDCFF]">{icon}</span>
+      <span aria-hidden="true" className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#379ED8]">{icon}</span>
       <p className="text-base font-semibold text-white">{title}</p>
       <p className="mt-2 text-sm leading-6 text-white/60">{children}</p>
     </div>
@@ -166,12 +193,38 @@ export function SidePanel({
   const titleId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const docked = useDockedRoomPanels();
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const root = rootRef.current;
     if (!panel || !root) return;
+    if (docked) {
+      // Beside the stage the room stays live: nothing is made inert, Tab walks
+      // on into the dock, and Escape belongs to the panel only while focus is
+      // in it, so it cannot close chat from under someone using the stage.
+      (panel.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) ?? panel).focus({ preventScroll: true });
+      const onPanelKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (document.querySelector('[data-secure-capture-overlay-root] [role="dialog"]')) return;
+        event.preventDefault();
+        onCloseRef.current();
+      };
+      panel.addEventListener("keydown", onPanelKeyDown);
+      return () => {
+        panel.removeEventListener("keydown", onPanelKeyDown);
+        // Hand focus back only when closing dropped it; a person who has
+        // already moved on to the dock or another panel's toggle keeps theirs.
+        const active = document.activeElement;
+        const dropped = !active || active === document.body || panel.contains(active);
+        if (dropped && previousFocus?.isConnected && !previousFocus.closest("[inert]")) {
+          previousFocus.focus({ preventScroll: true });
+        }
+      };
+    }
     panelStack.push({ root, panel });
     for (const entry of panelStack) entry.root.inert = entry.panel !== panel;
     // Make aria-modal real: hide every background branch from pointer,
@@ -239,24 +292,26 @@ export function SidePanel({
         restoreFocus.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, docked]);
   if (!open) return null;
   return (
-    <div ref={rootRef} data-room-side-panel-root className="contents">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={onClose}
-        className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
-      />
+    <div ref={rootRef} data-room-side-panel-root data-room-side-panel-docked={docked ? "" : undefined} className="contents">
+      {docked ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={onClose}
+          className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
+        />
+      )}
       <aside
         ref={panelRef}
         tabIndex={-1}
-        aria-modal="true"
+        aria-modal={docked ? undefined : "true"}
         style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
-        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0"
-        role="dialog"
+        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0 lg:w-[360px]"
+        role={docked ? "complementary" : "dialog"}
         aria-labelledby={titleId}
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-lg bg-white/25 sm:hidden" aria-hidden="true" />
@@ -465,7 +520,7 @@ export function ChatPanel({
                         {time ? <time dateTime={created.toISOString()} title={created.toLocaleString()} className="shrink-0 font-mono text-[10px] text-white/50">{time}</time> : null}
                       </div>
                     )}
-                    <p className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${isOwn ? "bg-[#3FDCFF]/15 text-white" : "bg-white/[0.06] text-white/90"} ${comment.isOptimistic ? "opacity-60" : ""}`}>
+                    <p className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${isOwn ? "bg-[#379ED8]/15 text-white" : "bg-white/[0.06] text-white/90"} ${comment.isOptimistic ? "opacity-60" : ""}`}>
                       {comment.body}
                     </p>
                     {comment.isOptimistic ? <p className="mt-1 text-[11px] text-white/50">Sending…</p> : null}
@@ -477,7 +532,7 @@ export function ChatPanel({
         )}
       </div>
       {hasNewMessages ? (
-        <button type="button" onClick={jumpToLatest} aria-label="Jump to latest messages" className={`mx-4 mb-3 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#3FDCFF]/25 bg-[#3FDCFF]/10 px-3 text-sm font-semibold text-[#3FDCFF] ${FOCUS_RING}`}>
+        <button type="button" onClick={jumpToLatest} aria-label="Jump to latest messages" className={`mx-4 mb-3 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#379ED8]/25 bg-[#379ED8]/10 px-3 text-sm font-semibold text-[#379ED8] ${FOCUS_RING}`}>
           <ArrowDown size={16} aria-hidden="true" /> New messages · Jump to latest
         </button>
       ) : null}
@@ -514,13 +569,13 @@ export function ChatPanel({
             disabled={disabled}
             maxLength={500}
             autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-base text-white placeholder:text-white/50 focus:border-[#3FDCFF]/60 focus:outline-none focus:ring-1 focus:ring-[#3FDCFF]/60 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-base text-white placeholder:text-white/50 focus:border-[#379ED8]/60 focus:outline-none focus:ring-1 focus:ring-[#379ED8]/60 disabled:cursor-not-allowed disabled:opacity-50"
           />
           <button
             type="submit"
             aria-label="Send message"
             disabled={disabled || sending}
-            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold bg-[#3FDCFF] text-black transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS_RING}`}
+            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold bg-[#379ED8] text-black transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS_RING}`}
           >
             {sending ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
             <span>Send</span>
@@ -621,7 +676,7 @@ export function HandQueuePanel({
                         disabled={busy}
                         onClick={() => void actions.run(entry.userId, () => onInviteToSpeak(entry.userId))}
                         aria-label={`Make ${entry.label} a co-host`}
-                        className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#3FDCFF]/10 px-3 py-2 text-xs font-semibold text-[#3FDCFF] hover:bg-[#3FDCFF]/20 disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`}
+                        className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8]/10 px-3 py-2 text-xs font-semibold text-[#379ED8] hover:bg-[#379ED8]/20 disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`}
                       >
                         {busy ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Crown size={15} aria-hidden="true" />} {busy ? "Updating…" : HAND_QUEUE_COPY.invite}
                       </button> : null}
@@ -721,7 +776,7 @@ export function ParticipantsPanel({
     const speaking = member.role !== "listener" && !!speakingByUserId?.[member.userId];
     const roleLabel = isRoomHost ? "Host" : member.role === "co-host" ? "Co-host" : member.role === "moderator" ? "Moderator" : member.role === "listener" ? "Listening" : "On stage";
     return (
-      <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#3FDCFF]/30 bg-[#3FDCFF]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
+      <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#379ED8]/30 bg-[#379ED8]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
         <div className="flex items-center gap-3">
           <span aria-hidden="true"><SquareAvatar uri={member.isAnonymous ? undefined : member.avatar} name={name} size={40} /></span>
           <div className="min-w-0 flex-1">
@@ -729,8 +784,8 @@ export function ParticipantsPanel({
               {name}{isSelf ? <span className="font-normal text-white/50"> (you)</span> : null}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/60">
-              <span className={isRoomHost || member.role === "co-host" ? "text-[#3FDCFF]" : undefined}>{roleLabel}</span>
-              {speaking ? <span className="flex items-center gap-1 text-[#3FDCFF]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#3FDCFF]" /> Speaking</span> : null}
+              <span className={isRoomHost || member.role === "co-host" ? "text-[#379ED8]" : undefined}>{roleLabel}</span>
+              {speaking ? <span className="flex items-center gap-1 text-[#379ED8]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#379ED8]" /> Speaking</span> : null}
               {member.handRaised ? <span className="flex items-center gap-1 text-[#FF5BFC]"><Hand size={12} aria-hidden="true" /> Hand raised</span> : null}
               {busy ? <span role="status">Updating…</span> : null}
             </div>
@@ -751,7 +806,7 @@ export function ParticipantsPanel({
               </button>
             ) : null}
             {isHost && member.role !== "co-host" ? (
-              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onPromote(member.userId))} aria-label={`Make ${name} a co-host`} title="Give co-host moderation controls" className={`${controlClass} !bg-[#3FDCFF]/10 !text-[#3FDCFF] hover:!bg-[#3FDCFF]/20`}>
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onPromote(member.userId))} aria-label={`Make ${name} a co-host`} title="Give co-host moderation controls" className={`${controlClass} !bg-[#379ED8]/10 !text-[#379ED8] hover:!bg-[#379ED8]/20`}>
                 <Crown size={16} aria-hidden="true" /> Co-host
               </button>
             ) : null}
@@ -777,7 +832,7 @@ export function ParticipantsPanel({
     <SidePanel open={open} onClose={onClose} title={`In the room · ${active.length}`} icon={<Users size={18} color={ACCENT} />}>
       {active.length > 8 || search ? (
         <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
-          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 focus-within:border-[#3FDCFF]/60">
+          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 focus-within:border-[#379ED8]/60">
             <Search size={16} className="shrink-0 text-white/50" aria-hidden="true" />
             <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} aria-label="Search people in this Lynk" placeholder="Find someone" className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-white outline-none placeholder:text-white/50" />
           </label>

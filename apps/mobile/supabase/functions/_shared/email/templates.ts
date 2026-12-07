@@ -192,6 +192,9 @@ export interface TicketConfirmationOpts {
   subject?: string;
   heading?: string;
   preheader?: string;
+  /** Where the event happens when there is no door: a button to the event
+   *  page above the tickets, with a plain-text note under it. */
+  joinLink?: { url: string; label: string; note: string } | null;
 }
 
 export function ticketConfirmation(opts: TicketConfirmationOpts): EmailContent {
@@ -257,6 +260,18 @@ export function ticketConfirmation(opts: TicketConfirmationOpts): EmailContent {
           paragraph(`<a href="${esc(addon.lookupUrl)}" style="color:${COLORS.cyan};text-decoration:none">View your add-on in app &rarr;</a>`, { size: 13 }),
         ].join(""))),
       ].join("")
+    : "";
+
+  const joinLink = opts.joinLink
+    ? card([
+        button(opts.joinLink.url, esc(opts.joinLink.label), { gradient: "brand" }),
+        paragraph(esc(opts.joinLink.note), {
+          size: 13,
+          color: COLORS.textMuted,
+          align: "center",
+          margin: "12px 0 0",
+        }),
+      ].join(""))
     : "";
 
   const summary =
@@ -397,6 +412,7 @@ export function ticketConfirmation(opts: TicketConfirmationOpts): EmailContent {
           location: opts.location,
         }),
         `<div style="height:20px"></div>`,
+        joinLink,
         ticketCards,
         addonCards,
         manage,
