@@ -12,7 +12,7 @@ const mocks = {
   'react-native': `import React from 'react';export const Platform={OS:'web'};export const View=({children,...p})=><div>{children}</div>;export const ScrollView=View;export const Text=({children,accessibilityRole})=><p role={accessibilityRole==='header'?'heading':accessibilityRole}>{children}</p>;export const Pressable=({children,onPress,disabled})=><button disabled={disabled} onClick={onPress}>{children}</button>;export const Modal=({visible,children})=>visible?<div role="dialog">{children}</div>:null;`,
 };
 async function bundle(native) {
-  return build({stdin:{contents:`import React,{useSyncExternalStore} from 'react';import {createRoot} from 'react-dom/client';import {MapSharingConsent} from './packages/app/features/events/map-sharing-consent${native?'':'.web'}.tsx';function App(){useSyncExternalStore(cb=>{addEventListener('fixturechange',cb);return()=>removeEventListener('fixturechange',cb)},()=>window.fixture.version);return window.fixture.mounted?<>{window.fixture.entry!==false?<MapSharingConsent active={window.fixture.active} promptOnly/>:null}{window.fixture.map!==false?<MapSharingConsent active={window.fixture.active}/>:null}</>:null}createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',nodePaths:[process.env.NODE_PATH||path.join(root,'node_modules')],plugins:[{name:'mocks',setup(b){b.onResolve({filter:/.*/},a=>{if(mocks[a.path])return {path:a.path,namespace:'mock'};});b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'tsx',resolveDir:root}));}}]});
+  return build({stdin:{contents:`import React,{useSyncExternalStore} from 'react';import {createRoot} from 'react-dom/client';import {MapSharingConsent} from './packages/app/features/events/map-sharing-consent${native?'':'.web'}.tsx';function App(){useSyncExternalStore(cb=>{addEventListener('fixturechange',cb);return()=>removeEventListener('fixturechange',cb)},()=>window.fixture.version);return window.fixture.mounted?<>{window.fixture.entry!==false?<MapSharingConsent active={window.fixture.active} promptOnly/>:null}{window.fixture.map!==false?<MapSharingConsent active={window.fixture.active} controlsVisible={window.fixture.controlsVisible!==false}/>:null}</>:null}createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',nodePaths:[process.env.NODE_PATH||path.join(root,'node_modules')],plugins:[{name:'mocks',setup(b){b.onResolve({filter:/.*/},a=>{if(mocks[a.path])return {path:a.path,namespace:'mock'};});b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'tsx',resolveDir:root}));}}]});
 }
 (async()=>{
  const outputs=await Promise.all([bundle(false),bundle(true)]);
@@ -104,6 +104,25 @@ async function bundle(native) {
  await reset({entry:false});
  await page.getByText(/Show your avatar across devices and future sign-ins/).waitFor();
  assert.equal(await page.evaluate(()=>window.fixture.shares),0,'explanation cannot silently transfer consent');
+ }
+ // Collapsed desktop/mobile web map keeps explicit consent/withdrawal, never a second prompt.
+ if(!native){
+  await reset({entry:false,controlsVisible:false,result:true});
+  assert.equal(await page.getByRole('button',{name:'Show my avatar',exact:true}).count(),0);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await page.evaluate(()=>{window.fixture.controlsVisible=true;window.fixture.version++;dispatchEvent(new Event('fixturechange'));});
+  await page.getByRole('button',{name:'Show my avatar',exact:true}).click();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.shares),0,'disclosure does not enable sharing');
+  await page.getByRole('button',{name:'Share my location',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.fixture.shares),1,'explicit confirmation uses the account consent handler');
+  await page.evaluate(()=>{window.fixture.controlsVisible=false;window.fixture.location.sharing=true;window.fixture.location.settings.consentVersion='events-map-account-v3';window.fixture.version++;dispatchEvent(new Event('fixturechange'));});
+  await page.getByRole('button',{name:'Stop sharing',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.fixture.stops),[false],'collapsed Stop uses the existing authenticated withdrawal handler');
+  assert.equal(await page.evaluate(()=>window.fixture.storage['member-map-prompt-seen-v3:synthetic-a'].state.dismissed),true);
+  await page.evaluate(()=>{window.fixture.location.sharing=false;window.fixture.location.error='Withdrawal not confirmed';window.fixture.location.needsLocationStop=true;window.fixture.version++;dispatchEvent(new Event('fixturechange'));});
+  await page.getByRole('button',{name:'Turn all location off',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.fixture.overall),[false],'the emergency overall permission control stays available');
  }
  // Legacy sharing is never silently widened. An explicit upgrade opens disclosure.
  await reset({entry:false,location:{loading:false,busy:false,error:null,needsLocationStop:false,sharing:true,settings:{sessionKey:'session-a',sessionExpiresAt:'2099-01-01T00:00:00Z',locationEnabled:true,eventsMapEnabled:true,consentVersion:'events-map-session-v2',revision:4,shareUntil:'2099-01-01T00:00:00Z'}}});
