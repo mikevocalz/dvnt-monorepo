@@ -2995,6 +2995,12 @@ BEGIN
    new_cart,(v->>'discount_cents')::int,(v->>'promoter_id')::uuid,v->>'promoter_code',v->>'promoter_policy_version',(v->>'promoter_original_amount_cents')::int,
    (v->>'promoter_customer_discount_bps')::int,(v->>'promoter_discount_amount_cents')::int,(v->>'promoter_discounted_amount_cents')::int,
    (v->>'promoter_commission_bps')::int,(v->>'promoter_commission_amount_cents')::int) RETURNING * INTO successor;
+  IF original.user_id IS NULL AND original.guest_email IS NOT NULL THEN
+   -- Only the original order's bound contact can follow a verified replacement.
+   -- The binder checks the new order's email and rejects conflicting contact.
+   PERFORM public.set_web_ticket_order_contact(successor.id,c.guest_email,c.guest_username,c.guest_phone)
+    FROM public.web_ticket_order_contacts c WHERE c.order_id=original.id;
+  END IF;
   IF successor.promoter_id IS NOT NULL THEN
    INSERT INTO public.promoter_attributions(order_id,promoter_id,locked_rev_share_bps,locked_customer_discount_bps,
     locked_promoter_commission_bps,locked_promoter_discount_amount_cents,locked_promoter_commission_amount_cents)

@@ -148,3 +148,26 @@ test('canonical active event may replace while draft/postponed/suspended/cancell
 
 test('priced original cart snapshots retain old prices while successor selection binds accepted fresh line prices',async()=>{for(const includePrices of [false,true]){const f=await fixture({cart:true,addon:true,includePrices});try{await f.db.exec('UPDATE ticket_types SET price_cents=12000; UPDATE ticket_addon_variants SET price_cents=1700');const q=await f.quote(),p=await f.accept(q);const lines=(await f.db.query('SELECT snapshot FROM dvnt_settlement.checkouts WHERE order_id=$1',[p.order_id])).rows[0].snapshot.selection.lines;assert.deepEqual(lines.map(l=>l.unit_price_cents).sort((a,b)=>a-b),[1700,12000]);const old=(await f.db.query('SELECT snapshot FROM dvnt_settlement.checkouts WHERE order_id=$1',[f.original.order_id])).rows[0].snapshot.selection.lines;assert.deepEqual(old,f.snapshot.selection.lines);}finally{await f.db.close();}}});
 test('priced original cart line mismatch cannot be silently converted into a fresh successor',async()=>{const f=await fixture({cart:true,includePrices:true});try{await f.db.exec('UPDATE cart_line_items SET unit_price_cents=9000');await assert.rejects(f.quote(),/cart selection changed/);assert.equal((await f.db.query('SELECT count(*)::int n FROM dvnt_settlement.checkout_replacements')).rows[0].n,0);}finally{await f.db.close();}});
+
+
+test('verified guest replacement preserves private contact through issuance without returning it to the client', async () => {
+ const f = await fixture({rail:'guest-checkout',guest:true});
+ try {
+  const username = 'replacement.guest';
+  const phone = '+12125550123';
+  await rpc(f.db, 'set_web_ticket_order_contact', {
+   p_order_id:f.original.order_id, p_guest_email:'buyer@example.invalid', p_guest_username:username, p_guest_phone:phone,
+  });
+  const quote = await f.quote();
+  const successor = await f.accept(quote);
+  assert.deepEqual(await f.accept(quote), successor);
+  for (const value of [username, phone]) assert.equal(JSON.stringify(successor).includes(value), false);
+  const contact = (await f.db.query('SELECT guest_username,guest_phone FROM web_ticket_order_contacts WHERE order_id=$1', [successor.order_id])).rows;
+  assert.deepEqual(contact, [{guest_username:username,guest_phone:phone}]);
+  await rpc(f.db,'claim_settlement_checkout',{p_order_id:successor.order_id,p_params:{mode:'payment',expires_at:String(Math.floor(new Date(successor.created_at).getTime()/1000)+3500)}});
+  await rpc(f.db,'finalize_settlement_checkout',{p_order_id:successor.order_id,p_payment_intent_id:'pi_successor',p_checkout_session_id:'cs_successor'});
+  await require('./fixtures/settlement/issuance.cjs').issuePaidOrder(f.db, successor.order_id);
+  const ticket = (await f.db.query('SELECT guest_username,guest_phone FROM web_ticket_guest_contacts WHERE order_id=$1', [successor.order_id])).rows;
+  assert.deepEqual(ticket, contact);
+ } finally { await f.db.close(); }
+});
