@@ -19,8 +19,11 @@ export const HOST_NO_SHOW_REASON =
 /** How long after the cancellation the sweep keeps resuming unfinished refunds. */
 export const HOST_NO_SHOW_RESUME_MS = 2 * 60 * 60 * 1000;
 
+type RoomStartHistory = { room_uuid?: string | null; live_at?: string | null; started_by?: string | null };
+
 export interface NoShowEvent {
   status?: string | null;
+  event_lynk_lifecycle?: RoomStartHistory | RoomStartHistory[] | null;
   start_date?: string | null;
   ticketing_enabled?: boolean | null;
   location_type?: string | null;
@@ -36,8 +39,12 @@ export interface NoShowEvent {
  */
 export function isHostNoShow(event: NoShowEvent, lifecycleState: unknown, nowMs: number): boolean {
   if (!isSneakyLynkEvent(event) || event.ticketing_enabled !== true) return false;
-  if (["cancelled", "deleted"].includes(event.status ?? "")) return false;
-  if (lifecycleState !== "scheduled" && lifecycleState !== "ready") return false;
+  if (event.status !== "active" && event.status !== "published") return false;
+  const record = event.event_lynk_lifecycle;
+  const history = Array.isArray(record) ? record.find(row => row.room_uuid === event.lynk_room_id) : record;
+  const expiredWithoutStart = lifecycleState === "ended" && history != null &&
+    history.room_uuid === event.lynk_room_id && history.live_at === null && history.started_by === null;
+  if (lifecycleState !== "scheduled" && lifecycleState !== "ready" && !expiredWithoutStart) return false;
   const start = Date.parse(event.start_date ?? "");
   return Number.isFinite(start) && nowMs >= start + HOST_NO_SHOW_GRACE_MS;
 }

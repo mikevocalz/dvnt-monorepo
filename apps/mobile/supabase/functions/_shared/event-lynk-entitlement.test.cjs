@@ -22,47 +22,9 @@ const { startEventLynk } = load('event-lynk-start.ts', {
   './event-lynk-entitlement.ts': entitlement,
   './event-lynk-live-notice.ts': { announceEventLynkLive: async (_db, eventId, actor) => { announced.push([eventId, actor]); } },
 });
-const { paidEventLynkSeats, applyPaidEventLynkLimits, EVENT_LYNK_MAX_SEATS } = entitlement;
+const { applyPaidEventLynkLimits } = entitlement;
 
 const organizer = { stripe_account_id: 'acct_fixture', charges_enabled: true };
-const lynkEvent = { ticketing_enabled: true, location_type: 'virtual', lynk_room_id: 'room-9' };
-const paid = (quantity, price = 1500) => ({ category: 'admission', price_cents: price, quantity_total: quantity, is_active: true });
-
-test('a paid event seats its ticket inventory plus the host, whatever the host plan', () => {
-  assert.equal(paidEventLynkSeats(lynkEvent, [paid(6)], organizer), 7);
-  assert.equal(paidEventLynkSeats(lynkEvent, [paid(10), paid(20, 4000)], organizer), 31);
-});
-
-test('seats never exceed what one room can hold', () => {
-  assert.equal(paidEventLynkSeats(lynkEvent, [paid(200)], organizer), EVENT_LYNK_MAX_SEATS);
-  assert.equal(paidEventLynkSeats(lynkEvent, [paid(null)], organizer), EVENT_LYNK_MAX_SEATS);
-  assert.equal(paidEventLynkSeats(lynkEvent, [paid(40), paid(0)], organizer), EVENT_LYNK_MAX_SEATS);
-});
-
-test('the host plan still applies unless guests actually pay through an onboarded organizer', () => {
-  const cases = [
-    [{ ...lynkEvent, ticketing_enabled: false }, [paid(6)], organizer, 'ticketing off'],
-    [{ ...lynkEvent, location_type: 'physical' }, [paid(6)], organizer, 'in-person event with a companion Lynk'],
-    [{ ticketing_enabled: true, lynk_room_id: 'room-9' }, [paid(6)], organizer, 'no location type'],
-    [{ ...lynkEvent, lynk_room_id: null }, [paid(6)], organizer, 'virtual event without a Lynk room'],
-    [lynkEvent, [paid(6, 0)], organizer, 'free tickets only'],
-    [lynkEvent, [], organizer, 'no tiers'],
-    [lynkEvent, [{ ...paid(6), category: 'coat_check' }], organizer, 'only an add-on is priced'],
-    [lynkEvent, [{ ...paid(6), is_active: false }], organizer, 'paid tier switched off'],
-    [lynkEvent, [paid(6)], null, 'no organizer account'],
-    [lynkEvent, [paid(6)], { stripe_account_id: 'acct_fixture', charges_enabled: false }, 'onboarding unfinished'],
-    [lynkEvent, [paid(6)], { stripe_account_id: null, charges_enabled: true }, 'no connected account'],
-  ];
-  for (const [event, tiers, account, label] of cases) {
-    assert.equal(paidEventLynkSeats(event, tiers, account), null, label);
-  }
-});
-
-test('free tiers beside a paid one count toward seats; add-ons do not', () => {
-  const tiers = [paid(4), paid(3, 0), { ...paid(100), category: 'product' }];
-  assert.equal(paidEventLynkSeats(lynkEvent, tiers, organizer), 8);
-});
-
 function fixture(tables, failures = {}) {
   const writes = [];
   const calls = [];
@@ -88,6 +50,10 @@ function fixture(tables, failures = {}) {
       return query;
     },
     async rpc(name, args) {
+      if (name === 'paid_event_lynk_ticket_seats') {
+        assert.equal(args.p_event_id,9);
+        return {data:tables.projectedSeats,error:failures.projection};
+      }
       calls.push({ name, args, room: { ...tables.video_rooms[0] } });
       return { data: { ok: true, started: true, admitted: 0 }, error: null };
     },
@@ -96,7 +62,7 @@ function fixture(tables, failures = {}) {
 }
 const world = (overrides = {}) => ({
   events: [{ id: 9, host_id: 'host', ticketing_enabled: true, location_type: 'virtual', lynk_room_id: 'room-9' }],
-  ticket_types: [{ event_id: 9, ...paid(6) }],
+  projectedSeats: 7,
   organizer_accounts: [{ host_id: 'host', ...organizer }],
   video_rooms: [{ uuid: 'room-9', status: 'open', max_participants: 5, ends_at: '2026-12-02T18:05:00Z' }],
   ...overrides,
@@ -115,7 +81,7 @@ test('starting a paid event Lynk lifts the free plan to seven seats and no time 
 });
 
 test('a free event Lynk keeps the host plan limits', async () => {
-  const tables = world({ ticket_types: [{ event_id: 9, ...paid(6, 0) }] });
+  const tables = world({ projectedSeats: null });
   const db = fixture(tables);
   await startEventLynk(db, event, 'host');
   assert.equal(db.writes.length, 0);
@@ -132,7 +98,7 @@ test('an in-person paid event with a companion Lynk keeps the host plan limits',
 
 test('only this event and its open room are touched', async () => {
   const tables = world({
-    ticket_types: [{ event_id: 9, ...paid(6) }, { event_id: 10, ...paid(40) }],
+    projectedSeats: 7,
     video_rooms: [
       { uuid: 'room-9', status: 'open', max_participants: 5, ends_at: 'x' },
       { uuid: 'room-10', status: 'open', max_participants: 5, ends_at: 'y' },
@@ -145,8 +111,22 @@ test('only this event and its open room are touched', async () => {
   assert.equal(ended.video_rooms[0].max_participants, 5, 'an ended room is not rewritten');
 });
 
+test('ticketed room limits require the current linked room and a charge-enabled organizer', async () => {
+  for (const change of [
+    {organizer_accounts:[]},
+    {organizer_accounts:[{host_id:'host',...organizer,charges_enabled:false}]},
+    {organizer_accounts:[{host_id:'host',...organizer,stripe_account_id:null}]},
+    {events:[{...world().events[0],lynk_room_id:'replacement'}]},
+    {events:[{...world().events[0],ticketing_enabled:false}]},
+  ]) {
+    const db=fixture(world(change));
+    assert.deepEqual(await applyPaidEventLynkLimits(db,event),{applied:false});
+    assert.equal(db.writes.length,0);
+  }
+});
+
 test('a failed ticketing read stops the start instead of opening a paid room at five seats', async () => {
-  for (const table of ['events', 'ticket_types', 'organizer_accounts', 'video_rooms']) {
+  for (const table of ['events', 'projection', 'organizer_accounts', 'video_rooms']) {
     const db = fixture(world(), { [table]: new Error('offline') });
     await assert.rejects(startEventLynk(db, event, 'host'), `${table} failure`);
     assert.equal(db.calls.length, 0, `${table}: the room was not started`);

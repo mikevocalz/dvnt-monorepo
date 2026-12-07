@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
   // so deletion/relinking between pages cannot shift offsets and skip rows.
   while (true) {
     const { data: events, error } = await s.from("events")
-      .select("id,lynk_room_id,start_date,end_date,status,location_type,ticketing_enabled,cancel_reason,cancelled_at")
+      .select("id,lynk_room_id,start_date,end_date,status,location_type,ticketing_enabled,cancel_reason,cancelled_at,event_lynk_lifecycle(room_uuid,live_at,started_by)")
       .not("lynk_room_id", "is", null).gt("id", cursor)
       .order("id", { ascending: true }).limit(PAGE_SIZE);
     if (error) {
@@ -124,6 +124,8 @@ Deno.serve(async (req: Request) => {
     if (!events?.length) break;
     checked += events.length;
     for (const e of events || []) {
+      // A postponement keeps tickets valid until the organizer reschedules.
+      if (e.status === "postponed") continue;
       const { data: synced, error: syncError } = await s.rpc(
         "sync_event_lynk_lifecycle",
         { p_event_id: e.id },

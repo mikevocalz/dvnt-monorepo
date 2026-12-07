@@ -48,9 +48,9 @@ async function main() {
       status text DEFAULT 'published', start_date timestamptz DEFAULT now()-interval '20 min',
       end_date timestamptz DEFAULT now()+interval '1 hour', cancelled_at timestamptz, cancel_reason text);
       CREATE TABLE ticket_types(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_id integer REFERENCES events(id),
-        category text DEFAULT 'admission', quantity_total integer, quantity_sold integer DEFAULT 0, is_active boolean DEFAULT true);
+        category text DEFAULT 'admission', price_cents integer DEFAULT 0, quantity_total integer, quantity_sold integer DEFAULT 0, is_active boolean DEFAULT true);
       CREATE TABLE tickets(event_id integer REFERENCES events(id), ticket_type_id uuid REFERENCES ticket_types(id),
-        category text DEFAULT 'admission', status text DEFAULT 'active');
+        category text DEFAULT 'admission', purchase_amount_cents integer, status text DEFAULT 'active');
       CREATE TABLE video_rooms(uuid uuid PRIMARY KEY, room_kind text DEFAULT 'lynk', created_by text DEFAULT 'owner',
         is_public boolean DEFAULT false, status text DEFAULT 'open', created_at timestamptz DEFAULT now(), ends_at timestamptz);
       CREATE TABLE event_lynk_lifecycle(event_id integer PRIMARY KEY, room_uuid uuid NOT NULL, state text,
@@ -87,7 +87,20 @@ async function main() {
 
     load('20261107151000_event_lynk_terminal_start.sql');
     load('20261204041000_event_lynk_claim_no_show.sql');
-    const fixtures = [11,12,13,14,15,16,17,18];
+    load('20261207163000_event_lynk_refund_and_seat_entitlement.sql');
+    const seats=id=>run(`SET ROLE service_role; SELECT public.paid_event_lynk_ticket_seats(${id});`);
+    assert.equal(run("SELECT NOT has_function_privilege('authenticated','public.paid_event_lynk_ticket_seats(integer)','execute')"), 't');
+    assert.equal(seats(6),'','free-only admission retains the host plan');
+    run("UPDATE ticket_types SET price_cents=1200 WHERE event_id IN(5,6)");
+    assert.equal(seats(6),'50','active sold seats are not double counted');
+    assert.equal(seats(5),'49','45 valid tickets on a deactivated tier plus 3 active seats and the host');
+    run("UPDATE ticket_types SET is_active=false WHERE event_id=5 AND is_active");
+    assert.equal(seats(5),'46','removing the last on-sale tier preserves all issued seats');
+    run("UPDATE tickets SET status='refunded' WHERE event_id=5");
+    assert.equal(seats(5),'','refunded tickets cannot grant paid room capacity');
+    run("INSERT INTO tickets(event_id,purchase_amount_cents,status) VALUES(8,1200,'scanned')");
+    assert.equal(seats(8),'50','untiered purchased admissions survive tier removal');
+    const fixtures = [11,12,13,14,15,16,17,18,19,20,21,22];
     run(`INSERT INTO video_rooms(uuid) VALUES ${fixtures.map(i => "('" + room(i) + "')").join(',')};
       INSERT INTO events(id,location_type,lynk_room_id) VALUES ${fixtures.map(i => "(" + i + ",'virtual','" + room(i) + "')").join(',')};
       INSERT INTO event_lynk_lifecycle(event_id,room_uuid,state) SELECT id,lynk_room_id,'scheduled' FROM events WHERE id>=11;
@@ -98,7 +111,14 @@ async function main() {
       UPDATE event_lynk_lifecycle SET live_at=now()-interval '1 min' WHERE event_id=17;
       UPDATE events SET status='cancelled',cancel_reason='owner cancellation',cancelled_at=now() WHERE id=18;`);
     assert.equal(run("SELECT NOT has_function_privilege('authenticated','public.claim_event_lynk_no_show_cancellation(integer)','execute')"), 't');
-    for (const id of [13,14,15,16,17,18]) assert.equal(run(claim(id)), 'not_no_show', 'eligibility guard ' + id);
+    run("UPDATE events SET status='postponed' WHERE id=19");
+    run("UPDATE events SET end_date=now()-interval '10 minutes' WHERE id IN(20,21,22)");
+    run("UPDATE event_lynk_lifecycle SET state='ended' WHERE event_id IN(20,21,22)");
+    run("UPDATE event_lynk_lifecycle SET started_by='host' WHERE event_id=21");
+    run("UPDATE event_lynk_lifecycle SET live_at=now()-interval '15 minutes' WHERE event_id=22");
+    assert.equal(run(claim(20)),'cancelled','claim a room which expired before the first eligible sweep');
+    assert.equal(run(claim(20)),'resumed');
+    for (const id of [13,14,15,16,17,18,19,21,22]) assert.equal(run(claim(id)), 'not_no_show', 'eligibility guard ' + id);
 
     // Start acquires/retains the real event lock; the competing no-show must
     // observe the committed live lifecycle, not its earlier scheduled state.

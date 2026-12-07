@@ -5,6 +5,7 @@ on:
       - 'packages/app/**'
       - 'apps/mobile/supabase/functions/**'
       - 'scripts/test-event-lynk*'
+      - 'scripts/test-lynk-event-release-safety-postgres.cjs'
       - 'apps/mobile/supabase/migrations/*event_lynk*'
       - 'scripts/test-sneaky-lynk*'
       - 'apps/mobile/supabase/migrations/*sneaky_lynk*'
@@ -80,3 +81,5 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createdb dvnt_sneaky_event_test
           node scripts/test-event-lynk-expiry.cjs --sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d dvnt_sneaky_event_test
+          sudo -u postgres createuser --superuser "$(id -un)"
+          LYNK_CHECKOUT_TEST_SOCKET=/var/run/postgresql node scripts/test-lynk-event-release-safety-postgres.cjs
