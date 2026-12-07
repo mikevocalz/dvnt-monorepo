@@ -96,6 +96,7 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
     if (scrollRef.current) scrollRef.current.scrollLeft = target * layout.width;
   };
   const focus = (key: string | null) => {
+    setTileControlsKey(null);
     goToPage(0);
     if (key === pinnedKey) {
       scrollRef.current?.querySelector<HTMLElement>('[data-focused="true"]')

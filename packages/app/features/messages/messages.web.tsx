@@ -171,7 +171,7 @@ function SneakyLynkTab() {
     // A card that can't be joined stays focusable and clickable so it can explain itself.
     return (
       <button key={room.id} type="button" onClick={() => openRoom(room)}
-        aria-label={`${room.title}. Hosted by ${hostName}. ${room.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
+        aria-label={`${room.title}. Hosted by ${hostName}. ${room.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}.${ended && room.topic ? ` ${room.topic}.` : ""} ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
         aria-describedby={unavailable ? unavailableId : undefined}
         data-lead-room={lead || undefined}
         className={`group relative isolate flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border text-left transition-colors motion-reduce:transition-none ${lead ? "min-h-64 gap-3 border-[#703547] bg-[#1d131d] p-5 sm:col-span-2 sm:min-h-72 sm:p-7" : "gap-3 border-white/10 bg-[#11131a] p-4 only:col-span-full"} ${live && !lead ? "sm:last:even:col-span-full" : ""} ${actionable ? "hover:border-white/35" : ""} ${focusClass}`}>
@@ -194,7 +194,7 @@ function SneakyLynkTab() {
             <span className="mt-1 block truncate text-xs text-white/70">Hosted by {hostName}</span>
           </span>
         </span>
-        {!ended && !!room.topic && <span className={`line-clamp-2 break-words text-sm leading-5 ${lead ? "w-[62%] text-white/85" : "text-white/65"}`}>{room.topic}</span>}
+        {!!room.topic && <span className={`line-clamp-2 break-words text-sm leading-5 ${lead ? "w-[62%] text-white/85" : "text-white/65"}`}>{room.topic}</span>}
         {(countKnown || actionLabel) && <span className={`flex min-w-0 flex-wrap items-center justify-between gap-2 ${lead ? "pt-2" : "mt-auto border-t border-white/10 pt-3"}`}>
           {countKnown && <span className="flex items-center gap-1.5 text-xs text-white/70"><Users size={14} aria-hidden="true" />{room.listeners.toLocaleString()}{!ended && room.maxParticipants ? ` / ${room.maxParticipants}` : ""} {ended ? "joined" : "in room"}</span>}
           {actionLabel && <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg font-semibold text-white ${lead ? "min-h-11 bg-[#BF1839] px-5 text-sm" : "bg-white/10 px-2.5 py-2 text-xs"}`}>{lead && actionLabel === "Join" ? "Join room" : actionLabel}<ArrowUpRight size={15} /></span>}

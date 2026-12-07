@@ -19,7 +19,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
 
-import { SquareAvatar } from "./room-panels";
+import { createPortal } from "react-dom";
+import { SidePanel, SquareAvatar } from "./room-panels";
 import { PLANS } from "@dvnt/app/lib/subscription/plans";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
@@ -426,6 +427,39 @@ export function StageTile({
     [canvasPath, attachCanvas],
   );
 
+  // A short guest tile has room for one touch target. Show its actions at
+  // room level so opening controls never changes the gallery or the player.
+  const room = tileRef.current?.closest<HTMLElement>("main[data-room-phase]");
+  const compactControls = !!onToggleControls && !!room && tileSize.height > 0 &&
+    tileSize.height < 100 && tileSize.width < 248;
+  const videoActions = (
+    <>
+        {actions}
+        {hasVideo ? (
+          <button
+            type="button"
+            aria-label={`Fit ${tile.name}'s full video`}
+            aria-pressed={fitVideo}
+            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
+            onClick={() => setFitVideo((value) => !value)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+          >
+            {fitVideo ? "Fill" : "Fit"}
+          </button>
+        ) : null}
+        {canRotate ? (
+          <button
+            type="button"
+            aria-label={`Rotate ${tile.name}'s video clockwise`}
+            title="Video sideways? Rotate 90°"
+            onClick={() => setRotation((angle) => (angle + 90) % 360)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
+          >
+            <RotateCw size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+    </>
+  );
   return (
     <div
       // Speaking has a text/icon counterpart as well as the ring. Avoid a
@@ -476,43 +510,28 @@ export function StageTile({
             type="button"
             aria-label={`Video controls for ${tile.name}`}
             aria-expanded={controlsOpen}
+            aria-haspopup={compactControls && room && room.clientWidth < 1024 ? "dialog" : undefined}
             onClick={(event) => {
               // Focus alone keeps the controls shown; closing has to drop it.
               if (controlsOpen) event.currentTarget.blur();
               onToggleControls();
             }}
-            className="flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] [@media(hover:hover)]:hidden"
+            className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
             <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
               <Ellipsis size={16} aria-hidden="true" />
             </span>
           </button>
         ) : null}
-        {actions}
-        {hasVideo ? (
-          <button
-            type="button"
-            aria-label={`Fit ${tile.name}'s full video`}
-            aria-pressed={fitVideo}
-            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
-            onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
-          >
-            {fitVideo ? "Fill" : "Fit"}
-          </button>
-        ) : null}
-        {canRotate ? (
-          <button
-            type="button"
-            aria-label={`Rotate ${tile.name}'s video clockwise`}
-            title="Video sideways? Rotate 90°"
-            onClick={() => setRotation((angle) => (angle + 90) % 360)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
-          >
-            <RotateCw size={16} aria-hidden="true" />
-          </button>
-        ) : null}
+        {compactControls ? null : videoActions}
       </div>
+      {compactControls && controlsOpen && room && onToggleControls ? createPortal(
+        <SidePanel open title={`Video controls for ${tile.name}`} onClose={onToggleControls}>
+          <div data-controls="open" className="group/tile flex flex-wrap gap-2 overflow-y-auto p-4">
+            {videoActions}
+          </div>
+        </SidePanel>, room,
+      ) : null}
       <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
         {/* Only our own capture reports a verified mic state. Remote isMicOn is
             publisher discovery, not evidence that their microphone is muted,

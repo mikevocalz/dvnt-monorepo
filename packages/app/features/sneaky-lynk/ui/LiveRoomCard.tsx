@@ -48,7 +48,7 @@ export function LiveRoomCard({ space, lead = false, onPress }: LiveRoomCardProps
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
-      accessibilityLabel={`${space.title}. Hosted by ${hostName}. ${space.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}. ${countLabel}.`}
+      accessibilityLabel={`${space.title}. Hosted by ${hostName}. ${space.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}.${ended && space.topic ? ` ${space.topic}.` : ""} ${countLabel}.`}
       accessibilityHint={unavailable?.body}
       style={[styles.card, featured && styles.leadCard]}
     >
@@ -87,7 +87,7 @@ export function LiveRoomCard({ space, lead = false, onPress }: LiveRoomCardProps
           <Text style={styles.host} numberOfLines={1}>Hosted by {hostName}</Text>
         </View>
       </View>
-      {!ended && !!space.topic && <Text style={[styles.topic, featured && styles.leadTopic]} numberOfLines={2}>{space.topic}</Text>}
+      {!!space.topic && <Text style={[styles.topic, featured && styles.leadTopic]} numberOfLines={2}>{space.topic}</Text>}
       {(countKnown || actionLabel) && <View style={[styles.footer, featured && styles.leadFooter]}>
         {countKnown && <View style={styles.meta}>
           <Users size={14} color={metaIconColor} />

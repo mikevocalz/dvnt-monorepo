@@ -1162,6 +1162,26 @@ async function tileChromeCases(browser,url) {
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
+  {
+    const c={name:'tile-controls-landscape',width:667,height:375,touch:true};
+    const {page,context}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:7,hasVideo:true}));await tick(page);
+      const tile=page.locator('[data-tile="publisher-01"]');
+      const trigger=tile.getByRole('button',{name:'Video controls for Participant 01'});
+      await trigger.tap();
+      const panel=page.getByRole('dialog',{name:'Video controls for Participant 01'});
+      const fit=panel.getByRole('button',{name:/Fit Participant 01/});
+      const rotate=panel.getByRole('button',{name:/Rotate Participant 01/});
+      await assertReachable(fit,c.name+' fit');await fit.tap();
+      assert.equal(await tile.getAttribute('data-video-fit'),'contain');
+      await assertReachable(rotate,c.name+' rotate');await rotate.tap();
+      assert.equal(await tile.getAttribute('data-video-rotation'),'90');
+      await panel.getByRole('button',{name:'Close'}).tap();
+      assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+      console.log('PASS short landscape: open, fit and rotate the guest video, then return to the same tile');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
   for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
     const {page,context,errors}=await createPage(browser,url,c,'host');
     try {
@@ -1239,6 +1259,14 @@ async function tileChromeCases(browser,url) {
   }
 }
 
+// Compact cards present the same actions in a room panel.
+async function groupTileAction(page,card,name) {
+  const inline=card.getByRole('button',{name,exact:true});
+  if(await inline.count())return inline;
+  await card.getByRole('button',{name:/^Video controls for /}).click();
+  return roomPanel(page,{name:/^Video controls for /}).getByRole('button',{name,exact:true});
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name};
@@ -1253,7 +1281,7 @@ async function groupStageCase(browser,url) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
-      const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
+      const focusButton=initialFocus.getByRole('button',{name:/^(Focus |Video controls for )/}).last();
       const [focusControl]=await dimensions(focusButton);
       assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage, header '+(await dimensions(page.locator('[data-room-header]')))[0].height+'px, dock '+(await dimensions(page.locator('main[data-room-phase] > footer')))[0].height+'px');
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
@@ -1279,10 +1307,10 @@ async function groupStageCase(browser,url) {
     assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
     const lastCard=page.locator('[data-stage-card="publisher-29"]');
-    const last=page.getByRole('button',{name:'Focus Participant 29',exact:true});
     await lastCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(lastCard,c.name+' last participant');
     await evidence(page,'web-'+c.name+'-last-participant');
+    const last=await groupTileAction(page,lastCard,'Focus Participant 29');
     await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate video canvases');
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
@@ -1295,13 +1323,16 @@ async function groupStageCase(browser,url) {
     const nextCard=page.locator('[data-stage-card="publisher-28"]');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(nextCard,c.name+' participant after pinning');
-    await assertReachable(page.getByRole('button',{name:'Focus Participant 28',exact:true}),c.name+' focus after pinning');
+    const next=await groupTileAction(page,nextCard,'Focus Participant 28');
+    await assertReachable(next,c.name+' focus after pinning');
+    const videoPanel=roomPanel(page,{name:/^Video controls for /});
+    if(await videoPanel.count())await videoPanel.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'browsing after pinning must preserve media mounts');
     // A pinned card has an explicit Unpin action. Toggling it and pinning
     // again changes the view without changing any media ownership.
-    await page.getByRole('button',{name:'Unpin Participant 29',exact:true}).click();await tick(page);
+    await (await groupTileAction(page,focused,'Unpin Participant 29')).click();await tick(page);
     assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'unpin restores host view');
-    await lastCard.scrollIntoViewIfNeeded();await tick(page);await last.click();await tick(page);
+    await lastCard.scrollIntoViewIfNeeded();await tick(page);await (await groupTileAction(page,lastCard,'Focus Participant 29')).click();await tick(page);
     await assertFullyVisibleCard(focused,c.name+' repinned participant');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'unpin/repin preserves media mounts');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
@@ -1351,7 +1382,7 @@ const readPartyStage=page=>page.evaluate(()=>{
     cards:[...document.querySelectorAll('[data-stage-card]')].map(card=>{
       const r=card.getBoundingClientRect(),name=card.querySelector('[data-tile] span[title]')?.textContent||'';
       return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,role:card.getAttribute('role'),spoken:card.getAttribute('aria-label')||'',
-        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"]'),
+        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"],button[aria-label="Video controls for '+name+'"]'),
         x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};
     })};
 });
@@ -1385,7 +1416,7 @@ async function assertPartyStage(page,c,context,people) {
   for(const person of people) {
     const card=stage.cards.find(card=>card.key===person.key);
     assert.equal(card.name,person.name,context+': the tile for '+person.key+' carries that person’s name');
-    assert.ok(card.named,context+': '+person.name+' is named on the tile and on its focus control');
+    assert.ok(card.named,context+': '+person.name+' is named on the tile and on its controls');
     assert.equal(card.role,'group',context+': the tile for '+person.name+' is a named group');
     assert.ok(card.spoken.startsWith(person.name),context+': the tile announces '+person.name+', got "'+card.spoken+'"');
     assert.equal(card.spoken.endsWith(', host'),person===people[0],context+': only the host tile announces the host role, got "'+card.spoken+'"');

@@ -92,6 +92,7 @@ liveCard.props.onPress(); assert.equal(navigation.length, 1);
 const full = render(room({ listeners: 8 }));
 assert.notEqual(full.props.disabled, true); assert.match(text(full), /Check room/);
 full.props.onPress(); assert.equal(navigation.length, 2, "full rooms reach authoritative admission");
+assert.match(text(LiveRoomCard({ space: room({ status: "ended", topic: "Late jazz set" }), onPress() {} })), /Late jazz set/);
 assertInert(room({ status: "ended" }), "Ended");
 assertInert(room({ availability: "inactive", isLive: false, isInvited: true }), "Waiting for host");
 assertInert(room({ availability: "unknown", presenceKnown: false, isLive: false }), "Status unavailable");

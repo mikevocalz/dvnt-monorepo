@@ -110,6 +110,7 @@ function extractFunction(file, name) {
         await page.getByRole('region',{name:'Live now'}).waitFor();await page.waitForTimeout(50);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'discovery no horizontal overflow at '+width);
         const cards=await page.locator('button[aria-label$="people."],button[aria-label$="unavailable."]').evaluateAll(nodes=>nodes.map(node=>({left:node.getBoundingClientRect().left,right:node.getBoundingClientRect().right})));
+        await page.getByRole('region',{name:'Recently ended'}).getByText('Music, ideas and whatever comes next. An open conversation to end the evening.',{exact:true}).waitFor();
         assert.ok(cards.length>=4&&cards.every(rect=>rect.left>=-1&&rect.right<=width+1),'cards contained at '+width);
         await page.screenshot({path:path.join(output,`discovery-${width}.png`),fullPage:true});
         assert.deepEqual(errors,[],'browser runtime errors at '+width);await page.close();
