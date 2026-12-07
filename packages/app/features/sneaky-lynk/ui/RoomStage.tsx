@@ -151,7 +151,7 @@ function RoomStageLayout({
           </>
         ) : (
           <View style={styles.emptyWrap}>
-            {layout.crowdRegionHeight >= 80 ? <Users size={24} color="#3FDCFF" /> : null}
+            {layout.crowdRegionHeight >= 80 ? <Users size={24} color="#379ED8" /> : null}
             <Text style={styles.emptyTitle}>Waiting for the crowd</Text>
             <Text style={styles.emptyBody}>Share the link to invite someone.</Text>
           </View>

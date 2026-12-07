@@ -1,10 +1,11 @@
 /** Billing presentation comes from the same cross-rail entitlement snapshot. */
-import { PLANS } from "./plans.ts";
+import { PLANS, SNEAKY_LEGACY_PLAN_ID } from "./plans.ts";
+import { lynkPriceLabel } from "./lynk-plan-copy.ts";
 import { isSubscriptionActive, selectEffectiveSubscription } from "./entitlements.ts";
 import type { Entitlements, PlanKey } from "./types.ts";
 import type { RailedSubscriptionRecord } from "./subscription-records.ts";
 
-const LEGACY_IDS: Partial<Record<PlanKey, string>> = { sneaky_tier_1: "host_25", sneaky_tier_2: "host_50" };
+const LEGACY_IDS: Partial<Record<PlanKey, string>> = { sneaky_tier_1: SNEAKY_LEGACY_PLAN_ID.sneaky_tier_1, sneaky_tier_2: SNEAKY_LEGACY_PLAN_ID.sneaky_tier_2 };
 export function billingSummary(records: RailedSubscriptionRecord[], entitlements: Entitlements, now: Date = new Date()) {
   const record = (selectEffectiveSubscription(records, now) ??
     records.find((r) => r.planKey !== "free" && Object.hasOwn(PLANS, r.planKey))) as RailedSubscriptionRecord | undefined;
@@ -30,7 +31,7 @@ export function billingSummary(records: RailedSubscriptionRecord[], entitlements
     },
     planInfo: {
       name: plan.name,
-      price: complimentary ? "Complimentary" : store ? `Billed through ${store}` : `$${(plan.priceCents / 100).toFixed(plan.priceCents % 100 ? 2 : 0)}/mo`,
+      price: complimentary ? "Complimentary" : store ? `Billed through ${store}` : lynkPriceLabel(plan.priceCents),
       maxPax: entitlements.maxParticipants,
     },
     isComplimentary: complimentary && active,

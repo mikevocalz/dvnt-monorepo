@@ -141,8 +141,9 @@ const initialUIState = {
   initStarted: false,
   phase: "prejoin" as RoomPhase,
   joinAnonymous: false,
-  joinCameraOn: true,
-  joinMicOn: true,
+  // Both start off, as on native: nothing captures until the person turns it on.
+  joinCameraOn: false,
+  joinMicOn: false,
   cameraDeviceId: "",
   microphoneDeviceId: "",
   isDeviceSettingsOpen: false,

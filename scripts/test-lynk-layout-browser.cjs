@@ -156,6 +156,8 @@ async function buildFixture() {
       fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
+      // Prejoin starts camera and microphone off; media=chosen is a person who turned both on.
+      if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
       if(location.search.includes('rail=recovery-auto')){useRoomUIStore.getState().setJoinCameraOn(false);useRoomUIStore.getState().setJoinMicOn(false);useRoomUIStore.getState().setJoinAnonymous(true);}
       f.setRoomSnapshot=room=>useRoomUIStore.getState().setRoomSnapshot(room);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);
@@ -371,7 +373,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
   if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
-  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
+  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline+(c.chosenMedia?'&media=chosen':''));
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
@@ -835,7 +837,7 @@ async function moderationCases(browser,url) {
 
 async function consentCases(browser,url) {
   for (const initialRole of ['participant','listener']) {
-    const {page,context}=await createPage(browser,url,cases[0],initialRole);
+    const {page,context}=await createPage(browser,url,{...cases[0],chosenMedia:true},initialRole);
     try {
       if(initialRole==='listener') {
         await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
@@ -1235,13 +1237,14 @@ async function groupStageCase(browser,url) {
     assert.equal(await page.locator('[data-tile]').count(),30,'every publisher must have one tile');
     await assertWebGeometry(page,c);
     assert.equal(await page.locator('[data-room-listeners]').count(),0,'all30 guests are publishers in this stage fixture');
+    await assertNoVerticalScroll(page,c,c.name);
     if(c.width>=600&&c.height<=500) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
       const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
       const [focusControl]=await dimensions(focusButton);
-      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high');
+      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage, header '+(await dimensions(page.locator('[data-room-header]')))[0].height+'px, dock '+(await dimensions(page.locator('main[data-room-phase] > footer')))[0].height+'px');
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
       await assertReachable(focusButton,c.name+' initial landscape focus');
     }
@@ -1326,7 +1329,8 @@ const partyViewports=[
   {name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024},
   // perPage is how many guests one gallery page holds at that size.
   {name:'phone',width:390,height:844,perPage:4},{name:'small-phone',width:320,height:568,perPage:2},
-  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'small-phone-landscape',width:568,height:320,perPage:3},
+  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'phone-landscape-667',width:667,height:375,perPage:4},
+  {name:'small-phone-landscape',width:568,height:320,perPage:3},
 ];
 const readPartyStage=page=>page.evaluate(()=>{
   const gallery=document.querySelector('[data-stage-scroll]'),box=gallery.getBoundingClientRect();
@@ -1344,9 +1348,18 @@ async function turnGuestPage(page,label,target) {
   await page.locator('[data-room-stage]').getByRole('button',{name:label,exact:true}).click();
   await page.waitForFunction(target=>{const gallery=document.querySelector('[data-stage-scroll]');return gallery.dataset.stagePage===String(target)&&Math.abs(gallery.scrollLeft-target*gallery.clientWidth)<=1},target);
 }
-// A short landscape room scrolls its content, and reaching the pager moves it.
-// The frames let the scroll event land first: it closes the room-actions menu.
+// Room content may still scroll for extras such as a listener row; resetting it
+// keeps every check on the room's opening composition. The frames let the
+// scroll event land first: it closes the room-actions menu.
 const showRoomTop=async page=>{await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page)};
+// A landscape phone fits the whole room: header, stage and dock, no vertical scroll.
+async function assertNoVerticalScroll(page,c,context) {
+  if(!(c.width>c.height&&c.height<=500))return;
+  const scroll=await page.evaluate(()=>{const content=document.querySelector('[data-room-content]'),page=document.scrollingElement;
+    return {content:content.scrollHeight-content.clientHeight,page:page.scrollHeight-innerHeight};});
+  assert.ok(scroll.content<=1,context+': the room content fits '+c.width+'x'+c.height+' without scrolling, overflow '+scroll.content+'px');
+  assert.ok(scroll.page<=1,context+': the page does not scroll at '+c.width+'x'+c.height+', overflow '+scroll.page+'px');
+}
 // people[0] is the host. Checks the stage holds exactly these people, laid out
 // on one page (tablet and up) or in whole pages that reach everyone (phone),
 // and that the dock is clear of them.
@@ -1410,6 +1423,7 @@ async function assertPartyStage(page,c,context,people) {
     }
   }
   await showRoomTop(page);
+  await assertNoVerticalScroll(page,c,context);
   await assertWebGeometry(page,c);
   const controls=await dimensions(page.locator('main[data-room-phase] > footer button:visible'));
   const [content]=await dimensions(page.locator('[data-room-content]'));
@@ -1852,6 +1866,8 @@ async function entryCancellationCases(browser,url) {
     try {
       await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
       await page.evaluate(()=>window.fixture.deferVerify=true);
+      // Prejoin starts with the microphone off; this case is a person who turned it on before joining.
+      if(cancel==='microphone-roundtrip')await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();
       await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
       if(cancel==='back')await page.getByRole('button',{name:'Back',exact:true}).click();
       if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});

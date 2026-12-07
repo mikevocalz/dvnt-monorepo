@@ -21,6 +21,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
 
 import { SquareAvatar } from "./room-panels";
+import { PLANS } from "@dvnt/app/lib/subscription/plans";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -146,7 +147,7 @@ export function ControlButton({
       // Circular by this screen's own convention ("control buttons circular"),
       // which the design system allows alongside status dots and the shutter.
       title={label}
-      className={`flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 shrink-0 items-center justify-center rounded-full text-white transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF] sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 ${bg}`}
+      className={`flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 shrink-0 items-center justify-center rounded-full text-white transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8] sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 ${bg}`}
     >
       {children}
     </button>
@@ -217,7 +218,7 @@ export function ReactionBar({ onSend }: { onSend: (emoji: string) => void }) {
           type="button"
           onClick={() => onSend(emoji)}
           aria-label={`React ${emoji}`}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
         >
           {emoji}
         </button>
@@ -267,7 +268,7 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
         aria-controls={open ? paletteId : undefined}
         title="Reactions"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 items-center justify-center rounded-full bg-white/15 text-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+        className="flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 items-center justify-center rounded-full bg-white/15 text-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
       ><Smile size={24} aria-hidden="true" /></button>
       {open ? (
         <div ref={paletteRef} id={paletteId} role="group" aria-label="Choose a reaction" className="absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[calc(100%-16px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#090b15] p-1">
@@ -322,13 +323,14 @@ export function TimeUpDialog({
         </span>
         <h2 className="text-center text-xl font-bold text-white">Time&apos;s up</h2>
         <p className="mt-2 text-center text-sm text-white/60">
-          Your session reached the 5-minute limit on the free plan. Upgrade to
+          This Lynk reached the free plan&apos;s{" "}
+          {PLANS.free.entitlements.sessionMinutes}-minute limit. Upgrade to
           host bigger, longer Lynks.
         </p>
         <button
           type="button"
           onClick={onUpgrade}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
           style={{ backgroundColor: PURPLE }}
         >
           <Zap size={16} aria-hidden="true" /> Upgrade plan
@@ -336,7 +338,7 @@ export function TimeUpDialog({
         <button
           type="button"
           onClick={onLeave}
-          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]"
+          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
         >
           Leave Lynk
         </button>
@@ -437,7 +439,7 @@ export function StageTile({
       // Cyan rather than signal — someone talking is not an alert.
       className={`group/tile relative h-full min-h-0 w-full overflow-hidden rounded-2xl border bg-[#0b0d14] text-white transition-[box-shadow,border-color] duration-200 motion-reduce:transition-none ${
         tile.isSpeaking
-          ? "border-[#3FDCFF]/70 shadow-[0_0_0_2px_rgba(63,220,255,0.45)]"
+          ? "border-[#379ED8]/70 shadow-[0_0_0_2px_rgba(55,158,216,0.45)]"
           : "border-white/8"
       }`}
     >
@@ -477,9 +479,9 @@ export function StageTile({
               if (controlsOpen) event.currentTarget.blur();
               onToggleControls();
             }}
-            className="flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] [@media(hover:hover)]:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] [@media(hover:hover)]:hidden"
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#3FDCFF]/50 bg-[#06070D]/90 text-[#3FDCFF]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
+            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
               <Ellipsis size={16} aria-hidden="true" />
             </span>
           </button>
@@ -492,7 +494,7 @@ export function StageTile({
             aria-pressed={fitVideo}
             title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
             onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#3FDCFF]/50 bg-[#06070D]/90 text-[#3FDCFF]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
           >
             {fitVideo ? "Fill" : "Fit"}
           </button>
@@ -503,7 +505,7 @@ export function StageTile({
             aria-label={`Rotate ${tile.name}'s video clockwise`}
             title="Video sideways? Rotate 90°"
             onClick={() => setRotation((angle) => (angle + 90) % 360)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${TILE_CONTROL_REVEAL}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
           >
             <RotateCw size={16} aria-hidden="true" />
           </button>
@@ -534,7 +536,7 @@ export function StageTile({
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#02030A] via-[#02030A]/85 to-transparent px-2 pb-2 pt-6">
         <div className="flex min-w-0 items-center gap-1.5">
-          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-[#3FDCFF]"><Mic size={13} aria-hidden="true" /></span> : null}
+          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-[#379ED8]"><Mic size={13} aria-hidden="true" /></span> : null}
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-4" title={tile.name}>{tile.name}</span>
           {tile.isLocal && tile.name !== "You" ? <span className="shrink-0 text-[11px] text-white/70">You</span> : null}
           {tile.isHost || tile.isCoHost ? (

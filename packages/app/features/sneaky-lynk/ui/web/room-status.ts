@@ -22,8 +22,8 @@ export function webConnectionFeedback(state: LynkState) {
   switch (state) {
     case "live": return { label: "Connected", attention: false, detail: undefined };
     case "reconnecting": return { label: "Reconnecting", attention: true, detail: "Restoring your media connection. Your camera and microphone choices stay as you set them." };
-    case "error": return { label: "Media unavailable", attention: true, detail: "Your media connection couldn't be established. Your controls are still below; leave and rejoin when you're ready." };
-    case "ended": return { label: "Disconnected", attention: true, detail: "Your media connection has ended. You can leave using the controls below." };
+    case "error": return { label: "Media unavailable", attention: true, detail: "Your media couldn't connect. Rejoin to try again, or go back to Lynks." };
+    case "ended": return { label: "Disconnected", attention: true, detail: "Your media connection has ended. Rejoin to reconnect, or go back to Lynks." };
     default: return { label: "Connecting media", attention: true, detail: "Connecting room audio and video. Your controls stay available below." };
   }
 }

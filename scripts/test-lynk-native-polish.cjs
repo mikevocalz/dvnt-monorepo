@@ -13,7 +13,7 @@ const render=(C,p)=>renderToStaticMarkup(React.createElement(C,p));
 const {RoomConnectionNotice}=load('packages/app/features/sneaky-lynk/ui/RoomConnectionNotice.tsx');
 assert.equal(render(RoomConnectionNotice,{status:'connected',admitted:true}),'');
 assert.match(render(RoomConnectionNotice,{status:'disconnected',admitted:false,onRetry:async()=>true}),/Try again/);
-const exhausted=render(RoomConnectionNotice,{status:'disconnected',admitted:false,exhausted:true,onRetry:async()=>true});assert.match(exhausted,/Automatic reconnect attempts have stopped/);assert.doesNotMatch(exhausted,/Try again/);
+const exhausted=render(RoomConnectionNotice,{status:'disconnected',admitted:false,exhausted:true,onRetry:async()=>true});assert.match(exhausted,/Automatic reconnect attempts have stopped/);assert.doesNotMatch(exhausted,/Try again/);assert.match(exhausted,/aria-label="Rejoin this Lynk"/);
 const {RoomFullSheet}=load('packages/app/features/sneaky-lynk/ui/RoomFullSheet.tsx');
 const full=render(RoomFullSheet,{visible:true,capacity:{current:12,max:12,isHost:false},onClose(){},onSeatOpen(){},onUpgrade(){}});assert.match(full,/Try again/);assert.doesNotMatch(full,/Notify|Watching|Pay \$2.99/);
 const busy=render(RoomFullSheet,{visible:true,retrying:true,capacity:{current:12,max:12,isHost:false}});assert.match(busy,/disabled=""/);assert.match(busy,/Trying again/);

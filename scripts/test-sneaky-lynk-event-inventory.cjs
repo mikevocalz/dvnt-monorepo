@@ -5,8 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
-const sql = fs.readFileSync(path.join(__dirname, '..',
-  'apps/mobile/supabase/migrations/20261202213000_sneaky_lynk_event_ticket_inventory.sql'), 'utf8');
+// 20261203100000 redefines the tier function (same rules, lock taken earlier),
+// so the rules below are held against what a migrated database actually runs.
+const migrations = path.join(__dirname, '..', 'apps/mobile/supabase/migrations');
+const sql = ['20261202213000_sneaky_lynk_event_ticket_inventory.sql', '20261203100000_sneaky_lynk_event_conversion_inventory.sql']
+  .map(file => fs.readFileSync(path.join(migrations, file), 'utf8')).join('\n');
 
 async function fixture() {
   const db = new PGlite();
