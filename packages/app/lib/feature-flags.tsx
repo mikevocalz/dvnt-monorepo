@@ -17,8 +17,6 @@ export const FeatureFlags = {
   organizer_tools_enabled: "EXPO_PUBLIC_FF_ORGANIZER_TOOLS_ENABLED",
   /** Stripe Connect payouts to organizers */
   payouts_enabled: "EXPO_PUBLIC_FF_PAYOUTS_ENABLED",
-  /** Sneaky Link $2.99 paywall after 10 participants */
-  sneaky_paywall_enabled: "EXPO_PUBLIC_FF_SNEAKY_PAYWALL_ENABLED",
   /** NSA anonymous mode for Sneaky Link */
   nsa_enabled: "EXPO_PUBLIC_FF_NSA_ENABLED",
   /** Performance: use bootstrap-feed edge function */

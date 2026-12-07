@@ -16,15 +16,14 @@ interface RoomFullSheetProps {
   /** Explicit retry through the real room join, preserving identity choices. */
   onSeatOpen: () => void;
   onUpgrade: () => void;
-  onPayToJoin?: () => void;
 }
 
 /** Capacity is a server verdict, not a reservation or a notification service. */
-export function RoomFullSheet({ visible, capacity, retrying = false, automatic = false, secondsUntilRetry = 0, cooldownSeconds = 0, onStartAutomatic, onStopAutomatic, onClose, onSeatOpen, onUpgrade, onPayToJoin }: RoomFullSheetProps) {
+export function RoomFullSheet({ visible, capacity, retrying = false, automatic = false, secondsUntilRetry = 0, cooldownSeconds = 0, onStartAutomatic, onStopAutomatic, onClose, onSeatOpen, onUpgrade }: RoomFullSheetProps) {
   const insets = useSafeAreaInsets();
   const isHost = !!capacity?.isHost;
   const showCount = !!capacity && Number.isFinite(capacity.max) && capacity.max > 0 && Number.isFinite(capacity.current) && capacity.current >= 0;
-  const accent = isHost ? "#FF5BFC" : "#3FDCFF";
+  const accent = isHost ? "#FF5BFC" : "#379ED8";
   const retryDisabled = retrying || (!isHost && cooldownSeconds > 0);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -45,7 +44,6 @@ export function RoomFullSheet({ visible, capacity, retrying = false, automatic =
               <Text style={styles.secondaryLabel}>{automatic ? "Stop trying automatically" : "Try automatically"}</Text>
             </Pressable>
           </> : null}
-          {!isHost && onPayToJoin ? <Pressable accessibilityRole="button" disabled={retrying} onPress={onPayToJoin} style={styles.secondary}><Text style={{ color: accent, fontWeight: "600", fontSize: 14 }}>View access options</Text></Pressable> : null}
           <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.65 : 1 }]}><Text style={styles.secondaryLabel}>Back to Lynks</Text></Pressable>
         </View>
       </ScrollView>
