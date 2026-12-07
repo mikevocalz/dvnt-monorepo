@@ -1,3 +1,4 @@
+import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
 import { getSessionLifecycle } from "../auth/session-lifecycle";
@@ -218,7 +219,7 @@ async function enrichEventsWithTierPrices<
   if (eventIds.length === 0) return events;
 
   const { data, error } = await supabase
-    .from("ticket_types")
+    .from("ticket_types_public")
     .select("event_id, price_cents, is_active")
     .in("event_id", eventIds)
     .eq("is_active", true);
@@ -307,7 +308,7 @@ export const eventsApi = {
         p_search: filters?.search || null,
         p_category: category || null,
         p_sort: filters?.sort || "soonest",
-        p_nsfw: filters?.nsfw ?? null,
+        p_nsfw: filters?.nsfw ?? false,
       });
 
       if (error) throw error;
@@ -575,6 +576,7 @@ export const eventsApi = {
         .from(DB.events.table)
         .select("*")
         .eq(DB.events.hostId, hostAuthId)
+        .or("nsfw.is.null,nsfw.eq.false")
         .order(DB.events.startDate, { ascending: false })
         .limit(limit);
       if (error) throw error;
@@ -619,7 +621,7 @@ export const eventsApi = {
   /**
    * Get past events
    */
-  async getPastEvents(limit: number = 20) {
+  async getPastEvents(limit: number = 20, nsfw = false) {
     try {
       const now = new Date().toISOString();
       // "Past" is end-aware: events with no end_date are assumed to run
@@ -634,6 +636,7 @@ export const eventsApi = {
         .or(
           `end_date.lt.${now},and(end_date.is.null,start_date.lt.${assumedEndBefore})`,
         )
+        .or(nsfw ? "nsfw.eq.true" : "nsfw.is.null,nsfw.eq.false")
         .order(DB.events.startDate, { ascending: false })
         .limit(limit);
 
@@ -814,6 +817,7 @@ export const eventsApi = {
         locationLng:
           ev.location_lng != null ? Number(ev.location_lng) : undefined,
         locationName: ev.location_name || undefined,
+        locationAddress: ev.location_address || ev.location || undefined,
         locationType: ev.location_type || undefined,
         visibility: ev.visibility || undefined,
         ticketingEnabled: ev.ticketing_enabled || false,
@@ -1101,8 +1105,7 @@ export const eventsApi = {
         updateData[DB.events.description] = updates.description;
       if (updates.startDate || updates.date)
         updateData[DB.events.startDate] = updates.startDate || updates.date;
-      if (updates.location !== undefined)
-        updateData[DB.events.location] = updates.location;
+      Object.assign(updateData, eventLocationUpdate(updates, beforeEvent?.location));
       if (hosted(updates.coverImage))
         updateData[DB.events.coverImageUrl] = updates.coverImage;
       if (updates.price !== undefined)
@@ -1143,12 +1146,7 @@ export const eventsApi = {
         updateData.youtube_video_url = updates.youtubeVideoUrl || null;
       if (updates.lynkRoomId !== undefined)
         updateData.lynk_room_id = updates.lynkRoomId || null;
-      if (updates.locationLat !== undefined)
-        updateData.location_lat = updates.locationLat;
-      if (updates.locationLng !== undefined)
-        updateData.location_lng = updates.locationLng;
-      if (updates.locationName !== undefined)
-        updateData.location_name = updates.locationName || null;
+
       if (updates.ticketingEnabled !== undefined)
         updateData.ticketing_enabled = updates.ticketingEnabled;
       if (updates.isOnline !== undefined)
@@ -1459,8 +1457,8 @@ export const eventsApi = {
       import("./addons"),
     ]);
     const [sourceTiers, sourceAddons] = await Promise.all([
-      ticketTypesApi.getByEvent(eventId).catch(() => []),
-      addonsApi.getByEvent(eventId).catch(() => []),
+      ticketTypesApi.getByEvent(eventId, false),
+      addonsApi.getByEvent(eventId),
     ]);
 
     const seed = Date.now();
@@ -1531,6 +1529,7 @@ export const eventsApi = {
    */
   async canEditEvent(eventId: string, authId: string): Promise<boolean> {
     try {
+      if (!authId || !Number.isSafeInteger(Number(eventId)) || Number(eventId) <= 0) return false;
       // Check if user is host (host_id is text/auth_id)
       const { data: event } = await supabase
         .from(DB.events.table)
@@ -1546,6 +1545,7 @@ export const eventsApi = {
         .select("role")
         .eq("event_id", parseInt(eventId))
         .eq("user_id", authId)
+        .eq("accepted", true)
         .in("role", ["editor", "admin"])
         .maybeSingle();
 

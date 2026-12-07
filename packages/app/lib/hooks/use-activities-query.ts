@@ -1,3 +1,4 @@
+import { cohostActivityRoute } from "@dvnt/app/features/sneaky-lynk/cohost-invite-policy";
 /**
  * Activities Query Hook — TanStack Query
  *
@@ -35,6 +36,8 @@ export type ActivityType =
   | "like"
   | "comment"
   | "follow"
+  | "follow_request"
+  | "follow_request_approved"
   | "mention"
   | "tag"
   | "event_invite"
@@ -62,6 +65,9 @@ export type ActivityType =
   | "event_time_changed"
   | "event_venue_changed"
   | "room_invite"
+  | "lynk_cohost_invited"
+  | "lynk_cohost_accepted"
+  | "lynk_cohost_declined"
   | "sneaky_lynk"
   // App-wide announcement. No actor and no entity — the copy travels in
   // `entity_payload` as { title, body }.
@@ -99,6 +105,8 @@ export interface Activity {
   createdAt?: string;
   /** Inline content carried by certain activity types (e.g. broadcast). */
   payload?: {
+    event_id?: string | number;
+    eventId?: string | number;
     title?: string;
     body?: string;
     summary?: string;
@@ -301,6 +309,14 @@ export function useActivitiesQuery() {
         queryClient.invalidateQueries({
           queryKey: notificationKeys.badges(viewerId), exact: true,
         }),
+        // Request notifications update both the owner's inbox and the
+        // requester's status without touching another signed-in account.
+        queryClient.invalidateQueries({
+          queryKey: ["follow-requests", viewerId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["follow-request-status", viewerId],
+        }),
       ]).catch(() => {
         // Keep cached rows; the query retains its error/retry state.
         console.warn("[ActivitiesQuery] Notification refresh unavailable");
@@ -349,6 +365,9 @@ export function useLikedActivitiesQuery() {
 export function getRouteForActivity(activity: Activity): string {
   const { type, entityType, entityId, post, postId, event, user, commentId } =
     activity;
+  if (type === "follow_request") return "/settings/privacy";
+  const cohostRoute = cohostActivityRoute(type, "native");
+  if (cohostRoute) return cohostRoute;
   const commentsPostId =
     post?.id ||
     postId ||
@@ -399,8 +418,8 @@ export function getRouteForActivity(activity: Activity): string {
   switch (type) {
     case "like":
     case "tag":
-      if (post?.id) {
-        return getPostDetailRoute(post.id);
+      if (commentsPostId) {
+        return getPostDetailRoute(commentsPostId);
       }
       return `/(protected)/profile/${user.username}`;
     case "comment":
@@ -409,7 +428,10 @@ export function getRouteForActivity(activity: Activity): string {
         return getPostDetailCommentsRoute(commentsPostId, commentId);
       }
       return `/(protected)/profile/${user.username}`;
+    case "system":
+      return "";
     case "follow":
+    case "follow_request_approved":
       return `/(protected)/profile/${user.username}`;
     case "event_invite":
     case "event_update":

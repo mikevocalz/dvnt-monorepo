@@ -1,3 +1,6 @@
+import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
+import { FollowRequestsSetting } from "@dvnt/app/features/settings/follow-requests-setting";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites";
 import { markActivityRead, markAllActivityRead } from "@dvnt/app/lib/activity/mark-activity-read";
 import { activitySenderLabel } from "@dvnt/app/lib/activity/event-activity";
 import { View, Text, Pressable, ScrollView } from "react-native";
@@ -73,6 +76,8 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     case "comment":
       return <MessageCircle size={16} color="#3EA4E5" />;
     case "follow":
+    case "follow_request":
+    case "follow_request_approved":
       return <UserPlus size={16} color="#8A40CF" />;
     case "mention":
       return <AtSign size={16} color="#34A2DF" />;
@@ -100,6 +105,9 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     case "event_time_changed":
     case "event_venue_changed":
       return <Calendar size={16} color="#10B981" />;
+    case "lynk_cohost_invited":
+    case "lynk_cohost_accepted":
+    case "lynk_cohost_declined":
     case "room_invite":
     case "sneaky_lynk":
       return <Radio size={16} color="#38BDF8" />;
@@ -129,6 +137,10 @@ function getActivityText(activity: Activity): string {
         : " commented on a post.";
     case "follow":
       return " started following you.";
+    case "follow_request":
+      return " requested to follow you.";
+    case "follow_request_approved":
+      return " accepted your follow request.";
     case "mention":
       return activity.comment
         ? ` mentioned you: "${activity.comment}"`
@@ -178,6 +190,12 @@ function getActivityText(activity: Activity): string {
       return roomInviteActivityText(
         activity.event?.title || activity.payload?.event_title,
       );
+    case "lynk_cohost_invited":
+      return " invited you to co-host a Lynk.";
+    case "lynk_cohost_accepted":
+      return " accepted your invitation to co-host a Lynk.";
+    case "lynk_cohost_declined":
+      return " declined your invitation to co-host a Lynk.";
     case "sneaky_lynk":
       return " invited you to a Sneaky Lynk.";
     default:
@@ -345,7 +363,9 @@ export const ActivityItem = memo(
     onUserPress,
     onPostPress,
     onFollowBack,
-  }: ActivityItemProps) => (
+  }: ActivityItemProps) => {
+    const postPreview = usePostPreviewLease(activity.post?.id, activity.post?.thumbnail);
+    return (
     <Pressable
       onPress={() => onActivityPress(activity)}
       className={`flex-row items-center py-4 border-b border-border ${
@@ -365,11 +385,10 @@ export const ActivityItem = memo(
         </View>
       ) : (
       <Pressable
-        onPress={() =>
-          activity.type === "event_broadcast"
-            ? onActivityPress(activity)
-            : onUserPress(activity.user.username, activity.user.avatar)
-        }
+        onPress={(e) => {
+          e.stopPropagation();
+          onUserPress(activity.user.username, activity.user.avatar);
+        }}
         style={{ overflow: "visible", marginRight: 4 }}
       >
         <View style={{ overflow: "visible", width: 48, height: 48 }}>
@@ -394,11 +413,10 @@ export const ActivityItem = memo(
           {activity.type === "system" ? null : (
             <Text
               className="font-semibold text-foreground"
-              onPress={() =>
-                activity.type === "event_broadcast"
-                  ? onActivityPress(activity)
-                  : onUserPress(activity.user.username, activity.user.avatar)
-              }
+              onPress={(e) => {
+                e.stopPropagation();
+                onUserPress(activity.user.username, activity.user.avatar);
+              }}
             >
               {activitySenderLabel(activity)}
             </Text>
@@ -429,13 +447,13 @@ export const ActivityItem = memo(
         </Text>
       </View>
 
-      {activity.post && (
-        <Pressable onPress={() => onPostPress(activity.post!.id)}>
+      {postPreview && (
+        <View>
           <Image
-            source={{ uri: activity.post.thumbnail }}
+            source={{ uri: postPreview }}
             className="w-12 h-12 rounded-lg ml-3"
           />
-        </Pressable>
+        </View>
       )}
 
       {activity.type === "follow" && (
@@ -465,7 +483,7 @@ export const ActivityItem = memo(
         <CoOrgInviteActions inviteId={activity.entityId} />
       )}
     </Pressable>
-  ),
+  ); },
 );
 
 interface LikedItemProps {
@@ -475,6 +493,8 @@ interface LikedItemProps {
 }
 
 const LikedItem = memo(({ item, onPress, onUserPress }: LikedItemProps) => {
+  const leasedPreview = usePostPreviewLease(item.entityType === "post" ? item.entityId : undefined, item.previewImage);
+  const preview = item.entityType === "post" ? leasedPreview : item.previewImage;
   const palette = getLikedAccent(item.entityType);
 
   return (
@@ -607,9 +627,9 @@ const LikedItem = memo(({ item, onPress, onUserPress }: LikedItemProps) => {
             backgroundColor: "rgba(255,255,255,0.08)",
           }}
         >
-          {item.previewImage ? (
+          {preview ? (
             <Image
-              source={{ uri: item.previewImage }}
+              source={{ uri: preview }}
               style={{ width: 82, height: 104 }}
               contentFit="cover"
             />
@@ -725,8 +745,9 @@ function ActivityScreenContent() {
   const tabCounts = useMemo(
     () => ({
       All: activities.length,
-      Follows: activities.filter((activity) => activity.type === "follow")
-        .length,
+      Follows: activities.filter((activity) =>
+        ["follow", "follow_request", "follow_request_approved"].includes(activity.type),
+      ).length,
       Likes: activities.filter((activity) => activity.type === "like").length,
       Comments: activities.filter((activity) => activity.type === "comment")
         .length,
@@ -784,7 +805,8 @@ function ActivityScreenContent() {
         })
         .filter((activity) => {
           if (activeTab === "All") return true;
-          if (activeTab === "Follows") return activity.type === "follow";
+          if (activeTab === "Follows")
+            return ["follow", "follow_request", "follow_request_approved"].includes(activity.type);
           if (activeTab === "Likes") return activity.type === "like";
           if (activeTab === "Comments") return activity.type === "comment";
           if (activeTab === "Mentions") return activity.type === "mention";
@@ -893,7 +915,7 @@ function ActivityScreenContent() {
         entityType: activity.entityType,
         entityId: activity.entityId,
       });
-      router.push(route as any);
+      if (route) router.push(route as any);
     },
     [markActivityAsRead, queryClient, viewerId, router, showToast],
   );
@@ -906,7 +928,7 @@ function ActivityScreenContent() {
       }
 
       const route = getRouteForLikedActivity(item);
-      router.push(route as any);
+      if (route) router.push(route as any);
     },
     [router, queryClient],
   );
@@ -1009,6 +1031,9 @@ function ActivityScreenContent() {
             </Pressable>
           )}
         </View>
+
+        {activeTab !== "Liked" && <FollowRequestsSetting />}
+        {activeTab !== "Liked" && <PendingCohostInvites />}
 
         {/* Tabs */}
         <View

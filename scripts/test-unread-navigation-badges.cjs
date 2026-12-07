@@ -13,6 +13,7 @@ const root = path.resolve(__dirname, "..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unread-navigation-"));
 const deps = Object.fromEntries(["react", "react-dom", "react-native-web", "lucide-react", "zustand", "@tanstack/react-query", "@tanstack/query-core"].map(name => [name, path.dirname(resolve(name + "/package.json"))]));
 const mocks = {
+  storage: `const values=new Map();export const createMMKV=()=>({getString:key=>values.get(key),set:(key,value)=>values.set(key,value),remove:key=>values.delete(key)});`,
   auth: `import {create} from 'zustand'; export const useAuthStore=create(()=>({user:{id:'101',username:'fixture'},isAuthenticated:true,authStatus:'authenticated'}));`,
   counts: `export const notificationsApi={getBadges:()=>globalThis.F.fetch('activity')}; export const messagesApi={getUnreadCounts:()=>globalThis.F.fetch('messages')};`,
   store: `export const useUnreadCountsStore={getState:()=>({messagesUnread:999,spamUnread:999,lastMessagesRefresh:Number.MAX_SAFE_INTEGER,setMessagesUnread(){},setSpamUnread(){}})};`,
@@ -21,13 +22,14 @@ const mocks = {
   logo: `export default function Logo(){return <span style={{color:'#fff',fontWeight:800,fontSize:24}}>DVNT</span>}`, 
   html: `import {View} from 'react-native'; export function Header(props){return <View {...props} role="banner"/>}`,
   colors: `export const useColorScheme=()=>({colors:{foreground:'#fff'}});`,
-  scroll: `export const useFeedScrollStore=fn=>fn({triggerScrollToTop(){}});`,
+  scroll: `const state={triggerScrollToTop(){}};export const useFeedScrollStore=Object.assign(fn=>fn(state),{getState:()=>state});`,
   spicy: `export const supportsNativeTabsBottomAccessory=()=>false;export const SpicyToggleFAB=()=>null;`,
   safe: `export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});`,
   tabs: `export function NativeTabs({children}){return <div data-native-tabs="">{children}</div>};const Trigger=({name,children})=><div data-native-tab={name}>{children}</div>;Trigger.Icon=()=>null;Trigger.Label=({children})=><span>{children}</span>;Trigger.Badge=({hidden,children})=>hidden?null:<span data-native-badge="">{children}</span>;NativeTabs.Trigger=Trigger;NativeTabs.BottomAccessory=()=>null;`,
   empty: `export {};`,
 };
 const aliases = [
+  [/^react-native-mmkv$/, "storage"],
   [/\/(?:stores\/auth-store)(?:\.ts)?$/, "auth"],
   [/\/(?:api\/(?:messages-impl|notifications))(?:\.ts)?$/, "counts"],
   [/\/stores\/unread-counts-store(?:\.ts)?$/, "store"],
@@ -149,7 +151,18 @@ export function oldObserver(){const release=observeUnreadChanges(qc,'101','activ
     await page.evaluate(()=>{BadgeFixture.defer('messages');BadgeFixture.setServer('messages',{inbox:42,spam:0});BadgeFixture.refresh('messages')});await page.waitForTimeout(20);await page.evaluate(()=>BadgeFixture.switchUser('202'));
     await activity().filter({hasText:'2'}).waitFor();assert.ok(!(await messages().innerText()).includes('42'));
     await page.evaluate(()=>BadgeFixture.release('messages'));await messages().filter({hasText:'1'}).waitFor();assert.equal(await messages().getAttribute('aria-label'),'Messages, 1 unread conversation','old account result never paints current badge');
-    await page.setViewportSize({width:1440,height:900});await messages().filter({hasText:'1'}).waitFor();await activity().focus();await page.evaluate(()=>{globalThis.focusedActivity=document.activeElement;BadgeFixture.setServer('activity',123);BadgeFixture.emit()});await activity().filter({hasText:'99+'}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement===globalThis.focusedActivity),true,'rail focus survives refresh');
+    await page.setViewportSize({width:1440,height:900});
+    // Resizing delivers the RN Web breakpoint update asynchronously. The mobile
+    // Messages badge already says "1", so wait for the desktop rail itself before
+    // focusing Activity; otherwise the pending resize replaces the focused tab.
+    const rail=page.getByRole('navigation',{name:'Primary',exact:true});
+    const railActivity=rail.getByRole('button',{name:/^Activity/});
+    await rail.getByRole('button',{name:/^Messages/}).filter({hasText:'1'}).waitFor();
+    await railActivity.focus();
+    assert.equal(await railActivity.evaluate(node=>document.activeElement===node),true,'desktop Activity receives focus');
+    await page.evaluate(()=>{globalThis.focusedActivity=document.activeElement;BadgeFixture.setServer('activity',123);BadgeFixture.emit()});
+    await railActivity.filter({hasText:'99+'}).waitFor();
+    assert.equal(await railActivity.evaluate(node=>node===globalThis.focusedActivity&&document.activeElement===node),true,'rail focus survives refresh');
     await page.setViewportSize({width:850,height:900});assert.equal(await activity().getAttribute('aria-label'),'Activity, 123 unread notifications','collapsed rail retains full accessible name');
     await messages().click();assert.equal((await page.evaluate(()=>BadgeFixture.snapshot())).routes.at(-1),'/feed/messages');
     await page.evaluate(()=>BadgeFixture.switchUser(null));await page.waitForFunction(()=>document.querySelector('[aria-label="Activity"]')&&document.querySelector('[aria-label="Messages"]'));assert.equal((await page.evaluate(()=>BadgeFixture.snapshot())).channels.length,0,'logout detaches observers');

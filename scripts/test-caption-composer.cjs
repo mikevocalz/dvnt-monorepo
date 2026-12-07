@@ -7,7 +7,14 @@ const http = require('node:http');
 const esbuild = require('esbuild');
 const ROOT = path.resolve(__dirname, '..');
 const fixture = {
-  'caption-fixture': `export const state={post:{id:'7',kind:'media',caption:'Old #caption',author:{id:'1'},media:[]},published:[],updated:[],navigations:[],uploads:[],people:[]};
+  // Lease-enabled behavior is covered separately; caption/import fixtures keep
+  // the rollout disabled and preserve the current post/upload snapshot.
+  '@dvnt/app/lib/media/use-post-media-lease': `export const usePostMediaLease=(_id,media)=>media;export const useLeasedPost=post=>post;`,
+  '@dvnt/app/lib/media/use-handoff-upload-lease': `export const useHandoffUploadLease=asset=>asset;`,
+  '@dvnt/app/lib/media/handoff-upload-lease': `export const withLeasedHandoffScan=async(media,_signal,scan)=>scan(media);`,
+  // Classification has its own contract. Keep caption/queue tests deterministic.
+  './nudity-scan.web': `import {state} from 'caption-fixture';export const scanPostMedia=async()=>state.stallScan ? new Promise(resolve=>{state.finishScan=resolve}) : state.scanResult;`,
+  'caption-fixture': `export const state={scanResult:{flagged:false,incomplete:false},post:{id:'7',kind:'media',caption:'Old #caption',author:{id:'1'},media:[]},published:[],updated:[],editorRead:null,navigations:[],uploads:[],people:[]};
     export const router={push:p=>state.navigations.push(p),replace:p=>state.navigations.push(p),back:()=>state.navigations.push('back')};
     export const createPost=async input=>{state.published.push(input);return {id:77}};
     export const uploadMultiple=async files=>{state.uploads.push(files);return files.map(file=>({success:true,type:file.type,url:'https://fixture.invalid/image.jpg'}))};`,
@@ -16,14 +23,14 @@ const fixture = {
   'next/dynamic': `export default ()=>()=>null;`,
   'solito/navigation': `export {router as unused} from 'caption-fixture';import {router} from 'caption-fixture';export const useRouter=()=>router;export const useParams=()=>({id:'7'});`,
   'react-native': `export const Platform={OS:'web'};`,
-  'lucide-react': ['Hash','X','ImagePlus','MapPin','Trash2','Plus','Type','Image','CalendarPlus','ArrowUp','ArrowDown','AlertCircle','Flame','ImageIcon','Play'].map(n=>`export const ${n}=()=>null;`).join('\n'),
+  'lucide-react': ['Hash','X','ImagePlus','MapPin','Trash2','Plus','Type','Image','CalendarPlus','Crop','ArrowUp','ArrowDown','AlertCircle','Flame','ImageIcon','Play'].map(n=>`export const ${n}=()=>null;`).join('\n'),
   'react-native-mmkv': `export const createMMKV=()=>{throw new Error('native-only fixture')};`,
   '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=> (_action,run)=>run();`,
-  '@dvnt/app/lib/hooks/use-posts': `import {state,createPost} from 'caption-fixture';export const useCreatePost=()=>({mutateAsync:createPost});export const usePost=()=>({data:state.post,isLoading:false,isError:false});export const postKeys={detail:id=>['post',id],feedInfiniteAll:()=>['feed'],feedInfinite:()=>['feed'],profilePosts:()=>['profile']};`,
+  '@dvnt/app/lib/hooks/use-posts': `import {state,createPost} from 'caption-fixture';export const useCreatePost=()=>({mutateAsync:createPost});export const usePost=(id,editor)=>{state.editorRead={id,editor};return {data:state.post,isLoading:false,isError:false}};export const postKeys={detail:id=>['post',id],feedInfiniteAll:()=>['feed'],feedInfinite:()=>['feed'],profilePosts:()=>['profile']};`,
   '@dvnt/app/lib/hooks/use-media-upload': `import {uploadMultiple} from 'caption-fixture';export const useMediaUpload=()=>({uploadMultiple});`,
   '@dvnt/app/lib/stores/auth-store': `const state={user:{id:'1',authId:'owner',username:'member'}};export const useAuthStore=select=>select(state);useAuthStore.getState=()=>state;`,
   '@dvnt/app/lib/api/post-tags': `import {state} from 'caption-fixture';export const postTagsApi={addTags:async(id,tags)=>{state.people.push({id,tags})},getTagsForPost:async()=>[]};`,
-  '@dvnt/app/lib/api/posts': `import {state} from 'caption-fixture';export const postsApi={updatePost:async(id,input)=>{state.updated.push({id,input});return {id}}};`,
+  '@dvnt/app/lib/api/posts': `import {state} from 'caption-fixture';export const postsApi={updatePostWeb:async(id,input)=>{state.updated.push({id,input});return {id}}};`,
   '@dvnt/app/lib/media/persist-local-selection': `export const POST_MEDIA_SCOPE='fixture';export const persistLocalMediaSelection=async uri=>uri;export const deletePersistedMediaSelection=async()=>{};`,
   '@dvnt/app/lib/posts/first-post-event': `export const assertFirstPostPublishable=async()=>{};`,
   '@dvnt/app/lib/profile/new-member-progress': `export const fetchNewMemberProgress=async()=>({step:'complete',hasPost:true});`,
@@ -75,6 +82,16 @@ window.runCaptionScenarios=async()=>{
   check(store.getState().tags[0]==='music','legacy text-card tags are preserved');
   await flush(()=>root.render(<CreatePostScreen/>));
   check(!!document.querySelector('input[placeholder="Add tag"]'),'text-card tag input stays available');
+  const assertBottomShare=()=>{
+    const share=button('Share');
+    const footer=document.querySelector('[data-testid="composer-publish-footer"]');
+    check(!!footer&&footer.contains(share),'Share lives in the bottom publish footer');
+    check(document.querySelectorAll('[data-testid="composer-publish-footer"] button').length===1,'only one publish action');
+    check(document.querySelectorAll('button').length>0&&Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Share').length===1,'no duplicate header Share action');
+    check(Array.from(document.querySelectorAll('textarea')).every(input=>!!(input.compareDocumentPosition(footer)&Node.DOCUMENT_POSITION_FOLLOWING)),'Share follows all draft inputs');
+    check(footer.parentElement.lastElementChild===footer,'publish footer is the last composer section');
+  };
+  assertBottomShare();
   check(!!(document.querySelector('textarea').compareDocumentPosition(document.querySelector('input[placeholder="Add tag"]'))&Node.DOCUMENT_POSITION_FOLLOWING),'Add tags is below the text-only caption');
   check(Object.values(TEXT_POST_THEMES).every(theme=>!button(theme.label)),'no theme/color choices remain in text creation');
   await flush(()=>store.getState().setPostKind('media'));
@@ -83,6 +100,7 @@ window.runCaptionScenarios=async()=>{
   check(store.getState().tags[0]==='music','text tags survive mode round trip and reload');
   check(store.getState().textTheme==='deviant','mode round trip and reload retain DVNT branding');
   await flush(()=>{store.getState().setPostKind('media');store.getState().setSelectedMedia(media)});
+  assertBottomShare();
   check(!document.querySelector('input[placeholder="Add tag"]'),'media only has inline caption tags');
   check(document.querySelector('textarea').maxLength===8000,'hashtags can exceed the prose input ceiling');
   const caption='x'.repeat(2200)+'\\n#Café #東京';
@@ -96,7 +114,20 @@ window.runCaptionScenarios=async()=>{
   await setInput(Array(31).fill('#same').join(' '));
   check(button('Share').disabled,'hashtag abuse bound disables Share');
   await setInput(caption);
+  state.scanResult={flagged:true,incomplete:false};
   await flush(()=>{button('Share').click();button('Share')?.click()});
+  check(state.published.length===0&&state.uploads.length===0,'flagged media cannot upload before review');
+  check(!!button('Review draft'),'flagged media shows the real review dialog');
+  await flush(()=>button('Review draft').click());
+  check(store.getState().caption===caption&&state.published.length===0,'cancel review preserves draft without publishing');
+  state.stallScan=true;
+  await flush(()=>button('Share').click());
+  check(!!state.finishScan&&!!button('Posting…')?.disabled,'stalled scan holds the real draft without uploading');
+  check(!button('Review manually')&&!button('Cancel check'),'no extra reviewer controls');
+  const deadline=Date.now()+7000;
+  while(state.published.length===0&&Date.now()<deadline) await flush(()=>new Promise(resolve=>setTimeout(resolve,50)));
+  check(state.published.length===1&&!document.querySelector('dialog[open]'),'one Share survives a stalled advisory check without a second prompt');
+  await flush(()=>state.finishScan({flagged:true,incomplete:false}));
   check(state.published.length===1,'repeated Share only publishes once');
   check(state.published[0].content===caption,'actual publish hook keeps inline caption without text-card tags');
   check(state.uploads.length===1,'real queue still uploads the selected media once');
@@ -116,6 +147,7 @@ window.runCaptionScenarios=async()=>{
   check(JSON.stringify(state.published[1].slides)===JSON.stringify(['A branded text post','Second branded slide\\n#community']),'slides and tags survive branded text publication');
   check(state.uploads.length===1,'text publication does not upload media');
   await flush(()=>{useEditPostStore.getState().reset();root.render(<EditPostScreen/>)});
+  check(state.editorRead?.id==='7'&&state.editorRead.editor===true,'web editor uses the dedicated read projection');
   check(document.querySelector('textarea').value==='Old #caption','edit reopens stored inline hashtags');
   await setInput(caption);
   check(!button('Save').disabled,'editor accepts boundary prose plus hashtags');
@@ -123,7 +155,7 @@ window.runCaptionScenarios=async()=>{
   check(button('Save').disabled,'editor refuses overlong prose');
   await setInput(caption);
   await flush(()=>button('Save').click());
-  check(state.updated.length===1&&state.updated[0].input.content===caption,'editor submits exact inline caption');
+  check(state.updated.length===1&&state.updated[0].id==='7'&&state.updated[0].input.content===caption,'editor submits exact inline caption');
   let resetAfterFailure=false;
   const unregisterThrow=registerUserDataReset(()=>{throw new Error('Expected reset failure fixture')});
   const unregisterLater=registerUserDataReset(()=>{resetAfterFailure=true});
@@ -149,6 +181,8 @@ window.runCaptionScenarios=async()=>{
     const {JSDOM}=require('jsdom');
     const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'https://fixture.invalid',runScripts:'outside-only',pretendToBeVisual:true});
     dom.window.MessageChannel=class {constructor(){this.port1={onmessage:null};this.port2={postMessage:()=>setTimeout(()=>this.port1.onmessage?.(),0)}}};
+    dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+    dom.window.HTMLDialogElement.prototype.close=function(){this.open=false};
     dom.window.eval(bundle);
     try{console.log(await dom.window.runCaptionScenarios())}finally{dom.window.close()}
     return;
@@ -159,7 +193,7 @@ window.runCaptionScenarios=async()=>{
   let browser;
   try{
     browser=await chromium.launch({headless:true,...(fs.existsSync('/usr/bin/chromium')?{executablePath:'/usr/bin/chromium'}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
-    const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);await page.addScriptTag({content:bundle});
+    const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await page.goto('http://127.0.0.1:'+server.address().port);await page.addScriptTag({content:bundle});
     console.log(await page.evaluate(()=>window.runCaptionScenarios()));
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(error=>{console.error(error);process.exitCode=1});

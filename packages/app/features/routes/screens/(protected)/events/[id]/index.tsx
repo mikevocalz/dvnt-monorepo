@@ -47,7 +47,6 @@ import {
   MoreHorizontal,
   Send,
   Ticket,
-  Radio,
   EyeOff,
 } from "lucide-react-native";
 import { publicationBadge } from "@dvnt/app/lib/events/event-publication";
@@ -90,7 +89,7 @@ import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
 import { useTicketViewerId, useTicketViewerAuthId } from "@dvnt/app/lib/hooks/use-tickets";
 import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
-import { tierIsHiddenFromBuyers, tierIsLockedForBuyer, tierIsPurchasable } from "@dvnt/app/lib/tickets/pricing";
+import { filterBuyerVisibleTiers, tierIsHiddenFromBuyers, tierIsLockedForBuyer, tierIsPurchasable } from "@dvnt/app/lib/tickets/pricing";
 import { qk } from "@dvnt/app/lib/query/keys";
 import * as WebBrowser from "expo-web-browser";
 import { propagateEntity } from "@dvnt/app/lib/cache/propagate";
@@ -128,8 +127,8 @@ import {
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
 import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
-import { EventLynkHostPanel } from "@dvnt/app/features/events/ui/EventLynkHostPanel";
-import { canScanTickets } from "@dvnt/app/lib/events/event-role";
+import { EventLynkCard } from "@dvnt/app/features/events/ui/EventLynkCard";
+import { canEditEvent, canScanTickets } from "@dvnt/app/lib/events/event-role";
 import { eventEnded, eventSalesClosed } from "@dvnt/app/lib/events/event-time";
 import type {
   TicketTier,
@@ -155,6 +154,7 @@ import {
 } from "@dvnt/app/lib/hooks/use-ticket-upgrade";
 import { useMyTicketStatusForEvent } from "@dvnt/app/lib/hooks/use-tickets";
 import { useTicketTypes } from "@dvnt/app/lib/hooks/use-tickets";
+import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import {
   useEventWaitlistStatus,
   useJoinWaitlist,
@@ -584,6 +584,8 @@ function EventDetailScreenContent() {
     refetchOnMount: "always",
   });
 
+  const saleNow = useTicketSaleClock([...(eventData?.ticketTiers ?? []), ...liveTicketTypes]);
+
   // Server-side RSVP status persists across app restarts
   const serverHasTicket = !!(
     eventData?.userRsvpStatus && eventData.userRsvpStatus !== "none"
@@ -632,9 +634,11 @@ function EventDetailScreenContent() {
         quantity_total: t.quantity_total ?? 0,
         quantity_sold: t.quantity_sold ?? 0,
         max_per_user: t.max_per_user || 4,
-        sale_start: t.sale_start || null,
-        sale_end: t.sale_end || null,
-        is_active: t.is_active !== false,
+        sale_start: (t.sale_start !== undefined ? t.sale_start : t.saleStart) ?? null,
+        sale_end: (t.sale_end !== undefined ? t.sale_end : t.saleEnd) ?? null,
+        is_active: (t.is_active !== undefined ? t.is_active : t.isActive) !== false,
+        tier_visibility: t.tier_visibility ?? t.tierVisibility,
+        status: t.status,
         created_at: t.created_at || "",
       }));
     }, [liveTicketTypes, eventData?.ticketTiers, eventId]);
@@ -698,21 +702,20 @@ function EventDetailScreenContent() {
   const ticketTiers = useMemo(() => {
     if (!eventData) return [];
     const dbTiers = eventData.ticketTiers;
-    const buyerDbTiers = Array.isArray(dbTiers)
-      ? dbTiers.filter(
-          (t: any) =>
-            !tierIsHiddenFromBuyers({
-              tier_visibility:
-                t.tier_visibility ?? t.tierVisibility ?? null,
-            }),
-        )
-      : [];
+    const buyerDbTiers = filterBuyerVisibleTiers(
+      (Array.isArray(dbTiers) ? dbTiers : []).map((tier: any) => ({
+        ...tier,
+        ...liveTicketTypes.find((live) => String(live.id) === String(tier.id)),
+      })),
+      undefined,
+      saleNow,
+    ).visible;
     const hasDbTiers = buyerDbTiers.length > 0;
     // If the organizer turned ticketing ON but never configured tiers, don't
     // fabricate a synthetic GA card — it can't actually be sold (no real
     // ticket_type_id for Stripe) and tapping Get Tickets would just toast an
     // error. Better: show an empty state and disable the CTA.
-    if (eventData.ticketingEnabled && !hasDbTiers) return [];
+    if (!hasDbTiers && (eventData.ticketingEnabled || (dbTiers?.length ?? 0) > 0)) return [];
     // If the organizer set a price but ticketing is OFF, also don't
     // fabricate synthetic tiers — sales aren't open yet (NOLA Red Dress Run
     // case: event 44 with price=30 + ticketing_enabled=false). Showing a
@@ -754,7 +757,7 @@ function EventDetailScreenContent() {
     }
     // Fall back to synthetic tiers derived from event price/capacity
     return buildTicketTiers(eventData);
-  }, [safeEvent]);
+  }, [eventData, liveTicketTypes, saleNow]);
 
   const selectedDbTier = liveTicketTypes.find((tier) => tier.id === selectedTier?.id)
     ?? eventData?.ticketTiers?.find((tier: any) => tier.id === selectedTier?.id);
@@ -768,6 +771,8 @@ function EventDetailScreenContent() {
     ? "Requested service is unavailable. Select an available tier."
     : eventSalesClosed(eventData)
     ? "Ticket sales ended"
+    : !selectedTier && (eventData?.ticketTiers?.length ?? 0) > 0
+      ? "No ticket tiers are available yet"
     : selectedDbTier && (selectedDbTier.is_active === false || !tierIsPurchasable(selectedDbTier))
       ? "Currently unavailable"
       : selectedDbTier && selectedAllowance <= 0
@@ -818,6 +823,14 @@ function EventDetailScreenContent() {
     setSelectedTier(null);
     setTicketQty(1);
   }, [eventId, requestedServiceTierId, setSelectedTier, setTicketQty]);
+
+  // Clear a stale selection when its sale start is moved into the future.
+  useEffect(() => {
+    if (selectedTier && !ticketTiers.some((tier) => tier.id === selectedTier.id)) {
+      setSelectedTier(null);
+      setTicketQty(1);
+    }
+  }, [ticketTiers, selectedTier, setSelectedTier, setTicketQty]);
 
   // Auto-select first paid tier when paid tiers exist; fall back to first tier
   useEffect(() => {
@@ -1222,6 +1235,7 @@ function EventDetailScreenContent() {
    */
   const { role: doorRole } = useEventRole(eventId);
   const mayScanTickets = canScanTickets(doorRole);
+  const mayEditEvent = canEditEvent(doorRole);
 
   const isHost = useMemo(() => {
     if (!user?.id || !eventData?.host?.id) return false;
@@ -1251,7 +1265,6 @@ function EventDetailScreenContent() {
     onError: (message) => showToast("error", "Couldn't open the Lynk", message),
   });
   const openEventLynk = lynkEntry.open;
-  const startEventLynk = lynkEntry.open;
 
   // ── WS-9 safe destructive flows ──────────────────────────────────
   // Cancel (auto-refund) / Postpone (reversible, no refunds) / Delete
@@ -1866,14 +1879,7 @@ function EventDetailScreenContent() {
   const heroPrice = useMemo<
     { kind: "free" } | { kind: "from"; label: string } | { kind: "unknown" }
   >(() => {
-    const visibleLivePrices = liveTicketTypes
-      .filter(
-        (t: any) =>
-          !tierIsHiddenFromBuyers({
-            tier_visibility:
-              t.tier_visibility ?? t.tierVisibility ?? null,
-          }),
-      )
+    const visibleLivePrices = filterBuyerVisibleTiers(liveTicketTypes, undefined, saleNow).visible
       .map((t) => t.price_cents || 0);
     const cents = visibleLivePrices.length
       ? visibleLivePrices
@@ -1900,7 +1906,7 @@ function EventDetailScreenContent() {
       };
     }
     return { kind: "unknown" };
-  }, [liveTicketTypes, ticketTiers, isLoading, event?.price]);
+  }, [liveTicketTypes, ticketTiers, isLoading, event?.price, saleNow]);
 
   // Gallery cells follow the window, not the width the app launched with.
   // MUST stay above the loading/error guards below: it used to sit after them,
@@ -2499,6 +2505,15 @@ function EventDetailScreenContent() {
             </View>
           ) : null}
 
+          {!isHost && mayEditEvent ? (
+            <View style={s.section}>
+              <Pressable onPress={() => router.push(`/(protected)/events/${eventId}/edit` as any)} style={s.organizerButton}>
+                <Pencil size={16} color="#3FDCFF" />
+                <Text style={s.organizerButtonText}>Edit Event</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {/* ── 3.25 HOST ORGANIZER TOOLS ──────────────────────────── */}
           {isHost ? (
             <View style={s.section}>
@@ -2600,54 +2615,12 @@ function EventDetailScreenContent() {
             </View>
           )}
 
-          {/* ── Sneaky Lynk — the room this event is hosted in.
-                 Above the details on purpose: when an event HAS a room,
-                 "where do I go" outranks "what's the dress code". The card
-                 says it is private and that entry follows the event's list,
-                 because a guest who taps into a refusal learns that too
-                 late. */}
-          {(event as any).lynkRoomId ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                lynkHost.isTerminal ? "This Lynk has ended" : lynkEntry.isOpening ? "Opening Lynk" : mayHostLynk ? "Open your event's Lynk" : "Join the event's Lynk"
-              }
-              testID="event-lynk-room"
-              disabled={lynkEntry.isOpening || lynkHost.isTerminal}
-              accessibilityState={{ busy: lynkEntry.isOpening, disabled: lynkEntry.isOpening || lynkHost.isTerminal }}
-              onPress={() => void openEventLynk()}
-              className="mx-4 mb-4 flex-row items-center gap-3 rounded-2xl bg-card px-4 py-3 active:opacity-80"
-            >
-              <View className="w-10 h-10 rounded-xl bg-primary/20 items-center justify-center">
-                <Radio size={18} color="#8A40CF" />
-              </View>
-              <View className="flex-1">
-                <Text
-                  className="text-foreground font-semibold"
-                  numberOfLines={1}
-                >
-                  {lynkHost.isTerminal ? "This Lynk has ended" : lynkEntry.isOpening ? "Opening Lynk…" : mayHostLynk ? "Open your event's Lynk" : "Join the event's Lynk"}
-                </Text>
-                <Text className="text-xs text-muted-foreground mt-0.5">
-                  Private video room · only people on this event&apos;s list get
-                  in
-                </Text>
-              </View>
-            </Pressable>
-          ) : null}
-          {(event as any).lynkRoomId && mayHostLynk && lynkHost.isError ? (
-            <Pressable accessibilityRole="button" onPress={() => void lynkHost.refetch()} className="mx-4 mb-4">
-              <Text className="text-sm text-muted-foreground">Couldn&apos;t load the waiting room. Tap to retry.</Text>
-            </Pressable>
-          ) : null}
-          {(event as any).lynkRoomId && mayHostLynk && lynkHost.view && !lynkHost.isTerminal ? (
-            <EventLynkHostPanel
-              waiting={lynkHost.view.waiting}
-              count={lynkHost.view.count}
-              isLive={lynkHost.isLive}
-              isStarting={lynkEntry.isOpening}
-              onStart={() => void startEventLynk()}
-            />
+          {event.lynkRoomId ? (
+            <EventLynkCard roomId={event.lynkRoomId} signedIn={!!user?.id}
+              mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
+              isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
+              isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
+              onRetry={() => void lynkHost.refetch()} />
           ) : null}
 
           {/* ── 4. COLLAPSIBLE EVENT DETAILS ─────────────────────── */}
@@ -3138,6 +3111,7 @@ function EventDetailScreenContent() {
         visible={showActionSheet}
         onClose={() => setShowActionSheet(false)}
         isHost={isHost}
+        canEdit={mayEditEvent}
         isLiked={isLiked}
         eventStatus={(eventData as any)?.status}
         shareLabel={

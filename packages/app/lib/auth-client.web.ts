@@ -85,7 +85,10 @@ export async function requestPasswordReset(email: string) {
   // function serves); fall back to the legacy alias for older servers.
   const fn = recoveryClient.requestPasswordReset ?? recoveryClient.forgetPassword;
   if (!fn) throw new Error("Password reset not available");
-  return fn({ email, redirectTo: AUTH_RECOVERY_REDIRECT });
+  const redirectTo = typeof window !== "undefined"
+    ? `${window.location.origin}${authPathWithReturn('/auth/reset-password', readReturnToFromUrl(''))}`
+    : AUTH_RECOVERY_REDIRECT;
+  return fn({ email, redirectTo });
 }
 
 export async function submitPasswordReset(newPassword: string, token?: string) {
@@ -132,6 +135,13 @@ export function clearAllCachedData() {
 
 export async function handleSignOut(reason: SignOutReason = "USER_REQUESTED") {
   logAuth("AUTH_SIGNOUT_TRIGGERED", { reason });
+  // Withdraw while this sign-in's credentials still exist. Never block local
+  // sign-out indefinitely when offline; the helper preserves denial intent.
+  try {
+    const { revokeLocationOnSignOut } = await import("./location/revoke-location-on-signout");
+    await revokeLocationOnSignOut();
+  } catch { /* Session deletion and stale-point expiry remain server safeguards. */ }
+
   invalidateTokenCache();
   try { await signOut(); } catch (e) { console.warn("[Auth] Server sign-out failed:", e); }
   clearAllCachedData();

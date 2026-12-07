@@ -1,3 +1,6 @@
+import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
 import {
   View,
@@ -847,7 +850,8 @@ function PostDetailScreenContent() {
 
   // CRITICAL: ALL HOOKS MUST BE CALLED UNCONDITIONALLY
   // Pass empty string if invalid - hooks will handle gracefully
-  const { data: post, isLoading, error: postError } = usePost(postId);
+  const { data: rawPost, isLoading, error: postError } = usePost(postId);
+  const post = useLeasedPost(rawPost);
   // Limit must match the comments sheet (app/(protected)/comments/[postId].tsx
   // also uses 50) so they share a React Query cache key. Different limits
   // → different keys → sheet refetches on open even though detail just
@@ -1983,6 +1987,12 @@ function PostDetailScreenContent() {
 export default function PostDetailScreen() {
   const router = useRouter();
 
+  const params = useLocalSearchParams();
+  const normalized = normalizeRouteParams(params);
+  const validated = validatePostParams(normalized);
+  const { data: post } = usePost(validated.valid ? validated.postId : "");
+  const locked = useSpicyPostLocked(post ?? {});
+  if (post && locked) return <View style={{ flex: 1, padding: 16 }}><Pressable accessibilityRole="button" onPress={() => router.back()}><Text>Back</Text></Pressable><SpicyFollowGate author={post.author} /></View>;
   return (
     <ErrorBoundary
       screenName="PostDetail"

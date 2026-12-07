@@ -11,18 +11,21 @@ const resolve = name => require.resolve(name, { paths: [root, ...nodePaths] });
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const options = file => [...read(file).matchAll(/export const [A-Z_]+[^=]*= \[[\s\S]*?\n\];/g)].map(m => m[0]).join('\n');
 const mocks = {
+  // Cache is an explicit offline boundary; verify save invalidations below.
+  '@tanstack/react-query': `import {state} from 'fixture';const client={invalidateQueries:async input=>{state.invalidations.push(input)}};export const useQueryClient=()=>client;`,
   '@dvnt/supabase': `export const supabase={};`,
-  'fixture': `export const state={creates:[],updates:[],events:[],routes:[],toasts:[]};export const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2099-12-31T20:00:00Z',event_tz:'UTC',location:'Test venue',category:'party',price:0,visibility:'public',ticketingEnabled:true};export const tier={id:'fixture-service-tier',name:'Coat check',category:'service',price_cents:1000,quantity_total:100,quantity_sold:0,max_per_user:10,tier_type:'ga',tier:'ga',is_active:true};`,
+  'fixture': `export const state={creates:[],updates:[],events:[],routes:[],toasts:[],invalidations:[]};export const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2099-12-31T20:00:00Z',event_tz:'UTC',location:'Test venue',category:'party',price:0,visibility:'public',ticketingEnabled:true};export const tier={id:'fixture-service-tier',name:'Coat check',category:'service',price_cents:1000,quantity_total:100,quantity_sold:0,max_per_user:10,tier_type:'ga',tier:'ga',is_active:true};`,
   'solito/navigation': `import {state} from 'fixture'; export const usePathname=()=>'/feed/events/create';export const useParams=()=>({id:'fixture-event'});export const useRouter=()=>({push:p=>state.routes.push(p),replace:p=>state.routes.push(p),back:()=>{}});`,
   '@dvnt/app/lib/stores/auth-store': `const state={user:{id:'fixture-owner',username:'member'},isAuthenticated:true,_hasHydrated:true};export const useAuthStore=selector=>selector(state);useAuthStore.getState=()=>state;useAuthStore.subscribe=()=>()=>{};`,
   '@dvnt/app/lib/stores/ui-store': `import {state} from 'fixture';export const useUIStore=selector=>selector({showToast:(...x)=>state.toasts.push(x)});`,
   '@dvnt/app/lib/mmkv-zustand': `export const mmkvStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};`,
+  '@dvnt/app/lib/hooks/use-event-role': `export const useEventRole=()=>({role:'owner',hasResolved:true,isPending:false,isPaused:false,isError:false,refetch:async()=>{}});`,
   '@dvnt/app/lib/hooks/use-events': `import {state,event} from 'fixture';export const useEvent=()=>({data:event,isLoading:false});export const useCreateEvent=()=>({isPending:false,mutateAsync:async x=>{state.events.push(x);return {id:'fixture-created-event'}}});export const useUpdateEvent=useCreateEvent;`,
   '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=> (_action,run)=>run();`,
   '@dvnt/app/lib/hooks/use-places-autocomplete': `export const usePlacesAutocomplete=()=>({predictions:[],isLoading:false,input:'Test venue',setInput:()=>{},setShowDropdown:()=>{},clear:()=>{},selectPrediction:()=>{}});`,
   '@dvnt/app/lib/hooks/use-event-media-preupload': `export const useEventMediaPreupload=()=>{};`,
   '@dvnt/app/lib/media/use-event-flyer-preparation.web': `export const useEventFlyerPreparation=()=>({isPreparing:false,isBusy:()=>false,prepare:async()=>null,cancel:()=>{}});`,
-  '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} import {state,tier} from 'fixture';export const ticketTypesApi={getByEvent:async()=>[{...tier}],create:async x=>{state.creates.push(x);return {id:'fixture-new-tier'}},update:async(id,x)=>{state.updates.push({id,...x});return x},deactivate:async()=>{}};`,
+  '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} import {state,tier} from 'fixture';export const ticketTypesApi={getByEvent:async()=>[{...tier}],create:async x=>{state.creates.push(x);return {id:'fixture-new-tier'}},update:async(eventId,id,x)=>{state.updates.push({eventId,id,...x});return true},deactivate:async()=>{}};`,
   '@dvnt/app/lib/api/addons': `${options('packages/app/lib/api/addons.ts')} ${read('packages/app/lib/api/addons.ts').match(/export const VARIANT_ADDON_TYPES[^;]+;/)[0]} ${read('packages/app/lib/api/addons.ts').match(/export const REDEEMABLE_DEFAULTS[^=]+= \{[\s\S]*?\n\};/)[0]} export const addonsApi={getByEvent:async()=>[]};`,
   '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>({connected:true,charges_enabled:true,payouts_enabled:true})};`,
   '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={};`,
@@ -61,18 +64,21 @@ const mocks = {
   const host=document.createElement('div');document.body.append(host);renderer=f.createRoot(host);
   const button=text=>[...host.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
   const click=async text=>{const b=button(text);assert.ok(b,`button ${text} exists`);assert.equal(b.disabled,false);await flush(()=>b.click());};
-  const assertService=()=>{assert.ok(button('Service'));assert.equal(button('Service').getAttribute('aria-pressed'),'true');assert.equal(button('GA'),undefined);assert.equal(button('ga'),undefined);assert.equal(button('VIP'),undefined);assert.match(host.textContent,/Does not include event admission/);};
+  const assertService=()=>{assert.ok(button('Service'));assert.equal(button('Service').getAttribute('aria-pressed'),'true');assert.equal(button('GA'),undefined);assert.equal(button('ga'),undefined);assert.equal(button('VIP'),undefined);assert.match(host.textContent,/Sold separately without event admission, such as coat check or bottle service\./);};
   await flush(()=>renderer.render(f.React.createElement(f.Edit)));await flush();
   assertService();assert.equal(f.editStore.getState().ticketTiers[0].tierType,'ga');
   // Changing a former free-admission style into a service must not lock price.
   await flush(()=>f.editStore.getState().updateTier(0,{tier:'free'}));
   assert.equal(host.querySelector('input[inputmode=decimal]').disabled,false);
   await flush(()=>f.editStore.getState().updateTier(0,{tier:'ga',priceDollars:'10'}));
-  await click('Add-on');assert.equal(button('GA'),undefined);assert.equal(button('Add-on').getAttribute('aria-pressed'),'true');
+  await click('Standalone');assert.equal(button('GA'),undefined);assert.equal(button('Standalone').getAttribute('aria-pressed'),'true');
+  assert.equal(f.editStore.getState().ticketTiers[0].category,'product');
+  assert.match(host.textContent,/Sold separately without event admission\. To attach it to admission, use Ticket add-ons and choose Per ticket\./);
   await click('Service');assertService();
   await click('Admission');assert.ok(button('GA'));assert.ok(button('ga'));
   await click('Service');assertService();await click('Save changes');await flush();
-  assert.equal(f.state.updates.length,1);assert.equal(f.state.updates[0].category,'service');assert.equal(f.state.updates[0].price_cents,1000);assert.equal(f.state.updates[0].max_per_user,10);assert.equal(f.state.updates[0].tier_type,'ga');
+  assert.equal(f.state.updates.length,1);assert.equal(f.state.updates[0].eventId,'fixture-event');assert.equal(f.state.updates[0].category,'service');assert.equal(f.state.updates[0].price_cents,1000);assert.equal(f.state.updates[0].max_per_user,10);assert.equal(f.state.updates[0].tier_type,'ga');
+  assert.deepEqual(f.state.invalidations,[{queryKey:['tickets','types','fixture-event']},{queryKey:['events']}],'successful tier edits refresh public tiers and event lists');
   await flush(()=>renderer.render(null));
   await flush(()=>{
    f.createStore.getState().resetDraft();f.createStore.setState({title:'Fixture service event',eventType:'party',eventDate:'2099-12-31T20:00:00',eventTz:'UTC',isOnline:true,ticketingEnabled:true,agreementAccepted:true,ticketTiers:[{id:'fixture-draft-tier',name:'Coat check',category:'admission',priceCents:1000,quantity:100,maxPerUser:10,description:'',saleStart:'',saleEnd:'',tierType:'ga',visibility:'public',unlockCode:'',priceSchedule:[],subAllocations:[]}]});renderer.render(f.React.createElement(f.Create));

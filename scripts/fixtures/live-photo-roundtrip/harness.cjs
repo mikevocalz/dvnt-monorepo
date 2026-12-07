@@ -31,7 +31,7 @@ async function createHarness() {
     'apps/mobile/supabase/migrations/20260916091500_idempotent_post_publish.sql',
     'apps/mobile/supabase/migrations/20260918180000_text_post_theme_deviant.sql',
   ]) await db.exec(fs.readFileSync(path.join(root, relative), 'utf8'));
-  const state = { objects: new Map(), uploads: [], creates: [], reads: [], failMotion: false, loseCreateAcknowledgement: false };
+  const state = { objects: new Map(), uploads: [], creates: [], reads: [], viewer: 'fixture-owner', failMotion: false, loseCreateAcknowledgement: false };
   const admin = {
     async rpc(name, args) {
       assert.equal(name, 'create_post_idempotent', 'queued publishes must use the real idempotent path');
@@ -56,6 +56,62 @@ async function createHarness() {
     '../_shared/post-caption.ts': loadTs('apps/mobile/supabase/functions/_shared/post-caption.ts', {}),
   }, { Deno: { serve: fn => { edgeHandler = fn; }, env: { get: name => ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].includes(name) ? 'synthetic-fixture-only' : undefined } } });
   assert.equal(typeof edgeHandler, 'function');
+
+  // Exercise the real get-posts handler and authorization projection, rather
+  // than retaining a legacy direct PostgREST transport after the API changed.
+  const readAdmin = {
+  async rpc(name, { p_authors }) {
+    assert.equal(name, 'post_relationship_access');
+    return { data: p_authors.map(author_id => ({ author_id, is_private: false })), error: null };
+  },
+  from(table) {
+    assert.ok(['users', 'posts', 'follows', 'follow_requests', 'user_settings', 'blocks'].includes(table), `Unexpected read table ${table}`);
+    const filters = []; let single = false; let start = 0; let end = Infinity; let includeMediaId = false;
+    const query = {
+      select(columns) {
+        if (table === 'posts') {
+          assert.ok(columns.includes('live_photo_video_url') && columns.includes('_order'), 'real post read must request both pairing and order');
+          includeMediaId = columns.includes('media:posts_media(id,');
+        }
+        return query;
+      },
+      eq(key, value) { filters.push(row => String(row[key]) === String(value)); return query; },
+      in(key, values) { filters.push(row => values.map(String).includes(String(row[key]))); return query; },
+      or() { return query; }, order() { return query; },
+      range(a, b) { start = a; end = b; return query; },
+      maybeSingle() { single = true; return query; },
+      async then(resolve, reject) {
+        try {
+          let rows = table === 'users' || table === 'posts' ? (await db.query(`SELECT * FROM public.${table}`)).rows : [];
+          if (table === 'users') rows = [...rows.map(row => ({ ...row, auth_id: 'fixture-owner', is_private: false })), { id: 88, auth_id: 'fixture-visitor', is_private: false }];
+          rows = rows.filter(row => filters.every(filter => filter(row)));
+          const count = rows.length;
+          rows = rows.slice(start, end + 1);
+          if (table === 'posts') rows = await Promise.all(rows.map(async row => ({
+            ...row,
+            // Reversed SQL results ensure transformPost still honors _order.
+            media: (await db.query('SELECT * FROM public.posts_media WHERE _parent_id = $1 ORDER BY _order DESC', [row.id])).rows
+              .map(({ id, ...media }) => includeMediaId ? { id, ...media } : media),
+            post_text_slides: (await db.query('SELECT * FROM public.post_text_slides WHERE post_id = $1', [row.id])).rows,
+            author: { id: 1, username: 'fixture', first_name: 'Fixture' },
+          })));
+          return resolve({ data: single ? rows[0] || null : rows, count, error: null });
+        } catch (error) { return reject(error); }
+      },
+    };
+    return query;
+  } };
+  const spicyAccess = loadTs('apps/mobile/supabase/functions/_shared/spicy-access.ts', {});
+  const postAccess = loadTs('apps/mobile/supabase/functions/_shared/post-access.ts', { './spicy-access.ts': spicyAccess });
+  let readHandler;
+  loadTs('apps/mobile/supabase/functions/get-posts/index.ts', {
+    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => readAdmin },
+    '../_shared/verify-session.ts': { verifySession: async (_db, request) => {
+      assert.equal(request.headers.get('Authorization'), 'Bearer fixture-token');
+      return state.viewer;
+    } },
+    '../_shared/post-access.ts': postAccess,
+  }, { Deno: { serve: fn => { readHandler = fn; }, env: { get: () => 'synthetic-fixture-only' } } });
 
   async function handle(request) {
     const url = new URL(request.url);
@@ -88,20 +144,13 @@ async function createHarness() {
       }
       return result;
     }
-    if (url.pathname === '/rest/v1/posts') {
-      assert.equal(request.method, 'GET');
-      const select = url.searchParams.get('select');
-      assert.ok(select.includes('live_photo_video_url') && select.includes('_order'), 'real post read must request both pairing and order');
-      state.reads.push(url.search);
-      const id = url.searchParams.get('id');
-      assert.match(id, /^eq\.\d+$/);
-      const posts = await db.query('SELECT * FROM public.posts WHERE id = $1', [id.slice(3)]);
-      if (!posts.rows.length) return json(null);
-      const row = posts.rows[0];
-      // Deliberately reversed SQL results test that transformPost honors _order,
-      // not array position returned by PostgREST.
-      const media = await db.query('SELECT * FROM public.posts_media WHERE _parent_id = $1 ORDER BY _order DESC', [row.id]);
-      return json({ ...row, media: media.rows, author: { id: 1, username: 'fixture', first_name: 'Fixture' } });
+    if (url.pathname === '/functions/v1/get-posts') {
+      assert.equal(request.method, 'POST');
+      const body = await request.clone().json();
+      assert.equal(body.mode, 'detail');
+      assert.match(String(body.postId), /^\d+$/);
+      state.reads.push(body);
+      return readHandler(request);
     }
     const object = state.objects.get(url.pathname);
     if (object) return new Response(object.bytes, { headers: { 'Content-Type': object.mime, 'Content-Length': String(object.bytes.length), 'Accept-Ranges': 'bytes' } });
@@ -119,6 +168,10 @@ function clientAdapters() {
   return { name: 'live-photo-isolation', setup(build) {
     build.onResolve({ filter: /./ }, args => {
       const name = args.path;
+      // This playback roundtrip covers delivery disabled; enabled authorization
+      // and lease expiry have separate production-hook regression suites.
+      if (/(?:use-post-media-lease|use-post-preview-lease|use-handoff-upload-lease)$/.test(name)) return { path: 'lease-disabled', namespace: 'fixture' };
+      if (name === '@dvnt/app/lib/stores/auth-store') return { path: 'auth-store', namespace: 'fixture' };
       if (name === 'expo-file-system/legacy') return { path: 'native-files', namespace: 'fixture' };
       if (name === 'react-native') return { path: 'platform', namespace: 'fixture' };
       if (name === '@dvnt/app/lib/auth-client') return { path: 'auth', namespace: 'fixture' };
@@ -130,6 +183,8 @@ function clientAdapters() {
       }
     });
     build.onLoad({ filter: /./, namespace: 'fixture' }, args => ({ resolveDir: root, contents: {
+      'lease-disabled': 'export const useHandoffUploadLease=asset=>asset; export const usePostMediaLease=(_id,media)=>media; export const useLeasedPost=post=>post; export const usePostPreviewLease=(_id,fallback)=>fallback; export const usePostGridLease=tile=>tile;',
+      'auth-store': 'import {create} from "zustand"; export const useAuthStore=create(()=>({user:{id:"1",authId:"fixture-owner"}}));',
       'native-files': 'export const cacheDirectory = null;',
       platform: 'export const Platform = { OS: "web" };',
       auth: 'export const getAuthToken = async () => "fixture-token"; export const requireBetterAuthToken = getAuthToken; export const getCurrentUserId = async () => 1; export const getCurrentUserIdSync = () => 1; export const hasAuthenticatedUser = () => true;',

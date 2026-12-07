@@ -1,3 +1,4 @@
+import { resetFollowAccessCaches } from "@dvnt/app/lib/hooks/reset-follow-access-caches";
 import {
   useQuery,
   useMutation,
@@ -25,6 +26,7 @@ import {
 } from "@dvnt/app/lib/query/patch";
 import { postKeys, profileKeys, activityKeys } from "@dvnt/app/lib/query-keys";
 export { postKeys };
+import { capturePostReadOwner } from "@dvnt/app/lib/posts/post-read-owner";
 import { captureServerLikeSync } from "@dvnt/app/lib/posts/like-state-sync";
 
 // Only server reads, not tile mounts, can prove that a snapshot is fresh.
@@ -153,7 +155,7 @@ export function useInfiniteFeedPosts({
     // could be hours old and never refreshed it. Cached pages still render
     // instantly; the refetch lands in the background (stale-while-revalidate).
     // Native keeps false: it has pull-to-refresh and instant back-nav.
-    refetchOnMount: Platform.OS === "web" ? "always" : false,
+    refetchOnMount: "always",
     // Still useful within a session for tab switching.
     refetchOnWindowFocus: Platform.OS === "web",
   });
@@ -166,7 +168,8 @@ export function useProfilePosts(userId: string) {
     queryKey: postKeys.profilePosts(userId),
     queryFn: () => withServerLikeSync(queryClient, () => postsApi.getProfilePosts(userId), (posts) => posts),
     enabled: !!userId,
-    staleTime: STALE_TIMES.profilePosts,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -185,16 +188,15 @@ export function useProfilePosts(userId: string) {
 //   media subtree in post detail does NOT rebuild on no-op refetches.
 //   (The post detail screen also memoizes `stableMedia` by URL signature
 //   as a second line of defense for the GIF-flicker case.)
-export function usePost(id: string) {
+export function usePost(id: string, editor = false) {
   const queryClient = useQueryClient();
 
   return useQuery({
-    queryKey: postKeys.detail(id),
+    queryKey: editor ? [...postKeys.detail(id), "web-editor"] : postKeys.detail(id),
     queryFn: async () => {
       if (__DEV__) console.log("[usePost] Fetching post:", id);
-      const cachedSnapshot = findCachedPostSnapshot(queryClient, id);
-      const fetchedPost = await withServerLikeSync(queryClient, () => postsApi.getPostById(id), (post) => [post]);
-      return fetchedPost ?? cachedSnapshot ?? null;
+      const fetchedPost = await withServerLikeSync(queryClient, () => postsApi.getPostById(id, editor), (post) => [post]);
+      return fetchedPost; // A server denial/deletion must clear a previously authorized snapshot.
     },
     // STRICT VALIDATION: Only enable query if ID is valid format (numeric or UUID)
     // This prevents queries with "undefined", "null", empty strings, etc.
@@ -209,7 +211,8 @@ export function usePost(id: string) {
       ? (previousData) =>
           previousData ?? findCachedPostSnapshot(queryClient, id)
       : undefined,
-    staleTime: STALE_TIMES.postDetail,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -275,9 +278,10 @@ export function useLikePost() {
       pendingLikeMutations.add(postId);
 
       try {
+        const owner = useAuthStore.getState().user;
         const result = await postsApi.likePost(postId, isLiked);
         if (__DEV__) console.log(`[useLikePost] Server response:`, result);
-        return result;
+        return { ...result, isCurrent: () => useAuthStore.getState().user === owner };
       } finally {
         // Always clean up the pending state
         pendingLikeMutations.delete(postId);
@@ -296,6 +300,10 @@ export function useLikePost() {
     },
     onSuccess: (data, variables) => {
       const { postId } = variables;
+      if (data.countHidden) {
+        void resetFollowAccessCaches(queryClient, true, data.isCurrent);
+        return;
+      }
 
       // CRITICAL: Update Zustand store with SERVER state
       import("@dvnt/app/lib/stores/post-store").then(({ usePostStore }) => {
@@ -446,9 +454,14 @@ export function useCreatePost() {
   return useMutation({
     mutationFn: postsApi.createPost,
     onMutate: async (newPostData) => {
+      const ownerIsCurrent = capturePostReadOwner(queryClient);
+      const currentUser = useAuthStore.getState().user;
+      const isCurrent = () => ownerIsCurrent() &&
+        currentUser?.id === user?.id && currentUser?.authId === user?.authId;
       // Cancel outgoing refetches
       await queryClient.cancelQueries({ queryKey: postKeys.all });
 
+      if (!isCurrent()) return { isCurrent };
       const optimisticId = `temp-${newPostData.operationId || Date.now()}`;
 
       const optimisticTextPresentation =
@@ -650,7 +663,7 @@ export function useCreatePost() {
         );
       }
 
-      return { optimisticId };
+      return { optimisticId, isCurrent };
     },
     onError: (_err, _variables, context) => {
       if (!context?.optimisticId) return;
@@ -664,6 +677,7 @@ export function useCreatePost() {
       queryClient.setQueriesData<Post[]>({ queryKey: ["profilePosts"] }, (old) => old ? remove(old) : old);
     },
     onSuccess: (newPost, _variables, context) => {
+      if (!context?.isCurrent()) return;
       // A response from the previous account must not populate the new account feed.
       const currentViewer = useAuthStore.getState().user;
       if (![currentViewer?.id, currentViewer?.authId].some((id) => id && (id === user?.id || id === user?.authId))) return;
@@ -745,7 +759,9 @@ export function useUpdatePost() {
       postId: string;
       updates: { content?: string; location?: string };
     }) => postsApi.updatePost(postId, updates),
-    onSuccess: (updatedPost, { postId }) => {
+    onMutate: () => ({ isCurrent: capturePostReadOwner(queryClient) }),
+    onSuccess: (updatedPost, { postId }, context) => {
+      if (!context?.isCurrent()) return;
       // Update the specific post in cache
       if (updatedPost) {
         queryClient.setQueryData<Post>(postKeys.detail(postId), updatedPost);
@@ -764,6 +780,7 @@ export function useDeletePost() {
   return useMutation({
     mutationFn: postsApi.deletePost,
     onMutate: async (deletedPostId) => {
+      const isCurrent = capturePostReadOwner(queryClient);
       const idStr = String(deletedPostId);
       const deletedPost = findCachedPostSnapshot(queryClient, idStr);
       const authUser = useAuthStore.getState().user;
@@ -784,6 +801,9 @@ export function useDeletePost() {
         queryClient.cancelQueries({ queryKey: ["users", "username"] }),
         queryClient.cancelQueries({ queryKey: ["auth-user"] }),
       ]);
+
+      // Cancellation may yield to a revocation or account transition.
+      if (!isCurrent()) return { isCurrent };
 
       const previousInfinite = queryClient.getQueryData(
         postKeys.feedInfinite(useAppStore.getState().nsfwEnabled),
@@ -820,6 +840,7 @@ export function useDeletePost() {
       }
 
       return {
+        isCurrent,
         previousInfinite,
         previousFeed,
         previousDetail,
@@ -832,6 +853,8 @@ export function useDeletePost() {
       };
     },
     onError: (_err, deletedPostId, context) => {
+      // Never resurrect snapshots captured under a retired access/session owner.
+      if (!context?.isCurrent()) return;
       if (context?.previousInfinite) {
         queryClient.setQueryData(
           postKeys.feedInfinite(useAppStore.getState().nsfwEnabled),
@@ -867,6 +890,7 @@ export function useDeletePost() {
       }
     },
     onSuccess: (_result, deletedPostId, context) => {
+      if (!context?.isCurrent()) return;
       // The count was decremented optimistically. Refresh again now that the
       // write is committed, even if that count did not change a second time.
       invalidateProfileCompletion(context?.previousAuthUser);

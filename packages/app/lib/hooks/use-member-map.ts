@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useExactDistanceStore } from "@dvnt/app/lib/stores/exact-distance-store";
+import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { memberMapApi, type LocationSettings } from "@dvnt/app/lib/api/member-map";
@@ -8,6 +10,7 @@ import { useLocationAccessStore, locationAllowedFor, locationDurabilityError } f
 import { commitMapConsent, consentTimeout } from "@dvnt/app/lib/location/map-sharing-consent";
 import { coarseMapPoint, mapGrantActive } from "@dvnt/app/lib/location/location-access";
 
+let deniedPermissionOwner: string | null = null;
 let permissionProof: { owner: string; generation: number } | null = null;
 let writes: Promise<unknown> = Promise.resolve();
 const serialize = <T,>(fn: () => Promise<T>): Promise<T> => {
@@ -15,40 +18,55 @@ const serialize = <T,>(fn: () => Promise<T>): Promise<T> => {
 };
 export const memberMapKeys = { settings: (owner: string) => ["member-map-settings", owner] as const, nearby: (owner: string) => ["member-map-nearby", owner] as const };
 function clearLocalLocation() {
-  useEventsLocationStore.setState({ deviceLat: null, deviceLng: null, locationMode: "city", preciseProximityGrant: false, preciseProximityOwnerAuthId: null, cityVisibility: null });
+  useEventsLocationStore.setState({ deviceLat: null, deviceLng: null, deviceObservation: null, locationMode: "city", preciseProximityGrant: false, preciseProximityOwnerAuthId: null, cityVisibility: null });
   const city = useEventsLocationStore.getState().activeCity;
   if (city && city.id < 0) useEventsLocationStore.setState({ activeCity: null });
 }
 function selectLocationOwner(owner: string | null) {
+  const previousOwner = useLocationAccessStore.getState().owner;
+  const exact = useExactDistanceStore.getState();
+  if ((previousOwner && previousOwner !== owner) || (exact.owner && owner && exact.owner !== owner)) exact.clear();
   if (useLocationAccessStore.getState().owner !== owner) clearLocalLocation();
   useLocationAccessStore.getState().selectOwner(owner);
 }
-function currentOwner() { return useAuthStore.getState().user?.authId ?? null; }
+function currentOwner() { return getSessionLifecycle().ready ? useAuthStore.getState().user?.authId ?? null : null; }
+// Invalidate in-flight location work synchronously before sign-out or a new
+// sign-in can reuse the same account ID. Session identity comes from the server.
+subscribeSessionLifecycle(() => {
+  permissionProof = null;
+  deniedPermissionOwner = null;
+  useExactDistanceStore.getState().clear();
+  useLocationAccessStore.getState().stop();
+  clearLocalLocation();
+});
 
 /** Stops immediately even if a location provider is still awaiting a fix. */
 function withdrawMapPermission(owner: string, client: ReturnType<typeof useQueryClient>) {
   const state = useLocationAccessStore.getState();
-  if (currentOwner() !== owner || state.owner !== owner || state.pendingWithdrawal || !mapGrantActive(state.settings, Date.now())) return;
+  if (deniedPermissionOwner === owner || currentOwner() !== owner || state.owner !== owner || state.pendingWithdrawal || !mapGrantActive(state.settings, Date.now())) return;
   permissionProof = null;
-  state.stop("Location permission was revoked. Stopping avatar sharing…", true);
+  deniedPermissionOwner = owner;
+  const accountWide = state.settings?.consentVersion === "events-map-account-v3";
+  state.stop(accountWide ? "Location permission is off on this device. Your account sharing preference is unchanged." : "Location permission was revoked. Stopping avatar sharing…", !accountWide);
   clearLocalLocation();
   const generation = useLocationAccessStore.getState().generation;
   client.removeQueries({ queryKey: memberMapKeys.nearby(owner) });
   void serialize(async () => {
     if (currentOwner() !== owner) return;
     try {
-      const stopped = await memberMapApi.revoke(owner, "events");
+      const stopped = accountWide ? await memberMapApi.detachSession(owner) : await memberMapApi.revoke(owner, "events");
       if (currentOwner() === owner) {
         useLocationAccessStore.getState().accept(owner, stopped, true, generation);
         client.setQueryData(memberMapKeys.settings(owner), stopped);
       }
     } catch {
-      if (currentOwner() === owner) useLocationAccessStore.getState().stop("Location permission is off. Could not confirm server withdrawal; retry Stop sharing.", true);
+      if (currentOwner() === owner) useLocationAccessStore.getState().stop(accountWide ? "Location permission is off on this device. Its last map location expires within 15 minutes." : "Location permission is off. Could not confirm server withdrawal; retry Stop sharing.", !accountWide);
     }
   });
 }
 
 export function useLocationSettings() {
+  const session = useSyncExternalStore(subscribeSessionLifecycle, getSessionLifecycle, getSessionLifecycle);
   const owner = useAuthStore((s) => s.user?.authId ?? null);
   const state = useLocationAccessStore();
   const client = useQueryClient();
@@ -64,7 +82,7 @@ export function useLocationSettings() {
     setError(null); setFailedEnable(null);
   }, [owner]);
   const query = useQuery({
-    queryKey: memberMapKeys.settings(owner || ""), enabled: !!owner,
+    queryKey: memberMapKeys.settings(owner || ""), enabled: !!owner && session.ready,
     staleTime: 0, retry: 1, refetchInterval: 30_000, refetchOnWindowFocus: true,
     queryFn: async () => {
       if (currentOwner() !== owner) throw new Error("Account changed.");
@@ -76,24 +94,29 @@ export function useLocationSettings() {
       if (currentOwner() === owner && latest.generation === generation) {
         // A failed withdrawal is sticky until a successful retry, not undone by polling.
         latest.accept(owner!, data, true);
-        if (!data.locationEnabled) clearLocalLocation();
+        if (!data.locationEnabled) { clearLocalLocation(); useExactDistanceStore.getState().clear(); useExactDistanceStore.getState().confirmWithdrawal(owner!); }
       }
       return data;
     },
   });
   useEffect(() => { if (query.isError && useLocationAccessStore.getState().owner === owner) { useLocationAccessStore.getState().stop(); clearLocalLocation(); } }, [query.isError, owner]);
+  useEffect(() => {
+    if (session.ready && owner) void query.refetch({ cancelRefetch: true });
+  }, [session.epoch, session.ready, owner]);
   const settings = state.owner === owner ? state.settings : null;
-  const enabled = state.owner === owner && !state.blocked && settings?.locationEnabled === true && !query.isError;
+  const enabled = session.ready && state.owner === owner && !state.blocked && settings?.locationEnabled === true && !query.isError;
   const sharing = enabled && mapGrantActive(settings, now);
   const update = useCallback(async (kind: "overall" | "sharing", next: boolean) => {
     if (!owner || currentOwner() !== owner) return;
     errorGeneration.current += 1;
     setBusy(true); setError(null); setFailedEnable(null);
+    const operationSession = useLocationAccessStore.getState().settings?.sessionKey;
     let mutationGeneration = useLocationAccessStore.getState().generation;
     if (!next) {
+      if (kind === "overall") useExactDistanceStore.getState().beginWithdrawal(owner);
       useLocationAccessStore.getState().stop("Stopping sharing has not yet been confirmed by the server.", true);
       mutationGeneration = useLocationAccessStore.getState().generation;
-      clearLocalLocation();
+      if (kind === "overall") clearLocalLocation();
       await client.cancelQueries({ queryKey: ["member-map-nearby"] });
       client.removeQueries({ queryKey: ["member-map-nearby"] });
     }
@@ -110,10 +133,11 @@ export function useLocationSettings() {
             expectedRevision: fresh.revision,
             locationEnabled: kind === "overall" ? true : fresh.locationEnabled,
             eventsMapEnabled: kind === "sharing",
-            ...(kind === "sharing" ? { consentVersion: "events-map-v1" as const, shareDurationHours: 4 as const } : {}),
+            ...(kind === "sharing" ? { consentVersion: "events-map-account-v3" as const, expectedSessionId: operationSession } : {}),
           });
         }
         if (currentOwner() !== owner) return;
+        if (!next && kind === "overall") useExactDistanceStore.getState().confirmWithdrawal(owner);
         useLocationAccessStore.getState().accept(owner, result, true, mutationGeneration);
         if (next && kind === "sharing" && useLocationAccessStore.getState().generation === mutationGeneration) useLocationAccessStore.getState().activateAvatarSession(owner);
         client.setQueryData(memberMapKeys.settings(owner), result);
@@ -174,10 +198,10 @@ export function useMapSharingConsent(active: boolean) {
   const share = useCallback(async (): Promise<boolean> => {
     if (pending.current || !isForeground() || !activeRef.current || !owner || currentOwner() !== owner) return false;
     const initial = useLocationAccessStore.getState();
-    if (initial.owner !== owner || !initial.hydrationReady || !initial.settings || initial.pendingWithdrawal || locationDurabilityError() || (initial.blocked && initial.settings.locationEnabled)) {
+    if (initial.owner !== owner || !initial.hydrationReady || !initial.settings || !initial.settings.sessionKey || !initial.settings.sessionExpiresAt || Date.parse(initial.settings.sessionExpiresAt) <= Date.now() || initial.pendingWithdrawal || locationDurabilityError() || (initial.blocked && initial.settings.locationEnabled)) {
       setError("Location privacy settings are not ready. Reload settings or retry stopping sharing first."); return false;
     }
-    if (mapGrantActive(initial.settings, Date.now())) return false;
+    if (mapGrantActive(initial.settings, Date.now()) && initial.settings.consentVersion === "events-map-account-v3") return false;
     const request = { owner, revision: initial.settings.revision, writing: false }; pending.current = request;
     const run = lifetime.current, generation = initial.generation;
     const sameOwner = () => currentOwner() === owner && useLocationAccessStore.getState().owner === owner;
@@ -196,8 +220,8 @@ export function useMapSharingConsent(active: boolean) {
       await serialize(() => commitMapConsent({
         allowed, sameOwner, point,
         settings: () => memberMapApi.settings(owner),
-        enable: (revision) => { request.writing = true; return memberMapApi.updateSettings(owner, { expectedRevision: revision, locationEnabled: true, eventsMapEnabled: true, consentVersion: "events-map-v1", shareDurationHours: 4 }); },
-        publish: (settings, coarse) => memberMapApi.publish(owner, { ...coarse, revision: settings.revision }),
+        enable: (revision) => { request.writing = true; return memberMapApi.updateSettings(owner, { expectedRevision: revision, locationEnabled: true, eventsMapEnabled: true, consentVersion: "events-map-account-v3", expectedSessionId: initial.settings!.sessionKey }); },
+        publish: (settings, coarse) => memberMapApi.publish(owner, { ...coarse, revision: settings.revision, expectedSessionId: initial.settings!.sessionKey }),
         revoke: async (owned) => {
           const stopped = await memberMapApi.updateSettings(owner, { expectedRevision: owned.revision, locationEnabled: owned.locationEnabled, eventsMapEnabled: false });
           if (sameOwner()) { useLocationAccessStore.getState().accept(owner, stopped, true, useLocationAccessStore.getState().generation); client.setQueryData(memberMapKeys.settings(owner), stopped); }
@@ -326,7 +350,7 @@ export function useMemberMapPresence(active: boolean) {
       if (Platform.OS === "web" && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active, owner, generation, client]);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (requestPermission = false) => {
     if (!active || !owner || !access.enabled || !locationAllowedFor(owner) || !isForeground()) return;
     const currentGeneration = useLocationAccessStore.getState().generation;
     if (inFlight.current) {
@@ -348,8 +372,7 @@ export function useMemberMapPresence(active: boolean) {
       useLocationAccessStore.getState().accept(owner, fresh);
       if (!allowed()) { setLocalArea(null); clearLocalLocation(); return; }
       // Passive map refresh never opens a permission sheet. The explicit sharing
-      // disclosure (or a separate local-only location action) owns that request.
-      const requestPermission = false;
+      // disclosure or explicit Update my location action owns that request.
       permissionAttempted.current = true;
       const withdrawDeniedPermission = () => {
         if (!allowed()) return;
@@ -360,7 +383,11 @@ export function useMemberMapPresence(active: boolean) {
       const point = await sampleLocation(allowed, requestPermission, locationSucceeded.current, () => {
         // Permission sheets may background the app. Remember only the OS grant,
         // never their obsolete coordinate, so foreground retry works on WebViews.
-        if (activeRef.current && currentOwner() === owner && useLocationAccessStore.getState().generation === request.generation && inFlight.current === request) locationSucceeded.current = true;
+        if (activeRef.current && currentOwner() === owner && useLocationAccessStore.getState().generation === request.generation && inFlight.current === request) {
+          deniedPermissionOwner = null;
+          locationSucceeded.current = true;
+          permissionProof = { owner, generation: request.generation };
+        }
       }, () => {
         if (inFlight.current === request) withdrawDeniedPermission();
       });
@@ -368,7 +395,7 @@ export function useMemberMapPresence(active: boolean) {
       if (!point) {
         locationSucceeded.current = false;
         setLocalArea(null);
-        setError("Location access is off or unavailable. Allow location in your browser or device settings to center the map automatically.");
+        setError("Your device location needs confirmation in this browser or app. Tap Update my location to continue. Your sharing preference has not been changed.");
         return;
       }
       if (!Number.isFinite(point.timestamp) || Date.now() - point.timestamp > 60_000 || point.timestamp > Date.now() + 5_000) throw new Error("Your location is stale. The map will try again automatically.");
@@ -378,7 +405,7 @@ export function useMemberMapPresence(active: boolean) {
       try { await serialize(async () => {
         const state = useLocationAccessStore.getState();
         if (!allowed() || !mapGrantActive(state.settings, Date.now())) return;
-        await memberMapApi.publish(owner, { ...coarse, revision: state.settings!.revision, observedAt: new Date(point.timestamp).toISOString() });
+        await memberMapApi.publish(owner, { ...coarse, revision: state.settings!.revision, expectedSessionId: state.settings!.sessionKey, observedAt: new Date(point.timestamp).toISOString() });
         if (allowed()) await client.invalidateQueries({ queryKey: memberMapKeys.nearby(owner) });
       }); } catch (cause) {
         // Local centering and public avatar publication are separate. A failed
@@ -409,7 +436,7 @@ export function useMemberMapPresence(active: boolean) {
   }, [active, owner, generation, access.enabled, access.sharing, refresh]);
   const area = active && access.enabled && localArea?.owner === owner && localArea.generation === generation && Date.parse(localArea.expiresAt) > now
     ? { latitude: localArea.latitude, longitude: localArea.longitude, expiresAt: localArea.expiresAt } : null;
-  return { error, isUpdating, area, refresh };
+  return { error, isUpdating, area, refresh, requestLocation: () => refresh(true) };
 }
 
 export function useNearbyMembers(active: boolean) {

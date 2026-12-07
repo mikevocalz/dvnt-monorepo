@@ -16,6 +16,7 @@ async function fixture() {
   await db.exec(readFileSync(resolve(root,'scripts/fixtures/story-share/schema.sql'),'utf8'));
   await db.exec(readFileSync(resolve(root,'apps/mobile/supabase/migrations/20261015033000_messages_operation_id.sql'),'utf8'));
   await db.exec(migration);
+  await db.exec(readFileSync(resolve(root, 'apps/mobile/supabase/migrations/20261201222500_editorial_story_share_attribution.sql'), 'utf8'));
   return db;
 }
 async function share(db, {id=101,type='post',op=uuid(1),auth='fixture-sharer',viewer=null,visibility='public'}={}) {
@@ -320,5 +321,33 @@ test('playback RPC binds JWT actor to expected viewer and never elevates RLS or 
     await actor('fixture-sharer');
     await assert.rejects(playback(created.story.id),/permission denied/,'read failures must be errors, never a cached permissive fallback');
     await db.exec('RESET ROLE');
+  } finally { await db.close(); }
+});
+
+test('published managed editorial post shares with attribution and playback, without author notification', async () => {
+  const db = await fixture();
+  try {
+    await db.exec(`
+      INSERT INTO users(id,username,account_kind) VALUES (5,'fixture-cosmic','editorial'), (6,'no-login-member','member');
+      INSERT INTO posts(id,author_id,content) VALUES (106,5,'Daily horoscope'),(107,5,'Missing publication'),(108,6,'Not an editorial author');
+      INSERT INTO posts_media VALUES ('106_0',106,0,'image','https://fixture.invalid/horoscope.jpg',NULL);
+      INSERT INTO editorial_accounts VALUES ('00000000-0000-4000-8000-000000000201',5,'active');
+      INSERT INTO editorial_content VALUES ('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000201','published',106);
+    `);
+    const created = await share(db,{id:106});
+    assert.equal(created.ok,true);
+    assert.equal(created.story.sharedSource.author.username,'fixture-cosmic');
+    assert.equal(created.story.mediaUrl,'https://fixture.invalid/horoscope.jpg');
+    assert.equal(created.notification.status,'skipped_privacy');
+    assert.deepEqual(await share(db,{id:106}),created);
+    assert.deepEqual(await counts(db),{stories:1,messages:0,media:1,conversations:0,requests:1});
+    await db.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claims','{"sub":"fixture-sharer"}',false)`);
+    const playback=(await db.query('SELECT get_story_share_for_playback($1::integer,1) value',[Number(created.story.id)])).rows[0].value;
+    assert.equal(playback.shared_source.author.username,'fixture-cosmic');
+    await db.exec('RESET ROLE');
+    assert.equal((await share(db,{id:107,op:uuid(2)})).code,'source_unavailable');
+    assert.equal((await share(db,{id:108,op:uuid(3)})).code,'source_unavailable');
+    await db.exec('UPDATE editorial_accounts SET status=\'inactive\' WHERE user_id=5');
+    assert.equal((await share(db,{id:106,op:uuid(4)})).code,'source_unavailable');
   } finally { await db.close(); }
 });

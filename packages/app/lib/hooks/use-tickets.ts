@@ -297,8 +297,14 @@ export function useEventTickets(eventId: string) {
 /** Ticket types for an event */
 export function useTicketTypes(eventId: string) {
   return useQuery({
-    queryKey: qk.tickets.types(eventId),
+    queryKey: [...qk.tickets.types(eventId), "active-v2"],
     queryFn: () => ticketsApi.getTicketTypes(eventId),
+    // Buyers cannot subscribe to secret-bearing base rows after RLS lockdown.
+    // Poll only the mounted foreground catalog so edits/capacity stay fresh.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     enabled: !!eventId,
     staleTime: STALE_TIMES.events,
     gcTime: GC_TIMES.short,

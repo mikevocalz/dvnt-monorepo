@@ -42,6 +42,11 @@ export type TextPostSlide = {
 };
 
 export type PostMediaItem = {
+  /** Stable row identity, only included in an owner’s detail response. */
+  mediaId?: string;
+  order?: number;
+  postId?: string;
+  expiresAt?: number;
   type: MediaKind;
   url: string;
   thumbnail?: string;
@@ -71,6 +76,8 @@ export type Post = {
   createdAt?: string;
   location?: string;
   isNSFW?: boolean;
+  isSpicyLocked?: boolean;
+  spicyAccessViewerId?: string | null;
   thumbnail?: string; // First media thumbnail for grid display
   type?: MediaKind; // Primary media type
   hasMultipleImages?: boolean; // Has carousel/multiple media

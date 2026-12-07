@@ -1,3 +1,4 @@
+import { protectedPostMediaEnabled } from "./media/post-media-delivery";
 /**
  * TanStack Query Persistence — MMKV-backed
  *
@@ -40,17 +41,13 @@ try {
  * Keep this list tight — only data needed for instant boot.
  */
 const PERSISTED_KEY_PREFIXES = [
+  // Post payloads and activity previews must be reauthorized after every launch.
   "stories", // stories bar (above the fold — must render instantly)
-  "posts", // feed pages
   "messages", // unread counts, conversations, filtered inbox
   "profile", // my profile
-  "notifications", // notification list
   "badges", // notification badges
   "events", // events list, my events, liked events
   "tickets", // holder tickets + QR payloads (ticketKeys.all=["tickets"]) — WS-8 door flow must work cold/offline; refreshed by the WS-11 ticket-freshness background job
-  "profilePosts", // user's own posts grid on profile tab
-  "bookmarks", // saved/bookmarked post IDs
-  "activities", // transformed notification activities for instant notifications tab
 ];
 
 /**
@@ -60,6 +57,8 @@ const PERSISTED_KEY_PREFIXES = [
 function shouldPersistQuery(queryKey: readonly unknown[]): boolean {
   if (!queryKey || queryKey.length === 0) return false;
   const prefix = String(queryKey[0]);
+  // These families can contain embedded post snapshots. Leases are memory-only.
+  if (protectedPostMediaEnabled() && ["profile", "messages", "stories"].includes(prefix)) return false;
   return PERSISTED_KEY_PREFIXES.includes(prefix);
 }
 
@@ -128,6 +127,7 @@ export const queryPersister = createSyncStoragePersister({
   storage: mmkvStorage,
   key: STORAGE_KEY,
   throttleTime: 2000, // Batch writes: persist at most once per 2s
+  deserialize: (raw) => filterPersistedClient(JSON.parse(raw)),
   serialize: (data) => {
     const filtered = filterPersistedClient(data);
     return JSON.stringify(filtered);
@@ -141,7 +141,7 @@ export const queryPersister = createSyncStoragePersister({
 export const persistOptions = {
   persister: queryPersister,
   maxAge: 30 * 60 * 1000, // 30 min — matches gcTime
-  buster: "v12", // v12: evict pre-attendee-privacy event profile previews
+  buster: "v13", // v13: evict post payloads predating per-viewer follow authorization
 };
 
 /**
@@ -159,7 +159,7 @@ export function checkAndClearCacheOnOTAUpdate(): void {
     if (!queryMmkv) return;
 
     const previousVersion = queryMmkv.getString(OTA_VERSION_KEY);
-    const currentVersion = "v12"; // Must match buster version
+    const currentVersion = "v13"; // Must match buster version
 
     if (previousVersion !== currentVersion) {
       console.log(

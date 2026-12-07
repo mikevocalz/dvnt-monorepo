@@ -1,4 +1,5 @@
 "use client";
+import { useHandoffUploadLease } from "@dvnt/app/lib/media/use-handoff-upload-lease";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImageIcon, ImagePlus, Trash2 } from "lucide-react";
@@ -25,6 +26,8 @@ interface Props {
   onPendingChange: (pending: boolean) => void;
   columns?: number;
 }
+
+const MEDIA_CHECK_TIMEOUT_MS = 30_000;
 
 const isHeic = (mime?: string) => mime === "image/heic" || mime === "image/heif";
 
@@ -82,6 +85,15 @@ function LivePreview({ media, motionURI, label }: { media: MediaAsset; motionURI
   </>;
 }
 
+function MediaPreview({media,index,name}:{media:MediaAsset;index:number;name:string}) {
+  const preview=useHandoffUploadLease(media);
+  if(!preview)return <div role="img" aria-label="Upload preview unavailable" className="h-full w-full bg-[#161616]" />;
+  const motionURI=preview.kind === "livePhoto" ? preview.pairedVideoUri : preview.type === "video" ? preview.uri : undefined;
+  return preview.kind === "livePhoto" && motionURI ? <LivePreview media={preview} motionURI={motionURI} label={`Live Photo ${index+1} motion preview`} /> :
+    motionURI ? <video src={motionURI} controls muted loop playsInline preload="metadata" aria-label={`Video ${index+1} motion preview`} className="h-full w-full object-cover" /> :
+    <StillPreview src={preview.uri} mime={preview.mimeType} name={name} />;
+}
+
 /** One file entry for ordinary media and user-associated Live Photo originals. */
 export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beginUpdate, onPendingChange, columns = 2 }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -93,6 +105,11 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     setPending(label);
   };
   const invalidate = () => { version.current += 1; changePending(null); };
+  const expire = (operation: number, notice: string) => setTimeout(() => {
+    if (operation !== version.current) return;
+    invalidate();
+    setError(notice);
+  }, MEDIA_CHECK_TIMEOUT_MS);
   const notifyExternalPending = useEffectEvent((value: boolean) => onPendingChange(value));
   useEffect(() => {
     // Synchronize the reader lifecycle with an externally replaced draft.
@@ -114,7 +131,8 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     const operation = ++version.current;
     const commit = beginUpdate();
     const original = selectedMedia;
-    changePending("Checking selected files…");
+    changePending("Adding media…");
+    const deadline = expire(operation, "Couldn’t add those files in time. Your draft is unchanged.");
     try {
       const result = await readBrowserMediaFiles(files, { isCurrent: () => operation === version.current });
       if (operation !== version.current) { releaseUnselectedBrowserMedia(result.assets, original); return; }
@@ -134,6 +152,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     } catch {
       if (operation === version.current) setError("Could not read those files. Your existing items are unchanged; choose the files again to retry.");
     } finally {
+      clearTimeout(deadline);
       if (operation === version.current) changePending(null);
     }
   };
@@ -150,7 +169,8 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
       return;
     }
     const operation = ++version.current;
-    changePending("Checking motion for this photo…");
+    changePending("Adding Live Photo motion…");
+    const deadline = expire(operation, "Checking that motion timed out. The files remain separate. Choose the motion again to retry.");
     try {
       const result = await associateBrowserMedia(selectedMedia, stillId, motionId);
       if (operation !== version.current) return;
@@ -160,6 +180,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     } catch {
       if (operation === version.current) setError("Could not read that motion. The files remain separate; choose the motion again to retry.");
     } finally {
+      clearTimeout(deadline);
       if (operation === version.current) changePending(null);
     }
   };
@@ -189,7 +210,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
   return <section className="mt-3" aria-label="Post media">
     <input ref={input} type="file" multiple hidden accept={BROWSER_MEDIA_ACCEPT} aria-label="Choose photos or videos" onChange={e => void pick(e)} />
     <button type="button" onClick={() => input.current?.click()} disabled={disabled || selectedMedia.length >= MAX_BROWSER_REVIEW_FILES}
-      aria-describedby="browser-media-help" className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
+      aria-describedby="browser-media-help" aria-busy={pending !== null} className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
       <ImagePlus size={20} />Add Photos or Videos
     </button>
     <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")}. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
@@ -206,21 +227,14 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
     {selectedMedia.length > MAX_BROWSER_POST_MEDIA ? <p role="alert" className="mt-2 text-sm text-amber-200">
       {selectedMedia.length} files are in review. Pair matching photo and motion files, or remove items, to reach {MAX_BROWSER_POST_MEDIA} or fewer before sharing.
     </p> : null}
-    {pending ? <div className="mt-3 flex items-center justify-between gap-3 text-sm text-cyan-200" data-browser-media-pending>
-      <span role="status">{pending}</span><button type="button" onClick={() => { invalidate(); setError(null); }} className="underline">Cancel checking</button>
-    </div> : null}
     {error ? <p role="alert" className="mt-3 whitespace-pre-line text-sm text-red-300">{error}</p> : null}
     {selectedMedia.length ? <div className="mt-4 grid gap-4" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       {selectedMedia.map((media, index) => {
         const paired = (media as BrowserPairedMedia).browserPair;
-        const motionURI = media.kind === "livePhoto" ? media.pairedVideoUri : media.type === "video" ? media.uri : undefined;
         const name = media.fileName || `photo ${index + 1}`;
         return <div key={media.id} className="min-w-0 overflow-hidden rounded-2xl bg-[#111]" data-browser-media-id={media.id} data-browser-media-kind={media.kind}>
           <div className="relative aspect-[4/5]">
-            {media.kind === "livePhoto" && motionURI ? <LivePreview media={media} motionURI={motionURI} label={`Live Photo ${index + 1} motion preview`} /> :
-              motionURI ? <video src={motionURI} controls muted loop playsInline preload="metadata"
-                aria-label={`Video ${index + 1} motion preview`} className="h-full w-full object-cover" /> :
-              <StillPreview src={media.uri} mime={media.mimeType} name={name} />}
+            <MediaPreview media={media} index={index} name={name} />
             <div className="absolute left-2 right-2 top-2 flex items-center justify-between gap-2">
               <button type="button" onClick={() => remove(media.id)} disabled={disabled} aria-label={`Remove ${name}`} className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-500/90 text-white disabled:opacity-30"><Trash2 size={14} /></button>
               {media.kind === "livePhoto" ? <span className="pointer-events-none rounded-md bg-black/70 px-2 py-1 text-[10px] font-semibold">LIVE</span> : null}

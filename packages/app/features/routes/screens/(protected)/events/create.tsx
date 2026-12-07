@@ -1,3 +1,4 @@
+import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
@@ -16,6 +17,7 @@ import {
   Switch,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
 import { useNavigation } from "expo-router";
@@ -49,7 +51,6 @@ import {
   ChevronRight,
   Check,
   Eye,
-  Radio,
 } from "lucide-react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
@@ -176,6 +177,7 @@ const SUGGESTED_TAGS = [
 
 function CreateEventScreenContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -346,6 +348,7 @@ function CreateEventScreenContent() {
     setIsSavingDraft(true);
     try {
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -362,7 +365,7 @@ function CreateEventScreenContent() {
     } finally {
       setIsSavingDraft(false);
     }
-  }, [setIsSavingDraft, showToast]);
+  }, [queryClient, setIsSavingDraft, showToast]);
 
   // Convert ISO strings to Date objects for pickers
   const eventDate = useMemo(() => new Date(eventDateISO), [eventDateISO]);
@@ -1150,6 +1153,14 @@ function CreateEventScreenContent() {
         bottomOffset={100}
         enabled={true}
       >
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/(protected)/events/host" as any)}
+          disabled={isSubmitting || isSavingDraft}
+          className="self-end justify-center px-3 min-h-11 mb-2"
+        >
+          <Text className="text-sm font-semibold text-foreground">Saved drafts</Text>
+        </Pressable>
         {/* Step Progress Indicator */}
         <View className="flex-row items-center justify-center gap-2 mb-6">
           {WIZARD_STEPS.map((step, idx) => {
@@ -1840,40 +1851,8 @@ function CreateEventScreenContent() {
         {/* ==================== STEP 1: MEDIA ==================== */}
         {currentStep === 1 && (
           <>
-            {/* Sneaky Lynk room — same control and copy as the web create
-                screen. Says what it DOES, not what it is: a toggle whose
-                consequence is a second object being created has to name that
-                consequence before the tap, not after. */}
             <View className="mb-6">
-              <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Sneaky Lynk Room
-              </Text>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: attachLynkRoom }}
-                onPress={() => setAttachLynkRoom(!attachLynkRoom)}
-                className="flex-row items-start gap-3 bg-card rounded-2xl px-4 py-4"
-              >
-                <View className="w-10 h-10 rounded-xl bg-primary/20 items-center justify-center">
-                  <Radio size={20} color={colors.primary} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-foreground font-semibold">
-                    Host this event in a Sneaky Lynk
-                  </Text>
-                  <Text className="text-xs text-muted-foreground mt-0.5 leading-5">
-                    Creates a private video room. Guests RSVP and wait until you start
-                    it from the event page. Leave ticket sales off for free entry.
-                    Your Sneaky Lynk hosting plan’s time and capacity limits still apply.
-                  </Text>
-                </View>
-                <Switch
-                  value={attachLynkRoom}
-                  onValueChange={setAttachLynkRoom}
-                  trackColor={{ false: "#374151", true: colors.primary }}
-                  thumbColor="#fff"
-                />
-              </Pressable>
+              <EventLynkSetup enabled={attachLynkRoom} onChange={setAttachLynkRoom} />
             </View>
 
             {/* YouTube Video URL */}
@@ -3189,7 +3168,7 @@ function CreateEventScreenContent() {
                 Created post-publish alongside tiers (see handleCreateEvent). */}
             <View className="mt-3">
               <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                Add-ons (Optional)
+                Ticket add-ons (optional)
               </Text>
               <AddonsEditorNative
                 addons={addons}
@@ -3336,6 +3315,8 @@ function CreateEventScreenContent() {
             <Text className="text-lg font-semibold text-foreground mb-2">
               Review Your Event
             </Text>
+
+            <EventLynkSetup enabled={attachLynkRoom} />
 
             {/* Title */}
             <View className="bg-card rounded-2xl p-4">

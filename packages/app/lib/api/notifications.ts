@@ -1,20 +1,29 @@
+import { getFollowIdentity, assertFollowIdentity } from "@dvnt/app/lib/auth/follow-identity";
+import { getOwnFollowRelationships } from "@dvnt/app/lib/api/follow-relationships";
+import { notificationSemanticType } from "../activity/notification-semantic-type";
 import type { ActivityCursor } from "../activity/activity-history";
 import { supabase } from "../supabase/client";
 import { DB } from "../supabase/db-map";
 import { getCurrentUserIdSync } from "./auth-helper";
 import { requireBetterAuthToken } from "../auth/identity";
+import { requireNotificationAccess } from "./notification-access";
 
 // Type exports for activity-store compatibility
 export type NotificationType =
   | "like"
   | "comment"
   | "follow"
+  | "follow_request"
+  | "follow_request_approved"
   | "mention"
   | "tag"
   | "event_invite"
   | "event_update"
   | "message"
   | "room_invite"
+  | "lynk_cohost_invited"
+  | "lynk_cohost_accepted"
+  | "lynk_cohost_declined"
   | "sneaky_lynk";
 
 export interface Notification {
@@ -57,6 +66,8 @@ export interface Notification {
   commentId: string | null;
   /** Inline activity payload (e.g. broadcast body, change summary). */
   payload?: {
+    event_id?: string | number;
+    eventId?: string | number;
     title?: string;
     body?: string;
     summary?: string;
@@ -436,13 +447,11 @@ export const notificationsApi = {
    */
   async getNotifications(limit: number = 50, cursor?: ActivityCursor) {
     try {
-      const userId = getCurrentUserIdSync();
-      // Throw, never return an empty page. The activity query is keyed on the
-      // auth store's id while this reads the identity module's, so on a cold
-      // start one can be ready a tick before the other. Returning `[]` there
-      // let TanStack cache "no notifications" into MMKV and the list rendered
-      // its empty state over rows that exist.
-      if (!userId) throw new Error("notifications: no authenticated user yet");
+      const followIdentity = getFollowIdentity();
+      assertFollowIdentity(followIdentity);
+      const access = await requireNotificationAccess();
+      const { userId } = access;
+      access.assertCurrent();
 
       if (cursor && (!/^[1-9]\d*$/.test(cursor.id) || !Number.isSafeInteger(Number(cursor.id)) ||
         !/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.createdAt) || !Number.isFinite(Date.parse(cursor.createdAt)))) {
@@ -473,11 +482,13 @@ export const notificationsApi = {
         .eq("recipient_id", userId)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
-        .limit(limit);
+        .limit(limit)
+        .setHeader("x-dvnt-bridge-epoch", access.requestEpoch);
       if (cursor) pageQuery = pageQuery.or(
         `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
       );
       const { data, error, count } = await pageQuery;
+      access.assertCurrent();
 
       if (error) {
         console.error(
@@ -684,7 +695,7 @@ export const notificationsApi = {
         }
       }
 
-      // Batch-query follows table: which actors does the viewer follow?
+      // Verified-session relationship read, independent of installed-client RLS transport.
       const actorIds = [
         ...new Set(
           (data || [])
@@ -692,20 +703,17 @@ export const notificationsApi = {
             .filter((id: any) => id != null),
         ),
       ];
+      assertFollowIdentity(followIdentity);
+      if (Number(followIdentity.viewerId) !== Number(userId)) throw new Error("Account changed");
       let viewerFollowsSet = new Set<number>();
       if (actorIds.length > 0) {
-        const { data: followRows } = await supabase
-          .from("follows")
-          .select("following_id")
-          .eq("follower_id", userId)
-          .in("following_id", actorIds);
-        if (followRows) {
-          viewerFollowsSet = new Set(
-            followRows.map((r: any) => r.following_id),
-          );
+        for (let offset = 0; offset < actorIds.length; offset += 100) {
+          const relationships = await getOwnFollowRelationships(actorIds.slice(offset, offset + 100).map(Number), followIdentity);
+          relationships.filter(row => row.isFollowing).forEach(row => viewerFollowsSet.add(row.targetId));
         }
       }
 
+      assertFollowIdentity(followIdentity);
       const docs = (data || []).map((n: any) => {
         const actorInfo = n.actor
           ? {
@@ -746,7 +754,7 @@ export const notificationsApi = {
 
         return {
           id: String(n.id),
-          type: n.type,
+          type: notificationSemanticType(n.type, n.entity_payload) as NotificationType,
           message: "",
           read: !!n.read_at,
           readAt: n.read_at || undefined,
@@ -771,6 +779,7 @@ export const notificationsApi = {
         };
       });
 
+      access.assertCurrent();
       const last = rawNotifications[rawNotifications.length - 1];
       return { docs, totalDocs: count || 0, headCursor: rawNotifications[0]
         ? { createdAt: String(rawNotifications[0].created_at), id: String(rawNotifications[0].id) } : null,
@@ -833,21 +842,22 @@ export const notificationsApi = {
    */
   async markAsRead(notificationId: string) {
     try {
-      const userId = getCurrentUserIdSync();
-      if (!userId) throw new Error("Not authenticated");
       if (!/^[1-9]\d*$/.test(notificationId) || !Number.isSafeInteger(Number(notificationId))) {
-        throw new Error("Invalid notification");
+        throw new Error("Invalid notification.");
       }
+      const access = await requireNotificationAccess();
+      access.assertCurrent();
       const { data, error } = await supabase
         .from("notifications")
         .update({ read_at: new Date().toISOString() })
         .eq("id", Number(notificationId))
-        .eq("recipient_id", userId)
+        .eq("recipient_id", access.userId)
         .select("id")
-        .maybeSingle();
+        .setHeader("x-dvnt-bridge-epoch", access.requestEpoch);
 
+      access.assertCurrent();
       if (error) throw error;
-      if (!data) throw new Error("Notification was not updated");
+      if (!data?.length) throw new Error("This notification is unavailable for your account.");
       return { success: true };
     } catch (error) {
       console.error("[Notifications] markAsRead error:", error);
@@ -860,14 +870,18 @@ export const notificationsApi = {
    */
   async markAllAsRead() {
     try {
-      const userId = getCurrentUserIdSync();
-      if (!userId) throw new Error("Not authenticated");
+      const access = await requireNotificationAccess();
+      const { userId } = access;
+      access.assertCurrent();
 
       const { error } = await supabase
         .from("notifications")
         .update({ read_at: new Date().toISOString() })
         .eq("recipient_id", userId)
-        .is("read_at", null);
+        .is("read_at", null)
+        .setHeader("x-dvnt-bridge-epoch", access.requestEpoch);
+
+      access.assertCurrent();
 
       if (error) throw error;
       return { success: true };
@@ -889,17 +903,18 @@ export const notificationsApi = {
    */
   async getBadges() {
     try {
-      const userId = getCurrentUserIdSync();
-      if (!userId) throw new Error("Sign in to load notification counts");
-
+      const access = await requireNotificationAccess();
+      access.assertCurrent();
       const { count: unread, error } = await supabase
         .from("notifications")
         .select("*", { count: "exact", head: true })
-        .eq("recipient_id", userId)
-        .is("read_at", null);
+        .eq("recipient_id", access.userId)
+        .is("read_at", null)
+        .setHeader("x-dvnt-bridge-epoch", access.requestEpoch);
 
+      access.assertCurrent();
       if (error) throw error;
-      if (unread == null) throw new Error("Notification count unavailable");
+      if (unread == null) throw new Error("Could not load your notification count. Please try again.");
       return { unread, total: 0 };
     } catch (error) {
       console.error("[Notifications] getBadges error:", error);

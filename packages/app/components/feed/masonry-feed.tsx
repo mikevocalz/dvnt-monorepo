@@ -1,3 +1,6 @@
+import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
 /**
  * MasonryFeed
  *
@@ -341,12 +344,16 @@ interface MasonryCellProps {
   onPress: (id: string) => void;
 }
 
-const MasonryCell = memo(function MasonryCell({
-  post,
+const MasonryCell = memo(function MasonryCell(props: MasonryCellProps) {
+  return useSpicyPostLocked(props.post) ? <View style={{ width: props.width, marginBottom: COLUMN_GAP }}><SpicyFollowGate postId={props.post.id} presentation="feed" author={props.post.author} height={props.height} /></View> : <UnlockedMasonryCell {...props} />;
+});
+const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
+  post: rawPost,
   width,
   height,
   onPress,
 }: MasonryCellProps) {
+  const post = useLeasedPost(rawPost)!;
   const bookmarkedPosts = useBookmarkStore((s) => s.bookmarkedPosts);
   const isBookmarked = bookmarkedPosts.includes(post.id);
   const toggleBookmark = useToggleBookmark();
@@ -600,9 +607,10 @@ export function MasonryFeed() {
   const scrollToTopTrigger = useFeedScrollStore((s) => s.scrollToTopTrigger);
 
   useEffect(() => {
-    if (scrollToTopTrigger > 0 && listRef.current) {
+    if (scrollToTopTrigger > useFeedScrollStore.getState().consumedTrigger && listRef.current) {
       listRef.current.scrollToOffset?.({ offset: 0, animated: true });
       resetFeedScroll();
+      useFeedScrollStore.getState().consumeScrollToTop(scrollToTopTrigger);
     }
   }, [scrollToTopTrigger]);
 

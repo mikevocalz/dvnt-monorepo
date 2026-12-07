@@ -1,3 +1,7 @@
+import { usePostMediaLease } from "@dvnt/app/lib/media/use-post-media-lease";
+import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
+import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
+import { MemberDistanceBadge } from "./member-distance-badge";
 /**
  * FeedPost — DVNT feed post item (immersive overlay redesign)
  *
@@ -126,6 +130,8 @@ interface FeedPostProps {
   timeAgo: string;
   location?: string;
   isNSFW?: boolean;
+  isSpicyLocked?: boolean;
+  spicyAccessViewerId?: string | null;
   onShowLikes?: (postId: string) => void;
   guestMode?: boolean;
   onGuestGate?: (reason: PublicGateReason) => void;
@@ -407,7 +413,7 @@ function FeedPostVideo({
 function FeedPostComponent({
   id,
   author,
-  media,
+  media: rawMedia,
   kind,
   textTheme,
   caption,
@@ -423,6 +429,7 @@ function FeedPostComponent({
   guestMode = false,
   onGuestGate,
 }: FeedPostProps) {
+  const media = usePostMediaLease(id, rawMedia);
   const router = useRouter();
   const { colors } = useColorScheme();
   const queryClient = useQueryClient();
@@ -816,6 +823,7 @@ function FeedPostComponent({
                   >
                     {author?.username}
                   </Text>
+                  <MemberDistanceBadge username={guestMode ? null : author?.username} />
                   <Text
                     numberOfLines={1}
                     style={{
@@ -1203,6 +1211,7 @@ function FeedPostComponent({
                   >
                     {author?.username}
                   </Text>
+                  <MemberDistanceBadge username={guestMode ? null : author?.username} />
                   {location ? (
                     <Text
                       numberOfLines={1}
@@ -1389,4 +1398,6 @@ function FeedPostComponent({
   );
 }
 
-export const FeedPost = memo(FeedPostComponent);
+export const FeedPost = memo(function FeedPost(props: FeedPostProps) {
+  return useSpicyPostLocked(props) ? <SpicyFollowGate postId={props.id} presentation="feed" author={props.author} /> : <FeedPostComponent {...props} />;
+});

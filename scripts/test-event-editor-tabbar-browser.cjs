@@ -18,6 +18,8 @@ function options(file) {
   return [...read(file).matchAll(/export const [A-Z_]+[^=]*= \[[\s\S]*?\n\];/g)].map(m => m[0]).join('\n');
 }
 const mocks = {
+  // Layout-only cache boundary. Publishing is forbidden by the mutation fixture.
+  '@tanstack/react-query': `const client={invalidateQueries:async()=>{}};export const useQueryClient=()=>client;`,
     // This fixture covers layout; unread data/lifecycle is exercised separately.
     '@dvnt/app/lib/hooks/use-notifications-query': `export const useBadges=()=>({data:{unread:0,total:0}});`,
     '@dvnt/app/lib/hooks/use-messages': `export const useUnreadMessageCount=()=>({data:0,spamCount:0});`,
@@ -28,8 +30,9 @@ const mocks = {
   '@dvnt/app/lib/stores/auth-store': `const state={user:{id:'fixture-owner',username:'member'},isAuthenticated:true,_hasHydrated:true}; export const useAuthStore=selector=>selector(state); useAuthStore.getState=()=>state; useAuthStore.subscribe=()=>()=>{};`,
   '@dvnt/app/lib/stores/ui-store': `export const useUIStore=selector=>selector({showToast:()=>{}});`,
   '@dvnt/app/lib/mmkv-zustand': `export const mmkvStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};`,
+  '@dvnt/app/lib/hooks/use-event-role': `export const useEventRole=()=>({role:'owner',hasResolved:true,isPending:false,isPaused:false,isError:false,refetch:async()=>{}});`,
   '@dvnt/app/lib/hooks/use-events': `const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2026-12-31T20:00:00Z',event_tz:'America/New_York',location:'Test venue',category:'party',price:0,visibility:'public'}; export const useEvent=()=>({data:event,isLoading:false}); export const useCreateEvent=()=>({isPending:false,mutateAsync:async()=>{throw Error('publishing forbidden in layout test')}}); export const useUpdateEvent=useCreateEvent;`,
-  '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=>()=>{};`,
+  '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=>(action)=>{window.editorFixture.guards=(window.editorFixture.guards||[]).concat(action)};`,
   '@dvnt/app/lib/hooks/use-places-autocomplete': `export const usePlacesAutocomplete=()=>({predictions:[],isLoading:false,onChangeText:()=>{},onSelectPrediction:()=>{}});`,
   '@dvnt/app/lib/hooks/use-event-media-preupload': `export const useEventMediaPreupload=()=>{};`,
   '@dvnt/app/lib/media/use-event-flyer-preparation.web': `export const useEventFlyerPreparation=()=>({isPreparing:false,isBusy:()=>false,prepare:async()=>null,cancel:()=>{}});`,
@@ -38,11 +41,11 @@ const mocks = {
   '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>({})};`,
   '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={};`,
   '@dvnt/app/lib/server-upload': `export const uploadToServer=()=>{throw Error('upload forbidden')};`,
-  '@dvnt/app/lib/api/privileged': `export const inviteEventGuests=()=>{};`,
+  '@dvnt/app/lib/api/privileged': `export const inviteEventGuests=()=>{}; export const syncAuthUser=()=>{throw Error('auth sync forbidden in editor layout test')};`,
   '@dvnt/app/lib/api/users': `export const usersApi={searchUsers:async()=>[]};`,
   '@dvnt/app/lib/api/events': `export const eventsApi={};`,
   '@dvnt/app/lib/api/event-drafts': `export const eventDraftsApi={saveCurrent:async()=>({revision:1})};`,
-  '@dvnt/app/lib/auth-client': `export const getAuthToken=async()=>{throw Error('network forbidden in layout test')};`,
+  '@dvnt/app/lib/auth-client': `export const getAuthToken=async()=>{throw Error('network forbidden in layout test')}; export const getSession=getAuthToken; export const resumeAuthSession=getAuthToken;`,
   '@dvnt/app/lib/auth/identity': `export const getAuthIdFromStore=()=> 'fixture-owner'; export const requireBetterAuthToken=()=> {throw Error('network forbidden')};`,
   '@dvnt/app/lib/stores/event-guest-store': `import {create} from 'zustand'; export const useEventGuestStore=create(()=>({guests:[],results:[],search:'',loading:false,load:async()=>{},reset:()=>{}}));`,
   '@dvnt/ui': `export {FormField} from '${root}/packages/ui/src/form/FormField.web'; export {StickySaveBar} from '${root}/packages/ui/src/form/StickySaveBar.web'; export const useDirtyGuard=()=>{}; export {VenueSearchInput} from '${root}/packages/ui/src/VenueSearchInput';`,
@@ -53,11 +56,16 @@ const mocks = {
 (async()=>{
   let browser, server, page;
   try {
-    await build({bundle:true,jsx:'automatic',tsconfigRaw:{},platform:'browser',format:'iife',outfile:path.join(dir,'app.js'),
+    const built=await build({metafile:true,bundle:true,jsx:'automatic',tsconfigRaw:{},platform:'browser',format:'iife',outfile:path.join(dir,'app.js'),
       nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),
+      // Match Next's platform resolution; web fixtures must never resolve native defaults.
+      resolveExtensions:['.web.ts','.web.tsx','.web.js','.tsx','.ts','.jsx','.js','.json'],
       alias:{'@dvnt/app':path.join(root,'packages/app'),'react-native':'react-native-web'},
       plugins:[{name:'editor-boundaries',setup(b){b.onResolve({filter:/.*/},args=>{
-        const key=mocks[args.path]?args.path:Object.keys(mocks).find(key=>key.startsWith('@dvnt/app/')&&args.path===path.join(root,'packages/app',key.slice('@dvnt/app/'.length)));
+        // Production helpers use relative imports too (e.g. continuation-guard ->
+        // auth-store). Route both spellings to the same auth/storage boundary.
+        const absolute=args.path.startsWith('.')?path.resolve(args.resolveDir,args.path):args.path;
+        const key=mocks[args.path]?args.path:Object.keys(mocks).find(key=>key.startsWith('@dvnt/app/')&&absolute===path.join(root,'packages/app',key.slice('@dvnt/app/'.length)));
         if(key)return {path:key,namespace:'mock'};
       });b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'tsx',resolveDir:root}));}}],
       stdin:{resolveDir:root,loader:'tsx',contents:`
@@ -72,11 +80,14 @@ const mocks = {
           useEffect(()=>{fixture.mounts++},[]);
           return <AppShell><WebAppShell>{path.includes('edit-event')?<EventEditScreen/>:path==='/feed/events/create'?<CreateEventScreen/>:<h1>Feed fixture</h1>}</WebAppShell></AppShell>;
         } createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);`}});
+    const inputs=Object.keys(built.metafile.inputs);
+    assert.ok(inputs.some(file=>file.endsWith('/EventLynkSetup.web.tsx')), 'real web Lynk setup is mounted, not mocked');
+    assert.equal(inputs.some(file=>/features\/live-surface\/native\/|lib\/auth-client\.ts$|lib\/stores\/auth-store\.ts$/.test(file)),false,'native graph and live authentication must not escape the fixture boundaries');
     // Compile production Tailwind classes with the production theme/preflight.
     const tw=path.dirname(require.resolve('tailwindcss/package.json'));
     const globals=read('apps/web/src/app/(frontend)/globals.css');
     const plain=globals.slice(globals.indexOf('/* ── Deviant brand tokens'));
-    const sources=['packages/app/features/events/event-create.web.tsx','packages/app/features/events/event-edit.web.tsx','packages/app/features/events/create/addons-editor.web.tsx','packages/app/features/events/ui/event-publication-picker.web.tsx','packages/app/features/events/ui/event-zone-picker.web.tsx','packages/app/components/web-app-shell.web.tsx','packages/ui/src/form/StickySaveBar.web.tsx','packages/ui/src/form/FormField.web.tsx'];
+    const sources=['packages/app/features/events/ui/EventLynkSetup.web.tsx','packages/app/features/events/event-create.web.tsx','packages/app/features/events/event-edit.web.tsx','packages/app/features/events/create/addons-editor.web.tsx','packages/app/features/events/ui/event-publication-picker.web.tsx','packages/app/features/events/ui/event-zone-picker.web.tsx','packages/app/components/web-app-shell.web.tsx','packages/ui/src/form/StickySaveBar.web.tsx','packages/ui/src/form/FormField.web.tsx'];
     const candidates=sources.flatMap(p=>read(p).match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[]);
     const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities important;\n'+plain);
     fs.writeFileSync(path.join(dir,'style.css'),compiler.build(candidates));
@@ -115,6 +126,29 @@ const mocks = {
       assert.deepEqual(small,[],'editable mobile controls must not trigger iOS focus zoom');
     };
     await bar.waitFor();await pinned('initial create');await fits('initial create');await readable();
+    const publish=page.getByRole('button',{name:'Publish',exact:true});
+    assert.equal(await publish.count(),1,'only one publish action');
+    assert.equal(await publish.evaluate(el=>el.closest('[data-event-publish-footer]')!==null),true);
+    await page.getByRole('button',{name:'More details (optional)'}).click();
+    const bottomPublish=async()=>{
+      // Force the same end-of-form scroll a user can make; Playwright's
+      // scrollIntoViewIfNeeded ignores overlays when a button is already in view.
+      await publish.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await nextFrame();
+      const geometry=await publish.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        const editor=el.closest('[data-dvnt-event-editor]');
+        const fields=[...editor.querySelectorAll('input:not([type="file"]),select,textarea')].filter(n=>n.getBoundingClientRect().height>0);
+        const tab=document.querySelector('[data-dvnt-tab-bar]');
+        return {top:r.top,bottom:r.bottom,height:r.height,lastField:Math.max(...fields.map(n=>n.getBoundingClientRect().bottom)),limit:tab?tab.getBoundingClientRect().top:innerHeight,hit:el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+      });
+      assert.ok(geometry.top>=geometry.lastField,'publish follows every form field');
+      assert.ok(geometry.height>=44,'touch target');
+      assert.ok(geometry.bottom<=geometry.limit,'publish clears navigation '+JSON.stringify(geometry));
+      assert.equal(geometry.hit,true,'publish is unobstructed');
+    };
+    await bottomPublish();
+    await publish.click();await publish.click();
+    assert.deepEqual(await page.evaluate(()=>window.editorFixture.guards),['host_event','host_event'],'every click retains verification guard');
     await page.getByPlaceholder("What's the event called?").fill('Retain this draft');
     const initialMounts=await page.evaluate(()=>window.editorFixture.mounts);
     await page.getByRole('heading',{name:'Tickets',exact:true}).scrollIntoViewIfNeeded();
@@ -138,6 +172,7 @@ const mocks = {
       if(viewport.width<768){await bar.waitFor();await pinned('resize '+JSON.stringify(viewport));await readable();}
       else await bar.waitFor({state:'detached'});
       await fits('resize '+JSON.stringify(viewport));
+      await bottomPublish();
       assert.equal(await page.getByPlaceholder("What's the event called?").inputValue(),'Retain this draft');
       assert.equal(await page.evaluate(()=>window.editorFixture.mounts),initialMounts);
     }

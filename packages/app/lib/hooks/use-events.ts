@@ -14,7 +14,6 @@ import {
   useQuery,
   useMutation,
   useQueryClient,
-  keepPreviousData,
 } from "@tanstack/react-query";
 import {
   eventsApi as eventsApiClient,
@@ -125,8 +124,7 @@ function findEventInCache(
 }
 
 // Fetch all events with optional filters
-// placeholderData: keepPreviousData keeps old results visible while new filter query loads
-// This prevents UI "jump" when toggling filter pills
+// Mode changes must not retain results from the previous Sweet/Spicy query.
 // Haversine distance between two lat/lng points in km
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -147,7 +145,7 @@ const LOCATION_FILTER_FETCH_LIMIT = 200;
 
 export function useEvents(filters?: EventFilters) {
   return useQuery({
-    queryKey: eventKeys.list(filters),
+    queryKey: [...eventKeys.list(filters), "spicy-v2"],
     queryFn: async () => {
       const hasClientSideLocationFilter =
         !!filters?.cityName || (filters?.cityLat != null && filters?.cityLng != null);
@@ -225,14 +223,15 @@ export function useEvents(filters?: EventFilters) {
     // Web has no pull-to-refresh — refetch when the tab regains focus so new
     // (or cancelled) events show without a manual reload.
     refetchOnWindowFocus: Platform.OS === "web",
-    placeholderData: keepPreviousData,
+    // Do not keep Spicy results visible while switching back to Sweet.
+    placeholderData: undefined,
   });
 }
 
 // Personalized "For You" events (scored by social + affinity + recency)
 export function useForYouEvents() {
   return useQuery({
-    queryKey: eventKeys.forYou(),
+    queryKey: [...eventKeys.forYou(), "spicy-v2"],
     queryFn: () => eventsApiClient.getForYouEvents(),
     // Same rationale as useEvents — events can be cancelled at any time
     // by hosts, so the personalized list must also revalidate on mount.
@@ -289,10 +288,10 @@ export function useUpcomingEvents() {
 }
 
 // Fetch past events
-export function usePastEvents() {
+export function usePastEvents(nsfw = false) {
   return useQuery({
-    queryKey: eventKeys.past(),
-    queryFn: () => eventsApiClient.getPastEvents(),
+    queryKey: [...eventKeys.past(), { nsfw }],
+    queryFn: () => eventsApiClient.getPastEvents(20, nsfw),
   });
 }
 
@@ -338,8 +337,14 @@ function buildEventCachePatch(updates: any): Record<string, unknown> {
   if (updates.description !== undefined)
     patch.description = updates.description;
   if (updates.location !== undefined) patch.location = updates.location;
-  if (updates.locationName !== undefined)
+  if (updates.locationName !== undefined) {
     patch.location_name = updates.locationName;
+    patch.locationName = updates.locationName;
+  }
+  if (updates.locationAddress !== undefined) {
+    patch.location_address = updates.locationAddress;
+    patch.locationAddress = updates.locationAddress || updates.location || undefined;
+  }
   if (updates.locationLat !== undefined) {
     patch.location_lat = updates.locationLat;
     patch.locationLat = updates.locationLat;
@@ -502,6 +507,7 @@ export function useUpdateEvent() {
             description: r.description,
             location: r.location,
             locationName: r.location_name,
+            locationAddress: r.location_address,
             locationLat: r.location_lat,
             locationLng: r.location_lng,
             price: r.price,
@@ -731,9 +737,11 @@ export function useRsvpEvent() {
     mutationFn: async ({
       eventId,
       status,
+      webContact,
     }: {
       eventId: string;
       status: "going" | "interested" | "not_going";
+      webContact?: { phone?: string };
     }) => {
       // Prevent concurrent RSVP mutations on the same event
       if (pendingRsvpMutations.has(eventId)) {
@@ -744,12 +752,19 @@ export function useRsvpEvent() {
       }
       pendingRsvpMutations.add(eventId);
       try {
+        if (status === "going" && webContact) {
+          // Validate/issue the web pass before displaying a confirmed RSVP.
+          // Repeated issuance is already idempotent for this event+member.
+          const { ticketsApi } = await import("@dvnt/app/lib/api/tickets");
+          const ticket = await ticketsApi.issueRsvpTicket({ eventId, userId: "", webContact });
+          if (!ticket?.id) throw new Error("Could not confirm your RSVP ticket. Please try again.");
+        }
         const result = await eventsApiClient.rsvpEvent(eventId, status);
         // Every "going" RSVP issues a free ticket via the idempotent
         // issue_rsvp_ticket RPC. Web never did this (only native called it), so
         // web RSVPs had no ticket. Best-effort: a ticket hiccup must NOT fail or
         // hang the RSVP — the query invalidation + next RSVP cover stragglers.
-        if (status === "going") {
+        if (status === "going" && !webContact) {
           try {
             const { ticketsApi } = await import("@dvnt/app/lib/api/tickets");
             await ticketsApi.issueRsvpTicket({ eventId, userId: "" });

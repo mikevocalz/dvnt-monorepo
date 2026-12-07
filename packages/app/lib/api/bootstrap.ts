@@ -28,6 +28,8 @@ export interface BootstrapPost {
   textSlides?: TextPostSlide[];
   createdAt: string;
   isNSFW: boolean;
+  isSpicyLocked?: boolean;
+  spicyAccessViewerId?: string | null;
   location: string | null;
   likes: number;
   commentsCount: number;
@@ -40,7 +42,7 @@ export interface BootstrapPost {
     avatar: string;
     verified: boolean;
   };
-  media: { type: string; url: string; mimeType?: string; livePhotoVideoUrl?: string }[];
+  media: { order?: number; type: string; url: string; mimeType?: string; livePhotoVideoUrl?: string }[];
 }
 
 export interface BootstrapStory {
@@ -75,6 +77,7 @@ export interface BootstrapProfileResponse {
     followingCount: number;
     postsCount: number;
     verified: boolean;
+    isPrivate?: boolean;
     viewerIsFollowing: boolean;
     viewerIsFollowedBy: boolean;
   };
@@ -89,6 +92,8 @@ export interface BootstrapProfileResponse {
     type: string;
     likesCount: number;
     isNSFW?: boolean;
+    isSpicyLocked?: boolean;
+    spicyAccessViewerId?: string | null;
   }[];
   nextCursor: number | null;
   hasMore: boolean;

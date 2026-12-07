@@ -1,3 +1,4 @@
+import { EventLynkCard } from "./ui/EventLynkCard.web";
 import { useReviewSection } from "./use-review-section.web";
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
 import { useEventAttendeePrivacy } from "@dvnt/app/lib/hooks/use-event-attendee-privacy";
@@ -8,9 +9,9 @@ import { useDeleteEvent } from "@dvnt/app/lib/hooks/use-events";
 import { ShareEventToStoryMenuItem } from "./ui/share-event-to-story.web";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
-import { canHostEventLynk, waitingSinceLabel } from "@dvnt/app/lib/events/event-lynk";
+import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
-import { canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-role";
+import { canEditEvent, canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-role";
 /**
  * Event detail — WEB (@dvnt/app/features/events/event-detail). URL /events/{slug}.
  * Resolves the slug to an event id from the list, then loads the FULL event via
@@ -20,6 +21,7 @@ import { canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-ro
  * popover (Share / Edit / Report / Delete). Raw semantic tags + Tailwind; Solito.
  */
 import { useCallback, useEffect } from "react";
+import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter, usePathname, useSearchParams } from "solito/navigation";
 import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
@@ -104,6 +106,8 @@ import { resolveGuestPurchase } from "@dvnt/app/lib/tickets/guest-purchase-state
 import { eventDetailIsResolving } from "@dvnt/app/lib/events/event-detail-state";
 import { useTicketCheckout } from "@dvnt/app/lib/hooks/use-ticket-checkout";
 import { CheckoutPhoneField } from "./checkout-phone-field.web";
+import { useCheckoutPhoneStore } from "@dvnt/app/lib/stores/checkout-phone-store";
+import { isPhoneRequiredError } from "@dvnt/app/lib/checkout/member-phone";
 import {
   useTicketUpgradeOptions,
   useInitiateUpgrade,
@@ -146,8 +150,6 @@ import {
 } from "@dvnt/app/lib/api/ticket-types";
 import {
   filterBuyerVisibleTiers,
-  tierIsHiddenFromBuyers,
-  tierIsLockedForBuyer,
   effectiveAddonUnitPriceCents,
   tierDisplayPriceCents,
   tierAvailable,
@@ -561,6 +563,7 @@ export function EventDetailScreen() {
   // ── 1. TICKETS — live ticket types + checkout + my-ticket + upgrade ──
   const ticketTypesQuery = useTicketTypes(eventId);
   const { data: liveTicketTypes = [] } = ticketTypesQuery;
+  const saleNow = useTicketSaleClock([...(full?.ticketTiers ?? []), ...liveTicketTypes]);
   // Display only — drives the CTA, never opens a pass.
   const {
     primary: myTicketData,
@@ -571,6 +574,17 @@ export function EventDetailScreen() {
   const { checkout, isLoading: isCheckingOut } = useTicketCheckout();
   // Authed RSVP for free, tier-less events (no checkout sheet to open).
   const rsvpMutation = useRsvpEvent();
+  const confirmWebRsvp = () => {
+    const phone = useCheckoutPhoneStore.getState().forRequest();
+    if (!phone.ok) { showToast("error", "Couldn't RSVP", phone.message); return; }
+    rsvpMutation.mutate({ eventId, status: "going", webContact: { phone: phone.phone } }, {
+      onSuccess: () => useCheckoutPhoneStore.getState().reset(),
+      onError: (error) => {
+        if (isPhoneRequiredError(error)) useCheckoutPhoneStore.getState().markNeeded();
+        showToast("error", "Couldn't RSVP", error instanceof Error ? error.message : "Please try again.");
+      },
+    });
+  };
   const { setTicket } = useTicketStore();
   // Who is reading this page, per the auth store — `"anon"` when signed out.
   // Native's `(protected)/events/[id]/index.tsx` holds the same value.
@@ -788,6 +802,7 @@ export function EventDetailScreen() {
   const { role: doorRole } = useEventRole(eventId);
   const mayScan = canScanTickets(doorRole);
   const mayManage = isHost || canViewFullRoster(doorRole);
+  const mayEdit = canEditEvent(doorRole);
 
   // Event Lynk waiting room. Host = owner or accepted admin/editor
   // co-organizer, the server's rule; the server re-checks on every call.
@@ -814,7 +829,6 @@ export function EventDetailScreen() {
     onError: (message) => showToast("error", "Couldn't open the Lynk", message),
   });
   const openEventLynk = lynkEntry.open;
-  const startEventLynk = lynkEntry.open;
 
   if (!e && resolving) return <Centered>Loading…</Centered>;
   if (!e) {
@@ -933,34 +947,21 @@ export function EventDetailScreen() {
   };
   const liveById = (tid: unknown) =>
     liveList.find((lt) => String(lt.id) === String(tid));
-  // Include authoritative live rows even if the event aggregate is older.
-  // Payload-only rows remain visible but cannot initiate checkout.
+  // A successful catalog read owns membership as well as tier flags. Deleted
+  // rows must not survive in the older event aggregate. Keep display-only
+  // aggregate fallback only before catalog data exists; checkout stays gated
+  // above. Retained successful data stays authoritative during refresh/errors.
+  const hasAuthoritativeCatalog = Array.isArray(ticketTypesQuery.data);
   const displayTiers = [
-    ...tiers,
+    ...tiers.filter((tier) => !hasAuthoritativeCatalog || liveById(tier.id)),
     ...liveList.filter((live) => !tiers.some((t) => String(t.id) === String(live.id))),
   ];
-  const buyerVisibleTiers = displayTiers.filter((t) => {
-    const live = liveById(t.id);
-    const vis = {
-      id: live?.id ?? t.id,
-      tier_visibility:
-        live?.tier_visibility ?? t.tier_visibility ?? t.tierVisibility ?? null,
-    };
-    return (
-      !tierIsHiddenFromBuyers(vis) && !tierIsLockedForBuyer(vis, unlockedSet)
-    );
-  });
-  const hasLockedTiers =
-    liveList.some((t) => t.is_active && tierIsLockedForBuyer(t, unlockedSet)) ||
-    tiers.some((t) =>
-      tierIsLockedForBuyer(
-        {
-          id: t.id,
-          tier_visibility: t.tier_visibility ?? t.tierVisibility ?? null,
-        },
-        unlockedSet,
-      ),
-    );
+  // A live null start also overrides an older delayed date in the aggregate.
+  const { visible: buyerVisibleTiers, hasLockedTiers } = filterBuyerVisibleTiers(
+    displayTiers.map((tier) => ({ ...tier, ...liveById(tier.id) })),
+    unlockedSet,
+    saleNow,
+  );
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const attendeeAvatars: any[] = showGoing && Array.isArray(e.attendeeAvatars)
     ? e.attendeeAvatars
@@ -1297,7 +1298,7 @@ export function EventDetailScreen() {
                     }}
                   />
                 ) : null}
-                {isHost ? (
+                {mayEdit ? (
                   <MenuItem
                     Icon={Pencil}
                     label="Edit event"
@@ -1672,6 +1673,18 @@ export function EventDetailScreen() {
               const isFreeRsvp = guestPurchase.kind === "rsvp";
               const isGoing = e.userRsvpStatus === "going";
 
+              // Old "going" rows can be missing a pass. Offer the same checked
+              // issuance path rather than making the buyer cancel first.
+              if (isAuthenticated && isFreeRsvp && isGoing && !hasTicket && !ownershipUnknown) {
+                return <div className="mt-4 flex flex-col gap-2">
+                  <CheckoutPhoneField />
+                  <button type="button" onClick={confirmWebRsvp} disabled={rsvpMutation.isPending}
+                    className="h-12 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] font-bold text-white">Get RSVP ticket</button>
+                  <button type="button" onClick={() => rsvpMutation.mutate({ eventId, status: "not_going" })}
+                    disabled={rsvpMutation.isPending} className="text-sm text-white/65">Cancel RSVP</button>
+                </div>;
+              }
+
               // Authed "going" → show a toggle to cancel the RSVP.
               if (isAuthenticated && isFreeRsvp && isGoing) {
                 return (
@@ -1779,6 +1792,8 @@ export function EventDetailScreen() {
                 setCheckoutOpen(true);
               };
               return (
+                <>
+                {isAuthenticated && isFreeRsvp ? <div className="mt-4"><CheckoutPhoneField /></div> : null}
                 <button
                   onClick={() => {
                     // Public events, logged out → guest flow, NEVER /login.
@@ -1801,7 +1816,7 @@ export function EventDetailScreen() {
                     }
                     // Authed: free tier-less event → RSVP; else open checkout.
                     if (isFreeRsvp) {
-                      rsvpMutation.mutate({ eventId, status: "going" });
+                      confirmWebRsvp();
                       return;
                     }
                     gateAuth(openCheckout);
@@ -1822,6 +1837,7 @@ export function EventDetailScreen() {
                             ? "Get free ticket"
                             : "Get tickets"}
                 </button>
+                </>
               );
             })()}
 
@@ -1919,84 +1935,20 @@ export function EventDetailScreen() {
             </Section>
           ) : null}
 
-          {/* Sneaky Lynk — the room this event is hosted in.
-              Above Lineup on purpose: when an event HAS a room, "where do I
-              go" outranks "who is playing". The card states the room is
-              private and that entry follows the event's guest list, because a
-              guest who taps into a refusal learns that too late. */}
           {e.lynkRoomId ? (
             <Section title="Sneaky Lynk" Icon={Radio}>
-              <button
-                type="button"
-                data-lynk-room={e.lynkRoomId}
-                disabled={lynkEntry.isOpening || lynkHost.isTerminal}
-                aria-busy={lynkEntry.isOpening}
-                onClick={() => void openEventLynk()}
-                className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 text-left transition-colors hover:bg-white/[0.1]"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#8A40CF]/20">
-                  <Radio size={18} className="text-[#8A40CF]" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-white">
-                    {lynkHost.isTerminal ? "This Lynk has ended" : lynkEntry.isOpening ? "Opening Lynk…" : mayHostLynk ? "Open your event's Lynk" : "Join the event's Lynk"}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-white/55">
-                    Private video room · only people on this event&apos;s list get in
-                  </span>
-                </span>
-              </button>
-              {mayHostLynk && lynkHost.isError ? (
-                <p role="alert" className="mt-2 text-sm text-white/70">
-                  Couldn&apos;t load the waiting room. <button type="button" className="underline" onClick={() => void lynkHost.refetch()}>Try again</button>
-                </p>
-              ) : null}
-              {mayHostLynk && lynkHost.view && !lynkHost.isLive && !lynkHost.isTerminal ? (
-                <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3" data-testid="event-lynk-host-panel">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-white" aria-live="polite">
-                      {lynkHost.view.count === 0
-                        ? "No one waiting yet"
-                        : lynkHost.view.count === 1
-                          ? "1 person waiting"
-                          : `${lynkHost.view.count} people waiting`}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void startEventLynk()}
-                      disabled={lynkEntry.isOpening}
-                      aria-busy={lynkEntry.isOpening}
-                      data-testid="event-lynk-start"
-                      className="rounded-full bg-[#8A40CF] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"
-                    >
-                      {lynkEntry.isOpening ? "Starting" : "Start Lynk"}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-white/55">
-                    Guests wait here until you start. Everyone waiting joins when you do.
-                  </p>
-                  {lynkHost.view.count > 0 ? (
-                    <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
-                      {lynkHost.view.waiting.map((w) => {
-                        const name = w.displayName || w.username || "Guest";
-                        return (
-                          <li key={w.userId} className="flex items-center gap-3 py-1">
-                            {w.avatar ? (
-                              <img src={w.avatar} alt="" className="h-8 w-8 rounded-full object-cover" />
-                            ) : (
-                              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-white/60">
-                                {name.slice(0, 1).toUpperCase()}
-                              </span>
-                            )}
-                            <span className="min-w-0 flex-1 truncate text-sm text-white">{name}</span>
-                            <span className="text-xs text-white/55">{waitingSinceLabel(w.joinedAt)}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </div>
-              ) : null}
+              <EventLynkCard roomId={e.lynkRoomId} signedIn={isAuthenticated}
+                mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
+                isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
+                isOpening={lynkEntry.isOpening}
+                onOpen={() => {
+                  if (!isAuthenticated) {
+                    router.push(loginPathWithReturn(`/feed/sneaky-lynk/room/${e.lynkRoomId}`));
+                    return;
+                  }
+                  void openEventLynk();
+                }}
+                onRetry={() => void lynkHost.refetch()} />
             </Section>
           ) : null}
 

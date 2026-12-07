@@ -1,3 +1,4 @@
+import { EventLynkSetup } from "./ui/EventLynkSetup.web";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
@@ -31,6 +32,7 @@ import {
   isValidElement,
   type ReactElement,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "solito/navigation";
 import { useEventFlyerPreparation } from "@dvnt/app/lib/media/use-event-flyer-preparation.web";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
@@ -174,6 +176,7 @@ function Field({
 
 export function CreateEventScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
@@ -249,6 +252,7 @@ export function CreateEventScreen() {
         current.setIsSavingDraft(true);
         void import("@dvnt/app/lib/api/event-drafts")
           .then(({ eventDraftsApi }) => eventDraftsApi.saveCurrent())
+          .then(() => void queryClient.invalidateQueries({ queryKey: ["event-drafts"] }))
           .catch((error) => console.warn("[event-drafts] autosave failed", error))
           .finally(() => useCreateEventStore.getState().setIsSavingDraft(false));
       }, 1500);
@@ -258,7 +262,7 @@ export function CreateEventScreen() {
       if (timer) clearTimeout(timer);
       unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const saveDraft = async () => {
     if (s.isSavingDraft || flyerPreparation.isBusy()) return;
@@ -266,6 +270,7 @@ export function CreateEventScreen() {
     try {
       const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
       const saved = await eventDraftsApi.saveCurrent();
+      void queryClient.invalidateQueries({ queryKey: ["event-drafts"] });
       showToast(
         "success",
         "Draft saved",
@@ -754,21 +759,22 @@ export function CreateEventScreen() {
     <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
       <div className="mx-auto max-w-5xl px-4 pt-4 pb-28">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold">Create event</h1>
-          <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-extrabold">{s.serverDraftId ? "Edit event draft" : "Create event"}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/feed/events/host#saved-event-drafts")}
+              disabled={publishing || s.isSavingDraft || flyerPreparation.isPreparing}
+              className="h-10 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              Saved drafts
+            </button>
             <button
               onClick={() => void saveDraft()}
               disabled={s.isSavingDraft || publishing || flyerPreparation.isPreparing || !s.hasDraft()}
               className="h-10 px-4 rounded-full border border-white/15 bg-white/5 text-sm font-semibold text-white disabled:opacity-40"
             >
               {s.isSavingDraft ? "Saving…" : s.serverDraftId ? "Update draft" : "Save draft"}
-            </button>
-            <button
-              onClick={() => guardVerified("host_event", () => void publish())}
-              disabled={publishing || flyerPreparation.isPreparing}
-              className="h-10 px-5 rounded-full bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] text-white font-bold disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
             </button>
           </div>
         </div>
@@ -1083,27 +1089,7 @@ export function CreateEventScreen() {
               </Field>
 
               <Field label="Sneaky Lynk room">
-                <label className="flex items-start gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4 accent-[#8A40CF]"
-                    checked={s.attachLynkRoom}
-                    onChange={(e) => s.setAttachLynkRoom(e.target.checked)}
-                  />
-                  <span className="flex-1">
-                    <span className="block text-sm font-medium text-white">
-                      Host this event in a Sneaky Lynk
-                    </span>
-                    {/* Says what it DOES, not what it is. A checkbox whose
-                        consequence is a second object being created has to
-                        name that consequence before the tap, not after. */}
-                    <span className="mt-0.5 block text-xs text-white/55">
-                      Creates a private video room. Guests RSVP and wait until you start
-                      it from the event page. Leave ticket sales off for free entry.
-                      Your Sneaky Lynk hosting plan’s time and capacity limits still apply.
-                    </span>
-                  </span>
-                </label>
+                <EventLynkSetup enabled={s.attachLynkRoom} onChange={s.setAttachLynkRoom} />
               </Field>
 
               <Field label="YouTube video (optional)">
@@ -1233,8 +1219,8 @@ export function CreateEventScreen() {
             </Section>
 
             <Section
-              title="Add-ons"
-              subtitle="Upsells sold with (or without) a ticket — coat check, merch, drinks, skip-line."
+              title="Ticket add-ons"
+              subtitle="To sell an extra with admission, choose Per ticket, then select the admission tier under Who can buy it."
             >
               <AddonsEditor
                 addons={s.addons}
@@ -1499,6 +1485,7 @@ export function CreateEventScreen() {
                 </div>
               </div>
             </div>
+            {s.attachLynkRoom ? <div className="mt-3"><EventLynkSetup enabled /></div> : null}
             {s.ticketingEnabled ? (
               <div className="mt-2 text-sm text-white/60">
                 {parseFloat(s.ticketPrice) > 0
@@ -1509,6 +1496,17 @@ export function CreateEventScreen() {
               <div className="mt-2 text-sm text-white/60">Free RSVP</div>
             )}
           </div>
+        </div>
+        <div data-event-publish-footer="" className="mt-6 border-t border-white/10 pt-5">
+          <button
+            type="button"
+            onClick={() => guardVerified("host_event", () => void publish())}
+            disabled={publishing || flyerPreparation.isPreparing}
+            aria-busy={publishing}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] text-white disabled:opacity-40"
+          >
+            {publishing ? "Publishing…" : "Publish"}
+          </button>
         </div>
       </div>
     </div>

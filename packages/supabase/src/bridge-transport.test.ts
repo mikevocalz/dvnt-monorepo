@@ -45,3 +45,38 @@ test('local request epoch header is stripped before dispatch', async () => {
   const send=bridge.guardFetch(async(_input,init)=>{assert.equal(new Headers(init?.headers).has('x-dvnt-bridge-epoch'),false);return new Response('[]');});
   await send('https://fixture.invalid/rest/v1/events',{headers:{Authorization:`Bearer ${a}`,'x-dvnt-bridge-epoch':bridge.requestEpoch()}});
 });
+
+for (const method of ['GET','HEAD','PATCH','POST','DELETE']) test(`private notification ${method} never falls back to anon after bridge failure`, async () => {
+  const bridge=createBridgeTransport('anon');bridge.setMinter(async()=>null);
+  const bearer=await bridge.accessToken();let calls=0;
+  const send=bridge.guardFetch(async()=>{calls++;return new Response('[]');});
+  await assert.rejects(send('https://fixture.invalid/rest/v1/notifications?recipient_id=eq.1',{method,headers:{Authorization:`Bearer ${bearer}`}}),/private activity/);
+  assert.equal(calls,0);
+});
+test('verified private requests pass, but expiry or signout before dispatch blocks them', async () => {
+  const bridge=createBridgeTransport('anon');const a=jwt('A');bridge.setToken(a);
+  let calls=0;const send=bridge.guardFetch(async()=>{calls++;return new Response('[]');});
+  await send('https://fixture.invalid/rest/v1/notifications',{headers:{Authorization:`Bearer ${a}`}});
+  bridge.setToken(null);
+  await assert.rejects(send('https://fixture.invalid/rest/v1/notifications',{headers:{Authorization:`Bearer ${a}`}}),/private activity/);
+  await assert.rejects(send('https://fixture.invalid/rest/v1/notifications'),/private activity/);
+  assert.equal(calls,1);
+});
+
+for (const failure of ['null', 'throw', 'expired']) test(`relationship reads fail closed on ${failure} mint and retry after recovery`, async () => {
+  const bridge=createBridgeTransport('anon');const a=jwt('A');let calls=0;
+  bridge.setMinter(async()=>{if(failure==='throw')throw Error('offline');return failure==='expired'?jwt('A',1):null;});
+  const send=bridge.guardFetch(async()=>{calls++;return new Response('[]');});
+  const bearer=await bridge.accessToken();
+  await assert.rejects(send('https://fixture.invalid/rest/v1/follows?follower_id=eq.1',{headers:{Authorization:`Bearer ${bearer}`}}),/relationships could not be verified/);
+  assert.equal(calls,0);
+  bridge.setToken(a);bridge.setMinter(async()=>a);
+  await send('https://fixture.invalid/rest/v1/follows?follower_id=eq.1',{headers:{Authorization:`Bearer ${await bridge.accessToken()}`}});
+  assert.equal(calls,1);
+});
+test('relationship reads reject signout between token selection and dispatch', async()=>{
+ const bridge=createBridgeTransport('anon');const a=jwt('A');bridge.setToken(a);bridge.setMinter(async()=>a);
+ const bearer=await bridge.accessToken();bridge.setToken(null);
+ const send=bridge.guardFetch(async()=>{throw Error('must not dispatch');});
+ await assert.rejects(send('https://fixture.invalid/rest/v1/follows',{headers:{Authorization:`Bearer ${bearer}`}}),/relationships could not be verified/);
+});

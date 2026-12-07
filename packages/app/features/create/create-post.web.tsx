@@ -1,4 +1,5 @@
 "use client";
+import { withLeasedHandoffScan } from "@dvnt/app/lib/media/handoff-upload-lease";
 
 /**
  * Create Post — web port of `(protected)/(tabs)/create.tsx`.
@@ -32,6 +33,7 @@ import {
   Type as TypeIcon,
   Image as ImageIcon,
   CalendarPlus,
+  Crop,
 } from "lucide-react";
 import { useCreatePostStore } from "@dvnt/app/lib/stores/create-post-store";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
@@ -46,6 +48,7 @@ import {
   TEXT_POST_MAX_SLIDES,
 } from "@dvnt/app/lib/posts/text-post";
 import type { MediaAsset } from "@dvnt/app/lib/hooks/use-media-picker";
+import { canCropMedia } from "@dvnt/app/lib/media/live-photo-original";
 import { useCameraResultStore } from "@dvnt/app/lib/stores/camera-result-store";
 // Resolves to `use-responsive-grid.web.ts` (webpack `.web.ts` extension order):
 // a `resize` listener instead of react-native's `useWindowDimensions`, feeding
@@ -59,6 +62,10 @@ import { captureBrowserMediaReplacement, releaseUnselectedBrowserMedia } from ".
 import {
   MAX_BROWSER_POST_MEDIA,
 } from "./browser-live-photo-import";
+
+import { reviewFingerprint, type NudityReview } from "./nudity-review-policy";
+import { runNudityReviewTask } from "./nudity-review-task";
+import { NudityReviewDialog } from "./nudity-review-dialog.web";
 
 const MAX_PHOTOS = MAX_BROWSER_POST_MEDIA;
 const MAX_ANIMATED_VIDEO_DURATION = 15; // seconds
@@ -139,6 +146,9 @@ export function CreatePostScreen() {
   const publishPost = usePublishPost();
   const guardVerified = useVerifiedGate();
   const submittingRef = useRef(false);
+  const scanAbort = useRef<AbortController | null>(null);
+  const [nudityReview, setNudityReview] = useState<(NudityReview & { fingerprint: string }) | null>(null);
+  useEffect(() => () => scanAbort.current?.abort(), []);
 
   // Same hand-off as native `(tabs)/create.tsx`: the /feed/camera screen writes
   // `useCameraResultStore` before routing back here; consume it into the
@@ -190,6 +200,15 @@ export function CreatePostScreen() {
     );
   };
 
+  const handleCrop = () => {
+    if (submittingRef.current || pendingMediaRef.current || handoffPendingRef.current) return;
+    const draft = useCreatePostStore.getState();
+    if (draft.postKind !== "media" || !draft.selectedMedia.some(canCropMedia)) return;
+    // Invalidate any Share callback waiting on an account verification prompt.
+    filePickVersion.current += 1;
+    router.push("/feed/crop-preview");
+  };
+
   const handleSetPostKind = (nextKind: "media" | "text") => {
     if (nextKind === postKind || submittingRef.current) return;
     filePickVersion.current += 1;
@@ -216,7 +235,7 @@ export function CreatePostScreen() {
     });
   };
 
-  const submitPost = async () => {
+  const submitPost = async (reviewedFingerprint?: string) => {
     if (!mounted.current || submittingRef.current) return;
     // A ref closes the same-event/verification-delay race before React rerenders.
     if (pendingMediaRef.current || handoffPendingRef.current) {
@@ -235,6 +254,34 @@ export function CreatePostScreen() {
     submittingRef.current = true;
     ui.setIsSubmitLocked(true);
     try {
+      const draft = useCreatePostStore.getState();
+      const fingerprint = reviewFingerprint(draft);
+      if (draft.postKind === "media" && !draft.isNSFW && fingerprint !== reviewedFingerprint) {
+        const controller = new AbortController();
+        scanAbort.current = controller;
+        let result: NudityReview;
+        try {
+          result = await runNudityReviewTask(async (signal) => {
+            const { scanPostMedia } = await import("./nudity-scan.web");
+            if (signal.aborted) return { flagged: false, incomplete: true };
+            return withLeasedHandoffScan(draft.selectedMedia, signal, media => scanPostMedia(media, signal));
+          }, controller.signal);
+        } catch { result = { flagged: false, incomplete: true }; }
+        finally {
+          if (scanAbort.current === controller) scanAbort.current = null;
+        }
+        if (!stillCurrent() || controller.signal.aborted) return;
+        if (reviewFingerprint(useCreatePostStore.getState()) !== fingerprint) {
+          showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+          return;
+        }
+        // Only a positive detection interrupts Share. A missing advisory result
+        // leaves the user's label unchanged; all normal publish checks still run.
+        if (result.flagged) {
+          setNudityReview({ ...result, fingerprint });
+          return;
+        }
+      }
       // Same publication-time visibility recheck as native.
       await assertFirstPostPublishable();
       if (!stillCurrent()) return;
@@ -244,6 +291,10 @@ export function CreatePostScreen() {
       const progress = await fetchNewMemberProgress();
       if (!stillCurrent()) return;
       const mandatoryFirstPost = progress.step === "first_post";
+      if (reviewFingerprint(useCreatePostStore.getState()) !== fingerprint) {
+        showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+        return;
+      }
       const publishId = publishPost(useCreatePostStore.getState());
       if (mandatoryFirstPost) {
         await postPublishQueue.whenFinished(publishId);
@@ -271,22 +322,28 @@ export function CreatePostScreen() {
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      {nudityReview && <NudityReviewDialog result={nudityReview} onCancel={() => setNudityReview(null)} onContinue={(spicy) => {
+        const current = useCreatePostStore.getState();
+        if (reviewFingerprint(current) !== nudityReview.fingerprint) {
+          setNudityReview(null);
+          showToast("warning", "Draft changed", "Review your changes and tap Share again.");
+          return;
+        }
+        if (spicy) setIsNSFW(true);
+        const reviewed = reviewFingerprint(useCreatePostStore.getState());
+        setNudityReview(null);
+        guardVerified("post", () => void submitPost(reviewed));
+      }} />}
       {/* Header */}
       <div
         className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
-        <button onClick={() => { filePickVersion.current += 1; clearReviewReturn(); ui.setIsSubmitLocked(false); router.back(); }} className="text-white/80 active:opacity-60" aria-label="Close">
+        <button onClick={() => { filePickVersion.current += 1; scanAbort.current?.abort(); clearReviewReturn(); ui.setIsSubmitLocked(false); router.back(); }} className="text-white/80 active:opacity-60" aria-label="Close">
           <X size={22} />
         </button>
         <h1 className="text-[17px] font-semibold">New Post</h1>
-        <button
-          onClick={handlePost}
-          disabled={!isValid || busy || pendingMedia || handoffPending}
-          className="rounded-xl px-4 py-2 text-[15px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
-        >
-          {busy ? "Posting…" : "Share"}
-        </button>
+        <span className="w-[22px]" aria-hidden="true" />
       </div>
 
       <div className="mx-auto w-full max-w-2xl px-4 pb-32">
@@ -335,8 +392,17 @@ export function CreatePostScreen() {
         </div>
 
         {!isTextPost ? (
-          <BrowserMediaPicker selectedMedia={selectedMedia} draftIdentity={textSlides} disabled={busy}
-            beginUpdate={beginMediaUpdate} onPendingChange={onPendingMediaChange} columns={mediaColumns} />
+          <>
+            <BrowserMediaPicker selectedMedia={selectedMedia} draftIdentity={textSlides} disabled={busy}
+              beginUpdate={beginMediaUpdate} onPendingChange={onPendingMediaChange} columns={mediaColumns} />
+            {selectedMedia.some(canCropMedia) ? (
+              <button type="button" onClick={handleCrop} disabled={busy || pendingMedia || handoffPending}
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/6 px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:opacity-45">
+                <Crop size={17} aria-hidden="true" />
+                Edit photos
+              </button>
+            ) : null}
+          </>
         ) : null}
 
         {!isTextPost && process.env.NEXT_PUBLIC_ENABLE_NATIVE_LIVE_PHOTO_HANDOFF === "true" ? (
@@ -517,6 +583,18 @@ export function CreatePostScreen() {
             {!captionValidation.valid ? <p role="alert" className="mt-1 text-xs text-red-400">{captionValidation.error}</p> : null}
           </div>
         ) : null}
+        {/* Publish after reviewing the draft, without returning to the header.
+            Bottom content padding keeps this above the mobile navigation. */}
+        <div className="mt-6" data-testid="composer-publish-footer">
+          <button
+            type="button"
+            onClick={handlePost}
+            disabled={!isValid || busy || pendingMedia || handoffPending}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
+          >
+            {busy ? "Posting…" : "Share"}
+          </button>
+        </div>
       </div>
 
     </div>

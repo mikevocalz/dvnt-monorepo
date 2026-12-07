@@ -10,6 +10,9 @@
  *       'active' | 'scanned' | 'refunded' | 'transfer_pending' | 'void' | 'all'
  *       search matches holder names / @usernames (literal case-insensitive partial),
  *       ticket UUID / legacy qr_token (prefix).
+ *   { event_id, contact_lookup: { kind, value } }
+ *     → privacy-minimized, exact current-holder username/email/phone; rate
+ *       limited, event-scoped, no offline or partial matches.
  *   { event_id, offline: true }
  *     → minimal payload for offline check-in: just qr_tokens of active
  *       tickets. Same auth gate. Bypasses pagination since the roster
@@ -104,6 +107,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return errorResponse("Method not allowed", 405);
 
+  let contactLookupRequest = false;
   try {
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -122,6 +126,7 @@ Deno.serve(async (req: Request) => {
       pageSize?: number;
       status?: string;
       search?: string;
+      contact_lookup?: { kind: "email" | "phone" | "username"; value: string };
       /** WS-2 sort key. Defaults to `purchased_at` (the historic order). */
       sort?: string;
       /** WS-2 keyset cursor — `{ value, id }` from the previous page's last row. */
@@ -131,6 +136,12 @@ Deno.serve(async (req: Request) => {
       body = await req.json();
     } catch {
       return errorResponse("Invalid JSON body", 400);
+    }
+
+    contactLookupRequest = body.contact_lookup !== undefined;
+    if (body.contact_lookup !== undefined && (!body.contact_lookup || typeof body.contact_lookup !== "object"
+      || Array.isArray(body.contact_lookup) || body.offline || body.summary)) {
+      return errorResponse("Contact lookup requires a normal online roster request", 400);
     }
 
     const eventIdNum = Number(body.event_id);
@@ -256,7 +267,16 @@ Deno.serve(async (req: Request) => {
     // SETOF tickets preserves the ticket_types relationship and existing sort,
     // cursor, status and response projections; no global profile lookup or
     // unbounded ticket-ID list is sent through a PostgREST URL.
-    let query = search
+    const contact = body.contact_lookup;
+    if (contact && (typeof contact !== "object" || !["email", "phone", "username"].includes(contact.kind)
+      || typeof contact.value !== "string" || !contact.value.trim() || contact.value.length > 254 || search)) {
+      return errorResponse("Enter one complete username, email, or phone number", 400);
+    }
+    let query = contact
+      ? supabase.rpc("lookup_event_tickets_contact", {
+          p_event_id: eventIdNum, p_auth_id: authId, p_kind: contact.kind, p_value: contact.value,
+        }, { count: "exact" }).select("id, event_id, ticket_type_id, status, qr_token, category, checked_in_at, checked_in_by, user_id, attendee_name, guest_name, created_at, ticket_types(name, category)")
+      : search
       ? supabase.rpc("search_event_tickets", {
           p_event_id: eventIdNum, p_auth_id: authId, p_search: search,
         }, { count: "exact" }).select("*, ticket_types(name, category)")
@@ -310,6 +330,13 @@ Deno.serve(async (req: Request) => {
 
     const { data, error, count } = await query;
     if (error) {
+      if (contact) {
+        // Do not log query arguments or contact-containing database details.
+        if (error.code === "P0001") return errorResponse("Too many contact lookups. Try again shortly.", 429);
+        if (error.code === "22023") return errorResponse("Enter one complete username, email, or phone number", 400);
+        if (error.code === "42501") return errorResponse("Not your event", 403);
+        return errorResponse("Contact lookup unavailable", 503);
+      }
       console.error("[get-event-tickets] query error:", error);
       return errorResponse("Could not fetch tickets", 500);
     }
@@ -319,7 +346,7 @@ Deno.serve(async (req: Request) => {
     const cancellationOrders = new Map<string, any>();
     const cancellationTransfers = new Set<string>();
     let cancellationVerified = false;
-    if (isOwner && (data || []).length > 0) {
+    if (isOwner && !contact && (data || []).length > 0) {
       const orderIds = [...new Set((data || []).map((t: any) => t.order_id).filter(Boolean))];
       const ticketIds = (data || []).map((t: any) => t.id);
       const [orders, transfers] = await Promise.all([
@@ -409,7 +436,7 @@ Deno.serve(async (req: Request) => {
         (typeof t.attendee_name === "string" && t.attendee_name.trim().length > 0
           ? t.attendee_name.trim()
           : null) ??
-        (t.user_id ? nameByUser.get(t.user_id) || null : t.guest_name || null);
+        (t.user_id ? (contact ? null : nameByUser.get(t.user_id) || null) : t.guest_name || null);
       const tier = t.user_id ? tierByUser.get(t.user_id) || null : null;
       const membership_tier = isAdmission && tier
         ? { planKey: tier.planKey, rank: tier.rank }
@@ -419,7 +446,7 @@ Deno.serve(async (req: Request) => {
       // with tier === null and therefore gets [].
       const perks = isAdmission ? resolvePerks(tier?.rank ?? null, perkConfig) : [];
 
-      if (isScanner) {
+      if (isScanner || contact) {
         // Scanner role (Phase-0 decision, option 3): holder name + membership
         // tier + add-on info, so the door can work the priority lane. Still no
         // emails, no purchase amounts, no Stripe references. Note this is a
@@ -446,7 +473,7 @@ Deno.serve(async (req: Request) => {
       };
     });
 
-    return jsonResponse({
+    const response = jsonResponse({
       ok: true,
       tickets,
       page,
@@ -470,8 +497,11 @@ Deno.serve(async (req: Request) => {
             }
           : null,
     });
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   } catch (err) {
-    console.error("[get-event-tickets] unexpected:", err);
+    if (contactLookupRequest) console.error("[get-event-tickets] contact lookup failed");
+    else console.error("[get-event-tickets] unexpected:", err);
     return errorResponse("Internal error", 500);
   }
 });
