@@ -1162,24 +1162,28 @@ async function tileChromeCases(browser,url) {
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
-  {
-    const c={name:'tile-controls-landscape',width:667,height:375,touch:true};
+  for(const publishers of [2,7]) {
+    const c={name:'tile-controls-landscape-'+publishers,width:667,height:375,touch:true};
     const {page,context}=await createPage(browser,url,c,'host');
     try {
-      await page.evaluate(()=>window.fixture.configure({publishers:7,hasVideo:true}));await tick(page);
+      await page.evaluate(publishers=>window.fixture.configure({publishers,hasVideo:true}),publishers);await tick(page);
       const tile=page.locator('[data-tile="publisher-01"]');
       const trigger=tile.getByRole('button',{name:'Video controls for Participant 01'});
+      const mediaMounts=await page.evaluate(()=>window.fixture.attachments.length);
       await trigger.tap();
       const panel=page.getByRole('dialog',{name:'Video controls for Participant 01'});
-      const fit=panel.getByRole('button',{name:/Fit Participant 01/});
-      const rotate=panel.getByRole('button',{name:/Rotate Participant 01/});
+      const controls=await panel.count()?panel:tile;
+      const fit=controls.getByRole('button',{name:/Fit Participant 01/});
+      const rotate=controls.getByRole('button',{name:/Rotate Participant 01/});
       await assertReachable(fit,c.name+' fit');await fit.tap();
       assert.equal(await tile.getAttribute('data-video-fit'),'contain');
       await assertReachable(rotate,c.name+' rotate');await rotate.tap();
       assert.equal(await tile.getAttribute('data-video-rotation'),'90');
-      await panel.getByRole('button',{name:'Close'}).tap();
+      if(await panel.count())await panel.getByRole('button',{name:'Close'}).tap();
+      else await trigger.tap();
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts);
       assert.equal(await trigger.getAttribute('aria-expanded'),'false');
-      console.log('PASS short landscape: open, fit and rotate the guest video, then return to the same tile');
+      console.log('PASS short landscape, '+publishers+' participants: open, fit and rotate the guest video, then return to the same tile');
     } catch(error){recordFailure(c.name,error)} finally {await context.close()}
   }
   for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {

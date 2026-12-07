@@ -430,8 +430,13 @@ export function StageTile({
   // A short guest tile has room for one touch target. Show its actions at
   // room level so opening controls never changes the gallery or the player.
   const room = tileRef.current?.closest<HTMLElement>("main[data-room-phase]");
+  // Each control needs 44px, with 4px gaps. The overlay reserves 44px
+  // beside the controls for the status badge and sits inside a 1px border.
+  const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
+  const controlCount = 1 + Number(!!actions) + Number(hasVideo) + Number(canRotate);
+  const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
   const compactControls = !!onToggleControls && !!room && tileSize.height > 0 &&
-    tileSize.height < 100 && tileSize.width < 248;
+    tileSize.height < 6 + rowsNeeded * 48 - 4;
   const videoActions = (
     <>
         {actions}
