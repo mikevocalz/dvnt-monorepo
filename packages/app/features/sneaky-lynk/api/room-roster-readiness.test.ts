@@ -107,7 +107,7 @@ test("both room screens show initial roster failure without altering publication
   const nativeHook = readFileSync(new URL("../../video/hooks/useVideoRoom.ts", import.meta.url), "utf8");
   assert.match(web, /\{admitted && !rosterReady && \(/);
   assert.doesNotMatch(web, /if \(admitted && !rosterReady\)/);
-  assert.match(web, /\{rosterReady && stageTiles\.length === 1 \? \(/);
+  assert.match(web, /\{rosterReady && participantCount === 1 \? \(/);
   assert.match(native, /rosterStatus=\{videoRoom.isAdmitted && !videoRoom.rosterReady/);
   assert.doesNotMatch(native, /if \(videoRoom.isAdmitted && !videoRoom.rosterReady\)/);
   assert.match(native, /<RoomStage/);
@@ -118,7 +118,7 @@ test("both room screens show initial roster failure without altering publication
   assert.match(native, /<RoomStage[\s\S]*?\/>\s*<\/View>\s*<RemoteAudioLayer[^>]*\/>\s*<ControlsBar/);
   assert.match(native, /onToggleMic=\{handleToggleMic\}/);
   assert.match(web, /import \{ RoomStage \} from "\.\.\/ui\/web\/RoomStage"/);
-  assert.match(web, /<RoomStage tiles=\{stageTiles\} \/>/);
+  assert.match(web, /<RoomStage tiles=\{stageTiles\}/);
   const webStage = readFileSync(new URL("../ui/web/RoomStage.tsx", import.meta.url), "utf8");
   assert.match(webStage, /tiles\.map\(\(tile\) => \{[\s\S]*?key=\{tile.key\}[\s\S]*?<StageTile\s+tile=\{tile\}/);
   assert.equal(webStage.match(/<StageTile\b/g)?.length, 1, "each keyed card mounts exactly one tile");

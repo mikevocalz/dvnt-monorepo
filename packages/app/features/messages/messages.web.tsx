@@ -27,6 +27,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
+import { filterDiscoveryRooms, roomFormats, type RoomFormat } from "../sneaky-lynk/discovery-filter";
 import { MessageFilterTabs } from "./message-filter-tabs.web";
 import { useRouter } from "solito/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -121,7 +122,9 @@ function SneakyLynkTab() {
 
   const search = useMessagesTabStore((s) => s.search);
   const query = search.trim().toLowerCase();
-  const visibleRooms = rooms.filter((room) => !query || [room.title, room.topic, room.host?.displayName, room.host?.username].some((value) => value?.toLowerCase().includes(query)));
+  const format = useMessagesTabStore((s) => s.roomFormat);
+  const setFormat = useMessagesTabStore((s) => s.setRoomFormat);
+  const visibleRooms = filterDiscoveryRooms(rooms, query, format);
   const createLynk = () => router.push("/feed/sneaky-lynk/create");
 
   const openRoom = (r: LynkRecord) => {
@@ -145,7 +148,7 @@ function SneakyLynkTab() {
   const liveRooms = visibleRooms.filter((room) => discoveryRoomState(room).live);
   const waitingRooms = visibleRooms.filter((room) => { const state = discoveryRoomState(room); return !state.live && !state.ended; });
   const endedRooms = visibleRooms.filter((room) => discoveryRoomState(room).ended);
-  const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3FDCFF]";
+  const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#379ED8]";
   const roomCard = (room: LynkRecord) => {
     const roomState = discoveryRoomState(room);
     const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = roomState;
@@ -154,45 +157,74 @@ function SneakyLynkTab() {
     const eventEntry = discoveryEventEntry(room);
     const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
     const visibilityLabel = eventEntry?.visibilityLabel ?? (room.isPublic ? "Public" : "Private");
+    const hostName = room.host?.displayName || room.host?.username || "Host";
+    const lead = live && room === liveRooms[0];
+    const portraitSize = lead ? "absolute inset-y-0 right-0 h-full w-[58%]" : "relative h-12 w-12 shrink-0 rounded-xl";
+    const portrait = (
+      <span aria-hidden="true" className={`flex items-center justify-center overflow-hidden bg-[#322531] font-bold text-white/70 ${portraitSize} ${lead ? "text-6xl" : "text-lg"}`}>
+        {hostName.charAt(0).toUpperCase()}
+        {room.host?.avatar && <img key={room.host.avatar} src={room.host.avatar} alt="" loading={lead ? "eager" : "lazy"}
+          onError={(event) => { event.currentTarget.hidden = true; }}
+          className="absolute inset-0 h-full w-full object-cover object-[center_35%] [&[hidden]]:hidden" />}
+      </span>
+    );
     // A card that can't be joined stays focusable and clickable so it can explain itself.
     return (
       <button key={room.id} type="button" onClick={() => openRoom(room)}
-        aria-label={`${room.title}. ${actionLabel || label}. ${visibilityLabel}. ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
+        aria-label={`${room.title}. Hosted by ${hostName}. ${room.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}.${ended && room.topic ? ` ${room.topic}.` : ""} ${countKnown ? `${room.listeners} people` : "Participant count unavailable"}.`}
         aria-describedby={unavailable ? unavailableId : undefined}
-        className={`group flex w-full min-w-0 flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition-colors ${actionable ? "hover:border-white/25 hover:bg-white/[0.07]" : "opacity-60"} ${focusClass}`}>
+        data-lead-room={lead || undefined}
+        className={`group relative isolate flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border text-left transition-colors motion-reduce:transition-none ${lead ? "min-h-64 gap-3 border-[#703547] bg-[#1d131d] p-5 sm:col-span-2 sm:min-h-72 sm:p-7" : "gap-3 border-white/10 bg-[#11131a] p-4 only:col-span-full"} ${live && !lead ? "sm:last:even:col-span-full" : ""} ${actionable ? "hover:border-white/35" : ""} ${focusClass}`}>
+        {lead && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+          {portrait}
+          <span className="absolute inset-0 bg-[linear-gradient(90deg,#21151f_15%,#21151f_42%,transparent_79%),linear-gradient(0deg,#130f18_0%,transparent_42%)]" />
+        </span>}
         {unavailable && <span id={unavailableId} className="sr-only">{unavailable.body}</span>}
         <span className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
           <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-[#FC253A]/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
             {live && <span className="h-1.5 w-1.5 rounded-full bg-[#FC253A]" />}{label}
           </span>
           <span className="flex items-center gap-1 text-white/60">{eventEntry ? <Ticket size={12} /> : room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
-          <span className="ml-auto flex items-center gap-1 text-white/60">{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
+          <span className={`flex items-center gap-1 ${lead ? "rounded-md bg-[#19141c] px-2 py-1 text-white/90" : "ml-auto text-white/60"}`}>{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
         </span>
-        <span className="min-w-0">
-          <span className="block break-words text-lg font-bold leading-6 text-white">{room.title || "Untitled Lynk"}</span>
-          {!!room.topic && <span className="mt-1 block line-clamp-2 break-words text-sm leading-5 text-white/60">{room.topic}</span>}
+        <span className={`flex min-w-0 items-start gap-3 ${lead ? "mt-auto w-[62%] pt-6" : ""}`}>
+          {!lead && portrait}
+          <span className="min-w-0">
+            <span className={`block break-words font-bold leading-tight tracking-tight text-white ${lead ? "line-clamp-3 text-[32px] sm:text-[40px]" : "text-xl"}`}>{room.title || "Untitled Lynk"}</span>
+            <span className="mt-1 block truncate text-xs text-white/70">Hosted by {hostName}</span>
+          </span>
         </span>
-        <span className="mt-auto flex min-w-0 items-center gap-2.5 border-t border-white/8 pt-3">
-          {room.host?.avatar ? <img src={room.host.avatar} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-sm font-bold text-white/70">{(room.host?.displayName || room.host?.username || "?").charAt(0).toUpperCase()}</span>}
-          <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-white/85">{room.host?.displayName || room.host?.username || "Host"}</span><span className="block text-xs text-white/50">{countKnown ? `${room.listeners.toLocaleString()}${!ended && room.maxParticipants ? ` / ${room.maxParticipants}` : ""} ${ended ? "joined" : "in room"}` : ended ? "Session ended" : label}</span></span>
-          {actionLabel && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[#3FDCFF]">{actionLabel}<ArrowUpRight size={15} /></span>}
-        </span>
+        {!!room.topic && <span className={`line-clamp-2 break-words text-sm leading-5 ${lead ? "w-[62%] text-white/85" : "text-white/65"}`}>{room.topic}</span>}
+        {(countKnown || actionLabel) && <span className={`flex min-w-0 flex-wrap items-center justify-between gap-2 ${lead ? "pt-2" : "mt-auto border-t border-white/10 pt-3"}`}>
+          {countKnown && <span className="flex items-center gap-1.5 text-xs text-white/70"><Users size={14} aria-hidden="true" />{room.listeners.toLocaleString()}{!ended && room.maxParticipants ? ` / ${room.maxParticipants}` : ""} {ended ? "joined" : "in room"}</span>}
+          {actionLabel && <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg font-semibold text-white ${lead ? "min-h-11 bg-[#BF1839] px-5 text-sm" : "bg-white/10 px-2.5 py-2 text-xs"}`}>{lead && actionLabel === "Join" ? "Join room" : actionLabel}<ArrowUpRight size={15} /></span>}
+        </span>}
       </button>
     );
   };
   return (
     <section aria-label="Lynk discovery" aria-busy={isLoading} className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="flex items-center gap-2 text-xl font-bold text-white"><Radio size={22} color="#FC253A" />Lynks</h2><p className="mt-1 text-sm text-white/55">Find your people. Join the conversation.</p></div>
+        <h2 className="text-3xl font-bold tracking-tight text-white">Lynks</h2>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh Lynks" className={`flex h-11 w-11 items-center justify-center rounded-lg bg-white/5 text-white/65 disabled:opacity-40 ${focusClass}`}><RefreshCw size={17} className={isFetching ? "motion-safe:animate-spin" : ""} /></button>
-          <button type="button" onClick={createLynk} className={`flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold text-[#06070d] ${focusClass}`} style={{ backgroundImage: "linear-gradient(100deg,#3FDCFF,#8A40CF,#FF5BFC)" }}><Plus size={17} />Start a Lynk</button>
+          <button type="button" onClick={createLynk} className={`flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-semibold text-white/85 hover:bg-white/10 ${focusClass}`}><Plus size={17} />Start a Lynk</button>
         </div>
       </div>
+      {(rooms.length > 0 || format !== "All rooms") && (
+        <div role="group" aria-label="Room format" className="flex w-fit max-w-full gap-1 rounded-xl border border-white/10 bg-[#11131a] p-1">
+          {roomFormats.map((value) => (
+            <button key={value} type="button" aria-pressed={value === format} onClick={() => setFormat(value)}
+              className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${value === format ? "bg-white/15 text-white" : "text-white/65 hover:text-white"} ${focusClass}`}>
+              {value}
+            </button>
+          ))}
+        </div>
+      )}
       {isError && <div role="alert" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm leading-6 text-amber-100"><p>{rooms.length ? "Couldn’t refresh Lynks. Showing the last available rooms." : "Couldn’t load Lynks. Check your connection and try again."}</p><button type="button" onClick={() => void refetch()} disabled={isFetching} className={`mt-2 min-h-11 font-semibold underline underline-offset-4 disabled:opacity-50 ${focusClass}`}>{isFetching ? "Trying again…" : "Try again"}</button></div>}
       {isLoading && !rooms.length ? (
         <div role="status" aria-live="polite"><p className="mb-3 text-sm text-white/60">Finding Lynks…</p><div aria-hidden="true" className="grid gap-3 sm:grid-cols-2">{[0, 1, 2, 3].map((key) => <div key={key} className="h-44 rounded-2xl border border-white/8 bg-white/[0.04] p-4 motion-safe:animate-pulse"><div className="h-4 w-20 rounded bg-white/10" /><div className="mt-6 h-5 w-3/4 rounded bg-white/10" /><div className="mt-3 h-3 w-1/2 rounded bg-white/5" /></div>)}</div></div>
-      ) : query && !visibleRooms.length ? <p role="status" className="rounded-xl border border-white/10 p-4 text-sm text-white/60">No Lynks match your search.</p> : visibleRooms.length ? (
+      ) : (query || format !== "All rooms") && !visibleRooms.length && !isError ? <p role="status" className="rounded-xl border border-white/10 p-4 text-sm text-white/60">{query ? "No Lynks match your search." : `No ${format.toLowerCase()} rooms to show.`}</p> : visibleRooms.length ? (
         <>
           {liveRooms.length > 0 ? <section aria-label="Live now"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/55">Live now · {liveRooms.length}</h3><div className="grid items-stretch gap-3 sm:grid-cols-2">{liveRooms.map(roomCard)}</div></section> : !isError && <p className="rounded-xl border border-white/10 p-4 text-sm text-white/60">No live conversations right now. Start a Lynk and invite your people.</p>}
           {waitingRooms.length > 0 && <section aria-label="Your rooms & invitations"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/55">Your rooms &amp; invitations</h3><div className="grid items-stretch gap-3 sm:grid-cols-2">{waitingRooms.map(roomCard)}</div></section>}
@@ -207,6 +239,8 @@ function SneakyLynkTab() {
 
 // ── Tab + search state in zustand (never useState — project rule) ────────────
 interface MessagesTabState {
+  roomFormat: RoomFormat;
+  setRoomFormat: (format: RoomFormat) => void;
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   search: string;
@@ -215,6 +249,8 @@ interface MessagesTabState {
   setDeletingId: (id: string | null) => void;
 }
 const useMessagesTabStore = create<MessagesTabState>((set) => ({
+  roomFormat: "All rooms",
+  setRoomFormat: (roomFormat) => set({ roomFormat }),
   activeTab: "primary",
   setActiveTab: (activeTab) => set({ activeTab }),
   search: "",

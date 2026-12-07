@@ -10,7 +10,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
 (async () => {
   const esbuild = require(resolve('esbuild'));
   const netRoot = path.dirname(resolve('@moq/net'));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(netRoot, 'package.json'), 'utf8')).version, '0.4.3',
+  assert.equal(JSON.parse(fs.readFileSync(path.join(netRoot, 'package.json'), 'utf8')).version, '0.4.8',
     'review this transport-boundary fixture before upgrading @moq/net');
   const fixture = global.__lynkRelaySdk = { sessions: [] };
   const bundle = await esbuild.build({
@@ -128,7 +128,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     assert.equal(fixture.sessions.length, expiryCount, 'expired grant must not redial after SDK backoff');
     policy.close();
     assert.equal(retained.url.peek(), undefined);
-    console.log('PASS actual @moq/net 0.4.3 Connection/Reload + production relay authorization: baseline renewal disconnects, 12 healthy renewals retain wire, real Unauthorized drop uses latest grant once, null revocation closes wire, delayed expired grant cannot reconnect. Only connect() transport is mocked; provider expiry policy, announcements, codecs and audible continuity are not verified.');
+    console.log('PASS actual @moq/net 0.4.8 Connection/Reload + production relay authorization: baseline renewal disconnects, 12 healthy renewals retain wire, real Unauthorized drop uses latest grant once, null revocation closes wire, delayed expired grant cannot reconnect. Only connect() transport is mocked; provider expiry policy, announcements, codecs and audible continuity are not verified.');
   } finally {
     for (const controller of controllers) controller.close();
     for (const wire of wires) wire.close();

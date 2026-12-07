@@ -22,8 +22,8 @@ const inlineJson = (value: unknown) => JSON.stringify(value)
 
 export function buildMoqPlayerHtml(opts: MoqPlayerHtmlOptions): string {
   const cdn = (opts.cdn ?? "https://esm.sh").replace(/\/+$/, "");
-  const netUrl = inlineJson(`${cdn}/@moq/net@0.4.3?deps=@moq/signals@0.2.5`);
-  const watchUrl = inlineJson(`${cdn}/@moq/watch@0.6.2?deps=@moq/net@0.4.3,@moq/signals@0.2.5`);
+  const netUrl = inlineJson(`${cdn}/@moq/net@0.4.8?deps=@moq/signals@0.2.6`);
+  const watchUrl = inlineJson(`${cdn}/@moq/watch@0.6.6?deps=@moq/net@0.4.8,@moq/signals@0.2.6`);
   const cfg = inlineJson({
     relayUrl: opts.relayUrl,
     namespace: opts.namespace,
@@ -97,7 +97,7 @@ export function buildMoqPlayerHtml(opts: MoqPlayerHtmlOptions): string {
             probe: connection.probe,
             name: Moq.Path.from(path),
             canvas: new Moq.Signals.Signal(canvas),
-            muted, volume, delay: Moq.Time.Milli.zero,
+            muted, volume, delay: "auto",
           });
           players.set(path, { player, canvas });
           stage.appendChild(canvas);

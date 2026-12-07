@@ -14,7 +14,7 @@ const settle = async predicate => {
   throw new Error('SDK selection fixture did not settle');
 };
 (async () => {
-  for (const [name, version] of [['@moq/publish', '0.5.2'], ['@moq/signals', '0.2.5']]) {
+  for (const [name, version] of [['@moq/publish', '0.5.6'], ['@moq/signals', '0.2.6']]) {
     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(resolve(name)), 'package.json'), 'utf8')).version, version);
   }
   const helper = path.join(__dirname, '../packages/app/lib/lynk/selected-capture-source.web.ts');

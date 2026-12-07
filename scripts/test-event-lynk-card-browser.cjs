@@ -64,6 +64,10 @@ const load = n => require(resolve(n));
   assert.match(await card.innerText(),/You have a ticket/);assert.match(await card.innerText(),/Starts in 2 h \d+ min/);assert.match(await card.innerText(),/your ticket is refunded automatically/);assert.equal(await page.getByTestId('event-lynk-buy').count(),0);assert.ok((await enter.boundingBox()).height>=44);await fits('upcoming');
   await enter.click();await page.waitForFunction(()=>document.querySelector('[data-testid=event-lynk-open]').disabled);assert.match(await page.getByTestId('event-lynk-open').innerText(),/Opening Lynk/);assert.deepEqual(await calls(),[opened+2,bought+1]);
   await show({hasTicket:true,live:true});const join=page.getByRole('button',{name:'Join',exact:true});await join.waitFor();assert.match(await card.innerText(),/Live now/);assert.match(await card.innerText(),/The Lynk is live/);assert.ok((await join.boundingBox()).height>=44);await fits('live');
+  await show({ticketLookupFailed:true});const retries=await page.evaluate(()=>window.fixture.retries);
+  await page.getByRole('button',{name:'Check again',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.fixture.retries),retries+1);
+  assert.deepEqual(await calls(),[opened+2,bought+1],'retry does not start checkout or enter the room');
   await show({ticketUnknown:true});await page.getByText('Checking your ticket…',{exact:true}).waitFor();assert.equal(await page.getByTestId('event-lynk-open').isDisabled(),true);assert.equal(await page.getByTestId('event-lynk-buy').count(),0);
   for(const [g,text] of [[{cancelled:true,hostNoShow:true,hasTicket:true},/within 15 minutes of the start time, so the event was cancelled\. Your ticket is refunded automatically\./],[{cancelled:true},/This event was cancelled/],[{ended:true,hasTicket:true,live:true},/This Lynk has ended/]]){
    await show(g);await page.getByText(text).first().waitFor();assert.equal(await card.getByRole('button').count(),0,'a statement has nothing to press');assert.doesNotMatch(await card.innerText(),/Live now|Get a ticket/);await fits('statement');}

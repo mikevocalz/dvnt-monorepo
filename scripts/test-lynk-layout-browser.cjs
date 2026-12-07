@@ -175,7 +175,7 @@ async function buildFixture() {
         return location.search.includes('rail=native') ? <div data-native-room style={{position:'fixed',inset:0,background:'#06070d',display:'flex',flexDirection:'column'}}>
           <div data-native-header style={{height:96+c.insets.top,paddingTop:c.insets.top,flexShrink:0,color:'white'}}>Native room header</div>
           <NativeRoomStage participants={f.roster.map(member=>({id:member.userId,user:{id:member.userId,displayName:member.displayName},role:member.role,isLocal:member.userId===localUser.id,isCameraOn:c.hasVideo,isMicOn:false}))}
-            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id}/>
+            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id} onShareWhenAlone={c.role==='host' ? action('solo-share') : undefined}/>
           <ControlsBar isMuted hasVideo={c.hasVideo} isVideoEnabled={c.hasVideo} handRaised={false} localRole={c.role}
             overlayOpen={c.overlayOpen} floatingReactions={c.reactions} onLeave={action('leave')} onToggleMute={action('mute')}
             onToggleVideo={action('video')} onToggleHand={action('hand')} onOpenChat={()=>f.configure({overlayOpen:true})}
@@ -465,6 +465,10 @@ async function webCases(browser,url) {
       await tick(page);
       await assertWebGeometry(page,c);
       assert.equal(await page.locator('footer button:visible').count(),6,'exactly six dock controls at every video viewport size');
+      const captions=await page.locator('[data-room-controls] button:visible').evaluateAll(buttons=>buttons.map(button=>({
+        visible:button.textContent.trim().toLowerCase(), accessible:button.getAttribute('aria-label').toLowerCase(),
+      })));
+      assert.ok(captions.every(({visible,accessible})=>visible && accessible.includes(visible)),'voice control can use every visible dock caption');
       const reactionsToggle=page.getByRole('button',{name:'Reactions',exact:true});
       assert.equal(await reactionsToggle.count(),1,'one reaction toggle in the dock');
       assert.equal(await page.getByRole('button',{name:/^React /}).count(),0,'no permanent emoji row');
@@ -495,7 +499,7 @@ async function webCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mountsBeforePicker,'picker never remounts media');
       if(role==='host') {
         await page.getByRole('timer').waitFor();
-        const more=page.getByRole('button',{name:'Room actions, 3 raised hands',exact:true});
+        const more=page.getByRole('button',{name:'Room actions',exact:true});
         if(c.width<640) {
           await more.click();
           const menu=page.getByRole('group',{name:'Room actions',exact:true});
@@ -516,9 +520,8 @@ async function webCases(browser,url) {
           await more.click();await reactionsToggle.click();
           assert.equal(await menu.count(),0,'outside tap dismisses room actions');
           await reactionsToggle.click();
-          await more.click();
-        }
-        await page.locator('button[aria-label="3 raised hands"]:visible').click();
+          await page.getByRole('button',{name:'Review 3 raised hands',exact:true}).click();
+        } else await page.locator('button[aria-label="3 raised hands"]:visible').click();
         const queue=roomPanel(page,{name:/Raised hands/});
         await queue.waitFor();
         assert.equal(await page.getByRole('group',{name:'Room actions',exact:true}).count(),0,'queue opens after closing overflow');
@@ -585,9 +588,8 @@ async function panelCases(browser,url) {
       const stage=page.locator('[data-stage-participants]');
       const dock=page.locator('[data-room-controls]');
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
-      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
-      const tilesClosed=await pageTiles(page);
       const inertBefore=await page.locator('[inert]').count();
       const mounts=await page.evaluate(()=>window.fixture.attachments.length);
       assert.ok(Math.abs(stageClosed.right-c.width)<=1,c.name+': a closed panel reserves no stage width');
@@ -616,8 +618,10 @@ async function panelCases(browser,url) {
       assert.ok(tilesOpen.length>1,c.name+': the current page shows several tiles');
       assert.ok(scroller.right<=panelBox.x+0.5,c.name+': the gallery scroller, which clips other pages, ends left of the panel');
       for(const [index,tile] of tilesOpen.entries())assert.ok(tile.right<=panelBox.x+0.5&&tile.x>=-0.5,c.name+': tile '+index+' sits under the panel ('+tile.right+' > '+panelBox.x+')');
-      // The focused tile is height-bound, so it re-centres; the guest row is width-bound, so it narrows.
-      assert.ok(tilesOpen[1].width<tilesClosed[1].width||tilesOpen.length<tilesClosed.length,c.name+': the guest grid re-measured for the narrower stage');
+      // Height-limited camera tiles can keep their width as chat opens.
+      // Both the focused tile and the first guest row must re-center.
+      const guestRow=tilesOpen.slice(1).filter(tile=>Math.abs(tile.y-tilesOpen[1].y)<=1);
+      assert.ok(Math.abs((guestRow[0].x+guestRow.at(-1).right)/2-stageOpen.width/2)<=1,c.name+': the guest row is centered beside the panel');
       assert.ok(Math.abs((tilesOpen[0].x+tilesOpen[0].right)/2-stageOpen.width/2)<=1,c.name+': the focused tile is centred in the remaining stage');
       assertNoOverlap(tilesOpen,c.name+' docked stage tiles');
       await assertWebGeometry(page,c);
@@ -638,11 +642,14 @@ async function panelCases(browser,url) {
       await page.getByRole('button',{name:'React 🔥',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.actions.includes('reaction:🔥'));
       assert.equal(await chat.count(),1,c.name+': mic, hand and reactions all work with chat still open');
+      assert.equal(await chat.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true,'an empty composer has no send action');
       await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Docked message');
       await chat.getByRole('button',{name:'Send message',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.sent.includes('Docked message'));
+      assert.equal(await focusInside(page,'input[aria-label="Message"]'),true,'sending by pointer preserves the composer focus');
 
       // Keyboard: Tab is free to leave, Escape belongs to the panel only.
+      await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Next message');
       await chat.getByRole('button',{name:'Send message',exact:true}).focus();
       await page.keyboard.press('Tab');
       assert.equal(await focusInside(page,'[data-room-controls]'),true,c.name+': Tab from the end of the panel lands in the dock');
@@ -706,7 +713,7 @@ async function panelCases(browser,url) {
       const stage=page.locator('[data-stage-participants]');
       const dock=page.locator('[data-room-controls]');
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
-      const mic=dock.getByRole('button',{name:/^(Mute|Unmute)$/});
+      const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
       const [micBox]=await dimensions(mic);
       const inertBefore=await page.locator('[inert]').count();
@@ -999,8 +1006,8 @@ async function rosterNoticeCases(browser,url) {
       assert.equal(await page.locator('[data-stage-card="local"]').count(),1,'local preview stays mounted while roster is unknown');
       await assertWebGeometry(page,c);
       const dock=page.locator('[data-room-controls]');
-      const mic=dock.getByRole('button',{name:'Unmute',exact:true});
-      const camera=dock.getByRole('button',{name:'Turn camera on',exact:true});
+      const mic=dock.getByTitle('Unmute',{exact:true});
+      const camera=dock.getByTitle('Turn camera on',{exact:true});
       const leave=dock.getByRole('button',{name:'Leave Lynk',exact:true});
       await assertReachable(mic,name+' microphone');
       await assertReachable(camera,name+' camera');
@@ -1025,7 +1032,10 @@ async function rosterNoticeCases(browser,url) {
       assert.equal(await remote.count(),1,'later failure must preserve the remote roster display identity');
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'transient roster errors preserve media mounts');
       await assertWebGeometry(page,c);
-      await page.evaluate(()=>window.fixture.configure({rosterState:'ready',publishers:1}));
+      await page.evaluate(()=>window.fixture.configure({rosterState:'ready',publishers:1,listeners:1}));
+      await page.locator('[data-listener]').first().waitFor();
+      assert.equal(await page.getByText('Just you here — invite someone to join.',{exact:true}).count(),0,'a listener is in the room even without a publishing tile');
+      await page.evaluate(()=>window.fixture.configure({listeners:0}));
       await page.getByText('Just you here — invite someone to join.',{exact:true}).waitFor();
       await assertWebGeometry(page,c);
       await leave.click();
@@ -1131,7 +1141,8 @@ async function browserChromeCase(browser,url) {
       assertContained(await dimensions(menu.locator('button')),bounds,'Chrome toolbar host actions');await assertReachable(menu.locator('button'),'Chrome toolbar host actions');
       await page.keyboard.press('Escape');
     }
-    await page.getByRole('button',{name:'Share invite link',exact:true}).click();
+    await page.getByRole('button',{name:'Room actions',exact:true}).click();
+    await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:'Share invite link',exact:true}).click();
     await page.waitForFunction(()=>window.fixture.actions.includes('share'));
     assert.ok(!await page.evaluate(()=>window.fixture.actions.includes('endRoom')),'sharing must not leave/end the room');
     await page.getByRole('button',{name:'Reactions',exact:true}).click();
@@ -1151,6 +1162,53 @@ async function tileChromeCases(browser,url) {
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
+  {
+    const c={name:'compact-docked-controls',width:1050,height:375};
+    const {page,context}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:7,hasVideo:true}));await tick(page);
+      const mounts=await page.evaluate(()=>window.fixture.attachments.length);
+      const chat=page.getByRole('button',{name:'Chat',exact:true});
+      const guest=page.locator('[data-tile="publisher-01"]');
+      const more=guest.getByRole('button',{name:'Video controls for Participant 01'});
+      const panel=roomPanel(page,{name:'Video controls for Participant 01'});
+      await chat.click();await more.click();await panel.waitFor();
+      assert.equal(await page.getByRole('complementary').count(),1);
+      await chat.click();
+      await roomPanel(page,{name:'Chat',exact:true}).getByRole('textbox').fill('Still here');
+      assert.equal(await panel.count(),0);
+      await more.focus();await page.keyboard.press('Enter');
+      await panel.getByRole('button',{name:'Focus Participant 01',exact:true}).focus();
+      await page.keyboard.press('Enter');await tick(page);
+      assert.equal(await page.locator('[data-stage-scroll]').evaluate(el=>el===document.activeElement),true);
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts);
+      console.log('PASS docked video controls exchange places with chat and return keyboard focus to the gallery');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
+  for(const publishers of [2,7]) {
+    const c={name:'tile-controls-landscape-'+publishers,width:667,height:375,touch:true};
+    const {page,context}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(publishers=>window.fixture.configure({publishers,hasVideo:true}),publishers);await tick(page);
+      const tile=page.locator('[data-tile="publisher-01"]');
+      const trigger=tile.getByRole('button',{name:'Video controls for Participant 01'});
+      const mediaMounts=await page.evaluate(()=>window.fixture.attachments.length);
+      await trigger.tap();
+      const panel=page.getByRole('dialog',{name:'Video controls for Participant 01'});
+      const controls=await panel.count()?panel:tile;
+      const fit=controls.getByRole('button',{name:/Fit Participant 01/});
+      const rotate=controls.getByRole('button',{name:/Rotate Participant 01/});
+      await assertReachable(fit,c.name+' fit');await fit.tap();
+      assert.equal(await tile.getAttribute('data-video-fit'),'contain');
+      await assertReachable(rotate,c.name+' rotate');await rotate.tap();
+      assert.equal(await tile.getAttribute('data-video-rotation'),'90');
+      if(await panel.count())await panel.getByRole('button',{name:'Close'}).tap();
+      else await trigger.tap();
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts);
+      assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+      console.log('PASS short landscape, '+publishers+' participants: open, fit and rotate the guest video, then return to the same tile');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
   for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
     const {page,context,errors}=await createPage(browser,url,c,'host');
     try {
@@ -1228,6 +1286,14 @@ async function tileChromeCases(browser,url) {
   }
 }
 
+// Compact cards present the same actions in a room panel.
+async function groupTileAction(page,card,name) {
+  const inline=card.getByRole('button',{name,exact:true});
+  if(await inline.count())return inline;
+  await card.getByRole('button',{name:/^Video controls for /}).click();
+  return roomPanel(page,{name:/^Video controls for /}).getByRole('button',{name,exact:true});
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name};
@@ -1242,7 +1308,7 @@ async function groupStageCase(browser,url) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
-      const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
+      const focusButton=initialFocus.getByRole('button',{name:/^(Focus |Video controls for )/}).last();
       const [focusControl]=await dimensions(focusButton);
       assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage, header '+(await dimensions(page.locator('[data-room-header]')))[0].height+'px, dock '+(await dimensions(page.locator('main[data-room-phase] > footer')))[0].height+'px');
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
@@ -1268,10 +1334,10 @@ async function groupStageCase(browser,url) {
     assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
     const lastCard=page.locator('[data-stage-card="publisher-29"]');
-    const last=page.getByRole('button',{name:'Focus Participant 29',exact:true});
     await lastCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(lastCard,c.name+' last participant');
     await evidence(page,'web-'+c.name+'-last-participant');
+    const last=await groupTileAction(page,lastCard,'Focus Participant 29');
     await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate video canvases');
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
@@ -1284,13 +1350,16 @@ async function groupStageCase(browser,url) {
     const nextCard=page.locator('[data-stage-card="publisher-28"]');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(nextCard,c.name+' participant after pinning');
-    await assertReachable(page.getByRole('button',{name:'Focus Participant 28',exact:true}),c.name+' focus after pinning');
+    const next=await groupTileAction(page,nextCard,'Focus Participant 28');
+    await assertReachable(next,c.name+' focus after pinning');
+    const videoPanel=roomPanel(page,{name:/^Video controls for /});
+    if(await videoPanel.count())await videoPanel.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'browsing after pinning must preserve media mounts');
     // A pinned card has an explicit Unpin action. Toggling it and pinning
     // again changes the view without changing any media ownership.
-    await page.getByRole('button',{name:'Unpin Participant 29',exact:true}).click();await tick(page);
+    await (await groupTileAction(page,focused,'Unpin Participant 29')).click();await tick(page);
     assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'unpin restores host view');
-    await lastCard.scrollIntoViewIfNeeded();await tick(page);await last.click();await tick(page);
+    await lastCard.scrollIntoViewIfNeeded();await tick(page);await (await groupTileAction(page,lastCard,'Focus Participant 29')).click();await tick(page);
     await assertFullyVisibleCard(focused,c.name+' repinned participant');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'unpin/repin preserves media mounts');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
@@ -1340,7 +1409,7 @@ const readPartyStage=page=>page.evaluate(()=>{
     cards:[...document.querySelectorAll('[data-stage-card]')].map(card=>{
       const r=card.getBoundingClientRect(),name=card.querySelector('[data-tile] span[title]')?.textContent||'';
       return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,role:card.getAttribute('role'),spoken:card.getAttribute('aria-label')||'',
-        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"]'),
+        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"],button[aria-label="Video controls for '+name+'"]'),
         x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};
     })};
 });
@@ -1374,7 +1443,7 @@ async function assertPartyStage(page,c,context,people) {
   for(const person of people) {
     const card=stage.cards.find(card=>card.key===person.key);
     assert.equal(card.name,person.name,context+': the tile for '+person.key+' carries that person’s name');
-    assert.ok(card.named,context+': '+person.name+' is named on the tile and on its focus control');
+    assert.ok(card.named,context+': '+person.name+' is named on the tile and on its controls');
     assert.equal(card.role,'group',context+': the tile for '+person.name+' is a named group');
     assert.ok(card.spoken.startsWith(person.name),context+': the tile announces '+person.name+', got "'+card.spoken+'"');
     assert.equal(card.spoken.endsWith(', host'),person===people[0],context+': only the host tile announces the host role, got "'+card.spoken+'"');
@@ -1503,7 +1572,8 @@ async function partyOfSevenCases(browser,url) {
       for(let index=raiserPage-1;index>=0;index--)await turnGuestPage(page,'Previous guest page',index);
       await showRoomTop(page);
       if(seat==='host') {
-        await roomAction('1 raised hands');
+        if(phone) await page.getByRole('button',{name:'Review 1 raised hand',exact:true}).click();
+        else await roomAction('1 raised hands');
         const queue=roomPanel(page,{name:'Raised hands · 1',exact:true});
         await queue.waitFor();
         assert.deepEqual(await queue.locator('ol[aria-label="Raised hands, oldest first"] > li').evaluateAll(entries=>entries.map(entry=>[...entry.querySelectorAll('p')].map(text=>text.textContent))),
@@ -1517,7 +1587,8 @@ async function partyOfSevenCases(browser,url) {
       assert.deepEqual((await rosterRows(roster)).filter(row=>row.hand).map(row=>row.name),[raiser.name],name+': the roster marks that guest’s hand alone');
       await close(roster);
       await configure({hands:[]});
-      await page.waitForFunction(()=>!document.querySelector('[aria-label$=" raised their hand"],button[aria-label$=" raised hands"]'));
+      await page.waitForFunction(()=>!document.querySelector('[aria-label$=" raised their hand"],button[aria-label^="Review 1 raised"],button[aria-label="1 raised hands"]'));
+      if (seat === 'host' && phone) await page.getByRole('button', {name: 'Review raised hands', exact: true}).waitFor();
       assert.deepEqual(await raisedTiles(),[],name+': a lowered hand clears the tile');
 
       // 4. Chat: the six others and the viewer each speak once, in turn.
@@ -1647,6 +1718,12 @@ async function nativeCases(browser,url) {
   for(const c of cases) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','native');
     try {
+      await page.evaluate(()=>window.fixture.configure({role:'host',publishers:1}));await tick(page);
+      const share=page.getByRole('button',{name:'Share room link',exact:true});
+      await share.click();
+      assert.ok(await page.evaluate(()=>window.fixture.actions.includes('solo-share')),'solo host can share from the stage');
+      await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
+      assert.equal(await share.count(),0,'solo guest has no host share action');
       for(const publishers of [1,2,10,20,30]) {
         await page.evaluate(publishers=>window.fixture.configure({publishers}),publishers);await tick(page);
         assert.equal(await page.locator('[data-testid^="native-tile-"]').count(),publishers,c.name+' real native stage count');
@@ -1832,7 +1909,7 @@ async function entryIdentityCases(browser,url) {
         assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
         await page.evaluate(()=>window.fixture.deferVerify=false);
       }
-      await page.getByRole('button',{name:hint==='identity=named'?'Join Lynk':'Join Anonymously',exact:true}).click();
+      await page.getByRole('button',{name:['identity=named','identity=anonymous'].includes(hint)?'Rejoin Lynk':'Join Anonymously',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);

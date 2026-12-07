@@ -31,11 +31,12 @@ const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded
 
 /** Keep title and controls in one row at every width. Only the title may shrink.
  * The room countdown has its own full-width row so no role can lose it to clipping.
- * Phones expose Share and Participants directly; host-only moderation moves
- * into a labelled overflow instead of shrinking 44px targets or adding a row.
+ * Phones keep the roster and room actions in fixed positions. Guests have direct
+ * Share access; hosts have the hand queue there and Share in Room actions.
  * Reporting is offered to every role, hosts included. */
 export function RoomHeader(props: RoomHeaderProps) {
   const { title, connecting, isHost, participantCount, raisedHandCount, timer, event } = props;
+  const queueLabel = raisedHandCount ? `Review ${raisedHandCount} raised ${raisedHandCount === 1 ? "hand" : "hands"}` : "Review raised hands";
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -55,7 +56,9 @@ export function RoomHeader(props: RoomHeaderProps) {
       if (!anchor || !room) return;
       const topBound = room.top + 8;
       const bottomBound = (dock?.top ?? room.bottom) - 8;
-      const height = Math.min(isHost ? raisedHandCount > 0 ? 244 : 196 : 100, bottomBound - topBound);
+      const menu = menuRef.current;
+      if (!menu) return;
+      const height = Math.min(menu.scrollHeight + 2 * menu.clientTop, bottomBound - topBound);
       // Fixed positioning escapes the scrolling stage's clip, but stays inside
       // the protected room DOM/stacking context (never in a body/top-layer portal).
       setPlacement({ top: Math.max(topBound, Math.min(anchor.bottom + 8, bottomBound - height)),
@@ -121,7 +124,11 @@ export function RoomHeader(props: RoomHeaderProps) {
         </span>
       </div>
       <div data-room-header-actions className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
-        <button type="button" onClick={props.onShare} aria-label="Share invite link" title="Share invite link" className={buttonStyle}><Share2 size={16} /></button>
+        {isHost && <button type="button" onClick={props.onHandQueue}
+          aria-label={queueLabel} title={queueLabel} aria-expanded={expanded("hands")}
+          className={`${buttonStyle} gap-1 sm:hidden ${raisedHandCount ? "text-[#F5C518]" : ""}`}><Hand size={17} />{raisedHandCount > 0 && <span className="text-xs font-bold">{raisedHandCount}</span>}</button>}
+        <button type="button" onClick={props.onShare} aria-label="Share invite link" title="Share invite link"
+          className={isHost ? `${buttonStyle} max-sm:hidden` : buttonStyle}><Share2 size={16} /></button>
         <button type="button" onClick={props.onParticipants} aria-label="Participants" aria-expanded={expanded("participants")} title={`${participantCount} participants`} className={`${buttonStyle} relative`}>
           <Users size={17} /><span aria-hidden="true" className="absolute bottom-0.5 right-1 text-[10px] font-bold">{participantCount}</span>
         </button>
@@ -138,16 +145,15 @@ export function RoomHeader(props: RoomHeaderProps) {
           <div ref={rootRef} className="sm:hidden" onBlur={(event) => {
             if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
           }}>
-            <button ref={buttonRef} type="button" aria-label={isHost && raisedHandCount ? `Room actions, ${raisedHandCount} raised hands` : "Room actions"} title="Room actions"
+            <button ref={buttonRef} type="button" aria-label="Room actions" title="Room actions"
               aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(value => !value)} className={`${buttonStyle} relative`}>
               <MoreHorizontal size={20} />
-              {isHost && raisedHandCount > 0 ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-md bg-[#FF5BFC] px-0.5 text-[9px] font-bold text-black">{raisedHandCount}</span> : null}
             </button>
             {open ? <div ref={menuRef} id={menuId} role="group" aria-label="Room actions" style={placement}
               className="fixed z-30 w-56 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#111522] p-1 shadow-xl">
               <button type="button" onClick={() => select(props.onDevices)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-white/10"><Settings2 size={16} />Audio &amp; camera</button>
               {isHost ? <>
-              {raisedHandCount > 0 ? <button type="button" onClick={() => select(props.onHandQueue)} aria-label={`${raisedHandCount} raised hands`} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-[#FF5BFC] hover:bg-white/10"><Hand size={16} />{raisedHandCount} raised hands</button> : null}
+              <button type="button" onClick={() => select(props.onShare)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-white/10"><Share2 size={16} />Share invite link</button>
               <button type="button" onClick={() => select(props.onMuteAll)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-[#FB7185] hover:bg-white/10"><VolumeX size={16} />Mute everyone</button>
               <button type="button" onClick={() => select(props.onUnmuteAll)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-white/10"><Volume2 size={16} />Let everyone unmute</button>
               </> : null}

@@ -20,7 +20,7 @@ on:
       - 'packages/cms/src/payload.config.ts'
       - 'vercel.json'
       - 'packages/app/features/sneaky-lynk/ui/web/room-stage.tsx'
-      - 'pnpm-patches/@moq__publish@0.5.2.patch'
+      - 'pnpm-patches/@moq__publish@0.5.6.patch'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/lynk-orientation-probe.yml'
@@ -53,7 +53,7 @@ jobs:
           const dependencies = {
             playwright: '1.56.1', esbuild: '0.25.11', webpack: '5.107.2',
             react: '19.2.3', 'react-dom': '19.2.3',
-            '@moq/hang': '0.5.2', '@moq/json': '0.4.2',
+            '@moq/hang': '0.5.4', '@moq/json': '0.4.3',
           };
           for (const name of ['@moq/publish', '@moq/watch', '@moq/net', '@moq/signals', 'mediabunny', 'zod', '@zod/mini']) {
             if (!/^\d+\.\d+\.\d+$/.test(pins[name])) throw new Error(`Expected an exact production pin for ${name}`);
@@ -92,6 +92,12 @@ jobs:
       - name: Exercise real MoQ transport between independent browser clients
         env:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-orientation
+        run: node scripts/probe-lynk-remote-video.cjs
+      - name: Check decoded audio and video under variable delivery
+        env:
+          LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-orientation
+          LYNK_CAPTURE_MODES: fallback
+          LYNK_PROBE_AUDIO: '1'
         run: node scripts/probe-lynk-remote-video.cjs
       - name: Verify production hook lifecycle with released signals
         env:

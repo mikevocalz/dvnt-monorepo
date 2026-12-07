@@ -4,7 +4,7 @@ index 0000000..3b76f7e
 --- /dev/null
 +++ b/video/normalize-orientation.js
 @@ -0,0 +1,134 @@
-+// DVNT: @moq/publish 0.5.2 catalogs do not carry frame orientation metadata.
++// DVNT: @moq/publish 0.5.6 catalogs do not carry frame orientation metadata.
 +// Bake the displayed frame into pixels before encoding when its orientation
 +// is transformed or unknown. Never infer rotation from device angle or aspect ratio.
 +export function createOrientationNormalizer() {
@@ -289,3 +289,20 @@ index ebf3798..0f9baf4 100644
  }
  //#endregion
  //#region src/support/video.ts
+diff --git a/encoder-rLv2ovr2.js b/encoder-rLv2ovr2.js
+--- a/encoder-rLv2ovr2.js
++++ b/encoder-rLv2ovr2.js
+@@ -197,7 +197,12 @@
+ 				channelCountMode: i === void 0 ? "max" : "explicit",
+ 				processorOptions: { zero: performance.now() * 1e3 }
+ 			});
+-			l.connect(r), e.cleanup(() => l.disconnect(r));
++			l.connect(r), e.cleanup(() => {
++				// The parent capture cleanup may already have disconnected every output.
++				try { l.disconnect(r); } catch (error) {
++					if (error?.name !== "InvalidAccessError") throw error;
++				}
++			});
+ 			let a = new g(this.#l(r, o.sampleRate, e), { queue: C });
+ 			e.cleanup(() => a.close()), e.cleanup(() => this.#e.format.set(void 0)), e.set(this.#e.root, l), e.set(this.#e.frames, a);
+ 		}));

@@ -14,7 +14,7 @@ const dependencyRequire = createRequire(process.env.LYNK_PROBE_DEPS
   ? resolve(process.env.LYNK_PROBE_DEPS, "package.json")
   : new URL("../packages/app/package.json", import.meta.url));
 const signalsPath = dependencyRequire.resolve("@moq/signals");
-assert.equal(JSON.parse(readFileSync(resolve(dirname(signalsPath), "package.json"), "utf8")).version, "0.2.5");
+assert.equal(JSON.parse(readFileSync(resolve(dirname(signalsPath), "package.json"), "utf8")).version, "0.2.6");
 const { Signal, Derived, Computed: SdkComputed, readonlys } = await import(pathToFileURL(signalsPath).href);
 // Node 24 runs these tests; the app's older @types/node predates registerHooks.
 const { registerHooks } = createRequire(import.meta.url)("node:module");
@@ -217,11 +217,18 @@ test("real signals: asynchronous initial discovery, replacement, withdrawal, and
   assert.deepEqual(h.value.publishers, []);
   await h.settle();
   assert.deepEqual(h.value.publishers.map((p: any) => p.path), ["lynk/room/alice"]);
-  const attach = h.value.attachCanvas; attach("lynk/room/alice", {});
+  const attach = h.value.attachCanvas;
+  const target = {};
+  attach("lynk/room/alice", target);
+  attach("lynk/room/alice", null);
+  assert.equal(resources.players[0].props.canvas.peek(), target, "same-commit ref churn never clears the playing canvas");
+  attach("lynk/room/alice", target);
+  await Promise.resolve();
+  assert.equal(resources.players.length, 1);
   h.value.setMuted(true); await h.settle();
   assert.equal(h.value.attachCanvas, attach);
   assert.equal(resources.players[0].props.muted.peek(), true);
-  assert.equal(resources.players[0].props.delay, 0);
+  assert.equal(resources.players[0].props.delay, "auto");
   const player = resources.players[0];
   assert.equal(player.props.volume.peek(), 1);
   const volumes: number[] = [];

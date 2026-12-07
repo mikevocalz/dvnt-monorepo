@@ -481,9 +481,12 @@ function RoomInner({
   const isParticipantsOpen = useRoomUIStore((s) => s.isParticipantsOpen);
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
   const panelsDocked = useDockedRoomPanels();
+  const [videoPanelKey, setVideoPanelKey] = useState<string | null>(null);
   // A docked panel leaves every other toggle reachable, so opening one has to
   // close the rest itself: the column holds one panel, never a stack.
-  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices") => {
+  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices" | "video", videoKey: string | null = null) => {
+    setVideoPanelKey(panel === "video" ? videoKey : null);
+    useRoomUIStore.getState().setTileControlsKey(null);
     if (panel === "chat") openChat(); else closeChat();
     if (panel === "hands") openHandQueue(); else closeHandQueue();
     setParticipantsOpen(panel === "participants");
@@ -1339,9 +1342,13 @@ function RoomInner({
       Number(b.isCoHost) - Number(a.isCoHost) ||
       a.key.localeCompare(b.key),
   );
+  const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
+  useEffect(() => {
+    if (videoPanelKey !== null && !videoPanelShown) setVideoPanelKey(null);
+  }, [videoPanelKey, videoPanelShown]);
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
   const participantCount = Math.max(
-    stageTiles.length,
+    stageTiles.length + listenerTiles.length,
     members.filter((m) => m.status === "active").length,
   );
 
@@ -1481,7 +1488,7 @@ function RoomInner({
   // endsAt field at all (pre-deploy), which is the only case the client still
   // has to guess.
   const isHandQueueShown = isHandQueueOpen && isHost;
-  const sidePanelOpen = isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
+  const sidePanelOpen = videoPanelShown || isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
   const showTimer = serverEndsAt != null ||
     (serverEndsAt === undefined && isHost && timerStartedAt != null && isPaidHost === false);
 
@@ -1586,26 +1593,26 @@ function RoomInner({
              data-stage-participants={stageTiles.length}
              className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(orientation:landscape)]:py-1 ${stageFloorClass(stageTiles.length)}`}
            >
-             {rosterReady && stageTiles.length === 1 ? (
+             {rosterReady && participantCount === 1 ? (
                <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111522]/85 px-3 py-2 text-xs text-white/70">
                  <span>Just you here — invite someone to join.</span>
                  <button
                    type="button"
                    onClick={shareRoom}
-                   className="rounded-lg bg-[#379ED8]/15 px-3 py-1.5 font-semibold text-[#379ED8] hover:bg-[#379ED8]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+                   className="min-h-11 rounded-lg bg-[#379ED8]/15 px-3 py-1.5 font-semibold text-[#379ED8] hover:bg-[#379ED8]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
                  >
-                   Copy invite / Share
+                   Share room link
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} />
+             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelKey} onVideoPanelChange={key => showPanel("video", key)} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}
           {listenerTiles.length > 0 ? (
             <div className="shrink-0 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pb-1" data-room-listeners>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">
-                Listeners · {listenerTiles.length} · Swipe for more
+                Listeners · {listenerTiles.length}
               </p>
               <div ref={listScrollRef} tabIndex={0} role="region" aria-label="Listeners. Scroll horizontally to see everyone." className="overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]" style={{ height: 96 }}>
                 <div
@@ -1709,6 +1716,7 @@ function RoomInner({
         <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
             onClick={toggleMic}
+            caption={hostMuteLocked ? "Locked" : !canPublish || lynk.microphoneError ? "Mic" : isMicOn ? "Mic on" : !lynk.micEnabled ? "Muted" : "Mic"}
             active={isMicOn}
             off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
@@ -1732,6 +1740,7 @@ function RoomInner({
           {roomHasVideo ? (
             <ControlButton
               onClick={toggleCamera}
+              caption={!canPublish || lynk.cameraError ? "Camera" : isCameraOn ? "Cam on" : !lynk.cameraEnabled ? "Cam off" : "Camera"}
               active={isCameraOn}
               off={canPublish && !lynk.cameraEnabled}
               disabled={!canPublish}
@@ -1741,20 +1750,20 @@ function RoomInner({
             </ControlButton>
           ) : null}
 
-          <ControlButton onClick={toggleHand} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
+          <ControlButton onClick={toggleHand} caption={isHandRaised ? "Lower" : "Raise"} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
             <Hand size={24} color={isHandRaised ? ACCENT : "#fff"} />
           </ControlButton>
 
           <ControlButton
             onClick={isChatOpen ? closeChat : () => showPanel("chat")}
             active={isChatOpen}
-            label="Chat"
+            caption="Chat" label="Chat"
           >
             <MessageCircle size={24} />
           </ControlButton>
 
           <ReactionsPicker onSend={sendReaction} overlayOpen={isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || showEndConfirm || showTimeUp} />
-          <ControlButton onClick={requestLeave} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
+          <ControlButton onClick={requestLeave} caption={isLeaving ? "Leaving" : "Leave"} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
             <PhoneOff size={24} />
           </ControlButton>
         </div>

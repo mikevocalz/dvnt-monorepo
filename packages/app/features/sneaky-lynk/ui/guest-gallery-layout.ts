@@ -4,7 +4,8 @@ const MAX_WIDTH = 1280;
 /** Narrowest guest tile that still shows a face and a name label. */
 const MIN_TILE_WIDTH = 140;
 const MAX_COLUMNS = 4;
-const MAX_ASPECT = 16 / 9;
+const CAMERA_ASPECT = 4 / 3;
+const TWO_ROW_HEIGHT = 200;
 const PAGE_FOOTER = 44;
 /**
  * On a short stage, such as a phone on its side, an even split leaves the
@@ -31,8 +32,6 @@ export interface RoomGalleryLayout {
   gap: number;
 }
 
-const TILE_ASPECT = 4 / 3;
-
 /**
  * Pick the grid that shows the most guests on one page; among grids that show
  * the same number, the one whose tiles hold the largest 4:3 picture. Video
@@ -41,14 +40,14 @@ const TILE_ASPECT = 4 / 3;
  */
 function guestGrid(width: number, guestHeight: number, gap: number, count: number) {
   const maxColumns = Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (MIN_TILE_WIDTH + gap))));
-  const maxRows = guestHeight >= 200 ? 2 : 1;
+  const maxRows = guestHeight >= TWO_ROW_HEIGHT ? 2 : 1;
   let best = { columns: 1, rows: 1, shown: 0, picture: -1 };
   for (let rows = 1; rows <= maxRows; rows++) {
     for (let columns = 1; columns <= maxColumns; columns++) {
       const shown = Math.min(count, columns * rows);
       const tileWidth = (width - gap * (columns - 1)) / columns;
       const tileHeight = (guestHeight - gap * (rows - 1)) / rows;
-      const picture = Math.min(tileWidth, tileHeight * TILE_ASPECT) ** 2;
+      const picture = Math.min(tileWidth, tileHeight * CAMERA_ASPECT) ** 2;
       if (shown > best.shown || (shown === best.shown && picture > best.picture)) {
         best = { columns, rows, shown, picture };
       }
@@ -71,18 +70,27 @@ export function roomGalleryLayout(
   const contentHeight = Math.max(0, height - footerHeight);
   const gap = count > 0 ? Math.min(GAP, contentHeight) : 0;
   const evenSplit = Math.floor((contentHeight - gap) / 2);
+  const portraitPhone = width < 600 && height > width;
+  // Give the focused face more height on upright phones, while keeping two
+  // rows available whenever the even split had room for them.
+  const portraitFocus = portraitPhone && evenSplit >= TWO_ROW_HEIGHT
+    ? Math.min(width, Math.round((contentHeight - gap) * 0.6), contentHeight - gap - TWO_ROW_HEIGHT)
+    : 0;
   const hostHeight = count === 0 ? contentHeight
     : count === 1 ? evenSplit
-    : Math.max(evenSplit, Math.min(SHORT_STAGE_FOCUS, contentHeight - gap - GUEST_ROW_MIN));
-  const host = { width: Math.min(width, Math.floor(hostHeight * MAX_ASPECT)), height: hostHeight };
+    : Math.max(evenSplit, portraitFocus, Math.min(SHORT_STAGE_FOCUS, contentHeight - gap - GUEST_ROW_MIN));
+  const host = { width: Math.min(width, Math.floor(hostHeight * (portraitPhone ? 1 : CAMERA_ASPECT))), height: hostHeight };
   const guestHeight = count > 0 ? Math.max(0, contentHeight - hostHeight - gap) : 0;
   const { columns, rows } = guestGrid(width, guestHeight, gap, count);
   const pageSize = columns * rows;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const tileHeight = Math.max(0, Math.floor((guestHeight - gap * (rows - 1)) / rows));
+  const cellWidth = Math.floor((width - gap * (columns - 1)) / columns);
+  // On very short stages keep enough width for the name and touch controls.
+  const framedWidth = Math.max(MIN_TILE_WIDTH, Math.floor(tileHeight * CAMERA_ASPECT));
   const tileWidth = count === 1
     ? host.width
-    : Math.max(0, Math.floor((width - gap * (columns - 1)) / columns));
+    : Math.max(0, Math.min(cellWidth, framedWidth));
   return {
     width, host, guestTop: hostHeight + gap, guestHeight, columns, rows,
     pageSize, pageCount, tileWidth, tileHeight, contentHeight, footerHeight, gap,
@@ -95,7 +103,8 @@ export function guestGalleryPosition(index: number, layout: RoomGalleryLayout) {
   const slot = index % layout.pageSize;
   const column = slot % layout.columns;
   const row = Math.floor(slot / layout.columns);
-  const inset = layout.columns === 1 ? (layout.width - layout.tileWidth) / 2 : 0;
+  const rowWidth = layout.columns * layout.tileWidth + (layout.columns - 1) * layout.gap;
+  const inset = Math.max(0, (layout.width - rowWidth) / 2);
   return {
     page,
     left: page * layout.width + inset + column * (layout.tileWidth + layout.gap),

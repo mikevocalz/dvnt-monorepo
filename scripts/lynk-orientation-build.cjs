@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 
 const ROOT = path.resolve(__dirname, '..');
-const PATCH = 'pnpm-patches/@moq__publish@0.5.2.patch';
+const PATCH = 'pnpm-patches/@moq__publish@0.5.6.patch';
 const MARKERS = [
   'Video orientation normalization needs a 2D canvas',
   'Video capture needs a 2D canvas',
@@ -23,9 +23,9 @@ function checkInstalledPublisher(repoRoot = ROOT, importer = path.join(repoRoot,
   const entry = createRequire(importer).resolve('@moq/publish');
   const packageRoot = path.dirname(entry);
   const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
-  if (manifest.version !== '0.5.2') throw new Error(`Lynk publisher changed to ${manifest.version}; revalidate its orientation patch before building`);
-  if (!fs.readFileSync(entry, 'utf8').includes('./encoder-CjcsUSCu.js') ||
-      !fs.readFileSync(path.join(packageRoot, 'encoder-CjcsUSCu.js'), 'utf8').includes('./video-B0t1PcDc.js')) {
+  if (manifest.version !== '0.5.6') throw new Error(`Lynk publisher changed to ${manifest.version}; revalidate its orientation patch before building`);
+  if (!fs.readFileSync(entry, 'utf8').includes('./encoder-rLv2ovr2.js') ||
+      !fs.readFileSync(path.join(packageRoot, 'encoder-rLv2ovr2.js'), 'utf8').includes('./video-B0t1PcDc.js')) {
     throw new Error('Lynk publisher entry no longer references the verified capture module');
   }
 

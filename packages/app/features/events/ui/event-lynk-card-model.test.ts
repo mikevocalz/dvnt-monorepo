@@ -171,3 +171,11 @@ test("a host never gets the guest card, even when the page passes guest context"
  const m=eventLynkCardModel({...base,guest:{...ctx,hasTicket:false}},at("2026-12-04T22:55:00Z"));
  assert.deepEqual([m.host,m.guestState,m.action,m.actionKind,m.badge],[true,null,"Start event Lynk","open","Host access"]);
 });
+
+test("failed ticket lookup offers a retry and preserves an already verified ticket", () => {
+  const failed = guestCard({ticketLookupFailed: true});
+  assert.deepEqual([failed.guestState, failed.actionKind, failed.disabled], ["ticket_error", "retry", false]);
+  assert.equal(guestCard({ticketLookupFailed: true, ticketUnknown: true}).guestState, "checking");
+  assert.equal(guestCard({ticketLookupFailed: true, hasTicket: true, live: true}).actionKind, "open");
+  assert.equal(guestCard({ticketLookupFailed: true, cancelled: true}).actionKind, "none");
+});

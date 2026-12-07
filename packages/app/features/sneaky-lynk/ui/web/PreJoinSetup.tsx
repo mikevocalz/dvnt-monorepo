@@ -17,6 +17,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
 }) {
   const anonymousChoice = useRoomUIStore(s => s.joinAnonymous);
   const anonymous = identity?.kind === "active" ? identity.anonymous : anonymousChoice;
+  const joinLabel = identity?.kind === "active" ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
   const cameraOn = useRoomUIStore(s => s.joinCameraOn);
   const micOn = useRoomUIStore(s => s.joinMicOn);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
@@ -53,9 +54,9 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
         <h1 className="break-words text-2xl font-bold sm:text-3xl">{roomTitle || "Sneaky Lynk"}</h1>
         <p className="mb-5 mt-2 text-sm text-white/60">{roomHasVideo ? "Check your camera and choose how you arrive." : "An audio-only room. Your camera stays off."}</p>
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
-          <div className="relative aspect-video w-full">
+          <div className={roomHasVideo ? "relative aspect-[4/3] w-full" : "relative aspect-video w-full"}>
             {cameraReady && preview.stream ? <video ref={bindPreview} autoPlay playsInline muted aria-label="Your camera preview"
-              className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} /> :
+              className="absolute inset-0 h-full w-full object-contain" style={{ transform: "scaleX(-1)" }} /> :
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-6 pb-10 text-center">
                 <span aria-hidden="true" className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-white/70">
                   {roomHasVideo ? <VideoOff size={24} /> : <Radio size={24} />}
@@ -127,10 +128,10 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-white/50">Your arrival</p>
           <p className="flex items-center gap-2">{cameraReady ? <Video size={16} aria-hidden="true" /> : <VideoOff size={16} aria-hidden="true" />}{roomHasVideo ? cameraReady ? "Camera ready" : "You'll join with your camera off" : "Camera off for this audio room"}</p>
           <p className="mt-1 flex items-center gap-2">{micOn ? <Mic size={16} aria-hidden="true" /> : <MicOff size={16} aria-hidden="true" />}{micOn ? "Mic on if your room role allows it" : "Microphone muted"}</p>
-          <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? "You'll appear as Anon" : "You'll join with your profile"}</p>
+          <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? `You'll appear as ${(identity?.kind === "active" && identity.anonLabel) || "Anon"}` : "You'll join with your profile"}</p>
         </div>
-        <button type="button" onClick={join} className={`min-h-12 w-full rounded-xl bg-[#FC253A] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}>
-          {anonymous ? "Join Anonymously" : "Join Lynk"}
+        <button type="button" onClick={join} className={`min-h-12 w-full rounded-xl bg-[#BF1839] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}>
+          {joinLabel}
         </button>
       </div>
     </section>

@@ -44,14 +44,14 @@ function fixture(paths = ["lynk/room/alice", "lynk/other/bob"]) {
       if (failures.player) throw new Error("Player setup failed");
       assert.ok(props.origin instanceof Signal); assert.ok(props.probe instanceof Signal);
       assert.ok(props.canvas instanceof Signal); assert.ok(props.muted instanceof Signal); assert.ok(props.volume instanceof Signal);
-      assert.equal(props.delay, 0); this.props = props; players.push(this);
+      assert.equal(props.delay, "auto"); this.props = props; players.push(this);
     }
     close() { this.closed++; }
   }
   const loadModule = async (url: string) => {
     imports.push(url);
-    if (url.includes("/@moq/net@0.4.3")) return { Connection, Signals: { Signal }, Path: { from: (path: string) => path }, Time: { Milli: { zero: 0 } } };
-    assert.match(url, /\/@moq\/watch@0\.6\.2\?/);
+    if (url.includes("/@moq/net@0.4.8")) return { Connection, Signals: { Signal }, Path: { from: (path: string) => path }, Time: { Milli: { zero: 0 } } };
+    assert.match(url, /\/@moq\/watch@0\.6\.6\?/);
     return { Player };
   };
   const source = script(buildMoqPlayerHtml({ relayUrl: "https://relay.invalid", namespace: "lynk/room" }));
@@ -66,7 +66,7 @@ function fixture(paths = ["lynk/room/alice", "lynk/other/bob"]) {
 
 test("WebView uses pinned released APIs, initial discovery, controls and complete teardown", async () => {
   const f = fixture(); await f.run();
-  assert.deepEqual(f.imports, ["https://esm.sh/@moq/net@0.4.3?deps=@moq/signals@0.2.5", "https://esm.sh/@moq/watch@0.6.2?deps=@moq/net@0.4.3,@moq/signals@0.2.5"]);
+  assert.deepEqual(f.imports, ["https://esm.sh/@moq/net@0.4.8?deps=@moq/signals@0.2.6", "https://esm.sh/@moq/watch@0.6.6?deps=@moq/net@0.4.8,@moq/signals@0.2.6"]);
   assert.equal(f.connections.length, 1); assert.equal(f.connections[0].props.share, false); assert.equal(f.connections[0].props.linger, 0);
   assert.deepEqual(f.posts[0], { type: "status", status: "connected" });
   assert.deepEqual(f.posts.at(-1), { type: "announced", paths: ["lynk/room/alice"] });

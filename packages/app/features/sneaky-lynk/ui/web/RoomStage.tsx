@@ -13,7 +13,11 @@ import { tileLabel } from "./tile-label";
  * siblings under one keyed parent: paging, pinning, joining, and resizing only
  * change their positions, never detach a canvas (which also owns its audio).
  */
-export function RoomStage({ tiles }: { tiles: Tile[] }) {
+export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
+  tiles: Tile[];
+  videoPanelKey?: string | null;
+  onVideoPanelChange?: (key: string | null) => void;
+}) {
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [measured, setMeasured] = useState({ width: 0, height: 0 });
@@ -96,6 +100,11 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
     if (scrollRef.current) scrollRef.current.scrollLeft = target * layout.width;
   };
   const focus = (key: string | null) => {
+    if (videoPanelKey) {
+      onVideoPanelChange?.(null);
+      requestAnimationFrame(() => scrollRef.current?.focus({ preventScroll: true }));
+    }
+    setTileControlsKey(null);
     goToPage(0);
     if (key === pinnedKey) {
       scrollRef.current?.querySelector<HTMLElement>('[data-focused="true"]')
@@ -182,8 +191,12 @@ export function RoomStage({ tiles }: { tiles: Tile[] }) {
               >
                 <StageTile
                   tile={tile}
-                  controlsOpen={tileControlsKey === tile.key}
-                  onToggleControls={() => setTileControlsKey(tileControlsKey === tile.key ? null : tile.key)}
+                  panelOpen={videoPanelKey === tile.key}
+                  controlsOpen={tileControlsKey === tile.key || videoPanelKey === tile.key}
+                  onToggleControls={compact => {
+                    if (compact && onVideoPanelChange) onVideoPanelChange(videoPanelKey === tile.key ? null : tile.key);
+                    else setTileControlsKey(tileControlsKey === tile.key ? null : tile.key);
+                  }}
                   actions={group ? (
                     <button
                       type="button"

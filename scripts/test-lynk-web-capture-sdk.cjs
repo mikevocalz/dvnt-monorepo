@@ -11,8 +11,8 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
 (async () => {
   const sdkPath = resolve('@moq/publish');
   const signalsPath = resolve('@moq/signals');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(sdkPath), 'package.json'), 'utf8')).version, '0.5.2');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(signalsPath), 'package.json'), 'utf8')).version, '0.2.5');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(sdkPath), 'package.json'), 'utf8')).version, '0.5.6');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(signalsPath), 'package.json'), 'utf8')).version, '0.2.6');
   // Bundle the shipped SDK unchanged, as the web app does. Some SDK internals
   // use extensionless ESM imports that Node's direct loader cannot resolve.
   const sdk = await require(resolve('esbuild')).build({

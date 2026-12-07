@@ -22,10 +22,11 @@ test("additional guests form horizontal pages of rows, not a vertical feed or si
   assert.equal(layout.rows, 2);
   assert.equal(layout.pageSize, 4);
   assert.equal(layout.pageCount, 3);
-  assert.deepEqual(guestGalleryPosition(0, layout), { page: 0, left: 0, top: 0 });
+  const inset = (layout.width - 2 * layout.tileWidth - layout.gap) / 2;
+  assert.deepEqual(guestGalleryPosition(0, layout), { page: 0, left: inset, top: 0 });
   assert.equal(guestGalleryPosition(2, layout).top, layout.tileHeight + layout.gap);
-  assert.equal(guestGalleryPosition(4, layout).left, layout.width);
-  assert.equal(guestGalleryPosition(8, layout).left, layout.width * 2);
+  assert.equal(guestGalleryPosition(4, layout).left, layout.width + inset);
+  assert.equal(guestGalleryPosition(8, layout).left, layout.width * 2 + inset);
 });
 
 test("short landscape rooms keep the host above a one-row guest page", () => {
@@ -43,7 +44,9 @@ test("a short group stage grows the focus past an even split and keeps a guest r
   assert.ok(layout.host.height >= 80, `focus is ${layout.host.height}px`);
   assert.ok(layout.guestHeight >= 56, `guest row is ${layout.guestHeight}px`);
   const tall = roomGalleryLayout(390, 650, 9);
-  assert.equal(tall.host.height, Math.floor((tall.contentHeight - tall.gap) / 2), "a tall stage keeps the even split");
+  assert.ok(tall.host.height > (tall.contentHeight - tall.gap) / 2);
+  assert.equal(tall.host.width, tall.host.height, "portrait group rooms give the focused face a square frame");
+  assert.equal(tall.rows, 2, "the portrait focus still leaves space for both guest rows");
 });
 
 test("join and leave transitions preserve the host region and clamp departed pages", () => {
@@ -118,10 +121,10 @@ test("guest tiles never shrink below a readable width when more people join", ()
 });
 
 test("two guests on a phone take whichever arrangement holds the larger 4:3 picture in a full-bleed tile", () => {
-  // Stacked full-width tiles hold a 194px-wide picture. Side by side only
-  // beats that once each half of the stage is wider than 194px.
+  // The best arrangement depends on both the stage width and the height
+  // available to the guest row below the focused participant.
   const expected: Array<[number, "stacked" | "side by side"]> = [
-    [300, "stacked"], [320, "stacked"], [390, "stacked"], [430, "side by side"],
+    [300, "stacked"], [320, "stacked"], [390, "side by side"], [430, "side by side"],
   ];
   for (const [width, arrangement] of expected) {
     const layout = roomGalleryLayout(width, 650, 2);
@@ -134,6 +137,18 @@ test("two guests on a phone take whichever arrangement holds the larger 4:3 pict
       ? picture(half(width), layout.guestHeight)
       : picture(width, half(layout.guestHeight));
     assert.ok(chosen >= Math.floor(other), `${width}px: ${chosen}px picture beats ${other}px`);
-    assert.ok(chosen >= 190, `${width}px keeps a ${chosen}px-wide picture`);
+    assert.ok(chosen >= 180, `${width}px keeps a ${chosen}px-wide picture`);
+  }
+});
+
+test("large screens cap camera tiles at 4:3 and center the guest row within its page", () => {
+  for (const width of [768, 1120, 1920]) for (const guests of [0, 1, 2, 6, 12]) {
+    const layout = roomGalleryLayout(width, 640, guests);
+    assert.ok(layout.host.width <= layout.host.height * 4 / 3);
+    if (guests === 0) continue;
+    assert.ok(layout.tileWidth <= layout.tileHeight * 4 / 3);
+    const first = guestGalleryPosition(0, layout);
+    const last = guestGalleryPosition(layout.columns - 1, layout);
+    assert.equal(first.left, layout.width - last.left - layout.tileWidth);
   }
 });

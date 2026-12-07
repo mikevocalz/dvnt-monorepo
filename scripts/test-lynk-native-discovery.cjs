@@ -25,6 +25,9 @@ const { LiveRoomCard } = load("packages/app/features/sneaky-lynk/ui/LiveRoomCard
   "../discovery-room-state": policy,
   "../discovery-event-entry": eventEntry,
   "react-native": { View: "View", Text: "Text", TouchableOpacity: "TouchableOpacity", StyleSheet: { create: x => x } },
+  "expo-linear-gradient": { LinearGradient: "LinearGradient" },
+  "expo-image": { Image: "Image" },
+  "@dvnt/app/lib/media/resolveAvatarUrl": { resolveAvatarUrl: uri => uri },
   "lucide-react-native": Object.fromEntries(["Video", "Users", "Globe", "Lock", "Headphones", "ArrowUpRight", "Ticket"].map(x => [x, x])),
   "@dvnt/app/components/ui/avatar": { Avatar: "Avatar" },
 });
@@ -81,12 +84,15 @@ function assertInert(value, label) {
 }
 const live = room();
 const liveCard = render(live);
+assert.match(text(LiveRoomCard({ space: live, lead: true, onPress() {} })), /Join room/);
+assert.doesNotMatch(text(LiveRoomCard({ space: room({ status: "ended" }), lead: true, onPress() {} })), /Join room/);
 assert.notEqual(liveCard.props.disabled, true); assert.equal(liveCard.props.accessibilityHint, undefined);
 assert.match(text(liveCard), /Live now/); assert.match(text(liveCard), /Join/);
 liveCard.props.onPress(); assert.equal(navigation.length, 1);
 const full = render(room({ listeners: 8 }));
 assert.notEqual(full.props.disabled, true); assert.match(text(full), /Check room/);
 full.props.onPress(); assert.equal(navigation.length, 2, "full rooms reach authoritative admission");
+assert.match(text(LiveRoomCard({ space: room({ status: "ended", topic: "Late jazz set" }), onPress() {} })), /Late jazz set/);
 assertInert(room({ status: "ended" }), "Ended");
 assertInert(room({ availability: "inactive", isLive: false, isInvited: true }), "Waiting for host");
 assertInert(room({ availability: "unknown", presenceKnown: false, isLive: false }), "Status unavailable");

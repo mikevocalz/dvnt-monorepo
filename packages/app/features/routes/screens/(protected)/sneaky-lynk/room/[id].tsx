@@ -44,7 +44,6 @@ import {
   Hand,
 } from "lucide-react-native";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   useCameraPermission,
   useMicrophonePermission,
@@ -450,10 +449,8 @@ function PreJoinScreen({
             <Text style={{ color: "#D3D5DE", fontSize: 13, fontWeight: "600" }}>Be present. Respect privacy.</Text>
             <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 20 }}>Recording is prohibited. Screenshots may notify the room. Capture protection varies by device and cannot prevent someone recording with another device.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 8, overflow: "hidden", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
-            <LinearGradient colors={["#379ED8", "#8A40CF", "#FF5BFC"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ minHeight: 56, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{anonymous ? "Join anonymously" : "Join Lynk"}</Text>
-            </LinearGradient>
+          <Pressable accessibilityRole="button" accessibilityLabel={identityLocked ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{identityLocked ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
           </Pressable>
           <Text style={{ color: "#AEB3C2", fontSize: 12, textAlign: "center", lineHeight: 18 }}>By joining, you agree to DVNT community guidelines.</Text>
         </View>
@@ -2752,6 +2749,7 @@ function RoomLayout({
             isHost={isHost}
             hostUserId={hostUserId}
             onParticipantPress={onParticipantPress}
+            onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}
           />
         </View>
