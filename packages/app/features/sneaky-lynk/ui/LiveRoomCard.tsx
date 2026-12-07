@@ -28,27 +28,23 @@ interface LiveRoomCardProps {
 
 export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
   const roomState = discoveryRoomState(space);
-  const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = roomState;
+  const { ended, live, countKnown, label, actionLabel: roomActionLabel } = roomState;
   const unavailable = discoveryUnavailableReason(roomState);
   const eventEntry = discoveryEventEntry(space);
   const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
   const visibilityLabel = eventEntry?.visibilityLabel ?? (space.isPublic === false ? "Private" : "Public");
   const hostName = space.host.displayName || space.host.username || "Host";
   const countLabel = countKnown ? `${space.listeners} people` : "Participant count unavailable";
-  const countText = countKnown
-    ? `${space.listeners.toLocaleString()}${!ended && space.maxParticipants ? ` / ${space.maxParticipants}` : ""} ${ended ? "joined" : "in room"}`
-    : ended
-      ? "Session ended"
-      : label;
+  const countText = countKnown ? `${space.listeners.toLocaleString()}${!ended && space.maxParticipants ? ` / ${space.maxParticipants}` : ""} ${ended ? "joined" : "in room"}` : "";
   const metaIconColor = "#9CA3AF";
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
-      accessibilityLabel={`${space.title}. ${actionLabel || label}. ${visibilityLabel}. ${countLabel}.`}
+      accessibilityLabel={`${space.title}. Hosted by ${hostName}. ${space.hasVideo ? "Video" : "Audio"}. ${actionLabel || label}. ${visibilityLabel}. ${countLabel}.`}
       accessibilityHint={unavailable?.body}
-      style={[styles.card, !actionable && styles.ended]}
+      style={[styles.card, live && styles.liveCard]}
     >
       <View style={styles.header}>
         <View style={[styles.badge, live && styles.liveBadge]}>
@@ -70,33 +66,33 @@ export function LiveRoomCard({ space, onPress }: LiveRoomCardProps) {
           <Text style={styles.metaText}>{space.hasVideo ? "Video" : "Audio"}</Text>
         </View>
       </View>
-      <View style={styles.content}>
-        <Text style={styles.title} numberOfLines={2}>{space.title}</Text>
-        {!!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}
-      </View>
-      <View style={styles.footer}>
-        <Avatar uri={space.host.avatar} username={hostName} size={36} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.host} numberOfLines={1}>{hostName}</Text>
-          <View style={styles.meta}>
-            <Users size={12} color={metaIconColor} />
-            <Text style={styles.metaText}>{countText}</Text>
-          </View>
+      <View style={styles.identity}>
+        <Avatar uri={space.host.avatar} username={hostName} size={48} />
+        <View style={styles.content}>
+          <Text style={styles.title} numberOfLines={2}>{space.title || "Untitled Lynk"}</Text>
+          <Text style={styles.host} numberOfLines={1}>Hosted by {hostName}</Text>
         </View>
+      </View>
+      {!ended && !!space.topic && <Text style={styles.topic} numberOfLines={2}>{space.topic}</Text>}
+      {(countKnown || actionLabel) && <View style={styles.footer}>
+        {countKnown && <View style={styles.meta}>
+          <Users size={14} color={metaIconColor} />
+          <Text style={styles.metaText}>{countText}</Text>
+        </View>}
         {actionLabel && (
-          <View style={styles.meta}>
+          <View style={styles.action}>
             <Text style={styles.join}>{actionLabel}</Text>
-            <ArrowUpRight size={15} color="#379ED8" />
+            <ArrowUpRight size={15} color="#fff" />
           </View>
         )}
-      </View>
+      </View>}
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", backgroundColor: "rgba(255,255,255,0.04)", padding: 16, gap: 16 },
-  ended: { opacity: 0.6 },
+  card: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", backgroundColor: "#11131A", padding: 16, gap: 16 },
+  liveCard: { borderColor: "rgba(252,37,58,0.3)", backgroundColor: "#20151D" },
   header: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   badge: { flexDirection: "row", alignItems: "center", borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, gap: 6, backgroundColor: "rgba(255,255,255,0.08)" },
   liveBadge: { backgroundColor: "rgba(252,37,58,0.15)" },
@@ -105,10 +101,12 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#FC253A" },
   meta: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: { fontSize: 11, color: "#9CA3AF" },
-  content: { gap: 4 },
-  title: { fontSize: 18, fontWeight: "700", lineHeight: 24, color: "#fff" },
+  identity: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  content: { flex: 1, minWidth: 0, gap: 4 },
+  title: { fontSize: 20, fontWeight: "700", lineHeight: 25, letterSpacing: -0.4, color: "#fff" },
   topic: { fontSize: 13, lineHeight: 20, color: "#9CA3AF" },
-  footer: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", paddingTop: 12 },
+  footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", paddingTop: 12 },
   host: { fontSize: 12, fontWeight: "600", color: "#E5E7EB", marginBottom: 3 },
-  join: { fontSize: 12, fontWeight: "600", color: "#379ED8" },
+  action: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.1)" },
+  join: { fontSize: 12, fontWeight: "600", color: "#fff" },
 });

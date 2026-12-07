@@ -175,7 +175,7 @@ async function buildFixture() {
         return location.search.includes('rail=native') ? <div data-native-room style={{position:'fixed',inset:0,background:'#06070d',display:'flex',flexDirection:'column'}}>
           <div data-native-header style={{height:96+c.insets.top,paddingTop:c.insets.top,flexShrink:0,color:'white'}}>Native room header</div>
           <NativeRoomStage participants={f.roster.map(member=>({id:member.userId,user:{id:member.userId,displayName:member.displayName},role:member.role,isLocal:member.userId===localUser.id,isCameraOn:c.hasVideo,isMicOn:false}))}
-            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id}/>
+            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id} onShareWhenAlone={c.role==='host' ? action('solo-share') : undefined}/>
           <ControlsBar isMuted hasVideo={c.hasVideo} isVideoEnabled={c.hasVideo} handRaised={false} localRole={c.role}
             overlayOpen={c.overlayOpen} floatingReactions={c.reactions} onLeave={action('leave')} onToggleMute={action('mute')}
             onToggleVideo={action('video')} onToggleHand={action('hand')} onOpenChat={()=>f.configure({overlayOpen:true})}
@@ -1025,7 +1025,10 @@ async function rosterNoticeCases(browser,url) {
       assert.equal(await remote.count(),1,'later failure must preserve the remote roster display identity');
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'transient roster errors preserve media mounts');
       await assertWebGeometry(page,c);
-      await page.evaluate(()=>window.fixture.configure({rosterState:'ready',publishers:1}));
+      await page.evaluate(()=>window.fixture.configure({rosterState:'ready',publishers:1,listeners:1}));
+      await page.locator('[data-listener]').first().waitFor();
+      assert.equal(await page.getByText('Just you here — invite someone to join.',{exact:true}).count(),0,'a listener is in the room even without a publishing tile');
+      await page.evaluate(()=>window.fixture.configure({listeners:0}));
       await page.getByText('Just you here — invite someone to join.',{exact:true}).waitFor();
       await assertWebGeometry(page,c);
       await leave.click();
@@ -1647,6 +1650,12 @@ async function nativeCases(browser,url) {
   for(const c of cases) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','native');
     try {
+      await page.evaluate(()=>window.fixture.configure({role:'host',publishers:1}));await tick(page);
+      const share=page.getByRole('button',{name:'Share room link',exact:true});
+      await share.click();
+      assert.ok(await page.evaluate(()=>window.fixture.actions.includes('solo-share')),'solo host can share from the stage');
+      await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
+      assert.equal(await share.count(),0,'solo guest has no host share action');
       for(const publishers of [1,2,10,20,30]) {
         await page.evaluate(publishers=>window.fixture.configure({publishers}),publishers);await tick(page);
         assert.equal(await page.locator('[data-testid^="native-tile-"]').count(),publishers,c.name+' real native stage count');

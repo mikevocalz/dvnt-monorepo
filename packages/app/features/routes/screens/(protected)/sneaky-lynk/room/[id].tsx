@@ -2752,6 +2752,7 @@ function RoomLayout({
             isHost={isHost}
             hostUserId={hostUserId}
             onParticipantPress={onParticipantPress}
+            onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}
           />
         </View>

@@ -29,7 +29,8 @@ function extractFunction(file, name) {
       import {useLynkDiscovery as useProductionLynkDiscovery} from './packages/app/features/sneaky-lynk/hooks/useLynkDiscovery';
       import {publishSessionBoundary,getSessionLifecycle} from './packages/app/lib/auth/session-lifecycle';
       import {create} from 'zustand';
-      const useMessagesTabStore=create(()=>({search:''}));
+      import {filterDiscoveryRooms,roomFormats} from './packages/app/features/sneaky-lynk/discovery-filter';
+      const useMessagesTabStore=create(set=>({search:'',roomFormat:'All rooms',setRoomFormat:roomFormat=>set({roomFormat})}));
       function useLynkDiscovery(...args){const result=useProductionLynkDiscovery(...args);globalThis.__discoveryProbe=result;return result;}
       import {discoveryRoomState,discoveryUnavailableReason} from './packages/app/features/sneaky-lynk/discovery-room-state';
       import {discoveryEventEntry} from './packages/app/features/sneaky-lynk/discovery-event-entry';
@@ -37,7 +38,7 @@ function extractFunction(file, name) {
       import {useAuthStore} from '@dvnt/app/lib/stores/auth-store';
       import {useUIStore} from '@dvnt/app/lib/stores/ui-store';
       import {useRouter} from 'solito/navigation';
-      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight,Ticket} from 'lucide-react';
+      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight,Ticket,Users} from 'lucide-react';
       ${discoverySource}
       const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:60_000,retryDelay:1}}});
       export {act,useCreateLynkStore,useAuthStore,client,publishSessionBoundary,getSessionLifecycle,useMessagesTabStore,discoveryRoomState};
@@ -62,7 +63,7 @@ function extractFunction(file, name) {
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({path:name}) => {
         let contents;
         if (name==='react-native') contents=`export const AppState={addEventListener:(name,listener)=>{globalThis.__nativeDiscoveryWake=listener;return {remove(){}}}};`;
-        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null,Ticket=()=>null;`;
+        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null,Ticket=()=>null,Users=()=>null;`;
         else if (name==='@dvnt/ui') contents=`import React from 'react';export const FormField=({children,label,htmlFor})=><div><label htmlFor={htmlFor}>{label}</label>{children}</div>;`;
         else if (name==='solito/navigation') contents=`export const useRouter=()=>({push:target=>globalThis.__lynkCreateFixture.navigations.push(target),back:()=>{}});`;
         else if (name.endsWith('auth-store')) contents=`import {create} from 'zustand';export const useAuthStore=create((set)=>({user:{id:'me',authId:'auth-me',username:'owner'},updateUser:updates=>set(state=>({user:{...state.user,...updates}}))}));`;
@@ -318,6 +319,10 @@ function extractFunction(file, name) {
     await act(()=>app.useMessagesTabStore.setState({search:'no such lynk'}));assert.match(node.textContent,/No Lynks match/);assert.doesNotMatch(node.textContent,/Studio hangout/);
     await act(()=>app.useMessagesTabStore.setState({search:'bea'}));assert.match(node.textContent,/Studio hangout/,'search filters by host immediately');
     await act(()=>app.useMessagesTabStore.setState({search:''}));
+    await click('Audio');assert.match(node.textContent,/No audio rooms to show/);
+    assert.equal(button('Audio').getAttribute('aria-pressed'),'true');
+    await click('Video');assert.match(node.textContent,/Studio hangout/);
+    await click('All rooms');
     f.listFails=true;await click('Refresh Lynks');await act(()=>new Promise(resolve=>setTimeout(resolve,50)));
     assert.match(node.querySelector('[role="alert"]').textContent,/Showing the last available rooms/);assert.match(node.textContent,/Studio hangout/);
     const retainedLive=global.__discoveryProbe.rooms[0];

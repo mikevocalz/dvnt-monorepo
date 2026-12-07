@@ -1341,7 +1341,7 @@ function RoomInner({
   );
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
   const participantCount = Math.max(
-    stageTiles.length,
+    stageTiles.length + listenerTiles.length,
     members.filter((m) => m.status === "active").length,
   );
 
@@ -1586,15 +1586,15 @@ function RoomInner({
              data-stage-participants={stageTiles.length}
              className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(orientation:landscape)]:py-1 ${stageFloorClass(stageTiles.length)}`}
            >
-             {rosterReady && stageTiles.length === 1 ? (
+             {rosterReady && participantCount === 1 ? (
                <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111522]/85 px-3 py-2 text-xs text-white/70">
                  <span>Just you here — invite someone to join.</span>
                  <button
                    type="button"
                    onClick={shareRoom}
-                   className="rounded-lg bg-[#379ED8]/15 px-3 py-1.5 font-semibold text-[#379ED8] hover:bg-[#379ED8]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+                   className="min-h-11 rounded-lg bg-[#379ED8]/15 px-3 py-1.5 font-semibold text-[#379ED8] hover:bg-[#379ED8]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
                  >
-                   Copy invite / Share
+                   Share room link
                  </button>
                </div>
              ) : null}
