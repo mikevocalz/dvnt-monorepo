@@ -363,6 +363,7 @@ export function StageTile({
   tile,
   actions,
   controlsOpen = false,
+  panelOpen = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -370,7 +371,8 @@ export function StageTile({
   actions?: React.ReactNode;
   /** A touch viewer opened this tile's controls. */
   controlsOpen?: boolean;
-  onToggleControls?: () => void;
+  panelOpen?: boolean;
+  onToggleControls?: (compact: boolean) => void;
 }) {
   const { canvasPath, attachCanvas } = tile;
   const tileRef = useRef<HTMLDivElement | null>(null);
@@ -435,8 +437,8 @@ export function StageTile({
   const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
   const controlCount = 1 + Number(!!actions) + Number(hasVideo) + Number(canRotate);
   const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
-  const compactControls = !!onToggleControls && !!room && tileSize.height > 0 &&
-    tileSize.height < 6 + rowsNeeded * 48 - 4;
+  const compactControls = panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
+    tileSize.height < 6 + rowsNeeded * 48 - 4);
   const videoActions = (
     <>
         {actions}
@@ -519,7 +521,7 @@ export function StageTile({
             onClick={(event) => {
               // Focus alone keeps the controls shown; closing has to drop it.
               if (controlsOpen) event.currentTarget.blur();
-              onToggleControls();
+              onToggleControls(compactControls);
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
@@ -531,7 +533,7 @@ export function StageTile({
         {compactControls ? null : videoActions}
       </div>
       {compactControls && controlsOpen && room && onToggleControls ? createPortal(
-        <SidePanel open title={`Video controls for ${tile.name}`} onClose={onToggleControls}>
+        <SidePanel open title={`Video controls for ${tile.name}`} onClose={() => onToggleControls(true)}>
           <div data-controls="open" className="group/tile flex flex-wrap gap-2 overflow-y-auto p-4">
             {videoActions}
           </div>

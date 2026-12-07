@@ -481,9 +481,12 @@ function RoomInner({
   const isParticipantsOpen = useRoomUIStore((s) => s.isParticipantsOpen);
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
   const panelsDocked = useDockedRoomPanels();
+  const [videoPanelKey, setVideoPanelKey] = useState<string | null>(null);
   // A docked panel leaves every other toggle reachable, so opening one has to
   // close the rest itself: the column holds one panel, never a stack.
-  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices") => {
+  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices" | "video", videoKey: string | null = null) => {
+    setVideoPanelKey(panel === "video" ? videoKey : null);
+    useRoomUIStore.getState().setTileControlsKey(null);
     if (panel === "chat") openChat(); else closeChat();
     if (panel === "hands") openHandQueue(); else closeHandQueue();
     setParticipantsOpen(panel === "participants");
@@ -1339,6 +1342,10 @@ function RoomInner({
       Number(b.isCoHost) - Number(a.isCoHost) ||
       a.key.localeCompare(b.key),
   );
+  const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
+  useEffect(() => {
+    if (videoPanelKey !== null && !videoPanelShown) setVideoPanelKey(null);
+  }, [videoPanelKey, videoPanelShown]);
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
   const participantCount = Math.max(
     stageTiles.length + listenerTiles.length,
@@ -1481,7 +1488,7 @@ function RoomInner({
   // endsAt field at all (pre-deploy), which is the only case the client still
   // has to guess.
   const isHandQueueShown = isHandQueueOpen && isHost;
-  const sidePanelOpen = isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
+  const sidePanelOpen = videoPanelShown || isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
   const showTimer = serverEndsAt != null ||
     (serverEndsAt === undefined && isHost && timerStartedAt != null && isPaidHost === false);
 
@@ -1598,7 +1605,7 @@ function RoomInner({
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} />
+             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelKey} onVideoPanelChange={key => showPanel("video", key)} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}

@@ -1162,6 +1162,29 @@ async function tileChromeCases(browser,url) {
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
+  {
+    const c={name:'compact-docked-controls',width:1050,height:375};
+    const {page,context}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:7,hasVideo:true}));await tick(page);
+      const mounts=await page.evaluate(()=>window.fixture.attachments.length);
+      const chat=page.getByRole('button',{name:'Chat',exact:true});
+      const guest=page.locator('[data-tile="publisher-01"]');
+      const more=guest.getByRole('button',{name:'Video controls for Participant 01'});
+      const panel=roomPanel(page,{name:'Video controls for Participant 01'});
+      await chat.click();await more.click();await panel.waitFor();
+      assert.equal(await page.getByRole('complementary').count(),1);
+      await chat.click();
+      await roomPanel(page,{name:'Chat',exact:true}).getByRole('textbox').fill('Still here');
+      assert.equal(await panel.count(),0);
+      await more.focus();await page.keyboard.press('Enter');
+      await panel.getByRole('button',{name:'Focus Participant 01',exact:true}).focus();
+      await page.keyboard.press('Enter');await tick(page);
+      assert.equal(await page.locator('[data-stage-scroll]').evaluate(el=>el===document.activeElement),true);
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts);
+      console.log('PASS docked video controls exchange places with chat and return keyboard focus to the gallery');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
   for(const publishers of [2,7]) {
     const c={name:'tile-controls-landscape-'+publishers,width:667,height:375,touch:true};
     const {page,context}=await createPage(browser,url,c,'host');

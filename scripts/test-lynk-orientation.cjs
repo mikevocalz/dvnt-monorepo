@@ -86,7 +86,10 @@ function harness(options = {}) {
 
 test('patch has exact Git hunk lengths and both capture branches use the shared normalizer', () => {
   const files = patch.split(/^diff --git /m).slice(1);
-  assert.equal(files.length, 2);
+  assert.deepEqual(files.map(file => file.split(" ")[0]), [
+    "a/video/normalize-orientation.js", "a/" + processorName,
+    "a/" + patch.match(/^\+\+\+ b\/(encoder-[\w-]+\.js)$/m)[1],
+  ]);
   assert.match(files.find(file => file.startsWith('a/video/normalize-orientation.js ')), /\nnew file mode 100644\n/);
   for (const file of files) {
     const lines = file.split('\n');
