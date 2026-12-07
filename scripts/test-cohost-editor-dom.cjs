@@ -7,8 +7,15 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const React = require('react');
+const {stripTypeScriptTypes} = require('node:module');
 const {createRoot} = require('react-dom/client');
 const ROOT = path.resolve(__dirname, '..');
+const tierApiSource=fs.readFileSync(path.join(ROOT,'packages/app/lib/api/ticket-types.ts'),'utf8');
+const categoryStart=tierApiSource.indexOf('export const TICKET_TYPE_CATEGORIES');
+const categoryEnd=tierApiSource.indexOf('\n];',categoryStart)+3;
+assert.ok(categoryStart>=0 && categoryEnd>categoryStart);
+const categoryOptions=vm.runInNewContext(stripTypeScriptTypes(tierApiSource.slice(categoryStart,categoryEnd).replace('export const','const'))+'\nTICKET_TYPE_CATEGORIES');
+
 const noop = () => {};
 const showToast=(...args)=>state.toasts?.push(args);
 const state = { role: 'editor', resolved: true, pending: false, paused: false, error: false, authenticated: true, saves: [], navigations: [], bankChecks: 0 };
@@ -56,7 +63,7 @@ const fixture = {
  '@dvnt/app/lib/auth/identity':{getAuthIdFromStore:()=>auth.user.authId},
  '@dvnt/app/lib/auth-client':{getAuthToken:async()=> 'fixture-token'},
  '@dvnt/app/lib/api/events':{eventsApi:{getEventById:async()=>event}},
- '@dvnt/app/lib/api/ticket-types':{ticketTypesApi,TICKET_TYPE_CATEGORIES:[],TIER_TYPE_OPTIONS:[],TIER_VISIBILITY_OPTIONS:[]},
+ '@dvnt/app/lib/api/ticket-types':{ticketTypesApi,TICKET_TYPE_CATEGORIES:categoryOptions,TIER_TYPE_OPTIONS:[],TIER_VISIBILITY_OPTIONS:[]},
  '@dvnt/app/features/events/create/addons-editor.web':{AddonsEditor:()=>React.createElement('div',{'data-addon-editor':'true'})},
  '@dvnt/app/lib/api/addons':{ADDON_TYPE_OPTIONS:[{value:'merch',label:'Merch'}],ADDON_BINDING_OPTIONS:[{value:'standalone',label:'Standalone'}],ADDON_STATUS_OPTIONS:[{value:'on_sale',label:'On sale'}],VARIANT_ADDON_TYPES:new Set(['merch']),REDEEMABLE_DEFAULTS:{merch:true},addonsApi:{getByEvent:async()=>{if(state.addonLoadFailure)throw Error('catalog unavailable');return state.addonRows||[];},update:async(...args)=>{state.addonWrites?.push(args);if(state.addonFailure)throw Error('No row updated');return true;},syncVariants:async(id,rows,onPersisted)=>{state.variantCalls?.push({id,rows});if(state.variantFailure){onPersisted?.(0,{id:'persisted-variant',option_values:rows[0].optionValues});throw Error('second variant failed');}return true;},create:async params=>{state.addonCreates?.push(params);if(state.addonCreateFailure)throw Object.assign(Error('variant create failed'),{addonId:'created-addon'});return {id:'created-addon'};},remove:async()=>true}},
  '@dvnt/app/lib/server-upload':{uploadToServer:async url=>{state.uploads?.push(url);disturbSession();if(state.revokeOnUpload){state.role=null;state.eventFailure=true;}return {success:true,url:'https://media.test/new-flyer.jpg'};}},
@@ -76,7 +83,7 @@ function load(relative) {
   if(fixture[name])return fixture[name];
   if(name==='../api/addons')return fixture['@dvnt/app/lib/api/addons'];
   if(name==='@dvnt/app/features/events/create/addons-editor.native')return load('packages/app/features/events/create/addons-editor.native.tsx');
-  if(name.startsWith('@dvnt/app/lib/events/') || name==='@dvnt/app/lib/stores/event-edit-store' || name==='@dvnt/app/features/events/create/addon-form' || name==='@dvnt/app/features/events/create/event-form' || name==='@dvnt/app/lib/tickets/pricing')return load('packages/app/'+name.slice(10)+'.ts');
+  if(name.startsWith('@dvnt/app/lib/events/') || name==='@dvnt/app/lib/stores/event-edit-store' || name==='@dvnt/app/features/events/create/addon-form' || name==='@dvnt/app/features/events/create/event-form' || name==='@dvnt/app/lib/tickets/pricing' || name==='@dvnt/app/lib/tickets/ticket-category')return load('packages/app/'+name.slice(10)+'.ts');
   if(name.startsWith('.')){
    const stem=path.resolve(path.dirname(file),name);
    if(!/features\/events\/event-edit|features\/routes.*edit/.test(file)){
@@ -180,6 +187,76 @@ function load(relative) {
  }
  // Partial multi-row writes must preserve successful IDs for an explicit retry.
  const resetInteractions=()=>{auth.user={id:'cohost',authId:'cohost'};Object.assign(state,{epoch:1,switchAccountOnUpload:false,returnToAccount:false,role:'editor',resolved:true,pending:false,paused:false,error:false,authenticated:true,saves:[],navigations:[],toasts:[],tierWrites:[],addonWrites:[],tierCreates:[],addonCreates:[],variantCalls:[],addonRows:[],tierFailure:false,addonFailure:false,eventFailure:false,revokeOnUpload:false,tierLoadFailure:false,addonLoadFailure:false,addonCreateFailure:false,variantFailure:false,deferTierCreate:false});store.getState().reset();};
+ // Selecting a standalone tier does not silently create or move an add-on.
+ resetInteractions();
+ {
+  const node=document.createElement('div');document.body.append(node);const root=createRoot(node);
+  try {
+   await flush(()=>root.render(React.createElement(web)));
+   const standalone=[...node.querySelectorAll('[aria-label="Ticket category"] button')].find(b=>b.textContent==='Standalone');
+   assert.ok(standalone);
+   await flush(()=>standalone.click());
+   assert.equal(standalone.getAttribute('aria-pressed'),'true');
+   assert.match(node.textContent,/Sold separately without event admission/);
+   assert.equal(node.querySelector('a[href="#ticket-addons"]').textContent,'Open Ticket add-ons');
+   assert.match(node.querySelector('#ticket-addons').textContent,/Per ticket.*Who can buy it/);
+   const save=[...node.querySelectorAll('button')].find(b=>b.textContent==='Done');
+   assert.ok(save);
+   await flush(()=>save.click());
+   assert.equal(state.tierWrites.length,1);
+   assert.equal(state.tierWrites[0][0],'7');
+   assert.equal(state.tierWrites[0][1],'tier-7');
+   assert.equal(state.tierWrites[0][2].category,'product');
+   assert.equal(state.addonCreates.length,0);
+   assert.equal(state.addonWrites.length,0);
+   count++;
+  } finally {await flush(()=>root.unmount());node.remove();}
+ }
+
+ // The ticket editor reports a saved visibility restriction without changing it.
+ resetInteractions();
+ {
+  const priorHidden=event.isHidden;
+  event.isHidden=true;
+  const node=document.createElement('div');document.body.append(node);const root=createRoot(node);
+  try {
+   await flush(()=>root.render(React.createElement(web)));
+   assert.match(node.querySelector('[data-testid="ticket-audience"]').textContent,/Hidden event.*invited accounts.*link alone does not give access/is);
+   await flush(()=>store.getState().setIsHidden(false));
+   assert.equal(node.querySelector('[data-testid="ticket-audience"]'),null);
+   assert.equal(state.saves.length,0,'changing a draft switch must not publish anything');
+   count++;
+  } finally {event.isHidden=priorHidden;await flush(()=>root.unmount());node.remove();resetInteractions();}
+ }
+
+ // Hydrate an existing scheduled standalone tier on a different local clock.
+ resetInteractions();
+ {
+  const priorZone=event.eventTz;
+  const scheduledInstant='2026-12-20T03:00:00.000Z';
+  event.eventTz='America/New_York';
+  state.tierRows=[
+   {...tier,id:'scheduled',name:'Scheduled standalone',category:'product',sale_start:scheduledInstant},
+   {...tier,id:'immediate',name:'Immediate standalone',category:'product'},
+   {...tier,id:'admission',name:'Timed admission',sale_start:scheduledInstant},
+  ];
+  const node=document.createElement('div');document.body.append(node);const root=createRoot(node);
+  try {
+   await flush(()=>root.render(React.createElement(web)));
+   const card=name=>[...node.querySelectorAll('input[placeholder="Tier name"]')].find(i=>i.value===name).parentElement;
+   const scheduled=card('Scheduled standalone');
+   const date=scheduled.querySelector('input[aria-label="Sale starts"]');
+   assert.equal(date.value,'2026-12-19T22:00','saved UTC value opens at 10 p.m. in New York');
+   assert.equal(document.getElementById(date.getAttribute('aria-describedby')).textContent,'Opens Sat, Dec 19 at 10:00 PM EST');
+   assert.equal(card('Immediate standalone').querySelector('[id^="tier-sale-start-"]'),null);
+   assert.equal(card('Timed admission').querySelector('[id^="tier-sale-start-"]'),null);
+   const save=[...node.querySelectorAll('button')].find(b=>b.textContent==='Done');
+   await flush(()=>save.click());
+   assert.equal(state.tierWrites.find(([,id])=>id==='scheduled')[2].sale_start,scheduledInstant,'display does not change the saved UTC instant');
+   count++;
+  } finally {event.eventTz=priorZone;delete state.tierRows;await flush(()=>root.unmount());node.remove();resetInteractions();}
+ }
+
  for(const [platform,Component] of [['web',web],['native',native]])for(const returns of [false,true]){
   resetInteractions();state.switchAccountOnUpload=true;state.returnToAccount=returns;
   const node=document.createElement('div');document.body.append(node);const root=createRoot(node);

@@ -412,6 +412,18 @@ Deno.serve(withSentry("payouts-release", async (req: Request) => {
           windowKey,
           netCents,
         );
+        if (settlement.heldCents > 0) {
+          await checkedWrite(supabase.from("payouts").update({ status: "on_hold" }).eq("id", payoutIntentId));
+          results.push({
+            event_id: event.id,
+            status: "on_hold",
+            reason: "promoter_obligations_outstanding",
+            promoter_paid_cents: settlement.paidCents,
+            promoter_held_cents: settlement.heldCents,
+            promoter_transfers: settlement.transfers,
+          });
+          continue;
+        }
         const organizerNetCents = Math.max(
           0,
           netCents - settlement.totalCutCents,
@@ -420,16 +432,16 @@ Deno.serve(withSentry("payouts-release", async (req: Request) => {
         if (organizerNetCents <= 0) {
           // Promoters may have been paid above; organizer has nothing left.
           await checkedWrite(supabase.from("payouts").update({
-            status: settlement.heldCents > 0 ? "on_hold" : "paid",
+            status: "paid",
             net_cents: 0,
           }).eq("id", payoutIntentId));
           await checkedWrite(supabase
             .from("events")
-            .update({ payout_status: settlement.heldCents > 0 ? "on_hold" : "released" })
+            .update({ payout_status: "released" })
             .eq("id", event.id));
           results.push({
             event_id: event.id,
-            status: settlement.heldCents > 0 ? "on_hold" : "released",
+            status: "released",
             net_cents: 0,
             promoter_paid_cents: settlement.paidCents,
             promoter_held_cents: settlement.heldCents,
@@ -487,7 +499,7 @@ Deno.serve(withSentry("payouts-release", async (req: Request) => {
         // Mark event payout as released
         await checkedWrite(supabase
           .from("events")
-          .update({ payout_status: settlement.heldCents > 0 ? "on_hold" : "released" })
+          .update({ payout_status: "released" })
           .eq("id", event.id));
 
         // Send payout statement email
@@ -525,7 +537,7 @@ Deno.serve(withSentry("payouts-release", async (req: Request) => {
 
         results.push({
           event_id: event.id,
-          status: settlement.heldCents > 0 ? "on_hold" : "released",
+          status: "released",
           net_cents: organizerNetCents,
           promoter_paid_cents: settlement.paidCents,
           promoter_held_cents: settlement.heldCents,

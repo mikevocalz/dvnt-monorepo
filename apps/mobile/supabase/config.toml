@@ -633,3 +633,6 @@ verify_jwt = false
 verify_jwt = false
 [functions.checkout-replacement]
 verify_jwt = false
+
+[functions.host-recap-email]
+verify_jwt = false

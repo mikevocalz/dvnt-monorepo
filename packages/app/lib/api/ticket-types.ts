@@ -51,13 +51,13 @@ export const TICKET_TYPE_CATEGORIES: Array<{
   },
   {
     value: "product",
-    label: "Add-on",
-    hint: "Sold separately — drink tokens, merch. Does not include event admission.",
+    label: "Standalone",
+    hint: "Sold separately without event admission. To attach it to admission, use Ticket add-ons and choose Per ticket.",
   },
   {
     value: "service",
     label: "Service",
-    hint: "Sold separately — coat check, bottle service. Does not include event admission.",
+    hint: "Sold separately without event admission, such as coat check or bottle service.",
   },
 ];
 
@@ -248,13 +248,14 @@ export const ticketTypesApi = {
         .update(updates)
         .eq("event_id", Number(eventId))
         .eq("id", id)
-        .select("id,event_id,is_active")
+        .select("id,event_id,is_active,category")
         .abortSignal(timeoutSignal(MUTATION_TIMEOUT_MS))
         .single();
 
       if (error) throw error;
       if (data?.id !== id || String(data.event_id) !== eventId ||
-        (updates.is_active !== undefined && data.is_active !== updates.is_active)) {
+        (updates.is_active !== undefined && data.is_active !== updates.is_active) ||
+        (updates.category !== undefined && data.category !== updates.category)) {
         throw new Error("Ticket update was not confirmed. Reload before retrying.");
       }
       return true;

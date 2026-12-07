@@ -96,7 +96,8 @@ test('promoter shares cannot exceed organizer settlement budget',async()=>{
 test('held promoter share is retained and does not claim full release',async()=>{
  const h=harness({ledger:[{id:1,promoter_id:'p',entry_type:'earning',amount_cents:100,event_promoters:{}}]});
  const res=await h.invoke(); assert.equal(res.status,503); assert.equal(h.state(),'on_hold');
- assert.equal(h.transfers.length,1); assert.equal(new URLSearchParams(h.transfers[0].body).get('amount'),'800');
+ assert.equal(h.transfers.length,0); assert.match(await res.text(), /promoter_obligations_outstanding/);
+ assert.ok(h.writes.some(w=>w.table==='payouts' && w.update.status==='on_hold'));
 });
 test('promoter persistence failure stops organizer transfer',async()=>{
  const h=harness({failWrite:'promoter_ledger_entries',ledger:[{id:1,promoter_id:'p',entry_type:'earning',amount_cents:100,event_promoters:{stripe_account_id:'acct_p',payouts_enabled:true}}]});

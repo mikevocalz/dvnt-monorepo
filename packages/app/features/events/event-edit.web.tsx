@@ -117,14 +117,16 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 function Section({
+  id,
   title,
   children,
 }: {
+  id?: string;
   title: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+    <section id={id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <h2 className="text-sm font-bold uppercase tracking-wider text-white/55 mb-3">
         {title}
       </h2>
@@ -1047,6 +1049,12 @@ export function EventEditScreen() {
             />
           </label>
 
+          {s.ticketingEnabled && s.isHidden ? (
+            <p className="text-xs text-white/60" data-testid="ticket-audience">
+              Hidden event. Only organizers, invited accounts, and admission
+              ticket holders can open it. A link alone does not give access.
+            </p>
+          ) : null}
           {s.ticketingEnabled ? (
             <div className="flex flex-col gap-3 mt-1">
               <div className="flex items-center justify-between">
@@ -1086,10 +1094,11 @@ export function EventEditScreen() {
         {/* Add-on catalog (WS-3) — coat check, merch (size × color), drinks,
             skip-line… Sold with or without a ticket; per-tier gating uses the
             event's own tiers. */}
-        <Section title="Add-ons">
+        <Section id="ticket-addons" title="Ticket add-ons">
           <p className="text-xs text-white/45 -mt-1">
-            Upsells sold alongside tickets. Already-sold add-ons can&apos;t be
-            deleted — retire them by setting status to Ended.
+            To sell an extra with admission, choose Per ticket, then select the
+            admission tier under Who can buy it. Already-sold add-ons can&apos;t
+            be deleted. Set their status to Ended to retire them.
           </p>
           {!catalogPending && !addonLoadFailed && <AddonsEditor
             addons={s.addons}
@@ -1180,6 +1189,9 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
   const activeCat = TICKET_TYPE_CATEGORIES.find(
     (c) => c.value === (tier.category || "admission"),
   );
+  const scheduledStandalone = tier.category === "product"
+    ? saleWindowLabel(tier.saleStart, eventTz)
+    : "";
 
   return (
     <div
@@ -1208,12 +1220,13 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       </div> : null}
 
       {/* Category selector */}
-      <div className="flex flex-wrap gap-1.5 mb-2">
+      <div className="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Ticket category">
         {TICKET_TYPE_CATEGORIES.map((option) => {
           const selected = (tier.category || "admission") === option.value;
           return (
             <button
               key={option.value}
+              type="button"
               onClick={() => updateTier(idx, { category: option.value })}
               aria-pressed={selected}
               className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${
@@ -1229,7 +1242,9 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       </div>
       {activeCat ? (
         <p className="text-[11px] leading-[15px] text-white/50 mb-2.5">
-          {activeCat.hint}
+          {activeCat.hint}{!isAdmissionCategory(tier.category) ? (
+            <> <a href="#ticket-addons" className="text-[#3FDCFF] underline">Open Ticket add-ons</a></>
+          ) : null}
         </p>
       ) : null}
 
@@ -1240,6 +1255,11 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
         value={tier.name}
         onChange={(e) => updateTier(idx, { name: e.target.value })}
       />
+      {scheduledStandalone ? (
+        <p id={`tier-sale-start-${idx}`} className="mb-2.5 text-xs font-medium text-white/75">
+          Opens {scheduledStandalone}
+        </p>
+      ) : null}
 
       {/* Price / Quantity / Max-per-order */}
       <div className="grid grid-cols-3 gap-2.5 mb-2.5">
@@ -1302,6 +1322,8 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
           </span>
           <input
             type="datetime-local"
+            aria-label="Sale starts"
+            aria-describedby={scheduledStandalone ? `tier-sale-start-${idx}` : undefined}
             className="bg-transparent text-[14px] font-semibold text-white outline-none w-full"
             value={toLocalInput(tier.saleStart || null)}
             onChange={(e) =>
@@ -1310,11 +1332,13 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
               })
             }
           />
-          <span className="block text-[11px] text-white/40">
-            {tier.saleStart
-              ? saleWindowLabel(tier.saleStart, eventTz)
-              : "In the event's time zone"}
-          </span>
+          {!scheduledStandalone ? (
+            <span className="block text-[11px] text-white/40">
+              {tier.saleStart
+                ? saleWindowLabel(tier.saleStart, eventTz)
+                : "In the event's time zone"}
+            </span>
+          ) : null}
         </div>
         {tier.saleStart ? (
           <button

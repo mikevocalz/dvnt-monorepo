@@ -15,7 +15,13 @@ async function fixture({prior=true}={}){
  await db.exec(read(ordersFixture));await db.exec(read('scripts/fixtures/settlement/external-schema.sql'));await db.exec(sourceSchemaSql());
  await db.exec(`ALTER TABLE events ADD CONSTRAINT events_payout_status_check CHECK(payout_status IN ('pending','on_hold','released','disabled'));
  CREATE TABLE IF NOT EXISTS public.session(id text PRIMARY KEY,"userId" text NOT NULL,"expiresAt" timestamptz NOT NULL,"updatedAt" timestamptz NOT NULL)`);
- if(prior)await db.exec(read(receiptFile));
+ if (prior) {
+  const guard = read(receiptFile);
+  await db.exec(guard);
+  await db.exec('CREATE SCHEMA supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations(version text PRIMARY KEY,name text,statements text[])');
+  await db.query("INSERT INTO supabase_migrations.schema_migrations VALUES ('20261113142940','external_receipt_guard', ARRAY[$1::text])", [guard]);
+  await db.exec("INSERT INTO supabase_migrations.schema_migrations VALUES ('20261111010000','payout_readiness_observability',ARRAY['fixture'])");
+ }
  return db;
 }
 async function rpc(db,name,args={}){
@@ -116,4 +122,30 @@ test('unfenced events keep legacy checkout; runtime cutover blocks legacy claim 
 test('candidate stays outside migrations and cannot schedule or enable payouts',()=>{
  assert.ok(!readdirSync(resolve(root,'apps/mobile/supabase/migrations')).some(p=>p.includes('settlement_adoption')));
  assert.doesNotMatch(candidate,/cron\.(?:schedule|unschedule)\s*\(|net\.http_|UPDATE dvnt_settlement\.controls SET[^;]*enabled\s*=\s*true/i);
+});
+
+test('adoption verifies the installed receipt guard history, catalog and ledger evidence before installing any runtime',async()=>{
+ const mutations = [
+  ["DELETE FROM supabase_migrations.schema_migrations", /migration history mismatch/],
+  ["UPDATE supabase_migrations.schema_migrations SET statements=ARRAY['altered']", /migration history mismatch/],
+  ["UPDATE supabase_migrations.schema_migrations SET version='20261113142941' WHERE name='external_receipt_guard'", /migration history mismatch/],
+  ["GRANT SELECT ON dvnt_settlement.external_promoter_payments TO service_role", /catalog mismatch/],
+  ["ALTER TABLE dvnt_settlement.external_promoter_payments DISABLE TRIGGER immutable_external; UPDATE dvnt_settlement.external_promoter_payments SET amount_cents=1001; ALTER TABLE dvnt_settlement.external_promoter_payments ENABLE TRIGGER immutable_external", /evidence linkage mismatch/],
+ ];
+ const db = await fixture();
+ try {
+  await seedReceipt(db);
+  await db.exec('UPDATE dvnt_settlement.external_recording_controls SET enabled=false,reporting_enabled=false');
+  for (const [sql, reason] of mutations) {
+   await db.exec('BEGIN');
+   await db.exec(sql);
+   const before = await snapshot(db);
+   await db.exec('SAVEPOINT before_adoption');
+   await assert.rejects(db.exec(candidate), reason);
+   await db.exec('ROLLBACK TO before_adoption');
+   assert.deepEqual(await snapshot(db), before);
+   assert.equal((await db.query("SELECT to_regclass('dvnt_settlement.checkouts') v")).rows[0].v, null);
+   await db.exec('ROLLBACK');
+  }
+ } finally { await db.close(); }
 });
