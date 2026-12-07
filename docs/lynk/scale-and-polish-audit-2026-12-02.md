@@ -22,6 +22,33 @@ Targets agreed for this work:
 | Web dock: muted mic and camera-off are red-tinted; on-state toggles are the brighter ones (they were inverted). Camera button says what it will do. | `packages/app/features/sneaky-lynk/ui/web/room-stage.tsx`, `screens/room.web.tsx` |
 | Host + 6 guests test on the real roster and chat modules: seven rosters agree, anonymity masking holds, heartbeats cost zero roster reads, hand raise, chat fan-out and a leave reach every client. | `packages/app/features/sneaky-lynk/api/room-realtime.integration.test.ts` |
 
+## Shipped in pass 2
+
+| Change | Files |
+|---|---|
+| Abandoned seats are recovered. When a join is refused as full, guests whose heartbeat has been silent for three minutes are marked left and admission is tried once more. Hosts and co-hosts are never released. | `migrations/20261202220000_lynk_release_stale_seats.sql`, `supabase/functions/_shared/lynk-seat-recovery.ts`, `video_join_room/index.ts` |
+| `video_join_room` read `room.host_id`, a column `video_rooms` does not have, so `isHost` in full-room and expired responses was always false. It now reads `created_by`. | `video_join_room/index.ts` |
+| Leaving a room returns to the Lynks tab on web and native instead of whichever inbox tab was last open. | `screens/room.web.tsx`, `routes/screens/(protected)/sneaky-lynk/room/[id].tsx`, `messages/messages.web.tsx` |
+| Web hosts confirm before removing a guest or muting everyone. | `screens/room.web.tsx`, `stores/room-ui-store.ts` |
+| `create-test-user` no longer carries its secret in source. It reads `TEST_USER_SECRET` (32+ characters) and is off when that is unset. The old value is in git history and must be treated as public. | `supabase/functions/create-test-user/index.ts` |
+
+## Shipped in batch 2
+
+| Change | Files |
+|---|---|
+| Web tiles are full-bleed: the 44 px Focus bar is gone and tile controls appear on hover, keyboard focus, or a small corner button on touch. Remote tiles show a raised hand. Remote mute is not shown because that state does not reach other web clients. | `ui/web/RoomStage.tsx`, `ui/web/room-stage.tsx`, `ui/guest-gallery-layout.ts` |
+| Web can report a Lynk, with the same row native writes (`reports_video_rooms`), behind a confirm. | `api/report-room.ts`, `ui/web/room-header.tsx`, `screens/room.web.tsx` |
+| Creating an app-only Lynk on web says the host cannot host from the browser and ends on an open-in-the-app hand-off instead of a refused room. | `screens/create.web.tsx` |
+| The event page's Lynk card gives a guest of a ticketed Sneaky Lynk event one state each: get a ticket, starts in, live now with Join, ended or cancelled (a no-show says tickets are refunded). The lobby tells ticket holders their ticket is their seat and states the 15 minute refund rule. | `events/ui/event-lynk-card-model.ts`, `events/ui/EventLynkCard*.tsx`, `sneaky-lynk/ui/event-waiting-copy.ts`, `supabase/functions/event-lynk-room/index.ts` |
+| Ticket holders are told when the host starts (in-app and push, once per start, opening the event page). The three-hour reminder for a Sneaky Lynk event links to the event page and no longer talks about a door. | `supabase/functions/_shared/event-lynk-live-notice.ts`, `_shared/event-lynk-start.ts`, `_shared/event-reminder-delivery.ts` |
+
+## Shipped in batch 3
+
+| Change | Files |
+|---|---|
+| From 1024 px the web room's chat, participants, hand queue and device panels dock beside the stage as a non-modal column: no backdrop, no focus trap, and the dock stays usable. Below 1024 px they are the modal sheets they were. | `ui/web/room-panels.tsx`, `screens/room.web.tsx` |
+| A host and six guests through the production web room in Chromium, from both seats, at seven viewports: seven on stage, roster, raised hand, chat fan-in, leave and rejoin, host actions with confirmations, guest restrictions. It uses a fixture: no live backend, no real media. | `scripts/test-lynk-layout-browser.cjs` (`party` suite) |
+
 ## Why 50 is not the real limit
 
 The room is a full mesh with an O(N²) control plane.
@@ -31,19 +58,27 @@ The room is a full mesh with an O(N²) control plane.
    `sneaky-lynk/ui/web/RoomStage.tsx:152`, `sneaky-lynk/ui/RoomVideoPlayback.tsx:31-68`).
    One HD rendition, no simulcast, no active-speaker gating
    (`lib/lynk/useLynkBroadcast.web.ts:359-362`).
-2. One chat message makes every client refetch 200 comments, the roster and
-   author profiles (`sneaky-lynk/api/comments.ts:107-141`).
+2. One chat message made every client refetch 200 comments, the room id, the
+   roster and author profiles: four reads per message per client. Fixed on the
+   client: an inserted or deleted row is applied from its realtime payload
+   (`sneaky-lynk/api/comment-feed.ts`), so a message costs no read unless its
+   author is new to that client (roster + profile, once). Reconnects, edits,
+   rejected payloads and the 15 s poll still take a snapshot, now three reads.
+   Delivery is still one `postgres_changes` RLS check per subscriber per
+   message on the database; the server broadcast in the table below removes
+   that.
 3. MoQ tokens live 120 s and each renewal runs full admission
    (`supabase/functions/_shared/lynk-moq-access.ts:3`).
 4. Native appears to redial the relay on every token renewal because the
    session is keyed on a URL that embeds the JWT
    (`lib/lynk/useNativeMoqSession.ts:11-16`). Needs a device to confirm.
-5. Any member or comment DELETE in any room invalidates every client in every
-   room (`sneaky-lynk/api/room-snapshot-sync.ts`, DELETE binding has no filter).
+5. Any member DELETE in any room invalidates every client in every room
+   (`sneaky-lynk/api/room-snapshot-sync.ts`, DELETE binding has no filter).
+   Comment deletions no longer do: a chat client drops the id if it has it.
 6. Lynk joins still create a Fishjam room and peer and fail if that fails; the
    client never uses the token (`supabase/functions/video_join_room/index.ts:457-636`).
-7. Seats leak: capacity counts every `active` row with no staleness check, web
-   has no `pagehide` leave, and no reaper was found.
+7. Seats leaked: capacity counts every `active` row with no staleness check and
+   web has no `pagehide` leave. Recovered on demand since pass 2.
 8. A host leaving ends the room for everyone
    (`supabase/functions/video_leave_room/index.ts:121-202`).
 
@@ -150,9 +185,9 @@ Where the code stands against them:
 
 - `ServerRoom` is 1,547 lines (`routes/screens/(protected)/sneaky-lynk/room/[id].tsx:1039-2586`)
   and `RoomInner` 1,369 (`sneaky-lynk/screens/room.web.tsx:372-1741`).
-- About 1,300 lines are never rendered: `VideoStage`, `SpeakerGrid`,
-  `ListenerGrid`, `VideoThumbnailRow`, `TopicPills`, `pin-store`, most of
-  `mocks/data.ts`.
+- Removed in pass 3 (1,492 lines, nothing rendered or imported them):
+  `VideoStage`, `SpeakerGrid`, `ListenerGrid`, `VideoThumbnailRow`,
+  `TopicPills`, `stores/pin-store.ts`, `mocks/data.ts`.
 - 146 `useState` sites in the Lynk surface against the Zustand-only rule.
 - 26 tests match the room screens' source text with regular expressions, so
   reformatting or splitting those files breaks them. They need replacing with

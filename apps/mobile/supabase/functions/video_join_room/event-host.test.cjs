@@ -9,6 +9,8 @@ const transpile = file => ts.transpileModule(fs.readFileSync(file, 'utf8'), {
 }).outputText;
 const host = {};
 vm.runInNewContext(transpile(path.join(__dirname, '../_shared/event-lynk-host.ts')), { exports: host, Error });
+const seatRecovery = {};
+vm.runInNewContext(transpile(path.join(__dirname, '../_shared/lynk-seat-recovery.ts')), { exports: seatRecovery, Number, console: { error() {} } });
 
 function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false } = {}) {
   const calls = [];
@@ -20,6 +22,7 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
       if (name === 'check_rate_limit') return { data: true };
       if (name === 'is_user_banned_from_room') return { data: false };
       if (name === 'lynk_admit_member_atomic') return { data: { ok: false, reason: 'room_full', current: 2, max: 2 } };
+      if (name === 'release_stale_lynk_seats') return { data: 0 };
       return { data: null };
     },
     from: table => {
@@ -48,6 +51,7 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
         ? { ok: false, code: 'forbidden', message: 'Ticket required', detail: { reason: 'event_ticket_required' } }
         : { ok: true, linked: true, endsAt: null, event: { id: 9, host_id: 'event-owner', lynk_room_id: room.uuid } } };
       if (name.includes('event-lynk-host')) return host;
+      if (name.includes('lynk-seat-recovery')) return seatRecovery;
       if (name.includes('creator-standing')) return {
         resolveCreatorStanding: async () => { calls.push('standing'); return { state: standing }; },
         creatorStandingRefusal: () => ({ reason: 'suspended', message: 'Hosting suspended' }),

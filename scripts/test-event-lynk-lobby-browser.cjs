@@ -62,6 +62,19 @@ const resolve=n=>require.resolve(n,{paths}),load=n=>require(resolve(n));
   await page.evaluate(()=>window.fixture.pending.shift()?.resolve({admitted:true}));await page.waitForTimeout(30);
   assert.equal(await page.evaluate(()=>window.fixture.admissions),before,'late admission after synchronous leave is blocked');
   assert.deepEqual(errors,[]);cases++;await page.close();
- }}finally{await browser.close();}
+ }
+ // The web branch passes only the status; the event's kind reaches the copy through the hook's store.
+ for(const [answer,seat] of [[{admitted:false,sneakyLynkEvent:true,ticketed:true,startsAt:'2026-12-05T01:00:00.000Z'},true],[{admitted:false,sneakyLynkEvent:false,ticketed:true},false],[{admitted:false},false]]){
+  const page=await browser.newPage({viewport:{width:390,height:800}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.setContent(`<html><head><style>${css.css}</style></head><body><div id="root"></div></body></html>`);
+  await page.addScriptTag({content:bundle.outputFiles[0].text});await page.waitForFunction(()=>window.fixture.pending.length===1);
+  await page.evaluate(a=>window.fixture.pending.shift().resolve(a),answer);await page.waitForFunction(()=>window.fixture.controls.status==='waiting');
+  const text=await page.locator('[data-testid="lynk-waiting-room"]').innerText();
+  if(seat){assert.match(text,/Your ticket is your seat\./);assert.equal(text.match(/refunded automatically/g).length,1);assert.match(text,/within 15 minutes of the start time/);assert.doesNotMatch(text,/reserved seat|available space/);}
+  else{assert.match(text,/This lobby isn't a queue or a reserved seat\./);assert.match(text,/Entry still depends on access and available space\./);assert.doesNotMatch(text,/refund|Your ticket is your seat/);}
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  assert.deepEqual(errors,[]);cases++;await page.close();
+ }
+ }finally{await browser.close();}
  console.log(`PASS ${name}: ${cases} extracted production web lobby + real Tailwind/hook cases, widths 320/390/1280, 150% text, reduced motion, recovery, keyboard/scroll and synchronous cancellation. Synthetic boundaries; not full-room integration.`);
 })().catch(e=>{console.error(e);process.exitCode=1});

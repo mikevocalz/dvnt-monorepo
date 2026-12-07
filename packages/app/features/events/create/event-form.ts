@@ -156,6 +156,46 @@ export function sneakyLynkEventInventoryError(d: InventoryDraft): string | null 
     : null;
 }
 
+/** What an existing event already has on sale and sold, as the database counts it. */
+export interface SneakyLynkConversionInventory {
+  /** Every ticket tier of the event. Add-on and switched-off tiers take no seats. */
+  tiers: { category?: string | null; quantity?: number | null; isActive?: boolean | null }[];
+  /** Admission tickets that still admit their holder (active or scanned). */
+  ticketsSold: number;
+}
+
+/** True when an edit turns an event that is not a Sneaky Lynk event into one. */
+export function becomesSneakyLynkEvent(
+  before: { locationType?: string | null; lynkRoomId?: string | null },
+  after: { locationType?: string | null; lynkRoomId?: string | null },
+): boolean {
+  const held = (e: typeof before) => e.locationType === "virtual" && !!e.lynkRoomId;
+  return held(after) && !held(before);
+}
+
+/**
+ * An event that already sells tickets can only move into a Sneaky Lynk room if
+ * everyone it has sold to, and could still sell to, has a seat. Mirrors the
+ * sneaky_lynk_event_conversion trigger, which refuses the same edits; this
+ * says why before the save is sent. Null when the event fits.
+ */
+export function sneakyLynkConversionError(inventory: SneakyLynkConversionInventory): string | null {
+  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
+  if (inventory.ticketsSold > SNEAKY_LYNK_EVENT_MAX_TICKETS) {
+    return `${limit} This event has already sold ${inventory.ticketsSold}, so it can't become a Sneaky Lynk event.`;
+  }
+  const admission = inventory.tiers.filter(
+    (tier) => (tier.category ?? "admission") === "admission" && tier.isActive !== false,
+  );
+  if (admission.some((tier) => !Number.isInteger(tier.quantity) || tier.quantity! <= 0)) {
+    return `${limit} Set a quantity on every ticket tier before making this a Sneaky Lynk event.`;
+  }
+  const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
+  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
+    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer before making this a Sneaky Lynk event.`
+    : null;
+}
+
 /** Paid tiers (or the flat price) priced below the $2 floor. Empty when clean. */
 export function belowFloor(d: EventFormDraft): boolean {
   if (!hasPaidTier(d)) return false;
