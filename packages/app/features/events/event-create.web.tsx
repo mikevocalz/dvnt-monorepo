@@ -1219,8 +1219,8 @@ export function CreateEventScreen() {
             </Section>
 
             <Section
-              title="Add-ons"
-              subtitle="Upsells sold with (or without) a ticket — coat check, merch, drinks, skip-line."
+              title="Ticket add-ons"
+              subtitle="To sell an extra with admission, choose Per ticket, then select the admission tier under Who can buy it."
             >
               <AddonsEditor
                 addons={s.addons}

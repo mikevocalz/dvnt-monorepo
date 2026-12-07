@@ -81,12 +81,23 @@ test("ticket updates require confirmation of the intended row and event", async 
   const ok = tierFixture({ id: "tier", event_id: 7, is_active: true });
   assert.equal(await ok.api.update("7", "tier", { price_cents: 2500 }), true);
   assert.deepEqual(ok.calls.filter(([method]) => method === "eq"), [["eq", "event_id", 7], ["eq", "id", "tier"]]);
-  assert.ok(ok.calls.some(([method, args]) => method === "select" && args === "id,event_id,is_active"));
+  assert.ok(ok.calls.some(([method, args]) => method === "select" && args === "id,event_id,is_active,category"));
   assert.ok(ok.calls.some(([method]) => method === "single"));
   for (const data of [null, { id: "other", event_id: 7 }, { id: "tier", event_id: 8 }]) {
     await assert.rejects(tierFixture(data).api.update("7", "tier", { price_cents: 2500 }), /not confirmed/);
   }
   await assert.rejects(tierFixture(null, new Error("No row updated")).api.update("7", "tier", { price_cents: 2500 }), /No row updated/);
+});
+
+test("category changes require the requested category in the saved row", async () => {
+  const confirmed = { id: "tier", event_id: 7, is_active: true, category: "product" };
+  assert.equal(await tierFixture(confirmed).api.update("7", "tier", { category: "product" }), true);
+  for (const category of [undefined, null, "admission"]) {
+    await assert.rejects(
+      tierFixture({ ...confirmed, category }).api.update("7", "tier", { category: "product" }),
+      /not confirmed/,
+    );
+  }
 });
 
 test("removing a tier succeeds only when that exact row is returned inactive", async () => {

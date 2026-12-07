@@ -3168,7 +3168,7 @@ function CreateEventScreenContent() {
                 Created post-publish alongside tiers (see handleCreateEvent). */}
             <View className="mt-3">
               <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                Add-ons (Optional)
+                Ticket add-ons (optional)
               </Text>
               <AddonsEditorNative
                 addons={addons}
