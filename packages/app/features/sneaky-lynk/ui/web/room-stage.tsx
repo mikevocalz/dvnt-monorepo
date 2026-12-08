@@ -26,6 +26,8 @@ import { SquareAvatar } from "./room-panels";
 const PURPLE = "#8A40CF";
 
 
+type RegisterCapturePreview = (track: MediaStreamTrack, preview: HTMLVideoElement) => () => void;
+
 export type Tile = {
   key: string;
   name: string;
@@ -35,6 +37,7 @@ export type Tile = {
   isCoHost: boolean;
   /** Local tile only — the camera capture, bound to a `<video>`. */
   videoStream: MediaStream | null;
+  registerCapturePreview?: RegisterCapturePreview;
   /**
    * Remote tile only — MoQ decodes into a `<canvas>`, so a remote participant
    * has no MediaStream to bind. Mounting the canvas is also what starts their
@@ -67,18 +70,27 @@ export function VideoTile({
   stream,
   muted,
   mirror,
+  registerCapturePreview,
   className,
 }: {
   stream: MediaStream | null | undefined;
   muted: boolean;
   mirror?: boolean;
+  registerCapturePreview?: RegisterCapturePreview;
   className: string;
 }) {
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
-      if (el && el.srcObject !== (stream ?? null)) el.srcObject = stream ?? null;
+      if (!el) return;
+      if (el.srcObject !== (stream ?? null)) el.srcObject = stream ?? null;
+      const track = registerCapturePreview ? stream?.getVideoTracks()[0] : undefined;
+      const unregister = track ? registerCapturePreview?.(track, el) : undefined;
+      return () => {
+        unregister?.();
+        if (el.srcObject === stream) el.srcObject = null;
+      };
     },
-    [stream],
+    [stream, registerCapturePreview],
   );
   return (
     <video
@@ -429,6 +441,7 @@ export function StageTile({ tile }: { tile: Tile }) {
           stream={tile.videoStream}
           muted={tile.isLocal}
           mirror={tile.isLocal}
+          registerCapturePreview={tile.isLocal ? tile.registerCapturePreview : undefined}
           className={`absolute inset-0 h-full w-full bg-[#0b0d14] ${fitVideo ? "object-contain" : "object-cover"}`}
         />
       ) : null}

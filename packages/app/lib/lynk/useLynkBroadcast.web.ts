@@ -38,6 +38,8 @@ import type { AudioOutputRouter } from "./audio-output-router";
 export interface UseLynkBroadcastResult extends LynkBroadcastBase {
   /** Local camera preview for the broadcaster's own tile. */
   localStream: MediaStream | null;
+  /** Let the fallback encoder borrow our already-playing local preview. */
+  registerLocalPresentation: typeof Publish.registerCapturePresentation;
   /** Usable capture, separate from the user's camera intent. */
   cameraActive: boolean;
   /** Usable microphone track, not merely an unmuted intent. */
@@ -434,6 +436,7 @@ export function useLynkBroadcast(
     error: (canPublish ? error : null) ?? viewer.error,
     isLive,
     localStream,
+    registerLocalPresentation: Publish.registerCapturePresentation,
     cameraActive,
     microphoneActive,
     localAudioStream,

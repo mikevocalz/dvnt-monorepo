@@ -77,7 +77,9 @@ function harness(options = {}) {
   };
   Object.assign(environment, { Worker, self: options.native ? { MediaStreamTrackProcessor: Processor } : {}, MediaStreamTrackProcessor: Processor });
   const names = Object.keys(environment), values = Object.values(environment);
-  const helpers = new Function(...names, helper.replaceAll('export function ', 'function ') + '\nreturn { createOrientationNormalizer, createVideoElementCapture, createVideoElementProcessor };')(...values);
+  const helpers = new Function(...names, helper.replaceAll('export function ', 'function ') + '\nreturn { createOrientationNormalizer, createVideoElementCapture, createVideoElementProcessor, registerCapturePresentation };')(...values);
+  const createProcessor = helpers.createVideoElementProcessor;
+  helpers.createVideoElementProcessor = track => createProcessor(track, options.presentationGraceMs ?? 0);
   const source = processorSource.replace(/^import .*;\n/gm, '')
     .replace(/^export \{.*\};$/m, 'return { createProcessor: a, Stamper: c, worker: u, port: f, fallback: p, deferred: m };');
   const processor = new Function(...names, ...Object.keys(helpers), 't', source)(...values, ...Object.values(helpers), { Hacks: { isSafari: false } });
@@ -88,7 +90,7 @@ function harness(options = {}) {
 
 test('patch has exact Git hunk lengths and both capture branches use the shared normalizer', () => {
   const files = patch.split(/^diff --git /m).slice(1);
-  assert.equal(files.length, 2);
+  assert.equal(files.length, 4);
   assert.match(files.find(file => file.startsWith('a/video/normalize-orientation.js ')), /\nnew file mode 100644\n/);
   for (const file of files) {
     const lines = file.split('\n');
@@ -284,10 +286,36 @@ test('fallback cancellation or ended event detaches video while play is pending'
   for (const end of [false, true]) {
     let rejectPlay; const playPromise = new Promise((_, reject) => { rejectPlay = reject; });
     const h = harness({ playPromise }), reader = h.fallback(h.track).getReader(), pending = reader.read();
+    await delay(0);
     if (end) { h.track.readyState = 'ended'; h.track.dispatchEvent(new Event('ended')); } else await bounded(reader.cancel());
     assert.equal((await bounded(pending)).done, true); assert.equal(h.video.srcObject, null); assert.equal(h.attempts(), 0);
     rejectPlay(new DOMException('play interrupted', 'AbortError')); await delay(5);
   }
+});
+
+test('registered local presentation is borrowed and a stale ref cannot release its replacement', async () => {
+  const h = harness();
+  const original = { readyState: 2, videoWidth: 96, videoHeight: 64, srcObject: {} };
+  const current = { readyState: 2, videoWidth: 80, videoHeight: 48, srcObject: {} };
+  const releaseOriginal = h.registerCapturePresentation(h.track, original);
+  const releaseCurrent = h.registerCapturePresentation(h.track, current);
+  releaseOriginal();
+  const reader = h.fallback(h.track).getReader();
+  try {
+    const borrowed = (await bounded(reader.read())).value;
+    assert.equal(borrowed.displayWidth, 80);
+    assert.deepEqual(h.draws.at(-1), [current, 0, 0, 80, 48]);
+    assert.equal(h.video.mounted, false);
+    assert.ok(current.srcObject, 'the encoder does not change the owner’s preview');
+    borrowed.close();
+    releaseCurrent();
+    const fallback = (await bounded(reader.read())).value;
+    assert.deepEqual(h.draws.at(-1), [h.video, 0, 0, 64, 32]);
+    assert.equal(h.video.mounted, true);
+    fallback.close();
+  } finally { await reader.cancel(); }
+  assert.equal(h.video.mounted, false);
+  assert.equal(h.track.stops, 0);
 });
 
 test('fallback rasterizes live dimensions, reuses canvas, and keeps increasing timestamps', async () => {

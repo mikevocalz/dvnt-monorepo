@@ -21,7 +21,7 @@ patchedDependencies:
     hash: 58cd7dd94ef46586140eb32ed0b28ea780d25c8e8e5ddeba6be6ece5d97d13ec
     path: pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch
   '@moq/publish@0.5.2':
-    hash: c7886d34afaeea4591ab3b8dde80f33a2e3504dd92b872ceeba425f9cef94347
+    hash: 4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983
     path: pnpm-patches/@moq__publish@0.5.2.patch
   '@moq/watch@0.6.2':
     hash: 0bfebe39b43f8a3eec833dd4f5200ddee4acc7938c79a2ffdde872e131d8f52b
@@ -1027,7 +1027,7 @@ importers:
         version: 0.4.3(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)
       '@moq/publish':
         specifier: 0.5.2
-        version: 0.5.2(patch_hash=c7886d34afaeea4591ab3b8dde80f33a2e3504dd92b872ceeba425f9cef94347)(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)
+        version: 0.5.2(patch_hash=4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983)(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)
       '@moq/signals':
         specifier: 0.2.5
         version: 0.2.5(@types/react@19.2.14)(react@19.2.3)
@@ -18300,7 +18300,7 @@ snapshots:
 
   '@moq/pattern@0.2.1': {}
 
-  '@moq/publish@0.5.2(patch_hash=c7886d34afaeea4591ab3b8dde80f33a2e3504dd92b872ceeba425f9cef94347)(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)':
+  '@moq/publish@0.5.2(patch_hash=4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983)(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)':
     dependencies:
       '@moq/hang': 0.5.2(@types/react@19.2.14)(react@19.2.3)
       '@moq/json': 0.4.2(@types/react@19.2.14)(@zod/mini@4.5.0(zod@4.5.0))(react@19.2.3)(zod@4.5.0)

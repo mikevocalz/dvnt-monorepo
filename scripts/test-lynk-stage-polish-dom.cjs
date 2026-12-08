@@ -38,9 +38,16 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
         export const attachments = [];
         const attachCanvas = (key, element) => attachments.push({ key, attached: !!element });
         export const stream = new window.MediaStream();
+        const localTrack = {};
+        stream.getVideoTracks = () => [localTrack];
+        export const previews = [];
+        const registerCapturePreview = (track, video) => {
+          previews.push({ track, video, active: true });
+          return () => previews.push({ track, video, active: false });
+        };
         export const tile = (key, isLocal = false) => ({ key, name: key, isHost: isLocal, isLocal, isCoHost: false,
           isCameraOn: true, isMicOn: false, videoStream: isLocal ? stream : null,
-          canvasPath: isLocal ? undefined : key, attachCanvas });
+          canvasPath: isLocal ? undefined : key, attachCanvas, registerCapturePreview });
         export function mount(node) { const root = createRoot(node); return { render: tiles => root.render(<RoomStage tiles={tiles} />), unmount: () => root.unmount() }; }
       ` },
       bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -50,7 +57,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       outfile: path.join(dir, 'fixture.cjs'),
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
-    const { act, tile, attachments, stream } = fixture;
+    const { act, tile, attachments, stream, previews } = fixture;
     const node = document.createElement('div'); document.body.append(node);
     renderer = fixture.mount(node);
     const host = tile('host', true), guests = Array.from({ length: 9 }, (_, index) => tile(`guest-${index + 1}`));
@@ -64,6 +71,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     const hostVideo = card('host').querySelector('video'), guestCanvas = card('guest-1').querySelector('canvas');
     const mounted = attachments.length;
     assert.equal(hostVideo.srcObject, stream);
+    assert.deepEqual(previews.map(p => [p.video, p.active]), [[hostVideo, true]], 'only the local presentation is registered');
     assert.equal(guestCanvas.style.objectFit, 'cover', 'fill remains the default');
 
     for (const name of ['host', 'guest-1']) {
@@ -79,6 +87,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.ok(hostVideo.className.includes('object-contain'));
     assert.equal(card('host').querySelector('video'), hostVideo);
     assert.equal(hostVideo.srcObject, stream, 'fitting the local preview never rebinds capture');
+    assert.equal(previews.length, 1, 'framing does not change the encoder presentation');
     assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
     assert.equal(attachments.length, mounted, 'fitting must never detach or replace remote audio/video');
 

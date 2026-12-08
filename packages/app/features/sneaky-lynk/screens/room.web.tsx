@@ -1249,6 +1249,7 @@ function RoomInner({
     isHost: isHostRef.current,
     isCoHost: localRole === "co-host",
     videoStream: lynk.localStream,
+    registerCapturePreview: lynk.registerLocalPresentation,
     isCameraOn,
     isMicOn,
     isSpeaking: isSelfSpeaking,
