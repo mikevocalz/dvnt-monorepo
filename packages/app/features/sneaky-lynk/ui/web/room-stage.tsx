@@ -398,6 +398,7 @@ export function StageTile({ tile }: { tile: Tile }) {
       // live region here: rapid voice activity would interrupt room navigation.
       data-speaking={tile.isSpeaking ? "true" : "false"}
       data-tile={tile.isLocal ? "local" : tile.key}
+      data-remote-video={canvasPath ? (tile.isCameraOn ? "decoded" : "waiting") : undefined}
       data-video-rotation={rotation}
       data-video-fit={fitVideo ? "contain" : "cover"}
       ref={tileRef}
