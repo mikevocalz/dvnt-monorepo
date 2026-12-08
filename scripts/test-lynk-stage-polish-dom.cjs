@@ -14,6 +14,16 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
   const { build } = require(resolve('esbuild'));
   const window = new Window();
   const observers = new Set();
+  const playback = [];
+  let rejectNextPlay = true;
+  window.HTMLMediaElement.prototype.play = function () {
+    playback.push({ video: this, muted: this.muted, inline: this.playsInline, source: this.srcObject });
+    if (rejectNextPlay) {
+      rejectNextPlay = false;
+      return Promise.reject(new window.DOMException('User activation needed', 'NotAllowedError'));
+    }
+    return Promise.resolve();
+  };
   let width = 390, height = 650;
   class ResizeObserver {
     constructor(callback) { this.callback = callback; observers.add(this); }
@@ -72,6 +82,16 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     const mounted = attachments.length;
     assert.equal(hostVideo.srcObject, stream);
     assert.deepEqual(previews.map(p => [p.video, p.active]), [[hostVideo, true]], 'only the local presentation is registered');
+    assert.equal(playback.length, 1, 'start self-view explicitly after attaching the camera');
+    assert.equal(playback[0].video === hostVideo && playback[0].source === stream, true, 'play the existing preview with the active stream');
+    assert.equal(playback[0].muted && playback[0].inline, true, 'start with muted inline playback');
+    assert.ok(button('Show my video'), 'a blocked playback attempt offers a self-view control');
+    await click('Show my video');
+    assert.equal(playback.length, 2, 'the gesture retries playback on the same element');
+    assert.equal(playback[1].video === hostVideo, true);
+    assert.equal(button('Show my video'), undefined);
+    assert.equal(previews.length, 1, 'retrying does not replace the capture presentation');
+    assert.equal(attachments.length, mounted, 'retrying does not touch the remote connections');
     assert.equal(guestCanvas.style.objectFit, 'cover', 'fill remains the default');
 
     for (const name of ['host', 'guest-1']) {
@@ -138,7 +158,18 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
     await render([{ ...host, isCameraOn: false }, ...guests]);
     assert.match(card('host').textContent, /Camera off/);
-    console.log('PASS stage polish: fit/fill + rotation preserve source/ref identity, truthful media states, 44px controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
+    assert.equal(hostVideo.srcObject, null, 'camera off detaches the old local presentation');
+    const offAttempts = playback.length;
+    await act(async () => { hostVideo.dispatchEvent(new window.Event('loadeddata')); document.dispatchEvent(new window.Event('visibilitychange')); });
+    assert.equal(playback.length, offAttempts, 'late lifecycle events cannot restart a turned-off camera');
+    assert.equal(button('Show my video'), undefined);
+    await render([host, ...guests]);
+    const restarted = card('host').querySelector('video');
+    assert.ok(restarted && restarted !== hostVideo);
+    assert.equal(restarted.srcObject, stream);
+    assert.equal(playback.at(-1).video === restarted, true);
+    assert.equal(attachments.length, mounted, 'camera changes never detach a remote player');
+    console.log('PASS stage polish: self-view start/retry/cleanup, fit/fill, rotation, truthful media states, stable capture and receive refs, 44px targets, paging and focus recovery.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();
