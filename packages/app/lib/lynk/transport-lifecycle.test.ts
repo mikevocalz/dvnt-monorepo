@@ -262,6 +262,43 @@ test("admitted host gets a receiver without exact discovery and never fakes live
   h.unmount();
 });
 
+test("an array of guests can subscribe to each admitted peer independently", () => {
+  reset();
+  const guests = Array.from({ length: 6 }, (_, index) => `guest-${index + 1}`);
+  const roster = ["host", ...guests];
+  const clients = roster.map(ownId => {
+    const hook = new Hooks();
+    const render = (others: string[]) => hook.render(() => useLynkViewer("room", undefined, [...others, "../other-room"]));
+    const others = roster.filter(peer => peer !== ownId);
+    const view = render(others);
+    const before = resources.players.length;
+    for (const other of others) view.attachCanvas(`lynk/room/${other}`, {});
+    const players = resources.players.slice(before);
+    assert.deepEqual(players.map(player => player.props.name), others.map(peer => `lynk/room/${peer}`));
+    assert.ok(players.every(player => player.props.announced.peek() === false));
+    for (const player of players) {
+      player.video.source.out.config.set({ codec: "avc1" });
+      player.video.out.frame.set({ timestamp: 1 });
+    }
+    assert.equal(hook.flush().publishers.filter((peer: any) => peer.videoAvailable).length, 6);
+    return { ownId, players, render, hook };
+  });
+  assert.equal(resources.players.length, 42, "seven clients each receive the six other peers");
+  const leaving = guests.at(-1);
+  for (const { ownId, players, render, hook } of clients) {
+    if (ownId === leaving) {
+      hook.unmount();
+      assert.ok(players.every(player => player.closed));
+    } else {
+      const stillHere = roster.filter(peer => peer !== ownId && peer !== leaving);
+      assert.equal(render(stillHere).publishers.filter((peer: any) => peer.videoAvailable).length, 5);
+      assert.equal(players.filter(player => player.closed).length, 1);
+      assert.equal(players.find(player => player.closed).props.name, `lynk/room/${leaving}`);
+      hook.unmount();
+    }
+  }
+});
+
 test("web conference reports an inbound failure even while local publication is connected", async () => {
   reset();
   const h = new Hooks();
