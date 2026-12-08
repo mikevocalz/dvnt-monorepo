@@ -245,7 +245,7 @@ function DisputeWorkspace() {
         <header className="mb-4 border-b border-white/10 pb-4">
           <h2 className="text-xl font-semibold">Dispute queue</h2>
           <p className="mt-1 text-sm text-white/75">{actionCount > 0
-            ? `${actionCount} shown ${actionCount === 1 ? "case needs" : "cases need"} a response. Earliest deadline first.`
+            ? `${actionCount} ${actionCount === 1 ? "case needs" : "cases need"} a response. Earliest deadline first.`
             : "Check the disputed order, response deadline, and current status."}</p>
         </header>
         {loadError || loaded?.incomplete ? (
