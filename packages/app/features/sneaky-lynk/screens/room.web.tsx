@@ -1466,10 +1466,6 @@ function RoomInner({
       >
       <CaptureNotificationBannerWeb />
 
-      {/* Only room content scrolls. The dock never competes with a tall header,
-          listener row, enlarged text, or a short landscape viewport. */}
-      <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
       <RoomHeader
         title={roomTitle}
         connection={connectionFeedback}
@@ -1499,6 +1495,10 @@ function RoomInner({
           }}
         /> : null}
       />
+      {/* Keep room controls outside the scroll pane so the title and status
+          stay reachable without covering the video or moving the dock. */}
+      <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+      <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
       {admitted && audioOutputState.message && !isDeviceSettingsOpen ? (
         <div role={audioOutputState.phase === "error" ? "alert" : "status"} className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/15 bg-amber-300/10 px-4 py-3 text-sm text-amber-100" data-audio-output-notice>
           <p className="min-w-0 flex-1 leading-5">{audioOutputState.message}</p>
