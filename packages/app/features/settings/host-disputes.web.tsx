@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
 import { useHostDisputesUIStore } from "./host-disputes-ui-store";
@@ -187,6 +188,8 @@ function DisputeWorkspace() {
 
   const [loaded, setLoaded] = useState<{ data: Dispute[]; incomplete: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const disputesLoading = usePaymentsStore(s => s.hostDisputesLoading);
+  const setHostDisputesLoading = usePaymentsStore(s => s.setHostDisputesLoading);
   const [reload, setReload] = useState(0);
   const selectedId = useHostDisputesUIStore(s => s.selectedId);
   const openDispute = useHostDisputesUIStore(s => s.open);
@@ -194,11 +197,12 @@ function DisputeWorkspace() {
 
   useEffect(() => {
     let current = true;
+    setHostDisputesLoading(true);
     hostDisputesApi.list(undefined, { strict: true }).then(result => {
       if (current) setLoaded({ data: result.data, incomplete: result.coverageIncomplete !== false });
-    }).catch(() => { if (current) setLoadError(true); });
-    return () => { current = false; closeDispute(); };
-  }, [closeDispute, reload]);
+    }).catch(() => { if (current) setLoadError(true); }).finally(() => { if (current) setHostDisputesLoading(false); });
+    return () => { current = false; setHostDisputesLoading(false); closeDispute(); };
+  }, [closeDispute, reload, setHostDisputesLoading]);
 
   const hostDisputes = useMemo(() => [...(loaded?.data ?? [])].sort((a, b) => {
     const deadline = (d: Dispute) => d.evidenceDueBy ? Date.parse(d.evidenceDueBy) || Infinity : Infinity;
@@ -241,7 +245,7 @@ function DisputeWorkspace() {
         </button>
       </div>
 
-      <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+      <main aria-busy={disputesLoading || showInitialLoading} className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
         <header className="mb-4 border-b border-white/10 pb-4">
           <h2 className="text-xl font-semibold">Dispute queue</h2>
           <p className="mt-1 text-sm text-white/75">{actionCount > 0
