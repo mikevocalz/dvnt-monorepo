@@ -138,6 +138,7 @@ import { EjectModal } from "../ui/EjectModal";
 import type { EjectKind } from "../ui/EjectModal.types";
 import { classifySneakyLynkError, type ClassifiedError } from "../errors";
 import { webJoinFeedback, webConnectionFeedback } from "../ui/web/room-status";
+import { WEB_RELAY_RECOVERY_MS } from "@dvnt/app/lib/lynk/web-relay-recovery";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
 import { videoApi } from "@dvnt/app/features/video/api";
 import { useSneakyLynkCaptureBroadcast } from "../hooks/useSneakyLynkCaptureBroadcast";
@@ -414,6 +415,29 @@ function RoomInner({
     .filter(member => member.status === "active" && member.userId !== admission?.user.id && isPublisherRole(member.role))
     .map(member => peerIdForMember(member.userId, member.anonLabel));
   const lynk = useLynkBroadcast(admitted ? id : undefined, canPublish, { cameraDeviceId, microphoneDeviceId, audioOutput, expectedPeerIds });
+
+  // Admission and capture remain intact while the media connection is retried.
+  const [relaySlow, setRelaySlow] = useState(false);
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const relayUnhealthy = admitted && lynk.state !== "live" && lynk.state !== "ended";
+  useEffect(() => {
+    setRelaySlow(false);
+    if (!relayUnhealthy) return;
+    // Status can alternate during backoff; don't restart the countdown on each attempt.
+    const timer = window.setTimeout(() => setRelaySlow(true), WEB_RELAY_RECOVERY_MS);
+    return () => window.clearTimeout(timer);
+  }, [relayUnhealthy, recoveryAttempt]);
+  const retryMedia = useCallback(() => {
+    if (!relayUnhealthy) return;
+    setRelaySlow(false);
+    setRecoveryAttempt(value => value + 1);
+    lynk.retryMedia();
+  }, [relayUnhealthy, lynk.retryMedia]);
+  useEffect(() => {
+    if (!relayUnhealthy) return;
+    window.addEventListener("online", retryMedia);
+    return () => window.removeEventListener("online", retryMedia);
+  }, [relayUnhealthy, retryMedia]);
 
   // Same session machine as native, now fed from the MoQ lifecycle. It owns
   // "is this room live" and the observability seam follows it.
@@ -1403,7 +1427,7 @@ function RoomInner({
   }
 
   const connecting = phase === "joining" || phase === "connecting";
-  const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session));
+  const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session), relaySlow);
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
   // The server decides whether this session is limited; the client displays it.
@@ -1449,6 +1473,7 @@ function RoomInner({
       <RoomHeader
         title={roomTitle}
         connection={connectionFeedback}
+        onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
         anonymous={joinAnonymous}
         isHost={isHost}
         participantCount={participantCount}
