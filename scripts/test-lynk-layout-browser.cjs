@@ -48,7 +48,7 @@ const fixture = `
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.deliverRoster(); };
   f.configure({});
   export const attachCanvas = (peer, element) => { f.attachments.push({peer, attached:!!element}); };
-  const mediaActions = { goLive:async()=>{}, end:noop, setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
+  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
   export function useLynkBroadcast(_id,_canPublish,preferences) {
     f.mediaPreferences=preferences;if(_id&&_canPublish)f.publishRequests=(f.publishRequests||0)+1;
     const c=useFixture();
@@ -348,7 +348,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     if(target.origin===url)return route.continue();
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
-  if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
+  if(rail.startsWith('recovery')||rail.startsWith('entry')||rail==='connection-status'){await page.clock.install();await page.clock.resume();}
   await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
@@ -1089,7 +1089,7 @@ async function connectionStatusCases(browser,url) {
       assert.equal(await status.textContent(),'Connected');
       const baseline=await bounds();
       const stage=await page.locator('canvas').first().elementHandle();
-      for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Disconnected'],['live','Connected']]) {
+      for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Retry media'],['live','Connected']]) {
         await page.evaluate(transport=>window.fixture.configure({transport}),transport);await tick(page);
         assert.match(await status.textContent(),new RegExp('^'+label));
         assert.equal(await status.getAttribute('aria-live'),'polite');
@@ -1098,10 +1098,18 @@ async function connectionStatusCases(browser,url) {
         assert.equal(await page.locator('canvas').first().evaluate((canvas,baselineCanvas)=>canvas===baselineCanvas,stage),true,'media state must not remount video');
         await assertReachable(dock.getByRole('button',{name:'Leave Lynk',exact:true}),c.name+' '+role+' dock leave control');
         if (transport==='error') {
-          assert.match(await status.textContent(),/Leave the Lynk and rejoin/);
+          assert.match(await status.textContent(),/Retry audio and video/);
           assert.equal(await header.getByRole('button',{name:'Leave Lynk',exact:true}).getAttribute('aria-describedby'),await status.getAttribute('id'));
+          const retry=header.getByRole('button',{name:'Retry audio and video',exact:true});
+          await assertReachable(retry,c.name+' '+role+' inline retry control');
+          await retry.click();
+          await page.waitForFunction(()=>window.fixture.actions.includes('retry-media'));
         }
       }
+      await page.evaluate(()=>window.fixture.configure({transport:'connecting'}));await tick(page);
+      await page.clock.runFor(12001);await tick(page);
+      assert.match(await status.textContent(),/^Retry media/);
+      assert.deepEqual(await bounds(),baseline,c.name+' '+role+': a stalled first connection cannot shift the layout');
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS compact connection status '+c.name+' '+role+': no geometry shift, live recovery guidance, stage and dock retained');
     } catch(error) { recordFailure('connection-status-'+c.name+'-'+role,error); }
