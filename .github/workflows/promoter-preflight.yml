@@ -6,7 +6,7 @@ on:
       - 'scripts/test-promoter-preflight.mjs'
       - 'scripts/payments/organizer-business-payout-preview.mjs'
       - 'scripts/test-organizer-business-payout-preview.mjs'
-      - 'docs/runbooks/organizer-two-day-business-payouts.md'
+      - 'docs/runbooks/organizer-three-day-business-payouts.md'
       - 'docs/runbooks/payouts-release.md'
       - '.github/workflows/promoter-preflight.yml'
 permissions:
