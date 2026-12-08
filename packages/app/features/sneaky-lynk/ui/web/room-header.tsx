@@ -8,6 +8,7 @@ import type { ConnectionFeedback } from "./room-status";
 type RoomHeaderProps = {
   title: string;
   connection: ConnectionFeedback;
+  onRetryMedia?: () => void;
   anonymous?: boolean;
   isHost: boolean;
   participantCount: number;
@@ -79,7 +80,7 @@ export function RoomHeader(props: RoomHeaderProps) {
     window.addEventListener("resize", place);
     window.visualViewport?.addEventListener("resize", place);
     window.visualViewport?.addEventListener("scroll", place);
-    const scrollTarget = rootRef.current?.closest("[data-room-content]");
+    const scrollTarget = rootRef.current?.closest("main")?.querySelector("[data-room-content]");
     scrollTarget?.addEventListener("scroll", onScroll);
     wide.addEventListener("change", onWide);
     return () => {
@@ -103,7 +104,7 @@ export function RoomHeader(props: RoomHeaderProps) {
     <header data-room-header className="relative z-40 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-1.5 pb-2 sm:gap-2 [@media(max-height:500px)_and_(min-width:600px)]:pb-1"
       style={{ paddingTop: "calc(var(--lynk-safe-top, env(safe-area-inset-top)) + 8px)", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" }}>
       <button type="button" onClick={props.onBack} aria-label="Leave Lynk" aria-describedby={failure ? statusId : undefined} title={failure ? connection.detail : "Leave Lynk"} className={buttonStyle}><ArrowLeft size={20} /></button>
-      <div data-room-header-title className="flex min-w-0 flex-col items-start gap-0.5">
+      <div data-room-header-title className="relative flex min-w-0 flex-col items-start gap-0.5">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: failure ? "#fb7185" : connection.tone === "pending" ? "#facc15" : "#3FDCFF" }} />
           <span title={title} className="min-w-0 truncate text-[15px] font-semibold">{title}</span>
@@ -112,13 +113,15 @@ export function RoomHeader(props: RoomHeaderProps) {
         <span className="flex w-full min-w-0 items-center gap-1 text-xs text-white/60">
           <span id={statusId} data-room-connection={connection.tone} role="status" aria-live="polite" aria-atomic="true"
             className={`min-w-0 shrink truncate text-[10px] ${failure ? "text-rose-300" : ""}`} title={failure ? connection.detail : connection.label}>
-            {connection.label}{props.anonymous ? " · Anon" : ""}
+            {props.onRetryMedia ? <><span aria-hidden="true" className="font-semibold text-cyan-200">Retry media</span><span className="sr-only">Media connection unavailable.</span></> : connection.label}{props.anonymous ? " · Anon" : ""}
             {failure ? <span className="sr-only">. {connection.detail}</span> : null}
           </span>
           {isHost ? <span className="shrink-0 text-[9px] font-extrabold text-blue-200 sm:hidden">HOST</span> : null}
           {event ? <button type="button" data-lynk-event={event.id} onClick={props.onEvent} title={`Go to ${event.title}`}
-            className="min-w-0 max-w-[32vw] truncate rounded-md bg-[#8A40CF]/25 px-1 py-0.5 text-[10px] font-semibold text-[#D9B8FF] hover:bg-[#8A40CF]/40">{event.title}</button> : null}
+            className="relative z-10 min-w-0 max-w-[32vw] truncate rounded-md bg-[#8A40CF]/25 px-1 py-0.5 text-[10px] font-semibold text-[#D9B8FF] hover:bg-[#8A40CF]/40">{event.title}</button> : null}
         </span>
+        {props.onRetryMedia ? <button type="button" onClick={props.onRetryMedia} aria-label="Retry audio and video" aria-describedby={statusId}
+          title="Retry audio and video. If it still fails, try another network." className="absolute inset-x-0 -inset-y-1 min-h-11 w-full rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200" /> : null}
       </div>
       <div data-room-header-actions className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
         <button type="button" onClick={props.onShare} aria-label="Share invite link" title="Share invite link" className={buttonStyle}><Share2 size={16} /></button>

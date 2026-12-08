@@ -29,12 +29,19 @@ permissions:
 jobs:
   flyer-video:
     runs-on: ubuntu-24.04
-    # Hosted Ubuntu mirrors can be slow; keep setup bounded without skipping encodes.
-    timeout-minutes: 45
+    # Version-matched browsers and OS packages are preinstalled in the pinned image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -43,13 +50,39 @@ jobs:
       - name: Feed portrait sizing and masonry regression checks
         run: node --test packages/app/lib/events/event-detail-route.test.ts packages/app/components/event/feed-event-card-shape.test.ts packages/app/components/feed/*.test.ts
       - name: Install isolated browser test tools and exact application encoder
-        timeout-minutes: 30
+        timeout-minutes: 6
         run: |
           CODEC_VERSION=$(node -p "require('./packages/app/package.json').dependencies.mediabunny")
           npm install --prefix "$RUNNER_TEMP/dvnt-flyer" --ignore-scripts --no-audit --no-fund --no-save "mediabunny@$CODEC_VERSION" esbuild@0.25.11 playwright@1.58.2 typescript@6.0.3 react@19.2.3 react-dom@19.2.3 jsdom@26.1.0
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=2 -o Acquire::http::Timeout=30 ffmpeg
-          node "$RUNNER_TEMP/dvnt-flyer/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Verify the pinned browser is present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const browser = require(process.argv[1])[process.argv[2]];
+          fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/dvnt-flyer/node_modules/playwright" "chromium"
+      - name: Install verified FFmpeg tools for synthetic fixtures
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          tools="$RUNNER_TEMP/dvnt-ffmpeg"
+          mkdir -p "$tools"
+          curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 90 \
+            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1.tar.xz \
+            -o "$tools/ffmpeg.tar.xz"
+          printf '%s  %s\n' b979d3dc0e574da03186e30704e220a12118ea631adb5cdaf5f26704c9c3a019 "$tools/ffmpeg.tar.xz" | sha256sum --check
+          # Ubuntu's minimal container need not provide the xz command.
+          # Extract the small standalone Debian decoder without installing packages.
+          curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 30 \
+            https://deb.debian.org/debian/pool/main/x/xz-utils/xzdec_5.4.1-1+deb12u1_amd64.deb \
+            -o "$tools/xzdec.deb"
+          printf '%s  %s\n' 6219d8a0a4cee796f594ac134c042dd7c6aac27db969913607965b89acc0e892 "$tools/xzdec.deb" | sha256sum --check
+          dpkg-deb -x "$tools/xzdec.deb" "$tools/xzdec"
+          "$tools/xzdec/usr/bin/xzdec" "$tools/ffmpeg.tar.xz" | tar -x -C "$tools" --strip-components=2 \
+            ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1/bin/ffmpeg \
+            ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1/bin/ffprobe
+          "$tools/ffmpeg" -hide_banner -version
+          "$tools/ffprobe" -hide_banner -version
+          printf '%s\n' "$tools" >> "$GITHUB_PATH"
       - name: Render actual portrait flyer and text post surfaces
         run: NODE_PATH="$RUNNER_TEMP/dvnt-flyer/node_modules" node scripts/test-flyer-layout-render.cjs
       - name: Render actual feed flyers on web and native

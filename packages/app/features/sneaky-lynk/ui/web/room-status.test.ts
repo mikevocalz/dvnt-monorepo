@@ -25,7 +25,7 @@ test("connection status reports connected only for live media", () => {
   const failure = webConnectionFeedback("error");
   assert.equal(failure.tone, "failed");
   if (failure.tone !== "failed") throw new Error("A failed media connection must have recovery guidance");
-  assert.match(failure.detail, /leave.+rejoin/i);
+  assert.match(failure.detail, /retry audio and video/i);
   assert.doesNotMatch(failure.detail, /automatically|retrying/i);
 });
 
@@ -34,4 +34,10 @@ test("non-terminal transport uses the session's reconnect and weak-signal state"
   assert.equal(webConnectionFeedback("live", "degraded").label, "Weak connection");
   assert.equal(webConnectionFeedback("reconnecting", "connected").label, "Reconnecting");
   assert.equal(webConnectionFeedback("error", "reconnecting").label, "Disconnected");
+});
+
+test("persistent relay outage gets recovery guidance without hiding a healthy room", () => {
+  assert.equal(webConnectionFeedback("reconnecting", "connected", true).tone, "failed");
+  assert.equal(webConnectionFeedback("connecting", "connecting", true).tone, "failed");
+  assert.equal(webConnectionFeedback("live", "connected", true).tone, "ready");
 });

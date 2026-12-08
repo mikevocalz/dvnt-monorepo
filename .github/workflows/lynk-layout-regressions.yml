@@ -29,6 +29,7 @@ on:
       - 'scripts/test-lynk-native-stage-lifecycle.cjs'
       - 'scripts/test-lynk-native-playback-ownership.cjs'
       - 'scripts/test-lynk-guest-gallery-dom.cjs'
+      - 'scripts/test-lynk-stage-polish-dom.cjs'
       - 'scripts/test-lynk-watermark-dom.cjs'
       - '.github/workflows/lynk-layout-regressions.yml'
   workflow_dispatch:
@@ -37,18 +38,30 @@ permissions:
 jobs:
   viewport-and-crowd:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Pinned browsers and Linux dependencies; no per-run Ubuntu mirror fetch.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Install isolated rendering tools
         run: npm install --prefix "$RUNNER_TEMP/lynk-layout" --no-save --no-package-lock esbuild@0.25.11 @playwright/test@1.56.1 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 lucide-react@1.17.0 @tanstack/react-virtual@3.14.2 react-native-web@0.21.2 postcss@8.5.26 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 happy-dom@20.10.3 @tanstack/react-query@5.99.0 typescript@5.9.3
-      - name: Install Chromium
-        run: "$RUNNER_TEMP/lynk-layout/node_modules/.bin/playwright install --with-deps chromium"
+      - name: Verify the pinned browser is present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const browser = require(process.argv[1])[process.argv[2]];
+          fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/lynk-layout/node_modules/@playwright/test" "chromium"
       - name: Native dock and crowd geometry
         run: node --test packages/app/features/sneaky-lynk/ui/controls-layout.test.ts packages/app/features/sneaky-lynk/ui/native-stage-layout.test.ts
       - name: Web stacked and paginated guest geometry
@@ -64,6 +77,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk-layout/node_modules
         run: |
           node scripts/test-lynk-guest-gallery-dom.cjs
+          node scripts/test-lynk-stage-polish-dom.cjs
           node scripts/test-lynk-watermark-dom.cjs
           node scripts/test-lynk-shell-chrome.cjs
           node --test packages/app/lib/web-chrome.test.ts

@@ -21,6 +21,7 @@ import * as Moq from "@moq/net";
 import * as Watch from "@moq/watch";
 import { Signal, Computed, Derived } from "@moq/signals";
 import { useMoqToken } from "./useMoqToken";
+import { retryWebRelay } from "./web-relay-recovery";
 import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { deriveLynkState, type LynkState } from "./lynkState";
 import { useSignalValue, useSignalSetKey } from "./moq-signals-react";
@@ -30,6 +31,7 @@ import type { AudioOutputRouter } from "./audio-output-router";
 export interface UseLynkViewerResult extends LynkViewerBase {
   /** Relay health alone; an empty room is not a broken receive connection. */
   transportState: LynkState;
+  retryRelay: () => boolean;
   /** Attach/detach a `<canvas>` for a publisher path. Pass `null` to detach. */
   attachCanvas: (path: string, canvas: HTMLCanvasElement | null) => void;
 }
@@ -38,7 +40,7 @@ export interface UseLynkViewerResult extends LynkViewerBase {
 const EMPTY_PATHS = new Set<Moq.Path.Valid>();
 
 export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOutputRouter, expectedPeerIds: readonly string[] = []): UseLynkViewerResult {
-  const { token, error: tokenError, authorizationScope } = useMoqToken(roomId, "subscribe", !!roomId);
+  const { token, error: tokenError, authorizationScope, refresh } = useMoqToken(roomId, "subscribe", !!roomId);
 
   // One URL signal feeds Connection; healthy same-scope renewal does not redial.
   const urlSignal = useRef(new Signal<URL | undefined>(undefined));
@@ -79,6 +81,8 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       enabled: true,
       share: false,
       linger: Moq.Time.Milli.zero,
+      // Keep the WebSocket path until a relay has finished protocol setup.
+      websocket: { setupRaceTimeout: Moq.Time.Milli(5_000) },
       delay: { timeout: Moq.Time.Milli.zero },
     });
     const announced = new Computed((effect) => {
@@ -104,6 +108,8 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
 
   useMoqRelayAuthorization(reload, urlSignal.current, ended ? null : token,
     authorizationScope ?? roomId ?? "");
+
+  const retryRelay = useCallback(() => !ended && retryWebRelay(() => reloadRef.current, refresh), [ended, refresh]);
 
   // Reactive connection status + announced publisher paths.
   const status = useSignalValue(
@@ -230,27 +236,50 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       // rendition and decoded frame; publisher capture suspension removes the
       // rendition without disconnecting the peer's audio.
       let unavailableFrame: VideoFrame | undefined;
-      const available = new Computed((effect) => {
-        const config = effect.get(player.video.source.out.config);
-        const frame = effect.get(player.video.out.frame);
-        if (!config || config.stalled) {
-          unavailableFrame = frame;
-          return false;
-        }
-        // The SDK can retain its last frame after a rendition disappears.
-        // Restoration is not usable until a NEW frame arrives for this epoch.
-        return !!frame && frame !== unavailableFrame;
-      });
-      const updateVideo = () => {
-        const value = available.peek() === true;
-        setVideoAvailability(current => current[path] === value ? current : { ...current, [path]: value });
+      let lastFrame: VideoFrame | undefined;
+      let lastFrameAt = -Infinity;
+      let visible = false;
+      let expiry: ReturnType<typeof setTimeout> | undefined;
+      const configSignal = player.video.source.out.config;
+      const frameSignal = player.video.out.frame;
+      const setAvailable = (value: boolean) => {
+        if (visible === value) return;
+        visible = value;
+        setVideoAvailability(current => ({ ...current, [path]: value }));
       };
-      const unsubscribe = available.subscribe(updateVideo);
+      const updateVideo = () => {
+        const config = configSignal.peek();
+        const frame = frameSignal.peek();
+        clearTimeout(expiry);
+        if (!config || !frame) {
+          unavailableFrame = frame;
+          lastFrame = frame;
+          lastFrameAt = -Infinity;
+          setAvailable(false);
+          return;
+        }
+        if (frame === unavailableFrame) return;
+        if (frame !== lastFrame) {
+          lastFrame = frame;
+          lastFrameAt = performance.now();
+          setAvailable(true);
+        }
+        // An explicit rendition removal hides video immediately. A stall hint
+        // alone must not hide a camera that is still producing decoded frames.
+        if (config.stalled) {
+          const remaining = 750 - (performance.now() - lastFrameAt);
+          if (remaining <= 0) setAvailable(false);
+          else expiry = setTimeout(() => setAvailable(false), remaining);
+        }
+      };
+      const unsubscribeConfig = configSignal.subscribe(updateVideo);
+      const unsubscribeFrame = frameSignal.subscribe(updateVideo);
       updateVideo();
       backends.current.set(path, { player, canvas: target, requireAnnouncement, bindAudioOutput, disposeVideo: () => {
         disposeAudio();
-        unsubscribe();
-        available.close();
+        unsubscribeConfig();
+        unsubscribeFrame();
+        clearTimeout(expiry);
         setAudioAvailability(current => {
           if (!(path in current)) return current;
           const next = { ...current }; delete next[path]; return next;
@@ -299,6 +328,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       hasMedia: publishers.some(p => p.announced !== false || p.videoAvailable || p.audioAvailable),
     }),
     transportState: deriveLynkState({ ...statusInputs, hasMedia: true }),
+    retryRelay,
     error,
     publishers,
     viewerCount: 0, // wired by the screen from existing room presence (useRoomEvents)

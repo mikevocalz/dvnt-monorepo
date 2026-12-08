@@ -28,6 +28,7 @@ import * as Publish from "@moq/publish";
 import { Signal, Computed } from "@moq/signals";
 import { createSelectedCamera, createSelectedMicrophone } from "./selected-capture-source.web";
 import { useMoqToken } from "./useMoqToken";
+import { retryWebRelay } from "./web-relay-recovery";
 import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { useLynkViewer } from "./useLynkViewer.web";
 import { deriveLynkState, duplexLynkState } from "./lynkState";
@@ -38,10 +39,13 @@ import type { AudioOutputRouter } from "./audio-output-router";
 export interface UseLynkBroadcastResult extends LynkBroadcastBase {
   /** Local camera preview for the broadcaster's own tile. */
   localStream: MediaStream | null;
+  /** Let the fallback encoder borrow our already-playing local preview. */
+  registerLocalPresentation: typeof Publish.registerCapturePresentation;
   /** Usable capture, separate from the user's camera intent. */
   cameraActive: boolean;
   /** Usable microphone track, not merely an unmuted intent. */
   microphoneActive: boolean;
+  retryMedia: () => void;
   /**
    * The local microphone capture, for client-side VAD (`useSpeakingDetection`).
    * MoQ carries no voice-activity signal, so a speaking ring is computed from
@@ -57,7 +61,7 @@ export function useLynkBroadcast(
   canPublish = true,
   devicePreferences: { cameraDeviceId?: string; microphoneDeviceId?: string; audioOutput?: AudioOutputRouter; expectedPeerIds?: readonly string[] } = {},
 ): UseLynkBroadcastResult {
-  const { token, error: tokenError, authorizationScope } = useMoqToken(
+  const { token, error: tokenError, authorizationScope, refresh } = useMoqToken(
     roomId,
     "publish",
     !!roomId && canPublish,
@@ -150,6 +154,8 @@ export function useLynkBroadcast(
       enabled: true,
       share: false,
       linger: Moq.Time.Milli.zero,
+      // Keep the WebSocket path until a relay has finished protocol setup.
+      websocket: { setupRaceTimeout: Moq.Time.Milli(5_000) },
       delay: { timeout: Moq.Time.Milli.zero },
     });
     // Constructed DISABLED — the enable effects below open the devices once we
@@ -428,12 +434,19 @@ export function useLynkBroadcast(
     error: !!error,
   }) : undefined;
   const state = ended ? "ended" : duplexLynkState(viewer.transportState, outboundState);
+  const retryMedia = useCallback(() => {
+    if (ended) return;
+    viewer.retryRelay();
+    if (canPublish) retryWebRelay(() => reloadRef.current, refresh);
+  }, [ended, canPublish, viewer.retryRelay, refresh]);
 
   return {
     state,
+    retryMedia,
     error: (canPublish ? error : null) ?? viewer.error,
     isLive,
     localStream,
+    registerLocalPresentation: Publish.registerCapturePresentation,
     cameraActive,
     microphoneActive,
     localAudioStream,

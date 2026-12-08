@@ -25,12 +25,13 @@ const feedback = {
   connecting: { label: "Connecting", tone: "pending" },
   reconnecting: { label: "Reconnecting", tone: "pending" },
   degraded: { label: "Weak connection", tone: "pending" },
-  disconnected: { label: "Disconnected", tone: "failed", detail: "Leave the Lynk and rejoin to try again." },
+  disconnected: { label: "Disconnected", tone: "failed", detail: "Retry audio and video. If it still fails, try another network." },
 } as const;
 export type ConnectionFeedback = (typeof feedback)[keyof typeof feedback];
 
 /** A single header status, with terminal transport facts taking precedence. */
-export function webConnectionFeedback(state: LynkState, sessionPhase: SessionPhase = "idle"): ConnectionFeedback {
+export function webConnectionFeedback(state: LynkState, sessionPhase: SessionPhase = "idle", stalled = false): ConnectionFeedback {
+  if (stalled && (state === "connecting" || state === "reconnecting" || state === "requesting-token")) return feedback.disconnected;
   if (state === "error" || state === "ended" || sessionPhase === "disconnected") return feedback.disconnected;
   if (state === "reconnecting" || sessionPhase === "reconnecting") return feedback.reconnecting;
   if (sessionPhase === "degraded") return feedback.degraded;

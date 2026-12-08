@@ -48,7 +48,7 @@ const fixture = `
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.deliverRoster(); };
   f.configure({});
   export const attachCanvas = (peer, element) => { f.attachments.push({peer, attached:!!element}); };
-  const mediaActions = { goLive:async()=>{}, end:noop, setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
+  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
   export function useLynkBroadcast(_id,_canPublish,preferences) {
     f.mediaPreferences=preferences;if(_id&&_canPublish)f.publishRequests=(f.publishRequests||0)+1;
     const c=useFixture();
@@ -272,7 +272,7 @@ async function evidence(page,name,error) {
     fs.writeFileSync(path.join(directory,name+'.txt'),String(error.stack||error));
     const geometry=await page.evaluate(()=>({
       viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height,offsetTop:visualViewport?.offsetTop},
-      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-content]>header,footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
+      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-header],footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
         const r=el.getBoundingClientRect(),s=getComputedStyle(el);
         return {tag:el.tagName,id:el.id,classes:el.getAttribute('class'),testId:el.getAttribute('data-testid'),card:el.getAttribute('data-stage-card'),
           x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,
@@ -292,7 +292,7 @@ async function assertWebGeometry(page, c, visible={top:0,height:c.height},checkH
   assertNoOverlap(controls,c.name+' web dock');
   await assertReachable(buttons,c.name+' web dock');
   if(checkHeader) {
-    const header=page.locator('[data-room-content] > header');
+    const header=page.locator('[data-room-header]');
     const headerTargets=await dimensions(header.locator('button:visible,[role="timer"]:visible'));
     assertContained(headerTargets,bounds,c.name+' header');
     assertNoOverlap(headerTargets,c.name+' header');
@@ -348,7 +348,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     if(target.origin===url)return route.continue();
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
-  if(rail.startsWith('recovery')||rail.startsWith('entry')){await page.clock.install();await page.clock.resume();}
+  if(rail.startsWith('recovery')||rail.startsWith('entry')||rail==='connection-status'){await page.clock.install();await page.clock.resume();}
   await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline);
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
@@ -1088,8 +1088,13 @@ async function connectionStatusCases(browser,url) {
       await status.waitFor();await tick(page);
       assert.equal(await status.textContent(),'Connected');
       const baseline=await bounds();
+      const pane=page.locator('[data-room-content]');
+      await pane.evaluate(el=>{ const extra=document.createElement('div');extra.id='recovery-scroll-spacer';extra.style.flex='0 0 1200px';el.append(extra);el.scrollTop=400; });
+      assert.ok(await pane.evaluate(el=>el.scrollTop>0),'the video pane must actually scroll');
+      assert.deepEqual(await bounds(),baseline,c.name+' '+role+': scrolling video must leave header and dock visible');
+      await pane.evaluate(el=>{el.scrollTop=0;el.querySelector('#recovery-scroll-spacer')?.remove();});await tick(page);
       const stage=await page.locator('canvas').first().elementHandle();
-      for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Disconnected'],['live','Connected']]) {
+      for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Retry media'],['live','Connected']]) {
         await page.evaluate(transport=>window.fixture.configure({transport}),transport);await tick(page);
         assert.match(await status.textContent(),new RegExp('^'+label));
         assert.equal(await status.getAttribute('aria-live'),'polite');
@@ -1098,10 +1103,18 @@ async function connectionStatusCases(browser,url) {
         assert.equal(await page.locator('canvas').first().evaluate((canvas,baselineCanvas)=>canvas===baselineCanvas,stage),true,'media state must not remount video');
         await assertReachable(dock.getByRole('button',{name:'Leave Lynk',exact:true}),c.name+' '+role+' dock leave control');
         if (transport==='error') {
-          assert.match(await status.textContent(),/Leave the Lynk and rejoin/);
+          assert.match(await status.textContent(),/Retry audio and video/);
           assert.equal(await header.getByRole('button',{name:'Leave Lynk',exact:true}).getAttribute('aria-describedby'),await status.getAttribute('id'));
+          const retry=header.getByRole('button',{name:'Retry audio and video',exact:true});
+          await assertReachable(retry,c.name+' '+role+' inline retry control');
+          await retry.click();
+          await page.waitForFunction(()=>window.fixture.actions.includes('retry-media'));
         }
       }
+      await page.evaluate(()=>window.fixture.configure({transport:'connecting'}));await tick(page);
+      await page.clock.runFor(12001);await tick(page);
+      assert.match(await status.textContent(),/^Retry media/);
+      assert.deepEqual(await bounds(),baseline,c.name+' '+role+': a stalled first connection cannot shift the layout');
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS compact connection status '+c.name+' '+role+': no geometry shift, live recovery guidance, stage and dock retained');
     } catch(error) { recordFailure('connection-status-'+c.name+'-'+role,error); }
@@ -1130,7 +1143,8 @@ async function recoveryCases(browser,url) {
       const canvas=await page.locator('canvas').first().elementHandle();
       const mounted=await page.evaluate(()=>window.fixture.attachments.length);
       await page.evaluate(()=>window.fixture.configure({transport:'error'}));await tick(page);
-      assert.match(await page.locator('[role=status]').allTextContents().then(parts=>parts.join(' ')),/Disconnected/);
+      assert.match(await page.locator('[data-room-connection][role=status]').textContent(),/Retry media/);
+      await page.getByRole('button',{name:'Retry audio and video',exact:true}).waitFor();
       assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'transport error retains admitted room');
       assert.equal(await page.locator('canvas').first().evaluate((el,old)=>el===old,canvas),true);
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');

@@ -32,7 +32,7 @@ const boundaries: Record<string, string> = {
   "@dvnt/app/lib/api/event-lynk": `export const eventLynkApi={wait:room=>window.fixture.wait(room)};`,
   "lifecycle-source-fixture": `export const createRoomLifecycleSource=options=>window.fixture.lifecycle(options.roomId);`,
   "@moq/signals": `export const Signal=window.fixture.Signal;export const Computed=window.fixture.Computed;export const Derived=window.fixture.Derived;`,
-  "@moq/net": `export const Connection=window.fixture.Connection;export const Path={from:path=>path};export const Time={Milli:{zero:0}};`,
+  "@moq/net": `export const Connection=window.fixture.Connection;export const Path={from:path=>path};export const Time={Milli:Object.assign(value=>value,{zero:0})};`,
   "@moq/watch": `export const Player=window.fixture.Player;`,
   "@moq/publish": `export const Broadcast=window.fixture.Publication;export const Source={Camera:window.fixture.Device,Microphone:window.fixture.Device};export const Video={Capture:window.fixture.Capture,Encoder:window.fixture.Encoder};export const Audio=Video;`,
   "react-native-moq": `import React,{useMemo,useRef,useEffect,useState,useCallback,useSyncExternalStore} from 'react';const f=window.fixture;

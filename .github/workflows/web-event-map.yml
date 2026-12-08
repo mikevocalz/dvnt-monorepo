@@ -27,7 +27,11 @@ jobs:
   browser:
     name: Events map (${{ matrix.browser }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Pinned browsers and Linux dependencies; no per-run Ubuntu mirror fetch.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +41,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -46,8 +54,12 @@ jobs:
           esbuild@0.28.1 react@19.2.3 react-dom@19.2.3 zustand@5.0.14
           lucide-react@1.30.0 @tanstack/react-virtual@3.14.2 @tanstack/react-query@5.101.0
           playwright@1.56.1 tailwindcss@4.3.3 typescript@5.9.2 react-native-web@0.21.2
-      - name: Install test browser
-        run: node "$RUNNER_TEMP/event-map/node_modules/playwright/cli.js" install --with-deps ${{ matrix.browser }}
+      - name: Verify the pinned browser is present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const browser = require(process.argv[1])[process.argv[2]];
+          fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/event-map/node_modules/playwright" "${{ matrix.browser }}"
       - name: Verify coordinate and privacy admission rules
         env:
           NODE_PATH: ${{ runner.temp }}/event-map/node_modules

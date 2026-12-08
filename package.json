@@ -95,6 +95,8 @@
   "pnpm": {
     "patchedDependencies": {
       "react-native-css@3.0.7": "pnpm-patches/react-native-css@3.0.7.patch",
+      "@moq/watch@0.6.2": "pnpm-patches/@moq__watch@0.6.2.patch",
+      "@moq/net@0.4.3": "pnpm-patches/@moq__net@0.4.3.patch",
       "@moq/publish@0.5.2": "pnpm-patches/@moq__publish@0.5.2.patch",
       "@fishjam-cloud/react-client@0.31.0": "pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch"
     },

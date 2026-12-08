@@ -25,9 +25,17 @@ jobs:
   privacy:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The pinned image already contains the matching browsers and OS dependencies.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
@@ -53,8 +61,12 @@ jobs:
           node --test scripts/test-member-map-signout.cjs
       - name: Import-aware map parity regression
         run: node --test scripts/test-member-map-parity.cjs scripts/test-member-map-entry.cjs
-      - name: Install browser engines
-        run: node "$RUNNER_TEMP/member-map/node_modules/playwright/cli.js" install --with-deps chromium webkit
+      - name: Verify the pinned browsers are present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const engines = require(process.argv[1]);
+          for (const name of process.argv.slice(2)) fs.accessSync(engines[name].executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/member-map/node_modules/playwright" chromium webkit
       - name: Renderer and controls
         env:
           NODE_PATH: ${{ runner.temp }}/member-map/node_modules
