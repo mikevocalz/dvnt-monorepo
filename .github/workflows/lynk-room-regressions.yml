@@ -63,6 +63,7 @@ on:
       - 'scripts/test-lynk-web-capture-sdk.cjs'
       - 'scripts/test-lynk-web-viewer-sdk.cjs'
       - 'scripts/test-lynk-relay-authorization-sdk.cjs'
+      - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
       - 'scripts/test-lynk-web-capture-ui.cjs'
       - 'scripts/test-lynk-prejoin-dom.cjs'
       - 'scripts/test-lynk-full-room-retry.cjs'
@@ -146,6 +147,7 @@ on:
       - 'scripts/test-lynk-web-capture-sdk.cjs'
       - 'scripts/test-lynk-web-viewer-sdk.cjs'
       - 'scripts/test-lynk-relay-authorization-sdk.cjs'
+      - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
       - 'scripts/test-lynk-web-capture-ui.cjs'
       - 'scripts/test-lynk-prejoin-dom.cjs'
       - 'scripts/test-lynk-full-room-retry.cjs'
@@ -226,4 +228,5 @@ jobs:
           node scripts/test-lynk-web-capture-sdk.cjs
           node scripts/test-lynk-web-viewer-sdk.cjs
           node scripts/test-lynk-relay-authorization-sdk.cjs
+          node scripts/test-lynk-web-relay-recovery-socket.cjs
           node scripts/verify-lynk.mjs
