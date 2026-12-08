@@ -80,7 +80,7 @@ export function RoomHeader(props: RoomHeaderProps) {
     window.addEventListener("resize", place);
     window.visualViewport?.addEventListener("resize", place);
     window.visualViewport?.addEventListener("scroll", place);
-    const scrollTarget = rootRef.current?.closest("[data-room-content]");
+    const scrollTarget = rootRef.current?.closest("main")?.querySelector("[data-room-content]");
     scrollTarget?.addEventListener("scroll", onScroll);
     wide.addEventListener("change", onWide);
     return () => {
