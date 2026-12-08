@@ -219,6 +219,7 @@ export interface PayoutSummary {
   balanceVerified?: boolean;
   payoutHistoryVerified?: boolean;
   nextReleaseAt?: string | null;
+  nextRecordedNetCents?: number | null;
   pendingBalanceCents: number;
   /** Amount eligible for instant payout (Stripe balance.instant_available, usd). */
   instantAvailableCents?: number;
