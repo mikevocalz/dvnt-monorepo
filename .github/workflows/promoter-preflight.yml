@@ -4,6 +4,9 @@ on:
     paths:
       - 'scripts/payments/promoter-preflight.mjs'
       - 'scripts/test-promoter-preflight.mjs'
+      - 'scripts/payments/organizer-business-payout-preview.mjs'
+      - 'scripts/test-organizer-business-payout-preview.mjs'
+      - 'docs/runbooks/organizer-two-day-business-payouts.md'
       - 'docs/runbooks/payouts-release.md'
       - '.github/workflows/promoter-preflight.yml'
 permissions:
@@ -18,4 +21,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test scripts/test-promoter-preflight.mjs
+      - run: node --test scripts/test-promoter-preflight.mjs scripts/test-organizer-business-payout-preview.mjs
