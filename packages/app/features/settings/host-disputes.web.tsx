@@ -17,7 +17,7 @@
  * "Disputes", content max-w-2xl, bg #06070d, accent cyan #3FDCFF.
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
-import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
 import { useHostDisputesUIStore } from "./host-disputes-ui-store";
@@ -42,8 +42,27 @@ function formatDate(iso: string): string {
   });
 }
 
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
+function disputeAmount(dispute: Dispute): string {
+  if (!Number.isSafeInteger(dispute.amountCents) || !/^[a-z]{3}$/i.test(dispute.currency)) return "Amount unavailable";
+  const money = new Intl.NumberFormat(undefined, { style: "currency", currency: dispute.currency });
+  return money.format(dispute.amountCents / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2));
+}
+
+function responseDeadline(value: string) {
+  const date = new Date(value);
+  return !Number.isFinite(date.getTime()) ? null : new Intl.DateTimeFormat(undefined, {
+    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "numeric", timeZoneName: "short",
+  }).format(date);
+}
+
+function statusFor(dispute: Dispute) {
+  return dispute.providerVerified !== true
+    ? { bg: "rgba(107, 114, 128, 0.15)", text: "#D1D5DB", label: "Status unavailable" }
+    : DISPUTE_STATUS_CONFIG[dispute.status] ?? { bg: "rgba(107, 114, 128, 0.15)", text: "#D1D5DB", label: "Status unavailable" };
+}
+
+function needsResponse(dispute: Dispute) {
+  return dispute.providerVerified === true && dispute.actionRequired;
 }
 
 // Verbatim port of the native DISPUTE_STATUS_CONFIG map.
@@ -102,51 +121,46 @@ function DisputeCard({
   dispute: Dispute;
   onPress: () => void;
 }) {
-  const statusConfig =
-    DISPUTE_STATUS_CONFIG[dispute.status] || DISPUTE_STATUS_CONFIG.under_review;
+  const statusConfig = statusFor(dispute);
+  const deadline = needsResponse(dispute) && dispute.evidenceDueBy ? responseDeadline(dispute.evidenceDueBy) : null;
 
   return (
-    <div
+    <button
+      type="button"
       onClick={onPress}
-      role="button"
-      tabIndex={0}
-      className="cursor-pointer rounded-2xl border border-white/10 bg-white/4 p-4 transition-colors active:bg-white/6"
+      className="block w-full rounded-xl border border-white/10 bg-white/4 p-4 text-left hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-cyan-300"
     >
       {/* Top row: amount + reason + status */}
-      <div className="mb-2 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold text-white">
-            {formatCents(dispute.amountCents)} dispute
-          </p>
-          <p className="mt-0.5 truncate text-xs text-white/60">
-            {dispute.reason}
-          </p>
-        </div>
+      <span className="mb-2 flex items-start justify-between gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-white">
+            {dispute.providerVerified === true ? disputeAmount(dispute) : "Disputed order"}
+          </span>
+          <span className="mt-0.5 block truncate text-xs text-white/60">
+            {dispute.eventTitle || (dispute.orderId ? `Order ${dispute.orderId}` : "Connected Stripe account")}
+          </span>
+        </span>
         <span
           style={{ backgroundColor: statusConfig.bg, color: statusConfig.text }}
           className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold"
         >
           {statusConfig.label}
         </span>
-      </div>
+      </span>
 
       {/* Action-required callout */}
-      {dispute.actionRequired ? (
-        <div className="mt-1 flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
+      {needsResponse(dispute) ? (
+        <span className="mt-1 flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
           <AlertTriangle size={14} color="#EF4444" />
           <span className="flex-1 text-xs font-semibold text-red-400">
             {dispute.actionDescription || "Response required"}
           </span>
-          {dispute.evidenceDueBy ? (
-            <span className="text-[10px] text-red-400">
-              Due {formatDate(dispute.evidenceDueBy)}
-            </span>
-          ) : null}
-        </div>
+          <span className="text-xs text-red-300">{deadline ? `Due ${deadline}` : "Check Stripe for the deadline"}</span>
+        </span>
       ) : null}
 
       {/* Footer: opened / resolved */}
-      <div className="mt-2 flex items-center gap-3 border-t border-white/10 pt-2">
+      <span className="mt-2 flex items-center gap-3 border-t border-white/10 pt-2">
         <Clock size={12} color="#666" />
         <span className="text-xs text-white/60">
           Opened {formatDate(dispute.createdAt)}
@@ -156,48 +170,47 @@ function DisputeCard({
             • Resolved {formatDate(dispute.resolvedAt)}
           </span>
         ) : null}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }
 
 export function HostDisputesScreen() {
+  const viewer = useAuthStore(s => s.authStatus === "authenticated" ? s.user?.id : null);
+  const authStatus = useAuthStore(s => s.authStatus);
+  if (!viewer) return <main className="p-6 text-sm text-white/80">{authStatus === "loading" ? "Loading Disputes…" : "Sign in to review disputes."}</main>;
+  return <DisputeWorkspace key={viewer} />;
+}
+
+function DisputeWorkspace() {
   const router = useRouter();
 
-  const hostDisputes = usePaymentsStore((s) => s.hostDisputes);
-  const hostDisputesLoading = usePaymentsStore((s) => s.hostDisputesLoading);
-  const setHostDisputes = usePaymentsStore((s) => s.setHostDisputes);
-  const setHostDisputesLoading = usePaymentsStore(
-    (s) => s.setHostDisputesLoading,
-  );
-
-  const selectedId = useHostDisputesUIStore((s) => s.selectedId);
-  const openDispute = useHostDisputesUIStore((s) => s.open);
-  const closeDispute = useHostDisputesUIStore((s) => s.close);
-
-  const loadDisputes = useCallback(async () => {
-    setHostDisputesLoading(true);
-    try {
-      const result = await hostDisputesApi.list();
-      setHostDisputes(result.data);
-    } catch (err) {
-      console.error("[HostDisputes] load error:", err);
-    } finally {
-      setHostDisputesLoading(false);
-    }
-  }, [setHostDisputes, setHostDisputesLoading]);
+  const [loaded, setLoaded] = useState<{ data: Dispute[]; incomplete: boolean } | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const selectedId = useHostDisputesUIStore(s => s.selectedId);
+  const openDispute = useHostDisputesUIStore(s => s.open);
+  const closeDispute = useHostDisputesUIStore(s => s.close);
 
   useEffect(() => {
-    loadDisputes();
-  }, [loadDisputes]);
+    let current = true;
+    hostDisputesApi.list(undefined, { strict: true }).then(result => {
+      if (current) setLoaded({ data: result.data, incomplete: result.coverageIncomplete !== false });
+    }).catch(() => { if (current) setLoadError(true); });
+    return () => { current = false; closeDispute(); };
+  }, [closeDispute, reload]);
 
-  const selected = selectedId
-    ? hostDisputes.find((d) => d.id === selectedId) ?? null
-    : null;
-  const selectedStatus = selected
-    ? DISPUTE_STATUS_CONFIG[selected.status] ||
-      DISPUTE_STATUS_CONFIG.under_review
-    : null;
+  const hostDisputes = useMemo(() => [...(loaded?.data ?? [])].sort((a, b) => {
+    const deadline = (d: Dispute) => d.evidenceDueBy ? Date.parse(d.evidenceDueBy) || Infinity : Infinity;
+    if (needsResponse(a) !== needsResponse(b)) return Number(needsResponse(b)) - Number(needsResponse(a));
+    if (needsResponse(a) && deadline(a) !== deadline(b)) return deadline(a) < deadline(b) ? -1 : 1;
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  }), [loaded]);
+  const actionCount = hostDisputes.filter(needsResponse).length;
+  const selected = selectedId ? hostDisputes.find(d => d.id === selectedId) ?? null : null;
+  const selectedStatus = selected ? statusFor(selected) : null;
+  const selectedDeadline = selected?.evidenceDueBy ? responseDeadline(selected.evidenceDueBy) : null;
+  const selectedOrder = selected?.orderId ? String(selected.orderId) : null;
 
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -207,8 +220,8 @@ export function HostDisputesScreen() {
     overscan: 8,
   });
 
-  const showInitialLoading = hostDisputesLoading && hostDisputes.length === 0;
-  const showEmpty = !hostDisputesLoading && hostDisputes.length === 0;
+  const showInitialLoading = !loaded && !loadError;
+  const showEmpty = !!loaded && hostDisputes.length === 0;
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">
@@ -228,7 +241,19 @@ export function HostDisputesScreen() {
         </button>
       </div>
 
-      <main className="mx-auto w-full max-w-2xl px-4 py-4">
+      <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+        <header className="mb-4 border-b border-white/10 pb-4">
+          <h2 className="text-xl font-semibold">Dispute queue</h2>
+          <p className="mt-1 text-sm text-white/75">{actionCount > 0
+            ? `${actionCount} shown ${actionCount === 1 ? "case needs" : "cases need"} a response. Earliest deadline first.`
+            : "Check the disputed order, response deadline, and current status."}</p>
+        </header>
+        {loadError || loaded?.incomplete ? (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-4 py-3">
+            <p className="text-sm text-white/85">{loadError ? "Couldn’t load disputes. Try again before assuming no response is due." : "This list may be incomplete. Check Stripe for any additional cases or deadlines."}</p>
+            <button type="button" onClick={() => { setLoaded(null); setLoadError(false); setReload(n => n + 1); }} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200">Try again</button>
+          </div>
+        ) : null}
         {showInitialLoading ? (
           <div className="flex flex-col gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -241,12 +266,12 @@ export function HostDisputesScreen() {
         ) : showEmpty ? (
           <div className="flex flex-col items-center justify-center px-8 py-24 text-center">
             <ShieldAlert size={56} color="rgba(255,255,255,0.1)" />
-            <p className="mt-4 text-lg font-semibold text-white">No disputes</p>
-            <p className="mt-1 text-sm text-white/60">
-              Great news! You have no disputes or chargebacks.
+            <p className="mt-4 text-lg font-semibold text-white">{loaded?.incomplete ? "No cases loaded" : "No disputes found"}</p>
+            <p className="mt-1 text-sm text-white/70">
+              {loaded.incomplete ? "This isn’t a confirmed empty list." : "New cases will appear here with their response deadlines."}
             </p>
           </div>
-        ) : (
+        ) : loadError ? null : (
           <div
             ref={parentRef}
             className="overflow-y-auto"
@@ -298,17 +323,12 @@ export function HostDisputesScreen() {
             >
               Close
             </button>
-            {selected?.actionRequired ? (
-              <button
-                onClick={() => {
-                  if (selected) {
-                    router.push(`/settings/order/${selected.orderId}`);
-                  }
-                  closeDispute();
-                }}
-                className="flex-1 rounded-xl bg-cyan-500 py-3 font-semibold text-black"
+            {selectedOrder ? (
+              <button type="button"
+                onClick={() => { router.push(`/settings/order/${encodeURIComponent(selectedOrder)}`); closeDispute(); }}
+                className="flex-1 rounded-xl bg-cyan-300 py-3 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
               >
-                Respond
+                View order
               </button>
             ) : null}
           </>
@@ -318,7 +338,7 @@ export function HostDisputesScreen() {
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <span className="text-lg font-bold text-white">
-                {formatCents(selected.amountCents)}
+                {selected.providerVerified === true ? disputeAmount(selected) : "Disputed amount unavailable"}
               </span>
               {selectedStatus ? (
                 <span
@@ -333,23 +353,20 @@ export function HostDisputesScreen() {
               ) : null}
             </div>
 
-            <p className="text-sm text-white/60">{selected.reason}</p>
+            <p className="text-sm text-white/75">{selected.providerVerified === true ? selected.reason.replaceAll("_", " ") : "Stripe hasn’t confirmed this case in DVNT."}</p>
 
-            {selected.actionRequired ? (
+            {needsResponse(selected) ? (
               <div className="flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
                 <AlertTriangle size={14} color="#EF4444" />
                 <span className="flex-1 text-xs font-semibold text-red-400">
                   {selected.actionDescription || "Response required"}
                 </span>
-                {selected.evidenceDueBy ? (
-                  <span className="text-[10px] text-red-400">
-                    Due {formatDate(selected.evidenceDueBy)}
-                  </span>
-                ) : null}
+                <span className="text-xs text-red-300">{selectedDeadline ? `Due ${selectedDeadline}` : "Check Stripe for the deadline"}</span>
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1 border-t border-white/10 pt-3 text-xs text-white/60">
+            {needsResponse(selected) ? <p className="text-sm text-white/75">Gather the receipt, ticket delivery or check-in record, and any refund or cancellation messages. Submit relevant evidence in your connected Stripe dashboard.</p> : null}
+            <div className="flex flex-col gap-1 border-t border-white/10 pt-3 text-xs text-white/70">
               <span>Opened {formatDate(selected.createdAt)}</span>
               {selected.resolvedAt ? (
                 <span>Resolved {formatDate(selected.resolvedAt)}</span>
