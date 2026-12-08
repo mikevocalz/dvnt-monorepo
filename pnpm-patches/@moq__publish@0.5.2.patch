@@ -1,9 +1,9 @@
 diff --git a/video/normalize-orientation.js b/video/normalize-orientation.js
 new file mode 100644
-index 0000000..3b76f7e
+index 0000000..6c5c686
 --- /dev/null
 +++ b/video/normalize-orientation.js
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,143 @@
 +// DVNT: @moq/publish 0.5.2 catalogs do not carry frame orientation metadata.
 +// Bake the displayed frame into pixels before encoding when its orientation
 +// is transformed or unknown. Never infer rotation from device angle or aspect ratio.
@@ -97,7 +97,7 @@ index 0000000..3b76f7e
 +    clearWait();
 +    wake?.();
 +    track.removeEventListener?.("ended", onEnded);
-+    if (video) { video.pause(); video.srcObject = null; }
++    if (video) { video.pause(); video.srcObject = null; video.remove(); }
 +  };
 +  return new ReadableStream({
 +    async start(controller) {
@@ -105,6 +105,15 @@ index 0000000..3b76f7e
 +      video.muted = true;
 +      video.playsInline = true;
 +      video.srcObject = new MediaStream([track]);
++      // Keep a real, noninteractive 1px video in the render tree. WebKit can
++      // leave play() pending for a detached muted MediaStream video.
++      video.setAttribute("aria-hidden", "true");
++      video.tabIndex = -1;
++      Object.assign(video.style, {
++        position: "fixed", width: "1px", height: "1px", left: "0", bottom: "0",
++        opacity: "0.01", pointerEvents: "none",
++      });
++      document.body.appendChild(video);
 +      onEnded = () => { cleanup(); controller.close(); };
 +      track.addEventListener?.("ended", onEnded, { once: true });
 +      if (track.readyState === "ended") { onEnded(); return; }

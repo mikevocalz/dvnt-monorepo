@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/probe-lynk-video-orientation.cjs'
       - 'scripts/test-lynk-orientation.cjs'
+      - 'scripts/test-lynk-web-avc.cjs'
+      - 'pnpm-patches/@moq__watch@0.6.2.patch'
       - 'scripts/test-lynk-moq-signals.ts'
       - 'scripts/test-local-web-verification.cjs'
       - 'scripts/local-web-verification.cjs'
@@ -59,13 +61,17 @@ jobs:
             if (!/^\d+\.\d+\.\d+$/.test(pins[name])) throw new Error(`Expected an exact production pin for ${name}`);
             dependencies[name] = pins[name];
           }
-          const key = `@moq/publish@${dependencies['@moq/publish']}`;
-          const patch = require('./package.json').pnpm.patchedDependencies[key];
-          if (!patch) throw new Error('Production publisher patch is required');
+          const patches = {};
+          for (const name of ['@moq/publish', '@moq/watch']) {
+            const key = `${name}@${dependencies[name]}`;
+            const patch = require('./package.json').pnpm.patchedDependencies[key];
+            if (!patch) throw new Error(`Production patch missing for ${name}`);
+            patches[key] = path.resolve(patch);
+          }
           fs.writeFileSync(path.join(process.env.TEST_DIR, 'package.json'), JSON.stringify({ private: true, dependencies }));
           fs.writeFileSync(path.join(process.env.TEST_DIR, 'pnpm-workspace.yaml'), JSON.stringify({
             minimumReleaseAge: 1440,
-            patchedDependencies: { [key]: path.resolve(patch) },
+            patchedDependencies: patches,
             overrides: { mediabunny: dependencies.mediabunny, react: dependencies.react, 'react-dom': dependencies['react-dom'] },
           }));
           JS
@@ -77,7 +83,7 @@ jobs:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-orientation
         run: |
           node -e "require('./scripts/lynk-orientation-build.cjs').checkInstalledPublisher(process.cwd(), process.env.LYNK_PROBE_DEPS + '/package.json')"
-          node --test scripts/test-lynk-orientation.cjs
+          LYNK_WATCH_PACKAGE="$LYNK_PROBE_DEPS/node_modules/@moq/watch" node --test scripts/test-lynk-orientation.cjs scripts/test-lynk-web-avc.cjs
       - name: Install Chromium
         run: "$RUNNER_TEMP/lynk-orientation/node_modules/.bin/playwright install --with-deps chromium"
       - name: Probe generated video only

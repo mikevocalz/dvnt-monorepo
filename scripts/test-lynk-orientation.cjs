@@ -32,7 +32,9 @@ function harness(options = {}) {
     stop() { this.stops++; this.readyState = 'ended'; },
     clone() { const cloned = { stops: 0, stop() { this.stops++; } }; this.clones.push(cloned); return cloned; },
   });
-  const video = { readyState: options.readyState ?? 2, videoWidth: options.width ?? 64, videoHeight: 32, pauses: 0,
+  const video = { readyState: options.readyState ?? 2, videoWidth: options.width ?? 64, videoHeight: 32, pauses: 0, style: {}, attributes: {}, mounted: false,
+    setAttribute(name,value) { this.attributes[name] = value; },
+    remove() { this.mounted = false; },
     play() { return options.playPromise ?? (options.playError ? Promise.reject(options.playError) : Promise.resolve()); },
     pause() { this.pauses++; },
   };
@@ -56,7 +58,7 @@ function harness(options = {}) {
     if (!options.missingOrientation?.includes(key)) Object.defineProperty(Frame.prototype, key,
       { value, writable: true, configurable: true });
   }
-  const document = { createElement(name) {
+  const document = { body: { appendChild(el) { el.mounted = true; } }, createElement(name) {
     if (name === 'video') return video;
     assert.equal(name, 'canvas'); const result = canvas(300, 150); canvases.push(result); return result;
   } };
