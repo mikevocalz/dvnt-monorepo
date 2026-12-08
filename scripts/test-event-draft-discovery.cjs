@@ -59,6 +59,7 @@ const fixtures = {
   `,
   "@dvnt/app/components/layout/detail-header": `export const DetailBackButton = () => null;`,
   "expo-image": `export const Image = () => null;`,
+  "expo-web-browser": `export const openBrowserAsync = async () => {};`,
   "react-native-safe-area-context": `export const SafeAreaView = ({ children }) => <div>{children}</div>;`,
   "react-native": `
     import { fixture } from "draftFixture";
