@@ -77,6 +77,7 @@ import { addonsApi } from "@dvnt/app/lib/api/addons";
 import { draftAddonToCreateParams } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { useEventMediaPreupload } from "@dvnt/app/lib/hooks/use-event-media-preupload";
@@ -1198,21 +1199,26 @@ export function CreateEventScreen() {
                   </Field>
 
                   {hasPaidTier(s) ? (
-                    <label className="flex items-start gap-2 text-sm text-white/75 mt-1">
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={s.agreementAccepted}
-                        onChange={(e) => s.setAgreementAccepted(e.target.checked)}
-                      />
-                      <span>
-                        I accept the ticketing agreement (2.5% + $1/ticket per
-                        side; payouts release after the event).
-                        {errors.terms ? (
-                          <span className={`block ${errCls}`}>{errors.terms}</span>
-                        ) : null}
-                      </span>
-                    </label>
+                    <>
+                      <p className="text-sm text-white/65">
+                        {ORGANIZER_PAYOUT_GUIDANCE} {ORGANIZER_PAYOUT_HISTORY_HINT}
+                      </p>
+                      <label className="flex items-start gap-2 text-sm text-white/75 mt-1">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={s.agreementAccepted}
+                          onChange={(e) => s.setAgreementAccepted(e.target.checked)}
+                        />
+                        <span>
+                          I accept the ticketing agreement (2.5% + $1/ticket per
+                          side).
+                          {errors.terms ? (
+                            <span className={`block ${errCls}`}>{errors.terms}</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    </>
                   ) : null}
                 </>
               ) : null}
