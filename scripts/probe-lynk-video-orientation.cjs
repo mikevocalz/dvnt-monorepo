@@ -146,7 +146,7 @@ window.mountStage = (container, tiles) => {
       window.Worker = class {
         constructor() {
           captureWorker = this;
-          queueMicrotask(() => this.onmessage({ data: { type: 'ready', supported: true } }));
+          queueMicrotask(() => this.onmessage?.({ data: { type: 'ready', supported: true } }));
         }
         postMessage(message) { if (message.type === 'pull') this.pending = true; }
         deliver(frame) {
@@ -226,8 +226,13 @@ window.mountStage = (container, tiles) => {
       };
       try {
         fallbackRoot = observeCapture(stream.getVideoTracks()[0]);
+        // Capture gives the room's real preview a bounded chance to mount
+        // before creating its own video. Start the readiness assertion only
+        // after the fallback is actually connected, not at a fixed startup time.
+        for (let n = 0; !fallbackVideo?.isConnected && n < 200; n++) await new Promise(r => setTimeout(r, 10));
+        if (!fallbackVideo?.isConnected) throw new Error('Fallback never mounted without a local preview');
         await new Promise(r => setTimeout(r, 150));
-        if (!fallbackVideo || attempts || fallbackRoot.frame.peek()) throw new Error('Fallback captured before current frame readiness');
+        if (attempts || fallbackRoot.frame.peek()) throw new Error('Fallback captured before current frame readiness');
         waiting = false;
         for (let n = 0; !fallbackRoot.frame.peek() && n < 200; n++) await new Promise(r => setTimeout(r, 10));
         const frame = fallbackRoot.frame.peek();
