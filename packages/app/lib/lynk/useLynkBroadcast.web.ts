@@ -154,6 +154,8 @@ export function useLynkBroadcast(
       enabled: true,
       share: false,
       linger: Moq.Time.Milli.zero,
+      // Keep the WebSocket path until a relay has finished protocol setup.
+      websocket: { setupRaceTimeout: Moq.Time.Milli(5_000) },
       delay: { timeout: Moq.Time.Milli.zero },
     });
     // Constructed DISABLED — the enable effects below open the devices once we

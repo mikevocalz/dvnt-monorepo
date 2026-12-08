@@ -70,7 +70,7 @@ jobs:
             dependencies[name] = pins[name];
           }
           const patches = {};
-          for (const name of ['@moq/publish', '@moq/watch']) {
+          for (const name of ['@moq/net', '@moq/publish', '@moq/watch']) {
             const key = `${name}@${dependencies[name]}`;
             const patch = require('./package.json').pnpm.patchedDependencies[key];
             if (!patch) throw new Error(`Production patch missing for ${name}`);

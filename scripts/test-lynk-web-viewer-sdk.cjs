@@ -19,7 +19,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({ contents: name === '@moq/signals' ? `export const {Signal,Computed,Derived}=globalThis.__viewerSdk.Signals;` : name === './useMoqToken' ? `const f=globalThis.__viewerSdk;export const useMoqToken=room=>({authorizationScope:room,token:f.denied?null:{expiresAt:new Date(Date.now()+120000).toISOString(),relayUrl:'https://example.invalid/'+room+'?jwt='+f.tokenVersion,namespace:'lynk/'+room},error:f.denied?'Refused':null});` : name === '@moq/net' ? `
       const f=globalThis.__viewerSdk,{Signal}=f.Signals;
       export class Connection{constructor(props){this.props=props;this.status=new Signal('connected');this.error=new Signal(undefined);this.paths=new Signal(new Map());this.origin=new Signal({broadcasts:()=>this.paths});this.probe=new Signal(undefined);f.connections.push(this)}close(){this.closed=true}}
-      export const Time={Milli:{zero:0}};export const Path={from:p=>p};
+      export const Time={Milli:Object.assign(value=>value,{zero:0})};export const Path={from:p=>p};
     ` : `
       const f=globalThis.__viewerSdk,{Signal}=f.Signals;
       export class Player{constructor(props){this.props=props;this.closed=false;this.audio={out:{context:new Signal(undefined)}};this.video={source:{out:{config:new Signal(undefined)}},out:{frame:new Signal(undefined),stalled:new Signal(false)}};f.players.push(this)}close(){this.closed=true}}

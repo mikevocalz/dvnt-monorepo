@@ -81,6 +81,8 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       enabled: true,
       share: false,
       linger: Moq.Time.Milli.zero,
+      // Keep the WebSocket path until a relay has finished protocol setup.
+      websocket: { setupRaceTimeout: Moq.Time.Milli(5_000) },
       delay: { timeout: Moq.Time.Milli.zero },
     });
     const announced = new Computed((effect) => {
