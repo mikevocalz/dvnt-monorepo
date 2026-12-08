@@ -604,7 +604,7 @@ async function moderationCases(browser,url) {
       if(role==='host') {
         await panel.getByRole('button',{name:'Close',exact:true}).click();
         await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
-        await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+        await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages?tab=lynk'));
         assert.equal(await page.evaluate(()=>window.fixture.actions.includes('endRoom')),false,'a demoted host exits as co-host without ending everyone’s room');
         assert.equal(await page.getByRole('dialog',{name:'End this Lynk?',exact:true}).count(),0,'former host must not keep host-end confirmation');
         assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -763,7 +763,7 @@ async function timeUpCases(browser,url) {
       await assertReachable(leave,c.name+' time-limit leave');
       await evidence(page,'time-limit-'+c.name);
       await leave.click();
-      await page.waitForFunction(()=>window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[],c.name+' time-limit runtime errors');
       assert.deepEqual(unexpectedRequests,[],c.name+' time-limit must not access live endpoints');
       console.log('PASS time-limit dialog '+c.name+': scroll-safe upgrade and leave actions');
@@ -814,7 +814,7 @@ async function rosterNoticeCases(browser,url) {
       await page.getByText('Just you here — invite someone to join.',{exact:true}).waitFor();
       await assertWebGeometry(page,c);
       await leave.click();
-      await page.waitForFunction(()=>window.fixture.actions.includes('leaveRoom')&&window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.actions.includes('leaveRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[],name+' runtime errors');
       assert.deepEqual(unexpectedRequests,[],name+' must not access live endpoints');
       console.log('PASS '+name+': reachable camera/mic/leave, recovery and retained roster');
@@ -1151,7 +1151,7 @@ async function recoveryCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');
       assert.doesNotMatch(await page.locator('body').innerText(),/SECRET relay/);
       await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();
-      await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages'));
+      await page.waitForFunction(()=>window.fixture.routes.includes('/feed/messages?tab=lynk'));
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS actual room recovery '+mode+': bounded admission, safe retry/copy, controls and player retained on transport failure, leave');
     }catch(error){recordFailure('recovery-'+mode,error)}finally{await context.close()}
@@ -1381,7 +1381,7 @@ async function main() {
           window.fixture.expireSession();await new Promise(resolve=>setTimeout(resolve,30));
           [...window.document.querySelector('[aria-label="Session time limit"]').querySelectorAll('button')].find(button=>button.textContent.includes('Leave Lynk')).click();
           await new Promise(resolve=>setTimeout(resolve,30));
-          assert.ok(window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages'),'real leave handler calls server boundary and exits');
+          assert.ok(window.fixture.actions.includes('endRoom')&&window.fixture.routes.includes('/feed/messages?tab=lynk'),'real leave handler calls server boundary and exits');
         }
         assert.deepEqual(errors,[],rail+' runtime errors');
       } finally {await window.happyDOM.close()}
