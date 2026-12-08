@@ -4,7 +4,7 @@ Use the same wording as the [web screens](../../packages/app/lib/payments/organi
 
 > Payouts are reviewed after the event and can be held. Stripe handles bank deposits separately.
 
-In DVNT, open **Organizer Payments → Payout History** to see recorded payouts and their statuses. A **Recorded** date is when DVNT created the payout record; it does not confirm a release or bank deposit. Check the connected Stripe account for the bank payout status. If nothing is listed, DVNT has no payout to show there; do not infer a promised or missed deposit date from an empty screen. For fees, direct organizers to their event reports rather than quoting a rate in help or screenshot captions.
+From your event’s management screen, open **Finance → Payout History** to see recorded payouts and net amounts. The Finance overview separates the balance in Stripe, funds still processing, DVNT release, and bank arrival. **Verify destination** opens your Stripe account and verification settings. **Disputes** lists cases with the response deadline first; use **View order** where DVNT has a matched order. Submit reason-specific evidence through Stripe. If DVNT cannot verify an amount or deadline, it shows that it is unavailable. A **Recorded** date is when DVNT created the payout record; it does not confirm a release or bank deposit. Check the connected Stripe account for the bank payout status. If nothing is listed, DVNT has no payout to show there; do not infer a promised or missed deposit date from an empty screen. For fees, direct organizers to their event reports rather than quoting a rate in help or screenshot captions.
 
 For screenshots, use a demo or redacted account. Show the payout status without displaying personal, banking or real event financial information.
 
