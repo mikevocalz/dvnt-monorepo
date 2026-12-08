@@ -21,6 +21,7 @@ import * as Moq from "@moq/net";
 import * as Watch from "@moq/watch";
 import { Signal, Computed, Derived } from "@moq/signals";
 import { useMoqToken } from "./useMoqToken";
+import { retryWebRelay } from "./web-relay-recovery";
 import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { deriveLynkState, type LynkState } from "./lynkState";
 import { useSignalValue, useSignalSetKey } from "./moq-signals-react";
@@ -30,6 +31,7 @@ import type { AudioOutputRouter } from "./audio-output-router";
 export interface UseLynkViewerResult extends LynkViewerBase {
   /** Relay health alone; an empty room is not a broken receive connection. */
   transportState: LynkState;
+  retryRelay: () => boolean;
   /** Attach/detach a `<canvas>` for a publisher path. Pass `null` to detach. */
   attachCanvas: (path: string, canvas: HTMLCanvasElement | null) => void;
 }
@@ -38,7 +40,7 @@ export interface UseLynkViewerResult extends LynkViewerBase {
 const EMPTY_PATHS = new Set<Moq.Path.Valid>();
 
 export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOutputRouter, expectedPeerIds: readonly string[] = []): UseLynkViewerResult {
-  const { token, error: tokenError, authorizationScope } = useMoqToken(roomId, "subscribe", !!roomId);
+  const { token, error: tokenError, authorizationScope, refresh } = useMoqToken(roomId, "subscribe", !!roomId);
 
   // One URL signal feeds Connection; healthy same-scope renewal does not redial.
   const urlSignal = useRef(new Signal<URL | undefined>(undefined));
@@ -104,6 +106,8 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
 
   useMoqRelayAuthorization(reload, urlSignal.current, ended ? null : token,
     authorizationScope ?? roomId ?? "");
+
+  const retryRelay = useCallback(() => !ended && retryWebRelay(() => reloadRef.current, refresh), [ended, refresh]);
 
   // Reactive connection status + announced publisher paths.
   const status = useSignalValue(
@@ -299,6 +303,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       hasMedia: publishers.some(p => p.announced !== false || p.videoAvailable || p.audioAvailable),
     }),
     transportState: deriveLynkState({ ...statusInputs, hasMedia: true }),
+    retryRelay,
     error,
     publishers,
     viewerCount: 0, // wired by the screen from existing room presence (useRoomEvents)
