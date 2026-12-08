@@ -14,6 +14,13 @@ under an authorized DVNT DNS zone. Keep the feature flag off until a
 provider-approved route is in place. For nonproduction testing, use a
 separate project with synthetic accounts.
 
+When explicitly enabled, WebSocket-only browsers use the first-party URL
+at initial join. A Chromium browser with a healthy direct connection keeps
+it. If the direct connection cannot finish within 2.5 seconds, the same
+scoped grant can go to the fixed DVNT ingress once for that peer lifetime.
+There is no route switch for a terminal SDK error, expired grant, removed
+room/account or disabled rollout.
+
 ## Release gate
 - Confirm opaque WebSocket forwarding including negotiated QMux protocol
   and connection lifecycle, plus expired and unauthorized grant refusal.
