@@ -1,0 +1,102 @@
+name: Lynk one hosted synthetic video test
+on:
+  push:
+    branches: ['test/lynk-one-hosted-proof-20261208']
+    paths: ['.github/workflows/lynk-one-hosted-proof.yml']
+permissions:
+  contents: read
+concurrency:
+  group: lynk-one-hosted-proof
+  cancel-in-progress: false
+jobs:
+  synthetic-hosted-test:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install pinned synthetic fixture and browser tools
+        run: |
+          cd infra/lynk-media-probe
+          npm ci --ignore-scripts --no-audit --no-fund
+          bash install-probe-relay.sh
+          npm install --prefix "$RUNNER_TEMP/lynk-proof-playwright" --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+          mkdir -p "$RUNNER_TEMP/lynk-proof-tools"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 45 --retry 2 \
+            https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 \
+            -o "$RUNNER_TEMP/lynk-proof-tools/cloudflared"
+          printf '%s  %s\n' 55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef "$RUNNER_TEMP/lynk-proof-tools/cloudflared" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/lynk-proof-tools/cloudflared"
+      - name: Run and close the one approved isolated test
+        run: |
+          cd infra/lynk-media-probe
+          node --input-type=commonjs - <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          for (const [file, from, to] of [
+            ['server.mjs', "const host = hosted ? '0.0.0.0' : '127.0.0.1';", "const host = '127.0.0.1';"],
+            ['run.mjs', String.raw`\.onrender\.com`, String.raw`\.trycloudflare\.com`],
+          ]) {
+            const s = fs.readFileSync(file, 'utf8');
+            assert.equal(s.split(from).length, 2);
+            fs.writeFileSync(file, s.replace(from, to));
+          }
+          JS
+          work=$(mktemp -d)
+          chmod 700 "$work"
+          mkdir -m 700 "$work/home"
+          cleanup() {
+            if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || :; wait "$server_pid" 2>/dev/null || :; fi
+            if [ -n "${tunnel_pid:-}" ]; then kill "$tunnel_pid" 2>/dev/null || :; wait "$tunnel_pid" 2>/dev/null || :; fi
+            rm -rf -- "$work"
+            printf '%s\n' 'Temporary fixture and endpoint stopped.'
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT TERM
+          port=9166
+          env -u TUNNEL_TOKEN -u TUNNEL_ORIGIN_CERT HOME="$work/home" \
+            "$RUNNER_TEMP/lynk-proof-tools/cloudflared" tunnel --no-autoupdate --protocol http2 --edge-ip-version 4 \
+            --url "http://127.0.0.1:$port" >"$work/tunnel.log" 2>&1 &
+          tunnel_pid=$!
+          origin=
+          for i in $(seq 1 30); do
+            origin=$(grep -Eo 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' "$work/tunnel.log" | head -1 || :)
+            if [ -n "$origin" ]; then break; fi
+            if ! kill -0 "$tunnel_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if ! [[ "$origin" =~ ^https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$ ]]; then
+            grep -Ei 'unable|error|ERR |failed|refused|timeout' "$work/tunnel.log" | sed -E 's#https://[^[:space:]]+#<temporary-url>#g' | tail -5 || :
+            echo 'Temporary endpoint registration did not complete; no video test ran.' >&2
+            exit 1
+          fi
+          export LYNK_PROBE_KEY
+          LYNK_PROBE_KEY=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")
+          printf '::add-mask::%s\n' "$LYNK_PROBE_KEY"
+          PORT="$port" RENDER_EXTERNAL_URL="$origin" node server.mjs >"$work/server.log" 2>&1 &
+          server_pid=$!
+          started=0
+          for i in $(seq 1 15); do
+            if [ "$(curl -fsS --max-time 3 "$origin/health" 2>/dev/null || :)" = 'synthetic fixture only' ]; then started=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [ "$started" -ne 1 ]; then
+            grep -Ei 'unable|error|ERR |failed|refused|timeout' "$work/tunnel.log" | sed -E 's#https://[^[:space:]]+#<temporary-url>#g' | tail -5 || :
+            echo 'The temporary endpoint did not serve the fixture; no video test ran.' >&2
+            exit 1
+          fi
+          echo 'Temporary HTTPS endpoint is serving only the isolated fixture.'
+          LYNK_PROBE_TEST_ORIGIN="$origin" LYNK_PLAYWRIGHT_DEPS="$RUNNER_TEMP/lynk-proof-playwright/node_modules" \
+            timeout --signal=TERM --kill-after=4s 60s node run.mjs 2>&1 | sed -E 's#https://[a-z0-9-]+\.trycloudflare\.com#<temporary-url>#g'
