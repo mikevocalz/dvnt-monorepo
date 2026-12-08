@@ -44,6 +44,7 @@ import {
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -220,7 +221,7 @@ export function HostPaymentsScreen() {
                 <div className="flex items-center gap-2.5">
                   <DollarSign size={14} color="#22C55E" />
                   <span className="text-xs text-white/60">
-                    Revenue minus 5% platform fee + Stripe processing
+                    {ORGANIZER_TICKET_FEES_HINT}
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -232,7 +233,7 @@ export function HostPaymentsScreen() {
                 <div className="flex items-center gap-2.5">
                   <Banknote size={14} color="#8A40CF" />
                   <span className="text-xs text-white/60">
-                    Payouts released 5 business days after events end
+                    {ORGANIZER_PAYOUT_GUIDANCE}
                   </span>
                 </div>
                 <button
