@@ -30,6 +30,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { mintBoundedMoqAccess, moqAccessFailure } from "../_shared/lynk-moq-access.ts";
 import { creatorStandingRefusal, resolveCreatorStanding } from "../_shared/creator-standing.ts";
@@ -278,6 +279,10 @@ Deno.serve(async (req) => {
             reason: "invite_only",
           });
         }
+      }
+
+      if (room.media_transport === LYNK_RTC_TRANSPORT) {
+        return errorResponse("conflict", "Use DVNT web to join this room");
       }
 
       // 7. Publish authority comes from admission, never eligibility alone.

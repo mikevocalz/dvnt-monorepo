@@ -19,7 +19,7 @@
  * className only, no <View>/<Text>. Avatars are rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -51,6 +51,33 @@ const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:
 // either order without unlocking the room beneath the remaining dialog.
 const isolatedBranches = new WeakMap<HTMLElement, { count: number; wasInert: boolean }>();
 const panelStack: Array<{ root: HTMLElement; panel: HTMLElement }> = [];
+
+// Tailwind's `lg` breakpoint, in rem so the role switch and the `lg:` layout
+// classes flip at the same width even when the reader has enlarged root text.
+const DOCKED_QUERY = "(min-width: 64rem)";
+/** Stage-side inset that makes room for a docked panel; pairs with the panel's `lg:w-[360px]`. */
+export const DOCKED_PANEL_INSET = "lg:pr-[360px]";
+/** Same inset for absolutely positioned room layers, which padding does not move. */
+export const DOCKED_PANEL_OFFSET = "lg:right-[360px]";
+
+const dockedQuery = () => typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(DOCKED_QUERY) : null;
+function subscribeDocked(onChange: () => void) {
+  const query = dockedQuery();
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+const readDocked = () => dockedQuery()?.matches ?? false;
+// The server cannot know the width. Rendering the modal form there and letting
+// React re-read after hydration keeps the two passes identical.
+const readDockedOnServer = () => false;
+
+/**
+ * Whether side panels dock beside the stage instead of covering it. The one
+ * place that decides between the dialog and the complementary region.
+ */
+export function useDockedRoomPanels(): boolean {
+  return useSyncExternalStore(subscribeDocked, readDocked, readDockedOnServer);
+}
 
 type RoomActionResult = void | boolean | Promise<void | boolean>;
 
@@ -166,12 +193,38 @@ export function SidePanel({
   const titleId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const docked = useDockedRoomPanels();
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const root = rootRef.current;
     if (!panel || !root) return;
+    if (docked) {
+      // Beside the stage the room stays live: nothing is made inert, Tab walks
+      // on into the dock, and Escape belongs to the panel only while focus is
+      // in it, so it cannot close chat from under someone using the stage.
+      (panel.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) ?? panel).focus({ preventScroll: true });
+      const onPanelKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (document.querySelector('[data-secure-capture-overlay-root] [role="dialog"]')) return;
+        event.preventDefault();
+        onCloseRef.current();
+      };
+      panel.addEventListener("keydown", onPanelKeyDown);
+      return () => {
+        panel.removeEventListener("keydown", onPanelKeyDown);
+        // Hand focus back only when closing dropped it; a person who has
+        // already moved on to the dock or another panel's toggle keeps theirs.
+        const active = document.activeElement;
+        const dropped = !active || active === document.body || panel.contains(active);
+        if (dropped && previousFocus?.isConnected && !previousFocus.closest("[inert]")) {
+          previousFocus.focus({ preventScroll: true });
+        }
+      };
+    }
     panelStack.push({ root, panel });
     for (const entry of panelStack) entry.root.inert = entry.panel !== panel;
     // Make aria-modal real: hide every background branch from pointer,
@@ -239,24 +292,26 @@ export function SidePanel({
         restoreFocus.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, docked]);
   if (!open) return null;
   return (
-    <div ref={rootRef} data-room-side-panel-root className="contents">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={onClose}
-        className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
-      />
+    <div ref={rootRef} data-room-side-panel-root data-room-side-panel-docked={docked ? "" : undefined} className="contents">
+      {docked ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={onClose}
+          className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
+        />
+      )}
       <aside
         ref={panelRef}
         tabIndex={-1}
-        aria-modal="true"
+        aria-modal={docked ? undefined : "true"}
         style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
-        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0"
-        role="dialog"
+        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0 lg:w-[360px]"
+        role={docked ? "complementary" : "dialog"}
         aria-labelledby={titleId}
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-lg bg-white/25 sm:hidden" aria-hidden="true" />

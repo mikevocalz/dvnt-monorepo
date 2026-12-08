@@ -83,6 +83,7 @@ const boundaries = new Map([
   ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {f,localUser} from 'fixture';const mode=new URLSearchParams(location.search).get('auth');export const useAuthStore=create(()=>({user:localUser,isAuthenticated:mode!=='signed-out',_hasHydrated:mode!=='unhydrated',authStatus:mode==='loading'?'loading':mode==='signed-out'?'unauthenticated':'authenticated'}));f.switchAccount=user=>useAuthStore.setState({user,isAuthenticated:!!user,authStatus:user?'authenticated':'unauthenticated'});f.setAuthState=patch=>useAuthStore.setState(patch);f.originalUser=localUser;`],
   ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
   ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
+  ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('Legacy layout fixture unexpectedly started WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],

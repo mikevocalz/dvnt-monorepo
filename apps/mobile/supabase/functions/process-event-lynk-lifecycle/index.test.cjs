@@ -8,7 +8,7 @@ const ts = require('typescript');
 // Same loader shape as event-lynk-invite/index.test.cjs. The fake client
 // records every RPC and room update so a test can see which events the
 // sweep touched after one of them failed.
-function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null } = {}) {
+function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, mediaRooms = [], mediaPeers = [], mediaFailures = [] } = {}) {
   let handler;
   const hour = 60 * 60 * 1000;
   const events = Array.from({ length: eventCount }, (_, i) => ({
@@ -20,8 +20,16 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   const ended = [];
   const rpcCalls = [];
   const opened = [];
+  const mediaDeletes = [];
+  const mediaAcks = [];
+  const remove = async (id) => {
+    mediaDeletes.push(id);
+    return !mediaFailures.includes(id);
+  };
   const client = {
-    rpc: async (name, args) => {
+    rpc: (name, args) => {
+      if (name === 'claim_lynk_rtc_provider_cleanup') return { abortSignal: async () => ({ data: mediaRooms }) };
+      if (name === 'claim_lynk_rtc_peer_cleanup') return { abortSignal: async () => ({ data: mediaPeers }) };
       if (name === 'expire_event_lynk_room') {
         if (expireErrorFor.includes(args.p_event_id)) return { data: null, error: { message: 'cleanup unavailable' } };
         const room = rooms.find(r => r.id === args.p_event_id);
@@ -48,6 +56,11 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
         gt: (k, v) => { after = v; return q; },
         neq: () => q,
         eq: (k, v) => { eq[k] = v; return q; },
+        in: () => q,
+        abortSignal: async () => {
+          mediaAcks.push({ table, column: Object.keys(update ?? {})[0], ...eq });
+          return { error: null };
+        },
         update: (v) => { update = v; return q; },
         maybeSingle: async () => {
           if (update?.status === 'open') opened.push(eq.uuid);
@@ -71,15 +84,20 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       return q;
     },
   };
-  const env = { CRON_SECRET: secret, SUPABASE_URL: 'http://db', SUPABASE_SERVICE_ROLE_KEY: 'key' };
+  const env = { CRON_SECRET: secret, SUPABASE_URL: 'http://db', SUPABASE_SERVICE_ROLE_KEY: 'key', FISHJAM_APP_ID: 'app', FISHJAM_API_KEY: 'fixture' };
   const source = ts.transpileModule(
     fs.readFileSync(`${__dirname}/index.ts`, 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   vm.runInNewContext(source, {
-    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date,
+    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date, AbortSignal,
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
     require: (name) => {
+      if (name.includes('lynk-rtc-media')) return {
+        LYNK_RTC_TRANSPORT: 'fishjam-webrtc',
+        closeLynkRtcRoom: (_opts, id) => remove(id),
+        revokeLynkRtcPeer: (_opts, room, peer) => remove(`${room}/${peer}`),
+      };
       if (!name.includes('event-access')) return { createClient: () => client };
       const exports = {};
       vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../_shared/event-access.ts'), 'utf8'), {
@@ -88,14 +106,16 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       return exports;
     },
   });
-  const sweep = async (headers = {}) => {
-    const res = await handler(new Request('http://test', { method: 'POST', headers }));
+  const sweep = async (headers = {}, input) => {
+    const res = await handler(new Request('http://test', {
+      method: 'POST', headers, body: input === undefined ? undefined : JSON.stringify(input),
+    }));
     const text = await res.text();
     let body = null;
     try { body = JSON.parse(text); } catch { body = text; }
     return { status: res.status, body };
   };
-  return { sweep, rpcCalls, opened, ended, rooms, pageCursors };
+  return { sweep, rpcCalls, opened, ended, rooms, pageCursors, mediaDeletes, mediaAcks };
 }
 
 test('an unset CRON_SECRET rejects every request with 500', async () => {
@@ -246,4 +266,28 @@ test('later page errors report partial progress instead of claiming a complete s
   assert.equal(result.body.error, 'page unavailable');
   assert.deepEqual(h.pageCursors, [0, 500]);
   assert.equal(h.rpcCalls.includes(501), false);
+});
+
+test('authorized RTC sweep retries failed DELETEs, acknowledges only removals, and does not run events', async () => {
+  const h = harness({
+    mediaRooms: [
+      {room_id: 97, provider_room_id: 'ended-room'},
+      {room_id: 98, provider_room_id: 'unavailable'},
+    ],
+    mediaPeers: [
+      {member_id: 99, provider_room_id: 'active-room', provider_peer_id: 'kicked-peer'},
+    ],
+    mediaFailures: ['unavailable'],
+  });
+  assert.equal((await h.sweep({}, {scope:'rtcMediaExpiry'})).status,401);
+  assert.deepEqual(h.mediaDeletes,[]);
+  const result = await h.sweep({'x-cron-secret':'cron-secret'}, {scope:'rtcMediaExpiry'});
+  assert.equal(result.status,500);
+  assert.deepEqual(result.body,{ok:false,checked:3,closed:2,failed:1});
+  assert.deepEqual(h.rpcCalls,[]);
+  assert.deepEqual(h.mediaDeletes,['ended-room','unavailable','active-room/kicked-peer']);
+  assert.deepEqual(h.mediaAcks,[
+    {table:'video_rooms',column:'rtc_closed_at',id:97,fishjam_room_id:'ended-room',media_transport:'fishjam-webrtc'},
+    {table:'video_room_members',column:'rtc_revoked_at',id:99,rtc_peer_id:'kicked-peer'},
+  ]);
 });

@@ -6,6 +6,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_shared/lynk-rtc-media.ts";
 import { resolveRoomMemberTarget } from "../_shared/room-member-handle.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
@@ -165,7 +166,8 @@ Deno.serve(async (req) => {
       .eq("user_id", targetUserId)
       .single();
 
-    if (!targetMember || targetMember.status !== "active") {
+    if (!targetMember || (targetMember.status !== "active" &&
+      !(room.media_transport === LYNK_RTC_TRANSPORT && targetMember.status === "kicked"))) {
       return errorResponse(
         "not_found",
         "User is not an active member of this room",
@@ -233,7 +235,19 @@ Deno.serve(async (req) => {
     });
 
     // 4. Remove peer from Fishjam room
-    if (room.fishjam_room_id) {
+    let rtcRevocationFailed = false;
+    if (room.media_transport === LYNK_RTC_TRANSPORT) {
+      // Read the authoritative mapping after the membership update. A peer
+      // committed during moderation is still removed; a subsequent grant is denied.
+      const [member, currentRoom] = await Promise.all([
+        supabase.from("video_room_members").select("rtc_peer_id")
+          .eq("room_id", internalRoomId).eq("user_id", targetUserId).maybeSingle(),
+        supabase.from("video_rooms").select("fishjam_room_id").eq("id", internalRoomId).maybeSingle(),
+      ]);
+      rtcRevocationFailed = !!(member.error || currentRoom.error) ||
+        !await revokeLynkRtcPeer({ baseUrl: fishjamBaseUrl, apiKey: fishjamApiKey },
+          currentRoom.data?.fishjam_room_id, member.data?.rtc_peer_id);
+    } else if (room.fishjam_room_id) {
       try {
         // Get all peers and find the one with matching userId
         const peersRes = await fetch(
@@ -295,6 +309,10 @@ Deno.serve(async (req) => {
     console.log(
       `[video_kick_user] User ${targetUserId} kicked from room ${roomId} by ${actorId}`,
     );
+
+    if (rtcRevocationFailed) {
+      return errorResponse("internal_error", "Room access revoked; video disconnect could not be confirmed");
+    }
 
     return jsonResponse({
       ok: true,

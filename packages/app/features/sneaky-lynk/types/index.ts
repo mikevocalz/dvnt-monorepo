@@ -30,6 +30,7 @@ export interface SneakyUser {
 }
 
 export interface SneakyRoom extends DiscoveryProof {
+  mediaTransport?: LynkMediaTransport;
   id: string;
   createdBy: string;
   /** Server session deadline, ISO. A room can be `status: "open"` and still
@@ -86,6 +87,8 @@ export interface RoomEvent {
   createdAt: string;
 }
 
+export type LynkMediaTransport = "moq" | "fishjam-webrtc";
+
 export interface JoinRoomResponse {
   room: {
     id: string;
@@ -103,6 +106,8 @@ export interface JoinRoomResponse {
      *  does not decide it. */
     endsAt?: string | null;
     fishjamRoomId: string;
+    mediaTransport?: LynkMediaTransport;
+    fishjamAppId?: string;
   };
   token: string;
   peer: {
@@ -114,6 +119,7 @@ export interface JoinRoomResponse {
 }
 
 export interface CreateRoomParams {
+  mediaTransport?: "fishjam-webrtc";
   title: string;
   topic: string;
   description?: string;

@@ -18,9 +18,10 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Crown, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
+import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
 
-import { SquareAvatar } from "./room-panels";
+import { createPortal } from "react-dom";
+import { SidePanel, SquareAvatar } from "./room-panels";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -62,7 +63,17 @@ export type Tile = {
    *  Discord mark who is talking. Without it a silent grid gives no clue where
    *  to look. */
   isSpeaking?: boolean;
+  isHandRaised?: boolean;
 };
+
+/**
+ * Tile controls stay out of the picture until asked for. A pointer cannot
+ * click what it is not hovering, so hover devices only fade them. A touch
+ * screen has no hover, so there they also ignore taps until revealed —
+ * otherwise a tap on bare video would press a button nobody can see.
+ */
+export const TILE_CONTROL_REVEAL =
+  "opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[controls=open]/tile:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:group-focus-within/tile:pointer-events-auto [@media(hover:none)]:group-data-[controls=open]/tile:pointer-events-auto";
 
 export const REACTION_EMOJIS = ["❤️", "🔥", "👏", "😮", "😂", "🙌"];
 
@@ -393,7 +404,21 @@ export function TimeUpDialog({
  * mattered less. Every tile now fills its grid cell; the grid owns the shape,
  * the speaking ring owns the emphasis.
  */
-export function StageTile({ tile }: { tile: Tile }) {
+export function StageTile({
+  tile,
+  actions,
+  controlsOpen = false,
+  panelOpen = false,
+  onToggleControls,
+}: {
+  tile: Tile;
+  /** Controls the stage owns (pinning), shown in the same overlay. */
+  actions?: React.ReactNode;
+  /** A touch viewer opened this tile's controls. */
+  controlsOpen?: boolean;
+  panelOpen?: boolean;
+  onToggleControls?: (compact: boolean) => void;
+}) {
   const { canvasPath, attachCanvas } = tile;
   const tileRef = useRef<HTMLDivElement | null>(null);
   // MoQ exposes no camera orientation metadata to the web watcher. A blanket
@@ -404,6 +429,8 @@ export function StageTile({ tile }: { tile: Tile }) {
   const [fitVideo, setFitVideo] = useState(false);
   const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
   const hasVideo = tile.isCameraOn && (!!canvasPath || !!tile.videoStream);
+  const canRotate = !!canvasPath && !tile.isLocal && tile.isCameraOn;
+  const hasControls = hasVideo || canRotate || !!actions;
   const avatarSize = tileSize.height > 0 ? Math.max(24, Math.min(88, Math.round(tileSize.height * 0.42))) : 64;
 
   useEffect(() => setRotation(0), [canvasPath]);
@@ -447,6 +474,44 @@ export function StageTile({ tile }: { tile: Tile }) {
     [canvasPath, attachCanvas],
   );
 
+  // A short guest tile has room for one touch target. Show its actions at
+  // room level so opening controls never changes the gallery or the player.
+  const room = tileRef.current?.closest<HTMLElement>("main[data-room-phase]");
+  // Each control needs 44px, with 4px gaps. The overlay reserves 44px
+  // beside the controls for the status badge and sits inside a 1px border.
+  const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
+  const controlCount = 1 + Number(!!actions) + Number(hasVideo) + Number(canRotate);
+  const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
+  const compactControls = panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
+    tileSize.height < 6 + rowsNeeded * 48 - 4);
+  const videoActions = (
+    <>
+        {actions}
+        {hasVideo ? (
+          <button
+            type="button"
+            aria-label={`Fit ${tile.name}'s full video`}
+            aria-pressed={fitVideo}
+            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
+            onClick={() => setFitVideo((value) => !value)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+          >
+            {fitVideo ? "Fill" : "Fit"}
+          </button>
+        ) : null}
+        {canRotate ? (
+          <button
+            type="button"
+            aria-label={`Rotate ${tile.name}'s video clockwise`}
+            title="Video sideways? Rotate 90°"
+            onClick={() => setRotation((angle) => (angle + 90) % 360)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
+          >
+            <RotateCw size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+    </>
+  );
   return (
     <div
       // Speaking has a text/icon counterpart as well as the ring. Avoid a
@@ -456,13 +521,14 @@ export function StageTile({ tile }: { tile: Tile }) {
       data-remote-video={canvasPath ? (tile.isCameraOn ? "decoded" : "waiting") : undefined}
       data-video-rotation={rotation}
       data-video-fit={fitVideo ? "contain" : "cover"}
+      data-controls={controlsOpen ? "open" : "closed"}
       ref={tileRef}
       // Speaking is a RING, not a background or a glow: it reads at thumbnail
       // size, survives on top of video, and costs no contrast against the tile.
       // Cyan rather than signal — someone talking is not an alert.
-      className={`relative h-full min-h-0 w-full overflow-hidden rounded-2xl border bg-[#0b0d14] text-white transition-[box-shadow,border-color] duration-200 motion-reduce:transition-none ${
+      className={`group/tile relative h-full min-h-0 w-full overflow-hidden rounded-2xl border bg-[#0b0d14] text-white transition-[box-shadow,border-color] duration-200 motion-reduce:transition-none ${
         tile.isSpeaking
-          ? "border-[#3FDCFF]/70 shadow-[0_0_0_2px_rgba(63,220,255,0.45)]"
+          ? "border-[#379ED8]/70 shadow-[0_0_0_2px_rgba(55,158,216,0.45)]"
           : "border-white/8"
       }`}
     >
@@ -489,45 +555,63 @@ export function StageTile({ tile }: { tile: Tile }) {
           className={`absolute inset-0 h-full w-full bg-[#0b0d14] ${fitVideo ? "object-contain" : "object-cover"}`}
         />
       ) : null}
-      <div className="absolute right-1 top-1 z-10 flex gap-1">
-        {hasVideo ? (
+      {/* Reversed so the touch affordance holds the corner and comes first for
+          keyboard and screen-reader users; the width cap keeps wrapped controls
+          clear of the status badge in the opposite corner. */}
+      <div className="absolute right-1 top-1 z-10 flex max-w-[calc(100%-2.75rem)] flex-row-reverse flex-wrap gap-1">
+        {hasControls && onToggleControls ? (
           <button
             type="button"
-            aria-label={`Fit ${tile.name}'s full video`}
-            aria-pressed={fitVideo}
-            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
-            onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF] ${fitVideo ? "border-[#3FDCFF]/50 bg-[#06070D]/90 text-[#3FDCFF]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            aria-label={`Video controls for ${tile.name}`}
+            aria-expanded={controlsOpen}
+            aria-haspopup={compactControls && room && room.clientWidth < 1024 ? "dialog" : undefined}
+            onClick={(event) => {
+              // Focus alone keeps the controls shown; closing has to drop it.
+              if (controlsOpen) event.currentTarget.blur();
+              onToggleControls(compactControls);
+            }}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            {fitVideo ? "Fill" : "Fit"}
+            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
+              <Ellipsis size={16} aria-hidden="true" />
+            </span>
           </button>
         ) : null}
-        {canvasPath && !tile.isLocal && tile.isCameraOn ? (
-          <button
-            type="button"
-            aria-label={`Rotate ${tile.name}'s video clockwise`}
-            title="Video sideways? Rotate 90°"
-            onClick={() => setRotation((angle) => (angle + 90) % 360)}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-colors motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"
+        {compactControls ? null : videoActions}
+      </div>
+      {compactControls && controlsOpen && room && onToggleControls ? createPortal(
+        <SidePanel open title={`Video controls for ${tile.name}`} onClose={() => onToggleControls(true)}>
+          <div data-controls="open" className="group/tile flex flex-wrap gap-2 overflow-y-auto p-4">
+            {videoActions}
+          </div>
+        </SidePanel>, room,
+      ) : null}
+      <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
+        {/* Only our own capture reports a verified mic state. Remote isMicOn is
+            publisher discovery, not evidence that their microphone is muted,
+            and a host mute is delivered only to the member it locks. */}
+        {tile.isLocal && !tile.isMicOn ? (
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#06070D]/90"
+            role="img"
+            aria-label={`${tile.name} is muted`}
           >
-            <RotateCw size={16} aria-hidden="true" />
-          </button>
+            <MicOff size={14} aria-hidden="true" />
+          </span>
+        ) : null}
+        {!tile.isLocal && tile.isHandRaised ? (
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#FF5BFC]/50 bg-[#06070D]/90 text-[#FF5BFC]"
+            role="img"
+            aria-label={`${tile.name} raised their hand`}
+          >
+            <Hand size={14} aria-hidden="true" />
+          </span>
         ) : null}
       </div>
-      {/* Only our own capture reports a verified mic state. Remote isMicOn is
-          publisher discovery, not evidence that their microphone is muted. */}
-      {tile.isLocal && !tile.isMicOn ? (
-        <span
-          className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#06070D]/90"
-          role="img"
-          aria-label={`${tile.name} is muted`}
-        >
-          <MicOff size={14} aria-hidden="true" />
-        </span>
-      ) : null}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#02030A] via-[#02030A]/85 to-transparent px-2 pb-2 pt-6">
         <div className="flex min-w-0 items-center gap-1.5">
-          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-[#3FDCFF]"><Mic size={13} aria-hidden="true" /></span> : null}
+          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-[#379ED8]"><Mic size={13} aria-hidden="true" /></span> : null}
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-4" title={tile.name}>{tile.name}</span>
           {tile.isLocal && tile.name !== "You" ? <span className="shrink-0 text-[11px] text-white/70">You</span> : null}
           {tile.isHost || tile.isCoHost ? (

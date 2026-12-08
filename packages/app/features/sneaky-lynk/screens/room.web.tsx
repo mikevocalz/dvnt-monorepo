@@ -73,9 +73,11 @@ import {
   Smartphone,
 } from "lucide-react";
 import { RoomHeader } from "../ui/web/room-header";
+import { stageFloorClass } from "../ui/web/room-fit";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Dialog, RoomTimer } from "@dvnt/ui";
 import { useLynkBroadcast } from "@dvnt/app/lib/lynk/useLynkBroadcast.web";
+import { FishjamConference, pendingConference, type ConferenceGrant, type ConferenceMedia } from "@dvnt/app/lib/lynk/FishjamConference.web";
 import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
 import { PreJoinSetup } from "../ui/web/PreJoinSetup";
@@ -114,6 +116,8 @@ import { useRoomReactions } from "../hooks/useRoomReactions";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../ui/hand-queue";
 import {
   ChatPanel,
+  DOCKED_PANEL_INSET,
+  DOCKED_PANEL_OFFSET,
   HandQueuePanel,
   ParticipantsPanel,
   SidePanel,
@@ -195,7 +199,7 @@ const EJECT_EVENT_TYPES = new Set(["eject", "member_kicked", "member_banned"]);
 const ROOM_ENDED_GRACE_SECONDS = 10;
 
 /** Where a finished room returns you: the Lynk list, in the messages inbox. */
-const LYNKS_LIST_ROUTE = "/feed/messages";
+const LYNKS_LIST_ROUTE = "/feed/messages?tab=lynk";
 
 function isClosedRoomError(message?: string | null) {
   if (!message) return false;
@@ -385,8 +389,15 @@ function RoomInner({
   const authUser = useAuthStore((s) => s.user);
   const showToast = useUIStore((s) => s.showToast);
   const accountKey = useAuthStore((state) => authenticatedLynkAccount(state) ?? "");
-  const [admission, setAdmission] = useState<{ owner: string; user: SneakyUser } | null>(null);
+  const [admission, setAdmission] = useState<{ owner: string; user: SneakyUser; conference?: ConferenceGrant } | null>(null);
   const admitted = admission?.owner === accountKey && !!accountKey;
+  const conference = admitted ? admission?.conference : undefined;
+  const [conferenceSnapshot, setConferenceSnapshot] = useState<{ peerId: string; media: ConferenceMedia } | null>(null);
+  const onConferenceMedia = useCallback((media: ConferenceMedia) => {
+    if (!conference) return;
+    setConferenceSnapshot({ peerId: conference.peerId, media });
+  }, [conference?.peerId]);
+  const rtcMedia = conference && conference.peerId === conferenceSnapshot?.peerId ? conferenceSnapshot.media : null;
   const endRoomHistory = useLynkHistoryStore((s) => s.endRoom);
 
   const setServerEndsAt = useRoomUIStore((s) => s.setServerEndsAt);
@@ -414,7 +425,9 @@ function RoomInner({
   const expectedPeerIds = members
     .filter(member => member.status === "active" && member.userId !== admission?.user.id && isPublisherRole(member.role))
     .map(member => peerIdForMember(member.userId, member.anonLabel));
-  const lynk = useLynkBroadcast(admitted ? id : undefined, canPublish, { cameraDeviceId, microphoneDeviceId, audioOutput, expectedPeerIds });
+  const moq = useLynkBroadcast(admitted && !conference ? id : undefined, !conference && canPublish, { cameraDeviceId, microphoneDeviceId, audioOutput, expectedPeerIds });
+  // Only the server-selected transport starts for this room, including retries.
+  const lynk = conference ? (rtcMedia ?? pendingConference) : moq;
 
   // Admission and capture remain intact while the media connection is retried.
   const [relaySlow, setRelaySlow] = useState(false);
@@ -434,10 +447,10 @@ function RoomInner({
     lynk.retryMedia();
   }, [relayUnhealthy, lynk.retryMedia]);
   useEffect(() => {
-    if (!relayUnhealthy) return;
+    if (!relayUnhealthy || conference) return;
     window.addEventListener("online", retryMedia);
     return () => window.removeEventListener("online", retryMedia);
-  }, [relayUnhealthy, retryMedia]);
+  }, [relayUnhealthy, retryMedia, conference]);
 
   // Same session machine as native, now fed from the MoQ lifecycle. It owns
   // "is this room live" and the observability seam follows it.
@@ -458,6 +471,7 @@ function RoomInner({
   const isHandRaised = useRoomStore((s) => s.isHandRaised);
   const setIsHandRaised = useRoomStore((s) => s.setIsHandRaised);
   const resetRoomStore = useRoomStore((s) => s.reset);
+  const [videoPanelKey, setVideoPanelKey] = useState<string | null>(null);
   const isChatOpen = useRoomStore((s) => s.isChatOpen);
   const openChat = useRoomStore((s) => s.openChat);
   const closeChat = useRoomStore((s) => s.closeChat);
@@ -702,7 +716,7 @@ function RoomInner({
     withRoomAdmissionLock(accountKey, id, async () => {
       if (!attemptCurrent()) { finishFullAttempt("stopped"); return; }
       setPhase("joining");
-      const result = await sneakyLynkApi.joinRoom(id, joinAnonymous, { isCurrent: attemptCurrent });
+      const result = await sneakyLynkApi.joinRoom(id, joinAnonymous, { isCurrent: attemptCurrent, mediaTransportVersion: 1 });
       clearTimeout(timeout);
       if (!attemptCurrent()) {
         // An opted-in attempt can finish after Stop or tab hiding. Never
@@ -743,6 +757,15 @@ function RoomInner({
       }
 
       const { peer, user: joinedUser, room } = result.data;
+      let conferenceGrant: ConferenceGrant | undefined;
+      if (room.mediaTransport === "fishjam-webrtc") {
+        if (room.id !== id || !room.fishjamRoomId || !room.fishjamAppId || !peer.id || !result.data.token || !isPublisherRole(peer.role)) {
+          setErrorState("The room could not establish a verified video connection.");
+          finishFullAttempt("stopped");
+          return;
+        }
+        conferenceGrant = { roomId: room.fishjamRoomId, appId: room.fishjamAppId, peerId: peer.id, token: result.data.token };
+      }
       // The server's session deadline (video_rooms.ends_at). `undefined` means
       // a backend predating the gate, and the entitlement fallback below still
       // applies; `null` means unlimited; a value means count down to THIS.
@@ -768,9 +791,10 @@ function RoomInner({
         speakers: [],
         listeners: 0,
         fishjamRoomId: room.fishjamRoomId,
+        mediaTransport: room.mediaTransport,
       });
       setLocalUserId(joinedUser.id);
-      setAdmission({ owner: accountKey, user: joinedUser });
+      setAdmission({ owner: accountKey, user: joinedUser, conference: conferenceGrant });
       isHostRef.current = peer.role === "host";
 
       setPhase("connecting");
@@ -841,14 +865,14 @@ function RoomInner({
   const joinPrefsRef = useRef({ camera: joinCameraOn, mic: joinMicOn });
   const joinPrefsAppliedRef = useRef(false);
   useEffect(() => {
-    if (!canPublish || joinPrefsAppliedRef.current) return;
+    if (!canPublish || (conference && !rtcMedia) || joinPrefsAppliedRef.current) return;
     joinPrefsAppliedRef.current = true;
     lynkRef.current.setCameraEnabled(joinPrefsRef.current.camera && roomHasVideo);
     lynkRef.current.setMicEnabled(joinPrefsRef.current.mic && !hostMuteLocked);
     // RoomInner is keyed by room/account. Within that lifetime, role changes
     // must preserve the user's latest intent, not replay the pre-join choices.
     // Device reconstruction retains the hook flags; it needs no preference reset.
-  }, [canPublish, roomHasVideo, hostMuteLocked]);
+  }, [canPublish, roomHasVideo, hostMuteLocked, conference, rtcMedia]);
 
   // ── Room phase ────────────────────────────────────────────────────────────
   // Being IN the room is a Supabase fact (`video_join_room` resolved a role),
@@ -1026,6 +1050,34 @@ function RoomInner({
       leaveLifetimeRef.current = { active: false, epoch: leaveLifetimeRef.current.epoch + 1 };
     };
   }, []);
+  const rtcRefreshInFlight = useRef(false);
+  const refreshConferenceGrant = useCallback(() => {
+    if (!conference || !admission || rtcRefreshInFlight.current || leavingRef.current || !canPublish) return;
+    const epoch = leaveLifetimeRef.current.epoch;
+    const owner = admission.owner;
+    const isCurrent = () => leaveLifetimeRef.current.active && leaveLifetimeRef.current.epoch === epoch &&
+      !leavingRef.current && roomMountedRef.current && authenticatedLynkAccount(useAuthStore.getState()) === owner &&
+      isPublisherRole(useRoomUIStore.getState().localRole);
+    if (!isCurrent()) return;
+    rtcRefreshInFlight.current = true;
+    void withRoomAdmissionLock(owner, id, async () => {
+      if (!isCurrent()) return;
+      const result = await sneakyLynkApi.joinRoom(id, joinAnonymous, { isCurrent, mediaTransportVersion: 1 });
+      if (!isCurrent()) return;
+      const data = result.ok ? result.data : undefined;
+      if (!data || data.room.id !== id || data.room.mediaTransport !== "fishjam-webrtc" ||
+          data.room.fishjamRoomId !== conference.roomId || data.room.fishjamAppId !== conference.appId ||
+          !data.peer.id || !data.token || !isPublisherRole(data.peer.role) || data.user.id !== admission.user.id) {
+        showToast("error", "Couldn’t reconnect video", "The room did not grant a new video connection.");
+        return;
+      }
+      setAdmission(previous => previous?.owner === owner && previous.conference?.peerId === conference.peerId
+        ? { ...previous, conference: { ...conference, peerId: data.peer.id, token: data.token } }
+        : previous);
+    }).catch(() => {
+      if (isCurrent()) showToast("error", "Couldn’t reconnect video", "Try reconnecting again.");
+    }).finally(() => { rtcRefreshInFlight.current = false; });
+  }, [admission, conference, canPublish, id, joinAnonymous, showToast]);
   const queueGuestLeave = useCallback(() => {
     const owner = useAuthStore.getState().user?.authId || useAuthStore.getState().user?.id || "";
     if (!owner || owner !== accountKey) return Promise.resolve();
@@ -1243,6 +1295,8 @@ function RoomInner({
       const publisher = publisherByPeerId.get(
         peerIdForMember(member.userId, member.anonLabel),
       );
+      const rtc = conference && member.rtcPeerId && isPublisherRole(member.role)
+        ? rtcMedia?.remote.get(member.rtcPeerId) : undefined;
       return {
         key: member.userId,
         name: getSneakyUserLabel(member),
@@ -1250,7 +1304,7 @@ function RoomInner({
         isLocal: false,
         isHost: member.role === "host",
         isCoHost: member.role === "co-host",
-        videoStream: null,
+        videoStream: rtc?.video ?? null,
         // Mounting the canvas is what subscribes to this publisher — audio
         // included — so it is attached for every publisher, camera or not.
         canvasPath: publisher?.path,
@@ -1258,8 +1312,8 @@ function RoomInner({
         // Video readiness comes from the selected rendition and decoded frame,
         // not path discovery (an audio-only publisher still has a path).
         // Mic availability remains discovery-based; speaking is signaled.
-        isCameraOn: publisher?.videoAvailable === true,
-        isMicOn: !!publisher && (publisher.announced !== false || publisher.audioAvailable === true),
+        isCameraOn: conference ? !!rtc?.video : publisher?.videoAvailable === true,
+        isMicOn: conference ? !!rtc?.audio : !!publisher && (publisher.announced !== false || publisher.audioAvailable === true),
         isSpeaking: !!speakingByUserId[member.userId],
         isPublisher: isPublisherRole(member.role),
       } satisfies Tile;
@@ -1428,6 +1482,16 @@ function RoomInner({
   }
 
   const connecting = phase === "joining" || phase === "connecting";
+  const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
+  const sidePanelOpen = isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || videoPanelShown;
+  // A docked panel leaves the room usable, but only one panel fits the dock.
+  const openRoomPanel = (panel: "chat" | "hands" | "people" | "devices" | "video", key: string | null = null) => {
+    setVideoPanelKey(panel === "video" ? key : null);
+    if (panel === "chat") openChat(); else closeChat();
+    if (panel === "hands") openHandQueue(); else closeHandQueue();
+    setParticipantsOpen(panel === "people");
+    setDeviceSettingsOpen(panel === "devices");
+  };
   const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session), relaySlow);
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
@@ -1459,11 +1523,12 @@ function RoomInner({
         // hear you, and they were previously readable only from React state —
         // so a test could see a silent room but never say WHY it was silent.
         data-room-phase={phase}
+        data-lynk-media-transport={conference ? "fishjam-webrtc" : "moq"}
         data-room-role={localRole ?? "none"}
         data-can-publish={canPublish ? "true" : "false"}
         data-camera-on={isCameraOn ? "true" : "false"}
         data-has-local-stream={lynk.localStream ? "true" : "false"}
-        className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#06070d] text-white"
+        className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#06070d] text-white ${sidePanelOpen ? DOCKED_PANEL_INSET : ""}`}
       >
       <CaptureNotificationBannerWeb />
 
@@ -1478,9 +1543,9 @@ function RoomInner({
         event={lynkEvent}
         onBack={requestLeave}
         onShare={shareRoom}
-        onParticipants={() => setParticipantsOpen(true)}
-        onDevices={() => { closeChat(); closeHandQueue(); setParticipantsOpen(false); setDeviceSettingsOpen(true); }}
-        onHandQueue={openHandQueue}
+        onParticipants={() => openRoomPanel("people")}
+        onDevices={() => openRoomPanel("devices")}
+        onHandQueue={() => openRoomPanel("hands")}
         onMuteAll={muteAll}
         onUnmuteAll={unmuteAll}
         onEvent={() => lynkEvent && router.push(`/feed/events/${lynkEvent.id}`)}
@@ -1500,10 +1565,16 @@ function RoomInner({
           stay reachable without covering the video or moving the dock. */}
       <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
       <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
+      {conference ? <FishjamConference grant={conference}
+        authorizedPeerIds={members.filter(member => member.status === "active" && member.userId !== localUserId && isPublisherRole(member.role))
+          .map(member => member.rtcPeerId).filter(Boolean).sort().join("\n")}
+        canPublish={canPublish && !eject && !isLeaving} hostMuteLocked={hostMuteLocked && !isHost}
+        cameraDeviceId={cameraDeviceId} microphoneDeviceId={microphoneDeviceId}
+        audioOutput={audioOutput} onMedia={onConferenceMedia} refreshGrant={refreshConferenceGrant} /> : null}
       {admitted && audioOutputState.message && !isDeviceSettingsOpen ? (
         <div role={audioOutputState.phase === "error" ? "alert" : "status"} className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/15 bg-amber-300/10 px-4 py-3 text-sm text-amber-100" data-audio-output-notice>
           <p className="min-w-0 flex-1 leading-5">{audioOutputState.message}</p>
-          <button type="button" onClick={() => { closeChat(); closeHandQueue(); setParticipantsOpen(false); setDeviceSettingsOpen(true); }} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Audio settings</button>
+          <button type="button" onClick={() => openRoomPanel("devices")} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Audio settings</button>
         </div>
       ) : null}
       {admitted && !rosterReady && (
@@ -1529,7 +1600,7 @@ function RoomInner({
                stay vertically stacked even on desktop and in landscape. */}
            <section
              data-stage-participants={stageTiles.length}
-             className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(min-width:600px)]:py-1 ${stageTiles.length > 2 ? "min-h-80" : "min-h-40"}`}
+             className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(orientation:landscape)]:py-1 ${stageFloorClass(stageTiles.length)}`}
            >
              {rosterReady && stageTiles.length === 1 ? (
                <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111522]/85 px-3 py-2 text-xs text-white/70">
@@ -1543,7 +1614,7 @@ function RoomInner({
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} />
+             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => openRoomPanel("video", key)} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}
@@ -1588,66 +1659,9 @@ function RoomInner({
       {/* One renderer. The GPU overlay used to suppress this one whenever it
           reported available, so a canvas that failed to initialise made
           reactions silently invisible. */}
-      <FloatingReactions reactions={reactions} />
-
-      {/* Controls bar */}
-      <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(min-width:600px)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
-        <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(min-width:600px)]:w-auto [@media(max-height:500px)_and_(min-width:600px)]:flex-1">
-          <ControlButton
-            onClick={toggleMic}
-            active={isMicOn}
-            disabled={!canPublish}
-            label={
-              hostMuteLocked
-                ? "Muted by host"
-                : !canPublish ? "Microphone unavailable in listener mode"
-                : lynk.micEnabled ? "Mute" : "Unmute"
-            }
-          >
-            {/* Held muted reads as a state to understand, not a failure, so
-                it takes gold #F5C518 rather than signal. Same treatment as
-                the native control. */}
-            {isMicOn ? (
-              <Mic size={24} />
-            ) : (
-              <MicOff size={24} color={hostMuteLocked ? "#F5C518" : undefined} />
-            )}
-          </ControlButton>
-
-          {roomHasVideo ? (
-            <ControlButton
-              onClick={toggleCamera}
-              active={isCameraOn}
-              disabled={!canPublish}
-              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Camera off" : "Camera on"}
-            >
-              {isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
-            </ControlButton>
-          ) : null}
-
-          <ControlButton onClick={toggleHand} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
-            <Hand size={24} color={isHandRaised ? ACCENT : "#fff"} />
-          </ControlButton>
-
-          <ControlButton
-            onClick={isChatOpen ? closeChat : openChat}
-            active={isChatOpen}
-            label="Chat"
-          >
-            <MessageCircle size={24} />
-          </ControlButton>
-
-          <ReactionsPicker onSend={sendReaction} overlayOpen={isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || showEndConfirm || showTimeUp} />
-          <ControlButton onClick={requestLeave} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
-            <PhoneOff size={24} />
-          </ControlButton>
-        </div>
-        <p role="status" className="max-w-full px-2 text-center text-[11px] leading-4 text-white/60 [@media(max-height:500px)_and_(min-width:600px)]:max-w-[180px] [@media(max-height:500px)_and_(min-width:600px)]:text-left">
-          {isLeaving ? "Leaving · " : ""}
-          {!canPublish ? "Listening · Raise your hand to speak" : hostMuteLocked ? "Microphone muted by host" : !lynk.micEnabled ? "Microphone muted" : lynk.microphoneError ? "Microphone unavailable" : isMicOn ? "Microphone on" : "Waiting for microphone"}
-          {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
-        </p>
-      </footer>
+      <div className={`pointer-events-none absolute inset-y-0 left-0 right-0 ${sidePanelOpen ? DOCKED_PANEL_OFFSET : ""}`}>
+        <FloatingReactions reactions={reactions} />
+      </div>
 
       <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title="Audio & camera">
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
@@ -1703,6 +1717,65 @@ function RoomInner({
         onMuteAll={muteAll}
         speakingByUserId={speakingByUserId}
       />
+
+      {/* Controls bar */}
+      <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(orientation:landscape)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
+        <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
+          <ControlButton
+            onClick={toggleMic}
+            active={isMicOn}
+            disabled={!canPublish}
+            label={
+              hostMuteLocked
+                ? "Muted by host"
+                : !canPublish ? "Microphone unavailable in listener mode"
+                : lynk.micEnabled ? "Mute" : "Unmute"
+            }
+          >
+            {/* Held muted reads as a state to understand, not a failure, so
+                it takes gold #F5C518 rather than signal. Same treatment as
+                the native control. */}
+            {isMicOn ? (
+              <Mic size={24} />
+            ) : (
+              <MicOff size={24} color={hostMuteLocked ? "#F5C518" : undefined} />
+            )}
+          </ControlButton>
+
+          {roomHasVideo ? (
+            <ControlButton
+              onClick={toggleCamera}
+              active={isCameraOn}
+              disabled={!canPublish}
+              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Camera off" : "Camera on"}
+            >
+              {isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
+            </ControlButton>
+          ) : null}
+
+          <ControlButton onClick={toggleHand} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
+            <Hand size={24} color={isHandRaised ? ACCENT : "#fff"} />
+          </ControlButton>
+
+          <ControlButton
+            onClick={isChatOpen ? closeChat : () => openRoomPanel("chat")}
+            active={isChatOpen}
+            label="Chat"
+          >
+            <MessageCircle size={24} />
+          </ControlButton>
+
+          <ReactionsPicker onSend={sendReaction} overlayOpen={sidePanelOpen || showEndConfirm || showTimeUp} />
+          <ControlButton onClick={requestLeave} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
+            <PhoneOff size={24} />
+          </ControlButton>
+        </div>
+        <p role="status" className="max-w-full px-2 text-center text-[11px] leading-4 text-white/60 [@media(max-height:500px)_and_(orientation:landscape)]:max-w-[180px] [@media(max-height:500px)_and_(orientation:landscape)]:text-left">
+          {isLeaving ? "Leaving · " : ""}
+          {!canPublish ? "Listening · Raise your hand to speak" : hostMuteLocked ? "Microphone muted by host" : !lynk.micEnabled ? "Microphone muted" : lynk.microphoneError ? "Microphone unavailable" : isMicOn ? "Microphone on" : "Waiting for microphone"}
+          {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
+        </p>
+      </footer>
 
       {/* Free-host duration-limit paywall */}
       <TimeUpDialog open={showTimeUp} onUpgrade={onUpgrade} onLeave={doLeave} />
