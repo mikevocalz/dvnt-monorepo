@@ -115,6 +115,7 @@ function useParticipantActions(externalPending?: ReadonlySet<string>) {
 
 export interface WebMember {
   userId: string;
+  rtcPeerId?: string;
   role: string;
   status: string;
   handRaised: boolean;

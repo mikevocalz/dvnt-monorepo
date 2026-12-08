@@ -4,23 +4,11 @@
  * Sneaky Lynk Room — WEB (port of native
  * `app/(protected)/sneaky-lynk/room/[id].tsx`).
  *
- * TRANSPORT: MoQ (`useLynkBroadcast.web` → `@moq/*`), the same transport the
- * native room moved to in WS-3b and the genesis rooms already run. Fishjam is
- * gone from this screen: no `FishjamProvider`, no `useConnection` / `useCamera`
- * / `useMicrophone` / `usePeers` / `useVAD`.
- *
- * What that changes, and what it does not:
- *   - Media only. Join/leave, roles, ejection, host mute, chat, reactions,
- *     hand queue and billing are Supabase and are untouched.
- *   - Identity: a MoQ path (`lynk/<roomId>/<peerId>`) carries no metadata, so
- *     remote tiles are the Supabase roster joined to discovered publishers on
- *     the peer id — `peerIdForMember` in `features/video/lynk-participants.ts`,
- *     which is in LOCKSTEP with the `lynk-moq-token` edge function.
- *   - Remote video is a `<canvas>` (WebCodecs), not a MediaStream.
- *   - Voice activity: MoQ has no `useVAD` and `@moq/watch` exposes no analyser
- *     for a remote publisher, so each client measures its OWN microphone
- *     (`useSpeakingDetection`) and broadcasts the boolean on the room's
- *     Supabase channel (`useSpeakingPresence`) — the `useRoomReactions` pattern.
+ * The server chooses one transport per room. New private video rooms can
+ * use Fishjam WebRTC. Existing rooms retain MoQ and its scoped grants.
+ * Join/leave, roles, ejection, mute, chat, reactions, hand queue and billing
+ * remain owned by the Supabase room domain. The roster, not provider client
+ * metadata, binds media to the active participant's display identity.
  *
  * Law 1 (data is sacred): the PORTABLE sneaky-lynk hooks/mutations are wired
  * verbatim —
@@ -778,7 +766,7 @@ function RoomInner({
         description: room.description,
         isLive: true,
         hasVideo: room.hasVideo,
-        isPublic: true,
+        isPublic: room.isPublic ?? !conferenceGrant,
         status: "open",
         createdAt: new Date().toISOString(),
         host: {

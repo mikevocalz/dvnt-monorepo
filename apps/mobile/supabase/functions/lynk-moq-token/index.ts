@@ -282,7 +282,7 @@ Deno.serve(async (req) => {
       }
 
       if (room.media_transport === LYNK_RTC_TRANSPORT) {
-        return errorResponse("conflict", "Use DVNT web to join this room");
+        return moqAccessFailure("conflict", "Use DVNT web to join this room", { reason: "room_transport_conflict" });
       }
 
       // 7. Publish authority comes from admission, never eligibility alone.

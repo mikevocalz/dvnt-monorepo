@@ -41,8 +41,9 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
     Deno: { env: { get: () => 'fixture' }, serve: fn => { handler = fn; } },
     require: name => {
       if (name.includes('supabase-js')) return { createClient: () => db };
-      if (name.includes('/zod@')) return { z: { string: () => chain, boolean: () => chain, object: () => ({ safeParse: data => ({ success: true, data }) }) } };
+      if (name.includes('/zod@')) return { z: { string: () => chain, boolean: () => chain, literal: () => chain, object: () => ({ safeParse: data => ({ success: true, data }) }) } };
       if (name.includes('verify-session')) return { verifySessionDetailed: async () => ({ ok: true, userId }) };
+      if (name === '../_shared/lynk-rtc-media.ts') return require('../_shared/lynk-rtc-media.ts');
       if (name.includes('verified-admission')) return { resolveVerifiedAdmission: async () => ({ state: 'allowed' }) };
       if (name.includes('event-access')) return { resolveEventRoomAccess: async () => eventDenied
         ? { ok: false, code: 'forbidden', message: 'Ticket required', detail: { reason: 'event_ticket_required' } }

@@ -108,6 +108,7 @@ export interface JoinRoomResponse {
     fishjamRoomId: string;
     mediaTransport?: LynkMediaTransport;
     fishjamAppId?: string;
+    isPublic?: boolean;
   };
   token: string;
   peer: {
