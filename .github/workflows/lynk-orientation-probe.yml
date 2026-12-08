@@ -32,11 +32,19 @@ permissions:
 jobs:
   synthetic-video:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Version-matched browsers and OS packages are preinstalled in the pinned image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -84,8 +92,12 @@ jobs:
         run: |
           node -e "require('./scripts/lynk-orientation-build.cjs').checkInstalledPublisher(process.cwd(), process.env.LYNK_PROBE_DEPS + '/package.json')"
           LYNK_WATCH_PACKAGE="$LYNK_PROBE_DEPS/node_modules/@moq/watch" node --test scripts/test-lynk-orientation.cjs scripts/test-lynk-web-avc.cjs
-      - name: Install Chromium
-        run: "$RUNNER_TEMP/lynk-orientation/node_modules/.bin/playwright install --with-deps chromium"
+      - name: Verify the pinned browser is present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const browser = require(process.argv[1])[process.argv[2]];
+          fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/lynk-orientation/node_modules/playwright" "chromium"
       - name: Probe generated video only
         env:
           NODE_PATH: ${{ runner.temp }}/lynk-orientation/node_modules

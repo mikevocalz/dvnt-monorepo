@@ -48,7 +48,11 @@ jobs:
   roster-browser:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Version-matched browsers and OS packages are preinstalled in the pinned image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -57,13 +61,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Install isolated roster browser dependencies
         run: npm install --prefix "$RUNNER_TEMP/attendee-browser" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 lucide-react@1.30.0 playwright@1.58.2
-      - name: Install browser
-        run: node "$RUNNER_TEMP/attendee-browser/node_modules/playwright/cli.js" install --with-deps ${{ matrix.browser }}
+      - name: Verify the pinned browser is present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const browser = require(process.argv[1])[process.argv[2]];
+          fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/attendee-browser/node_modules/playwright" "${{ matrix.browser }}"
       - name: Render attendee count, pagination and retry states
         env:
           NODE_PATH: ${{ runner.temp }}/attendee-browser/node_modules
