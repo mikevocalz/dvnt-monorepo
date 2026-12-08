@@ -2056,7 +2056,7 @@ async function roomReportCases(browser,url) {
       const send=dialog.getByRole('button',{name:'Send report',exact:true});
       const focusReturned=()=>trigger.evaluate(el=>el===document.activeElement);
       const state=()=>page.evaluate(()=>({reports:window.fixture.reports.length,toasts:window.fixture.toasts.length,actions:window.fixture.actions.length,sent:window.fixture.sent.length}));
-      const title=await page.locator('[data-room-header-title] span[title]').getAttribute('title');
+      const title=await page.locator('[data-room-header-title] [data-room-title]').getAttribute('title');
       const before=await state();
       assert.ok((await dimensions(trigger))[0].width>=44&&(await dimensions(trigger))[0].height>=44,name+' trigger target');
 

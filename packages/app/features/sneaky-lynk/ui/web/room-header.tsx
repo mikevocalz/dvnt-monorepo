@@ -117,7 +117,7 @@ export function RoomHeader(props: RoomHeaderProps) {
       <div data-room-header-title className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: failure ? "#fb7185" : connection.tone === "pending" ? "#facc15" : "#379ED8" }} />
-          <span title={title} className="min-w-0 truncate text-[15px] font-semibold">{title}</span>
+          <span data-room-title title={title} className="min-w-0 truncate text-[15px] font-semibold">{title}</span>
           {isHost ? <span className="hidden shrink-0 rounded-md bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-200 sm:inline">HOST</span> : null}
         </span>
         <span className="flex w-full min-w-0 items-center gap-1 text-xs text-white/60">
