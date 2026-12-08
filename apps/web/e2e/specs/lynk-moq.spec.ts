@@ -330,3 +330,43 @@ test.describe("sneaky lynk — MoQ transport", () => {
     }
   });
 });
+
+
+// No room creation, public listings, role changes or production data. Use only a
+// pre-seeded private room in a dedicated test project, with both synthetic users
+// already entitled to publish. This test is not a substitute for device testing.
+test("private sandbox: first join delivers decoded video both ways without retry", async ({ page, browser, baseURL }) => {
+  const roomId = process.env.E2E_PRIVATE_LYNK_ROOM_ID;
+  const sandboxOrigin = process.env.E2E_PRIVATE_LYNK_SANDBOX_ORIGIN;
+  test.skip(!roomId || !sandboxOrigin || !baseURL || !fs.existsSync(PEER_STATE), "requires an isolated pre-seeded private room and both test sign-ins");
+  const origin = new URL(baseURL!).origin;
+  if (origin !== new URL(sandboxOrigin!).origin || /(^|\.)dvntapp\.live$/i.test(new URL(origin).hostname)) {
+    throw new Error("The isolated first-join test cannot run against DVNT production.");
+  }
+  await suppressInstallPrompt(page);
+  const ctx = await browser.newContext({ storageState: PEER_STATE, permissions: ["camera", "microphone"] });
+  const remote = await ctx.newPage();
+  await suppressInstallPrompt(ctx);
+  const ready = async (client: Page) => {
+    await expect(client.locator('[data-room-connection="ready"]')).toBeVisible({ timeout: 12_000 });
+    await expect(client.locator('[data-remote-video="decoded"]').first()).toBeVisible({ timeout: 12_000 });
+    await expect(client.getByRole("button", { name: "Retry audio and video", exact: true })).toHaveCount(0);
+  };
+  try {
+    const target = origin + "/feed/sneaky-lynk/room/" + encodeURIComponent(roomId!);
+    await Promise.all([page.goto(target), remote.goto(target)]);
+    await Promise.all([page,remote].map(async client => {
+      const join = client.getByRole("button", { name: /^join lynk$/i });
+      await join.waitFor({ timeout: 20_000 });
+      const camera = client.getByRole("button", { name: "Turn camera on", exact: true });
+      if (await camera.isVisible()) await camera.click();
+      await expect(client.getByLabel("Your camera preview")).toBeVisible({ timeout: 12_000 });
+      await join.click();
+    }));
+    await Promise.all([ready(page),ready(remote)]);
+  } finally {
+    await leaveRoom(remote);
+    await leaveRoom(page);
+    await ctx.close();
+  }
+});
