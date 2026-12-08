@@ -1143,7 +1143,8 @@ async function recoveryCases(browser,url) {
       const canvas=await page.locator('canvas').first().elementHandle();
       const mounted=await page.evaluate(()=>window.fixture.attachments.length);
       await page.evaluate(()=>window.fixture.configure({transport:'error'}));await tick(page);
-      assert.match(await page.locator('[role=status]').allTextContents().then(parts=>parts.join(' ')),/Disconnected/);
+      assert.match(await page.locator('[data-room-connection][role=status]').textContent(),/Retry media/);
+      await page.getByRole('button',{name:'Retry audio and video',exact:true}).waitFor();
       assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'transport error retains admitted room');
       assert.equal(await page.locator('canvas').first().evaluate((el,old)=>el===old,canvas),true);
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');
