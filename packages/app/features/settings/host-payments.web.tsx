@@ -39,6 +39,7 @@ import {
   Shield,
 } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import type { ConnectAccount, PayoutSummary } from "@dvnt/app/lib/types/payments";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
@@ -120,7 +121,8 @@ function FinanceWorkspace() {
   const [isLoading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
-  const [onboardingLoading, setOnboardingLoading] = useState(false);
+  const onboardingLoading = usePaymentsStore(s => s.onboardingLoading);
+  const setOnboardingLoading = usePaymentsStore(s => s.setOnboardingLoading);
   const [onboardingError, setOnboardingError] = useState(false);
   const alive = useRef(false);
 
@@ -159,7 +161,7 @@ function FinanceWorkspace() {
     } catch {
       if (alive.current) setOnboardingError(true);
     } finally {
-      if (alive.current) setOnboardingLoading(false);
+      setOnboardingLoading(false);
     }
   }
 
