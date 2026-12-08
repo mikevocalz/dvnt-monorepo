@@ -272,7 +272,7 @@ async function evidence(page,name,error) {
     fs.writeFileSync(path.join(directory,name+'.txt'),String(error.stack||error));
     const geometry=await page.evaluate(()=>({
       viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height,offsetTop:visualViewport?.offsetTop},
-      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-content]>header,footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
+      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-header],footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
         const r=el.getBoundingClientRect(),s=getComputedStyle(el);
         return {tag:el.tagName,id:el.id,classes:el.getAttribute('class'),testId:el.getAttribute('data-testid'),card:el.getAttribute('data-stage-card'),
           x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,
@@ -292,7 +292,7 @@ async function assertWebGeometry(page, c, visible={top:0,height:c.height},checkH
   assertNoOverlap(controls,c.name+' web dock');
   await assertReachable(buttons,c.name+' web dock');
   if(checkHeader) {
-    const header=page.locator('[data-room-content] > header');
+    const header=page.locator('[data-room-header]');
     const headerTargets=await dimensions(header.locator('button:visible,[role="timer"]:visible'));
     assertContained(headerTargets,bounds,c.name+' header');
     assertNoOverlap(headerTargets,c.name+' header');
@@ -1088,6 +1088,11 @@ async function connectionStatusCases(browser,url) {
       await status.waitFor();await tick(page);
       assert.equal(await status.textContent(),'Connected');
       const baseline=await bounds();
+      const pane=page.locator('[data-room-content]');
+      await pane.evaluate(el=>{ const extra=document.createElement('div');extra.id='recovery-scroll-spacer';extra.style.flex='0 0 1200px';el.append(extra);el.scrollTop=400; });
+      assert.ok(await pane.evaluate(el=>el.scrollTop>0),'the video pane must actually scroll');
+      assert.deepEqual(await bounds(),baseline,c.name+' '+role+': scrolling video must leave header and dock visible');
+      await pane.evaluate(el=>{el.scrollTop=0;el.querySelector('#recovery-scroll-spacer')?.remove();});await tick(page);
       const stage=await page.locator('canvas').first().elementHandle();
       for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Retry media'],['live','Connected']]) {
         await page.evaluate(transport=>window.fixture.configure({transport}),transport);await tick(page);
