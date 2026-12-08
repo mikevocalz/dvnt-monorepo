@@ -74,7 +74,7 @@ import {
 } from "lucide-react";
 import { RoomHeader } from "../ui/web/room-header";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ConnectionBanner, Dialog, RoomTimer } from "@dvnt/ui";
+import { Dialog, RoomTimer } from "@dvnt/ui";
 import { useLynkBroadcast } from "@dvnt/app/lib/lynk/useLynkBroadcast.web";
 import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
@@ -831,7 +831,7 @@ function RoomInner({
   // not a media fact. Gating the whole screen on media meant a listener — who
   // never publishes, and whose room may have nobody on air yet — sat on a
   // full-screen spinner with a working roster and chat behind it. Transport
-  // health is what `ConnectionBanner` (fed by the session machine) is for.
+  // health is shown in the room header, separately from admission.
   useEffect(() => {
     if (phase === "closed" || phase === "prejoin" || (!admitted && phase === "error")) return;
     if (admitted && localRole) setPhase("connected");
@@ -1403,8 +1403,7 @@ function RoomInner({
   }
 
   const connecting = phase === "joining" || phase === "connecting";
-  const connectionFeedback = webConnectionFeedback(lynk.state);
-  const connectionPhase = lynk.state === "error" || lynk.state === "ended" ? "disconnected" : bannerPhaseFor(session);
+  const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session));
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
   // The server decides whether this session is limited; the client displays it.
@@ -1441,9 +1440,6 @@ function RoomInner({
         data-has-local-stream={lynk.localStream ? "true" : "false"}
         className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#06070d] text-white"
       >
-      {/* The session machine is the single source now — it is what knows a
-          first join from a reconnect, and what is driving the retries. */}
-      <ConnectionBanner phase={connectionPhase} detail={connectionFeedback.detail} />
       <CaptureNotificationBannerWeb />
 
       {/* Only room content scrolls. The dock never competes with a tall header,
@@ -1452,8 +1448,7 @@ function RoomInner({
       <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
       <RoomHeader
         title={roomTitle}
-        connecting={connectionFeedback.attention}
-        connectionLabel={connectionFeedback.label}
+        connection={connectionFeedback}
         anonymous={joinAnonymous}
         isHost={isHost}
         participantCount={participantCount}

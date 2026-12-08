@@ -30,7 +30,7 @@ import { createSelectedCamera, createSelectedMicrophone } from "./selected-captu
 import { useMoqToken } from "./useMoqToken";
 import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
 import { useLynkViewer } from "./useLynkViewer.web";
-import { deriveLynkState } from "./lynkState";
+import { deriveLynkState, duplexLynkState } from "./lynkState";
 import { useSignalValue } from "./moq-signals-react";
 import type { LynkBroadcastBase, LynkPublisher } from "./types";
 import type { AudioOutputRouter } from "./audio-output-router";
@@ -417,23 +417,21 @@ export function useLynkBroadcast(
     [viewer.publishers, token?.peerId],
   );
 
-  // A listener requests NO publish token (`canPublish` false), so the publish
-  // lifecycle has nothing to report and `deriveLynkState` would sit at
-  // `requesting-token` forever. Their real state is the composed viewer's — the
-  // subscribe connection is the one they actually have.
-  const state = canPublish
-    ? deriveLynkState({
-        hasToken: !!token,
-        connection: reload ? status : undefined,
-        hasMedia: isLive,
-        ended,
-        error: !!error,
-      })
-    : viewer.state;
+  // Local capture and an outbound relay can be healthy while the independent
+  // subscribe connection fails. A conference needs both directions; zero
+  // active remote cameras is not itself a connection failure.
+  const outboundState = canPublish ? deriveLynkState({
+    hasToken: !!token,
+    connection: reload ? status : undefined,
+    hasMedia: isLive,
+    ended,
+    error: !!error,
+  }) : undefined;
+  const state = ended ? "ended" : duplexLynkState(viewer.transportState, outboundState);
 
   return {
     state,
-    error: canPublish ? error : viewer.error,
+    error: (canPublish ? error : null) ?? viewer.error,
     isLive,
     localStream,
     cameraActive,
