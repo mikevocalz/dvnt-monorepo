@@ -41,7 +41,6 @@ import {
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import type { ConnectAccount, PayoutSummary } from "@dvnt/app/lib/types/payments";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
-import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -93,7 +92,9 @@ function NavRow({
 type FinanceSnapshot = { account: ConnectAccount; payoutSummary: PayoutSummary | null };
 
 function money(value: number, verified: boolean) {
-  return verified && Number.isSafeInteger(value) ? formatCents(value) : "Not available";
+  return verified && Number.isSafeInteger(value)
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100)
+    : "Not available";
 }
 
 function releaseDate(value?: string | null) {
@@ -351,8 +352,13 @@ function FinanceWorkspace() {
                   <dd className="text-right font-semibold tabular-nums">{money(payoutSummary?.pendingBalanceCents ?? NaN, payoutSummary?.balanceVerified === true)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Next DVNT release</dt>
-                  <dd className="text-right font-semibold">{displayRelease ?? "No confirmed date"}</dd>
+                  <dt className="text-white/75">Next payout on record</dt>
+                  <dd className="min-w-0 text-right font-semibold tabular-nums">{displayRelease && Number.isSafeInteger(payoutSummary?.nextRecordedNetCents)
+                    ? money(payoutSummary?.nextRecordedNetCents ?? NaN, true) : "Not confirmed"}</dd>
+                </div>
+                <div className="flex justify-between gap-3 py-3">
+                  <dt className="text-white/75">Scheduled DVNT release</dt>
+                  <dd className="min-w-0 text-right font-semibold">{displayRelease ?? "No confirmed date"}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-3">
                   <dt className="text-white/75">Bank arrival</dt>
