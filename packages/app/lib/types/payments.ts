@@ -196,6 +196,9 @@ export interface Refund {
 
 export interface Dispute {
   id: string;
+  eventTitle?: string;
+  /** False if a local disputed order could not be matched to Stripe. */
+  providerVerified?: boolean;
   orderId: string;
   status: DisputeStatus;
   amountCents: number;
@@ -213,6 +216,9 @@ export interface Dispute {
 
 export interface PayoutSummary {
   availableBalanceCents: number;
+  balanceVerified?: boolean;
+  payoutHistoryVerified?: boolean;
+  nextReleaseAt?: string | null;
   pendingBalanceCents: number;
   /** Amount eligible for instant payout (Stripe balance.instant_available, usd). */
   instantAvailableCents?: number;
@@ -322,6 +328,7 @@ export interface BrandingPreview {
 
 export interface PaginatedResponse<T> {
   data: T[];
+  coverageIncomplete?: boolean;
   cursor?: string;
   hasMore: boolean;
   total?: number;
