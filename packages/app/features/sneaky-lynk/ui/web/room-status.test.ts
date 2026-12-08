@@ -17,11 +17,21 @@ test("join recovery does not expose backend strings or retry forbidden admission
   assert.equal(webJoinFeedback(null).retry, true);
   assert.equal(webJoinFeedback(classifySneakyLynkError("internal_error", "SECRET")).retry, true);
 });
-test("connection status only reports connected for live media", () => {
-  assert.equal(webConnectionFeedback("live").attention, false);
+test("connection status reports connected only for live media", () => {
+  assert.equal(webConnectionFeedback("live").tone, "ready");
   for (const state of ["idle", "requesting-token", "connecting", "reconnecting", "error", "ended"] as const) {
-    assert.equal(webConnectionFeedback(state).attention, true);
     assert.notEqual(webConnectionFeedback(state).label, "Connected");
   }
-  assert.doesNotMatch(webConnectionFeedback("error").detail!, /automatically|retrying/i);
+  const failure = webConnectionFeedback("error");
+  assert.equal(failure.tone, "failed");
+  if (failure.tone !== "failed") throw new Error("A failed media connection must have recovery guidance");
+  assert.match(failure.detail, /rejoin this lynk/i);
+  assert.doesNotMatch(failure.detail, /automatically|retrying/i);
+});
+
+test("non-terminal transport uses the session's reconnect and weak-signal state", () => {
+  assert.equal(webConnectionFeedback("connecting", "reconnecting").label, "Reconnecting");
+  assert.equal(webConnectionFeedback("live", "degraded").label, "Weak connection");
+  assert.equal(webConnectionFeedback("reconnecting", "connected").label, "Reconnecting");
+  assert.equal(webConnectionFeedback("error", "reconnecting").label, "Disconnected");
 });

@@ -146,7 +146,7 @@ test('web: Rejoin starts the room entry once and locks while it runs', async () 
 
 test('web room shows Rejoin only for a lost connection and reuses the entry lookup', () => {
   const room = read('packages/app/features/sneaky-lynk/screens/room.web.tsx');
-  assert.match(room, /action=\{connectionPhase === "disconnected" && admitted && !isLeaving && !eject \? <RoomRejoinAction busy=\{phase === "looking-up"\} onRejoin=\{onRejoin\} onLeave=\{requestLeave\} \/> : undefined\}/);
+  assert.match(room, /recoveryAction=\{connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject \? <RoomRejoinAction compact busy=\{phase === "looking-up"\} onRejoin=\{onRejoin\} \/> : undefined\}/);
   const rejoin = room.match(/const handleRejoin = useCallback\(\(\) => \{([\s\S]*?)\}, \[/);
   assert.ok(rejoin, 'the screen defines handleRejoin');
   assert.match(rejoin[1], /if \(!isCurrentEntry\(\)\) return false;/);
@@ -154,6 +154,5 @@ test('web room shows Rejoin only for a lost connection and reuses the entry look
   assert.match(room, /setLookupFailed\(false\); setLookupAttempt\(value => value \+ 1\);/, 'the existing lookup retry is unchanged');
   assert.match(room, /<RoomInner[\s\S]*?onRejoin=\{handleRejoin\}/);
   const status = read('packages/app/features/sneaky-lynk/ui/web/room-status.ts');
-  assert.match(status, /case "error":[^\n]*Rejoin to try again/);
-  assert.match(status, /case "ended":[^\n]*Rejoin to reconnect/);
+  assert.match(status, /Rejoin this Lynk to restore audio and video/);
 });

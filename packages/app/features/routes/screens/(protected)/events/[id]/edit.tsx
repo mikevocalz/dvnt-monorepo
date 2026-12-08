@@ -2189,7 +2189,7 @@ function EditEventScreenContent() {
           />
         </View>
         <View className="mb-6">
-          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Add-ons</Text>
+          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Ticket add-ons</Text>
           <AddonsEditorNative
             addons={addons}
             onChange={(next) => { setAddons(next); setAddonsDirty(true); }}

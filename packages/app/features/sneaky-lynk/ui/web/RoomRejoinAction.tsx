@@ -9,10 +9,12 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
  * stays locked until that entry has taken over the screen.
  */
 export function RoomRejoinAction({
+  compact = false,
   busy,
   onRejoin,
   onLeave,
 }: {
+  compact?: boolean;
   busy: boolean;
   /** Returns false when the rejoin could not start, which unlocks the button. */
   onRejoin: () => boolean;
@@ -22,10 +24,11 @@ export function RoomRejoinAction({
   // rejoin that starts replaces this room, so only a refusal unlocks it.
   const startedRef = useRef(false);
   return (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+    <div className={compact ? "flex" : "flex w-full flex-wrap items-center gap-2 sm:w-auto"}>
       <button
         type="button"
         aria-label="Rejoin this Lynk"
+        title="Rejoin this Lynk"
         aria-busy={busy || undefined}
         disabled={busy}
         onClick={() => {
@@ -33,10 +36,10 @@ export function RoomRejoinAction({
           startedRef.current = true;
           if (!onRejoin()) startedRef.current = false;
         }}
-        className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8] px-4 text-sm font-semibold text-[#06070d] disabled:opacity-60 ${focusRing}`}
+        className={compact ? `flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white ${focusRing}` : `flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8] px-4 text-sm font-semibold text-[#06070d] disabled:opacity-60 ${focusRing}`}
       >
         <RotateCcw size={16} aria-hidden="true" />
-        {busy ? "Rejoining…" : "Rejoin"}
+        {!compact && (busy ? "Rejoining…" : "Rejoin")}
       </button>
       {onLeave ? (
         <button

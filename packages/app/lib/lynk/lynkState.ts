@@ -84,3 +84,15 @@ export function lynkStateLabel(state: LynkState, role: "broadcaster" | "viewer")
 export function isTerminalLynkState(state: LynkState): boolean {
   return state === "ended" || state === "error";
 }
+
+/** A web conference owns a receive connection and, for publishers, a
+ * separate send connection. Never report both as live after only one connects. */
+export function duplexLynkState(receiving: LynkState, sending?: LynkState): LynkState {
+  if (sending === undefined) return receiving;
+  if (sending === "ended" || receiving === "ended") return "ended";
+  if (sending === "error" || receiving === "error") return "error";
+  if (sending === "reconnecting" || receiving === "reconnecting") return "reconnecting";
+  if (sending === "live" && receiving === "live") return "live";
+  if (sending === "requesting-token" || receiving === "requesting-token") return "requesting-token";
+  return sending === "idle" && receiving === "idle" ? "idle" : "connecting";
+}

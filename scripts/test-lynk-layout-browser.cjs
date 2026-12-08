@@ -1768,6 +1768,44 @@ async function nativeCases(browser,url) {
   }
 }
 
+async function connectionStatusCases(browser,url) {
+  for (const c of cases) for (const role of ['host', 'participant']) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'connection-status');
+    try {
+      const header=page.locator('[data-room-header]');
+      const status=header.locator('[data-room-connection][role=status]');
+      const dock=page.locator('[data-room-controls]');
+      const bounds=()=>page.evaluate(() => {
+        const box = selector => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return [rect.top, rect.height];
+        };
+        return [box('[data-room-header]'),box('[data-room-content]'),box('[data-room-controls]')];
+      });
+      await status.waitFor();await tick(page);
+      assert.equal(await status.textContent(),'Connected');
+      const baseline=await bounds();
+      const stage=await page.locator('canvas').first().elementHandle();
+      for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Disconnected'],['live','Connected']]) {
+        await page.evaluate(transport=>window.fixture.configure({transport}),transport);await tick(page);
+        assert.match(await status.textContent(),new RegExp('^'+label));
+        assert.equal(await status.getAttribute('aria-live'),'polite');
+        assert.equal(await page.locator('[data-room-connection]').count(),1);
+        assert.deepEqual(await bounds(),baseline,c.name+' '+role+': media state must not move the stage or dock');
+        assert.equal(await page.locator('canvas').first().evaluate((canvas,baselineCanvas)=>canvas===baselineCanvas,stage),true,'media state must not remount video');
+        await assertReachable(dock.getByRole('button',{name:'Leave Lynk',exact:true}),c.name+' '+role+' dock leave control');
+        if (transport==='error') {
+          assert.match(await status.textContent(),/Rejoin this Lynk/);
+          await assertReachable(header.getByRole('button',{name:'Rejoin this Lynk',exact:true}),c.name+' '+role+' recovery');
+        }
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS compact connection status '+c.name+' '+role+': no geometry shift, live recovery guidance, stage and dock retained');
+    } catch(error) { recordFailure('connection-status-'+c.name+'-'+role,error); }
+    finally { await context.close(); }
+  }
+}
+
 async function recoveryCases(browser,url) {
   const c={name:'room-recovery',width:390,height:844};
   for(const mode of ['throw','full','timeout']) {
@@ -2126,7 +2164,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
