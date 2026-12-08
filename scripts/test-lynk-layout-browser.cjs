@@ -408,7 +408,7 @@ async function webCases(browser,url) {
       await assertActiveCaptureGuard(page);
       const mediaBeforeFirstTap=await page.evaluate(()=>window.fixture.attachments.length);
       await page.getByRole('button',{name:'Chat',exact:true}).click();
-      const firstChat=page.getByRole('dialog',{name:'Chat',exact:true});
+      const firstChat=page.getByRole(c.width >= 1024 ? 'complementary' : 'dialog',{name:'Chat',exact:true});
       await firstChat.waitFor();
       await firstChat.getByRole('button',{name:'Close',exact:true}).click();
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaBeforeFirstTap,'first-tap chat never remounts media');
@@ -492,7 +492,7 @@ async function webCases(browser,url) {
           await more.click();
         }
         await page.locator('button[aria-label="3 raised hands"]:visible').click();
-        const queue=page.getByRole('dialog',{name:/Raised hands/});
+        const queue=page.getByRole(c.width >= 1024 ? 'complementary' : 'dialog',{name:/Raised hands/});
         await queue.waitFor();
         assert.equal(await page.getByRole('group',{name:'Room actions',exact:true}).count(),0,'queue opens after closing overflow');
         await queue.getByRole('button',{name:'Close',exact:true}).click();
@@ -504,7 +504,7 @@ async function webCases(browser,url) {
         await page.getByRole('button',{name:/^Room actions/}).click();
         await page.getByRole('group',{name:'Room actions',exact:true}).getByRole('button',{name:'Audio & camera',exact:true}).click();
       } else await page.getByRole('button',{name:'Audio and camera settings',exact:true}).click();
-      const devices=page.getByRole('dialog',{name:'Audio & camera',exact:true});
+      const devices=page.getByRole(c.width >= 1024 ? 'complementary' : 'dialog',{name:'Audio & camera',exact:true});
       await devices.waitFor();
       await devices.getByLabel('Camera',{exact:true}).selectOption('fixture-camera');
       await devices.getByLabel('Microphone',{exact:true}).selectOption('fixture-microphone');
@@ -521,7 +521,7 @@ async function webCases(browser,url) {
       await page.keyboard.press('Escape');await page.evaluate(()=>window.fixture.outputNotice(null));
       await reactionsToggle.click();
       await page.getByRole('button',{name:'Chat',exact:true}).click();
-      const chat=page.getByRole('dialog',{name:'Chat',exact:true});
+      const chat=page.getByRole(c.width >= 1024 ? 'complementary' : 'dialog',{name:'Chat',exact:true});
       await chat.waitFor();
       const chatButtons=chat.getByRole('button',{name:/^(Close|Send message)$/});
       assert.equal(await reactionButtons.count(),0,'opening chat dismisses picker');
@@ -559,7 +559,7 @@ async function moderationCases(browser,url) {
       },role);
       await tick(page);
       await page.getByRole('button',{name:'Participants',exact:true}).click();
-      const panel=page.getByRole('dialog',{name:'In the room · 12',exact:true});
+      const panel=page.getByRole(c.width >= 1024 ? 'complementary' : 'dialog',{name:'In the room · 12',exact:true});
       await panel.waitFor();
       const guest='Participant 03';
       const mute=panel.getByRole('button',{name:'Mute '+guest,exact:true});
@@ -932,6 +932,26 @@ async function browserChromeCase(browser,url) {
   } catch(error) {await evidence(page,'FAIL-browser-chrome',error);recordFailure('browser-chrome',error)} finally {await context.close()}
 }
 
+async function stageActionOpener(card, name, action) {
+  const direct=card.getByRole('button',{name:action+' '+name,exact:true});
+  if (await direct.isVisible()) return {button:direct,opensPanel:false};
+  return {button:card.getByRole('button',{name:'Video controls for '+name,exact:true}),opensPanel:true};
+}
+
+async function clickStageAction(page, width, card, name, action) {
+  await tick(page);
+  const {button,opensPanel}=await stageActionOpener(card,name,action);
+  await assertReachable(button,action+' '+name);
+  await button.click();
+  if (!opensPanel) return;
+  const panel=page.getByRole(width >= 1024 ? 'complementary' : 'dialog',{name:'Video controls for '+name,exact:true});
+  const item=panel.getByRole('button',{name:action+' '+name,exact:true});
+  await item.waitFor();
+  await assertReachable(item,action+' '+name+' in video controls');
+  await item.click();
+  await panel.waitFor({state:'detached'});
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name};
@@ -945,7 +965,7 @@ async function groupStageCase(browser,url) {
       const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
       await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
       const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
-      const focusButton=initialFocus.getByRole('button',{name:/^Focus /});
+      const {button:focusButton}=await stageActionOpener(initialFocus,'Local Host','Focus');
       const [focusControl]=await dimensions(focusButton);
       assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high');
       assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
@@ -971,11 +991,12 @@ async function groupStageCase(browser,url) {
     assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
     const lastCard=page.locator('[data-stage-card="publisher-29"]');
-    const last=page.getByRole('button',{name:'Focus Participant 29',exact:true});
+    await gallery.focus();await page.keyboard.press('End');await tick(page);
+    assert.equal(await gallery.getAttribute('data-stage-page'),String(pageCount-1),'End reaches the last guest page');
     await lastCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(lastCard,c.name+' last participant');
     await evidence(page,'web-'+c.name+'-last-participant');
-    await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
+    await clickStageAction(page,c.width,lastCard,'Participant 29','Focus');await tick(page);
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate video canvases');
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
     const focused=page.locator('[data-stage-card="publisher-29"][data-focused="true"]');
@@ -987,13 +1008,15 @@ async function groupStageCase(browser,url) {
     const nextCard=page.locator('[data-stage-card="publisher-28"]');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
     await assertFullyVisibleCard(nextCard,c.name+' participant after pinning');
-    await assertReachable(page.getByRole('button',{name:'Focus Participant 28',exact:true}),c.name+' focus after pinning');
+    await assertReachable((await stageActionOpener(nextCard,'Participant 28','Focus')).button,c.name+' focus after pinning');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'browsing after pinning must preserve media mounts');
     // A pinned card has an explicit Unpin action. Toggling it and pinning
     // again changes the view without changing any media ownership.
-    await page.getByRole('button',{name:'Unpin Participant 29',exact:true}).click();await tick(page);
+    await clickStageAction(page,c.width,focused,'Participant 29','Unpin');await tick(page);
     assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'unpin restores host view');
-    await lastCard.scrollIntoViewIfNeeded();await tick(page);await last.click();await tick(page);
+    await gallery.focus();await page.keyboard.press('End');await tick(page);
+    await lastCard.scrollIntoViewIfNeeded();await tick(page);
+    await clickStageAction(page,c.width,lastCard,'Participant 29','Focus');await tick(page);
     await assertFullyVisibleCard(focused,c.name+' repinned participant');
     assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'unpin/repin preserves media mounts');
     await nextCard.scrollIntoViewIfNeeded();await tick(page);
