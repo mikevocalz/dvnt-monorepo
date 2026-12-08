@@ -234,27 +234,50 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       // rendition and decoded frame; publisher capture suspension removes the
       // rendition without disconnecting the peer's audio.
       let unavailableFrame: VideoFrame | undefined;
-      const available = new Computed((effect) => {
-        const config = effect.get(player.video.source.out.config);
-        const frame = effect.get(player.video.out.frame);
-        if (!config || config.stalled) {
-          unavailableFrame = frame;
-          return false;
-        }
-        // The SDK can retain its last frame after a rendition disappears.
-        // Restoration is not usable until a NEW frame arrives for this epoch.
-        return !!frame && frame !== unavailableFrame;
-      });
-      const updateVideo = () => {
-        const value = available.peek() === true;
-        setVideoAvailability(current => current[path] === value ? current : { ...current, [path]: value });
+      let lastFrame: VideoFrame | undefined;
+      let lastFrameAt = -Infinity;
+      let visible = false;
+      let expiry: ReturnType<typeof setTimeout> | undefined;
+      const configSignal = player.video.source.out.config;
+      const frameSignal = player.video.out.frame;
+      const setAvailable = (value: boolean) => {
+        if (visible === value) return;
+        visible = value;
+        setVideoAvailability(current => ({ ...current, [path]: value }));
       };
-      const unsubscribe = available.subscribe(updateVideo);
+      const updateVideo = () => {
+        const config = configSignal.peek();
+        const frame = frameSignal.peek();
+        clearTimeout(expiry);
+        if (!config || !frame) {
+          unavailableFrame = frame;
+          lastFrame = frame;
+          lastFrameAt = -Infinity;
+          setAvailable(false);
+          return;
+        }
+        if (frame === unavailableFrame) return;
+        if (frame !== lastFrame) {
+          lastFrame = frame;
+          lastFrameAt = performance.now();
+          setAvailable(true);
+        }
+        // An explicit rendition removal hides video immediately. A stall hint
+        // alone must not hide a camera that is still producing decoded frames.
+        if (config.stalled) {
+          const remaining = 750 - (performance.now() - lastFrameAt);
+          if (remaining <= 0) setAvailable(false);
+          else expiry = setTimeout(() => setAvailable(false), remaining);
+        }
+      };
+      const unsubscribeConfig = configSignal.subscribe(updateVideo);
+      const unsubscribeFrame = frameSignal.subscribe(updateVideo);
       updateVideo();
       backends.current.set(path, { player, canvas: target, requireAnnouncement, bindAudioOutput, disposeVideo: () => {
         disposeAudio();
-        unsubscribe();
-        available.close();
+        unsubscribeConfig();
+        unsubscribeFrame();
+        clearTimeout(expiry);
         setAudioAvailability(current => {
           if (!(path in current)) return current;
           const next = { ...current }; delete next[path]; return next;

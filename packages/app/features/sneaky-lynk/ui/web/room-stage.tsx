@@ -26,6 +26,8 @@ import { SquareAvatar } from "./room-panels";
 const PURPLE = "#8A40CF";
 
 
+type RegisterCapturePreview = (track: MediaStreamTrack, preview: HTMLVideoElement) => () => void;
+
 export type Tile = {
   key: string;
   name: string;
@@ -35,6 +37,7 @@ export type Tile = {
   isCoHost: boolean;
   /** Local tile only — the camera capture, bound to a `<video>`. */
   videoStream: MediaStream | null;
+  registerCapturePreview?: RegisterCapturePreview;
   /**
    * Remote tile only — MoQ decodes into a `<canvas>`, so a remote participant
    * has no MediaStream to bind. Mounting the canvas is also what starts their
@@ -67,33 +70,85 @@ export function VideoTile({
   stream,
   muted,
   mirror,
+  registerCapturePreview,
   className,
 }: {
   stream: MediaStream | null | undefined;
   muted: boolean;
   mirror?: boolean;
+  registerCapturePreview?: RegisterCapturePreview;
   className: string;
 }) {
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const retryPlayback = useRef<(() => void) | null>(null);
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
-      if (el && el.srcObject !== (stream ?? null)) el.srcObject = stream ?? null;
+      if (!el) return;
+      if (!stream) {
+        el.srcObject = null;
+        return;
+      }
+      // Set these before srcObject: capture can be live while the browser
+      // hasn't started painting this presentation. Do not create another
+      // video or restart the camera just to recover a local preview.
+      el.defaultMuted = muted;
+      el.muted = muted;
+      el.playsInline = true;
+      if (el.srcObject !== stream) el.srcObject = stream;
+      const track = registerCapturePreview ? stream.getVideoTracks()[0] : undefined;
+      const unregister = track ? registerCapturePreview?.(track, el) : undefined;
+      let disposed = false;
+      let pending = false;
+      const clearBlocked = () => { if (!disposed) setPlaybackBlocked(false); };
+      const start = () => {
+        if (disposed || pending || el.srcObject !== stream || !el.paused) return;
+        pending = true;
+        void el.play().then(clearBlocked, () => {
+          if (!disposed && el.srcObject === stream) setPlaybackBlocked(true);
+        }).finally(() => { pending = false; });
+      };
+      const resumeVisible = () => { if (!el.ownerDocument.hidden) start(); };
+      retryPlayback.current = start;
+      clearBlocked();
+      el.addEventListener("loadeddata", start);
+      el.addEventListener("playing", clearBlocked);
+      el.ownerDocument.addEventListener("visibilitychange", resumeVisible);
+      start();
+      return () => {
+        disposed = true;
+        if (retryPlayback.current === start) retryPlayback.current = null;
+        el.removeEventListener("loadeddata", start);
+        el.removeEventListener("playing", clearBlocked);
+        el.ownerDocument.removeEventListener("visibilitychange", resumeVisible);
+        unregister?.();
+        if (el.srcObject === stream) el.srcObject = null;
+      };
     },
-    [stream],
+    [stream, muted, registerCapturePreview],
   );
   return (
-    <video
-      ref={attach}
-      autoPlay
-      playsInline
-      muted={muted}
-      disablePictureInPicture
-      controlsList="nodownload noplaybackrate noremoteplayback"
-      draggable={false}
-      onContextMenu={(event) => event.preventDefault()}
-      onDragStart={(event) => event.preventDefault()}
-      className={className}
-      style={mirror ? { transform: "scaleX(-1)" } : undefined}
-    />
+    <>
+      <video
+        ref={attach}
+        autoPlay
+        playsInline
+        muted={muted}
+        disablePictureInPicture
+        controlsList="nodownload noplaybackrate noremoteplayback"
+        draggable={false}
+        onContextMenu={(event) => event.preventDefault()}
+        onDragStart={(event) => event.preventDefault()}
+        className={className}
+        style={mirror ? { transform: "scaleX(-1)" } : undefined}
+      />
+      {playbackBlocked ? (
+        <div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center p-2 pb-8">
+          <button type="button" aria-label="Show my video" onClick={() => retryPlayback.current?.()} className="pointer-events-auto min-h-11 rounded-lg bg-[#06070D]/90 px-3 py-2 text-center text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">
+            Show my video
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -430,6 +485,7 @@ export function StageTile({ tile }: { tile: Tile }) {
           stream={tile.videoStream}
           muted={tile.isLocal}
           mirror={tile.isLocal}
+          registerCapturePreview={tile.isLocal ? tile.registerCapturePreview : undefined}
           className={`absolute inset-0 h-full w-full bg-[#0b0d14] ${fitVideo ? "object-contain" : "object-cover"}`}
         />
       ) : null}

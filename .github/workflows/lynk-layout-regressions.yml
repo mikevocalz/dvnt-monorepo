@@ -29,6 +29,7 @@ on:
       - 'scripts/test-lynk-native-stage-lifecycle.cjs'
       - 'scripts/test-lynk-native-playback-ownership.cjs'
       - 'scripts/test-lynk-guest-gallery-dom.cjs'
+      - 'scripts/test-lynk-stage-polish-dom.cjs'
       - 'scripts/test-lynk-watermark-dom.cjs'
       - '.github/workflows/lynk-layout-regressions.yml'
   workflow_dispatch:
@@ -64,6 +65,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk-layout/node_modules
         run: |
           node scripts/test-lynk-guest-gallery-dom.cjs
+          node scripts/test-lynk-stage-polish-dom.cjs
           node scripts/test-lynk-watermark-dom.cjs
           node scripts/test-lynk-shell-chrome.cjs
           node --test packages/app/lib/web-chrome.test.ts

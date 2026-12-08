@@ -97,7 +97,11 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     await act(() => player.video.out.stalled.set(true));
     assert.equal(f.latest.publishers[0].videoAvailable, true, 'brief decoder jitter does not flash avatar');
     await act(() => player.video.source.out.config.set({ codec: 'avc1', stalled: true }));
-    assert.equal(f.latest.publishers[0].videoAvailable, false, 'publisher-signaled stalled capture falls back');
+    assert.equal(f.latest.publishers[0].videoAvailable, true, 'a stalled catalog hint does not cover fresh video');
+    await act(() => new Promise(r => setTimeout(r, 800)));
+    assert.equal(f.latest.publishers[0].videoAvailable, false, 'stall without decoded frames becomes an avatar');
+    await act(() => player.video.out.frame.set({ timestamp: 20 }));
+    assert.equal(f.latest.publishers[0].videoAvailable, true, 'a fresh decoded frame restores video even before the catalog hint clears');
     await act(() => connection.paths.set(new Map()));
     assert.equal(player.closed, true); assert.equal(f.latest.publishers.length, 0);
     await act(() => player.video.out.frame.set({ timestamp: 2 }));
