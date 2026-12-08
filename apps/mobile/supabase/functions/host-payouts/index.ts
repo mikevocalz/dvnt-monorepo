@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
         // Next payout estimate from pending payouts
         const { data: nextPayout, error: nextPayoutError } = await supabase
           .from("payouts")
-          .select("release_at")
+          .select("release_at, net_cents")
           .eq("host_id", userId)
           .eq("status", "pending")
           .not("release_at", "is", null)
@@ -174,6 +174,7 @@ Deno.serve(async (req: Request) => {
           balanceVerified,
           payoutHistoryVerified: !payoutHistoryError,
           nextReleaseAt: !nextPayoutError ? nextPayout?.release_at ?? null : null,
+          nextRecordedNetCents: !nextPayoutError ? nextPayout?.net_cents ?? null : null,
           instantAvailableCents,
           instantPayoutEligible: instantAvailableCents > 0,
           payoutsEnabled: !!orgAccount.payouts_enabled,
