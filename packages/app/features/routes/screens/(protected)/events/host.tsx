@@ -1,3 +1,4 @@
+import { OrganizerGuideLink } from "@dvnt/app/components/organizer-guide-link";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
 /**
@@ -374,6 +375,7 @@ export default function HostDashboardScreen() {
         <View style={styles.header}>
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
+          <OrganizerGuideLink />
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
           {draftSection}
@@ -389,6 +391,7 @@ export default function HostDashboardScreen() {
         <View style={styles.header}>
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
+          <OrganizerGuideLink />
         </View>
         <ScrollView
           contentContainerStyle={{ paddingBottom: 48 }}
@@ -425,6 +428,7 @@ export default function HostDashboardScreen() {
       <View style={styles.header}>
         <DetailBackButton />
         <Text style={styles.headerTitle}>Host Dashboard</Text>
+        <OrganizerGuideLink />
       </View>
 
       <ScrollView

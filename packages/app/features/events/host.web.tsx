@@ -433,6 +433,7 @@ export function HostScreen() {
           <ArrowLeft size={18} color="#fff" />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">Host Dashboard</h1>
+        <a href="/organizer-guide/index.html" className="inline-flex min-h-11 items-center text-sm font-semibold text-cyan-300">Organizer guide</a>
       </div>
 
       {accountKey ? (

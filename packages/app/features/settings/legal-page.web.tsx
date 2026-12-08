@@ -135,6 +135,9 @@ export function LegalPage({ slug, title }: LegalPageProps) {
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 py-6">
+        {slug === "faq" && (
+          <a className="mb-4 flex min-h-11 items-center font-semibold text-cyan-300" href="/organizer-guide/index.html">Organizer guide</a>
+        )}
         {!page ? (
           <p className="text-center text-white/50 py-16">Content not available for this page.</p>
         ) : (

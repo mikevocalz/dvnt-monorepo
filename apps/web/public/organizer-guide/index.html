@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Illustrated DVNT organizer help for events, Stripe, teams, tickets and door operations.">
+<title>DVNT Organizer Handbook</title>
+<link rel="stylesheet" href="handbook.css"></head>
+<body>
+<header class="front" id="contents">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">DECEMBER 2026</span></div>
+<h1>Organizer handbook</h1>
+<p class="intro">Create your first event, get paid and run the door. Find the task you’re working on and follow it with DVNT open beside you.</p>
+<div class="quick">
+<a href="#basics">Create an event</a>
+<a href="#setup">Set up Stripe</a>
+<a href="#door">Run the door</a>
+<a href="#payout">Find a payout</a></div>
+<nav class="contents" aria-label="Handbook contents">
+<h2>Find a task</h2>
+<div class="search">
+<label for="search">Search the handbook</label>
+<input id="search" type="search" placeholder="Try coat check, saved draft or payout"></div>
+<p class="nores" role="status" hidden>No matching tasks. Try a shorter search.</p>
+<div class="toc">
+<section>
+<h3>START HERE</h3>
+<a class="topic" href="#host"><span class="num">01</span>Find your dashboard and your drafts</a></section>
+<section>
+<h3>GET READY</h3>
+<a class="topic" href="#setup"><span class="num">02</span>Connect your Stripe account</a></section>
+<section>
+<h3>BUILD THE EVENT</h3>
+<a class="topic" href="#basics"><span class="num">03</span>Create an event and save a draft</a>
+<a class="topic" href="#media"><span class="num">04</span>Add the flyer and event details</a>
+<a class="topic" href="#tickets"><span class="num">05</span>Choose RSVP, tickets and tiers</a>
+<a class="topic" href="#addon"><span class="num">06</span>Sell coat check or another add-on</a>
+<a class="topic" href="#audience"><span class="num">07</span>Set privacy and share the right link</a>
+<a class="topic" href="#lynk"><span class="num">08</span>Host an event with a Sneaky Lynk</a></section>
+<section>
+<h3>MANAGE AN EVENT</h3>
+<a class="topic" href="#event"><span class="num">09</span>Use the single-event dashboard</a></section>
+<section>
+<h3>SELL & INVITE</h3>
+<a class="topic" href="#guests"><span class="num">10</span>Help a guest buy a ticket</a>
+<a class="topic" href="#staff"><span class="num">11</span>Give your team the right access</a>
+<a class="topic" href="#promoter"><span class="num">12</span>Set discount codes and promoter pay</a>
+<a class="topic" href="#attendees"><span class="num">13</span>Find attendees, issue comps and handle transfers</a></section>
+<section>
+<h3>AT THE DOOR</h3>
+<a class="topic" href="#door"><span class="num">14</span>Run check-in and sell at the door</a></section>
+<section>
+<h3>AFTER THE EVENT</h3>
+<a class="topic" href="#report"><span class="num">15</span>Read analytics and export attendance</a>
+<a class="topic" href="#changes"><span class="num">16</span>Edit, postpone, cancel or refund</a>
+<a class="topic" href="#followup"><span class="num">17</span>Set up the post-party email</a></section>
+<section>
+<h3>MONEY & SUPPORT</h3>
+<a class="topic" href="#money"><span class="num">18</span>Find transactions, disputes and receipt settings</a>
+<a class="topic" href="#payout"><span class="num">19</span>Check whether a payout reached your bank</a></section></div></nav>
+<p class="basis">Figures show excerpts of DVNT’s mobile-web interface rendered with sample data. Native-app steps are identified where the layout differs. Reviewed December 7, 2026. Stripe references: <a href="https://docs.stripe.com/connect/hosted-onboarding">Account setup</a> · <a href="https://docs.stripe.com/connect/express-dashboard">Express Dashboard</a>.</p></header>
+<main>
+<article id="host" aria-labelledby="host-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 02</span></span></div>
+<div class="eyebrow">START HERE &nbsp; / &nbsp; 01</div>
+<h2 id="host-heading">Find your dashboard and your drafts</h2>
+<p class="route">Profile → Events → Host Dashboard</p>
+<div class="bodygrid">
+<ol>
+<li>First event? Open the New Post composer and choose Event. The profile shortcut appears once you have events. Sign in with the verified DVNT account that will own this event.</li>
+<li>Returning host? Open your profile, choose Events, then Host Dashboard. Tonight and Upcoming take you to an event. Expand Past for an older event. Use Saved drafts to resume an unfinished editor.</li>
+<li>Tap the draft title to continue. Choose Update draft when you finish editing. The × deletes that saved draft. If the list fails to load, choose Retry drafts and check that you signed in with the same account.</li>
+<li>Read the cards together. Issued this month, Revenue and Scan rate cover your hosting activity. For the guest list or figures for just one night, open that event.</li></ol>
+<figure>
+<img src="images/host.webp" alt="The Saved drafts row opens the unfinished form. The cards below summarize your hosting activity.">
+<figcaption>The Saved drafts row opens the unfinished form. The cards below summarize your hosting activity.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>Hosting tonight? Go straight to “Run the door” in the contents. For bank setup, open “Connect your Stripe account.”</aside>
+<div class="foot">
+<a class="action" href="https://dvntapp.live/feed/events/host">Open Host Dashboard</a>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="setup" aria-labelledby="setup-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 03</span></span></div>
+<div class="eyebrow">GET READY &nbsp; / &nbsp; 02</div>
+<h2 id="setup-heading">Connect your Stripe account</h2>
+<p class="route">Settings → Organizer Payments → Connect with Stripe</p>
+<div class="bodygrid">
+<ol>
+<li>Start from the DVNT account that owns the event. Choose Connect with Stripe. If you meet a “Connect payouts first” message during event creation, save or reopen your draft after setup.</li>
+<li>On Stripe, choose the individual or business details that apply to you. Follow the prompts to confirm contact details, identify the account representative, provide any requested identity documents, and enter the payout bank details. The questions vary by account and country.</li>
+<li>Review the information in Stripe and submit it. When you return to DVNT, look for Account created, Details submitted, Charges enabled and Payouts enabled. A paid event requires both charges and payouts enabled.</li>
+<li>If you left partway, choose Continue Setup. If the page lists missing items, choose Update Verification and complete the listed items before any displayed deadline. For “Stripe is reviewing,” choose Check again. Reopen setup through DVNT if the Stripe link expires.</li></ol>
+<figure>
+<img src="images/setup.webp" alt="Organizer Setup tracks four checks. The blue button opens the next step for this account.">
+<figcaption>Organizer Setup tracks four checks. The blue button opens the next step for this account.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>You are ready when all four checks are complete and DVNT shows “You’re set.” Free RSVP events can be prepared without connecting a bank.</aside>
+<div class="foot">
+<a class="action" href="https://dvntapp.live/feed/events/organizer-setup">Open Organizer Setup</a>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="basics" aria-labelledby="basics-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 04</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 03</div>
+<h2 id="basics-heading">Create an event and save a draft</h2>
+<p class="route">New Post → Event → Basics</p>
+<div class="bodygrid">
+<ol>
+<li>Enter an Event title and choose an Event type. Write a description that answers what happens, who it is for, and what admission includes. For example, “Doors at 10 p.m. The midnight DJ set is included with General Admission.”</li>
+<li>Under When &amp; Where, set Starts, the event time zone, and Ends if known. For a 10 p.m. party ending at 4 a.m., put the end time on the following calendar day. Choose the venue from the address suggestions, or turn on Online event for a virtual gathering.</li>
+<li>Choose Save draft before leaving. Look for the save confirmation. Reopen from Saved drafts and check the title, venue and time. A saved draft is for editing. Publish when the event is ready for its intended audience.</li>
+<li>In the native app, follow Info → Media → Venue → Details → Terms → Review. Use Next to advance. The last action is Create Event. Mobile web uses the scrolling form and a Publish button.</li></ol>
+<figure>
+<img src="images/basics.webp" alt="The example title and description are filled in. Save draft is at the top, beside Saved drafts.">
+<figcaption>The example title and description are filled in. Save draft is at the top, beside Saved drafts.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>If publishing stops at “Almost there,” fix the highlighted field. For paid events also check the minimum ticket price, ticketing agreement and Stripe status.</aside>
+<div class="foot">
+<a class="action" href="https://dvntapp.live/feed/events/create">Open Create event</a>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="media" aria-labelledby="media-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 05</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 04</div>
+<h2 id="media-heading">Add the flyer and event details</h2>
+<p class="route">Create event → Media → More details</p>
+<div class="bodygrid">
+<ol>
+<li>Choose a 9:16 portrait flyer. For a still-only event, use Flyer image. For motion, upload a video up to 60 seconds under Video flyer. Allow video preparation to finish and review the result before publishing.</li>
+<li>When you use video, also supply a still image for places where the video cannot play. Look at the preview and check that the event name, date and venue are legible on a phone.</li>
+<li>Use Additional images for the gallery. Under More details, add tags, dress code, door policy, lineup, perks and any conditions guests should know before buying.</li>
+<li>Publish once the preview, price, audience and dates are correct. Wait for the confirmation. Open the resulting event and check its artwork and ticket choices before sharing.</li></ol>
+<figure>
+<img src="images/media.webp" alt="Put motion artwork on the left and a still image on the right. Both slots accept portrait artwork.">
+<figcaption>Put motion artwork on the left and a still image on the right. Both slots accept portrait artwork.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>If the upload fails, keep the draft. Try the media again and check the preview before submitting. If publishing times out, check Host Dashboard for an existing event before creating another.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="tickets" aria-labelledby="tickets-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 06</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 05</div>
+<h2 id="tickets-heading">Choose RSVP, tickets and tiers</h2>
+<p class="route">Create event → Tickets</p>
+<div class="bodygrid">
+<ol>
+<li>For a free RSVP night, leave Sell tickets off. For an event that issues tickets, enable it. Enter Price (USD), Capacity and Max tickets per person. Paid tickets start at $2.00. Review and accept the ticketing agreement for a paid event.</li>
+<li>For more than one offer, choose + Switch to multiple tiers, then Add tier. Name each one and set its price, quantity and per-person limit. Choose Admission for entry. Standalone products and Service items can be sold separately.</li>
+<li>Use Sales start and Sales end to control when a tier can be bought. Check the event’s time zone. Public tiers appear to buyers, Hidden tiers serve comps or holds, and Locked tiers require the unlock code.</li>
+<li>For early bird pricing, choose a date-based change or a quantity band. When both apply, DVNT gives date-based pricing priority. Check the displayed GA price and sale dates in the buyer view after publishing.</li></ol>
+<figure>
+<img src="images/tickets.webp" alt="One $25 General Admission ticket, a capacity of 80 and a limit of two per person are example settings.">
+<figcaption>One $25 General Admission ticket, a capacity of 80 and a limit of two per person are example settings.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>If a buyer sees sales ended, check the tier’s sales end, inventory, visibility, and the event’s time zone before issuing another ticket.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="addon" aria-labelledby="addon-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 07</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 06</div>
+<h2 id="addon-heading">Sell coat check or another add-on</h2>
+<p class="route">Create event or Edit event → Ticket add-ons</p>
+<div class="bodygrid">
+<ol>
+<li>Create the admission tier first if the extra should be available only with entry. In Ticket add-ons, add the item, name it clearly, choose its type, and set its price and available inventory.</li>
+<li>Under Sold, choose Per ticket for a quantity tied to the ticket count, Per order for one per checkout, or Standalone for an independent purchase. Under Who can buy it, select the eligible tier or Anyone.</li>
+<li>For coat check, select Scanned at the door if staff should redeem a separate QR. For merchandise with variants, enter the sizes or colors you sell and their stock.</li>
+<li>Set the add-on status to On sale, save, then open the event as a buyer and select the intended admission tier. Confirm that the extra appears with the right price.</li></ol>
+<figure>
+<img src="images/addon.webp" alt="Per ticket and General Admission only attach the extra to that tier. A redeemable extra gets its own QR.">
+<figcaption>Per ticket and General Admission only attach the extra to that tier. A redeemable extra gets its own QR.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>Brief door staff on the two codes. Scan admission for entry. Redeem the coat-check or merchandise code when delivering that item.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="audience" aria-labelledby="audience-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 08</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 07</div>
+<h2 id="audience-heading">Set privacy and share the right link</h2>
+<p class="route">Create event → Visibility &amp; audience</p>
+<div class="bodygrid">
+<ol>
+<li>Choose Public for discovery in search and the feed. Choose Link only for an unlisted event anyone with the link can open. Choose Private when only invited guests, comped ticket holders and co-organizers should have access.</li>
+<li>For a private event, add people under Guest list. On the published event, open More (•••) → Invite guests. Forwarding the private event URL alone does not grant access.</li>
+<li>Use Hide event to keep the event out of discovery. To schedule a launch, leave Hide event off and set Go public at in the event’s time zone. Check the age restriction and, for a Sex Party or Sneaky Lynk, decide whether to enable Who’s Going. It starts off for those events.</li>
+<li>For a public or link-only event, open the event page and choose More (•••) → Share event. Test that URL in a signed-out browser and check that the intended tier is available before sending it to your list.</li></ol>
+<figure>
+<img src="images/audience.webp" alt="Link only lets anyone with the URL open the listing, including someone who receives a forwarded link.">
+<figcaption>Link only lets anyone with the URL open the listing, including someone who receives a forwarded link.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>Share the event listing for new buyers. A ticket link or QR from a confirmation email belongs to its individual ticket holder.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="lynk" aria-labelledby="lynk-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 09</span></span></div>
+<div class="eyebrow">BUILD THE EVENT &nbsp; / &nbsp; 08</div>
+<h2 id="lynk-heading">Host an event with a Sneaky Lynk</h2>
+<p class="route">Create event → Media → Sneaky Lynk room</p>
+<div class="bodygrid">
+<ol>
+<li>Select Add an event Lynk when the event should include a private room. Finish the event details, tickets or guest list, and audience settings. Save the draft or publish when ready.</li>
+<li>After publishing, open the event page from the host account. The owner or an accepted co-organizer with admin or editor access can start the room there. Publishing the listing alone does not start a call.</li>
+<li>Ask attendees to sign in, complete verification where required, and join from the event. Tickets or invitations, available room space and your plan’s time and capacity limits determine entry.</li>
+<li>Before guests arrive, use a second authorized participant to check that each person can see and hear the other. On each device, confirm browser camera and microphone access.</li></ol>
+<figure>
+<img src="images/lynk.webp" alt="Selecting Add an event Lynk prepares the room to be created on publish. The host starts it separately.">
+<figcaption>Selecting Add an event Lynk prepares the room to be created on publish. The host starts it separately.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>If someone is waiting, first confirm the host started this event’s room. Then check the guest’s account, ticket or invitation, verification and available space.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="event" aria-labelledby="event-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 10</span></span></div>
+<div class="eyebrow">MANAGE AN EVENT &nbsp; / &nbsp; 09</div>
+<h2 id="event-heading">Use the single-event dashboard</h2>
+<p class="route">Host Dashboard → select an event → Event Tickets</p>
+<div class="bodygrid">
+<ol>
+<li>Open the correct event by title and date. Issued tickets counts issued records, including historical ones. Checked In counts admission check-ins. Awaiting check-in counts eligible admission tickets still waiting.</li>
+<li>Use the gear to edit details, tickets, or the schedule. Save and reopen the event to verify your changes. You can also use More → Edit event from the listing.</li>
+<li>Choose Attendees for a guest or comp, Staff for door access, Promo Codes for discounts, Promoters for tracked sales, and Analytics for totals and exports. Your role determines which tools you see.</li>
+<li>For a recurring party, choose Duplicate Event. Open the new draft, select a new start date, and review the venue, time zone, sale windows, prices and copied offers before you publish.</li></ol>
+<figure>
+<img src="images/event.webp" alt="The gear edits this event. Scan QR Code opens its scanner. The buttons below open tools for this event only.">
+<figcaption>The gear edits this event. Scan QR Code opens its scanner. The buttons below open tools for this event only.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>A dash or “Ticket counts unavailable” means the roster did not load completely. Select Retry before using any count in a report.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="guests" aria-labelledby="guests-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 11</span></span></div>
+<div class="eyebrow">SELL &amp; INVITE &nbsp; / &nbsp; 10</div>
+<h2 id="guests-heading">Help a guest buy a ticket</h2>
+<p class="route">Shared event page → choose an available ticket</p>
+<div class="bodygrid">
+<ol>
+<li>Send the event’s Share event link. A signed-out guest opens an eligible event, picks an available tier and quantity, and reviews the displayed total, fees, extras and refund policy.</li>
+<li>Ask the guest to enter their full name, ticket username, email and phone. Confirm the email spelling because the ticket is delivered there. Complete any additional age or attendee fields shown for that purchase.</li>
+<li>The guest finishes the payment steps offered on their device. A sign-in or a return from the payment provider is not a receipt. Look for ticket confirmation and the email containing the individual QR links.</li>
+<li>If the guest cannot find the ticket, have them check spam, the email they entered and any order confirmation. Use Attendees to look up the holder before asking anyone to buy again.</li></ol>
+<figure>
+<img src="images/guests.webp" alt="Guest checkout uses the email for delivery and a ticket username for lookup. The username does not create a DVNT account.">
+<figcaption>Guest checkout uses the email for delivery and a ticket username for lookup. The username does not create a DVNT account.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>For a guest trying to enter a private event, use Invite guests or issue an appropriate comp. The ordinary share link cannot grant private-event access.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="staff" aria-labelledby="staff-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 12</span></span></div>
+<div class="eyebrow">SELL &amp; INVITE &nbsp; / &nbsp; 11</div>
+<h2 id="staff-heading">Give your team the right access</h2>
+<p class="route">Event Tickets → Staff → Add staff member</p>
+<div class="bodygrid">
+<ol>
+<li>Open Staff and choose Add staff member or the invite icon. Search for the person’s DVNT account, select the matching username, choose a role, then select Add to staff.</li>
+<li>Choose Scanner for check-in and a limited roster. Choose Manager for scanning, full roster access and ticket or event editing. Choose Co-host for manager permissions plus staff management. Only the owner can grant Co-host.</li>
+<li>An owner or co-host can add staff within their permissions. The web Add to staff flow notifies the selected member. Ask staff to sign in on their own device and open this event’s scanner before doors open.</li>
+<li>If a staff member cannot scan, match their signed-in username and event to the entry on your Staff list. Check for a pending or removed assignment. Have them reopen the event online and check access again.</li></ol>
+<figure>
+<img src="images/staff.webp" alt="Choose Scanner for the door, Manager for event editing, or Co-host for someone who also manages staff.">
+<figcaption>Choose Scanner for the door, Manager for event editing, or Co-host for someone who also manages staff.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>A promoter’s sales link does not grant door access. Add the promoter under Staff separately only if they also work the event.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="promoter" aria-labelledby="promoter-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 13</span></span></div>
+<div class="eyebrow">SELL &amp; INVITE &nbsp; / &nbsp; 12</div>
+<h2 id="promoter-heading">Set discount codes and promoter pay</h2>
+<p class="route">Event Tickets → Promo Codes or Promoters</p>
+<div class="bodygrid">
+<ol>
+<li>For a general discount, open Promo Codes → New. Enter the code, choose Percent or Fixed ($), set Value and Max Uses, then save. Check the code on the intended tier before distributing it.</li>
+<li>For a tracked promoter, open Promoters → Add promoter. Select the DVNT member or saved promoter. If the person is external, use Add them by name and supply the available contact details.</li>
+<li>Set Customer discount and Promoter commission independently. Enter a custom promoter code or let DVNT generate one. Review both percentages before saving. Changes apply to future orders.</li>
+<li>Use Copy tracked link to give the promoter their own link. Use Share code or Text code if needed. In Analytics, check Top promo codes and Promoter leaderboard to review attributed activity.</li></ol>
+<figure>
+<img src="images/promoter.webp" alt="These are separate percentages. In this example the guest discount is 10% and the promoter commission is 5%.">
+<figcaption>These are separate percentages. In this example the guest discount is 10% and the promoter commission is 5%.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>An earned commission is a sales record. Confirm payment separately before telling a promoter that money reached their account.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="attendees" aria-labelledby="attendees-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 14</span></span></div>
+<div class="eyebrow">SELL &amp; INVITE &nbsp; / &nbsp; 13</div>
+<h2 id="attendees-heading">Find attendees, issue comps and handle transfers</h2>
+<p class="route">Event Tickets → Attendees</p>
+<div class="bodygrid">
+<ol>
+<li>Search for a holder by name, username or ticket ID. If a guest only knows their checkout contact, use Find ticket by contact while online and enter the complete detail for the current holder. Match the event, tier and status.</li>
+<li>To comp admission, select Comp, choose an active tier and the quantity, then add recipients. A DVNT username delivers to the member’s wallet. An email without an account receives guest ticket links. For a phone number, send each one-time claim link from your own phone.</li>
+<li>The comp flow allows up to three tickets per recipient in a tier, including existing tickets counted toward the limit. Check the result for each recipient. If delivery is uncertain, check the roster before issuing again.</li>
+<li>For a transferable ticket, the holder opens the ticket, chooses Transfer and selects the recipient’s DVNT username. The recipient must accept. While it is pending, the sender can open the pending banner and choose Cancel if available.</li></ol>
+<figure>
+<img src="images/attendees.webp" alt="The Comp button opens issuance. Search accepts a name, @username or ticket ID.">
+<figcaption>The Comp button opens issuance. Search accepts a name, @username or ticket ID.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>For an incorrectly issued free ticket, the owner may see Cancel free ticket. Verify the holder, tier, event and ticket ID, enter the reason, then confirm. A replacement and notification must be handled separately.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="door" aria-labelledby="door-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 15</span></span></div>
+<div class="eyebrow">AT THE DOOR &nbsp; / &nbsp; 14</div>
+<h2 id="door-heading">Run check-in and sell at the door</h2>
+<p class="route">Event Tickets → Scan QR Code</p>
+<div class="bodygrid">
+<ol>
+<li>Before doors open, sign each scanner into its own staff account and open the same event online. Download Offline where available on each device. Recheck downloaded data after cancellations. Keep multiple scanners online whenever possible.</li>
+<li>Scan the admission QR and wait for the result. Admit on a confirmed valid admission. Already scanned means pause and check the prior scan. For refunded, invalid, wrong-event or unverified results, look up the ticket or call the organizer.</li>
+<li>If the camera is unavailable or the phone needs to conserve power, use Guest list · camera off. Find the person, confirm the correct ticket and choose Check in. For manual token entry use Check / redeem. A service or add-on QR is redeemed separately.</li>
+<li>If connectivity drops, offline devices cannot see each other’s new scans. Route offline admissions through one staffed lane where practical. Reconnect, sync queued scans, and review any conflicts before admitting someone a second time.</li>
+<li>For a walk-up sale, open Sell. Choose a tier, quantity, guest email and applicable code. Let the guest complete payment. After issuance, choose Check in now for entry, or Resend tickets if delivery failed.</li></ol>
+<figure>
+<img src="images/door.webp" alt="Guest list · camera off stops camera use. In Scan mode, staff can also paste a ticket token and choose Check / redeem.">
+<figcaption>Guest list · camera off stops camera use. In Scan mode, staff can also paste a ticket token and choose Check / redeem.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>“Payment received” and “Checked in” are separate steps. If payment succeeded but tickets are still being prepared, check the order before attempting another sale.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="report" aria-labelledby="report-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 16</span></span></div>
+<div class="eyebrow">AFTER THE EVENT &nbsp; / &nbsp; 15</div>
+<h2 id="report-heading">Read analytics and export attendance</h2>
+<p class="route">Event Tickets → Analytics</p>
+<div class="bodygrid">
+<ol>
+<li>Open Analytics for the correct event. Read Net revenue, Tickets issued and Checked in. Use the attendance breakdown to distinguish RSVP people, Paid tickets and Going. A buyer can hold multiple tickets.</li>
+<li>For example, 40 paid admissions, 8 valid free or comp admissions and 8 RSVP-only guests make 56 Going. Use actual check-ins to answer “How many came through the door?”</li>
+<li>Use Tier performance to compare offers. Review the promoter leaderboard and promo codes for attributed sales. Keep the event-lifetime revenue split separate from the monthly DVNT platform-fee display.</li>
+<li>Select the download icon at the top right to export attendees as CSV. Open the file, confirm the event and the columns you need, and share it only with staff who need the guest information.</li></ol>
+<figure>
+<img src="images/report.webp" alt="The download icon at top right exports attendees. Going can include comps and free tickets as well as paid tickets and RSVP-only guests.">
+<figcaption>The download icon at top right exports attendees. Going can include comps and free tickets as well as paid tickets and RSVP-only guests.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>If numbers disagree, first match the event, reporting period and unit. One issued credential, a paid admission, a check-in and a bank payout answer different questions.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="changes" aria-labelledby="changes-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 17</span></span></div>
+<div class="eyebrow">AFTER THE EVENT &nbsp; / &nbsp; 16</div>
+<h2 id="changes-heading">Edit, postpone, cancel or refund</h2>
+<p class="route">Event page → More (•••) → event action</p>
+<div class="bodygrid">
+<ol>
+<li>To correct the listing, choose Edit event, change the affected fields, save and reopen the event. For a new edition, use Duplicate event and verify the new draft’s dates and ticket windows.</li>
+<li>For a postponement, choose Postpone event and review the confirmation. DVNT tells attendees the event is postponed and keeps tickets valid. Use Resume event when ready and verify the updated schedule.</li>
+<li>For a full cancellation, the owner chooses Cancel event. The confirmation describes automatic refunds of paid orders, including fees, and attendee notifications. Review the event identity before confirming. Check order and refund statuses afterward.</li>
+<li>For one eligible unused paid ticket, open Event Tickets, locate the holder, choose Refund ticket and confirm the ticket. “Refund started” means processing has begun. For a dispute or an uncertain outcome, check the transaction before taking another action.</li></ol>
+<figure>
+<img src="images/changes.webp" alt="The owner menu separates duplication, postponement, cancellation and deletion. Read the confirmation before choosing.">
+<figcaption>The owner menu separates duplication, postponement, cancellation and deletion. Read the confirmation before choosing.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>Delete event is blocked once tickets exist. Use the event’s cancellation or postponement flow when attendees already hold tickets.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="followup" aria-labelledby="followup-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 18</span></span></div>
+<div class="eyebrow">AFTER THE EVENT &nbsp; / &nbsp; 17</div>
+<h2 id="followup-heading">Set up the post-party email</h2>
+<p class="route">Event page → More → Edit event → Post-party email</p>
+<div class="bodygrid">
+<ol>
+<li>Open the event editor as the owner or a co-host with staff-management access. Save any changes to the event end time first. Scroll to Post-party email.</li>
+<li>Turn on Send a post-party email. Read the timing displayed for this event. If that time has passed, enabling it can schedule delivery on the next processing run.</li>
+<li>Choose Save email setting. Check the saved status and sent/failed counts. Members receive a route to the event’s review section. Guests without accounts receive an invitation to join DVNT.</li>
+<li>To change the opt-in before sending, return to this section, adjust it, and save the email setting again. If the status cannot load, choose Reload email settings before retrying.</li></ol>
+<figure>
+<img src="images/followup.webp" alt="The email control has its own save button. Saved status shows the event’s delivery state and counts.">
+<figcaption>The email control has its own save button. Saved status shows the event’s delivery state and counts.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>The main event Save button and Save email setting apply to different changes. Check the email’s own confirmation before leaving.</aside>
+<div class="foot"><span></span>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="money" aria-labelledby="money-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 19</span></span></div>
+<div class="eyebrow">MONEY &amp; SUPPORT &nbsp; / &nbsp; 18</div>
+<h2 id="money-heading">Find transactions, disputes and receipt settings</h2>
+<p class="route">Settings → Organizer Payments</p>
+<div class="bodygrid">
+<ol>
+<li>Open Transactions for the ledger of charges, fees, refunds and adjustments. Match the order, amount and date when a guest asks about a charge. For an outstanding refund, follow that order’s status.</li>
+<li>Open Disputes &amp; Chargebacks, select the case, and read its reason, amount, current status and evidence deadline. When Respond appears it opens the related order. Follow the case instructions and verify that any required response was submitted.</li>
+<li>Open Bank &amp; Verification to review identity and payout requirements. Use the Stripe-hosted flow for requested documents or banking changes.</li>
+<li>Open Receipt Branding to set the display name, color logo, optional monochrome logo and receipt footer text. Save and check the confirmation. If one image upload failed, verify that image even if other changes saved.</li></ol>
+<figure>
+<img src="images/money.webp" alt="Financial contains Payout History, Transactions and Disputes &amp; Chargebacks. Bank &amp; Verification and Receipt Branding sit below.">
+<figcaption>Financial contains Payout History, Transactions and Disputes &amp; Chargebacks. Bank &amp; Verification and Receipt Branding sit below.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>For ticket or payout support, include the event title, event date and time zone, relevant order or ticket ID, and the message on screen. Keep QR codes, bank details and identity documents out of support email.</aside>
+<div class="foot">
+<a class="action" href="https://dvntapp.live/settings/host-payments">Open Organizer Payments</a>
+<a class="back" href="#contents">Back to contents ↑</a></div></article>
+<article id="payout" aria-labelledby="payout-heading">
+<div class="bar"><span class="brand">DVNT</span><span class="edition">ORGANIZER HANDBOOK <span class="pg"> · 20</span></span></div>
+<div class="eyebrow">MONEY &amp; SUPPORT &nbsp; / &nbsp; 19</div>
+<h2 id="payout-heading">Check whether a payout reached your bank</h2>
+<p class="route">Settings → Organizer Payments → Payout History</p>
+<div class="bodygrid">
+<ol>
+<li>In Organizer Payments, read Balance Overview. Available, Pending and Total Paid describe different stages. If DVNT shows a Next payout estimate, use it as an estimate. Open Payout History for the individual record.</li>
+<li>Match the event title and amount. Pending is awaiting processing. In Transit means the transfer is on its way. For Paid, match the deposit in your bank by amount and date. On Hold or Failed needs investigation.</li>
+<li>If a payout failed, open its message and use Update bank details where prompted. Use Retry payout only if DVNT offers it after the cause has been resolved. If instant payout is offered, read the fee and destination before confirming.</li>
+<li>If an expected payout is missing, check Charges enabled and Payouts enabled, the event end time, refunds or disputes, and the transaction history. Contact support with the event, expected amount and displayed status. The event release date and bank arrival date can differ.</li></ol>
+<figure>
+<img src="images/payout.webp" alt="A payout record shows its status, release date, gross, fees and net. The numbers here are examples. This card does not establish a fee rate.">
+<figcaption>A payout record shows its status, release date, gross, fees and net. The numbers here are examples. This card does not establish a fee rate.</figcaption></figure></div>
+<aside class="note">
+<b>Remember</b>Use the recorded payout status and account-specific estimate when discussing a deposit date. For receipt or payment support, the address shown on DVNT receipts is support@dvntapp.live.</aside>
+<div class="foot">
+<a class="action" href="https://dvntapp.live/settings/host-payouts">Open Payout History</a>
+<a class="back" href="#contents">Back to contents ↑</a></div></article></main>
+<script src="search.js"></script></body></html>
