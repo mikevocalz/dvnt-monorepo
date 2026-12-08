@@ -18,12 +18,21 @@ export function webJoinFeedback(error: ClassifiedError | null) {
   };
 }
 
-export function webConnectionFeedback(state: LynkState) {
-  switch (state) {
-    case "live": return { label: "Connected", attention: false, detail: undefined };
-    case "reconnecting": return { label: "Reconnecting", attention: true, detail: "Restoring your media connection. Your camera and microphone choices stay as you set them." };
-    case "error": return { label: "Media unavailable", attention: true, detail: "Your media connection couldn't be established. Your controls are still below; leave and rejoin when you're ready." };
-    case "ended": return { label: "Disconnected", attention: true, detail: "Your media connection has ended. You can leave using the controls below." };
-    default: return { label: "Connecting media", attention: true, detail: "Connecting room audio and video. Your controls stay available below." };
-  }
+type SessionPhase = "idle" | "connecting" | "connected" | "degraded" | "reconnecting" | "disconnected";
+
+const feedback = {
+  connected: { label: "Connected", tone: "ready" },
+  connecting: { label: "Connecting", tone: "pending" },
+  reconnecting: { label: "Reconnecting", tone: "pending" },
+  degraded: { label: "Weak connection", tone: "pending" },
+  disconnected: { label: "Disconnected", tone: "failed", detail: "Leave the Lynk and rejoin to try again." },
+} as const;
+export type ConnectionFeedback = (typeof feedback)[keyof typeof feedback];
+
+/** A single header status, with terminal transport facts taking precedence. */
+export function webConnectionFeedback(state: LynkState, sessionPhase: SessionPhase = "idle"): ConnectionFeedback {
+  if (state === "error" || state === "ended" || sessionPhase === "disconnected") return feedback.disconnected;
+  if (state === "reconnecting" || sessionPhase === "reconnecting") return feedback.reconnecting;
+  if (sessionPhase === "degraded") return feedback.degraded;
+  return state === "live" ? feedback.connected : feedback.connecting;
 }

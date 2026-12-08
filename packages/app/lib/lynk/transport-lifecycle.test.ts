@@ -230,6 +230,7 @@ test("late joining viewer discovers already-published paths and closes both deco
   view.attachCanvas("lynk/room/alice", {});
   assert.equal(resources.players.length, 1);
   assert.equal(resources.watches.length, 1);
+  assert.equal(resources.players[0].props.announced.peek(), true, "unknown-to-roster peers are discovery gated");
   view.attachCanvas("lynk/room/alice", null);
   await Promise.resolve();
   assert.equal(resources.players[0].closed, true);
@@ -249,6 +250,8 @@ test("admitted host gets a receiver without exact discovery and never fakes live
   assert.notEqual(view.state, "live", "roster membership is not media readiness");
   view.attachCanvas("lynk/room/host", {});
   const player = resources.players.at(-1);
+  assert.equal(player.props.announced.peek(), false, "confirmed peer path must not wait for relay discovery");
+  assert.equal(view.transportState, "live", "a healthy receive relay need not carry active cameras");
   player.video.source.out.config.set({ codec: "avc1" });
   player.video.out.frame.set({ timestamp: 1 });
   view = h.flush();
@@ -256,6 +259,65 @@ test("admitted host gets a receiver without exact discovery and never fakes live
   peers = [];
   h.render(render);
   assert.equal(player.closed, true, "removing admitted roster member releases its receiver");
+  h.unmount();
+});
+
+test("an array of guests can subscribe to each admitted peer independently", () => {
+  reset();
+  const guests = Array.from({ length: 6 }, (_, index) => `guest-${index + 1}`);
+  const roster = ["host", ...guests];
+  const clients = roster.map(ownId => {
+    const hook = new Hooks();
+    const render = (others: string[]) => hook.render(() => useLynkViewer("room", undefined, [...others, "../other-room"]));
+    const others = roster.filter(peer => peer !== ownId);
+    const view = render(others);
+    const before = resources.players.length;
+    for (const other of others) view.attachCanvas(`lynk/room/${other}`, {});
+    const players = resources.players.slice(before);
+    assert.deepEqual(players.map(player => player.props.name), others.map(peer => `lynk/room/${peer}`));
+    assert.ok(players.every(player => player.props.announced.peek() === false));
+    for (const player of players) {
+      player.video.source.out.config.set({ codec: "avc1" });
+      player.video.out.frame.set({ timestamp: 1 });
+    }
+    assert.equal(hook.flush().publishers.filter((peer: any) => peer.videoAvailable).length, 6);
+    return { ownId, players, render, hook };
+  });
+  assert.equal(resources.players.length, 42, "seven clients each receive the six other peers");
+  const leaving = guests.at(-1);
+  for (const { ownId, players, render, hook } of clients) {
+    if (ownId === leaving) {
+      hook.unmount();
+      assert.ok(players.every(player => player.closed));
+    } else {
+      const stillHere = roster.filter(peer => peer !== ownId && peer !== leaving);
+      assert.equal(render(stillHere).publishers.filter((peer: any) => peer.videoAvailable).length, 5);
+      assert.equal(players.filter(player => player.closed).length, 1);
+      assert.equal(players.find(player => player.closed).props.name, `lynk/room/${leaving}`);
+      hook.unmount();
+    }
+  }
+});
+
+test("web conference reports an inbound failure even while local publication is connected", async () => {
+  reset();
+  const h = new Hooks();
+  const view = h.render(() => useLynkBroadcast("room", true));
+  await view.goLive();
+  assert.equal(h.flush().state, "live");
+  const [receive, send] = resources.connections;
+  receive.error.set(new Error("Receive relay failed"));
+  const partial = h.render();
+  assert.equal(partial.state, "error");
+  assert.equal(partial.error, "Receive relay failed");
+  assert.equal(partial.isLive, true, "existing outbound media is not stopped by a receiver failure");
+  assert.equal(send.closed, false);
+  receive.error.set(undefined);
+  receive.status.set("disconnected");
+  assert.equal(h.render().state, "reconnecting");
+  receive.status.set("connected");
+  assert.equal(h.render().state, "live");
+  assert.equal(resources.publications.length, 1, "receive recovery does not recreate the sending pipeline");
   h.unmount();
 });
 

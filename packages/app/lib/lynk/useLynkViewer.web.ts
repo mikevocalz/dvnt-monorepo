@@ -22,12 +22,14 @@ import * as Watch from "@moq/watch";
 import { Signal, Computed, Derived } from "@moq/signals";
 import { useMoqToken } from "./useMoqToken";
 import { useMoqRelayAuthorization } from "./useMoqRelayAuthorization";
-import { deriveLynkState } from "./lynkState";
+import { deriveLynkState, type LynkState } from "./lynkState";
 import { useSignalValue, useSignalSetKey } from "./moq-signals-react";
 import type { LynkPublisher, LynkViewerBase } from "./types";
 import type { AudioOutputRouter } from "./audio-output-router";
 
 export interface UseLynkViewerResult extends LynkViewerBase {
+  /** Relay health alone; an empty room is not a broken receive connection. */
+  transportState: LynkState;
   /** Attach/detach a `<canvas>` for a publisher path. Pass `null` to detach. */
   attachCanvas: (path: string, canvas: HTMLCanvasElement | null) => void;
 }
@@ -44,6 +46,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
   const backends = useRef(new Map<string, {
     player: Watch.Player;
     canvas: Signal<HTMLCanvasElement | undefined>;
+    requireAnnouncement: Signal<boolean>;
     disposeVideo: () => void;
     bindAudioOutput: (output?: AudioOutputRouter) => void;
   }>());
@@ -122,11 +125,23 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
   // The SDK can still subscribe to a known authorized path. Never make the
   // admitted roster wait for an exact announcement before mounting its player.
   const expectedKey = [...new Set(expectedPeerIds.filter(peer => /^[a-zA-Z0-9_-]+$/.test(peer)))].sort().join("\n");
+  const hasToken = !!token;
+  const rosterPaths = useMemo(() => new Set(
+    hasToken && namespace && expectedKey ? expectedKey.split("\n").map(peer => `${namespace}/${peer}`) : [],
+  ), [hasToken, namespace, expectedKey]);
+  const rosterPathsRef = useRef(rosterPaths);
+  rosterPathsRef.current = rosterPaths;
+
+  useEffect(() => {
+    for (const [path, entry] of backends.current) {
+      entry.requireAnnouncement.set(!rosterPaths.has(path));
+    }
+  }, [rosterPaths]);
   const publishers = useMemo<LynkPublisher[]>(() => {
     const out: LynkPublisher[] = [];
     const announced = new Set(announcedKey ? announcedKey.split("\n") : []);
     const candidates = new Set(announced);
-    if (token && namespace) for (const peer of expectedKey ? expectedKey.split("\n") : []) candidates.add(`${namespace}/${peer}`);
+    for (const path of rosterPaths) candidates.add(path);
     for (const path of candidates) {
       if (!path) continue;
       if (namespace && !path.startsWith(namespace + "/")) continue;
@@ -135,7 +150,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       out.push({ path, peerId, videoAvailable: videoAvailability[path] === true, ...(audioAvailability[path] ? { audioAvailable: true } : {}), ...(announced.has(path) ? {} : { announced: false }) });
     }
     return out;
-  }, [announcedKey, namespace, videoAvailability, audioAvailability, expectedKey, !!token]);
+  }, [announcedKey, namespace, videoAvailability, audioAvailability, rosterPaths]);
 
   // Detach backends once neither the admitted roster nor discovery retains them.
   useEffect(() => {
@@ -171,6 +186,11 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       }
       if (!reload || reloadRef.current !== reload || ended) return;
       const target = new Signal<HTMLCanvasElement | undefined>(canvas);
+      // A relay can negotiate discovery yet fail to announce an admitted peer.
+      // The exact path from the roster is sufficient to try subscribing: the
+      // room-scoped relay grant still authorizes every request. Discovery-only
+      // paths continue to wait for announcements.
+      const requireAnnouncement = new Signal(!rosterPathsRef.current.has(path));
       const audioReady = new Signal(!audioOutputRef.current);
       const outputVolume = new Derived([audioReady, volumeSignal.current], (ready, volume) => ready ? volume : 0);
       const player = new Watch.Player({
@@ -178,6 +198,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         probe: reload.probe,
         name: Moq.Path.from(path),
         enabled: true,
+        announced: requireAnnouncement,
         canvas: target,
         // "instant" also disables audio; zero delay preserves conversation.
         delay: Moq.Time.Milli.zero,
@@ -226,7 +247,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
       };
       const unsubscribe = available.subscribe(updateVideo);
       updateVideo();
-      backends.current.set(path, { player, canvas: target, bindAudioOutput, disposeVideo: () => {
+      backends.current.set(path, { player, canvas: target, requireAnnouncement, bindAudioOutput, disposeVideo: () => {
         disposeAudio();
         unsubscribe();
         available.close();
@@ -265,16 +286,19 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
     reloadRef.current = null;
   }, []);
 
-  const state = deriveLynkState({
-    hasToken: !!token,
+  const statusInputs = {
+    hasToken,
     connection: reload ? status : undefined,
-    hasMedia: publishers.some(p => p.announced !== false || p.videoAvailable || p.audioAvailable),
     ended,
     error: !!error,
-  });
+  };
 
   return {
-    state,
+    state: deriveLynkState({
+      ...statusInputs,
+      hasMedia: publishers.some(p => p.announced !== false || p.videoAvailable || p.audioAvailable),
+    }),
+    transportState: deriveLynkState({ ...statusInputs, hasMedia: true }),
     error,
     publishers,
     viewerCount: 0, // wired by the screen from existing room presence (useRoomEvents)

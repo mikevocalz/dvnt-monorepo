@@ -120,6 +120,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     assert.notEqual(f.latest.state, 'live', 'membership alone is not usable media');
     await act(() => f.latest.attachCanvas('lynk/room/host', canvas));
     const hostPlayer = f.players.at(-1);
+    assert.equal(hostPlayer.props.announced.peek(), false, 'the real SDK is allowed an exact roster-backed subscription without an announcement');
     await act(() => hostPlayer.audio.out.context.set({ state: 'running', sinkId: 'speakers', async setSinkId(id) { this.sinkId = id; } }));
     assert.equal(f.latest.publishers[0].audioAvailable, true, 'no-discovery audio is not mislabeled muted');
     assert.equal(f.latest.state, 'live', 'audio-only no-discovery reception counts as live');

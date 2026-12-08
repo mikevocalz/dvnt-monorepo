@@ -67,7 +67,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
         export const useMoqToken=(room,intent,enabled)=>({token:room&&enabled?{expiresAt:new Date(Date.now()+120000).toISOString(),relayUrl:'https://example.invalid/'+room+'?jwt='+globalThis.__webCaptureSdk.tokenVersion,path:'lynk/'+room+'/self',peerId:'self'}:null,error:null});
       ` : name === './useLynkViewer.web' ? `
         const f=globalThis.__webCaptureSdk;const leave=()=>f.viewerLeaves++;const publishers=[{path:'lynk/room/peer',peerId:'peer'}];
-        const viewer={state:'live',error:null,publishers,viewerCount:1,attachCanvas(){},leave};export const useLynkViewer=()=>viewer;
+        const viewer={state:'live',transportState:'live',error:null,publishers,viewerCount:1,attachCanvas(){},leave};export const useLynkViewer=()=>viewer;
       ` : name === '@moq/net' ? `
         const f=globalThis.__webCaptureSdk;const{Signal}=f.Signals;
         export class Connection{constructor(props){this.props=props;this.closed=false;this.status=new Signal('connected');this.error=new Signal(undefined);this.origin=new Signal({});this.bandwidth=new Signal({});f.connections.push(this)}close(){this.closed=true}}
