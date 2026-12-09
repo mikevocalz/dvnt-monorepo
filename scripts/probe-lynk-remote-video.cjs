@@ -28,7 +28,7 @@ require('./lynk-orientation-build.cjs').checkInstalledPublisher(root, path.join(
   await new Promise(resolve=>server.on('listening',resolve));
   let browser;
   try {
-    browser=await chromium.launch({headless:true,...(process.env.LYNK_CHROMIUM_PATH?{executablePath:process.env.LYNK_CHROMIUM_PATH}:{})});
+    browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required'],...(process.env.LYNK_CHROMIUM_PATH?{executablePath:process.env.LYNK_CHROMIUM_PATH}:{})});
     const page=await browser.newPage();
     page.on('pageerror',e=>console.error('browser error:',e));
     page.on('console',m=>{if(m.type()==='error')console.error('browser:',m.text())});
@@ -53,6 +53,7 @@ require('./lynk-orientation-build.cjs').checkInstalledPublisher(root, path.join(
     const wireVersion=Number(process.env.LYNK_WIRE_VERSION||3);
     assert.ok([1,2,3].includes(wireVersion),'Supported diagnostic wire versions are 1, 2 and 3');
     const rows=[];
+    const audioProbe=process.env.LYNK_PROBE_AUDIO==='1';
     const captureModes=process.env.LYNK_CAPTURE_MODES?.split(',')||['processor','worker','fallback'];
     for(const codec of codecs)for(const captureMode of captureModes)for(const {hiddenOrientation,missingOrientation} of
       captureMode==='fallback'?[{hiddenOrientation:false,missingOrientation:false}]:[
@@ -62,7 +63,7 @@ require('./lynk-orientation-build.cjs').checkInstalledPublisher(root, path.join(
       ]) {
       await page.goto(address);
       await page.waitForFunction(()=>events.filter(e=>e.type==='ready').length===2);
-      await page.evaluate(args=>{const pair=new MessageChannel();document.querySelector('#sender').contentWindow.postMessage({type:'start',role:'sender',...args},'*',[pair.port1]);document.querySelector('#receiver').contentWindow.postMessage({type:'start',role:'receiver',...args},'*',[pair.port2]);},{codec,captureMode,hiddenOrientation,missingOrientation,wireVersion});
+      await page.evaluate(args=>{const pair=new MessageChannel();document.querySelector('#sender').contentWindow.postMessage({type:'start',role:'sender',...args},'*',[pair.port1]);document.querySelector('#receiver').contentWindow.postMessage({type:'start',role:'receiver',...args},'*',[pair.port2]);},{codec,captureMode,hiddenOrientation,missingOrientation,wireVersion,audioProbe});
       await page.waitForFunction(()=>events.some(e=>e.type==='error')||events.filter(e=>e.type==='started').length===2);
       const errors=await page.evaluate(()=>events.filter(e=>e.type==='error'));assert.deepEqual(errors,[]);
       const sender=page.frames().find(f=>f.name()==='sender')||page.frames()[1];
@@ -80,6 +81,15 @@ require('./lynk-orientation-build.cjs').checkInstalledPublisher(root, path.join(
         await receiver.waitForFunction(expected=>{const r=window.readRemote();return r.decodedCount>0 && r.canvas.width===expected.width&&r.canvas.height===expected.height&&r.canvas.colors===expected.colors;},local.expected,{timeout:5000}).catch(()=>{});
         const remote=await receiver.evaluate(()=>window.readRemote());
         const row={codec,wireVersion,captureMode,hiddenOrientation,missingOrientation,scenario,local,remote};rows.push(row);console.log(JSON.stringify(row));
+      }
+      if (audioProbe) {
+        let priorBytes=0;
+        for(let sample=0;sample<3;sample++) {
+          await receiver.waitForFunction(bytes=>{const audio=window.readAudio();return audio.bytes>bytes && audio.rms>0.01},priorBytes,{timeout:12000});
+          priorBytes=await receiver.evaluate(()=>window.readAudio().bytes);
+          await page.waitForTimeout(200);
+        }
+        console.log('PASS remote receiver decoded non-silent audio alongside video',codec,captureMode);
       }
       await sender.evaluate(()=>window.stopClient());
     }

@@ -28,7 +28,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { filterDiscoveryRooms, roomFormats, type RoomFormat } from "../sneaky-lynk/discovery-filter";
-import { discoveryUnavailableReason } from "../sneaky-lynk/discovery-room-state";
 import { MessageFilterTabs } from "./message-filter-tabs.web";
 import { useRouter } from "solito/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,12 +49,13 @@ import {
   Video,
   Headphones,
   ArrowUpRight,
+  Ticket,
 } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
 import { useMessagesSheetsStore } from "@dvnt/app/lib/stores/messages-sheets-store";
 import { NewMessageScreen } from "./new-message.web";
 import { NewGroupScreen } from "./new-group.web";
-import { useLynkDiscovery, discoveryRoomState, type LynkRecord } from "@dvnt/app/features/sneaky-lynk";
+import { useLynkDiscovery, discoveryRoomState, discoveryUnavailableReason, discoveryEventEntry, type LynkRecord } from "@dvnt/app/features/sneaky-lynk";
 
 import { messagesApi as messagesApiClient } from "@dvnt/app/lib/api/messages-impl";
 import {
@@ -133,6 +133,11 @@ function SneakyLynkTab() {
       showToast("info", unavailable.title, unavailable.body);
       return;
     }
+    const eventEntry = discoveryEventEntry(r);
+    if (eventEntry) {
+      router.push(`/feed/events/${eventEntry.eventId}`);
+      return;
+    }
     const query = new URLSearchParams({
       title: r.title || "",
       hasVideo: r.hasVideo ? "1" : "0",
@@ -146,10 +151,12 @@ function SneakyLynkTab() {
   const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#379ED8]";
   const roomCard = (room: LynkRecord) => {
     const roomState = discoveryRoomState(room);
-    const { ended, live, countKnown, label, actionable, actionLabel } = roomState;
+    const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = roomState;
     const unavailable = discoveryUnavailableReason(roomState);
     const unavailableId = `lynk-card-reason-${room.id}`;
-    const visibilityLabel = room.isPublic ? "Public" : "Private";
+    const eventEntry = discoveryEventEntry(room);
+    const actionLabel = eventEntry && roomActionLabel ? eventEntry.actionLabel : roomActionLabel;
+    const visibilityLabel = eventEntry?.visibilityLabel ?? (room.isPublic ? "Public" : "Private");
     const hostName = room.host?.displayName || room.host?.username || "Host";
     const lead = live && room === liveRooms[0];
     const portraitSize = lead ? "absolute inset-y-0 right-0 h-full w-[58%]" : "relative h-12 w-12 shrink-0 rounded-xl";
@@ -177,13 +184,13 @@ function SneakyLynkTab() {
           <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-[#FC253A]/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
             {live && <span className="h-1.5 w-1.5 rounded-full bg-[#FC253A]" />}{label}
           </span>
-          <span className="flex items-center gap-1 text-white/60">{room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
+          <span className="flex items-center gap-1 text-white/60">{eventEntry ? <Ticket size={12} /> : room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
           <span className={`flex items-center gap-1 ${lead ? "rounded-md bg-[#19141c] px-2 py-1 text-white/90" : "ml-auto text-white/60"}`}>{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
         </span>
         <span className={`flex min-w-0 items-start gap-3 ${lead ? "mt-auto w-[62%] pt-6" : ""}`}>
           {!lead && portrait}
           <span className="min-w-0">
-            <span className={`break-words font-bold leading-tight tracking-tight text-white ${lead ? "line-clamp-3 text-[32px] sm:text-[40px]" : "block text-xl"}`}>{room.title || "Untitled Lynk"}</span>
+            <span className={`block break-words font-bold leading-tight tracking-tight text-white ${lead ? "line-clamp-3 text-[32px] sm:text-[40px]" : "text-xl"}`}>{room.title || "Untitled Lynk"}</span>
             <span className="mt-1 block truncate text-xs text-white/70">Hosted by {hostName}</span>
           </span>
         </span>
@@ -497,7 +504,8 @@ export function MessagesScreen() {
   const deletingId = useMessagesTabStore((s) => s.deletingId);
   const setDeletingId = useMessagesTabStore((s) => s.setDeletingId);
 
-  // The dedicated Lynks link is an inbox tab, not a username route.
+  // A link that names a tab opens it: leaving a Lynk returns to the Lynks
+  // tab, as on native, instead of whichever tab the store last held.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
     if (requested === "lynk" || requested === "requests" || requested === "primary") setActiveTab(requested);

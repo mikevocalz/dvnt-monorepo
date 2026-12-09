@@ -9,7 +9,8 @@ import { useDeleteEvent } from "@dvnt/app/lib/hooks/use-events";
 import { ShareEventToStoryMenuItem } from "./ui/share-event-to-story.web";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
-import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
+import { canHostEventLynk, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
+import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { canEditEvent, canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-role";
 /**
@@ -570,6 +571,8 @@ export function EventDetailScreen() {
     tickets: myTickets = [],
     isPending: ticketsPending,
     isError: ticketsFailed,
+    isFetching: ticketsFetching,
+    refetch: refetchAdmissionTickets,
   } = useMyTicketStatusForEvent(eventId);
   const { checkout, isLoading: isCheckingOut } = useTicketCheckout();
   // Authed RSVP for free, tier-less events (no checkout sheet to open).
@@ -829,6 +832,26 @@ export function EventDetailScreen() {
     onError: (message) => showToast("error", "Couldn't open the Lynk", message),
   });
   const openEventLynk = lynkEntry.open;
+
+  // A ticketed Sneaky Lynk event: the ticket is the pass, so the card shows the
+  // guest their ticket, the start and whether the room is live. Every other
+  // event keeps the card it had.
+  const lynkGuestCard = !!e?.lynkRoomId && !mayHostLynk && isSneakyLynkEvent(e) && e.ticketingEnabled === true;
+  const lynkStartsAt: string | null = e?.fullDate || null;
+  const lynkLive = useEventLynkLive(e?.lynkRoomId, {
+    enabled: lynkGuestCard && e?.status !== "cancelled" && !eventEnded(e),
+    startsAt: lynkStartsAt,
+  });
+  const goToTickets = () => {
+    const section = document.getElementById("event-tickets");
+    if (!section) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    section.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    // Focus follows the scroll so keyboard and screen-reader users land on the
+    // purchase action, or on the section when sales have no action to offer.
+    const action = section.querySelector<HTMLElement>('[data-testid="event-purchase-action"]:not([disabled])');
+    (action ?? section).focus({ preventScroll: true });
+  };
 
   if (!e && resolving) return <Centered>Loading…</Centered>;
   if (!e) {
@@ -1504,7 +1527,7 @@ export function EventDetailScreen() {
             </div>
           ) : null}
 
-          <div data-testid="event-purchase" role="group" aria-label="Ticket selection and purchase">
+          <div id="event-tickets" tabIndex={-1} className="scroll-mt-24 outline-none" data-testid="event-purchase" role="group" aria-label="Ticket selection and purchase">
             {/* Choose a ticket here, then continue with the adjacent action.
                 Selection alone does not open a second purchase flow. The live
                 ticket_types query (useTicketTypes) is the source of truth for
@@ -1941,6 +1964,18 @@ export function EventDetailScreen() {
                 mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
                 isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
                 isOpening={lynkEntry.isOpening}
+                guest={lynkGuestCard ? {
+                  hasTicket: hasAdmissionTicket,
+                  ticketUnknown: !hasAdmissionTicket && (ticketsPending || identityPending || (ticketsFailed && ticketsFetching)),
+                  ticketLookupFailed: ticketsFailed,
+                  startsAt: lynkStartsAt,
+                  startLabel: lynkStartsAt ? fmt(lynkStartsAt, e.event_tz, e.is_online ?? e.isOnline) : null,
+                  live: lynkLive,
+                  ended: eventEnded(e),
+                  cancelled: isCancelledEvent,
+                  hostNoShow: e.hostNoShow === true,
+                } : null}
+                onBuy={goToTickets}
                 onOpen={() => {
                   if (!isAuthenticated) {
                     router.push(loginPathWithReturn(`/feed/sneaky-lynk/room/${e.lynkRoomId}`));
@@ -1948,7 +1983,7 @@ export function EventDetailScreen() {
                   }
                   void openEventLynk();
                 }}
-                onRetry={() => void lynkHost.refetch()} />
+                onRetry={() => { if (mayHostLynk) void lynkHost.refetch(); else void refetchAdmissionTickets(); }} />
             </Section>
           ) : null}
 

@@ -12,9 +12,8 @@
  * renderer rather than the same component forked.
  *
  * HARD CONVENTIONS: raw semantic HTML + Tailwind className only, no
- * <View>/<Text>. Video fills by default with optional viewer fit; room controls
- * are circular and avatars are
- * rounded SQUARES.
+ * <View>/<Text>. Video fills by default with optional viewer fit; room controls and avatars
+ * use rounded squares.
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -22,6 +21,7 @@ import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide
 
 import { createPortal } from "react-dom";
 import { SidePanel, SquareAvatar } from "./room-panels";
+import { PLANS } from "@dvnt/app/lib/subscription/plans";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -63,6 +63,7 @@ export type Tile = {
    *  Discord mark who is talking. Without it a silent grid gives no clue where
    *  to look. */
   isSpeaking?: boolean;
+  /** Remote tile only — the roster's raised-hand flag for this member. */
   isHandRaised?: boolean;
 };
 
@@ -154,7 +155,7 @@ export function VideoTile({
       />
       {playbackBlocked ? (
         <div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center p-2 pb-8">
-          <button type="button" aria-label="Show my video" onClick={() => retryPlayback.current?.()} className="pointer-events-auto min-h-11 rounded-lg bg-[#06070D]/90 px-3 py-2 text-center text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">
+          <button type="button" aria-label="Show my video" onClick={() => retryPlayback.current?.()} className="pointer-events-auto min-h-11 rounded-lg bg-[#06070D]/90 px-3 py-2 text-center text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">
             Show my video
           </button>
         </div>
@@ -163,42 +164,50 @@ export function VideoTile({
   );
 }
 
+const DOCK_KEY = "flex h-12 w-11 min-[360px]:w-12 sm:w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] leading-3 font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8] [&>svg]:size-[19px]";
+
 export function ControlButton({
   onClick,
   active,
+  off,
   danger,
   disabled,
   label,
+  caption,
   children,
 }: {
   onClick: () => void;
   active?: boolean;
+  /** The microphone or camera this button controls is off. */
+  off?: boolean;
   danger?: boolean;
   disabled?: boolean;
   label: string;
+  caption: string;
   children: React.ReactNode;
 }) {
   const bg = danger
-    ? "bg-[#FC253A] hover:bg-[#FC253A]"
-    : active
-      ? "bg-white/15 hover:bg-white/25"
-      : "bg-white/30 hover:bg-white/40";
+    ? "bg-[#B91D35] hover:bg-[#A51B30]"
+    : off
+      ? "bg-white/8 text-white/75 hover:bg-white/15"
+      : active
+        ? "bg-[#379ED8]/20 text-white ring-1 ring-inset ring-[#379ED8]/45 hover:bg-[#379ED8]/25"
+        : "bg-white/10 hover:bg-white/20";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={label}
+      aria-label={label.toLowerCase().includes(caption.toLowerCase()) ? label : `${caption}. ${label}`}
       // Toggle state was colour-only; expose it so a screen reader can tell a
       // muted mic from a live one. `danger` (Leave) is an action, not a toggle,
       // so it stays unpressed.
       aria-pressed={danger ? undefined : !!active}
-      // Circular by this screen's own convention ("control buttons circular"),
-      // which the design system allows alongside status dots and the shutter.
       title={label}
-      className={`flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 shrink-0 items-center justify-center rounded-full text-white transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF] sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 ${bg}`}
+      className={`${DOCK_KEY} ${bg}`}
     >
       {children}
+      <span aria-hidden="true">{caption}</span>
     </button>
   );
 }
@@ -267,7 +276,7 @@ export function ReactionBar({ onSend }: { onSend: (emoji: string) => void }) {
           type="button"
           onClick={() => onSend(emoji)}
           aria-label={`React ${emoji}`}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
         >
           {emoji}
         </button>
@@ -317,8 +326,8 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
         aria-controls={open ? paletteId : undefined}
         title="Reactions"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-11 w-11 min-[360px]:h-12 min-[360px]:w-12 sm:h-14 sm:w-14 [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:w-11 items-center justify-center rounded-full bg-white/15 text-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
-      ><Smile size={24} aria-hidden="true" /></button>
+        className={`${DOCK_KEY} ${open ? "bg-[#379ED8]/20" : "bg-white/10 hover:bg-white/20"}`}
+      ><Smile aria-hidden="true" /><span aria-hidden="true">React</span></button>
       {open ? (
         <div ref={paletteRef} id={paletteId} role="group" aria-label="Choose a reaction" className="absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[calc(100%-16px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#090b15] p-1">
           <ReactionBar onSend={(emoji) => { onSend(emoji); setOpen(false); buttonRef.current?.focus({ preventScroll: true }); }} />
@@ -372,13 +381,14 @@ export function TimeUpDialog({
         </span>
         <h2 className="text-center text-xl font-bold text-white">Time&apos;s up</h2>
         <p className="mt-2 text-center text-sm text-white/60">
-          Your session reached the 5-minute limit on the free plan. Upgrade to
+          This Lynk reached the free plan&apos;s{" "}
+          {PLANS.free.entitlements.sessionMinutes}-minute limit. Upgrade to
           host bigger, longer Lynks.
         </p>
         <button
           type="button"
           onClick={onUpgrade}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
           style={{ backgroundColor: PURPLE }}
         >
           <Zap size={16} aria-hidden="true" /> Upgrade plan
@@ -386,7 +396,7 @@ export function TimeUpDialog({
         <button
           type="button"
           onClick={onLeave}
-          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]"
+          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
         >
           Leave Lynk
         </button>

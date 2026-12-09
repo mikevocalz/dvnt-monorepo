@@ -13,6 +13,7 @@ import { isLynkRtcPublisher, LYNK_RTC_TRANSPORT, provisionLynkRtc } from "../_sh
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { CALL_HUMAN_CAPACITY } from "../_shared/call-capacity.ts";
+import { admitWithSeatRecovery } from "../_shared/lynk-seat-recovery.ts";
 import {
   creatorStandingRefusal,
   resolveCreatorStanding,
@@ -411,7 +412,7 @@ Deno.serve(async (req) => {
         return errorResponse("conflict", "This Lynk's session has ended", {
           reason: "session_expired",
           endsAt: room.ends_at,
-          isHost: userId === room.host_id,
+          isHost: userId === room.created_by,
         });
       }
 
@@ -423,8 +424,10 @@ Deno.serve(async (req) => {
       // transaction. The old count → insert → recount flow permitted two
       // concurrent joins to claim the last seat and reuse "Anon N".
       // Already-admitted reconnects retain their role and anonymous identity.
-      const { data: admittedMember, error: admitError } = await supabase.rpc(
-        "lynk_admit_member_atomic",
+      // A full room first gives back seats held by guests who vanished without
+      // leaving, then is asked once more.
+      const { data: admittedMember, error: admitError } = await admitWithSeatRecovery(
+        supabase,
         {
           p_room_id: internalRoomId,
           p_user_id: userId,
@@ -442,13 +445,13 @@ Deno.serve(async (req) => {
               reason: "room_full",
               current: admittedMember.current,
               max: admittedMember.max,
-              isHost: userId === room.host_id,
+              isHost: userId === room.created_by,
             });
           case "room_ended":
             return errorResponse("conflict", "This Lynk's session has ended", {
               reason: "session_expired",
               endsAt: room.ends_at,
-              isHost: userId === room.host_id,
+              isHost: userId === room.created_by,
             });
           case "room_not_found":
             return errorResponse("not_found", "Room not found");

@@ -87,7 +87,13 @@ export function discoveryRoomState(room: DiscoveryRoom, now = Date.now(), monoto
     actionLabel: live ? full ? "Check room" : "Join" : canResume ? room.availability === "scheduled" ? "Start" : "Resume" : undefined };
 }
 
-export function discoveryUnavailableReason(state: ReturnType<typeof discoveryRoomState>): { title: string; body: string } | null {
+export type DiscoveryRoomStateResult = ReturnType<typeof discoveryRoomState>;
+
+/**
+ * Why a card cannot be opened, for its toast and its screen-reader hint.
+ * A card that cannot be joined still answers a tap instead of ignoring it.
+ */
+export function discoveryUnavailableReason(state: DiscoveryRoomStateResult): { title: string; body: string } | null {
   if (state.actionable) return null;
   if (state.ended) return { title: "Lynk ended", body: "This Lynk has ended and can't be joined." };
   switch (state.label) {

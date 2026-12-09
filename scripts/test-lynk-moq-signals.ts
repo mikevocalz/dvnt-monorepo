@@ -217,7 +217,14 @@ test("real signals: asynchronous initial discovery, replacement, withdrawal, and
   assert.deepEqual(h.value.publishers, []);
   await h.settle();
   assert.deepEqual(h.value.publishers.map((p: any) => p.path), ["lynk/room/alice"]);
-  const attach = h.value.attachCanvas; attach("lynk/room/alice", {});
+  const attach = h.value.attachCanvas;
+  const target = {};
+  attach("lynk/room/alice", target);
+  attach("lynk/room/alice", null);
+  assert.equal(resources.players[0].props.canvas.peek(), target, "same-commit ref churn never clears the playing canvas");
+  attach("lynk/room/alice", target);
+  await Promise.resolve();
+  assert.equal(resources.players.length, 1);
   h.value.setMuted(true); await h.settle();
   assert.equal(h.value.attachCanvas, attach);
   assert.equal(resources.players[0].props.muted.peek(), true);

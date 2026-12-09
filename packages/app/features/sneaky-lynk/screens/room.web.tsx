@@ -41,7 +41,7 @@
  * <View>/<Text>. State = Zustand (`useRoomUIStore` + shared `useRoomStore`, no
  * useState). LISTS = TanStack Virtual (the listener grid). Avatars are rounded
  * SQUARES. Navigation via solito `useRouter`; `id` via solito `useParams`.
- * bg #06070d, accent cyan #3FDCFF.
+ * bg #06070d, accent cyan #379ED8.
  */
 
 import { useEffect, useRef, useCallback, useState } from "react";
@@ -70,6 +70,7 @@ import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
 import { PreJoinSetup } from "../ui/web/PreJoinSetup";
 import { CaptureErrorBanner } from "../ui/web/CaptureErrorBanner";
+import { RoomRejoinAction } from "../ui/web/RoomRejoinAction";
 import { useSpeakingDetection } from "@dvnt/app/lib/lynk/useSpeakingDetection.web";
 import { useSpeakingPresence } from "@dvnt/app/lib/lynk/useSpeakingPresence";
 import { speakingSenderId } from "@dvnt/app/lib/lynk/speaking-presence";
@@ -80,6 +81,7 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { sneakyLynkApi } from "../api/supabase";
+import { reportLynkRoom } from "../api/report-room";
 import { getRoomEntryStatus } from "../room-entry-status";
 import { eventWaitingCopy, roomUnavailableTitle } from "../ui/event-waiting-copy";
 import { useEventLynkWaitingRoom } from "../hooks/useEventLynkWaitingRoom";
@@ -109,6 +111,7 @@ import {
   HandQueuePanel,
   ParticipantsPanel,
   SidePanel,
+  useDockedRoomPanels,
   SquareAvatar,
   type WebMember,
 } from "../ui/web/room-panels";
@@ -147,9 +150,9 @@ import { RoomStage } from "../ui/web/RoomStage";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import { SecureCaptureBoundary } from "@dvnt/app/lib/secure-capture";
-import { useRoomUIStore } from "../stores/room-ui-store";
+import { useRoomUIStore, type ModerationConfirm } from "../stores/room-ui-store";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 const ROSE = "#FC253A";
 const PURPLE = "#8A40CF";
 /** Deviant gradient stop 3 — likes/social, and the raised-hand marker. */
@@ -186,7 +189,7 @@ const EJECT_EVENT_TYPES = new Set(["eject", "member_kicked", "member_banned"]);
 /** Seconds a user gets to read "this Lynk ended" before we take them out. */
 const ROOM_ENDED_GRACE_SECONDS = 10;
 
-/** Where a finished room returns you: the Lynk list, in the messages inbox. */
+/** Where a finished room returns you: the Lynks tab of the inbox, not whichever tab was last open. */
 const LYNKS_LIST_ROUTE = "/feed/messages?tab=lynk";
 
 function isClosedRoomError(message?: string | null) {
@@ -307,9 +310,9 @@ function CaptureNotificationBannerWeb() {
 
   const isRecording = current.kind === "recording_start";
   const isSelf = current.isSelf;
-  const iconClass = isSelf ? "text-[#3FDCFF]" : "text-[#FC253A]";
+  const iconClass = isSelf ? "text-[#379ED8]" : "text-[#FC253A]";
   const shellClass = isSelf
-    ? "border-[#3FDCFF]/35 bg-[#08131a]/95"
+    ? "border-[#379ED8]/35 bg-[#08131a]/95"
     : "border-[#FC253A]/40 bg-[#16070b]/95";
   // Copy stays honest: nothing here is blocked. A screenshot that reaches this
   // banner already happened — what we do is attribute it. (Recording variants
@@ -367,11 +370,13 @@ function RoomInner({
   paramTitle,
   roomHasVideo,
   isCreator,
+  onRejoin,
 }: {
   id: string;
   paramTitle?: string;
   roomHasVideo: boolean;
   isCreator: boolean;
+  onRejoin: () => boolean;
 }) {
   const router = useRouter();
   const authUser = useAuthStore((s) => s.user);
@@ -408,6 +413,11 @@ function RoomInner({
   const microphoneDeviceId = useRoomUIStore(s => s.microphoneDeviceId);
   const isDeviceSettingsOpen = useRoomUIStore(s => s.isDeviceSettingsOpen);
   const setDeviceSettingsOpen = useRoomUIStore(s => s.setDeviceSettingsOpen);
+  const moderationConfirm = useRoomUIStore(s => s.moderationConfirm);
+  const setModerationConfirm = useRoomUIStore(s => s.setModerationConfirm);
+  const moderationConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
+  const reportRoomStep = useRoomUIStore(s => s.reportRoomStep);
+  const setReportRoomStep = useRoomUIStore(s => s.setReportRoomStep);
   const audioOutput = useRoomAudioOutput();
   const audioOutputState = useRoomUIStore(state => state.audioOutputState);
   const expectedPeerIds = members
@@ -459,7 +469,6 @@ function RoomInner({
   const isHandRaised = useRoomStore((s) => s.isHandRaised);
   const setIsHandRaised = useRoomStore((s) => s.setIsHandRaised);
   const resetRoomStore = useRoomStore((s) => s.reset);
-  const [videoPanelKey, setVideoPanelKey] = useState<string | null>(null);
   const isChatOpen = useRoomStore((s) => s.isChatOpen);
   const openChat = useRoomStore((s) => s.openChat);
   const closeChat = useRoomStore((s) => s.closeChat);
@@ -493,6 +502,18 @@ function RoomInner({
   // Web-only moderation/paywall surfaces (Law 3: panels/dialogs, not sheets).
   const isParticipantsOpen = useRoomUIStore((s) => s.isParticipantsOpen);
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
+  const panelsDocked = useDockedRoomPanels();
+  const [videoPanelKey, setVideoPanelKey] = useState<string | null>(null);
+  // A docked panel leaves every other toggle reachable, so opening one has to
+  // close the rest itself: the column holds one panel, never a stack.
+  const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices" | "video", videoKey: string | null = null) => {
+    setVideoPanelKey(panel === "video" ? videoKey : null);
+    useRoomUIStore.getState().setTileControlsKey(null);
+    if (panel === "chat") openChat(); else closeChat();
+    if (panel === "hands") openHandQueue(); else closeHandQueue();
+    setParticipantsOpen(panel === "participants");
+    setDeviceSettingsOpen(panel === "devices");
+  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen]);
   const isPaidHost = useRoomUIStore((s) => s.isPaidHost);
   const setIsPaidHost = useRoomUIStore((s) => s.setIsPaidHost);
   const timerStartedAt = useRoomUIStore((s) => s.timerStartedAt);
@@ -1229,10 +1250,56 @@ function RoomInner({
   }, [accountKey, id, setRaisedHand, showToast]);
   const promote = useCallback((userId: string) => runModeration("promote", userId), [runModeration]);
   const demote = useCallback((userId: string) => runModeration("demote", userId), [runModeration]);
-  const kick = useCallback((userId: string) => runModeration("remove", userId), [runModeration]);
+  // Removing someone and muting the whole room are confirmed first: one stray
+  // tap should not throw a guest out or silence everyone.
+  const confirmModeration = useCallback((request: ModerationConfirm) => new Promise<boolean>((resolve) => {
+    moderationConfirmResolveRef.current?.(false);
+    moderationConfirmResolveRef.current = resolve;
+    setModerationConfirm(request);
+  }), [setModerationConfirm]);
+  const settleModerationConfirm = useCallback((confirmed: boolean) => {
+    moderationConfirmResolveRef.current?.(confirmed);
+    moderationConfirmResolveRef.current = null;
+    setModerationConfirm(null);
+  }, [setModerationConfirm]);
+  useEffect(() => () => settleModerationConfirm(false), [settleModerationConfirm]);
+  const kick = useCallback(async (userId: string) => {
+    const member = moderationContextRef.current.members.find((entry) => entry.userId === userId);
+    const name = member ? getSneakyUserLabel(member) : "this person";
+    return (await confirmModeration({ action: "remove", userId, name })) ? runModeration("remove", userId) : false;
+  }, [confirmModeration, runModeration]);
+  // Reporting is open to every role and is confirmed first. It never touches
+  // the room channel, so nobody in the Lynk can tell a report was made. The
+  // ref is the lock: the dialog stays open and inert until the server answers.
+  const reportInFlightRef = useRef(false);
+  const openReport = useCallback(() => {
+    if (!reportInFlightRef.current) setReportRoomStep("confirm");
+  }, [setReportRoomStep]);
+  const closeReport = useCallback(() => {
+    if (!reportInFlightRef.current) setReportRoomStep("idle");
+  }, [setReportRoomStep]);
+  const submitReport = useCallback(async () => {
+    if (reportInFlightRef.current) return;
+    reportInFlightRef.current = true;
+    setReportRoomStep("sending");
+    try {
+      const result = await reportLynkRoom({
+        roomId: id,
+        roomTitle: roomSnapshot?.title || paramTitle || getLynkDisplayName(),
+      });
+      if (result.ok) showToast("success", "Report sent", "Our safety team will review this Lynk.");
+      else if (result.reason === "signed_out") showToast("error", "Report not sent", "Sign in to report this Lynk.");
+      else showToast("error", "Report not sent", "Check your connection and try again.");
+    } finally {
+      reportInFlightRef.current = false;
+      setReportRoomStep("idle");
+    }
+  }, [id, roomSnapshot?.title, paramTitle, showToast, setReportRoomStep]);
   const muteOne = useCallback((userId: string) => runModeration("mute", userId), [runModeration]);
   const unmuteOne = useCallback((userId: string) => runModeration("unmute", userId), [runModeration]);
-  const muteAll = useCallback(() => runModeration("muteAll"), [runModeration]);
+  const muteAll = useCallback(async () =>
+    (await confirmModeration({ action: "muteAll" })) ? runModeration("muteAll") : false,
+  [confirmModeration, runModeration]);
   const unmuteAll = useCallback(() => runModeration("unmuteAll"), [runModeration]);
   const dismissHand = useCallback((userId: string) => {
     if (!isHostRef.current || leavingRef.current || moderationPendingRef.current.has("*") || moderationPendingRef.current.has(userId)) return;
@@ -1303,6 +1370,7 @@ function RoomInner({
         isCameraOn: conference ? !!rtc?.video : publisher?.videoAvailable === true,
         isMicOn: conference ? !!rtc?.audio : !!publisher && (publisher.announced !== false || publisher.audioAvailable === true),
         isSpeaking: !!speakingByUserId[member.userId],
+        isHandRaised: member.handRaised,
         isPublisher: isPublisherRole(member.role),
       } satisfies Tile;
     });
@@ -1339,9 +1407,13 @@ function RoomInner({
       Number(b.isCoHost) - Number(a.isCoHost) ||
       a.key.localeCompare(b.key),
   );
+  const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
+  useEffect(() => {
+    if (videoPanelKey !== null && !videoPanelShown) setVideoPanelKey(null);
+  }, [videoPanelKey, videoPanelShown]);
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
   const participantCount = Math.max(
-    stageTiles.length,
+    stageTiles.length + listenerTiles.length,
     members.filter((m) => m.status === "active").length,
   );
 
@@ -1362,21 +1434,21 @@ function RoomInner({
   // Sneaky Lynk protection is ENFORCED rather than deterred, so there is no
   // retry, no fallback view, and nothing to reveal.
   if (phase === "waiting") {
-    const copy = eventWaitingCopy(eventWaiting.status);
+    const copy = eventWaitingCopy(eventWaiting.status, { ticketIsSeat: eventWaiting.event.ticketIsSeat });
     const leaveLobby = () => { eventWaiting.cancel(); router.push(LYNKS_LIST_ROUTE); };
     return (
       <RoomShell title="Event Lynk" onBack={leaveLobby}>
         <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-10" data-testid="lynk-waiting-room">
-          <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#8A40CF]/15 via-[#10121d] to-[#3FDCFF]/5 p-6 sm:p-8">
+          <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#8A40CF]/15 via-[#10121d] to-[#379ED8]/5 p-6 sm:p-8">
             <p className="mb-7 text-xs font-semibold tracking-[0.18em] text-[#9DEBFF]">{copy.eyebrow}</p>
-            <span className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#3FDCFF]/20 bg-[#3FDCFF]/10"><Radio size={28} className="text-[#3FDCFF]" aria-hidden="true" /></span>
+            <span className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#379ED8]/20 bg-[#379ED8]/10"><Radio size={28} className="text-[#379ED8]" aria-hidden="true" /></span>
             <h2 className="mb-3 break-words text-3xl font-semibold tracking-tight">{copy.title}</h2>
             <p className="text-sm leading-6 text-white/70">{copy.body}</p>
             <p role="status" aria-live="polite" className="my-6 rounded-xl border border-white/10 bg-black/20 px-4 py-4 text-sm text-[#9DEBFF]">{copy.status}</p>
             <p className="text-sm leading-6 text-white/80">{copy.privacy}</p>
             <p className="mt-2 text-xs leading-5 text-white/55">{copy.capacity}</p>
-            {eventWaiting.status === "reconnecting" ? <button type="button" onClick={eventWaiting.retry} className="mt-6 min-h-12 w-full rounded-xl bg-[#3FDCFF] px-4 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check again</button> : null}
-            <button type="button" onClick={leaveLobby} className="mt-4 min-h-12 w-full rounded-xl border border-white/15 bg-white/5 px-6 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Leave lobby</button>
+            {eventWaiting.status === "reconnecting" ? <button type="button" onClick={eventWaiting.retry} className="mt-6 min-h-12 w-full rounded-xl bg-[#379ED8] px-4 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check again</button> : null}
+            <button type="button" onClick={leaveLobby} className="mt-4 min-h-12 w-full rounded-xl border border-white/15 bg-white/5 px-6 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">Leave lobby</button>
           </div>
         </div>
       </RoomShell>
@@ -1387,7 +1459,7 @@ function RoomInner({
     return (
       <RoomShell title={roomTitle} onBack={() => router.push(LYNKS_LIST_ROUTE)}>
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <span className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-[#3FDCFF]/12 text-[#3FDCFF]">
+          <span className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-[#379ED8]/12 text-[#379ED8]">
             <Smartphone size={36} />
           </span>
           <h2 className="mb-3 text-2xl font-bold">This Lynk is app-only</h2>
@@ -1454,7 +1526,7 @@ function RoomInner({
             <p className="text-sm leading-6 text-white/80">Try automatically while this page stays open. You'll join with your reviewed camera, microphone and identity choices when an attempt succeeds.</p>
             <p className="mt-2 text-xs leading-5 text-white/60">Retries slow to every 30 seconds. This isn't a queue or a reserved seat. Switching tabs stops automatic tries.</p>
             <p role="status" className="mt-3 text-sm text-[#8DEAFF]">{fullRoomRetry.retrying ? (fullRoomRetry.enabled ? "Trying to join…" : "Finishing the current request. Your camera and microphone stay off.") : fullRoomRetry.enabled ? `Next attempt in ${fullRoomRetry.secondsUntilRetry}s` : "Automatic tries are off."}</p>
-            <button type="button" onClick={fullRoomRetry.enabled ? fullRoomRetry.stop : fullRoomRetry.start} disabled={!fullRoomRetry.enabled && fullRoomRetry.retrying} className="mt-3 min-h-11 w-full rounded-lg bg-white/10 px-3 text-sm font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">{fullRoomRetry.enabled ? "Stop automatic tries" : "Try automatically"}</button>
+            <button type="button" onClick={fullRoomRetry.enabled ? fullRoomRetry.stop : fullRoomRetry.start} disabled={!fullRoomRetry.enabled && fullRoomRetry.retrying} className="mt-3 min-h-11 w-full rounded-lg bg-white/10 px-3 text-sm font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">{fullRoomRetry.enabled ? "Stop automatic tries" : "Try automatically"}</button>
           </div> : null}
           {!full && fullRoomRetry.retrying ? <p role="status" className="mb-4 text-sm leading-6 text-amber-200">The previous request is still settling. Your camera and microphone stay off. You can return to Lynks now.</p> : null}
           {feedback.retry ? <button type="button" disabled={fullRoomRetry.retrying || (full && fullRoomRetry.cooldownSeconds > 0)} onClick={() => {
@@ -1464,24 +1536,14 @@ function RoomInner({
             joinCompletedRef.current = false;
             setPhase("joining");
             setJoinAttempt(value => value + 1);
-          }} className="min-h-12 w-full rounded-xl bg-[#3FDCFF] px-6 py-3 font-semibold text-black disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{fullRoomRetry.retrying ? "Trying again…" : full && fullRoomRetry.cooldownSeconds > 0 ? `Try again in ${fullRoomRetry.cooldownSeconds}s` : "Try again"}</button> : null}
-          <button type="button" onClick={leaveEntry} className="mt-3 min-h-11 w-full rounded-xl bg-white/8 px-6 py-3 font-semibold hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Back to Lynks</button>
+          }} className="min-h-12 w-full rounded-xl bg-[#379ED8] px-6 py-3 font-semibold text-black disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{fullRoomRetry.retrying ? "Trying again…" : full && fullRoomRetry.cooldownSeconds > 0 ? `Try again in ${fullRoomRetry.cooldownSeconds}s` : "Try again"}</button> : null}
+          <button type="button" onClick={leaveEntry} className="mt-3 min-h-11 w-full rounded-xl bg-white/8 px-6 py-3 font-semibold hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">Back to Lynks</button>
         </div>
       </RoomShell>
     );
   }
 
   const connecting = !admitted && (phase === "joining" || phase === "connecting");
-  const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
-  const sidePanelOpen = isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || videoPanelShown;
-  // A docked panel leaves the room usable, but only one panel fits the dock.
-  const openRoomPanel = (panel: "chat" | "hands" | "people" | "devices" | "video", key: string | null = null) => {
-    setVideoPanelKey(panel === "video" ? key : null);
-    if (panel === "chat") openChat(); else closeChat();
-    if (panel === "hands") openHandQueue(); else closeHandQueue();
-    setParticipantsOpen(panel === "people");
-    setDeviceSettingsOpen(panel === "devices");
-  };
   const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session), relaySlow);
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
@@ -1489,6 +1551,8 @@ function RoomInner({
   // Falls back to the entitlement read only when the backend returned no
   // endsAt field at all (pre-deploy), which is the only case the client still
   // has to guess.
+  const isHandQueueShown = isHandQueueOpen && isHost;
+  const sidePanelOpen = videoPanelShown || isChatOpen || isHandQueueShown || isParticipantsOpen || isDeviceSettingsOpen;
   const showTimer = serverEndsAt != null ||
     (serverEndsAt === undefined && isHost && timerStartedAt != null && isPaidHost === false);
 
@@ -1526,6 +1590,7 @@ function RoomInner({
         title={roomTitle}
         connection={connectionFeedback}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
+        recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={onRejoin} /> : undefined}
         anonymous={joinAnonymous}
         isHost={isHost}
         participantCount={participantCount}
@@ -1533,11 +1598,13 @@ function RoomInner({
         event={lynkEvent}
         onBack={requestLeave}
         onShare={shareRoom}
-        onParticipants={() => openRoomPanel("people")}
-        onDevices={() => openRoomPanel("devices")}
-        onHandQueue={() => openRoomPanel("hands")}
+        expandedPanel={!panelsDocked ? undefined : isParticipantsOpen ? "participants" : isHandQueueShown ? "hands" : isDeviceSettingsOpen ? "devices" : null}
+        onParticipants={() => isParticipantsOpen ? setParticipantsOpen(false) : showPanel("participants")}
+        onDevices={() => isDeviceSettingsOpen ? setDeviceSettingsOpen(false) : showPanel("devices")}
+        onHandQueue={() => isHandQueueShown ? closeHandQueue() : showPanel("hands")}
         onMuteAll={muteAll}
         onUnmuteAll={unmuteAll}
+        onReport={openReport}
         onEvent={() => lynkEvent && router.push(`/feed/events/${lynkEvent.id}`)}
         timer={showTimer ? <RoomTimer
           startedAt={timerStartedAt ?? undefined}
@@ -1564,7 +1631,7 @@ function RoomInner({
       {admitted && audioOutputState.message && !isDeviceSettingsOpen ? (
         <div role={audioOutputState.phase === "error" ? "alert" : "status"} className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/15 bg-amber-300/10 px-4 py-3 text-sm text-amber-100" data-audio-output-notice>
           <p className="min-w-0 flex-1 leading-5">{audioOutputState.message}</p>
-          <button type="button" onClick={() => openRoomPanel("devices")} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Audio settings</button>
+          <button type="button" onClick={() => showPanel("devices")} className="min-h-11 rounded-lg bg-white/10 px-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">Audio settings</button>
         </div>
       ) : null}
       {admitted && !rosterReady && (
@@ -1580,7 +1647,7 @@ function RoomInner({
 
       {connecting ? (
         <div className="flex min-h-32 flex-1 flex-col items-center justify-center gap-4">
-          <div aria-hidden="true" className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin motion-reduce:animate-none" />
+          <div aria-hidden="true" className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#379ED8] animate-spin motion-reduce:animate-none" />
           <p role="status" className="font-semibold">Joining your Lynk…</p>
           <p className="max-w-sm px-5 text-center text-sm text-white/60">Checking your place in the room. Camera and microphone controls remain available below.</p>
         </div>
@@ -1592,28 +1659,28 @@ function RoomInner({
              data-stage-participants={stageTiles.length}
              className={`relative flex flex-1 flex-col items-center justify-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] py-2 [@media(max-height:500px)_and_(orientation:landscape)]:py-1 ${stageFloorClass(stageTiles.length)}`}
            >
-             {rosterReady && stageTiles.length === 1 ? (
+             {rosterReady && participantCount === 1 ? (
                <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111522]/85 px-3 py-2 text-xs text-white/70">
                  <span>Just you here — invite someone to join.</span>
                  <button
                    type="button"
                    onClick={shareRoom}
-                   className="rounded-lg bg-[#3FDCFF]/15 px-3 py-1.5 font-semibold text-[#3FDCFF] hover:bg-[#3FDCFF]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+                   className="min-h-11 rounded-lg bg-[#379ED8]/15 px-3 py-1.5 font-semibold text-[#379ED8] hover:bg-[#379ED8]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
                  >
-                   Copy invite / Share
+                   Share room link
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => openRoomPanel("video", key)} />
+             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => showPanel("video", key)} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}
           {listenerTiles.length > 0 ? (
             <div className="shrink-0 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pb-1" data-room-listeners>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">
-                Listeners · {listenerTiles.length} · Swipe for more
+                Listeners · {listenerTiles.length}
               </p>
-              <div ref={listScrollRef} tabIndex={0} role="region" aria-label="Listeners. Scroll horizontally to see everyone." className="overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]" style={{ height: 96 }}>
+              <div ref={listScrollRef} tabIndex={0} role="region" aria-label="Listeners. Scroll horizontally to see everyone." className="overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]" style={{ height: 96 }}>
                 <div
                   style={{ width: rowVirtualizer.getTotalSize(), height: "100%", position: "relative" }}
                 >
@@ -1653,13 +1720,15 @@ function RoomInner({
         <FloatingReactions reactions={reactions} />
       </div>
 
+      {/* Side panels sit before the dock in the document so that, when one is
+          docked beside the stage, Tab leaves it straight into the controls. */}
       <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title="Audio & camera">
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
           <DeviceSelectors roomHasVideo={roomHasVideo} refreshKey={`${lynk.cameraActive}:${lynk.microphoneActive}`} />
           <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm">
             <p className="font-semibold">Your microphone</p>
             <p role="status" className="mt-1 text-white/70">{!canPublish ? "You are listening. Raise your hand to speak." : hostMuteLocked ? "Muted by host" : !lynk.micEnabled ? "Muted" : lynk.microphoneError ? "Unavailable. Check permissions or choose another device." : isMicOn ? "Connected" : "Waiting for microphone access or audio"}</p>
-            <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#3FDCFF]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
+            <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#379ED8]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
             <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
           </div>
           <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged.</p>
@@ -1681,7 +1750,7 @@ function RoomInner({
 
       {/* Hand-queue moderation (host) */}
       <HandQueuePanel
-        open={isHandQueueOpen && isHost}
+        open={isHandQueueShown}
         onClose={closeHandQueue}
         order={raisedHandOrder}
         externalPending={moderationPending}
@@ -1713,7 +1782,9 @@ function RoomInner({
         <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
             onClick={toggleMic}
+            caption={hostMuteLocked ? "Locked" : !canPublish || lynk.microphoneError ? "Mic" : isMicOn ? "Mic on" : !lynk.micEnabled ? "Muted" : "Mic"}
             active={isMicOn}
+            off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
             label={
               hostMuteLocked
@@ -1735,28 +1806,30 @@ function RoomInner({
           {roomHasVideo ? (
             <ControlButton
               onClick={toggleCamera}
+              caption={!canPublish || lynk.cameraError ? "Camera" : isCameraOn ? "Cam on" : !lynk.cameraEnabled ? "Cam off" : "Camera"}
               active={isCameraOn}
+              off={canPublish && !lynk.cameraEnabled}
               disabled={!canPublish}
-              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Camera off" : "Camera on"}
+              label={!canPublish ? "Camera unavailable in listener mode" : lynk.cameraEnabled ? "Turn camera off" : "Turn camera on"}
             >
               {isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
             </ControlButton>
           ) : null}
 
-          <ControlButton onClick={toggleHand} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
+          <ControlButton onClick={toggleHand} caption={isHandRaised ? "Lower" : "Raise"} active={isHandRaised} label={isHandRaised ? "Lower hand" : "Raise hand"}>
             <Hand size={24} color={isHandRaised ? ACCENT : "#fff"} />
           </ControlButton>
 
           <ControlButton
-            onClick={isChatOpen ? closeChat : () => openRoomPanel("chat")}
+            onClick={isChatOpen ? closeChat : () => showPanel("chat")}
             active={isChatOpen}
-            label="Chat"
+            caption="Chat" label="Chat"
           >
             <MessageCircle size={24} />
           </ControlButton>
 
           <ReactionsPicker onSend={sendReaction} overlayOpen={sidePanelOpen || showEndConfirm || showTimeUp} />
-          <ControlButton onClick={requestLeave} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
+          <ControlButton onClick={requestLeave} caption={isLeaving ? "Leaving" : "Leave"} danger disabled={isLeaving} label={isLeaving ? "Leaving Lynk" : "Leave Lynk"}>
             <PhoneOff size={24} />
           </ControlButton>
         </div>
@@ -1805,6 +1878,71 @@ function RoomInner({
         </p>
       </Dialog>
 
+      <Dialog
+        open={moderationConfirm !== null}
+        onClose={() => settleModerationConfirm(false)}
+        title={moderationConfirm?.action === "remove" ? `Remove ${moderationConfirm.name}?` : "Mute everyone?"}
+        maxWidth={400}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => settleModerationConfirm(false)}
+              className="rounded-xl bg-white/8 px-4 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/15"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => settleModerationConfirm(true)}
+              className="rounded-xl bg-[#F43F5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#E11D48]"
+            >
+              {moderationConfirm?.action === "remove" ? "Remove" : "Mute everyone"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-white/70">
+          {moderationConfirm?.action === "remove"
+            ? "They leave this Lynk right away."
+            : "Every guest is muted until you let them unmute."}
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={reportRoomStep !== "idle"}
+        onClose={closeReport}
+        title="Report this Lynk?"
+        maxWidth={400}
+        hideClose
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeReport}
+              disabled={reportRoomStep === "sending"}
+              className="min-h-11 rounded-xl bg-white/8 px-4 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/15 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={submitReport}
+              disabled={reportRoomStep === "sending"}
+              aria-busy={reportRoomStep === "sending"}
+              className="min-h-11 rounded-xl bg-[#F43F5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#E11D48] disabled:opacity-60"
+            >
+              {reportRoomStep === "sending" ? "Sending report…" : "Send report"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-white/70">
+          Our safety team will review this Lynk. The host and the other people
+          here are not told about your report.
+        </p>
+      </Dialog>
+
       {/* Eject banner (kicked / banned / room ended) */}
       {eject ? (
         <EjectModal
@@ -1841,7 +1979,7 @@ function RoomShell({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="h-11 w-11 shrink-0 rounded-xl bg-white/8 flex items-center justify-center hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+          className="h-11 w-11 shrink-0 rounded-xl bg-white/8 flex items-center justify-center hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
         >
           <ArrowLeft size={20} color="#fff" />
         </button>
@@ -1988,6 +2126,15 @@ export function SneakyLynkRoomScreen() {
   );
 
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
+  // Rejoin after the media connection gives up: the same lookup and pre-join
+  // entry as a first visit, so the room is rechecked and media choices reviewed.
+  const handleRejoin = useCallback(() => {
+    if (!isCurrentEntry()) return false;
+    setLookupFailed(false);
+    setPhase("looking-up");
+    setLookupAttempt(value => value + 1);
+    return true;
+  }, [isCurrentEntry, setPhase]);
 
   if (!accountKey) {
     return <RoomShell title={getLynkDisplayName()} onBack={handleBack}>
@@ -1995,7 +2142,7 @@ export function SneakyLynkRoomScreen() {
         <h1 className="text-xl font-semibold">{authSettled ? "Sign in to open this Lynk" : "Checking your account"}</h1>
         <p role="status" className="max-w-sm text-sm leading-6 text-white/60">Sneaky Lynk is for signed-in members. Your camera and microphone stay off.</p>
         {authSettled ? <button type="button" onClick={() => router.push(id ? `/auth/login?returnTo=${encodeURIComponent(`/feed/sneaky-lynk/room/${id}`)}` : "/auth/login")}
-          className="min-h-12 rounded-xl bg-[#3FDCFF] px-6 py-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Sign in</button> : null}
+          className="min-h-12 rounded-xl bg-[#379ED8] px-6 py-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Sign in</button> : null}
       </div>
     </RoomShell>;
   }
@@ -2004,11 +2151,11 @@ export function SneakyLynkRoomScreen() {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
-          {!lookupFailed ? <div aria-hidden="true" className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin motion-reduce:animate-none" /> : <Radio size={32} className="text-amber-200" aria-hidden="true" />}
+          {!lookupFailed ? <div aria-hidden="true" className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#379ED8] animate-spin motion-reduce:animate-none" /> : <Radio size={32} className="text-amber-200" aria-hidden="true" />}
           <h1 className="text-xl font-semibold">{lookupFailed ? "Couldn't load this Lynk" : "Getting your Lynk ready"}</h1>
           <p role="status" className="text-sm leading-6 text-white/60">{lookupFailed ? "Check your connection and try again. Your camera and microphone haven't been opened." : "Checking the room before you choose how to join."}</p>
-          {lookupFailed ? <button type="button" onClick={() => { setLookupFailed(false); setLookupAttempt(value => value + 1); }} className="min-h-12 w-full rounded-xl bg-[#3FDCFF] px-5 py-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try again</button> : null}
-          <button type="button" onClick={handleBack} className="min-h-11 rounded-xl bg-white/8 px-5 py-3 text-sm font-semibold hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">Back to Lynks</button>
+          {lookupFailed ? <button type="button" onClick={() => { setLookupFailed(false); setLookupAttempt(value => value + 1); }} className="min-h-12 w-full rounded-xl bg-[#379ED8] px-5 py-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try again</button> : null}
+          <button type="button" onClick={handleBack} className="min-h-11 rounded-xl bg-white/8 px-5 py-3 text-sm font-semibold hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">Back to Lynks</button>
         </div>
       </RoomShell>
     );
@@ -2053,6 +2200,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      onRejoin={handleRejoin}
     />
   );
 }

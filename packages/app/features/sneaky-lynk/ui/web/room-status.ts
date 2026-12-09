@@ -25,7 +25,7 @@ const feedback = {
   connecting: { label: "Connecting", tone: "pending" },
   reconnecting: { label: "Reconnecting", tone: "pending" },
   degraded: { label: "Weak connection", tone: "pending" },
-  disconnected: { label: "Disconnected", tone: "failed", detail: "Retry audio and video. If it still fails, try another network." },
+  disconnected: { label: "Disconnected", tone: "failed", detail: "Rejoin this Lynk to restore audio and video. You can also retry audio and video, or try another network." },
 } as const;
 export type ConnectionFeedback = (typeof feedback)[keyof typeof feedback];
 

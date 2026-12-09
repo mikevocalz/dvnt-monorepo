@@ -26,6 +26,7 @@ test("connection status reports connected only for live media", () => {
   assert.equal(failure.tone, "failed");
   if (failure.tone !== "failed") throw new Error("A failed media connection must have recovery guidance");
   assert.match(failure.detail, /retry audio and video/i);
+  assert.match(failure.detail, /rejoin this lynk/i);
   assert.doesNotMatch(failure.detail, /automatically|retrying/i);
 });
 

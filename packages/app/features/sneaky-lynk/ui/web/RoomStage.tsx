@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Pin, PinOff } from "lucide-react";
 import { stageMode } from "../stage-grid";
 import { clampGalleryPage, guestGalleryPosition, roomGalleryLayout } from "../guest-gallery-layout";
+import { useRoomUIStore } from "../../stores/room-ui-store";
 import { StageTile, TILE_CONTROL_REVEAL, type Tile } from "./room-stage";
 import { tileLabel } from "./tile-label";
 
@@ -24,7 +25,8 @@ export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
   const scrollRef = useRef<HTMLDivElement>(null);
   const revealFocusRef = useRef(false);
   const helpId = useId();
-  const [tileControlsKey, setTileControlsKey] = useState<string | null>(null);
+  const tileControlsKey = useRoomUIStore((state) => state.tileControlsKey);
+  const setTileControlsKey = useRoomUIStore((state) => state.setTileControlsKey);
   const group = tiles.length > 2;
   const focusedKey = tiles.some((tile) => tile.key === pinnedKey)
     ? pinnedKey

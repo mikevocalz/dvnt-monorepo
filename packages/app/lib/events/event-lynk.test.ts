@@ -65,3 +65,29 @@ test('waiting refusals use HTTP status, not English server wording', async () =>
   assert.equal(isEventLynkWaitRefusal({ reason: 'room_ended' }), true);
   assert.equal(isEventLynkWaitRefusal({ reason: 'waiting_for_host' }), false);
 });
+
+test("the client's Sneaky Lynk event rule and host no-show terms match the server's", async () => {
+  const { isSneakyLynkEvent, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, EVENT_LYNK_HOST_NO_SHOW_REASON } = await import("./event-lynk.ts");
+  const shared = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "apps", "mobile", "supabase", "functions", "_shared");
+  const noShow = readFileSync(join(shared, "event-lynk-no-show.ts"), "utf8");
+  const grace = noShow.match(/HOST_NO_SHOW_GRACE_MS = (\d+) \* 60 \* 1000;/);
+  assert.ok(grace, "HOST_NO_SHOW_GRACE_MS moved");
+  assert.equal(Number(grace[1]), EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN);
+  const reason = noShow.match(/HOST_NO_SHOW_REASON =\s*"([^"]+)";/);
+  assert.ok(reason, "HOST_NO_SHOW_REASON moved");
+  assert.equal(reason[1], EVENT_LYNK_HOST_NO_SHOW_REASON);
+  assert.match(readFileSync(join(shared, "event-access.ts"), "utf8"),
+    /return event\.location_type === "virtual" && !!event\.lynk_room_id;/);
+  assert.equal(isSneakyLynkEvent({ locationType: "virtual", lynkRoomId: "room" }), true);
+  for (const event of [{ locationType: "physical", lynkRoomId: "room" }, { locationType: "virtual", lynkRoomId: null },
+    { lynkRoomId: "room" }, {}, null, undefined]) assert.equal(isSneakyLynkEvent(event), false);
+});
+
+test("the event page asks whether the room is live at the list's pace near the start, slowly before", async () => {
+  const { eventLynkLivePollMs } = await import("./event-lynk.ts");
+  const start = "2026-12-05T01:00:00Z";
+  assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-04T20:00:00Z")), 300_000);
+  assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-05T00:30:00Z")), 20_000);
+  assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-05T02:00:00Z")), 20_000);
+  for (const unknown of [null, undefined, "", "not a date"]) assert.equal(eventLynkLivePollMs(unknown, 0), 20_000);
+});
