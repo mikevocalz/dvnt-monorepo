@@ -2000,6 +2000,7 @@ export function SneakyLynkRoomScreen() {
   const [accountGeneration, setAccountGeneration] = useState(0);
   const entryAccountEpochRef = useRef(0);
   const entryExitedRef = useRef(false);
+  const recoveringRef = useRef(false);
   const joinIntentRef = useRef(0);
   useEffect(() => useAuthStore.subscribe((next, previous) => {
     if (authenticatedLynkAccount(next) === authenticatedLynkAccount(previous)) return;
@@ -2029,6 +2030,7 @@ export function SneakyLynkRoomScreen() {
   if (previousScopeKey.current !== scopeKey) {
     previousScopeKey.current = scopeKey;
     entryExitedRef.current = false;
+    recoveringRef.current = false;
     joinIntentRef.current += 1;
   }
   const entryScope = useRoomEntryScope(scopeKey);
@@ -2038,6 +2040,7 @@ export function SneakyLynkRoomScreen() {
   [accountKey, accountEpoch, entryScope.isCurrent]);
   const handleBack = useCallback(() => {
     entryExitedRef.current = true;
+    recoveringRef.current = false;
     joinIntentRef.current += 1;
     useRoomUIStore.getState().setPhase("looking-up");
     router.push(LYNKS_LIST_ROUTE);
@@ -2119,7 +2122,7 @@ export function SneakyLynkRoomScreen() {
       const intent = ++joinIntentRef.current;
       guardVerified("sneaky_lynk", () => {
         if (!isCurrentEntry() || joinIntentRef.current !== intent || useRoomUIStore.getState().joinAnonymous !== anonymous) return;
-        completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin });
+        if (completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin })) recoveringRef.current = false;
       });
     },
     [guardVerified, isCurrentEntry],
@@ -2130,6 +2133,7 @@ export function SneakyLynkRoomScreen() {
   // entry as a first visit, so the room is rechecked and media choices reviewed.
   const handleRejoin = useCallback(() => {
     if (!isCurrentEntry()) return false;
+    recoveringRef.current = true;
     setLookupFailed(false);
     setPhase("looking-up");
     setLookupAttempt(value => value + 1);
@@ -2186,7 +2190,7 @@ export function SneakyLynkRoomScreen() {
   if (shouldGateJoin && phase === "prejoin") {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
-        <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} onJoin={handleJoin} />
+        <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current} onJoin={handleJoin} />
       </RoomShell>
     );
   }
