@@ -23,7 +23,6 @@ const root = path.resolve(__dirname, "..");
     nodePaths: (process.env.NODE_PATH || "").split(path.delimiter).filter(Boolean),
     plugins: [{ name: "isolated-fishjam", setup(b) {
       b.onResolve({ filter: /^@fishjam-cloud\/react-client$/ }, () => ({ path: "provider", namespace: "double" }));
-      b.onResolve({ filter: /^@fishjam-cloud\/ts-client$/ }, () => ({ path: "client", namespace: "double" }));
       b.onLoad({ filter: /.*/, namespace: "double" }, () => ({ loader: "js", resolveDir: root, contents: `
         import {useSyncExternalStore} from 'react';
         const f=window.fixture;

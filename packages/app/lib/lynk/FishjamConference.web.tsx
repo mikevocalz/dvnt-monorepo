@@ -1,7 +1,8 @@
 "use client";
 
-import { FishjamProvider, useConnection, usePeers } from "@fishjam-cloud/react-client";
-import { FishjamClient, Variant } from "@fishjam-cloud/ts-client";
+// Use the provider package's re-export so TypeScript and runtime share its
+// own client, not the older native SDK that pnpm may hoist at the workspace root.
+import { FishjamClient, FishjamProvider, useConnection, usePeers, Variant } from "@fishjam-cloud/react-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseLynkBroadcastResult } from "./useLynkBroadcast.web";
 import type { AudioOutputRouter } from "./audio-output-router";
