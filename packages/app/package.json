@@ -206,6 +206,7 @@
     "@callstack/liquid-glass": "^0.7.0",
     "@config-plugins/react-native-webrtc": "15.0.1",
     "@deviant/dvnt-translation": "workspace:*",
+    "@dvnt/fishjam-web-sdk": "npm:@fishjam-cloud/react-client@0.31.0",
     "@dvnt/api": "workspace:*",
     "@dvnt/auth": "workspace:*",
     "@dvnt/core": "workspace:*",

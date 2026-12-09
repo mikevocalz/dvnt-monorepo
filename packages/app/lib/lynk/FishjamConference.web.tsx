@@ -1,8 +1,8 @@
 "use client";
 
-// Use the provider package's re-export so TypeScript and runtime share its
-// own client, not the older native SDK that pnpm may hoist at the workspace root.
-import { FishjamClient, FishjamProvider, useConnection, usePeers, Variant } from "@fishjam-cloud/react-client";
+// The web-only package name pins the patched React SDK and its own client.
+// The native SDK has a different version and may occupy the workspace root.
+import { FishjamClient, FishjamProvider, useConnection, usePeers, Variant } from "@dvnt/fishjam-web-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseLynkBroadcastResult } from "./useLynkBroadcast.web";
 import type { AudioOutputRouter } from "./audio-output-router";

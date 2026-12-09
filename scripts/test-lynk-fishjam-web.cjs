@@ -22,7 +22,7 @@ const root = path.resolve(__dirname, "..");
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     nodePaths: (process.env.NODE_PATH || "").split(path.delimiter).filter(Boolean),
     plugins: [{ name: "isolated-fishjam", setup(b) {
-      b.onResolve({ filter: /^@fishjam-cloud\/react-client$/ }, () => ({ path: "provider", namespace: "double" }));
+      b.onResolve({ filter: /^@dvnt\/fishjam-web-sdk$/ }, () => ({ path: "provider", namespace: "double" }));
       b.onLoad({ filter: /.*/, namespace: "double" }, () => ({ loader: "js", resolveDir: root, contents: `
         import {useSyncExternalStore} from 'react';
         const f=window.fixture;

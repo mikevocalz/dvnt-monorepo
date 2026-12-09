@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, "..");
   const bundle = await build({
     stdin: { resolveDir: root, loader: "tsx", contents: `
       import { createRoot } from 'react-dom/client';
-      import { FishjamClient } from '@fishjam-cloud/react-client';
+      import { FishjamClient } from '@dvnt/fishjam-web-sdk';
       import { FishjamConference } from './packages/app/lib/lynk/FishjamConference.web';
       const root = createRoot(document.getElementById('root'));
       const state = window.fixture;

@@ -968,6 +968,9 @@ importers:
       '@deviant/dvnt-translation':
         specifier: workspace:*
         version: link:../dvnt-translation
+      '@dvnt/fishjam-web-sdk':
+        specifier: npm:@fishjam-cloud/react-client@0.31.0
+        version: '@fishjam-cloud/react-client@0.31.0(patch_hash=593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5)(react@19.2.3)'
       '@dvnt/api':
         specifier: workspace:*
         version: link:../api
