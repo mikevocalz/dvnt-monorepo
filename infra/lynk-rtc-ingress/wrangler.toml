@@ -1,9 +1,10 @@
 name = "dvnt-lynk-rtc-ingress"
 main = "worker.mjs"
 compatibility_date = "2026-10-01"
-workers_dev = false
+# Free *.workers.dev URL: no DNS move needed. To use rtc.dvntapp.live instead, the
+# dvntapp.live zone must be on Cloudflare; add a custom_domain route then.
+workers_dev = true
 preview_urls = false
-routes = [{ pattern = "rtc.dvntapp.live", custom_domain = true }]
 
 [vars]
 ALLOWED_ORIGINS = "https://dvntapp.live,https://www.dvntapp.live"
