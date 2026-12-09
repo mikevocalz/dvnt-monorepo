@@ -79,6 +79,8 @@ const nextConfig: NextConfig = {
     // No server-only, Places, or native manifest credential fallback.
     EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
     EXPO_PUBLIC_KLIPY_API_KEY: process.env.EXPO_PUBLIC_KLIPY_API_KEY,
+    // Optional DVNT ingress for Lynk WebRTC signaling (infra/lynk-rtc-ingress).
+    EXPO_PUBLIC_LYNK_RTC_ORIGIN: process.env.EXPO_PUBLIC_LYNK_RTC_ORIGIN,
     // Next doesn't inline EXPO_PUBLIC_* by default. Without this flag, the
     // shared Better Auth client falls back to a cross-origin Supabase endpoint,
     // so /admin cannot see the app session cookie. The Next /api/auth rewrite

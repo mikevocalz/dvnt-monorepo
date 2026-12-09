@@ -1,0 +1,13 @@
+name = "dvnt-lynk-rtc-ingress"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "rtc.dvntapp.live", custom_domain = true }]
+
+[vars]
+ALLOWED_ORIGINS = "https://dvntapp.live,https://www.dvntapp.live"
+FISHJAM_APP_ID = "28026441819941d78c40584fb830f851"
+
+[observability]
+enabled = false
