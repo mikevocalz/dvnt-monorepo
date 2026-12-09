@@ -147,7 +147,6 @@ import { eventsApi } from "@dvnt/app/lib/api/events";
 import { isPublisherRole } from "../publish-roles";
 import { RoomViewport } from "../ui/web/RoomViewport";
 import { RoomStage } from "../ui/web/RoomStage";
-import { stageFloorClass } from "../ui/web/room-fit";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import { SecureCaptureBoundary } from "@dvnt/app/lib/secure-capture";
