@@ -126,7 +126,8 @@ import {
 } from "@dvnt/app/features/events/ui";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
-import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
+import { canHostEventLynk, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
+import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
 import { EventLynkCard } from "@dvnt/app/features/events/ui/EventLynkCard";
 import { canEditEvent, canScanTickets } from "@dvnt/app/lib/events/event-role";
 import { eventEnded, eventSalesClosed } from "@dvnt/app/lib/events/event-time";
@@ -498,7 +499,14 @@ function EventDetailScreenContent() {
   );
 
   // Display only — drives the CTA, never opens a pass.
-  const { primary: myTicketData, tickets: myTickets = [] } = useMyTicketStatusForEvent(eventId);
+  const {
+    primary: myTicketData,
+    tickets: myTickets = [],
+    isPending: ticketsPending,
+    isError: ticketsFailed,
+    isFetching: ticketsFetching,
+    refetch: refetchAdmissionTickets,
+  } = useMyTicketStatusForEvent(eventId);
   const { data: liveTicketTypes = [] } = useTicketTypes(eventId);
   // upgradeOptions computed after upgradeSourceTiers is defined below
   const { mutate: initiateUpgrade, isPending: isUpgradePending } =
@@ -1265,6 +1273,17 @@ function EventDetailScreenContent() {
     onError: (message) => showToast("error", "Couldn't open the Lynk", message),
   });
   const openEventLynk = lynkEntry.open;
+
+  // A ticketed Sneaky Lynk event: the ticket is the pass, so the card shows the
+  // guest their ticket, the start and whether the room is live. Every other
+  // event keeps the card it had.
+  const lynkGuestCard = !!eventData?.lynkRoomId && !mayHostLynk &&
+    isSneakyLynkEvent(eventData) && eventData.ticketingEnabled === true;
+  const lynkStartsAt: string | null = eventData?.fullDate || null;
+  const lynkLive = useEventLynkLive(eventData?.lynkRoomId, {
+    enabled: lynkGuestCard && eventData?.status !== "cancelled" && !eventEnded(eventData),
+    startsAt: lynkStartsAt,
+  });
 
   // ── WS-9 safe destructive flows ──────────────────────────────────
   // Cancel (auto-refund) / Postpone (reversible, no refunds) / Delete
@@ -2620,7 +2639,19 @@ function EventDetailScreenContent() {
               mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
               isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
               isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
-              onRetry={() => void lynkHost.refetch()} />
+              guest={lynkGuestCard ? {
+                hasTicket: hasAdmissionTicket,
+                ticketUnknown: !hasAdmissionTicket && (ticketsPending || (ticketsFailed && ticketsFetching)),
+                ticketLookupFailed: ticketsFailed,
+                startsAt: lynkStartsAt,
+                startLabel: lynkStartsAt ? `${formatEventDay(lynkStartsAt, zoneFields)}, ${formatEventClock(lynkStartsAt, zoneFields)}` : null,
+                live: lynkLive,
+                ended: isPast,
+                cancelled: isCancelled,
+                hostNoShow: eventData?.hostNoShow === true,
+              } : null}
+              onBuy={() => void handleGetTickets()}
+              onRetry={() => { if (mayHostLynk) void lynkHost.refetch(); else void refetchAdmissionTickets(); }} />
           ) : null}
 
           {/* ── 4. COLLAPSIBLE EVENT DETAILS ─────────────────────── */}

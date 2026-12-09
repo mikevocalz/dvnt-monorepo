@@ -6,7 +6,7 @@
  */
 import { participantModeration } from "./moderation-permissions";
 import React, { memo, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Users } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoTile, type VideoParticipant } from "./VideoGrid";
@@ -21,6 +21,7 @@ interface RoomStageProps {
   onParticipantPress?: (participant: VideoParticipant) => void;
   /** Usable stage height after header and controls; onLayout refines it. */
   stageHeight?: number;
+  onShareWhenAlone?: () => void;
   hostOverlay?: React.ReactNode;
 }
 
@@ -39,6 +40,7 @@ function RoomStageLayout({
   hostUserId,
   onParticipantPress,
   stageHeight = 0,
+  onShareWhenAlone,
   hostOverlay,
 }: RoomStageProps) {
   const actor = participants.find((participant) => participant.isLocal);
@@ -149,13 +151,15 @@ function RoomStageLayout({
               </View>
             </ScrollView>
           </>
-        ) : (
+        ) : onShareWhenAlone && participants.length === 1 && participants[0].isLocal ? (
           <View style={styles.emptyWrap}>
-            {layout.crowdRegionHeight >= 80 ? <Users size={24} color="#3FDCFF" /> : null}
-            <Text style={styles.emptyTitle}>Waiting for the crowd</Text>
-            <Text style={styles.emptyBody}>Share the link to invite someone.</Text>
+            {layout.crowdRegionHeight >= 120 ? <Users size={24} color="#379ED8" /> : null}
+            {layout.crowdRegionHeight >= 80 ? <Text style={styles.emptyTitle}>Just you here</Text> : null}
+            <Pressable onPress={onShareWhenAlone} accessibilityRole="button" style={styles.shareButton}>
+              <Text style={styles.shareText}>Share room link</Text>
+            </Pressable>
           </View>
-        )}
+        ) : null}
       </View>
     </View>
   );
@@ -169,5 +173,6 @@ const styles = StyleSheet.create({
   hostOverlay: { position: "absolute", left: 8, bottom: 8, zIndex: 20 },
   emptyWrap: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 16, gap: 8 },
   emptyTitle: { color: "#E2E8F0", fontSize: 15, fontWeight: "700" },
-  emptyBody: { color: "rgba(255,255,255,0.6)", fontSize: 12, textAlign: "center" },
+  shareButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#252631" },
+  shareText: { color: "#fff", fontSize: 14, fontWeight: "600" },
 });

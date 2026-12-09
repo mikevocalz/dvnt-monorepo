@@ -119,6 +119,8 @@ import {
   describePromoTemplate,
   resolveEventSchedule,
   sortPromoTemplates,
+  defaultTierQuantity,
+  sneakyLynkEventInventoryError,
 } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
@@ -632,6 +634,14 @@ function CreateEventScreenContent() {
         }
       }
 
+      const inventoryError = sneakyLynkEventInventoryError({
+        isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers,
+      });
+      if (inventoryError) {
+        showToast("error", "Too many tickets for this Lynk", inventoryError);
+        return;
+      }
+
       // ── TIER PRICE FLOOR ─────────────────────────────────────────────
       // The fee policy is 2.5% + $1/ticket per side, so any tier priced
       // below $2 would result in a negative organizer transfer at checkout
@@ -891,7 +901,9 @@ function CreateEventScreenContent() {
           const priceCents = ticketPrice
             ? Math.round(parseFloat(ticketPrice) * 100)
             : 0;
-          const qty = maxAttendees ? parseInt(maxAttendees, 10) : 200;
+          const qty = maxAttendees
+            ? parseInt(maxAttendees, 10)
+            : defaultTierQuantity({ isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers });
           const tierName =
             ticketTierName.trim() ||
             (priceCents === 0 ? "Free" : "General Admission");

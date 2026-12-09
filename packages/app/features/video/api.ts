@@ -142,6 +142,9 @@ async function callEdgeFunction<T>(
   }
 }
 
+/** A join burst reloads each client's roster at most this often. */
+const ROSTER_MIN_RELOAD_MS = 400;
+
 let memberSubscriptionId = 0;
 
 export const videoApi = {
@@ -540,6 +543,7 @@ export const videoApi = {
       sync = createRoomSnapshotSync({
         load: () => videoApi.getRoomMembers(realtimeRoomId),
         onError: reportError,
+        minIntervalMs: ROSTER_MIN_RELOAD_MS,
         onSnapshot: (members) => {
           const before = new Map(previous.map((member) => [member.userId, member]));
           const after = new Map(members.map((member) => [member.userId, member]));

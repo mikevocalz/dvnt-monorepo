@@ -44,7 +44,6 @@ import {
   Hand,
 } from "lucide-react-native";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   useCameraPermission,
   useMicrophonePermission,
@@ -58,12 +57,9 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import {
-  VideoStage,
   VideoGrid,
   RoomStage,
   ParticipantActions,
-  SpeakerGrid,
-  ListenerGrid,
   ControlsBar,
   REACTION_EMOJIS,
   EjectModal,
@@ -120,10 +116,8 @@ import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-ro
 import { useRoomHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/useRoomHeartbeat";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { SneakySubscriptionModal } from "@dvnt/app/features/sneaky-lynk";
-import { SneakyPaywallModal } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
-import { isFeatureEnabled } from "@dvnt/app/lib/feature-flags";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 
@@ -139,10 +133,10 @@ export function ErrorBoundary({ retry }: { error: Error; retry: () => void }) {
   const router = useRouter();
   return (
     <View style={{ flex: 1, backgroundColor: "#06070D", justifyContent: "center", alignItems: "center", padding: 24, gap: 16 }}>
-      <Radio size={36} color="#3FDCFF" />
+      <Radio size={36} color="#379ED8" />
       <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 24, fontWeight: "700", textAlign: "center" }}>This Lynk couldn't load</Text>
       <Text style={{ color: "#B7B9C5", fontSize: 15, lineHeight: 22, textAlign: "center", maxWidth: 360 }}>Try opening the room again. If the problem continues, return to your Lynks.</Text>
-      <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 52, width: "100%", maxWidth: 360, backgroundColor: "#3FDCFF", alignItems: "center", justifyContent: "center", borderRadius: 8 }}><Text style={{ color: "#06070D", fontSize: 15, fontWeight: "700" }}>Try again</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 52, width: "100%", maxWidth: 360, backgroundColor: "#379ED8", alignItems: "center", justifyContent: "center", borderRadius: 8 }}><Text style={{ color: "#06070D", fontSize: 15, fontWeight: "700" }}>Try again</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={() => router.replace(LYNKS_LIST_ROUTE)} style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#C5C7D1", fontSize: 14, fontWeight: "600" }}>Back to Lynks</Text></Pressable>
     </View>
   );
@@ -230,13 +224,14 @@ function PresenceToast({ event }: { event: PresenceEvent }) {
  * An event Lynk the host has not started. The guest stays here, on the host's
  * waiting list, and joins on their own the moment the host starts.
  */
-function WaitingRoomScreen({ onBack, status, onRetry }: {
+function WaitingRoomScreen({ onBack, status, onRetry, ticketIsSeat }: {
   onBack: () => void;
   status: EventWaitingStatus;
   onRetry: () => void;
+  ticketIsSeat: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const copy = eventWaitingCopy(status);
+  const copy = eventWaitingCopy(status, { ticketIsSeat });
   return <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
     <View className="flex-row items-center px-4 py-3 border-b border-border">
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Leave lobby" style={{ minWidth: 48, minHeight: 48, justifyContent: "center" }}><ArrowLeft size={24} color="#fff" /></Pressable>
@@ -245,13 +240,13 @@ function WaitingRoomScreen({ onBack, status, onRetry }: {
     <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} testID="lynk-waiting-room">
       <View style={{ padding: 24, borderRadius: 24, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "#10121d" }}>
         <Text style={{ color: "#9DEBFF", fontSize: 11, letterSpacing: 2, marginBottom: 28 }}>{copy.eyebrow}</Text>
-        <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(63,220,255,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 24 }}><Radio size={28} color="#3FDCFF" /></View>
+        <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(55,158,216,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 24 }}><Radio size={28} color="#379ED8" /></View>
         <Text className="text-3xl font-semibold text-foreground mb-3" accessibilityRole="header">{copy.title}</Text>
         <Text className="text-muted-foreground" style={{ lineHeight: 24 }}>{copy.body}</Text>
         <Text accessibilityLiveRegion="polite" style={{ color: "#9DEBFF", lineHeight: 22, paddingVertical: 24 }}>{copy.status}</Text>
         <Text className="text-foreground" style={{ lineHeight: 22 }}>{copy.privacy}</Text>
         <Text className="text-muted-foreground mt-2" style={{ fontSize: 12, lineHeight: 20 }}>{copy.capacity}</Text>
-        {status === "reconnecting" ? <Pressable onPress={onRetry} accessibilityRole="button" style={{ minHeight: 48, backgroundColor: "#3FDCFF", borderRadius: 12, justifyContent: "center", alignItems: "center", marginTop: 24 }}><Text style={{ color: "#06070d", fontWeight: "600" }}>Check again</Text></Pressable> : null}
+        {status === "reconnecting" ? <Pressable onPress={onRetry} accessibilityRole="button" style={{ minHeight: 48, backgroundColor: "#379ED8", borderRadius: 12, justifyContent: "center", alignItems: "center", marginTop: 24 }}><Text style={{ color: "#06070d", fontWeight: "600" }}>Check again</Text></Pressable> : null}
         <Pressable onPress={onBack} accessibilityRole="button" className="mt-4 px-6 py-4 rounded-xl bg-secondary items-center" style={{ minHeight: 48 }}><Text className="text-foreground font-semibold">Leave lobby</Text></Pressable>
       </View>
     </ScrollView>
@@ -318,7 +313,7 @@ function ClosedRoomScreen({
  * entirely — so hanging up did nothing and you stayed in the room you had just
  * tried to leave. Same constant and same reason as the web room.
  */
-const LYNKS_LIST_ROUTE = "/messages";
+const LYNKS_LIST_ROUTE = "/messages?tab=lynk";
 
 // ── Pre-Join Screen ──────────────────────────────────────────────────
 
@@ -421,18 +416,18 @@ function PreJoinScreen({
             </View>
             <View style={{ flexDirection: "row", gap: 10, padding: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.10)" }}>
               {hasVideo ? <Pressable accessibilityRole="button" accessibilityLabel={previewEnabled ? "Turn camera off" : "Turn camera on"} accessibilityState={{ selected: previewEnabled, disabled: permissionBusy }} disabled={permissionBusy} onPress={() => void toggleDevice("camera")} style={{ flex: 1, minHeight: 52, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", opacity: permissionBusy ? 0.5 : 1 }}>
-                {previewEnabled ? <Video size={18} color="#3FDCFF" /> : <VideoOff size={18} color="#B7B9C5" />}
+                {previewEnabled ? <Video size={18} color="#379ED8" /> : <VideoOff size={18} color="#B7B9C5" />}
                 <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>Camera {previewEnabled ? "on" : "off"}</Text>
               </Pressable> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={micOn && micPermission ? "Join with microphone muted" : "Join with microphone on"} accessibilityState={{ selected: micOn && micPermission, disabled: permissionBusy }} disabled={permissionBusy} onPress={() => void toggleDevice("microphone")} style={{ flex: 1, minHeight: 52, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", opacity: permissionBusy ? 0.5 : 1 }}>
-                {micOn && micPermission ? <Mic size={18} color="#3FDCFF" /> : <MicOff size={18} color="#B7B9C5" />}
+                {micOn && micPermission ? <Mic size={18} color="#379ED8" /> : <MicOff size={18} color="#B7B9C5" />}
                 <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{micOn && micPermission ? "Join mic on" : "Join muted"}</Text>
               </Pressable>
             </View>
           </View>
           {permissionError ? <View accessibilityRole="alert" style={{ padding: 14, gap: 8, backgroundColor: "rgba(245,197,24,0.08)", borderRadius: 12 }}>
             <Text style={{ color: "#FDE68A", fontSize: 13, lineHeight: 19 }}>{permissionError}</Text>
-            <Pressable onPress={() => void Linking.openSettings().catch(() => { if (previewLifetimeRef.current && isCurrent()) setPermissionError("Open your device settings to allow camera or microphone access for DVNT."); })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#3FDCFF", fontWeight: "600" }}>Open device settings</Text></Pressable>
+            <Pressable onPress={() => void Linking.openSettings().catch(() => { if (previewLifetimeRef.current && isCurrent()) setPermissionError("Open your device settings to allow camera or microphone access for DVNT."); })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#379ED8", fontWeight: "600" }}>Open device settings</Text></Pressable>
           </View> : null}
           <View style={{ borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", padding: 16, gap: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -454,10 +449,8 @@ function PreJoinScreen({
             <Text style={{ color: "#D3D5DE", fontSize: 13, fontWeight: "600" }}>Be present. Respect privacy.</Text>
             <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 20 }}>Recording is prohibited. Screenshots may notify the room. Capture protection varies by device and cannot prevent someone recording with another device.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 8, overflow: "hidden", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
-            <LinearGradient colors={["#3FDCFF", "#8A40CF", "#FF5BFC"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ minHeight: 56, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{anonymous ? "Join anonymously" : "Join Lynk"}</Text>
-            </LinearGradient>
+          <Pressable accessibilityRole="button" accessibilityLabel={identityLocked ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{identityLocked ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
           </Pressable>
           <Text style={{ color: "#AEB3C2", fontSize: 12, textAlign: "center", lineHeight: 18 }}>By joining, you agree to DVNT community guidelines.</Text>
         </View>
@@ -648,10 +641,10 @@ function SneakyLynkRoomScreenContent({
           <Pressable onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to Lynks" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ArrowLeft size={22} color="#fff" /></Pressable>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
-          {error ? <Radio size={36} color="#3FDCFF" /> : <ActivityIndicator size="large" color="#3FDCFF" accessibilityLabel="Loading Lynk" />}
+          {error ? <Radio size={36} color="#379ED8" /> : <ActivityIndicator size="large" color="#379ED8" accessibilityLabel="Loading Lynk" />}
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 24, fontWeight: "700", textAlign: "center" }}>{error ? "Couldn't open this Lynk" : "Getting your Lynk ready"}</Text>
           <Text accessibilityRole={error ? "alert" : undefined} style={{ color: "#B7B9C5", fontSize: 15, lineHeight: 22, textAlign: "center", maxWidth: 360 }}>{error || "Checking the room. Your camera and microphone stay off."}</Text>
-          {error ? <Pressable onPress={handleRetryLookup} accessibilityRole="button" accessibilityLabel="Try loading Lynk again" style={{ minHeight: 52, width: "100%", maxWidth: 360, alignItems: "center", justifyContent: "center", backgroundColor: "#3FDCFF", borderRadius: 8 }}><Text style={{ color: "#06070D", fontWeight: "700", fontSize: 15 }}>Try again</Text></Pressable> : null}
+          {error ? <Pressable onPress={handleRetryLookup} accessibilityRole="button" accessibilityLabel="Try loading Lynk again" style={{ minHeight: 52, width: "100%", maxWidth: 360, alignItems: "center", justifyContent: "center", backgroundColor: "#379ED8", borderRadius: 8 }}><Text style={{ color: "#06070D", fontWeight: "700", fontSize: 15 }}>Try again</Text></Pressable> : null}
           <Pressable onPress={handleBack} accessibilityRole="button" style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#C5C7D1", fontWeight: "600", fontSize: 14 }}>Back to Lynks</Text></Pressable>
         </View>
       </View>
@@ -1440,7 +1433,6 @@ function ServerRoom({
     null,
   );
   const [showTimesUpPaywall, setShowTimesUpPaywall] = useState(false);
-  const [showViewerPaywall, setShowViewerPaywall] = useState(false);
   // Host plan check — sourced from the canonical resolver (useEntitlements)
   // so BOTH rails (web Stripe + mobile RevenueCat IAP) and BOTH families
   // (standalone Sneaky tiers + DVNT membership) grant host powers — the
@@ -2257,6 +2249,7 @@ function ServerRoom({
     return (
       <WaitingRoomScreen
         status={eventWaiting.status}
+        ticketIsSeat={eventWaiting.event.ticketIsSeat}
         onRetry={eventWaiting.retry}
         onBack={() => { eventWaiting.cancel(); void handleLeave(); }}
       />
@@ -2450,17 +2443,6 @@ function ServerRoom({
         onSubscribed={() => setShowTimesUpPaywall(false)}
       />
 
-      <SneakyPaywallModal
-        visible={showViewerPaywall}
-        sessionId={id}
-        onClose={() => setShowViewerPaywall(false)}
-        onAccessGranted={() => {
-          setShowViewerPaywall(false);
-          setJoinError(null);
-          void handleRetryJoin();
-        }}
-      />
-
       {/* Sheet overlay — absolute full-screen wrapper that sits ABOVE
           RoomLayout's controls dock. Without this, gorhom BottomSheet
           shared a stacking context with the dock (both absolute-positioned
@@ -2531,16 +2513,6 @@ function ServerRoom({
             setJoinError(null);
             router.push("/settings/order" as any);
           }}
-          onPayToJoin={
-            isFeatureEnabled("sneaky_paywall_enabled") &&
-            !joinError?.capacity?.isHost
-              ? () => {
-                  fullRoomRetry.stop();
-                  setJoinError(null);
-                  setShowViewerPaywall(true);
-                }
-              : undefined
-          }
         />
 
         {/* Non-capacity join errors — room ended, rate-limited, forbidden,
@@ -2753,7 +2725,7 @@ function RoomLayout({
             </Pressable> : null}
           </View> : null}
         </View>
-        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} /> : null}
+        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} onLeave={onLeave} /> : null}
 
         {rosterStatus ? (
           <View accessibilityLiveRegion="polite" className="mx-3 mb-3 rounded-xl bg-amber-400/10 px-4 py-3">
@@ -2777,6 +2749,7 @@ function RoomLayout({
             isHost={isHost}
             hostUserId={hostUserId}
             onParticipantPress={onParticipantPress}
+            onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}
           />
         </View>

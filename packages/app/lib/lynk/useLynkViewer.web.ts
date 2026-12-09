@@ -48,6 +48,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
   const backends = useRef(new Map<string, {
     player: Watch.Player;
     canvas: Signal<HTMLCanvasElement | undefined>;
+    detached?: boolean;
     requireAnnouncement: Signal<boolean>;
     disposeVideo: () => void;
     bindAudioOutput: (output?: AudioOutputRouter) => void;
@@ -177,9 +178,11 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         // React ref callbacks may detach/reattach in the same commit. Do not
         // restart the decoder/audio for that churn, but release a truly removed
         // tile (e.g. a roster removal before relay discovery catches up).
-        existing?.canvas.set(undefined);
-        if (existing) queueMicrotask(() => {
-          if (backends.current.get(path) !== existing || existing.canvas.peek()) return;
+        if (!existing) return;
+        existing.detached = true;
+        queueMicrotask(() => {
+          if (backends.current.get(path) !== existing || !existing.detached) return;
+          existing.canvas.set(undefined);
           existing.disposeVideo();
           existing.player.close();
           backends.current.delete(path);
@@ -187,6 +190,7 @@ export function useLynkViewer(roomId: string | undefined, audioOutput?: AudioOut
         return;
       }
       if (existing) {
+        existing.detached = false;
         existing.canvas.set(canvas);
         return;
       }

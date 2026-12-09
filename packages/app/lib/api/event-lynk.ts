@@ -19,7 +19,12 @@ export interface EventLynkWaitResult {
   state: EventLynkState;
   /** True once the host started: call video_join_room now. */
   admitted: boolean;
+  /** events.start_date. Sent while waiting. */
   startsAt?: string | null;
+  /** The event is held in its Lynk room. Sent while waiting; absent from an older backend. */
+  sneakyLynkEvent?: boolean;
+  /** Admission is by ticket. Sent while waiting; absent from an older backend. */
+  ticketed?: boolean;
 }
 
 export interface EventLynkHostView {

@@ -270,7 +270,8 @@ test('privacy regression: lifecycle cap ONE must not omit the second of two orph
     events: [], event_lynk_lifecycle: [lifecycle(), lifecycle(2)],
   } });
   assert.deepEqual(await list(f, { discoveryVersion: 2 }), []);
-  const scans = f.calls.filter(c => c.table === 'event_lynk_lifecycle');
+  // The bounded live-event candidate read is newest-first; the privacy scan is the ascending keyset one.
+  const scans = f.calls.filter(c => c.table === 'event_lynk_lifecycle' && c.orders[0][1] !== false);
   assert.deepEqual(scans.map(c => c.cursor), [null, 1, 2]);
   assert.ok(scans.every(c => c.orders[0][0] === 'event_id'));
 });
@@ -366,5 +367,56 @@ test('only creator with a current host role can Resume; guests, demoted and remo
     const rows=await list(f,{discoveryVersion:2});
     if(rows.length) assert.equal(rows[0].resumeAllowed,allowed,`${actor}/${role}/${status}`);
     else assert.equal(allowed,false);
+  }
+});
+
+const sneaky = (id = 1, extra = {}) => event(id, { location_type: 'virtual', ...extra });
+const eventRoom = (id = 1, extra = {}) => room(id, { is_public: false, created_by: 'event-host', ...extra });
+const eventHost = (id = 1, extra = {}) => member(id, { room_id: id, user_id: 'event-host', ...extra });
+
+test('a live Sneaky Lynk event is listed for someone without a ticket, flagged to buy on the event page', async () => {
+  const f = fixture({ tables: {
+    video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [sneaky()], event_lynk_lifecycle: [lifecycle()],
+  } });
+  const [listed] = await list(f, { discoveryVersion: 2 });
+  assert.equal(listed.id, 'room-1');
+  assert.deepEqual([listed.eventId, listed.sneakyLynkEvent, listed.ticketRequired], [1, true, true]);
+  assert.deepEqual([listed.isOwner, listed.isInvited, listed.resumeAllowed], [false, false, false]);
+});
+
+test('a ticket holder sees the same Sneaky Lynk event without the ticket flag', async () => {
+  const f = fixture({ tables: {
+    video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [sneaky()], event_lynk_lifecycle: [lifecycle()], tickets: [admission()],
+  } });
+  const [listed] = await list(f, { discoveryVersion: 2 });
+  assert.deepEqual([listed.id, listed.sneakyLynkEvent, listed.ticketRequired], ['room-1', true, false]);
+});
+
+test('events that are not Sneaky Lynk events keep their rules: no ticket, no listing', async () => {
+  for (const [label, row] of [
+    ['in-person event with a companion Lynk', event(1, { location_type: 'physical' })],
+    ['event with no location type', event()],
+  ]) {
+    const f = fixture({ tables: {
+      video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [row], event_lynk_lifecycle: [lifecycle()],
+    } });
+    assert.deepEqual(await list(f, { discoveryVersion: 2 }), [], label);
+  }
+});
+
+test('a Sneaky Lynk event that is private, hidden, unpublished, cancelled or not live is never shown to non-holders', async () => {
+  const cases = [
+    ['private', sneaky(1, { visibility: 'private' }), lifecycle()],
+    ['hidden', sneaky(1, { is_hidden: true }), lifecycle()],
+    ['scheduled to publish later', sneaky(1, { publish_at: iso(HOUR) }), lifecycle()],
+    ['cancelled', sneaky(1, { status: 'cancelled' }), lifecycle()],
+    ['not started', sneaky(), lifecycle(1, { state: 'scheduled' })],
+    ['ended', sneaky(), lifecycle(1, { state: 'ended' })],
+  ];
+  for (const [label, row, life] of cases) {
+    const f = fixture({ tables: {
+      video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [row], event_lynk_lifecycle: [life],
+    } });
+    assert.deepEqual(await list(f, { discoveryVersion: 2 }), [], label);
   }
 });

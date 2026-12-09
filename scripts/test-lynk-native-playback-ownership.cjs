@@ -53,7 +53,7 @@ const resolve = (name) => require.resolve(name, { paths });
               ),
               contents:
                 name === "react-native"
-                  ? `import React from 'react'; export const View=({children,testID})=><div data-testid={testID}>{children}</div>; export const ScrollView=View;export const Text=View; export const StyleSheet={create:s=>s,absoluteFill:{}};export const useWindowDimensions=()=>({width:390,height:600});`
+                  ? `import React from 'react'; export const View=({children,testID})=><div data-testid={testID}>{children}</div>; export const Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>; export const ScrollView=View;export const Text=View; export const StyleSheet={create:s=>s,absoluteFill:{}};export const useWindowDimensions=()=>({width:390,height:600});`
                   : name === "react-native-safe-area-context"
                     ? `export const useSafeAreaInsets=()=>({top:0,left:0,right:0,bottom:0});`
                     : name === "lucide-react-native"
