@@ -18,6 +18,22 @@ const root = path.resolve(__dirname, '..');
  `},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'icons',setup(b){b.onResolve({filter:/^lucide-react$/},()=>({path:'icons',namespace:'icons'}));b.onLoad({filter:/.*/,namespace:'icons'},()=>({loader:'tsx',contents:['EyeOff','Mic','MicOff','Radio','Video','VideoOff'].map(n=>`export const ${n}=()=>null`).join(';')}))}}]});
  const dom=new JSDOM('<div id="root"></div>',{url:'https://localhost',runScripts:'outside-only',pretendToBeVisual:true});const {window}=dom;
  const requests=[],contexts=[],errors=[];window.addEventListener('error',e=>errors.push(e.message));
+ // JSDOM has no media playback. Model a decoded frame separately from
+ // obtaining a stream, and bind it to the exact camera source in the video.
+ const presented=new WeakMap(), pendingPlayback=new WeakMap();
+ const isPlaying=element=>!!element.srcObject&&presented.get(element)===element.srcObject;
+ Object.defineProperties(window.HTMLVideoElement.prototype,{
+  paused:{get(){return !isPlaying(this)}},
+  readyState:{get(){return isPlaying(this)?2:0}},
+  videoWidth:{get(){return isPlaying(this)?320:0}}
+ });
+ window.HTMLVideoElement.prototype.play=function(){
+  const stream=this.srcObject;
+  return new Promise(resolve=>pendingPlayback.set(stream,()=>{
+   assert.equal(this.srcObject,stream,'frame is presented from the selected stream');
+   presented.set(this,stream);this.dispatchEvent(new window.Event('playing'));resolve();
+  }));
+ };
  const devices=new window.EventTarget();let list=[{kind:'videoinput',deviceId:'camera-a',label:'Front camera'},{kind:'videoinput',deviceId:'camera-b',label:'USB camera'},{kind:'audioinput',deviceId:'mic-a',label:'Desk microphone'},{kind:'audioinput',deviceId:'mic-b',label:'Headset microphone'}];
  devices.enumerateDevices=async()=>list;devices.getUserMedia=constraints=>new Promise((resolve,reject)=>requests.push({constraints,resolve,reject}));
  Object.defineProperty(window.navigator,'mediaDevices',{configurable:true,value:devices});
@@ -32,8 +48,12 @@ const root = path.resolve(__dirname, '..');
   window.eval(bundle.outputFiles[0].text);await wait(()=>window.document.querySelectorAll('option').length===6);const f=window.fixture;
   assert.equal(requests.length,0,'passive listing never captures');
   select('videoinput','camera-b');select('audioinput','mic-a');await tick();assert.equal(requests.length,0,'selection does not turn devices on');
-  button('Turn camera on').click();await wait(()=>requests.length===1);assert.equal(requests[0].constraints.video.deviceId.exact,'camera-b');const cam=media('video');requests[0].resolve(cam);await wait(()=>window.document.querySelector('video'));
-  f.gate='defer';button('Join Lynk').click();await tick();select('videoinput','camera-a');await wait(()=>requests.length===2);assert.ok(cam.track.stops>0);const camA=media('video');requests[1].resolve(camA);await wait(()=>window.document.querySelector('video'));
+  button('Turn camera on').click();await wait(()=>requests.length===1);assert.equal(requests[0].constraints.video.deviceId.exact,'camera-b');const cam=media('video');requests[0].resolve(cam);
+  await wait(()=>pendingPlayback.has(cam));assert.doesNotMatch(body(),/Camera ready/,'captured does not mean visible');
+  assert.ok(button('Join without camera'));pendingPlayback.get(cam)();await wait(()=>/Camera ready/.test(body()));
+  f.gate='defer';button('Join Lynk').click();await tick();select('videoinput','camera-a');await wait(()=>requests.length===2);assert.ok(cam.track.stops>0);const camA=media('video');requests[1].resolve(camA);
+  await wait(()=>pendingPlayback.has(camA));assert.doesNotMatch(body(),/Camera ready/,'a new device needs its own frame');
+  pendingPlayback.get(camA)();await wait(()=>/Camera ready/.test(body()));
   f.pending.shift()();await tick();assert.equal(f.joins.at(-1).joinCameraOn,false,'deferred old preview review cannot approve a new camera');
   f.hide();await tick();f.store.getState().reset();assert.equal(f.store.getState().joinCameraOn,false,'the camera starts off');f.render(false);await wait(()=>window.document.querySelector('select[id$="-audioinput"] option[value="mic-a"]'));
    assert.equal(button('Test microphone').disabled,true,'the microphone starts off, so there is nothing to test');button('Unmute microphone').click();await tick();assert.equal(button('Test microphone').disabled,false);
