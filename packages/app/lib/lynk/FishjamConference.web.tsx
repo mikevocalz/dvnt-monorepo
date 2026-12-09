@@ -376,9 +376,14 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   </>;
 }
 
+// Signaling through a DVNT host (infra/lynk-rtc-ingress) for networks whose DNS
+// filters block fishjam.io. The SDK treats a full URL as the connect base.
+const rtcIngress = typeof process === "undefined" ? undefined : process.env.EXPO_PUBLIC_LYNK_RTC_ORIGIN;
+const connectBase = (appId: string) => rtcIngress ? `${rtcIngress}/api/v1/connect/${appId}` : appId;
+
 export function FishjamConference(props: Props) {
   const [client] = useState(() => new FishjamClient({ reconnect }));
-  return <FishjamProvider fishjamId={props.grant.appId} fishjamClient={client} persistLastDevice={false}>
+  return <FishjamProvider fishjamId={connectBase(props.grant.appId)} fishjamClient={client} persistLastDevice={false}>
     <ConferenceRuntime {...props} client={client} />
   </FishjamProvider>;
 }
