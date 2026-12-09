@@ -1316,7 +1316,9 @@ function RoomInner({
     isCoHost: localRole === "co-host",
     videoStream: lynk.localStream,
     registerCapturePreview: lynk.registerLocalPresentation,
-    isCameraOn,
+    // Your own camera shows the moment it opens, even while it is still
+    // connecting to the room; the control bar keeps reporting what is sent.
+    isCameraOn: isCameraOn || !!lynk.localStream,
     isMicOn,
     isSpeaking: isSelfSpeaking,
   };

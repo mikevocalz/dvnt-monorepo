@@ -148,6 +148,7 @@ const root = path.resolve(__dirname, "..");
     host.media.setCameraEnabled(true);
     await until(() => !!host.finishPublish, "camera must start negotiating");
     assert.equal(host.media.cameraActive, false, "local badge must not claim an unpublished track is active");
+    assert.ok(host.media.localStream?.getVideoTracks()[0] === host.lastCamera, "self-view must show the camera while publication is pending");
     host.media.setCameraEnabled(false);
     assert.equal(host.lastCamera.readyState,"ended","permission must stop immediately even while publication is pending");
     host.finishPublish();
