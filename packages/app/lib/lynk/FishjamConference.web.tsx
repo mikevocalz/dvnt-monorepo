@@ -231,10 +231,15 @@ function ConferenceRuntime(props: Props) {
   }, [grant.token, close, stopCapture]);
 
   const reconnecting = connection.reconnectionStatus === "reconnecting";
-  const joined = connection.peerStatus === "connected" && localPeer?.id === grant.peerId;
+  // Fishjam publishes a local endpoint with id="" when the socket opens.
+  // That placeholder is not a provider-assigned identity and must not abort
+  // authentication. A nonempty ID must still match the admission grant.
+  const assignedPeerId = localPeer?.id || null;
+  const identityMatches = assignedPeerId === grant.peerId;
+  const joined = connection.peerStatus === "connected" && identityMatches;
   useEffect(() => {
     if (terminated.current) return;
-    if (localPeer && localPeer.id !== grant.peerId) {
+    if (assignedPeerId && !identityMatches) {
       close();
       setConnectionError("The video connection did not match this room. Try reconnecting.");
     } else if (joined && !reconnecting) {
@@ -245,7 +250,7 @@ function ConferenceRuntime(props: Props) {
       close();
       setConnectionError("Video connection unavailable. Try reconnecting.");
     }
-  }, [localPeer?.id, grant.peerId, joined, reconnecting, connection.reconnectionStatus, connection.peerStatus, close]);
+  }, [assignedPeerId, identityMatches, joined, reconnecting, connection.reconnectionStatus, connection.peerStatus, close]);
   const canCapture = canPublish && visible && !ended && !connectionError && joined;
   const cameraError = useDeviceCapture(canCapture && cameraEnabled, cameraDeviceId, cameraRetry,
     { start: camera.startCamera, stop: camera.stopCamera }, "Camera");
@@ -255,7 +260,7 @@ function ConferenceRuntime(props: Props) {
     if (cameraError) setCameraRetry((value) => value + 1);
     if (microphoneError) setMicRetry((value) => value + 1);
   }, [cameraError, microphoneError]);
-  const remote = useConferenceStreams(remotePeers, authorizedPeerIds, grant.peerId, !ended && !connectionError);
+  const remote = useConferenceStreams(remotePeers, authorizedPeerIds, grant.peerId, identityMatches && !ended && !connectionError);
   const state: LynkState = ended ? "ended" : connectionError ? "error" : reconnecting ? "reconnecting" :
     joined ? "live" : everConnected.current ? "reconnecting" : "connecting";
   const localStream = canCapture && camera.isCameraOn ? camera.cameraStream : null;
