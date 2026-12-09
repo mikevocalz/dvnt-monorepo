@@ -18,7 +18,7 @@ overrides:
 
 patchedDependencies:
   '@fishjam-cloud/react-client@0.31.0':
-    hash: 58cd7dd94ef46586140eb32ed0b28ea780d25c8e8e5ddeba6be6ece5d97d13ec
+    hash: 593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5
     path: pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch
   '@moq/net@0.4.3':
     hash: 3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf
@@ -607,7 +607,7 @@ importers:
         version: link:../../packages/ui
       '@fishjam-cloud/react-client':
         specifier: 0.31.0
-        version: 0.31.0(patch_hash=58cd7dd94ef46586140eb32ed0b28ea780d25c8e8e5ddeba6be6ece5d97d13ec)(react@19.2.3)
+        version: 0.31.0(patch_hash=593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5)(react@19.2.3)
       '@fishjam-cloud/ts-client':
         specifier: 0.31.0
         version: 0.31.0
@@ -968,6 +968,9 @@ importers:
       '@deviant/dvnt-translation':
         specifier: workspace:*
         version: link:../dvnt-translation
+      '@dvnt/fishjam-web-sdk':
+        specifier: npm:@fishjam-cloud/react-client@0.31.0
+        version: '@fishjam-cloud/react-client@0.31.0(patch_hash=593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5)(react@19.2.3)'
       '@dvnt/api':
         specifier: workspace:*
         version: link:../api
@@ -16951,7 +16954,7 @@ snapshots:
       lodash.isequal: 4.5.0
       react: 19.2.3
 
-  '@fishjam-cloud/react-client@0.31.0(patch_hash=58cd7dd94ef46586140eb32ed0b28ea780d25c8e8e5ddeba6be6ece5d97d13ec)(react@19.2.3)':
+  '@fishjam-cloud/react-client@0.31.0(patch_hash=593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5)(react@19.2.3)':
     dependencies:
       '@fishjam-cloud/ts-client': 0.31.0
       events: 3.3.0

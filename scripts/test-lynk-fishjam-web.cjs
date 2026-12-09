@@ -22,16 +22,20 @@ const root = path.resolve(__dirname, "..");
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     nodePaths: (process.env.NODE_PATH || "").split(path.delimiter).filter(Boolean),
     plugins: [{ name: "isolated-fishjam", setup(b) {
-      b.onResolve({ filter: /^@fishjam-cloud\/react-client$/ }, () => ({ path: "provider", namespace: "double" }));
+      b.onResolve({ filter: /^@dvnt\/fishjam-web-sdk$/ }, () => ({ path: "provider", namespace: "double" }));
       b.onLoad({ filter: /.*/, namespace: "double" }, () => ({ loader: "js", resolveDir: root, contents: `
         import {useSyncExternalStore} from 'react';
         const f=window.fixture;
         function state(){return useSyncExternalStore(f.subscribe,f.read,f.read);}
-        export const FishjamProvider=props=>{ f.provider={id:props.fishjamId,reconnect:props.reconnect,persist:props.persistLastDevice};return props.children; };
+        export const Variant={VARIANT_LOW:1,VARIANT_MEDIUM:2,VARIANT_HIGH:3};
+        export class FishjamClient {
+          constructor(options){ this.options=options; }
+          addTrack(track,metadata){ return f.publish(track,metadata); }
+          removeTrack(id){ return f.withdraw(id); }
+        }
+        export const FishjamProvider=props=>{ f.provider={id:props.fishjamId,reconnect:props.fishjamClient.options.reconnect,persist:props.persistLastDevice};return props.children; };
         export const useConnection=()=>{const {peerStatus,reconnectionStatus}=state();return {peerStatus,reconnectionStatus,joinRoom:f.join,leaveRoom:f.leave};};
-        export const usePeers=()=>{const {localPeer,remotePeers}=state();return {localPeer,remotePeers:[...remotePeers]};};
-        export const useCamera=()=>{const {cameraStream}=state();return {cameraStream,isCameraOn:!!cameraStream,startCamera:f.startCamera,stopCamera:f.stopCamera};};
-        export const useMicrophone=()=>{const {microphoneStream}=state();return {microphoneStream,isMicrophoneOn:!!microphoneStream,startMicrophone:f.startMicrophone,stopMicrophone:f.stopMicrophone};};` }));
+        export const usePeers=()=>{const {localPeer,remotePeers}=state();return {localPeer,remotePeers:[...remotePeers]};};` }));
     } }],
   });
   async function until(test, message) {
@@ -46,6 +50,7 @@ const root = path.resolve(__dirname, "..");
     const classify = (list, kind) => list.filter(t => t.kind === kind);
     w.MediaStream = class {
       constructor(tracks) { this.tracks = tracks; }
+      getTracks() { return this.tracks; }
       getVideoTracks() { return classify(this.tracks, "video"); }
       getAudioTracks() { return classify(this.tracks, "audio"); }
     };
@@ -61,7 +66,7 @@ const root = path.resolve(__dirname, "..");
     const f = w.fixture = {
       props: { grant: { appId: "fixture-app", roomId: "same-conference", peerId: id, token: "fixture-" + id },
         canPublish: true, hostMuteLocked: false, authorizedPeerIds: ids.filter(p => p !== id).join("\n"), cameraDeviceId: "fixture-camera" },
-      joinCalls: [], captureCalls: [], registered: new Set(), refreshes: 0, errors, dom, track,
+      joinCalls: [], captureCalls: [], published: [], withdrawn: [], registered: new Set(), refreshes: 0, errors, dom, track,
       read: () => latest,
       update(delta) {
         if (Object.entries(delta).every(([key, value]) => latest[key] === value)) return;
@@ -74,22 +79,22 @@ const root = path.resolve(__dirname, "..");
         return Promise.resolve();
       },
       leave() { f.update({ peerStatus: "idle", localPeer: null }); },
-      startCamera(device) {
-        f.captureCalls.push(["camera", device]);
-        const t = track("video"); f.lastCamera = t;
-        if (f.deferCamera) return new Promise(resolve => { f.finishCamera = () => { f.update({ cameraStream: new w.MediaStream([t]) }); resolve([t, null]); }; });
-        f.update({ cameraStream: new w.MediaStream([t]) });
-        return Promise.resolve([t, null]);
+      publish(t, metadata) {
+        f.published.push([t, metadata]);
+        if (f.deferPublish) return new Promise(resolve => { f.finishPublish = () => resolve(t.id); });
+        return Promise.resolve(t.id);
       },
-      stopCamera() { latest.cameraStream?.getVideoTracks()[0]?.stop(); f.update({ cameraStream: null }); },
-      startMicrophone(device) {
-        f.captureCalls.push(["mic", device]);
-        const t = track("audio"); f.lastMic = t;
-        f.update({ microphoneStream: new w.MediaStream([t]) });
-        return Promise.resolve([t, null]);
-      },
-      stopMicrophone() { latest.microphoneStream?.getAudioTracks()[0]?.stop(); f.update({ microphoneStream: null }); },
+      withdraw(publishedId) { f.withdrawn.push(publishedId); return Promise.resolve(); },
     };
+    Object.defineProperty(w.navigator,"mediaDevices",{ value: { getUserMedia(constraints) {
+      const kind = constraints.video ? "video" : "audio";
+      const selected = constraints.video || constraints.audio;
+      const t = track(kind);
+      f.captureCalls.push([kind === "video" ? "camera" : "mic", selected.deviceId?.exact]);
+      if (kind === "video") f.lastCamera = t; else f.lastMic = t;
+      if (kind === "video" && f.deferCamera) return new Promise(resolve => { f.finishCamera = () => resolve(new w.MediaStream([t])); });
+      return Promise.resolve(new w.MediaStream([t]));
+    } } });
     w.addEventListener("error", e => errors.push(e.message));
     w.eval(bundle.outputFiles[0].text);
     return f;
@@ -136,6 +141,19 @@ const root = path.resolve(__dirname, "..");
     guest.media.retryMedia();
     await until(() => guest.refreshes === 1, "rejoin must request a fresh admitted backend grant");
     assert.equal(guest.joinCalls.length, 1, "old provider token must not be reissued locally");
+    assert.equal(guest.published.filter(([,m])=>m.type==="microphone").length,1);
+    assert.deepEqual(guest.withdrawn,[guest.lastMic.id]);
+    host.deferCamera = false;
+    host.deferPublish = true;
+    host.media.setCameraEnabled(true);
+    await until(() => !!host.finishPublish, "camera must start negotiating");
+    assert.equal(host.media.cameraActive, false, "local badge must not claim an unpublished track is active");
+    host.media.setCameraEnabled(false);
+    assert.equal(host.lastCamera.readyState,"ended","permission must stop immediately even while publication is pending");
+    host.finishPublish();
+    await until(() => host.withdrawn.includes(host.lastCamera.id), "late publication was not withdrawn");
+    assert.equal(host.media.localStream,null);
+    assert.equal(host.published.filter(([,m])=>m.type==="camera").length,1);
     host.media.end();
     await until(() => host.media.state === "ended" && host.media.remote.size === 0 && !host.registered.size, "leave did not stop tracks and playback");
     for (const f of clients) assert.deepEqual(f.errors, []);
@@ -144,3 +162,4 @@ const root = path.resolve(__dirname, "..");
     for (const f of clients) { f.dispose(); f.dom.window.close(); }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
+

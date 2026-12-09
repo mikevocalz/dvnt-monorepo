@@ -83,3 +83,15 @@ diff --git a/dist/hooks/internal/devices/useDeviceManager.js b/dist/hooks/intern
          setMediaStream(null);
      }, [setMediaStream, deviceType]);
      const enableDevice = useCallback(() => {
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -20 +20 @@
+-export { Variant } from "@fishjam-cloud/ts-client";
++export { FishjamClient, Variant } from "@fishjam-cloud/ts-client";
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -23 +23 @@
+-export { Variant } from "@fishjam-cloud/ts-client";
++export { FishjamClient, Variant } from "@fishjam-cloud/ts-client";
