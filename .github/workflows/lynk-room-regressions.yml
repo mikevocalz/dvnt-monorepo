@@ -64,6 +64,9 @@ on:
       - 'scripts/test-lynk-web-viewer-sdk.cjs'
       - 'scripts/test-lynk-relay-authorization-sdk.cjs'
       - 'scripts/test-lynk-media-setup.cjs'
+      - 'scripts/test-lynk-fishjam-web.cjs'
+      - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
+      - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
       - 'pnpm-patches/@moq__net@0.4.3.patch'
       - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
       - 'scripts/test-lynk-web-capture-ui.cjs'
@@ -150,6 +153,9 @@ on:
       - 'scripts/test-lynk-web-viewer-sdk.cjs'
       - 'scripts/test-lynk-relay-authorization-sdk.cjs'
       - 'scripts/test-lynk-media-setup.cjs'
+      - 'scripts/test-lynk-fishjam-web.cjs'
+      - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
+      - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
       - 'pnpm-patches/@moq__net@0.4.3.patch'
       - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
       - 'scripts/test-lynk-web-capture-ui.cjs'
@@ -236,4 +242,7 @@ jobs:
           node scripts/test-lynk-relay-authorization-sdk.cjs
           node scripts/test-lynk-web-relay-recovery-socket.cjs
           node scripts/test-lynk-media-setup.cjs
+          node scripts/test-lynk-fishjam-web.cjs
+          LYNK_PGLITE_MODULE="$NODE_PATH/@electric-sql/pglite/dist/index.js" node --test apps/mobile/supabase/functions/_shared/lynk-rtc-media.test.mjs
+          node --test apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node scripts/verify-lynk.mjs

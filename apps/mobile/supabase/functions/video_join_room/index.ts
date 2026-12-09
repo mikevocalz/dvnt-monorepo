@@ -9,6 +9,7 @@ import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { isLynkRtcPublisher, LYNK_RTC_TRANSPORT, provisionLynkRtc } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { CALL_HUMAN_CAPACITY } from "../_shared/call-capacity.ts";
@@ -43,6 +44,7 @@ const JoinRoomSchema = z.object({
   roomId: z.string().uuid(),
   anonymous: z.boolean().optional().default(false),
   platform: z.string().max(32).optional(),
+  mediaTransportVersion: z.literal(1).optional(),
 });
 
 type ErrorCode =
@@ -163,7 +165,7 @@ Deno.serve(async (req) => {
       return errorResponse("validation_error", parsed.error.errors[0].message);
     }
 
-    const { roomId, platform } = parsed.data;
+    const { roomId, platform, mediaTransportVersion } = parsed.data;
     let { anonymous } = parsed.data;
     const isWebClient = platform === "web";
 
@@ -256,6 +258,7 @@ Deno.serve(async (req) => {
     }
 
     const internalRoomId = room.id;
+    const useRtc = room.media_transport === LYNK_RTC_TRANSPORT;
 
     let memberRole = "participant";
     let anonLabel: string | null = null;
@@ -341,6 +344,9 @@ Deno.serve(async (req) => {
         .eq("user_id", userId)
         .single();
 
+      if (useRtc && existingMember?.status === "kicked") {
+        return errorResponse("forbidden", "You were removed from this room");
+      }
       if (existingMember?.status === "banned") {
         return errorResponse("forbidden", "You are banned from this room");
       }
@@ -409,6 +415,10 @@ Deno.serve(async (req) => {
         });
       }
 
+      if (useRtc && (eventAccess.linked || !isWebClient || mediaTransportVersion !== 1)) {
+        return errorResponse("conflict", "Open this Lynk in the latest DVNT web app", { reason: "room_media_upgrade" });
+      }
+
       // Capacity, membership and anonymous identity are ONE database
       // transaction. The old count → insert → recount flow permitted two
       // concurrent joins to claim the last seat and reuse "Anon N".
@@ -452,6 +462,68 @@ Deno.serve(async (req) => {
       memberRole = admittedMember.memberRole || "participant";
       anonymous = admittedMember.isAnonymous === true;
       anonLabel = anonymous ? normalizeAnonLabel(admittedMember.anonLabel) : null;
+    }
+
+    if (useRtc) {
+      if (isCall || !isLynkRtcPublisher(memberRole)) {
+        return errorResponse("forbidden", "This room does not grant publishing access");
+      }
+      const lookup = anonymous ? null : await supabase.from("users")
+        .select("username, avatar:avatar_id(url)").eq("auth_id", userId).maybeSingle();
+      const profile = lookup?.data;
+      const profileAvatar = Array.isArray(profile?.avatar) ? profile.avatar[0] : profile?.avatar;
+      const grant = await provisionLynkRtc({
+        baseUrl: fishjamBaseUrl,
+        apiKey: fishjamApiKey,
+        rpc: (name, args) => supabase.rpc(name, args).abortSignal(AbortSignal.timeout(4_000)),
+        roomId: roomId,
+        userId,
+        maxParticipants: room.max_participants,
+        stillVerified: async () => {
+          const currentSession = await verifySessionDetailed(supabase, req);
+          if (!currentSession.ok || currentSession.userId !== userId) return false;
+          if ((await resolveVerifiedAdmission(supabase, userId)).state === "blocked") return false;
+          return !["host", "co-host"].includes(memberRole) ||
+            (await resolveCreatorStanding(supabase, userId)).state !== "refused";
+        },
+      });
+      if (!grant.ok) {
+        if (grant.reason === "forbidden") return errorResponse("forbidden", "Room access changed");
+        return errorResponse("conflict", "Video is not ready. Try joining again.", {
+          reason: grant.reason === "pending" ? "room_media_pending" : "media_unavailable",
+        });
+      }
+      return jsonResponse({
+        ok: true,
+        data: {
+          room: {
+            id: room.uuid || room.id,
+            internalId: room.id,
+            title: room.title,
+            sweetSpicyMode: room.sweet_spicy_mode || "sweet",
+            appOnly: false,
+            endsAt: room.ends_at ?? null,
+            fishjamRoomId: grant.roomId,
+            fishjamAppId,
+            hasVideo: true,
+            isPublic: false,
+            topic: room.topic || "",
+            description: room.description || "",
+            mediaTransport: LYNK_RTC_TRANSPORT,
+          },
+          token: grant.token,
+          peer: { id: grant.peerId, role: grant.role },
+          user: {
+            id: userId,
+            username: anonymous ? anonLabel : profile?.username ?? "Guest",
+            displayName: anonymous ? anonLabel : profile?.username ?? "Guest",
+            avatar: anonymous ? null : profileAvatar?.url ?? null,
+            isAnonymous: anonymous,
+            anonLabel,
+          },
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      });
     }
 
     // Reuse existing Fishjam room if one exists; only create a new one if needed.

@@ -48,6 +48,8 @@ export interface VideoRoom {
 }
 
 export interface RoomMember {
+  /** Server-bound Fishjam peer for this active, admitted publisher. */
+  rtcPeerId?: string;
   roomId: string;
   userId: string;
   role: MemberRole;

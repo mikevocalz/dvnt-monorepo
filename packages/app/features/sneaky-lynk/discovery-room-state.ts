@@ -86,3 +86,14 @@ export function discoveryRoomState(room: DiscoveryRoom, now = Date.now(), monoto
     actionable: live || canResume,
     actionLabel: live ? full ? "Check room" : "Join" : canResume ? room.availability === "scheduled" ? "Start" : "Resume" : undefined };
 }
+
+export function discoveryUnavailableReason(state: ReturnType<typeof discoveryRoomState>): { title: string; body: string } | null {
+  if (state.actionable) return null;
+  if (state.ended) return { title: "Lynk ended", body: "This Lynk has ended and can't be joined." };
+  switch (state.label) {
+    case "Scheduled": return { title: "Not started yet", body: "This Lynk hasn't started. You can join once the host starts it." };
+    case "Waiting for host": return { title: "Waiting for host", body: "The host hasn't opened this Lynk yet. You can join once they do." };
+    case "Inactive": return { title: "Not live", body: "This Lynk isn't live right now." };
+    default: return { title: "Status unavailable", body: "We couldn't confirm this Lynk is live. Refresh Lynks to check again." };
+  }
+}

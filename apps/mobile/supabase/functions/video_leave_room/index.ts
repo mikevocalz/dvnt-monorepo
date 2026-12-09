@@ -4,6 +4,7 @@
  * and auto-ends the room if no active participants remain.
  */
 
+import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_shared/lynk-rtc-media.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
@@ -102,7 +103,7 @@ Deno.serve(async (req) => {
     // Look up room by uuid
     const { data: room, error: roomError } = await supabase
       .from("video_rooms")
-      .select("id, status, fishjam_room_id")
+      .select("*")
       .eq("uuid", roomId)
       .single();
 
@@ -118,7 +119,8 @@ Deno.serve(async (req) => {
     const internalRoomId = room.id;
 
     // Mark this user's membership as "left"
-    const { error: leaveError } = await supabase
+    const rtc = room.media_transport === LYNK_RTC_TRANSPORT;
+    const leave = supabase
       .from("video_room_members")
       .update({
         status: "left",
@@ -129,6 +131,21 @@ Deno.serve(async (req) => {
       .eq("user_id", userId)
       .eq("status", "active");
 
+    const { data: left, error: leaveError } = rtc
+      ? await leave.select("rtc_peer_id").maybeSingle()
+      : { data: null, error: (await leave).error };
+    const provider = {
+      baseUrl: `https://fishjam.io/api/v1/connect/${Deno.env.get("FISHJAM_APP_ID")}`,
+      apiKey: Deno.env.get("FISHJAM_API_KEY") ?? "",
+    };
+    let rtcRevocationFailed = false;
+    if (rtc && left?.rtc_peer_id) {
+      const mediaRoom = await supabase.from("video_rooms").select("fishjam_room_id")
+        .eq("id", internalRoomId).maybeSingle();
+      rtcRevocationFailed = !!mediaRoom.error || !await revokeLynkRtcPeer(
+        provider, mediaRoom.data?.fishjam_room_id, left.rtc_peer_id,
+      );
+    }
     if (leaveError) {
       console.error(
         "[video_leave_room] Member update error:",
@@ -191,7 +208,7 @@ Deno.serve(async (req) => {
           : null;
 
     if (endReason) {
-      const { error: endError } = await supabase
+      const end = supabase
         .from("video_rooms")
         .update({
           status: "ended",
@@ -201,8 +218,12 @@ Deno.serve(async (req) => {
         .eq("id", internalRoomId)
         .eq("status", "open"); // CAS guard
 
-      if (!endError) {
+      const { data: ended, error: endError } = rtc
+        ? await end.select("fishjam_room_id").maybeSingle()
+        : { data: null, error: (await end).error };
+      if (!endError && (!rtc || ended)) {
         roomEnded = true;
+        if (rtc) rtcRevocationFailed = !await closeLynkRtcRoom(provider, ended?.fishjam_room_id);
 
         // Insert room_ended event
         await supabase.from("video_room_events").insert({
@@ -222,6 +243,9 @@ Deno.serve(async (req) => {
       `[video_leave_room] User ${userId} left room ${roomId} (remaining: ${newCount})`,
     );
 
+    if (rtc && (leaveError || rtcRevocationFailed)) {
+      return errorResponse("internal_error", "Video disconnect could not be confirmed");
+    }
     return jsonResponse({
       ok: true,
       data: { left: true, roomEnded, remainingParticipants: newCount },

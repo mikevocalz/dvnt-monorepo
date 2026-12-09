@@ -29,14 +29,15 @@ function extractFunction(file, name) {
       import {useLynkDiscovery as useProductionLynkDiscovery} from './packages/app/features/sneaky-lynk/hooks/useLynkDiscovery';
       import {publishSessionBoundary,getSessionLifecycle} from './packages/app/lib/auth/session-lifecycle';
       import {create} from 'zustand';
-      const useMessagesTabStore=create(()=>({search:''}));
+      const useMessagesTabStore=create(set=>({search:'',roomFormat:'All rooms',setRoomFormat:roomFormat=>set({roomFormat})}));
       function useLynkDiscovery(...args){const result=useProductionLynkDiscovery(...args);globalThis.__discoveryProbe=result;return result;}
-      import {discoveryRoomState} from './packages/app/features/sneaky-lynk/discovery-room-state';
+      import {filterDiscoveryRooms,roomFormats} from './packages/app/features/sneaky-lynk/discovery-filter';
+      import {discoveryRoomState,discoveryUnavailableReason} from './packages/app/features/sneaky-lynk/discovery-room-state';
       import {useLynkInviteSearch} from './packages/app/features/sneaky-lynk/hooks/useLynkInviteSearch';
       import {useAuthStore} from '@dvnt/app/lib/stores/auth-store';
       import {useUIStore} from '@dvnt/app/lib/stores/ui-store';
       import {useRouter} from 'solito/navigation';
-      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight} from 'lucide-react';
+      import {Radio,Plus,RefreshCw,Lock,Globe,Video,Headphones,ArrowUpRight,Users} from 'lucide-react';
       ${discoverySource}
       const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:60_000,retryDelay:1}}});
       export {act,useCreateLynkStore,useAuthStore,client,publishSessionBoundary,getSessionLifecycle,useMessagesTabStore,discoveryRoomState};
@@ -61,7 +62,7 @@ function extractFunction(file, name) {
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({path:name}) => {
         let contents;
         if (name==='react-native') contents=`export const AppState={addEventListener:(name,listener)=>{globalThis.__nativeDiscoveryWake=listener;return {remove(){}}}};`;
-        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null;`;
+        else if (name==='lucide-react') contents=`export const ArrowLeft=()=>null,Radio=()=>null,Video=()=>null,Globe=()=>null,Lock=()=>null,UserPlus=()=>null,X=()=>null,Plus=()=>null,Smartphone=()=>null,Loader2=()=>null,AlertCircle=()=>null,RefreshCw=()=>null,Headphones=()=>null,ArrowUpRight=()=>null,Users=()=>null;`;
         else if (name==='@dvnt/ui') contents=`import React from 'react';export const FormField=({children,label,htmlFor})=><div><label htmlFor={htmlFor}>{label}</label>{children}</div>;`;
         else if (name==='solito/navigation') contents=`export const useRouter=()=>({push:target=>globalThis.__lynkCreateFixture.navigations.push(target),back:()=>{}});`;
         else if (name.endsWith('auth-store')) contents=`import {create} from 'zustand';export const useAuthStore=create((set)=>({user:{id:'me',authId:'auth-me',username:'owner'},updateUser:updates=>set(state=>({user:{...state.user,...updates}}))}));`;
@@ -109,6 +110,11 @@ function extractFunction(file, name) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'discovery no horizontal overflow at '+width);
         const cards=await page.locator('button[aria-label$="people."],button[aria-label$="unavailable."]').evaluateAll(nodes=>nodes.map(node=>({left:node.getBoundingClientRect().left,right:node.getBoundingClientRect().right})));
         assert.ok(cards.length>=4&&cards.every(rect=>rect.left>=-1&&rect.right<=width+1),'cards contained at '+width);
+        assert.equal(await page.locator('[data-lead-room]').count(),1,'exactly one live room is featured at '+width);
+        await page.getByRole('button',{name:'Video',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'Video',exact:true}).getAttribute('aria-pressed'),'true');
+        await page.getByRole('button',{name:'All rooms',exact:true}).click();
+        assert.equal(await page.locator('[data-lead-room]').count(),1,'clearing the filter restores the live hero');
         await page.screenshot({path:path.join(output,`discovery-${width}.png`),fullPage:true});
         assert.deepEqual(errors,[],'browser runtime errors at '+width);await page.close();
       }
@@ -262,7 +268,7 @@ function extractFunction(file, name) {
       await waitFor(()=>f.listCalls>before&&!global.__discoveryProbe.isFetching,'Refresh dispatched and settled');
     };
     f.list=[fresh()];await render('discovery');await act(()=>new Promise(resolve=>setTimeout(resolve,30)));
-    assert.match(node.textContent,/Live now.*Private.*Video/);assert.match(node.textContent,/5 \/ 5 in room/);assert.match(node.textContent,/Check room/);
+    assert.match(node.textContent,/Live now.*Private.*Video/);assert.match(node.textContent,/5 \/ 5 in room/);assert.ok(node.querySelector('[data-lead-room]'),'first live result is featured');assert.match(node.textContent,/Hosted by Bea/);assert.match(node.textContent,/Check room/);
     await act(()=>node.querySelector('[aria-label^="Studio hangout"]').click());assert.match(f.navigations.at(-1),/room-one/,'full rooms still reach authoritative admission');
     await act(()=>app.useMessagesTabStore.setState({search:'no such lynk'}));assert.match(node.textContent,/No Lynks match/);assert.doesNotMatch(node.textContent,/Studio hangout/);
     await act(()=>app.useMessagesTabStore.setState({search:'bea'}));assert.match(node.textContent,/Studio hangout/,'search filters by host immediately');
@@ -286,14 +292,19 @@ function extractFunction(file, name) {
     assert.doesNotMatch(node.textContent,/Studio hangout/,'other-account persisted rooms are private');
     await refresh([fresh({isLive:false,availability:'inactive',isInvited:true})]);
     assert.match(node.textContent,/Your rooms & invitations/);assert.match(node.textContent,/Waiting for host/);
-    assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true);
+    const waitingCard=node.querySelector('[aria-label^="Studio hangout"]');
+    assert.ok(document.getElementById(waitingCard.getAttribute('aria-describedby')),'reason is available to assistive technology');
+    const waitingRoutes=f.navigations.length;
+    await act(()=>waitingCard.click());
+    assert.equal(f.navigations.length,waitingRoutes,'inactive invitation cannot navigate');
+    assert.match(f.toasts.at(-1).slice(1).join(' '),/host/i,'click explains why the invitation is not available');
     await refresh([fresh({isLive:false,availability:'inactive'})]);assert.doesNotMatch(node.textContent,/Studio hangout/,'inactive public strangers are omitted');
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'auth-me',resumeExpiresAt:new Date(Date.now()+600_000).toISOString()})]);assert.match(node.textContent,/Resume/);
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'auth-me',resumeExpiresAt:new Date(Date.now()-1).toISOString()})]);assert.doesNotMatch(node.textContent,/Resume/,'expired host window cannot resume');
     await refresh([fresh({isLive:false,availability:'inactive',isOwner:true,resumeAllowed:true,createdBy:'another-host',resumeExpiresAt:new Date(Date.now()+600_000).toISOString()})]);assert.doesNotMatch(node.textContent,/Resume/,'another host cannot grant guest resume');
-    await refresh([fresh({isLive:false,status:'ended',availability:'ended'})]);assert.match(node.textContent,/Recently ended/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true);
+    await refresh([fresh({isLive:false,status:'ended',availability:'ended'})]);assert.match(node.textContent,/Recently ended/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').hasAttribute('aria-describedby'),true);
     await act(()=>global.__historyFixture.setState({rooms:[{...room,source:'sneaky_lynk',host:{...room.host,id:'me'},isOwner:true}]}));
-    await refresh([]);assert.match(node.textContent,/Studio hangout/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').disabled,true,'local history never grants Join/Resume');
+    await refresh([]);assert.match(node.textContent,/Studio hangout/);assert.equal(node.querySelector('[aria-label^="Studio hangout"]').hasAttribute('aria-describedby'),true,'local history has a non-actionable explanation');
     await act(()=>global.__historyFixture.setState({rooms:[]}));
     // Drive only the actual timer scheduled by the production hook. No focus,
     // refresh, or extra render is allowed to hide a missing expiry notification.

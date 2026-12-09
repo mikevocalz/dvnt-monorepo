@@ -18,6 +18,7 @@
  * is what net._http_response records for the cron run.
  */
 
+import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_shared/lynk-rtc-media.ts";
 import { decideEventRoomAccess } from "../_shared/event-access.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -57,6 +58,52 @@ Deno.serve(async (req: Request) => {
   const s = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const input = await req.json().catch(() => null);
+  if (input?.scope === "rtcMediaExpiry") {
+    const appId = Deno.env.get("FISHJAM_APP_ID");
+    const apiKey = Deno.env.get("FISHJAM_API_KEY");
+    if (!appId || !apiKey) return json({ ok: false, error: "media configuration missing" }, 500);
+    // Close expired database rooms before the provider calls, so their revoked
+    // peers can be left to the room DELETE instead of doing redundant work.
+    const rooms = await s.rpc("claim_lynk_rtc_provider_cleanup").abortSignal(AbortSignal.timeout(4000));
+    const peers = await s.rpc("claim_lynk_rtc_peer_cleanup").abortSignal(AbortSignal.timeout(4000));
+    let closed = 0;
+    let failed = Number(!!rooms.error) + Number(!!peers.error);
+    const options = { baseUrl: `https://fishjam.io/api/v1/connect/${appId}`, apiKey };
+    type Job = { provider_room_id: string } & (
+      { room_id: number } | { member_id: number; provider_peer_id: string }
+    );
+    const batch: Job[] = [...(rooms.data ?? []), ...(peers.data ?? [])];
+    for (let i = 0; i < batch.length; i += 6) {
+      await Promise.all(batch.slice(i, i + 6).map(async (job) => {
+        try {
+          const peer = "member_id" in job;
+          const removed = peer
+            ? await revokeLynkRtcPeer(options, job.provider_room_id, job.provider_peer_id)
+            : await closeLynkRtcRoom(options, job.provider_room_id);
+          if (!removed) {
+            failed++;
+            return;
+          }
+          // Retry on errors; confirm provider success/404 against the same
+          // exact resource. A later mapping can never be marked as removed.
+          const ackAt = new Date().toISOString();
+          const ack = peer
+            ? s.from("video_room_members").update({ rtc_revoked_at: ackAt })
+              .eq("id",job.member_id).eq("rtc_peer_id",job.provider_peer_id)
+            : s.from("video_rooms").update({ rtc_closed_at: ackAt })
+              .eq("id",job.room_id).eq("fishjam_room_id",job.provider_room_id)
+              .eq("media_transport",LYNK_RTC_TRANSPORT).in("status",["ended","closed"]);
+          const { error: ackError } = await ack.abortSignal(AbortSignal.timeout(4000));
+          if (ackError) failed++;
+          else closed++;
+        } catch {
+          failed++;
+        }
+      }));
+    }
+    return json({ ok: !failed, checked: batch.length, closed, failed }, failed ? 500 : 200);
+  }
   let changed = 0;
   let checked = 0;
   let cursor = 0;

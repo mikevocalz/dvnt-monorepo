@@ -11,6 +11,7 @@ const resolve = name => require.resolve(name, { paths });
 (async () => {
   const { Window } = await import(resolve('happy-dom'));
   const window = new Window({ url: 'https://fixture.invalid', settings: { enableImageFileLoading: false, handleDisabledFileLoadingAsSuccess: true } });
+  window.happyDOM.setWindowSize({width: 390, height: 844});
   Object.assign(global, { window, document: window.document, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-panels-'));
   try {
@@ -86,6 +87,14 @@ const resolve = name => require.resolve(name, { paths });
     assert.equal(trigger.inert, true, 'closing a lower panel keeps the room inert');
     await fixture.act(async () => renderer.stack([false, false]));
     assert.equal(trigger.inert, false, 'last panel restores background state');
+
+    await fixture.act(async () => window.happyDOM.setWindowSize({width: 1280, height: 900}));
+    await render('SidePanel', panelProps);
+    assert.ok(node.querySelector('[role="complementary"]'), 'desktop shows a docked region');
+    assert.equal(node.querySelector('[role="dialog"]'), null, 'desktop panel is not modal');
+    assert.equal(trigger.inert, false, 'desktop leaves room controls usable');
+    await render('SidePanel', { ...panelProps, open: false });
+    await fixture.act(async () => window.happyDOM.setWindowSize({width: 390, height: 844}));
 
     const chat = { open: true, onClose() {}, comments: [], currentUserId: 'me', roomId: 'one', onSend: async () => true };
     const chatRender = patch => { Object.assign(chat, patch); return render('ChatPanel', chat); };

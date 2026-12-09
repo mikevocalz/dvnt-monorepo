@@ -133,6 +133,7 @@ export const sneakyLynkApi = {
       invitedUserIds: params.invitedUserIds ?? [],
       appOnly: params.appOnly ?? false,
       maxParticipants: 50,
+      ...(params.mediaTransport ? { mediaTransport: params.mediaTransport } : {}),
     }, options);
   },
 
@@ -150,12 +151,13 @@ export const sneakyLynkApi = {
   async joinRoom(
     roomId: string,
     anonymous = false,
-    options?: { isCurrent?: () => boolean },
+    options?: { isCurrent?: () => boolean; mediaTransportVersion?: 1 },
   ): Promise<ApiResponse<JoinRoomResponse>> {
     return callEdgeFunction("video_join_room", {
       roomId,
       anonymous,
       platform: Platform.OS,
+      ...(options?.mediaTransportVersion ? { mediaTransportVersion: options.mediaTransportVersion } : {}),
     }, options);
   },
 

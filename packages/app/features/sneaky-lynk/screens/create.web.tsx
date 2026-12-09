@@ -269,6 +269,7 @@ export function SneakyLynkCreateScreen() {
         hasVideo,
         isPublic,
         appOnly,
+        ...(hasVideo && !isPublic && !appOnly ? { mediaTransport: "fishjam-webrtc" as const } : {}),
         invitedUserIds: roomInviteeIds(isPublic, invitees),
       }, { isCurrent });
 

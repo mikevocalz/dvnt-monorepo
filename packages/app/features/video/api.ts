@@ -363,6 +363,7 @@ export const videoApi = {
         role: m.role,
         status: m.status,
         handRaised: !!m.hand_raised,
+        ...(typeof m.rtc_peer_id === "string" ? { rtcPeerId: m.rtc_peer_id } : {}),
         joinedAt: m.joined_at,
         leftAt: m.left_at,
         username: profile?.username,
