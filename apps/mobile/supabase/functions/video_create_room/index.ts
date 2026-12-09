@@ -246,8 +246,8 @@ Deno.serve(async (req) => {
       roomKind,
       conversationId,
     } = parsed.data;
-    if (mediaTransport && !canCreateLynkRtc({ roomKind, appOnly, isPublic, hasVideo })) {
-      return errorResponse("validation_error", "WebRTC is available only for private video Lynks");
+    if (mediaTransport && !canCreateLynkRtc({ roomKind, appOnly, hasVideo })) {
+      return errorResponse("validation_error", "WebRTC is available only for browser video Lynks");
     }
     let { maxParticipants } = parsed.data;
     console.log("[video_create_room] Parsed data:", {

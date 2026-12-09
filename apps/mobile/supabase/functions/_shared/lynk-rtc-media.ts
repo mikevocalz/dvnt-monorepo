@@ -5,8 +5,8 @@ const publisherRoles = new Set(["host", "co-host", "speaker", "participant"]);
 export const isLynkRtcPublisher = (role: unknown): role is string =>
   typeof role === "string" && publisherRoles.has(role);
 export const canCreateLynkRtc = (room: {
-  roomKind: string; appOnly: boolean; isPublic: boolean; hasVideo: boolean;
-}) => room.roomKind === "lynk" && !room.appOnly && !room.isPublic && room.hasVideo;
+  roomKind: string; appOnly: boolean; hasVideo: boolean;
+}) => room.roomKind === "lynk" && !room.appOnly && room.hasVideo;
 
 type RpcResponse = { data: unknown; error: unknown };
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<RpcResponse>;
@@ -97,7 +97,7 @@ export async function provisionLynkRtc(params: ProviderOptions & {
       }
     }
     if (!await revokeLynkRtcPeer(params, roomId, claim.previousPeerId)) return fail("media_unavailable");
-    const peer = await provider(params, `/room/${roomId}/peer`, "POST", { type: "webrtc" });
+    const peer = await provider(params, `/room/${roomId}/peer`, "POST", { type: "webrtc", options: {} });
     // 401, 404 and 5xx all fail this join only. Never destroy the shared room.
     if (!peer.ok) return fail("media_unavailable");
     const body = await peer.json();

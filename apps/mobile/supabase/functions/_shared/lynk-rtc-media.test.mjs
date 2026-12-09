@@ -8,14 +8,17 @@ const oldKey = "12345678-2222-4222-8222-222222222223";
 const lease = "12345678-2222-4222-8222-222222222224";
 const migration = readFileSync(new URL("../../migrations/20261208211832_lynk_rtc_conference.sql", import.meta.url), "utf8");
 
-test("only new private standard video Lynks can opt in", () => {
+test("public and private standard browser video Lynks can opt in", () => {
   const eligible = { roomKind: "lynk", isPublic: false, hasVideo: true, appOnly: false };
   assert.ok(canCreateLynkRtc(eligible));
-  for (const change of [{ roomKind: "call" }, { isPublic: true }, { hasVideo: false }, { appOnly: true }])
+  assert.ok(canCreateLynkRtc({ ...eligible, isPublic: true }));
+  for (const change of [{ roomKind: "call" }, { hasVideo: false }, { appOnly: true }])
     assert.equal(canCreateLynkRtc({ ...eligible, ...change }), false);
 });
 
-test("Postgres admission, concurrency, no room reset and private roster", {
+const publicMigration = readFileSync(new URL("../../migrations/20261209033441_lynk_rtc_public_web.sql", import.meta.url), "utf8");
+
+for (const isPublic of [false, true]) test(`Postgres ${isPublic ? "public" : "private"} admission, concurrency, no room reset and protected roster`, {
   skip: !process.env.LYNK_PGLITE_MODULE && "Set LYNK_PGLITE_MODULE to the installed @electric-sql/pglite entrypoint",
 }, async () => {
   const { PGlite } = await import(process.env.LYNK_PGLITE_MODULE);
@@ -45,7 +48,14 @@ test("Postgres admission, concurrency, no room reset and private roster", {
     assert.equal((await pg.query("select media_transport from video_rooms where id=2")).rows[0].media_transport,"moq");
     await assert.rejects(pg.query("update video_rooms set media_transport='fishjam-webrtc' where id=2"));
     await assert.rejects(pg.query("insert into video_rooms values (9,$1,'lynk',true,true,false,'open',null,null,'fishjam-webrtc')",[key]));
-    await pg.query("insert into video_rooms values (1,$1,'lynk',true,false,false,'open',null,null,'fishjam-webrtc')",[key]);
+    await pg.exec(publicMigration);
+    assert.equal((await pg.query("select media_transport from video_rooms where id=2")).rows[0].media_transport,"moq");
+    await assert.rejects(pg.query("update video_rooms set media_transport='fishjam-webrtc' where id=2"));
+    for (const [kind, video, web] of [["call",true,true],["lynk",false,true],["lynk",true,false]]) {
+      await assert.rejects(pg.query("insert into video_rooms values (9,$1,$2,$3,true,$4,'open',null,null,'fishjam-webrtc')",
+        [key,kind,video,!web]));
+    }
+    await pg.query("insert into video_rooms values (1,$1,'lynk',true,$2,false,'open',null,null,'fishjam-webrtc')",[key,isPublic]);
     await pg.exec(`
       insert into video_room_members values
         (1,1,'owner','host','active',false,now(),null,false,null),
@@ -76,7 +86,7 @@ test("Postgres admission, concurrency, no room reset and private roster", {
         return Response.json({ data: { room: { id: "one-room" } } });
       }
       if (opts.method === "DELETE") return new Response(null,{status:204});
-      assert.deepEqual(JSON.parse(opts.body), {type:"webrtc"});
+      assert.deepEqual(JSON.parse(opts.body), {type:"webrtc",options:{}});
       return failPeer ? new Response(null,{status:503}) :
         Response.json({data:{peer:{id:`peer-${++next}`},token:`fixture-token-${next}`}});
     };
