@@ -138,7 +138,7 @@ function extractFunction(file, name) {
     assert.equal(button('Start Lynk').disabled,true);
     assert.match(node.textContent,/Current membership/);
     assert.equal(node.querySelector('#lynk-invite-search'),null);
-    await setDraft({title:'After hours',isPublic:false,invitees:[{id:'1',authId:'guest',username:'friend',avatar:''}]});
+    await setDraft({title:'After hours',hasVideo:true,appOnly:false,isPublic:false,invitees:[{id:'1',authId:'guest',username:'friend',avatar:''}]});
     assert.match(node.textContent,/1 person selected to invite/);
     assert.equal(node.querySelector('[role="switch"][aria-label="Public Lynk"]').getAttribute('aria-checked'),'false','stable public switch is off for private rooms');
     assert.match(node.textContent,/Private · Invited people/);
@@ -146,6 +146,7 @@ function extractFunction(file, name) {
     await act(()=>{button('Start Lynk').click();button('Start Lynk').click();});
     assert.equal(f.creates.length,1,'same-tick submissions share a synchronous lock');
     assert.deepEqual(f.creates[0].invitedUserIds,['guest'],'selected private invitees reach API');
+    assert.equal(f.creates[0].mediaTransport,'fishjam-webrtc','private browser video keeps WebRTC');
     assert.equal(node.querySelector('#lynk-title').disabled,true);
     assert.match(node.textContent,/Starting your Lynk/);
     await act(()=>f.finishCreate({ok:false,error:{message:'Try again when online.'}}));
@@ -154,13 +155,15 @@ function extractFunction(file, name) {
     assert.equal(button('Start Lynk').disabled,false);
     await setDraft({isPublic:true});assert.equal(node.querySelector('[role="switch"][aria-label="Public Lynk"]').getAttribute('aria-checked'),'true');await click('Start Lynk');
     assert.deepEqual(f.creates[1].invitedUserIds,[],'switching public excludes selected private invitees');
+    assert.equal(f.creates[1].mediaTransport,'fishjam-webrtc','public browser video does not fall back to MoQ');
     await act(()=>f.finishCreate({ok:true,data:{room:{id:4,uuid:'ab123456-1234-1234-1234-123456789012'}}}));
     assert.equal(f.history.length,1);assert.match(f.navigations[0],/ab123456-1234-1234-1234-123456789012/);
     assert.equal(button('Starting your Lynk…').disabled,true,'navigation retains the submit lock');
     await act(()=>renderer.unmount()); renderer=app.mount(node);
     assert.equal(app.useCreateLynkStore.getState().title,'','unmount clears screen draft');
     f.membershipError=true;await render('create');await click('Retry membership check');assert.equal(f.membershipRetries,1);
-    await setDraft({title:'Left early'});await click('Start Lynk');
+    await setDraft({title:'Left early',hasVideo:true,appOnly:true});await click('Start Lynk');
+    assert.equal(f.creates.at(-1).mediaTransport,undefined,'app-only video does not use browser WebRTC');
     await act(()=>renderer.unmount());renderer=app.mount(node);
     await act(()=>f.finishCreate({ok:true,data:{room:{id:6}}}));
     assert.equal(f.navigations.length,1,'back/unmount does not navigate after delayed creation');

@@ -269,7 +269,8 @@ export function SneakyLynkCreateScreen() {
         hasVideo,
         isPublic,
         appOnly,
-        ...(hasVideo && !isPublic && !appOnly ? { mediaTransport: "fishjam-webrtc" as const } : {}),
+        // Public visibility still requires normal DVNT admission; it does not select the media transport.
+        ...(hasVideo && !appOnly ? { mediaTransport: "fishjam-webrtc" as const } : {}),
         invitedUserIds: roomInviteeIds(isPublic, invitees),
       }, { isCurrent });
 
@@ -566,7 +567,7 @@ export function SneakyLynkCreateScreen() {
 
         <section aria-label="Room summary" className="rounded-xl border border-white/10 px-4 py-3">
           <p className="text-sm font-semibold">{hasVideo ? "Audio + video" : "Audio room"} · {isPublic ? "Public" : "Private"}</p>
-          <p className="mt-1 text-xs leading-5 text-white/60">{appOnly ? "DVNT app required for everyone." : "Join from the app or a supported browser."}{!isPublic ? ` ${invitees.length} ${invitees.length === 1 ? "person" : "people"} selected to invite.` : ""}</p>
+          <p className="mt-1 text-xs leading-5 text-white/60">{appOnly ? "DVNT app required for everyone." : hasVideo ? "Join in a browser on phone or desktop." : "Join from the app or a supported browser."}{!isPublic ? ` ${invitees.length} ${invitees.length === 1 ? "person" : "people"} selected to invite.` : ""}</p>
         </section>
         {createError && <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-400/25 bg-red-500/10 p-4 text-sm leading-6 text-red-100"><AlertCircle size={18} className="mt-1 shrink-0" /><span>{createError}</span></div>}
         {/* Create button */}

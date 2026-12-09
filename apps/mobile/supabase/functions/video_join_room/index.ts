@@ -506,7 +506,7 @@ Deno.serve(async (req) => {
             fishjamRoomId: grant.roomId,
             fishjamAppId,
             hasVideo: true,
-            isPublic: false,
+            isPublic: room.is_public === true,
             topic: room.topic || "",
             description: room.description || "",
             mediaTransport: LYNK_RTC_TRANSPORT,

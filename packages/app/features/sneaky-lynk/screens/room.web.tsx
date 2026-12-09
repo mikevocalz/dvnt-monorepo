@@ -1469,7 +1469,7 @@ function RoomInner({
     );
   }
 
-  const connecting = phase === "joining" || phase === "connecting";
+  const connecting = !admitted && (phase === "joining" || phase === "connecting");
   const videoPanelShown = videoPanelKey !== null && stageTiles.some(tile => tile.key === videoPanelKey);
   const sidePanelOpen = isChatOpen || isHandQueueOpen || isParticipantsOpen || isDeviceSettingsOpen || videoPanelShown;
   // A docked panel leaves the room usable, but only one panel fits the dock.
