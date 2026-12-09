@@ -12,8 +12,10 @@ type RpcResponse = { data: unknown; error: unknown };
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<RpcResponse>;
 type ProviderOptions = { baseUrl: string; apiKey: string; request?: typeof fetch };
 type Claim = { ok: boolean; reason?: string; role?: string; roomId?: string; previousPeerId?: string };
+// Fishjam emits opaque identifiers longer than a UUID (observed 143–147 chars).
+// Keep them safe as a single URL path segment: no separators, whitespace or escapes.
 const providerId = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+  typeof value === "string" && value.length >= 1 && value.length <= 512 && !/[^A-Za-z0-9_-]/.test(value);
 
 function provider(options: ProviderOptions, path: string, method: string, body?: Record<string, unknown>) {
   return (options.request ?? fetch)(options.baseUrl + path, {
@@ -83,9 +85,15 @@ export async function provisionLynkRtc(params: ProviderOptions & {
       const created = await provider(params, "/room", "POST", {
         roomType: "conference", maxPeers: params.maxParticipants, videoCodec: "h264",
       });
-      if (!created.ok) return fail("media_unavailable");
+      if (!created.ok) {
+        console.warn("[lynk-rtc] Conference creation refused", created.status);
+        return fail("media_unavailable");
+      }
       const body = await created.json();
-      if (!providerId(body.data?.room?.id)) return fail("media_unavailable");
+      if (!providerId(body.data?.room?.id)) {
+        console.warn("[lynk-rtc] Conference response contained no usable room identifier");
+        return fail("media_unavailable");
+      }
       roomId = body.data.room.id as string;
       const bound = await params.rpc("bind_lynk_rtc_room", { ...ownership, p_fishjam_room_id: roomId });
       // Never delete on an ambiguous timeout: another admitted participant may
@@ -99,7 +107,10 @@ export async function provisionLynkRtc(params: ProviderOptions & {
     if (!await revokeLynkRtcPeer(params, roomId, claim.previousPeerId)) return fail("media_unavailable");
     const peer = await provider(params, `/room/${roomId}/peer`, "POST", { type: "webrtc", options: {} });
     // 401, 404 and 5xx all fail this join only. Never destroy the shared room.
-    if (!peer.ok) return fail("media_unavailable");
+    if (!peer.ok) {
+      console.warn("[lynk-rtc] Peer creation refused", peer.status);
+      return fail("media_unavailable");
+    }
     const body = await peer.json();
     if (!providerId(body.data?.peer?.id)) return fail("media_unavailable");
     peerId = body.data.peer.id;
