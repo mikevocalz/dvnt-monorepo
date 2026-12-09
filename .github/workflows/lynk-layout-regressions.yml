@@ -55,7 +55,10 @@ jobs:
         with:
           node-version: 24
       - name: Install isolated rendering tools
-        run: npm install --prefix "$RUNNER_TEMP/lynk-layout" --no-save --no-package-lock esbuild@0.25.11 @playwright/test@1.56.1 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 lucide-react@1.17.0 @tanstack/react-virtual@3.14.2 react-native-web@0.21.2 postcss@8.5.26 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 happy-dom@20.10.3 @tanstack/react-query@5.99.0 typescript@5.9.3
+        run: npm install --prefix "$RUNNER_TEMP/lynk-layout" --no-save --no-package-lock esbuild@0.25.11 @playwright/test@1.56.1 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 lucide-react@1.17.0 @tanstack/react-virtual@3.14.2 react-native-web@0.21.2 postcss@8.5.26 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 happy-dom@20.10.3 @tanstack/react-query@5.99.0 typescript@5.9.3 "@dvnt/fishjam-web-sdk@npm:@fishjam-cloud/react-client@0.31.0"
+      - name: Patch the web Fishjam SDK like the app does
+        # The Playwright image has no `patch`; git apply needs --unidiff-zero for this zero-context patch.
+        run: cd "$RUNNER_TEMP/lynk-layout/node_modules/@dvnt/fishjam-web-sdk" && git apply --unidiff-zero -p1 "$GITHUB_WORKSPACE/pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch"
       - name: Verify the pinned browser is present
         run: >-
           node -e 'const fs = require("node:fs");

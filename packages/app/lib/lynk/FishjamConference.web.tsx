@@ -56,46 +56,41 @@ function stopTracks(stream: MediaStream | null) {
 
 // Fishjam React 0.31's startCamera/startMicrophone only acquire a device.
 // Own the devices here and publish with the same SDK client that joined the room.
+// Capture and publication are separate: the user sees their own camera as soon
+// as it opens (Fishjam's own preview pattern), whether or not the provider
+// connection is up yet. `stream` is only set once the SDK confirms publication.
 function usePublishedDevice(
-  run: boolean, device: string | undefined, retry: number, kind: CaptureKind, client: FishjamClient,
+  run: boolean, publish: boolean, device: string | undefined, retry: number, kind: CaptureKind, client: FishjamClient,
 ) {
   const cancel = useRef(noop);
   // Don't overlap a new permission request with one that hasn't settled yet.
   // Negotiation does not block subsequent permission requests or release.
   const acquisition = useRef<Promise<void>>(Promise.resolve());
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [preview, setPreview] = useState<MediaStream | null>(null);
+  const [published, setPublished] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const label = kind === "camera" ? "Camera" : "Microphone";
   const stop = useCallback(() => {
     cancel.current();
-    setStream(null);
+    setPreview(null);
   }, []);
   useEffect(() => {
     setError(null);
-    setStream(null);
+    setPreview(null);
     if (!run) return;
-    const label = kind === "camera" ? "Camera" : "Microphone";
     let current = true;
     let captured: MediaStream | null = null;
     let track: MediaStreamTrack | undefined;
-    let publishedId: string | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const withdraw = (id: string) => {
-      // A closed socket already drops all its tracks. Local privacy never waits
-      // for this signaling request, nor for a delayed addTrack response.
-      void Promise.resolve().then(() => client.removeTrack(id)).catch(noop);
-    };
     const dispose = () => {
       if (!current) return;
       current = false;
-      clearTimeout(timer);
       track?.removeEventListener("ended", ended);
       stopTracks(captured);
-      if (publishedId) withdraw(publishedId);
     };
     function ended() {
       if (!current) return;
       dispose();
-      setStream(null);
+      setPreview(null);
       setError(`${label} stopped. Try turning it on again.`);
     }
     cancel.current = dispose;
@@ -109,37 +104,51 @@ function usePublishedDevice(
       return navigator.mediaDevices.getUserMedia(constraints);
     });
     acquisition.current = acquire.then(noop, noop);
-    void acquire.then(async (result) => {
+    void acquire.then((result) => {
       if (!current) { stopTracks(result); return; }
       captured = result;
       track = (kind === "camera" ? captured?.getVideoTracks() : captured?.getAudioTracks())?.[0];
       if (!track || track.readyState !== "live") throw new Error("Selected device did not return a live track");
       track.addEventListener("ended", ended);
-      const cannotPublish = () => {
-        if (!current) return;
-        dispose();
-        setError(`${label} couldn’t be sent. Try again.`);
-      };
-      timer = setTimeout(cannotPublish, 12_000);
-      let id: string;
-      try {
-        id = await client.addTrack(track, { type: kind, paused: false }, kind === "camera" ? videoSimulcast : undefined);
-      } catch {
-        cannotPublish();
-        return;
-      }
-      if (!current) { withdraw(id); return; }
-      clearTimeout(timer);
-      publishedId = id;
-      setStream(captured);
+      setPreview(captured);
     }).catch(() => {
       if (!current) return;
       dispose();
       setError(`${label} unavailable. Check browser permissions and try again.`);
     });
     return dispose;
-  }, [run, device, retry, kind, client]);
-  return { stream, error, stop };
+  }, [run, device, retry, kind, label]);
+
+  useEffect(() => {
+    setPublished(false);
+    const track = (kind === "camera" ? preview?.getVideoTracks() : preview?.getAudioTracks())?.[0];
+    if (!publish || !track) return;
+    let current = true;
+    let publishedId: string | undefined;
+    const cannotPublish = () => {
+      if (!current) return;
+      current = false;
+      cancel.current();
+      setPreview(null);
+      setError(`${label} couldn’t be sent. Try again.`);
+    };
+    const timer = setTimeout(cannotPublish, 12_000);
+    void client.addTrack(track, { type: kind, paused: false }, kind === "camera" ? videoSimulcast : undefined).then((id) => {
+      // A closed socket already drops all its tracks. Local privacy never waits
+      // for this signaling request, nor for a delayed addTrack response.
+      if (!current) { void Promise.resolve().then(() => client.removeTrack(id)).catch(noop); return; }
+      clearTimeout(timer);
+      publishedId = id;
+      setPublished(true);
+    }, cannotPublish);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      const id = publishedId;
+      if (id) void Promise.resolve().then(() => client.removeTrack(id)).catch(noop);
+    };
+  }, [publish, preview, kind, label, client]);
+  return { preview, stream: publish && published ? preview : null, error, stop };
 }
 
 type SdkPeer = ReturnType<typeof usePeers>["remotePeers"][number];
@@ -245,11 +254,12 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     stopDevices.current.camera();
     stopDevices.current.microphone();
   }, []);
+  // Leaving the provider session does not close the user's self-view: the
+  // capture effects own device lifetime and release it on OFF, hide or end.
   const close = useCallback(() => {
     clearTimeout(setupTimer.current);
-    stopCapture();
     sdk.current.leaveRoom();
-  }, [stopCapture]);
+  }, []);
   const end = useCallback(() => {
     if (terminated.current) return;
     terminated.current = true;
@@ -316,10 +326,11 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
       setConnectionError("Video connection unavailable. Try reconnecting.");
     }
   }, [assignedPeerId, identityMatches, joined, reconnecting, connection.reconnectionStatus, connection.peerStatus, close]);
-  const canCapture = canPublish && visible && !ended && !connectionError && joined && !reconnecting;
-  const camera = usePublishedDevice(canCapture && cameraEnabled, cameraDeviceId, cameraRetry, "camera", props.client);
-  const microphone = usePublishedDevice(canCapture && !hostMuteLocked && micEnabled, microphoneDeviceId, micRetry,
-    "microphone", props.client);
+  const canPreview = canPublish && visible && !ended;
+  const canCapture = canPreview && !connectionError && joined && !reconnecting;
+  const camera = usePublishedDevice(canPreview && cameraEnabled, canCapture, cameraDeviceId, cameraRetry, "camera", props.client);
+  const sendMic = canCapture && !hostMuteLocked && micEnabled;
+  const microphone = usePublishedDevice(sendMic, sendMic, microphoneDeviceId, micRetry, "microphone", props.client);
   const cameraError = camera.error;
   const microphoneError = microphone.error;
   stopDevices.current = { camera: camera.stop, microphone: microphone.stop };
@@ -330,7 +341,8 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   const remote = useConferenceStreams(remotePeers, authorizedPeerIds, grant.peerId, identityMatches && !ended && !connectionError);
   const state: LynkState = ended ? "ended" : connectionError ? "error" : reconnecting ? "reconnecting" :
     joined ? "live" : everConnected.current ? "reconnecting" : "connecting";
-  const localStream = canCapture ? camera.stream : null;
+  // Self-view follows capture; `cameraActive` below still means "published".
+  const localStream = canPreview ? camera.preview : null;
   const localAudioStream = canCapture && !hostMuteLocked ? microphone.stream : null;
   const applyCameraIntent = useCallback((enabled: boolean) => {
     if (!enabled) stopDevices.current.camera();
@@ -349,9 +361,9 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   const media = useMemo<ConferenceMedia>(() => ({
     ...pendingConference, state, error: connectionError, isLive: state === "live", cameraEnabled, micEnabled,
     cameraError, microphoneError, localStream, localAudioStream, remote,
-    captureError: cameraError ?? microphoneError, cameraActive: !!localStream, microphoneActive: !!localAudioStream,
+    captureError: cameraError ?? microphoneError, cameraActive: !!camera.stream, microphoneActive: !!localAudioStream,
     end, retryMedia, retryCapture, setCameraEnabled: applyCameraIntent, setMicEnabled: applyMicIntent,
-  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, localAudioStream, remote, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent]);
+  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, camera.stream, localAudioStream, remote, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent]);
   useEffect(() => { onMedia(media); }, [onMedia, media]);
   return <>
     {[...remote].map(([peerId, value]) => value.audio ? <RemoteAudio key={peerId} stream={value.audio} output={audioOutput} reportBlocked={reportBlocked} /> : null)}
