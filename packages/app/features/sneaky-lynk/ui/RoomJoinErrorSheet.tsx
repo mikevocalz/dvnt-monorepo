@@ -25,6 +25,7 @@ import {
   UserX,
   LogIn,
   Smartphone,
+  Globe,
 } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import type {
@@ -40,6 +41,8 @@ interface RoomJoinErrorSheetProps {
   onRetry?: () => void;
   /** Optional — used when error is "unauthorized". */
   onSignIn?: () => void;
+  /** Used when error is "on_web": opens this Lynk in a browser. */
+  onOpenInBrowser?: () => void;
 }
 
 function iconFor(reason: SneakyLynkErrorReason, color: string) {
@@ -51,6 +54,8 @@ function iconFor(reason: SneakyLynkErrorReason, color: string) {
     // a clean state instead of falling through to "Something went wrong".
     case "app_only":
       return <Smartphone {...common} />;
+    case "on_web":
+      return <Globe {...common} />;
     case "room_full":
       return <Users {...common} />;
     case "room_ended":
@@ -74,6 +79,7 @@ export function RoomJoinErrorSheet({
   onDismiss,
   onRetry,
   onSignIn,
+  onOpenInBrowser,
 }: RoomJoinErrorSheetProps) {
   const { colors } = useColorScheme();
   const visible = !!error;
@@ -93,6 +99,10 @@ export function RoomJoinErrorSheet({
     if (!error) return onDismiss();
     if (error.reason === "unauthorized" && onSignIn) {
       onSignIn();
+      return;
+    }
+    if (error.reason === "on_web" && onOpenInBrowser) {
+      onOpenInBrowser();
       return;
     }
     if (error.reason === "unknown" && onRetry) {
