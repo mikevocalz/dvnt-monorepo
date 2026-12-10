@@ -11,6 +11,7 @@ import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RTCView } from "@fishjam-cloud/react-native-client";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface ReceiverConnectingStageProps {
   localStream: MediaStream | null;
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: "rgba(11,11,14,0.58)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   text: {
     color: "rgba(255,255,255,0.8)",

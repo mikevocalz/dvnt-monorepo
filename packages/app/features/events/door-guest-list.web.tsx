@@ -395,7 +395,7 @@ function GuestRow({
       ) : isIn ? (
         // State, not an action: word + glyph, so it is never colour alone and
         // the column reads straight down.
-        <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-[#22C55E]">
+        <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-success">
           <Check size={15} aria-hidden />
           In{when ? ` · ${when}` : ""}
         </span>

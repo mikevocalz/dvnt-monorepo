@@ -8,7 +8,7 @@
 // ============================================================
 
 import React, { useCallback, useRef, useMemo, useEffect, useState } from "react";
-import { View, StatusBar, Alert, ActivityIndicator, Text } from "react-native";
+import { View, StatusBar, Platform, Text } from "react-native";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useCanvasRef } from "@shopify/react-native-skia";
 import { GestureDetector, Gesture } from "react-native-gesture-handler";
@@ -59,6 +59,10 @@ import {
 import { generateId } from "../utils/helpers";
 import { useRenderSurface, screenToCanvas } from "../utils/geometry";
 import type { StoryAnimatedGifOverlay, StoryOverlay } from "@dvnt/app/lib/types";
+import { color as palette } from "@dvnt/app/lib/theme";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 // ---- Props ----
 
@@ -782,10 +786,15 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
 
   const handleClose = useCallback(() => {
     if (hasAnyEdits) {
-      Alert.alert("Discard Changes?", "You have unsaved edits.", [
-        { text: "Keep Editing", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: onClose },
-      ]);
+      void confirm({
+        title: "Discard Changes?",
+        message: "You have unsaved edits.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep Editing",
+        destructive: true,
+      }).then((discard) => {
+        if (discard) onClose();
+      });
     } else {
       onClose();
     }
@@ -1122,17 +1131,17 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
               borderRadius: 24,
               backgroundColor: "rgba(14,14,18,0.96)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.08)",
+              borderColor: palette.surface2,
               paddingHorizontal: 22,
               paddingVertical: 20,
               alignItems: "center",
               gap: 10,
             }}
           >
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.text} label="Finishing story" style={SPINNER_FOLLOWS_PARENT} />
             <Text
               style={{
-                color: "#FFFFFF",
+                color: palette.text,
                 fontSize: 17,
                 fontWeight: "700",
               }}

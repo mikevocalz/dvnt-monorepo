@@ -7,6 +7,7 @@ import {
   LocationAutocompleteInstagram,
   type LocationData,
 } from "@dvnt/app/components/ui/location-autocomplete-instagram";
+import { color } from "@dvnt/app/lib/theme";
 
 export default function PublicLocationPickerPreviewScreen() {
   const router = useRouter();
@@ -21,8 +22,8 @@ export default function PublicLocationPickerPreviewScreen() {
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
-          <ArrowLeft size={22} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+          <ArrowLeft size={22} color={color.text} />
         </Pressable>
         <Text style={styles.title}>Location Picker Preview</Text>
       </View>
@@ -84,7 +85,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "800",
   },
@@ -108,8 +109,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: color.surface2,
+    backgroundColor: color.surface,
     padding: 16,
     gap: 6,
   },
@@ -120,7 +121,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   summaryValue: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
   },

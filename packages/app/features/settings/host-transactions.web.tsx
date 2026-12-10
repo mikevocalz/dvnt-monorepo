@@ -31,7 +31,7 @@ import type {
   BalanceTransaction,
   TransactionType,
 } from "@dvnt/app/lib/types/payments";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -58,7 +58,7 @@ const TYPE_ICON_MAP: Record<
   payout: { Icon: ArrowUpRight, color: "#3B82F6" },
   fee: { Icon: Minus, color: semantic.danger },
   adjustment: { Icon: Minus, color: "#6B7280" },
-  transfer: { Icon: ArrowUpRight, color: semantic.accent },
+  transfer: { Icon: ArrowUpRight, color: palette.violet },
 };
 
 const FILTER_OPTIONS: { label: string; value: string | undefined }[] = [

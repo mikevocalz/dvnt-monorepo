@@ -13,7 +13,10 @@ import {
   Pressable,
   TextInput,
   ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetFlatList,
@@ -33,6 +36,7 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { DB } from "@dvnt/app/lib/supabase/db-map";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 interface ExistingMember {
   id?: string;
@@ -203,13 +207,13 @@ export const AddMemberSheet: React.FC<AddMemberSheetProps> = ({
             <Text className="text-sm text-muted-foreground">{item.name}</Text>
           </View>
           {busy ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.primary} label="Adding member" style={SPINNER_FOLLOWS_PARENT} />
           ) : (
             <View
               className="h-8 w-8 items-center justify-center rounded-full"
               style={{ backgroundColor: colors.primary }}
             >
-              <UserPlus size={16} color="#fff" />
+              <UserPlus size={16} color={color.text} />
             </View>
           )}
         </Pressable>

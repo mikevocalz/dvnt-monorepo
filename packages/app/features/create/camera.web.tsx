@@ -7,6 +7,7 @@ import { CameraCapture } from "@dvnt/ui";
 import type { CameraType } from "expo-camera";
 import { useCameraResultStore } from "@dvnt/app/lib/stores/camera-result-store";
 import type { CapturedMedia } from "@dvnt/app/features/camera";
+import { color } from "@dvnt/app/lib/theme";
 
 /**
  * Camera screen — web port of `app/(protected)/camera.tsx`.
@@ -62,7 +63,7 @@ export function CameraScreen() {
         className="absolute left-4 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white active:scale-95"
         style={{ top: "calc(env(safe-area-inset-top) + 16px)" }}
       >
-        <X size={22} color="#fff" />
+        <X size={22} color={color.text} />
       </button>
 
       <button
@@ -72,7 +73,7 @@ export function CameraScreen() {
         className="absolute right-4 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white active:scale-95"
         style={{ top: "calc(env(safe-area-inset-top) + 16px)" }}
       >
-        <RefreshCw size={20} color="#fff" />
+        <RefreshCw size={20} color={color.text} />
       </button>
     </div>
   );

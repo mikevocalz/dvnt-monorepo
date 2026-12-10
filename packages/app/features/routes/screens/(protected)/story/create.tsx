@@ -3,7 +3,6 @@ import {
   Text,
   Pressable,
   ScrollView,
-  Alert,
   useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
@@ -59,6 +58,8 @@ import type { StoryAnimatedGifOverlay, StoryOverlay } from "@dvnt/app/lib/types"
 import * as LegacyFileSystem from "expo-file-system/legacy";
 import { DVNTGifView } from "@dvnt/app/components/media/DVNTGifView";
 import { getImageStickerSourceById } from "@dvnt/app/features/stories-editor/constants";
+import { color } from "@dvnt/app/lib/theme";
+import { confirm } from "@dvnt/app/lib/confirm";
 
 /**
  * The bottom rail and the visibility pill sit OVER the user's photo, so they
@@ -143,7 +144,7 @@ function StoryVideoPreview({ uri }: { uri: string }) {
               justifyContent: "center",
             }}
           >
-            <Video size={24} color="#fff" />
+            <Video size={24} color={color.text} />
           </View>
         </View>
       )}
@@ -865,18 +866,18 @@ function CreateStoryScreenContent() {
 
   const handleClose = useCallback(() => {
     if (mediaAssets.length > 0) {
-      Alert.alert("Discard Story?", "You have unsaved changes.", [
-        { text: "Keep Editing", style: "cancel" },
-        {
-          text: "Discard",
-          style: "destructive",
-          onPress: () => {
-            reset();
-            forceIdle();
-            router.back();
-          },
-        },
-      ]);
+      void confirm({
+        title: "Discard Story?",
+        message: "You have unsaved changes.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep Editing",
+        destructive: true,
+      }).then((discard) => {
+        if (!discard) return;
+        reset();
+        forceIdle();
+        router.back();
+      });
     } else {
       forceIdle();
       router.back();
@@ -926,7 +927,7 @@ function CreateStoryScreenContent() {
         accessibilityRole="button"
         accessibilityLabel="Close"
       >
-        <X size={22} color="#fff" strokeWidth={2.5} />
+        <X size={22} color={color.text} strokeWidth={2.5} />
       </Pressable>
     ),
     headerRight: () => (
@@ -990,7 +991,7 @@ function CreateStoryScreenContent() {
                 paddingHorizontal: 20,
                 paddingVertical: 8,
                 borderRadius: 16,
-                backgroundColor: "rgba(255,255,255,0.08)",
+                backgroundColor: color.surface2,
               }}
             >
               <Text style={{ color: "#999", fontSize: 13, fontWeight: "600" }}>
@@ -1106,7 +1107,7 @@ function CreateStoryScreenContent() {
                         className="w-10 h-10 rounded-xl bg-black/60 items-center justify-center"
                         style={{ borderCurve: "continuous" }}
                       >
-                        <tool.icon size={20} color="#fff" strokeWidth={2} />
+                        <tool.icon size={20} color={color.text} strokeWidth={2} />
                       </View>
                       <Text
                         className="text-white text-[10px] font-medium mt-0.5"
@@ -1144,26 +1145,26 @@ function CreateStoryScreenContent() {
                 </View>
 
                 {currentIndex > 0 && (
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Previous slide"
                     onPress={() => {
                       prevSlide();
                       Haptics.selectionAsync();
                     }}
                     className="absolute left-2 top-1/2 -mt-5 w-10 h-10 rounded-xl bg-black/50 items-center justify-center"
                   >
-                    <ChevronLeft size={24} color="#fff" />
+                    <ChevronLeft size={24} color={color.text} />
                   </Pressable>
                 )}
 
                 {currentIndex < mediaAssets.length - 1 && (
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Next slide"
                     onPress={() => {
                       nextSlide();
                       Haptics.selectionAsync();
                     }}
                     className="absolute right-2 top-1/2 -mt-5 w-10 h-10 rounded-xl bg-black/50 items-center justify-center"
                   >
-                    <ChevronRight size={24} color="#fff" />
+                    <ChevronRight size={24} color={color.text} />
                   </Pressable>
                 )}
               </>
@@ -1195,16 +1196,16 @@ function CreateStoryScreenContent() {
                     style={{ width: "100%", height: "100%" }}
                     contentFit="cover"
                   />
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Remove media"
                     onPress={() => handleRemoveMedia(idx)}
                     className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-destructive items-center justify-center"
                     hitSlop={8}
                   >
-                    <X size={10} color="#fff" />
+                    <X size={10} color={color.text} />
                   </Pressable>
                   {asset.type === "video" && (
                     <View className="absolute bottom-0.5 left-0.5">
-                      <Video size={12} color="#fff" />
+                      <Video size={12} color={color.text} />
                     </View>
                   )}
                 </Pressable>
@@ -1229,24 +1230,24 @@ function CreateStoryScreenContent() {
                 backgroundColor:
                   visibility === "close_friends"
                     ? "rgba(252,37,58,0.15)"
-                    : "rgba(255,255,255,0.08)",
+                    : color.surface2,
                 borderWidth: 1,
                 borderColor:
                   visibility === "close_friends"
                     ? "rgba(252,37,58,0.4)"
-                    : "rgba(255,255,255,0.1)",
+                    : color.hairline,
               }}
             >
               {visibility === "public" ? (
                 <Globe size={14} color="rgba(255,255,255,0.7)" />
               ) : (
-                <Star size={14} color="#FC253A" fill="#FC253A" />
+                <Star size={14} color={color.signal} fill={color.signal} />
               )}
               <Text
                 style={{
                   color:
                     visibility === "close_friends"
-                      ? "#FC253A"
+                      ? color.signal
                       : "rgba(255,255,255,0.7)",
                   fontSize: 13,
                   fontWeight: "700",
@@ -1268,7 +1269,7 @@ function CreateStoryScreenContent() {
                 style={{ borderCurve: "continuous", ...RAIL_TILE_SHADOW }}
               >
                 <View style={RAIL_GLYPH_SHADOW}>
-                  <ImageIcon size={24} color="#fff" />
+                  <ImageIcon size={24} color={color.text} />
                 </View>
               </View>
               <Text
@@ -1292,7 +1293,7 @@ function CreateStoryScreenContent() {
                 style={{ borderCurve: "continuous", ...RAIL_TILE_SHADOW }}
               >
                 <View style={RAIL_GLYPH_SHADOW}>
-                  <Camera size={24} color="#fff" />
+                  <Camera size={24} color={color.text} />
                 </View>
               </View>
               <Text
@@ -1310,7 +1311,7 @@ function CreateStoryScreenContent() {
                 style={{ borderCurve: "continuous", ...RAIL_TILE_SHADOW }}
               >
                 <View style={RAIL_GLYPH_SHADOW}>
-                  <Type size={24} color="#fff" />
+                  <Type size={24} color={color.text} />
                 </View>
               </View>
               <Text
@@ -1340,7 +1341,7 @@ function CreateStoryScreenContent() {
                 <View style={RAIL_GLYPH_SHADOW}>
                   <UserPlus
                     size={24}
-                    color={taggedUsers.length > 0 ? "#3EA4E5" : "#fff"}
+                    color={taggedUsers.length > 0 ? "#3EA4E5" : color.text}
                   />
                 </View>
               </View>

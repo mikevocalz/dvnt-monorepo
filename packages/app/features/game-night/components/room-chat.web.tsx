@@ -284,7 +284,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
         }
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+104px)] right-4 z-[1200] inline-flex h-12 items-center gap-2 rounded-full border border-[#8A40CF]/45 bg-[#151020]/95 px-4 text-sm font-semibold text-white shadow-[0_14px_38px_rgba(0,0,0,.42)] backdrop-blur-xl transition hover:bg-[#1d162b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0] lg:bottom-6 lg:right-6"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+104px)] right-4 z-[1200] inline-flex h-12 items-center gap-2 rounded-full border border-violet/45 bg-[#151020]/95 px-4 text-sm font-semibold text-white shadow-[0_14px_38px_rgba(0,0,0,.42)] backdrop-blur-xl transition hover:bg-[#1d162b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0] lg:bottom-6 lg:right-6"
       >
         <MessageSquare aria-hidden className="h-4 w-4 text-[#C9A2F0]" />
         Chat
@@ -292,7 +292,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
           <span
             aria-hidden
             data-testid="chat-unread-badge"
-            className="-mr-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#FC253A] px-1.5 font-mono text-[11px] font-bold leading-none text-white"
+            className="-mr-1 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1.5 font-mono text-[11px] font-bold leading-none text-white"
           >
             {unread > 9 ? "9+" : unread}
           </span>
@@ -349,7 +349,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
                 placeholder="Say something…"
                 aria-label="Chat message"
                 maxLength={2000}
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-[#8A40CF] focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-violet focus:outline-none"
               />
               <button
                 type="button"
@@ -364,7 +364,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
                 type="submit"
                 aria-label="Send message"
                 disabled={!input.trim() || sendPending}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#8A40CF] text-white transition-colors hover:bg-[#7A35BC] disabled:opacity-40"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet text-white transition-colors hover:bg-[#7A35BC] disabled:opacity-40"
               >
                 <SendHorizonal aria-hidden className="h-4 w-4" />
               </button>
@@ -468,7 +468,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
               <button
                 type="button"
                 onClick={jumpToNewest}
-                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-[#8A40CF] px-3 py-1 text-xs font-semibold text-white shadow-lg"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-violet px-3 py-1 text-xs font-semibold text-white shadow-lg"
               >
                 ↓ New messages
               </button>

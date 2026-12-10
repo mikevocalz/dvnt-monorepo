@@ -34,8 +34,9 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getOrCreateConversationCached } from "@dvnt/app/lib/hooks/use-conversation-resolution";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
-const CYAN = "#3FDCFF";
+const CYAN = semantic.info;
 
 const CDN_URL =
   process.env.NEXT_PUBLIC_BUNNY_CDN_URL ||
@@ -232,10 +233,10 @@ export function NewMessageScreen({ onClose }: { onClose?: () => void }) {
   );
 
   return (
-    <div className={inDialog ? "bg-[#06070d] text-white" : "min-h-[100dvh] bg-[#06070d] text-white"}>
+    <div className={inDialog ? "bg-ink text-white" : "min-h-[100dvh] bg-ink text-white"}>
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -244,7 +245,7 @@ export function NewMessageScreen({ onClose }: { onClose?: () => void }) {
           aria-label={inDialog ? "Close" : "Back"}
           className="shrink-0 active:scale-95"
         >
-          <ArrowLeft size={24} color="#fff" />
+          <ArrowLeft size={24} color={color.text} />
         </button>
         <h1 className="text-lg font-bold text-white">New Message</h1>
       </div>

@@ -5,6 +5,7 @@
  * functions (rsvp-verify issue/verify → rsvp-issue-guest). The form also takes
  * ticket username, full name and mobile number. This does not create an account.
  */
+import { semantic } from "@dvnt/app/lib/theme";
 import { useEffect } from "react";
 import { Minus, Plus, Mail, CheckCircle2 } from "lucide-react";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -167,7 +168,7 @@ export function GuestRsvpSheet() {
               value={s.email}
               onChange={(e) => s.patch({ email: e.target.value, error: null })}
               placeholder="you@email.com"
-              className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+              className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
             />
           </Field>
           {([
@@ -178,7 +179,7 @@ export function GuestRsvpSheet() {
             <Field key={key} label={label}>
               <input type={type} required maxLength={maxLength} value={s[key]}
                 onChange={(e) => s.patch({ [key]: e.target.value, error: null })}
-                className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white outline-none focus:border-[#3FDCFF]" />
+                className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white outline-none focus:border-info" />
               {key === "username" ? <span className="text-xs text-white/50">A ticket lookup label, not a DVNT account.</span> : null}
             </Field>
           )}
@@ -192,7 +193,7 @@ export function GuestRsvpSheet() {
                 aria-label="Fewer"
                 className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40"
               >
-                <Minus size={16} color="#fff" />
+                <Minus size={16} color={semantic.text} />
               </button>
               <span className="w-6 text-center font-semibold">{s.quantity}</span>
               <button
@@ -201,7 +202,7 @@ export function GuestRsvpSheet() {
                 aria-label="More"
                 className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40"
               >
-                <Plus size={16} color="#fff" />
+                <Plus size={16} color={semantic.text} />
               </button>
             </div>
           </div>
@@ -217,19 +218,19 @@ export function GuestRsvpSheet() {
                     placeholder={
                       s.quantity > 1 ? `Ticket ${i + 1} of ${s.quantity}` : "Attendee name"
                     }
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
                   />
                 ))}
               </div>
             </Field>
           ) : null}
 
-          {s.error ? <p className="text-sm text-[#FC253A]">{s.error}</p> : null}
+          {s.error ? <p className="text-sm text-signal">{s.error}</p> : null}
 
           <button
             onClick={sendCode}
             disabled={s.loading}
-            className="h-12 w-full rounded-xl bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] font-bold text-white disabled:opacity-50"
+            className="h-12 w-full rounded-xl bg-linear-to-r from-info to-violet font-bold text-white disabled:opacity-50"
           >
             {s.loading ? "Sending…" : "Continue"}
           </button>
@@ -237,7 +238,7 @@ export function GuestRsvpSheet() {
       ) : s.step === "code" ? (
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2">
-            <Mail size={18} color="#3FDCFF" />
+            <Mail size={18} color={semantic.info} />
             <span className="text-sm text-white/80">
               Enter the 6-digit code we sent to <b className="text-white">{s.email}</b>
             </span>
@@ -249,13 +250,13 @@ export function GuestRsvpSheet() {
               s.patch({ code: e.target.value.replace(/\D/g, "").slice(0, 6), error: null })
             }
             placeholder="••••••"
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-center text-2xl font-bold tracking-[0.4em] text-white placeholder:text-white/20 outline-none focus:border-[#3FDCFF]"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-center text-2xl font-bold tracking-[0.4em] text-white placeholder:text-white/20 outline-none focus:border-info"
           />
-          {s.error ? <p className="text-sm text-[#FC253A]">{s.error}</p> : null}
+          {s.error ? <p className="text-sm text-signal">{s.error}</p> : null}
           <button
             onClick={confirm}
             disabled={s.loading}
-            className="h-12 w-full rounded-xl bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] font-bold text-white disabled:opacity-50"
+            className="h-12 w-full rounded-xl bg-linear-to-r from-info to-violet font-bold text-white disabled:opacity-50"
           >
             {s.loading ? "Confirming…" : "Confirm RSVP"}
           </button>
@@ -268,7 +269,7 @@ export function GuestRsvpSheet() {
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <CheckCircle2 size={48} color="#3FDCFF" />
+          <CheckCircle2 size={48} color={semantic.info} />
           <h2 className="text-xl font-extrabold">You&apos;re in!</h2>
           <p className="max-w-[300px] text-sm text-white/70">
             {s.resultCount > 1 ? `${s.resultCount} tickets are` : "Your ticket is"} on the way to{" "}

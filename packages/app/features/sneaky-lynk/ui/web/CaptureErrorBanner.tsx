@@ -16,7 +16,7 @@ export function CaptureErrorBanner({
         type="button"
         onClick={onRetry}
         aria-label="Retry camera and microphone"
-        className="mt-2 min-h-11 rounded-lg bg-white/10 px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+        className="mt-2 min-h-11 rounded-lg bg-white/10 px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-primary"
       >
         Retry
       </button>

@@ -38,6 +38,7 @@ import {
 import * as Haptics from "expo-haptics";
 import { EditorMode } from "../../types";
 import { useEditorStore } from "../../stores/editor-store";
+import { color } from "@dvnt/app/lib/theme";
 
 // Spring config from the reference — snappy with minimal overshoot
 const SPRING = {
@@ -54,11 +55,11 @@ const INDICATOR_W = 26;
 const INDICATOR_H = 100;
 const OPTION_HEIGHT = 72;
 const BG_COLOR = "#000";
-const INDICATOR_COLOR = "#FF5BFC";
+const INDICATOR_COLOR = color.magenta;
 const BORDER_COLOR = "#555";
 const TEXT_COLOR = "#B3AFAF";
 const ICON_COLOR = "#B3AFAF";
-const ACTIVE_ICON = "#fff";
+const ACTIVE_ICON = color.text;
 
 interface RightIslandMenuProps {
   mode: EditorMode;
@@ -91,7 +92,7 @@ const AnimatedArrow = ({ isOpen }: { isOpen: SharedValue<number> }) => {
       <Svg width={12} height={20} viewBox="0 0 12 20" fill="none">
         <Path
           d="M10 2L2 10L10 18"
-          stroke="#fff"
+          stroke={color.text}
           strokeWidth={2.5}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -307,10 +308,10 @@ export const RightIslandMenu: React.FC<RightIslandMenuProps> = React.memo(
                 height: OPTION_HEIGHT,
                 alignItems: "center",
                 borderBottomWidth: 1,
-                borderBottomColor: "rgba(255,255,255,0.08)",
+                borderBottomColor: color.surface2,
               }}
             >
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Undo"
                 onPress={() => {
                   hapticFeedback();
                   onUndo();
@@ -321,7 +322,7 @@ export const RightIslandMenu: React.FC<RightIslandMenuProps> = React.memo(
                   height: 40,
                   borderRadius: 12,
                   borderCurve: "continuous",
-                  backgroundColor: "rgba(255,255,255,0.08)",
+                  backgroundColor: color.surface2,
                   justifyContent: "center",
                   alignItems: "center",
                   opacity: canUndo ? 1 : 0.25,
@@ -329,7 +330,7 @@ export const RightIslandMenu: React.FC<RightIslandMenuProps> = React.memo(
               >
                 <Undo2 size={18} color={ACTIVE_ICON} strokeWidth={2} />
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Redo"
                 onPress={() => {
                   hapticFeedback();
                   onRedo();
@@ -340,7 +341,7 @@ export const RightIslandMenu: React.FC<RightIslandMenuProps> = React.memo(
                   height: 40,
                   borderRadius: 12,
                   borderCurve: "continuous",
-                  backgroundColor: "rgba(255,255,255,0.08)",
+                  backgroundColor: color.surface2,
                   justifyContent: "center",
                   alignItems: "center",
                   opacity: canRedo ? 1 : 0.25,

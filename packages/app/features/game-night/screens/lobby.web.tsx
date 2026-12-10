@@ -70,9 +70,9 @@ export function GameNightLobbyScreen() {
   }, [ready, joinCode, router]);
 
   return (
-    <main className="min-h-dvh bg-[#06070d] px-6 py-16 text-white">
+    <main className="min-h-dvh bg-ink px-6 py-16 text-white">
       <div className="mx-auto w-full max-w-md">
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#8A40CF]/40 bg-[#8A40CF]/10 px-3 py-1 text-xs font-medium tracking-wide text-[#C9A2F0]">
+        <span className="inline-flex items-center gap-2 rounded-full border border-violet/40 bg-violet/10 px-3 py-1 text-xs font-medium tracking-wide text-[#C9A2F0]">
           <Gamepad2 aria-hidden className="h-3.5 w-3.5" />
           Party card game
         </span>
@@ -92,7 +92,7 @@ export function GameNightLobbyScreen() {
           type="button"
           disabled={startPending}
           onClick={startRoom}
-          className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#8A40CF] px-5 py-3.5 font-semibold text-white transition-colors hover:bg-[#7A35BC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-violet px-5 py-3.5 font-semibold text-white transition-colors hover:bg-[#7A35BC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0] disabled:cursor-not-allowed disabled:opacity-60"
         >
           Start a room
           <ArrowRight aria-hidden className="h-4 w-4" />
@@ -130,7 +130,7 @@ export function GameNightLobbyScreen() {
             maxLength={ROOM_CODE_LENGTH}
             placeholder="ABC234"
             aria-describedby="game-night-code-hint"
-            className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3.5 font-mono text-2xl tracking-[0.35em] text-white placeholder:text-white/25 focus:border-[#8A40CF] focus:outline-none"
+            className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3.5 font-mono text-2xl tracking-[0.35em] text-white placeholder:text-white/25 focus:border-violet focus:outline-none"
           />
           <p id="game-night-code-hint" className="mt-2 text-xs text-white/40">
             {ROOM_CODE_LENGTH} characters. Case does not matter.
@@ -139,7 +139,7 @@ export function GameNightLobbyScreen() {
           <button
             type="submit"
             disabled={!ready || joinPending}
-            className="mt-4 w-full rounded-xl border border-white/15 px-5 py-3.5 font-semibold text-white transition-colors enabled:hover:border-[#8A40CF] enabled:hover:bg-[#8A40CF]/10 disabled:cursor-not-allowed disabled:text-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0]"
+            className="mt-4 w-full rounded-xl border border-white/15 px-5 py-3.5 font-semibold text-white transition-colors enabled:hover:border-violet enabled:hover:bg-violet/10 disabled:cursor-not-allowed disabled:text-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A2F0]"
           >
             Join room
           </button>

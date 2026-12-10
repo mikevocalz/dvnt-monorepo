@@ -9,6 +9,10 @@
  * invite-co-organizer edge function deployed earlier this session.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -17,7 +21,7 @@ import {
   TextInput,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -198,12 +202,12 @@ export default function EventStaffScreen() {
         <DetailBackButton />
         <Text style={styles.headerTitle}>Staff</Text>
         {canManage ? (
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Invite staff"
             onPress={() => setInviteOpen((v) => !v)}
             hitSlop={12}
             style={styles.headerAction}
           >
-            <UserPlus size={20} color="#fff" />
+            <UserPlus size={20} color={semantic.text} />
           </Pressable>
         ) : (
           <View style={styles.headerAction} />
@@ -272,7 +276,7 @@ export default function EventStaffScreen() {
             ]}
           >
             {inviteMutation.isPending ? (
-              <ActivityIndicator color="#000" size="small" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Sending invite" style={SPINNER_AS_INDICATOR} />
             ) : (
               <Text style={styles.sendBtnText}>Send invite</Text>
             )}
@@ -282,7 +286,7 @@ export default function EventStaffScreen() {
 
       {!authenticated ? <Text style={styles.dim}>Sign in to manage event staff.</Text> : (staffQuery.isLoading || staffQuery.isPending) && staffQuery.fetchStatus !== "paused" ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color="rgba(255,255,255,0.4)" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading staff" style={SPINNER_AS_INDICATOR} />
         </View>
       ) : staffQuery.isError || staffQuery.fetchStatus === "paused" ? (
         <View style={styles.loadingWrap}>
@@ -411,7 +415,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     letterSpacing: -0.2,
@@ -427,9 +431,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     gap: 16,
   },
   inviteRow: {
@@ -448,7 +452,7 @@ const styles = StyleSheet.create({
   },
   inviteInput: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
   },
   roleGrid: {
@@ -458,14 +462,14 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     backgroundColor: "rgba(255,255,255,0.02)",
   },
   roleDisabled: {
     opacity: 0.4,
   },
   roleLabel: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -483,7 +487,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   sendBtn: {
-    backgroundColor: "#fff",
+    backgroundColor: semantic.text,
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
@@ -499,7 +503,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dim: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 13,
   },
   sectionLabel: {
@@ -527,7 +531,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
   },
@@ -536,7 +540,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rowName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -565,7 +569,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   pendingText: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 11,
   },
   removeBtn: {

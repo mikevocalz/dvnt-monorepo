@@ -184,7 +184,7 @@ export function ClassicRound({
           />
         </div>
       ) : isJudge ? (
-        <p className="mt-5 rounded-xl border border-[#8A40CF]/40 bg-[#8A40CF]/10 p-4 text-sm text-[#C9A2F0]">
+        <p className="mt-5 rounded-xl border border-violet/40 bg-violet/10 p-4 text-sm text-[#C9A2F0]">
           You are judging this round — answers are still coming in.
         </p>
       ) : (

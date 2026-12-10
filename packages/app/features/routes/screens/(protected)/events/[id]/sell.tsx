@@ -6,9 +6,12 @@
  * Pricing, fees, inventory holds and fulfillment all stay server-authoritative
  * through door-sell; this screen only drives Stripe Terminal.
  */
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -426,21 +429,21 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
 
   if (eventLoading || roleLoading || tiersLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#06070D", alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color="#fff" />
+      <View style={{ flex: 1, backgroundColor: palette.ink, alignItems: "center", justifyContent: "center" }}>
+        <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Loading" style={SPINNER_AS_INDICATOR} />
       </View>
     );
   }
 
   if (!canScanTickets(role)) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#06070D", padding: 24 }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.ink, padding: 24 }}>
         <DetailBackButton />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}>
-          <Text style={{ color: "#fff", fontSize: 22, fontWeight: "700" }}>
+          <Text style={{ color: semantic.text, fontSize: 22, fontWeight: "700" }}>
             Door sales unavailable
           </Text>
-          <Text style={{ color: "rgba(255,255,255,0.6)", textAlign: "center" }}>
+          <Text style={{ color: palette.textDim, textAlign: "center" }}>
             Ask the host to add you to this event’s authorized staff.
           </Text>
         </View>
@@ -450,11 +453,11 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
 
   if (phase === "success") {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#06070D", padding: 24 }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.ink, padding: 24 }}>
         <DetailBackButton />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14 }}>
-          <CheckCircle2 size={68} color="#22C55E" />
-          <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>
+          <CheckCircle2 size={68} color={semantic.success} />
+          <Text style={{ color: semantic.text, fontSize: 28, fontWeight: "800" }}>
             Sale complete
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.65)", textAlign: "center", fontSize: 16 }}>
@@ -462,15 +465,15 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
           </Text>
           <Pressable
             onPress={resetSale}
-            style={{ marginTop: 12, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#379ED8", borderRadius: 14, paddingHorizontal: 22, paddingVertical: 14 }}
+            style={{ marginTop: 12, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: semantic.primary, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 14 }}
           >
-            <RotateCcw size={18} color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+            <RotateCcw size={18} color={semantic.text} />
+            <Text style={{ color: semantic.text, fontWeight: "700", fontSize: 16 }}>
               Sell another
             </Text>
           </Pressable>
           <Pressable onPress={() => router.back()} style={{ padding: 12 }}>
-            <Text style={{ color: "rgba(255,255,255,0.6)", fontWeight: "600" }}>Done</Text>
+            <Text style={{ color: palette.textDim, fontWeight: "600" }}>Done</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -478,27 +481,27 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#06070D" }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.ink }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.08)" }}>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: palette.surface2 }}>
           <DetailBackButton />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800" }}>Tap to Pay</Text>
+            <Text style={{ color: semantic.text, fontSize: 18, fontWeight: "800" }}>Tap to Pay</Text>
             <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>
               {event?.title || "Event"} · in-person ticket sale
             </Text>
           </View>
-          <Smartphone size={22} color={tapReady ? "#22C55E" : "#FBBF24"} />
+          <Smartphone size={22} color={tapReady ? semantic.success : "#FBBF24"} />
         </View>
 
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }}
         >
-          <View style={{ borderRadius: 14, padding: 12, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
+          <View style={{ borderRadius: 14, padding: 12, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: palette.surface2 }}>
             <Text style={{ color: tapReady ? "#86EFAC" : phase === "error" ? "#FDA4AF" : "#FDE68A", fontWeight: "700" }}>
               {message}
             </Text>
@@ -521,17 +524,17 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
                     borderRadius: 14,
                     padding: 14,
                     borderWidth: 1,
-                    borderColor: selected ? "#379ED8" : "rgba(255,255,255,0.1)",
+                    borderColor: selected ? semantic.primary : palette.hairline,
                     backgroundColor: selected ? "rgba(55,158,216,0.12)" : "rgba(255,255,255,0.035)",
                     opacity: busy || pendingIntent ? 0.6 : 1,
                   }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{tier.name}</Text>
+                      <Text style={{ color: semantic.text, fontSize: 16, fontWeight: "700" }}>{tier.name}</Text>
                       <Text style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, marginTop: 3 }}>{remaining} remaining</Text>
                     </View>
-                    <Text style={{ color: "#fff", fontWeight: "800" }}>{formatCents(tier.price_cents)}</Text>
+                    <Text style={{ color: semantic.text, fontWeight: "800" }}>{formatCents(tier.price_cents)}</Text>
                   </View>
                 </Pressable>
               );
@@ -539,22 +542,22 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>Quantity</Text>
+            <Text style={{ color: semantic.text, fontSize: 15, fontWeight: "700" }}>Quantity</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity"
                 disabled={quantity <= 1 || busy || !!pendingIntent}
                 onPress={() => setQuantity((q) => Math.max(1, q - 1))}
-                style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center", opacity: quantity <= 1 ? 0.35 : 1 }}
+                style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.surface2, alignItems: "center", justifyContent: "center", opacity: quantity <= 1 ? 0.35 : 1 }}
               >
-                <Minus size={18} color="#fff" />
+                <Minus size={18} color={semantic.text} />
               </Pressable>
-              <Text style={{ color: "#fff", minWidth: 24, textAlign: "center", fontSize: 18, fontWeight: "800" }}>{quantity}</Text>
-              <Pressable
+              <Text style={{ color: semantic.text, minWidth: 24, textAlign: "center", fontSize: 18, fontWeight: "800" }}>{quantity}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Increase quantity"
                 disabled={quantity >= maxQty || busy || !!pendingIntent}
                 onPress={() => setQuantity((q) => Math.min(maxQty, q + 1))}
-                style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center", opacity: quantity >= maxQty ? 0.35 : 1 }}
+                style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.surface2, alignItems: "center", justifyContent: "center", opacity: quantity >= maxQty ? 0.35 : 1 }}
               >
-                <Plus size={18} color="#fff" />
+                <Plus size={18} color={semantic.text} />
               </Pressable>
             </View>
           </View>
@@ -570,7 +573,7 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
               keyboardType="email-address"
               placeholder="guest@example.com"
               placeholderTextColor="rgba(255,255,255,0.3)"
-              style={{ height: 52, borderRadius: 14, paddingHorizontal: 14, color: "#fff", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" }}
+              style={{ height: 52, borderRadius: 14, paddingHorizontal: 14, color: semantic.text, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: palette.hairline }}
             />
           </View>
 
@@ -584,22 +587,22 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
               autoCorrect={false}
               placeholder="Optional"
               placeholderTextColor="rgba(255,255,255,0.3)"
-              style={{ height: 52, borderRadius: 14, paddingHorizontal: 14, color: "#fff", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" }}
+              style={{ height: 52, borderRadius: 14, paddingHorizontal: 14, color: semantic.text, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: palette.hairline }}
             />
           </View>
 
-          <View style={{ borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.1)", paddingTop: 16, gap: 7 }}>
+          <View style={{ borderTopWidth: 1, borderTopColor: palette.hairline, paddingTop: 16, gap: 7 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: "rgba(255,255,255,0.6)" }}>Tickets</Text>
-              <Text style={{ color: "#fff" }}>{quote ? formatCents(quote.discounted_subtotal_cents) : "—"}</Text>
+              <Text style={{ color: palette.textDim }}>Tickets</Text>
+              <Text style={{ color: semantic.text }}>{quote ? formatCents(quote.discounted_subtotal_cents) : "—"}</Text>
             </View>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: "rgba(255,255,255,0.6)" }}>Fees</Text>
-              <Text style={{ color: "#fff" }}>{quote ? formatCents(quote.fee_cents) : "—"}</Text>
+              <Text style={{ color: palette.textDim }}>Fees</Text>
+              <Text style={{ color: semantic.text }}>{quote ? formatCents(quote.fee_cents) : "—"}</Text>
             </View>
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 5 }}>
-              <Text style={{ color: "#fff", fontSize: 19, fontWeight: "800" }}>Total</Text>
-              <Text style={{ color: "#fff", fontSize: 22, fontWeight: "900" }}>{quote ? formatCents(quote.total_cents) : "—"}</Text>
+              <Text style={{ color: semantic.text, fontSize: 19, fontWeight: "800" }}>Total</Text>
+              <Text style={{ color: semantic.text, fontSize: 22, fontWeight: "900" }}>{quote ? formatCents(quote.total_cents) : "—"}</Text>
             </View>
           </View>
 
@@ -609,7 +612,7 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
             style={{
               minHeight: 60,
               borderRadius: 16,
-              backgroundColor: "#379ED8",
+              backgroundColor: semantic.primary,
               opacity: !quote || !emailValid || busy || (!tapReady && !pendingIntent) ? 0.45 : 1,
               flexDirection: "row",
               alignItems: "center",
@@ -618,8 +621,8 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
               paddingHorizontal: 16,
             }}
           >
-            {busy ? <ActivityIndicator color="#fff" /> : <Nfc size={24} color="#fff" />}
-            <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
+            {busy ? <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Processing" style={SPINNER_AS_INDICATOR} /> : <Nfc size={24} color={semantic.text} />}
+            <Text style={{ color: semantic.text, fontSize: 17, fontWeight: "800" }}>
               {pendingIntent
                 ? "Retry Tap to Pay"
                 : quote?.total_cents === 0
@@ -649,8 +652,8 @@ function DoorTapToPayScreenContent() {
 
   if (!Number.isSafeInteger(eventId) || eventId <= 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#06070D", alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: "#fff" }}>Invalid event.</Text>
+      <View style={{ flex: 1, backgroundColor: palette.ink, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ color: semantic.text }}>Invalid event.</Text>
       </View>
     );
   }

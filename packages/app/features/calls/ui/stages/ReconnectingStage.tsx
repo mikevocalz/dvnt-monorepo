@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Wifi } from "lucide-react-native";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface ReconnectingStageProps {
   title: string;
@@ -54,7 +55,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "rgba(18,18,22,0.94)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     gap: 10,
   },
   iconWrap: {
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 28,
     fontWeight: "700",
   },

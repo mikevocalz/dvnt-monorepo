@@ -109,7 +109,7 @@ function Avatar({ member }: { member: MapMember }) {
   const src = mapAvatarUrl(member.avatarUrl);
   return src && failedSource !== src
     ? <img src={src} alt="" referrerPolicy="no-referrer" className="w-11 h-11 shrink-0 rounded-sm object-cover" onError={() => setFailedSource(src)} />
-    : <span aria-hidden="true" className="w-11 h-11 shrink-0 rounded-sm bg-[#8A40CF] flex items-center justify-center font-bold">{mapMemberInitials(member)}</span>;
+    : <span aria-hidden="true" className="w-11 h-11 shrink-0 rounded-sm bg-violet flex items-center justify-center font-bold">{mapMemberInitials(member)}</span>;
 }
 
 function AvatarMarker({ member, onClick, self = false }: { member: MapMember; onClick: () => void; self?: boolean }) {

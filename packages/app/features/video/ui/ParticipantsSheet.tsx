@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { c, colors } from "./styles";
 import type { Participant, MemberRole } from "../types";
+import { color as palette } from "@dvnt/app/lib/theme/tokens";
 
 interface ParticipantsSheetProps {
   participants: Participant[];
@@ -105,18 +106,18 @@ export function ParticipantsSheet({
           <Text style={{ fontSize: 18, fontWeight: "700", color: "#34A2DF" }}>
             Participants ({participants.length})
           </Text>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Close participants"
             onPress={onClose}
             style={{
               width: 32,
               height: 32,
               borderRadius: 16,
-              backgroundColor: "rgba(255,255,255,0.1)",
+              backgroundColor: palette.hairline,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <X size={22} color="#fff" />
+            <X size={22} color={palette.text} />
           </Pressable>
         </View>
 
@@ -238,7 +239,7 @@ function ParticipantRow({
       {/* Actions */}
       {canModerate && (
         <View className="relative">
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="More actions"
             className="p-2"
             onPress={() => setShowActions(!showActions)}
           >

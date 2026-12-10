@@ -22,6 +22,8 @@
  * id via useParams.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useEffect, useMemo, useRef } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -66,7 +68,7 @@ const useDeleteStore = create<DeleteState>((set) => ({
   setIsDeleting: (isDeleting) => set({ isDeleting }),
 }));
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 const ROW_HEIGHT = 96; // card + 10px gap
 
 function formatDiscount(type: string, value: number): string {
@@ -106,14 +108,14 @@ function PromoCodeCard({
           aria-label={`Delete ${promo.code}`}
           className="shrink-0 active:scale-90"
         >
-          <Trash2 size={16} color="#ef4444" />
+          <Trash2 size={16} color={semantic.danger} />
         </button>}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <span
           className="rounded-md px-2 py-0.5 text-xs font-semibold"
-          style={{ color: ACCENT, backgroundColor: "rgba(63,220,255,0.12)" }}
+          style={{ color: ACCENT, backgroundColor: tokenAlpha(semantic.info, 0.12) }}
         >
           {formatDiscount(promo.discount_type, promo.discount_value)}
         </span>
@@ -296,7 +298,7 @@ export function EventPromoCodesScreen() {
   });
 
   if (!mayCreate) return (
-    <div className="min-h-[100dvh] bg-[#06070d] p-6 text-white">
+    <div className="min-h-[100dvh] bg-ink p-6 text-white">
       <button onClick={() => router.back()}>Back</button>
       <p role="status">{access.isPending && !access.isPaused && authenticated
         ? "Checking event access…"
@@ -307,10 +309,10 @@ export function EventPromoCodesScreen() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -318,15 +320,15 @@ export function EventPromoCodesScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
         <h1 className="text-[17px] font-semibold">Promo Codes</h1>
         <button
           onClick={() => setShowCreate(true)}
-          className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#06070d] active:scale-95"
+          className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-ink active:scale-95"
           style={{ backgroundColor: ACCENT }}
         >
-          <Plus size={16} color="#06070d" />
+          <Plus size={16} color={palette.ink} />
           New
         </button>
       </div>
@@ -416,7 +418,7 @@ export function EventPromoCodesScreen() {
             <button
               disabled={createMutation.isPending}
               onClick={handleCreate}
-              className="flex-1 rounded-xl py-3 font-semibold text-[#06070d] disabled:opacity-50"
+              className="flex-1 rounded-xl py-3 font-semibold text-ink disabled:opacity-50"
               style={{ backgroundColor: ACCENT }}
             >
               {createMutation.isPending ? "Creating…" : "Create"}
@@ -444,7 +446,7 @@ export function EventPromoCodesScreen() {
                 onClick={() => setDiscountType("percent")}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2.5 text-[13px] font-semibold ${
                   discountType === "percent"
-                    ? "text-[#06070d]"
+                    ? "text-ink"
                     : "border-white/10 bg-white/6 text-white/60"
                 }`}
                 style={
@@ -455,7 +457,7 @@ export function EventPromoCodesScreen() {
               >
                 <Percent
                   size={14}
-                  color={discountType === "percent" ? "#06070d" : "#9ca3af"}
+                  color={discountType === "percent" ? palette.ink : "#9ca3af"}
                 />
                 Percent
               </button>
@@ -464,7 +466,7 @@ export function EventPromoCodesScreen() {
                 onClick={() => setDiscountType("fixed_cents")}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2.5 text-[13px] font-semibold ${
                   discountType === "fixed_cents"
-                    ? "text-[#06070d]"
+                    ? "text-ink"
                     : "border-white/10 bg-white/6 text-white/60"
                 }`}
                 style={
@@ -475,7 +477,7 @@ export function EventPromoCodesScreen() {
               >
                 <DollarSign
                   size={14}
-                  color={discountType === "fixed_cents" ? "#06070d" : "#9ca3af"}
+                  color={discountType === "fixed_cents" ? palette.ink : "#9ca3af"}
                 />
                 Fixed ($)
               </button>

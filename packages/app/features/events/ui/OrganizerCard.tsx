@@ -9,6 +9,7 @@
  *
  * Web sibling: ./OrganizerCard.web.tsx
  */
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useEffect, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
@@ -25,7 +26,7 @@ import { useFollow } from "@dvnt/app/lib/hooks/use-follow";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import * as Linking from "expo-linking";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 function compact(n: number): string {
   return (n ?? 0).toLocaleString("en-US");
@@ -201,7 +202,7 @@ export function OrganizerCard({
       {hasSocials ? (
         <View style={s.socials}>
           {instagram ? (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Organizer on Instagram"
               style={s.socialBtn}
               onPress={() => openLink(instagram)}
               hitSlop={8}
@@ -210,7 +211,7 @@ export function OrganizerCard({
             </Pressable>
           ) : null}
           {x ? (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Organizer on X"
               style={s.socialBtn}
               onPress={() => openLink(x)}
               hitSlop={8}
@@ -219,7 +220,7 @@ export function OrganizerCard({
             </Pressable>
           ) : null}
           {website ? (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Organizer website"
               style={s.socialBtn}
               onPress={() => openLink(website)}
               hitSlop={8}
@@ -242,7 +243,7 @@ export function OrganizerCard({
             disabled={follow.isPending}
           >
             {following ? (
-              <Check size={16} color="#fff" />
+              <Check size={16} color={semantic.text} />
             ) : (
               <Plus size={16} color="#000" />
             )}
@@ -268,7 +269,7 @@ const s = StyleSheet.create({
     marginTop: 24,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     backgroundColor: "rgba(255,255,255,0.03)",
     padding: 18,
   },
@@ -288,7 +289,7 @@ const s = StyleSheet.create({
     fontSize: 14,
   },
   hostedByName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "700",
     flexShrink: 1,
@@ -308,7 +309,7 @@ const s = StyleSheet.create({
     marginTop: 18,
   },
   orgName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 18,
     fontWeight: "700",
     marginTop: 12,
@@ -319,7 +320,7 @@ const s = StyleSheet.create({
     marginTop: 6,
   },
   statNum: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -366,7 +367,7 @@ const s = StyleSheet.create({
     backgroundColor: "transparent",
   },
   contactText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -384,7 +385,7 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
   },
   followingText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },

@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { memo, useEffect, useMemo, useState } from "react";
 import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -69,7 +71,7 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
   notifyEnabled,
   onToggleNotify,
   onAddToCalendar,
-  glowColor = "#8A40CF",
+  glowColor = palette.violet,
 }: TicketsOpeningSoonCardProps) {
   const [countdown, setCountdown] = useState<Countdown>(() => compute(saleStart));
 
@@ -125,8 +127,8 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
     >
       <LinearGradient
         colors={[
-          "rgba(138,64,207,0.22)",
-          "rgba(138,64,207,0.06)",
+          tokenAlpha(palette.violet, 0.22),
+          tokenAlpha(palette.violet, 0.06),
           "rgba(20,16,32,0.85)",
         ]}
         locations={[0, 0.55, 1]}
@@ -180,14 +182,14 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
             }
           >
             {notifyEnabled ? (
-              <BellRing size={16} color="#22c55e" />
+              <BellRing size={16} color={semantic.success} />
             ) : (
               <BellRing size={16} color="#000" />
             )}
             <Text
               style={[
                 styles.primaryActionText,
-                { color: notifyEnabled ? "#22c55e" : "#000" },
+                { color: notifyEnabled ? semantic.success : "#000" },
               ]}
             >
               {notifyEnabled ? "We'll remind you" : "Notify me"}
@@ -224,10 +226,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.28)",
+    borderColor: tokenAlpha(palette.violet, 0.28),
     ...Platform.select({
       ios: {
-        shadowColor: "#8A40CF",
+        shadowColor: palette.violet,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.18,
         shadowRadius: 18,
@@ -260,7 +262,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   countdown: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: 0.2,
@@ -295,7 +297,7 @@ const styles = StyleSheet.create({
     width: 44,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",

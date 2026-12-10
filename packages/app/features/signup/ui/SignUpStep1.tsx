@@ -7,7 +7,7 @@ import {
   Platform,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useForm } from "@tanstack/react-form";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Button, Input } from "@dvnt/app/components/ui";

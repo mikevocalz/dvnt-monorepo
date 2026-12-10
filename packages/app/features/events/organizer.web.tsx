@@ -1,4 +1,5 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
@@ -163,7 +164,7 @@ function StatusChip({ ticket }: { ticket: TicketRecord }) {
   if (isCheckedIn(ticket)) {
     return (
       <span className="flex items-center gap-1.5 rounded-full bg-green-500/15 px-3 py-1.5 text-xs font-semibold text-green-400">
-        <CheckCircle size={14} color="#22c55e" />
+        <CheckCircle size={14} color={semantic.success} />
         {hasAdmissionPurpose(ticket.category) ? "Checked In" : "Redeemed"}
       </span>
     );
@@ -171,14 +172,14 @@ function StatusChip({ ticket }: { ticket: TicketRecord }) {
   if (isRevoked(ticket)) {
     return (
       <span className="flex items-center gap-1.5 rounded-full bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-400">
-        <XCircle size={14} color="#ef4444" />
+        <XCircle size={14} color={semantic.danger} />
         Revoked
       </span>
     );
   }
   return (
     <span className="flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold text-white/60">
-      <Clock size={14} color="rgba(255,255,255,0.6)" />
+      <Clock size={14} color={palette.textDim} />
       {hasAdmissionPurpose(ticket.category) ? "Valid" : `${ticketCategoryLabel(ticket.category)} · No admission`}
     </span>
   );
@@ -200,7 +201,7 @@ function TicketRow({
         <div className="flex min-w-0 items-center gap-2.5">
           {/* Rounded-square avatar (never a circle/pill) */}
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8">
-            <User size={20} color="#fff" />
+            <User size={20} color={semantic.text} />
           </span>
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold text-white">
@@ -233,7 +234,7 @@ function TicketRow({
             <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-red-500/30 border-t-red-500 animate-spin" />
           ) : (
             <>
-              <Undo2 size={13} color="#ef4444" />
+              <Undo2 size={13} color={semantic.danger} />
               Refund ticket
             </>
           )}
@@ -465,7 +466,7 @@ export function EventOrganizerScreen() {
   });
 
   if (!mayManage) return (
-    <div className="min-h-[100dvh] bg-[#06070d] p-6 text-white">
+    <div className="min-h-[100dvh] bg-ink p-6 text-white">
       <button onClick={() => router.back()}>Back</button>
       <p role="status">{access.isPending && !access.isPaused && authenticated ? "Checking event access…"
         : access.isError || access.isPaused ? "Could not verify event access. Try again."
@@ -476,10 +477,10 @@ export function EventOrganizerScreen() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -487,7 +488,7 @@ export function EventOrganizerScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">Event Tickets</h1>
         <button
@@ -495,18 +496,18 @@ export function EventOrganizerScreen() {
           aria-label="Event settings"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <Settings size={18} color="rgba(255,255,255,0.6)" />
+          <Settings size={18} color={palette.textDim} />
         </button>
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4">
         {/* Stats bar */}
         <div className="flex items-center gap-3 border-b border-white/8 py-4">
-          <StatCard value={countsKnown ? totalCount : "—"} label="Issued tickets" color="#fff" />
+          <StatCard value={countsKnown ? totalCount : "—"} label="Issued tickets" color={semantic.text} />
           <span className="h-10 w-px bg-white/10" />
-          <StatCard value={countsKnown ? checkedInCount : "—"} label="Checked In" color="#22c55e" />
+          <StatCard value={countsKnown ? checkedInCount : "—"} label="Checked In" color={semantic.success} />
           <span className="h-10 w-px bg-white/10" />
-          <StatCard value={countsKnown ? remainingCount : "—"} label="Awaiting check-in" color="#3FDCFF" />
+          <StatCard value={countsKnown ? remainingCount : "—"} label="Awaiting check-in" color={semantic.info} />
         </div>
 
         {/* Actions */}
@@ -515,7 +516,7 @@ export function EventOrganizerScreen() {
           <button
             type="button"
             onClick={() => router.push(`/feed/events/${eventId}/scanner`)}
-            className="flex items-center justify-center gap-2 rounded-xl bg-[#3FDCFF] py-3.5 active:opacity-80"
+            className="flex items-center justify-center gap-2 rounded-xl bg-info py-3.5 active:opacity-80"
           >
             <QrCode size={20} color="#000" />
             <span className="text-base font-semibold text-black">
@@ -536,8 +537,8 @@ export function EventOrganizerScreen() {
                   : "rgba(255,255,255,0.06)",
                 borderColor: hasOfflineData
                   ? "rgba(34,197,94,0.3)"
-                  : "rgba(255,255,255,0.1)",
-                color: hasOfflineData ? "#22c55e" : "#fff",
+                  : palette.hairline,
+                color: hasOfflineData ? semantic.success : semantic.text,
               }}
             >
               {isDownloading ? (
@@ -545,7 +546,7 @@ export function EventOrganizerScreen() {
               ) : (
                 <WifiOff
                   size={16}
-                  color={hasOfflineData ? "#22c55e" : "rgba(255,255,255,0.6)"}
+                  color={hasOfflineData ? semantic.success : palette.textDim}
                 />
               )}
               {hasOfflineData ? "Offline Ready" : "Download Offline"}
@@ -582,7 +583,7 @@ export function EventOrganizerScreen() {
               onClick={() => router.push(`/feed/events/${eventId}/analytics`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
-              <BarChart3 size={16} color="#22c55e" />
+              <BarChart3 size={16} color={semantic.success} />
               Analytics
             </button>}
             <button
@@ -590,7 +591,7 @@ export function EventOrganizerScreen() {
               onClick={() => router.push(`/feed/events/${eventId}/promo-codes`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
-              <Tag size={16} color="#8A40CF" />
+              <Tag size={16} color={palette.violet} />
               Promo Codes
             </button>
           </div>
@@ -602,7 +603,7 @@ export function EventOrganizerScreen() {
               onClick={() => router.push(`/feed/events/${eventId}/attendees`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
-              <Users size={16} color="#3FDCFF" />
+              <Users size={16} color={semantic.info} />
               Attendees
             </button>
             {mayAdminister && <button
@@ -622,7 +623,7 @@ export function EventOrganizerScreen() {
               onClick={() => router.push(`/feed/events/${eventId}/promoters`)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
-              <Megaphone size={16} color="#C084FC" />
+              <Megaphone size={16} color={semantic.accent} />
               Promoters
             </button>}
             {isOwner && <button
@@ -630,7 +631,7 @@ export function EventOrganizerScreen() {
               onClick={() => void handleDuplicateEvent()}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/6 py-3 text-[13px] font-semibold text-white active:bg-white/8"
             >
-              <span aria-hidden className="text-base leading-none text-[#3FDCFF]">＋</span>
+              <span aria-hidden className="text-base leading-none text-info">＋</span>
               Duplicate Event
             </button>}
           </div>

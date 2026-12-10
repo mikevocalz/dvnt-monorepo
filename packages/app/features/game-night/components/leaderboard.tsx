@@ -82,7 +82,7 @@ export function GameNightLeaderboard({
             key={entry.user_id}
             className={`flex-row items-center gap-3 rounded-2xl border px-3 py-3 ${
               isMine
-                ? "border-[#8A40CF]/50 bg-[#8A40CF]/12"
+                ? "border-violet/50 bg-violet/12"
                 : isLeader
                   ? "border-[#D9A419]/30 bg-[#D9A419]/7"
                   : "border-white/7 bg-white/3"
@@ -153,7 +153,7 @@ export function GameNightLeaderboard({
       })}
 
       {mine && !mineInTop ? (
-        <View className="mt-2 rounded-2xl border border-[#8A40CF]/40 bg-[#8A40CF]/10 p-4">
+        <View className="mt-2 rounded-2xl border border-violet/40 bg-violet/10 p-4">
           <Text className="text-sm font-bold text-white">
             You're #{mine.rank}
           </Text>

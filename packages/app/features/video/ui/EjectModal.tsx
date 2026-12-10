@@ -13,6 +13,7 @@ import BottomSheet, {
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { c } from "./styles";
 import type { EjectPayload } from "../types";
+import { semantic } from "@dvnt/app/lib/theme/tokens";
 
 const SHEET_BG = {
   backgroundColor: "#1a1a2e",
@@ -84,7 +85,7 @@ export function EjectModal({
           <View
             className={`w-16 h-16 rounded-full items-center justify-center ${isBan ? "bg-destructive/20" : "bg-amber-500/20"}`}
           >
-            <Icon size={32} color={isBan ? "#ef4444" : "#f59e0b"} />
+            <Icon size={32} color={isBan ? semantic.danger : "#f59e0b"} />
           </View>
         </View>
 
@@ -179,7 +180,7 @@ export function ConfirmKickModal({
       <BottomSheetView className="px-6 pb-10 pt-2">
         <View className="flex-row items-center justify-between mb-4">
           <Text className="text-lg font-bold text-foreground">Kick User</Text>
-          <Pressable onPress={onCancel} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onCancel} hitSlop={12}>
             <X size={20} color="#999" />
           </Pressable>
         </View>
@@ -270,7 +271,7 @@ export function ConfirmBanModal({
       <BottomSheetView className="px-6 pb-10 pt-2">
         <View className="flex-row items-center justify-between mb-4">
           <Text className="text-lg font-bold text-foreground">Ban User</Text>
-          <Pressable onPress={onCancel} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onCancel} hitSlop={12}>
             <X size={20} color="#999" />
           </Pressable>
         </View>

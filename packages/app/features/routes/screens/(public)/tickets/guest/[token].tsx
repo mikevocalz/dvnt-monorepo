@@ -39,6 +39,7 @@ import { ScreenSkeleton } from "@dvnt/app/components/ui/screen-skeleton";
 import QRCode from "@dvnt/app/components/qr-code";
 import { usePublicGateStore } from "@dvnt/app/lib/stores/public-gate-store";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface GuestTicketData {
   ok: boolean;
@@ -108,21 +109,21 @@ function GuestTicketContent() {
     return (
       <SafeAreaView edges={["top"]} style={styles.screen}>
         <View style={styles.header}>
-          <Pressable onPress={handleClose} hitSlop={12}>
-            <ArrowLeft size={24} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={handleClose} hitSlop={12}>
+            <ArrowLeft size={24} color={color.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Ticket</Text>
           <View style={{ width: 24 }} />
         </View>
         <View style={styles.emptyWrap}>
-          <AlertCircle size={40} color="rgba(255,255,255,0.4)" />
+          <AlertCircle size={40} color={color.textFaint} />
           <Text style={styles.emptyTitle}>Ticket unavailable</Text>
           <Text style={styles.emptySub}>
             The link may have expired, been used, or copied incorrectly.
             Try reopening the link from your email.
           </Text>
           <Pressable onPress={() => refetch()} style={styles.retryBtn}>
-            <Text style={{ color: "#fff", fontWeight: "600" }}>Retry</Text>
+            <Text style={{ color: color.text, fontWeight: "600" }}>Retry</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -138,8 +139,8 @@ function GuestTicketContent() {
   return (
     <SafeAreaView edges={["top"]} style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={handleClose} hitSlop={12}>
-          <ArrowLeft size={24} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={handleClose} hitSlop={12}>
+          <ArrowLeft size={24} color={color.text} />
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {event.title || "Ticket"}
@@ -178,7 +179,7 @@ function GuestTicketContent() {
 
           <View style={styles.tierRow}>
             <View style={styles.tierBadge}>
-              <TicketIcon size={13} color="#fff" />
+              <TicketIcon size={13} color={color.text} />
               <Text style={styles.tierBadgeText}>
                 {ticket.tierName ?? "General"}
               </Text>
@@ -193,15 +194,15 @@ function GuestTicketContent() {
           {/* ── Status banner ── */}
           {revoked ? (
             <View style={[styles.statusBanner, styles.statusRed]}>
-              <AlertCircle size={16} color="#ef4444" />
-              <Text style={[styles.statusText, { color: "#ef4444" }]}>
+              <AlertCircle size={16} color={semantic.danger} />
+              <Text style={[styles.statusText, { color: semantic.danger }]}>
                 This ticket has been refunded and is no longer valid.
               </Text>
             </View>
           ) : checkedIn ? (
             <View style={[styles.statusBanner, styles.statusGreen]}>
-              <CheckCircle2 size={16} color="#22c55e" />
-              <Text style={[styles.statusText, { color: "#22c55e" }]}>
+              <CheckCircle2 size={16} color={semantic.success} />
+              <Text style={[styles.statusText, { color: semantic.success }]}>
                 Checked in — welcome!
               </Text>
             </View>
@@ -260,14 +261,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "700",
   },
   cover: { width: "100%", aspectRatio: 1 },
   body: { padding: 20, gap: 12 },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 24,
     fontWeight: "800",
     letterSpacing: -0.3,
@@ -301,7 +302,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(99,102,241,0.45)",
   },
   tierBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -336,7 +337,7 @@ const styles = StyleSheet.create({
   qrCard: {
     marginTop: 16,
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: color.text,
     borderRadius: 20,
     padding: 20,
     gap: 12,
@@ -356,18 +357,18 @@ const styles = StyleSheet.create({
     marginTop: 20,
     padding: 16,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     gap: 6,
   },
   nudgeTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "700",
   },
   nudgeSub: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 6,
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "#fff",
+    backgroundColor: color.text,
   },
   nudgeCtaText: {
     color: "#000",
@@ -396,7 +397,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emptyTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "700",
   },

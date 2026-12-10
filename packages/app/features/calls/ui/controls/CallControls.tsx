@@ -32,6 +32,7 @@ import {
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import type { CallUiMode } from "../deriveCallUiMode";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface CallControlsProps {
   mode: CallUiMode;
@@ -124,7 +125,7 @@ export function CallControls({
                 accessibilityRole="button"
                 accessibilityLabel="Flip camera"
               >
-                <SwitchCamera size={24} color="#fff" />
+                <SwitchCamera size={24} color={color.text} />
               </Pressable>
             )}
           <Pressable
@@ -133,7 +134,7 @@ export function CallControls({
             accessibilityRole="button"
             accessibilityLabel="End call"
           >
-            <PhoneOff size={28} color="#fff" />
+            <PhoneOff size={28} color={color.text} />
           </Pressable>
         </View>
       </View>
@@ -151,7 +152,7 @@ export function CallControls({
           accessibilityRole="button"
           accessibilityLabel="Show call controls"
         >
-          <ChevronUp size={16} color="#fff" />
+          <ChevronUp size={16} color={color.text} />
           <Text style={styles.restoreControlsText}>Controls</Text>
         </Pressable>
 
@@ -168,7 +169,7 @@ export function CallControls({
             accessibilityRole="button"
             accessibilityLabel="End call"
           >
-            <PhoneOff size={18} color="#fff" />
+            <PhoneOff size={18} color={color.text} />
             <Text style={styles.persistentEndText}>End</Text>
           </Pressable>
         </View>
@@ -188,9 +189,9 @@ export function CallControls({
           accessibilityLabel={isMuted ? "Unmute microphone" : "Mute microphone"}
         >
           {isMuted ? (
-            <MicOff size={24} color="#fff" />
+            <MicOff size={24} color={color.text} />
           ) : (
-            <Mic size={24} color="#fff" />
+            <Mic size={24} color={color.text} />
           )}
         </Pressable>
 
@@ -202,7 +203,7 @@ export function CallControls({
           accessibilityLabel={isSpeakerOn ? "Turn speaker off" : "Turn speaker on"}
         >
           {isSpeakerOn ? (
-            <Volume2 size={24} color="#fff" />
+            <Volume2 size={24} color={color.text} />
           ) : (
             <VolumeX size={24} color="rgba(255,255,255,0.5)" />
           )}
@@ -230,7 +231,7 @@ export function CallControls({
               {isVideoOff ? (
                 <VideoOff size={24} color="rgba(255,255,255,0.5)" />
               ) : (
-                <Video size={24} color="#fff" />
+                <Video size={24} color={color.text} />
               )}
             </Pressable>
 
@@ -242,7 +243,7 @@ export function CallControls({
                 accessibilityRole="button"
                 accessibilityLabel="Flip camera"
               >
-                <SwitchCamera size={24} color="#fff" />
+                <SwitchCamera size={24} color={color.text} />
               </Pressable>
             )}
           </>
@@ -255,7 +256,7 @@ export function CallControls({
             accessibilityRole="button"
             accessibilityLabel={`Open participants, ${participantCount} total`}
           >
-            <Users size={22} color="#fff" />
+            <Users size={22} color={color.text} />
             {participantCount > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{participantCount}</Text>
@@ -271,7 +272,7 @@ export function CallControls({
           accessibilityRole="button"
           accessibilityLabel="End call"
         >
-          <PhoneOff size={28} color="#fff" />
+          <PhoneOff size={28} color={color.text} />
         </Pressable>
       </View>
     </View>
@@ -295,7 +296,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(11,11,14,0.78)",
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(62,164,229,0.34)",
   },
   btnDim: {
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   btnDanger: {
     backgroundColor: "#FF3B30",
@@ -334,10 +335,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
-    backgroundColor: "#8A40CF",
+    backgroundColor: color.violet,
   },
   badgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 10,
     fontWeight: "700",
   },
@@ -363,7 +364,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   persistentEndText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.16)",
   },
   restoreControlsText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "700",
   },

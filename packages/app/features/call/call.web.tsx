@@ -87,7 +87,7 @@ const CALL_ACCENT = "#8EDBFF";
 // Tailwind compiles class strings at build time and cannot read CALL_ACCENT, so
 // the focus ring repeats the literal. The two must stay the same colour.
 const FOCUS_RING =
-  "outline-none focus-visible:ring-2 focus-visible:ring-[#8EDBFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#06070d]";
+  "outline-none focus-visible:ring-2 focus-visible:ring-[#8EDBFF] focus-visible:ring-offset-2 focus-visible:ring-offset-ink";
 
 // 44x44, the touch minimum, because the same arrows are the only paging
 // affordance in a phone browser where there is no PanResponder to swipe. A
@@ -1117,7 +1117,7 @@ function CallRoom({
     // takeover surface, and offering Home/Events/Profile mid-call invites you to
     // navigate out of the call you are on. z-2000 sits above the tab bar and
     // below the incoming-call overlay (3000), which must still interrupt.
-    <main className="fixed inset-x-0 top-0 z-[2000] flex h-[100dvh] w-full flex-col overflow-hidden bg-[#06070d]">
+    <main className="fixed inset-x-0 top-0 z-[2000] flex h-[100dvh] w-full flex-col overflow-hidden bg-ink">
       <div
         className="absolute inset-0 flex flex-col"
         style={{
@@ -1268,7 +1268,7 @@ function CallRoom({
               borderColor:
                 aloneSecondsLeft !== null
                   ? `${color.signal}66`
-                  : "rgba(255,255,255,0.10)",
+                  : color.hairline,
             }}
           >
             <p className="text-[17px] font-semibold">

@@ -20,6 +20,10 @@
  * read-only — actions (refund, comp, message) live on Attendees.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, {
   useCallback,
   useEffect,
@@ -33,7 +37,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -324,7 +328,7 @@ export default function EventLiveScreen() {
             <View
               style={[
                 styles.liveDot,
-                { backgroundColor: connected ? "#22C55E" : "#F59E0B" },
+                { backgroundColor: connected ? semantic.success : "#F59E0B" },
               ]}
             />
             <Text style={styles.liveText}>
@@ -332,26 +336,26 @@ export default function EventLiveScreen() {
             </Text>
           </View>
         </View>
-        <Radio size={20} color={connected ? "#22C55E" : "#F59E0B"} />
+        <Radio size={20} color={connected ? semantic.success : "#F59E0B"} />
       </View>
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color="rgba(255,255,255,0.4)" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading" style={SPINNER_AS_INDICATOR} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
           <View style={styles.statsRow}>
-            <StatTile label="Sold" value={String(sold)} accent="#3FDCFF" />
+            <StatTile label="Sold" value={String(sold)} accent={semantic.info} />
             <StatTile
               label="Scanned"
               value={String(scannedCount)}
-              accent="#22C55E"
+              accent={semantic.success}
             />
             <StatTile
               label="Scan rate"
               value={scanRate != null ? `${scanRate}%` : "—"}
-              accent="#FF5BFC"
+              accent={palette.magenta}
             />
           </View>
 
@@ -381,7 +385,7 @@ export default function EventLiveScreen() {
                     {
                       height: h,
                       backgroundColor: isNow
-                        ? "#22C55E"
+                        ? semantic.success
                         : b > 0
                           ? "rgba(34,197,94,0.55)"
                           : "rgba(255,255,255,0.06)",
@@ -455,7 +459,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   headerTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     letterSpacing: -0.2,
@@ -478,7 +482,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dim: { color: "rgba(255,255,255,0.4)", fontSize: 13 },
+  dim: { color: palette.textFaint, fontSize: 13 },
   statsRow: {
     flexDirection: "row",
     gap: 8,
@@ -487,9 +491,9 @@ const styles = StyleSheet.create({
   },
   statTile: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 12,
@@ -497,7 +501,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statValue: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 22,
     fontWeight: "700",
     letterSpacing: -0.3,
@@ -526,7 +530,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   heroValue: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 44,
     fontWeight: "800",
     letterSpacing: -1,
@@ -575,9 +579,9 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#22C55E",
+    backgroundColor: semantic.success,
   },
-  scanText: { color: "#fff", fontSize: 14, fontWeight: "500" },
+  scanText: { color: semantic.text, fontSize: 14, fontWeight: "500" },
   scanMeta: {
     color: "rgba(255,255,255,0.35)",
     fontSize: 11,

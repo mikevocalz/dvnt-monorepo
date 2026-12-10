@@ -44,7 +44,7 @@ import {
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -205,9 +205,9 @@ export function HostPaymentsScreen() {
           {/* ── Not Started: Full onboarding CTA ── */}
           {isNotStarted ? (
             <div className="mt-4 overflow-hidden rounded-2xl border border-white/10 bg-white/4">
-              <div className="bg-accent/5 px-5 pt-5 pb-4">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10">
-                  <CreditCard size={28} color={semantic.accent} />
+              <div className="bg-violet/5 px-5 pt-5 pb-4">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet/10">
+                  <CreditCard size={28} color={palette.violet} />
                 </div>
                 <p className="text-xl font-bold text-white">
                   Start Receiving Payouts
@@ -231,7 +231,7 @@ export function HostPaymentsScreen() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <Banknote size={14} color={semantic.accent} />
+                  <Banknote size={14} color={palette.violet} />
                   <span className="text-xs text-white/60">
                     Payouts released 5 business days after events end
                   </span>
@@ -425,8 +425,8 @@ export function HostPaymentsScreen() {
               onClick={() => router.push("/settings/host-bank-verification")}
             />
             <NavRow
-              icon={<Palette size={20} color={semantic.accent} />}
-              iconColor={semantic.accent}
+              icon={<Palette size={20} color={palette.violet} />}
+              iconColor={palette.violet}
               label="Receipt Branding"
               subtitle="Logo and branding for receipts & invoices"
               onClick={() => router.push("/settings/host-branding")}

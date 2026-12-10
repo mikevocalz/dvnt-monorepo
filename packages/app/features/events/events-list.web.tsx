@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { eventTypeLabel, eventCardActionLabel } from "@dvnt/app/lib/events/event-type";
 /**
  * Events home — WEB (@dvnt/app/features/events/events-list). Mirrors the mobile
@@ -83,7 +84,7 @@ const FILTERS = [
     id: "invite_only",
     label: EVENT_VISIBILITY_COPY.private.label,
     Icon: Lock,
-    color: "#EF4444",
+    color: semantic.danger,
   },
 ] as const;
 
@@ -289,7 +290,7 @@ export function EventsListScreen() {
   });
 
   return (
-    <div className="min-h-[100dvh] bg-[#02030A] text-white">
+    <div className="min-h-[100dvh] bg-ink-deep text-white">
       {/* Prompt on Events entry; visiting the map is not required. */}
       {isAuthenticated ? <MapSharingConsent active promptOnly /> : null}
       {/* max-w-3xl (768px) minus px-4 left the list container at exactly
@@ -314,7 +315,7 @@ export function EventsListScreen() {
                 onClick={() => router.push("/feed/events/my-tickets")}
                 className="h-10 px-3.5 rounded-xl border border-white/12 bg-white/[0.06] flex items-center gap-1.5 text-sm font-semibold"
               >
-                <Ticket size={16} color="#379ED8" />
+                <Ticket size={16} color={semantic.primary} />
                 Tickets
               </button>
             ) : null}
@@ -364,7 +365,7 @@ export function EventsListScreen() {
             aria-label="Show events map"
             aria-pressed={showMapView}
             title={showMapView ? "Show event list" : "Show events map"}
-            className={`shrink-0 w-11 h-11 rounded-xl border flex items-center justify-center ${showMapView ? "border-[#379ED8] bg-[#379ED8]/20 text-[#379ED8]" : "border-white/12 bg-white/[0.05] text-white"}`}
+            className={`shrink-0 w-11 h-11 rounded-xl border flex items-center justify-center ${showMapView ? "border-primary bg-primary/20 text-primary" : "border-white/12 bg-white/[0.05] text-white"}`}
           >
             <Map size={20} aria-hidden="true" />
           </button>
@@ -373,9 +374,9 @@ export function EventsListScreen() {
             aria-label="Filters"
             className="relative shrink-0 w-11 h-11 rounded-xl border border-white/12 bg-white/[0.05] flex items-center justify-center"
           >
-            <SlidersHorizontal size={18} color="#fff" />
+            <SlidersHorizontal size={18} color={semantic.text} />
             {activeFilters.length > 0 ? (
-              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-lg bg-[#379ED8] text-black text-[9px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-lg bg-primary text-black text-[9px] font-bold flex items-center justify-center">
                 {activeFilters.length}
               </span>
             ) : null}
@@ -395,7 +396,7 @@ export function EventsListScreen() {
                   {activeFilters.length > 0 ? (
                     <button
                       onClick={() => clearAllFilters()}
-                      className="text-xs text-[#379ED8] font-medium"
+                      className="text-xs text-primary font-medium"
                     >
                       Clear all
                     </button>
@@ -415,7 +416,7 @@ export function EventsListScreen() {
                           color: active ? f.color : "rgba(255,255,255,0.75)",
                         }}
                       >
-                        <f.Icon size={13} color={active ? f.color : "rgba(255,255,255,0.6)"} />
+                        <f.Icon size={13} color={active ? f.color : palette.textDim} />
                         {f.label}
                       </button>
                     );
@@ -676,7 +677,7 @@ function LargeEventCard({
           className="absolute inset-0 w-full h-full object-cover"
         />
       ) : (
-        <div className="absolute inset-0 bg-linear-to-br from-[#1A0A2E] via-[#874E9F]/50 to-[#02030A]" />
+        <div className="absolute inset-0 bg-linear-to-br from-[#1A0A2E] via-violet/50 to-ink-deep" />
       )}
       <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/25 to-transparent" />
       {/* Like / save — real useToggleEventLike mutation. Sibling of the card
@@ -692,8 +693,8 @@ function LargeEventCard({
       >
         <Heart
           size={16}
-          color={e.isLiked ? "#FF5BFC" : "#fff"}
-          fill={e.isLiked ? "#FF5BFC" : "transparent"}
+          color={e.isLiked ? palette.magenta : semantic.text}
+          fill={e.isLiked ? palette.magenta : "transparent"}
         />
         <span className="text-white text-sm font-medium">
           {formatLikes(e.likes ?? 0)}
@@ -702,7 +703,7 @@ function LargeEventCard({
       <div className="absolute top-3 left-3 flex items-center gap-1.5">
         {e.isPromoted ? (
           <span className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/90 text-white text-[10px] font-bold uppercase tracking-wider">
-            <Zap size={10} color="#fff" fill="#fff" />
+            <Zap size={10} color={semantic.text} fill={semantic.text} />
             Promoted
           </span>
         ) : null}
@@ -713,7 +714,7 @@ function LargeEventCard({
         ) : null}
       </div>
       <div className="absolute inset-x-0 bottom-0 p-5">
-        <div className="flex items-center gap-1.5 text-[#379ED8] text-xs font-semibold">
+        <div className="flex items-center gap-1.5 text-primary text-xs font-semibold">
           <Calendar size={14} />
           {cardDate(e)}
         </div>
@@ -769,14 +770,14 @@ function EventCard({
           <img src={img} alt={e.title} className="w-full h-full object-cover" />
         ) : (
           // No cover → themed gradient with the title (consistent, never blank).
-          <div className="absolute inset-0 flex items-center justify-center p-3 bg-linear-to-br from-[#1A0A2E] via-[#874E9F]/50 to-[#02030A]">
+          <div className="absolute inset-0 flex items-center justify-center p-3 bg-linear-to-br from-[#1A0A2E] via-violet/50 to-ink-deep">
             <span className="text-center text-[15px] font-bold leading-snug line-clamp-4">
               {e.title}
             </span>
           </div>
         )}
       </div>
-      <div className="text-[#379ED8] text-[11px] font-semibold mt-1.5">
+      <div className="text-primary text-[11px] font-semibold mt-1.5">
         {cardDate(e)}
       </div>
       <div className="text-sm font-semibold leading-snug line-clamp-2">
@@ -820,11 +821,11 @@ function Spotlight({
                 className="absolute inset-0 w-full h-full object-cover"
               />
             ) : (
-              <div className="absolute inset-0 bg-linear-to-br from-[#1A0A2E] via-[#874E9F]/50 to-[#02030A]" />
+              <div className="absolute inset-0 bg-linear-to-br from-[#1A0A2E] via-violet/50 to-ink-deep" />
             )}
             <div className="absolute inset-0 bg-linear-to-t from-black/85 via-black/20 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-4">
-              <div className="flex items-center gap-1.5 text-[#379ED8] text-xs font-semibold">
+              <div className="flex items-center gap-1.5 text-primary text-xs font-semibold">
                 <Calendar size={13} />
                 {shortDate(it.start_date || it.date)}
               </div>
@@ -864,7 +865,7 @@ function EventRow({
   return (
     <section className="-mx-4 mb-6">
       <div className="flex items-center gap-2 px-4 mb-2">
-        <Icon size={16} color="#379ED8" />
+        <Icon size={16} color={semantic.primary} />
         <h2 className="text-base font-bold">{title}</h2>
       </div>
       <div className="flex gap-3 overflow-x-auto no-scrollbar px-4">

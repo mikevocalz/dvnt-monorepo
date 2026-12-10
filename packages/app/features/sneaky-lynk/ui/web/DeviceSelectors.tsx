@@ -4,7 +4,7 @@ import { useRoomAudioOutput } from "../../hooks/use-room-audio-output.web";
 import { useMediaDevices } from "../../hooks/use-media-devices.web";
 import { useRoomUIStore } from "../../stores/room-ui-store";
 
-const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8] focus-visible:outline-offset-2";
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2";
 
 /** Selection changes intent only. The preview/publisher owns capture and its
  * permission/role gates; choosing hardware must never unmute or enable it. */

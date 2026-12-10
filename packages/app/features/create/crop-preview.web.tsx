@@ -12,6 +12,7 @@ import { canCropMedia } from "@dvnt/app/lib/media/live-photo-original";
 import { applyBrowserCrops } from "./browser-crop-media";
 import { adjustPhotoCanvas, DEFAULT_PHOTO_ADJUSTMENTS, hasPhotoAdjustments, PHOTO_FILTERS, photoFactors, type PhotoAdjustments } from "./browser-photo-adjustments";
 import type { AspectPreset } from "@dvnt/app/features/crop/edit-state";
+import { color as palette } from "@dvnt/app/lib/theme";
 
 /**
  * Crop & Preview — web port of `(protected)/crop-preview.tsx`.
@@ -273,10 +274,10 @@ export function CropPreviewScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col">
+    <div className="min-h-[100dvh] bg-ink text-white flex flex-col">
       {/* Sticky header — Edit + Next */}
       <header
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -288,7 +289,7 @@ export function CropPreviewScreen() {
           aria-label="Cancel crop"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={palette.text} />
         </button>
         <h1 className="text-[17px] font-semibold">
           {images.length > 1 ? `Edit (${activeIndex + 1}/${images.length})` : "Edit"}
@@ -296,7 +297,7 @@ export function CropPreviewScreen() {
         <button
           onClick={handleDone}
           disabled={isProcessing || !activeMedia || !cropSource.url || !areas[activeMedia.id]}
-          className="text-[16px] font-semibold text-[#3FDCFF] disabled:text-white/40"
+          className="text-[16px] font-semibold text-info disabled:text-white/40"
         >
           {isProcessing ? "Applying…" : Object.values(adjustments).some(hasPhotoAdjustments) ? "Apply edits" : "Apply crop"}
         </button>
@@ -343,7 +344,7 @@ export function CropPreviewScreen() {
                     onClick={() => { if (!selected) setAspect(activeMedia.id, opt.value); }}
                     aria-pressed={selected}
                     className={`px-3.5 h-9 rounded-xl text-[13px] font-medium ${
-                      selected ? "bg-[#3FDCFF] text-black" : "bg-white/8 text-white/85"
+                      selected ? "bg-info text-black" : "bg-white/8 text-white/85"
                     }`}
                   >
                     {opt.label}
@@ -358,7 +359,7 @@ export function CropPreviewScreen() {
                 <div className="flex flex-wrap gap-2">
                   {PHOTO_FILTERS.map(({ value, label }) => (
                     <button key={value} type="button" aria-pressed={activeAdjustments.filter === value}
-                      className={`min-h-10 rounded-xl px-3 text-sm ${activeAdjustments.filter === value ? "bg-[#3FDCFF] text-black" : "bg-white/10 text-white"}`}
+                      className={`min-h-10 rounded-xl px-3 text-sm ${activeAdjustments.filter === value ? "bg-info text-black" : "bg-white/10 text-white"}`}
                       onClick={() => setAdjustments(activeMedia.id, { ...activeAdjustments, filter: value })}>{label}</button>
                   ))}
                 </div>
@@ -369,12 +370,12 @@ export function CropPreviewScreen() {
                 ] as const).map(({ key, label, min, max }) => (
                   <label key={key} className="block text-sm">
                     <span className="flex justify-between"><span>{label}</span><span aria-hidden="true">{activeAdjustments[key]}</span></span>
-                    <input type="range" min={min} max={max} value={activeAdjustments[key]} className="h-9 w-full accent-[#3FDCFF]"
+                    <input type="range" min={min} max={max} value={activeAdjustments[key]} className="h-9 w-full accent-info"
                       onChange={event => setAdjustments(activeMedia.id, { ...activeAdjustments, [key]: event.currentTarget.valueAsNumber })} />
                   </label>
                 ))}
                 {hasPhotoAdjustments(activeAdjustments) ? (
-                  <button type="button" className="min-h-10 text-sm text-[#3FDCFF]"
+                  <button type="button" className="min-h-10 text-sm text-info"
                     onClick={() => setAdjustments(activeMedia.id, DEFAULT_PHOTO_ADJUSTMENTS)}>Reset adjustments</button>
                 ) : null}
               </fieldset>
@@ -392,7 +393,7 @@ export function CropPreviewScreen() {
                       <button
                         onClick={() => setActiveIndex(idx)}
                         className={`relative w-16 h-16 rounded-xl overflow-hidden border-2 ${
-                          idx === activeIndex ? "border-[#3FDCFF]" : "border-transparent"
+                          idx === activeIndex ? "border-info" : "border-transparent"
                         }`}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -406,7 +407,7 @@ export function CropPreviewScreen() {
                         </span>
                         {croppedDone[img.id] ? (
                           <span className="absolute bottom-1 left-1 w-4 h-4 rounded-md bg-green-500 flex items-center justify-center">
-                            <Check size={10} color="#fff" />
+                            <Check size={10} color={palette.text} />
                           </span>
                         ) : null}
                       </button>
@@ -440,7 +441,7 @@ export function CropPreviewScreen() {
                 <span className="text-[13px] text-red-400 flex-1">{error}</span>
                 <button
                   onClick={() => setError(null)}
-                  className="text-[13px] font-semibold text-[#3FDCFF]"
+                  className="text-[13px] font-semibold text-info"
                 >
                   Dismiss
                 </button>
@@ -455,7 +456,7 @@ export function CropPreviewScreen() {
       {isProcessing ? (
         <div className="fixed inset-0 z-30 bg-black/85 flex items-center justify-center">
           <div className="rounded-2xl bg-[#1a1a1a] px-8 py-6 flex flex-col items-center gap-3">
-            <span className="text-[#3FDCFF] text-sm font-medium">Generating crops…</span>
+            <span className="text-info text-sm font-medium">Generating crops…</span>
           </div>
         </div>
       ) : null}

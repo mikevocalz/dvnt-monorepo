@@ -1,3 +1,7 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, {
   useCallback,
   useEffect,
@@ -11,6 +15,7 @@ import {
   Pressable,
   TextInput,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import {
   BottomSheetModal,
@@ -168,7 +173,7 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
           <View className="flex-1">
             <Text
               className="text-base font-semibold"
-              style={{ color: isActive ? "#3EA4E5" : "#fff" }}
+              style={{ color: isActive ? "#3EA4E5" : semantic.text }}
             >
               {item.name}
             </Text>
@@ -226,7 +231,7 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
         >
           <View className="w-10 h-10 rounded-xl items-center justify-center bg-blue-500/15">
             {requestingLocation ? (
-              <ActivityIndicator size="small" color="#3EA4E5" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color="#3EA4E5" label="Finding your location" style={SPINNER_AS_INDICATOR} />
             ) : (
               <Navigation size={18} color="#3EA4E5" strokeWidth={2} />
             )}
@@ -255,11 +260,11 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
                     borderColor:
                       activeCity?.id === city.id
                         ? "rgba(62,164,229,0.5)"
-                        : "rgba(255,255,255,0.1)",
+                        : palette.hairline,
                     backgroundColor:
                       activeCity?.id === city.id
                         ? "rgba(62,164,229,0.1)"
-                        : "rgba(255,255,255,0.04)",
+                        : palette.surface,
                   }}
                 >
                   <Text

@@ -9,7 +9,11 @@
  *   - Success celebration when fully activated (haptic + scale bounce)
  */
 
-import { View, Text, Pressable, ActivityIndicator } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { View, Text, Pressable, ActivityIndicator, Platform } from "react-native";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -286,7 +290,7 @@ function OrganizerSetupContent() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#8A40CF" size="large" />
+          <ActivityIndicator color={palette.violet} size="large" />
         </View>
       ) : (
         <Animated.ScrollView
@@ -314,11 +318,11 @@ function OrganizerSetupContent() {
                 }`}
               >
                 {isFullyConnected ? (
-                  <CheckCircle size={24} color="#22C55E" />
+                  <CheckCircle size={24} color={semantic.success} />
                 ) : isStripeReviewing ? (
                   <Clock size={22} color="#F59E0B" />
                 ) : (
-                  <CreditCard size={24} color="#8A40CF" />
+                  <CreditCard size={24} color={palette.violet} />
                 )}
               </View>
               <View className="flex-1">
@@ -341,7 +345,7 @@ function OrganizerSetupContent() {
                         : "Required to sell paid tickets"}
                 </Text>
               </View>
-              {isFullyConnected && <Sparkles size={20} color="#22C55E" />}
+              {isFullyConnected && <Sparkles size={20} color={semantic.success} />}
             </View>
 
             {/* Progress bar */}
@@ -400,7 +404,7 @@ function OrganizerSetupContent() {
               <View className="flex-row items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/8 px-3.5 py-2.5 mb-4">
                 <AlertCircle
                   size={15}
-                  color="#EF4444"
+                  color={semantic.danger}
                   style={{ marginTop: 2 }}
                 />
                 <Text className="text-xs text-red-300 flex-1">
@@ -425,7 +429,7 @@ function OrganizerSetupContent() {
                       >
                         <AlertCircle
                           size={14}
-                          color={isPastDue ? "#EF4444" : "#F59E0B"}
+                          color={isPastDue ? semantic.danger : "#F59E0B"}
                         />
                         <Text
                           className={`text-sm ${isPastDue ? "text-red-300" : "text-foreground"}`}
@@ -450,7 +454,7 @@ function OrganizerSetupContent() {
                 style={{ opacity: isOnboarding ? 0.6 : 1 }}
               >
                 {isOnboarding ? (
-                  <ActivityIndicator color="#000" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Loading" style={SPINNER_AS_INDICATOR} />
                 ) : (
                   <>
                     {!isStripeReviewing && (
@@ -469,7 +473,7 @@ function OrganizerSetupContent() {
                 onPress={() => router.push("/(protected)/events/create")}
                 className="bg-green-500/15 border border-green-500/40 rounded-full py-3.5 flex-row items-center justify-center gap-2"
               >
-                <Sparkles size={18} color="#22C55E" />
+                <Sparkles size={18} color={semantic.success} />
                 <Text className="text-base font-sans-bold text-green-400">
                   Create your first event
                 </Text>
@@ -486,7 +490,7 @@ function OrganizerSetupContent() {
             className="mt-5 gap-3"
           >
             <InfoCard
-              icon={<DollarSign size={18} color="#22C55E" />}
+              icon={<DollarSign size={18} color={semantic.success} />}
               title="Revenue"
               description="Receive ticket sales minus a 5% + $1/ticket platform fee and Stripe's standard processing rate."
             />
@@ -496,7 +500,7 @@ function OrganizerSetupContent() {
               description="Funds release 5 business days after the event ends, transferred to your linked bank."
             />
             <InfoCard
-              icon={<Shield size={18} color="#8A40CF" />}
+              icon={<Shield size={18} color={palette.violet} />}
               title="Security"
               description="Powered by Stripe Connect. Your banking and ID info never touches our servers."
             />
@@ -519,7 +523,7 @@ function StatusRow({
   return (
     <View className="flex-row items-center gap-2.5">
       {done ? (
-        <CheckCircle size={16} color="#22C55E" />
+        <CheckCircle size={16} color={semantic.success} />
       ) : pending ? (
         <Clock size={16} color="#F59E0B" />
       ) : (

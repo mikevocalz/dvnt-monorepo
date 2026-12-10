@@ -1,5 +1,10 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { memo, useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ticket, Check, Clock, BellRing, BellOff } from "lucide-react-native";
 import Animated, {
@@ -137,9 +142,9 @@ export const StickyCTA = memo(function StickyCTA({
             style={styles.ticketButton}
           >
             {checkoutState === "checking" ? (
-              <ActivityIndicator color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Confirming tickets" style={SPINNER_AS_INDICATOR} />
             ) : (
-              <Clock size={18} color="#fff" />
+              <Clock size={18} color={semantic.text} />
             )}
             <Text style={styles.ticketButtonText}>
               {checkoutState === "checking"
@@ -171,8 +176,8 @@ export const StickyCTA = memo(function StickyCTA({
                 },
               ]}
             >
-              <Check size={18} color="#ef4444" />
-              <Text style={[styles.ticketButtonText, { color: "#ef4444" }]}>
+              <Check size={18} color={semantic.danger} />
+              <Text style={[styles.ticketButtonText, { color: semantic.danger }]}>
                 View Ticket · Refunded
               </Text>
             </Pressable>
@@ -242,17 +247,17 @@ export const StickyCTA = memo(function StickyCTA({
                   {
                     backgroundColor: notifyEnabled
                       ? "rgba(34,197,94,0.2)"
-                      : "rgba(138,64,207,0.18)",
+                      : tokenAlpha(palette.violet, 0.18),
                     borderColor: notifyEnabled
                       ? "rgba(34,197,94,0.45)"
-                      : "rgba(138,64,207,0.4)",
+                      : tokenAlpha(palette.violet, 0.4),
                   },
                 ]}
               >
                 {notifyEnabled ? (
-                  <BellRing size={16} color="#22c55e" />
+                  <BellRing size={16} color={semantic.success} />
                 ) : (
-                  <BellRing size={16} color="#8A40CF" />
+                  <BellRing size={16} color={palette.violet} />
                 )}
               </View>
               <View style={{ flex: 1 }}>
@@ -293,7 +298,7 @@ export const StickyCTA = memo(function StickyCTA({
       <View style={[styles.container, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.inner}>
           <Pressable onPress={onViewTicket} accessibilityRole="button" style={styles.ticketButton}>
-            <Check size={18} color="#22c55e" />
+            <Check size={18} color={semantic.success} />
             <Text style={styles.ticketButtonText}>View Ticket</Text>
           </Pressable>
           {onBuyMore && !isPast && (
@@ -302,10 +307,10 @@ export const StickyCTA = memo(function StickyCTA({
               accessibilityRole="button"
               disabled={isSoldOut || !!purchaseDisabledReason || tiersUnavailable}
               accessibilityHint={purchaseDisabledReason}
-              style={[styles.ticketButton, { flex: 1, backgroundColor: "rgba(138,64,207,0.2)", borderColor: "rgba(138,64,207,0.4)" }]}
+              style={[styles.ticketButton, { flex: 1, backgroundColor: tokenAlpha(palette.violet, 0.2), borderColor: tokenAlpha(palette.violet, 0.4) }]}
             >
-              <Ticket size={18} color="#8A40CF" />
-              <Text style={[styles.ticketButtonText, { color: "#8A40CF" }]}>Buy additional</Text>
+              <Ticket size={18} color={palette.violet} />
+              <Text style={[styles.ticketButtonText, { color: palette.violet }]}>Buy additional</Text>
             </Pressable>
           )}
         </View>
@@ -353,7 +358,7 @@ export const StickyCTA = memo(function StickyCTA({
                 {
                   backgroundColor: waitlistJoined
                     ? "rgba(34,197,94,0.18)"
-                    : "rgba(255,255,255,0.10)",
+                    : palette.hairline,
                   borderWidth: 1,
                   borderColor: waitlistJoined
                     ? "rgba(34,197,94,0.45)"
@@ -362,17 +367,17 @@ export const StickyCTA = memo(function StickyCTA({
               ]}
             >
               {isWaitlistBusy ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Updating waitlist" style={SPINNER_AS_INDICATOR} />
               ) : waitlistJoined ? (
                 <>
-                  <BellOff size={16} color="#22c55e" />
-                  <Text style={[styles.ctaText, { color: "#22c55e" }]}>
+                  <BellOff size={16} color={semantic.success} />
+                  <Text style={[styles.ctaText, { color: semantic.success }]}>
                     On Waitlist · Tap to leave
                   </Text>
                 </>
               ) : (
                 <>
-                  <BellRing size={16} color="#fff" />
+                  <BellRing size={16} color={semantic.text} />
                   <Text style={styles.ctaText}>Join Waitlist</Text>
                 </>
               )}
@@ -448,14 +453,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: palette.hairline,
     paddingVertical: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
   },
   ticketButtonText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -463,9 +468,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: "rgba(138,64,207,0.10)",
+    backgroundColor: tokenAlpha(palette.violet, 0.10),
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.32)",
+    borderColor: tokenAlpha(palette.violet, 0.32),
   },
   saleSoonContent: {
     flexDirection: "row",
@@ -489,14 +494,14 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   saleSoonValue: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "800",
     letterSpacing: 0.2,
     marginTop: 2,
   },
   saleSoonAction: {
-    color: "#8A40CF",
+    color: palette.violet,
     fontSize: 13,
     fontWeight: "800",
     letterSpacing: 0.2,

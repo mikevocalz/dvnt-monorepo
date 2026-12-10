@@ -44,7 +44,7 @@ import { HostPaymentsDashboardSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import type { PayoutSummary, ConnectAccount } from "@dvnt/app/lib/types/payments";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 function formatCents(cents: number): string {
@@ -141,7 +141,7 @@ export default function HostPaymentsScreen() {
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
                 <View className="bg-primary/5 px-5 pt-5 pb-4">
                   <View className="w-14 h-14 rounded-2xl bg-primary/10 items-center justify-center mb-4">
-                    <CreditCard size={28} color={semantic.accent} />
+                    <CreditCard size={28} color={palette.violet} />
                   </View>
                   <Text className="text-xl font-sans-bold text-foreground">
                     Start Receiving Payouts
@@ -165,7 +165,7 @@ export default function HostPaymentsScreen() {
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-2.5">
-                    <Banknote size={14} color={semantic.accent} />
+                    <Banknote size={14} color={palette.violet} />
                     <Text className="text-xs text-muted-foreground">
                       Payouts released 5 business days after events end
                     </Text>
@@ -395,7 +395,7 @@ export default function HostPaymentsScreen() {
             />
             <Divider />
             <NavRow
-              icon={<Palette size={20} color={semantic.accent} />}
+              icon={<Palette size={20} color={palette.violet} />}
               label="Receipt Branding"
               subtitle="Logo and branding for receipts & invoices"
               onPress={() => router.push("/settings/host-branding" as any)}

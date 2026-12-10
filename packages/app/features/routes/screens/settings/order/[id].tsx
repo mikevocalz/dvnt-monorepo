@@ -47,7 +47,7 @@ import {
 import { printHtml, shareHtmlAsPdf } from "@dvnt/app/lib/print/print-utils";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import { normalizeArray } from "@dvnt/app/lib/normalization/safe-entity";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
@@ -330,7 +330,7 @@ export default function OrderDetailScreen() {
                 }
                 className="flex-row items-center py-2"
               >
-                <Ticket size={16} color={semantic.accent} />
+                <Ticket size={16} color={color.violet} />
                 <Text className="flex-1 text-sm text-foreground ml-2">
                   {ticket.ticketTypeName}
                 </Text>

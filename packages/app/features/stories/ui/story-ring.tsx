@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { cn } from "@dvnt/app/lib/utils";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface StoryRingProps {
   src?: string;
@@ -76,8 +77,8 @@ export function StoryRing({
   if (showGradient) {
     // Close Friends stories get a red (#FC253A) gradient ring
     const gradientColors: [string, string, ...string[]] = isCloseFriends
-      ? ["#FC253A", "#FF4D5E", "#FC253A"]
-      : ["#3FDCFF", "#FF5BFC", "#8A40CF"];
+      ? [color.signal, "#FF4D5E", color.signal]
+      : [semantic.info, color.magenta, color.violet];
 
     return (
       <LinearGradient

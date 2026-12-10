@@ -321,7 +321,7 @@ export function CreatePostScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {nudityReview && <NudityReviewDialog result={nudityReview} onCancel={() => setNudityReview(null)} onContinue={(spicy) => {
         const current = useCreatePostStore.getState();
         if (reviewFingerprint(current) !== nudityReview.fingerprint) {
@@ -336,7 +336,7 @@ export function CreatePostScreen() {
       }} />}
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button onClick={() => { filePickVersion.current += 1; scanAbort.current?.abort(); clearReviewReturn(); ui.setIsSubmitLocked(false); router.back(); }} className="text-white/80 active:opacity-60" aria-label="Close">
@@ -489,7 +489,7 @@ export function CreatePostScreen() {
           <div className="mt-4">
             <div className="flex items-center gap-2">
               <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-white/15 bg-[#111] px-3 h-11">
-                <Hash size={16} className="text-[#8A40CF]" strokeWidth={2.5} />
+                <Hash size={16} className="text-violet" strokeWidth={2.5} />
                 <input
                   value={ui.tagInput}
                   onChange={(e) => ui.setTagInput(e.target.value.replace(/\s/g, ""))}
@@ -508,7 +508,7 @@ export function CreatePostScreen() {
               <button
                 onClick={handleAddTag}
                 className={`h-11 rounded-xl px-4 text-sm font-semibold text-white ${
-                  ui.tagInput.trim() ? "bg-[#8A40CF]" : "bg-white/15"
+                  ui.tagInput.trim() ? "bg-violet" : "bg-white/15"
                 }`}
               >
                 Add
@@ -520,11 +520,11 @@ export function CreatePostScreen() {
                   <button
                     key={tag}
                     onClick={() => removeTag(tag)}
-                    className="flex items-center gap-1 rounded-lg border border-[#8A40CF]/25 bg-[#8A40CF]/12 px-2.5 py-1.5"
+                    className="flex items-center gap-1 rounded-lg border border-violet/25 bg-violet/12 px-2.5 py-1.5"
                   >
-                    <Hash size={11} className="text-[#8A40CF]" strokeWidth={2.5} />
-                    <span className="text-[13px] font-semibold text-[#8A40CF]">{tag}</span>
-                    <X size={12} className="text-[#8A40CF]" />
+                    <Hash size={11} className="text-violet" strokeWidth={2.5} />
+                    <span className="text-[13px] font-semibold text-violet">{tag}</span>
+                    <X size={12} className="text-violet" />
                   </button>
                 ))}
               </div>

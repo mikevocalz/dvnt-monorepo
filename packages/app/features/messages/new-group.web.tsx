@@ -36,8 +36,9 @@ import {
   type NewGroupSelectedUser,
 } from "@dvnt/app/lib/stores/new-group-store";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
-const CYAN = "#3FDCFF";
+const CYAN = semantic.info;
 const USER_ROW_HEIGHT = 70;
 
 const CDN_URL =
@@ -121,7 +122,7 @@ function UserRows({
                   }`}
                   style={selected ? { borderColor: CYAN, backgroundColor: CYAN } : undefined}
                 >
-                  {selected ? <Check size={14} color="#06070d" /> : null}
+                  {selected ? <Check size={14} color={color.ink} /> : null}
                 </span>
               </button>
             </div>
@@ -224,10 +225,10 @@ export function NewGroupScreen({ onClose }: { onClose?: () => void }) {
   const canCreate = selectedUsers.length >= 2;
 
   return (
-    <div className={inDialog ? "bg-[#06070d] text-white" : "min-h-[100dvh] bg-[#06070d] text-white"}>
+    <div className={inDialog ? "bg-ink text-white" : "min-h-[100dvh] bg-ink text-white"}>
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -235,18 +236,18 @@ export function NewGroupScreen({ onClose }: { onClose?: () => void }) {
           aria-label={inDialog ? "Close" : "Back"}
           className="shrink-0 active:scale-95"
         >
-          <ArrowLeft size={24} color="#fff" />
+          <ArrowLeft size={24} color={color.text} />
         </button>
         <h1 className="flex-1 text-lg font-bold text-white">New Group</h1>
         {canCreate ? (
           <button
             onClick={handleCreateGroup}
             disabled={createGroup.isPending}
-            className="rounded-full px-4 py-2 text-sm font-semibold text-[#06070d] disabled:opacity-60"
+            className="rounded-full px-4 py-2 text-sm font-semibold text-ink disabled:opacity-60"
             style={{ backgroundColor: CYAN }}
           >
             {createGroup.isPending ? (
-              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[#06070d]/30 border-t-[#06070d] align-middle" />
+              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink align-middle" />
             ) : (
               "Create"
             )}

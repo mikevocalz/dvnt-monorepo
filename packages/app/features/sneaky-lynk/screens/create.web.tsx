@@ -53,8 +53,9 @@ import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { sneakyLynkApi } from "../api/supabase";
 import { useCreateLynkStore } from "../stores/create-store";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
+import { color } from "../../../lib/theme/tokens";
 
-const ACCENT = "#FC253A";
+const ACCENT = color.signal;
 const LYNKS_LIST_ROUTE = "/feed/messages?tab=lynk";
 // Rounded-SQUARE avatar (never circular, per DVNT rule).
 function SquareAvatar({
@@ -87,7 +88,7 @@ function SquareAvatar({
 }
 
 const inputCls =
-  "w-full bg-white/[0.06] border border-white/12 rounded-xl px-4 py-3 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#FC253A]/60";
+  "w-full bg-white/[0.06] border border-white/12 rounded-xl px-4 py-3 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-signal/60";
 
 function ToggleRow({
   icon,
@@ -110,7 +111,7 @@ function ToggleRow({
           forces this row past the viewport instead of wrapping. Same guard
           room.web.tsx uses on its participant rows. */}
       <span className="flex min-w-0 items-center gap-3">
-        <span className="w-10 h-10 rounded-lg bg-[#FC253A]/20 flex items-center justify-center shrink-0">
+        <span className="w-10 h-10 rounded-lg bg-signal/20 flex items-center justify-center shrink-0">
           {icon}
         </span>
         <span className="min-w-0">
@@ -151,7 +152,7 @@ function ToggleRow({
             width: 20,
             height: 20,
             borderRadius: 9999,
-            backgroundColor: "#fff",
+            backgroundColor: color.text,
             boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
             transition: "transform 140ms ease",
             transform: value ? "translateX(20px)" : "translateX(0px)",
@@ -182,7 +183,7 @@ function AppOnlyHandoff({
   const appUrl = lynkRoomAppUrl(roomId);
   return (
     <main data-testid="lynk-app-only-handoff" className="mx-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
-      <span className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FC253A]/15">
+      <span className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-signal/15">
         <Smartphone size={36} color={ACCENT} aria-hidden="true" />
       </span>
       <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none">Your Lynk is ready in the DVNT app</h2>
@@ -456,10 +457,10 @@ export function SneakyLynkCreateScreen() {
   const canCreate = !!title.trim() && !isCreating;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -468,7 +469,7 @@ export function SneakyLynkCreateScreen() {
           aria-label="Back"
           className="w-11 h-11 rounded-xl bg-white/8 flex items-center justify-center active:scale-95 focus-visible:outline focus-visible:outline-white"
         >
-          <ArrowLeft size={20} color="#fff" />
+          <ArrowLeft size={20} color={color.text} />
         </button>
         <span className="flex items-center gap-2">
           <Radio size={20} color={ACCENT} />
@@ -487,7 +488,7 @@ export function SneakyLynkCreateScreen() {
       ) : (
       <main className="mx-auto w-full max-w-2xl px-4 py-6 flex flex-col gap-5 pb-16" aria-busy={isCreating}>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#FC253A]">Your room, your conversation</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-signal">Your room, your conversation</p>
           <h2 className="mt-2 text-2xl font-bold tracking-tight">Set the tone.</h2>
           <p className="mt-2 text-sm leading-6 text-white/60">Choose who can join and how you want to connect. Your room goes live when you start.</p>
         </div>
@@ -594,7 +595,7 @@ export function SneakyLynkCreateScreen() {
                 {invitees.map((invitee) => (
                   <span
                     key={invitee.authId}
-                    className="flex min-w-0 max-w-full items-center gap-2 bg-[#06070d] px-3 py-1.5 rounded-lg"
+                    className="flex min-w-0 max-w-full items-center gap-2 bg-ink px-3 py-1.5 rounded-lg"
                   >
                     <SquareAvatar uri={invitee.avatar} username={invitee.username} size={20} />
                     <span className="truncate text-sm">@{invitee.username}</span>
@@ -622,7 +623,7 @@ export function SneakyLynkCreateScreen() {
               placeholder="Search by username..."
               autoCapitalize="none"
               autoCorrect="off"
-              className="w-full rounded-lg px-2 py-2.5 text-[15px] text-white placeholder:text-white/40 bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-[#FC253A]/60"
+              className="w-full rounded-lg px-2 py-2.5 text-[15px] text-white placeholder:text-white/40 bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-signal/60"
             />
 
             <div id="lynk-search-status" role="status" aria-live="polite" className="text-sm text-white/60">

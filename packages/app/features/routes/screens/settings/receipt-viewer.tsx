@@ -20,7 +20,7 @@ import {
   Platform,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -46,7 +46,7 @@ import {
 } from "@dvnt/app/lib/print/print-utils";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import type { DocumentType } from "@dvnt/app/lib/types/payments";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 export default function ReceiptViewerScreen() {
@@ -205,7 +205,7 @@ export default function ReceiptViewerScreen() {
       {/* Loading */}
       {documentLoading && (
         <View className="flex-1 items-center justify-center">
-          <Spinner size={spinnerSizeFor("large", Platform.OS)} color={semantic.accent} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
+          <Spinner size={spinnerSizeFor("large", Platform.OS)} color={color.violet} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
           <Text className="text-muted-foreground mt-3 text-sm">
             Loading {docTitle.toLowerCase()}...
           </Text>
@@ -257,7 +257,7 @@ export default function ReceiptViewerScreen() {
             startInLoadingState
             renderLoading={() => (
               <View className="absolute inset-0 items-center justify-center bg-background">
-                <Spinner size={spinnerSizeFor("large", Platform.OS)} color={semantic.accent} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
+                <Spinner size={spinnerSizeFor("large", Platform.OS)} color={color.violet} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
               </View>
             )}
           />

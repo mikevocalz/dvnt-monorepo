@@ -37,6 +37,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { LegendList } from "@dvnt/app/components/list";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import type { StoryViewer } from "@dvnt/app/lib/api/stories";
+import { color } from "@dvnt/app/lib/theme";
 
 interface StoryViewersSheetProps {
   storyId: string | undefined;
@@ -144,7 +145,7 @@ function ViewerRow({
         android_ripple={{ color: "rgba(255,255,255,0.06)", borderless: false }}
         style={({ pressed }) => [
           styles.row,
-          pressed && { backgroundColor: "rgba(255,255,255,0.04)" },
+          pressed && { backgroundColor: color.surface },
         ]}
       >
         <View style={styles.rowLeft}>
@@ -376,7 +377,7 @@ export function StoryViewersSheet({
               ) : null}
             </View>
           </View>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Close"
             onPress={onClose}
             hitSlop={12}
             style={[

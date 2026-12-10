@@ -6,6 +6,8 @@
  * Shows location name in header.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { useState, useCallback, useMemo } from "react";
 import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
@@ -98,8 +100,8 @@ function WeatherCard({
   const precip = period.probabilityOfPrecipitation?.value;
   const tempLow = (period as any).temperatureLow;
 
-  const borderColor = isEventDay ? "#8A40CF" : "rgba(255,255,255,0.08)";
-  const bgColor = isEventDay ? "rgba(138,64,207,0.12)" : "rgba(255,255,255,0.04)";
+  const borderColor = isEventDay ? palette.violet : palette.surface2;
+  const bgColor = isEventDay ? tokenAlpha(palette.violet, 0.12) : palette.surface;
 
   return (
     <Animated.View
@@ -131,13 +133,13 @@ function WeatherCard({
             style={{
               position: "absolute",
               top: -8,
-              backgroundColor: "#8A40CF",
+              backgroundColor: palette.violet,
               borderRadius: 6,
               paddingHorizontal: 6,
               paddingVertical: 2,
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 9, fontWeight: "800" }}>
+            <Text style={{ color: semantic.text, fontSize: 9, fontWeight: "800" }}>
               EVENT
             </Text>
           </View>
@@ -148,7 +150,7 @@ function WeatherCard({
           style={{
             fontSize: 11,
             fontWeight: "600",
-            color: isEventDay ? "#C084FC" : "rgba(255,255,255,0.5)",
+            color: isEventDay ? semantic.accent : "rgba(255,255,255,0.5)",
             marginTop: isEventDay ? 4 : 0,
           }}
         >
@@ -159,13 +161,13 @@ function WeatherCard({
         <IconComponent size={28} color={iconColor} strokeWidth={1.8} />
 
         {/* Temp high */}
-        <Text style={{ fontSize: 20, fontWeight: "800", color: "#fff" }}>
+        <Text style={{ fontSize: 20, fontWeight: "800", color: semantic.text }}>
           {period.temperature}°
         </Text>
 
         {/* Temp low */}
         {tempLow != null && (
-          <Text style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>
+          <Text style={{ fontSize: 12, color: palette.textFaint }}>
             {tempLow}°
           </Text>
         )}
@@ -207,10 +209,10 @@ function WeatherCard({
           style={{
             width: 88,
             marginTop: 4,
-            backgroundColor: "rgba(255,255,255,0.04)",
+            backgroundColor: palette.surface,
             borderRadius: 12,
             borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.08)",
+            borderColor: palette.surface2,
             paddingHorizontal: 10,
             paddingVertical: 8,
             gap: 4,
@@ -256,13 +258,13 @@ function WeatherError() {
         gap: 8,
         paddingHorizontal: 16,
         paddingVertical: 12,
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: palette.surface,
         borderRadius: 12,
         marginHorizontal: 16,
       }}
     >
       <AlertTriangle size={16} color="#F59E0B" />
-      <Text style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", flex: 1 }}>
+      <Text style={{ fontSize: 12, color: palette.textFaint, flex: 1 }}>
         Weather forecast unavailable for this location
       </Text>
     </Animated.View>
@@ -315,15 +317,15 @@ export function WeatherModule({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text style={{ fontSize: 14, fontWeight: "700", color: "#fff" }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: semantic.text }}>
             7-Day Forecast
           </Text>
         </View>
         {locationName ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <MapPin size={11} color="#3FDCFF" />
+            <MapPin size={11} color={semantic.info} />
             <Text
-              style={{ fontSize: 11, color: "#3FDCFF", fontWeight: "600" }}
+              style={{ fontSize: 11, color: semantic.info, fontWeight: "600" }}
               numberOfLines={1}
             >
               {locationName}
@@ -339,9 +341,9 @@ export function WeatherModule({
           style={{
             marginHorizontal: 16,
             marginBottom: 10,
-            backgroundColor: "rgba(138,64,207,0.15)",
+            backgroundColor: tokenAlpha(palette.violet, 0.15),
             borderWidth: 1,
-            borderColor: "rgba(138,64,207,0.4)",
+            borderColor: tokenAlpha(palette.violet, 0.4),
             borderRadius: 14,
             padding: 12,
             flexDirection: "row",
@@ -356,10 +358,10 @@ export function WeatherModule({
             return <Icon size={24} color={color} strokeWidth={1.8} />;
           })()}
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#C084FC" }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: semantic.accent }}>
               Event Day Weather
             </Text>
-            <Text style={{ fontSize: 13, color: "#fff", fontWeight: "600" }}>
+            <Text style={{ fontSize: 13, color: semantic.text, fontWeight: "600" }}>
               {eventPeriod.shortForecast} · {eventPeriod.temperature}°F
               {(eventPeriod as any).temperatureLow != null
                 ? ` / ${(eventPeriod as any).temperatureLow}°F`

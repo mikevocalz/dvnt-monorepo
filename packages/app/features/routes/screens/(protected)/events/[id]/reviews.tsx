@@ -6,6 +6,9 @@
  * most recent first, with rating distribution at the top.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import React, { useMemo } from "react";
 import {
   View,
@@ -13,8 +16,8 @@ import {
   ScrollView,
   Pressable,
   StyleSheet,
-  ActivityIndicator,
   RefreshControl,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -105,7 +108,7 @@ function EventReviewsContent() {
       >
         {isLoading && reviews.length === 0 ? (
           <View style={styles.center}>
-            <ActivityIndicator color={colors.mutedForeground} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.mutedForeground} label="Loading reviews" style={SPINNER_AS_INDICATOR} />
           </View>
         ) : reviews.length === 0 ? (
           <View style={styles.emptyWrap}>

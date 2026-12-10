@@ -151,7 +151,7 @@ export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
           if (event.key === "Home") { event.preventDefault(); goToPage(0); }
           if (event.key === "End") { event.preventDefault(); goToPage(layout.pageCount - 1); }
         }}
-        className="min-h-0 shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+        className="min-h-0 shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         style={{ width: layout.width, height: layout.contentHeight, scrollSnapType: "x mandatory" }}
       >
         <div
@@ -207,7 +207,7 @@ export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
                       onClick={() => focus(pinned ? null : tile.key)}
                       // A pin is a standing choice, so its label stays on the
                       // picture; the offer to pin waits with the other controls.
-                      className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${pinned ? "border-[#379ED8]/50 bg-[#06070D]/90 px-2.5 text-[#379ED8]" : `border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
+                      className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${pinned ? "border-primary/50 bg-ink/90 px-2.5 text-primary" : `border-white/15 bg-ink/80 text-white hover:bg-ink ${TILE_CONTROL_REVEAL}`}`}
                     >
                       {pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
                       {pinned ? <span className="truncate">Pinned for you</span> : null}
@@ -221,7 +221,7 @@ export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
       </div>
       {group ? (
         <div className={`flex shrink-0 items-center gap-1 text-xs text-white/70 ${paged ? "justify-between" : "justify-center"}`} style={{ width: layout.width, height: layout.footerHeight }}>
-          {paged ? <button type="button" aria-label="Previous guest page" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8]"><ChevronLeft size={18} aria-hidden="true" /></button> : null}
+          {paged ? <button type="button" aria-label="Previous guest page" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"><ChevronLeft size={18} aria-hidden="true" /></button> : null}
           <span className="min-w-0 text-center leading-4">
             <span aria-live="polite" aria-atomic="true" className="block font-mono text-[11px] text-white/80">
               <span className="sr-only">Guests {visibleStart} to {visibleEnd} of {guests.length}. </span>
@@ -229,8 +229,8 @@ export function RoomStage({ tiles, videoPanelKey, onVideoPanelChange }: {
             </span>
             {paged ? <span aria-hidden="true" className="block text-[10px] text-white/50">Swipe or use ← →</span> : null}
           </span>
-          {pinnedKey ? <button type="button" onClick={() => focus(null)} className="min-h-11 shrink-0 rounded-lg px-2 text-[11px] text-[#379ED8] hover:bg-white/8 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8]">Reset focus</button> : null}
-          {paged ? <button type="button" aria-label="Next guest page" disabled={currentPage >= layout.pageCount - 1} onClick={() => goToPage(currentPage + 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8]"><ChevronRight size={18} aria-hidden="true" /></button> : null}
+          {pinnedKey ? <button type="button" onClick={() => focus(null)} className="min-h-11 shrink-0 rounded-lg px-2 text-[11px] text-primary hover:bg-white/8 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">Reset focus</button> : null}
+          {paged ? <button type="button" aria-label="Next guest page" disabled={currentPage >= layout.pageCount - 1} onClick={() => goToPage(currentPage + 1)} className="flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"><ChevronRight size={18} aria-hidden="true" /></button> : null}
         </div>
       ) : null}
     </div>

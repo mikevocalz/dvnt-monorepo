@@ -77,7 +77,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import { StoryShareBubble } from "@dvnt/app/components/chat/story-share-bubble.web";
 import { parseStoryShareContext } from "@dvnt/app/lib/messages/story-share";
 import { SharedPostBubble } from "@dvnt/app/components/chat/shared-post-bubble";
@@ -85,13 +85,14 @@ import { AddMemberDialog } from "./add-member.web";
 import { StoryReplyBubble } from "@dvnt/app/components/chat/story-reply-bubble";
 import { EventShareBubble } from "@dvnt/app/components/chat/event-share-bubble";
 import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 // Group bubble palette — mirrors native.
 const GROUP_BUBBLE_COLORS = [
-  "#8A40CF",
-  "#3FDCFF",
+  color.violet,
+  semantic.info,
   "#E84393",
   "#00B894",
   "#FDCB6E",
@@ -100,7 +101,7 @@ const GROUP_BUBBLE_COLORS = [
 const REACTION_EMOJIS = ["😂", "😢", "😊", "😈", "🥵", "💝"];
 
 function needsDarkText(hex: string): boolean {
-  return ["#3FDCFF", "#FDCB6E", "#00B894"].includes(hex);
+  return [semantic.info, "#FDCB6E", "#00B894"].includes(hex);
 }
 
 /** Render @mentions inline as cyan spans. */
@@ -135,7 +136,7 @@ function PresenceText({ recipientId }: { recipientId?: string }) {
       ? formatLastSeen(lastSeen)
       : "";
   return (
-    <p className="text-xs" style={{ color: isOnline ? "#22C55E" : "#6B7280" }}>
+    <p className="text-xs" style={{ color: isOnline ? semantic.success : "#6B7280" }}>
       {text}
     </p>
   );
@@ -175,7 +176,7 @@ function MediaGrid({
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <video src={m.uri} className="h-full w-full object-cover" />
                 <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-[#34a2df] to-[#ff5bfc] text-white">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-[#34a2df] to-magenta text-white">
                     ▶
                   </span>
                 </span>
@@ -241,10 +242,10 @@ function MessageRow({
 
   const isMe = item.sender === "me";
   const bubbleBg = isMe
-    ? "#3FDCFF"
+    ? semantic.info
     : isGroupChat && item.senderId
       ? senderColorMap.get(item.senderId) || GROUP_BUBBLE_COLORS[0]
-      : "#8A40CF";
+      : color.violet;
   const darkText = needsDarkText(bubbleBg);
 
   const groupSender =
@@ -356,7 +357,7 @@ function MessageRow({
           {item.text ? (
             <p
               className="text-[15px] leading-snug"
-              style={{ color: darkText ? "#000" : "#fff" }}
+              style={{ color: darkText ? "#000" : color.text }}
             >
               {renderMessageText(item.text, onMention)}
             </p>
@@ -364,7 +365,7 @@ function MessageRow({
           <p
             className="mt-1 text-[11px]"
             style={{
-              color: darkText ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.6)",
+              color: darkText ? "rgba(0,0,0,0.5)" : color.textDim,
             }}
           >
             {item.time}
@@ -473,7 +474,7 @@ function MessageRow({
               }}
             >
               {messageBody}
-              <p className="mt-0.5 text-[11px] font-semibold text-[#ef4444]">
+              <p className="mt-0.5 text-[11px] font-semibold text-danger">
                 Not sent · Tap to retry
               </p>
             </button>
@@ -1321,7 +1322,7 @@ export function ChatScreen() {
   /* ── Guard states ── */
   if (!hasValidRouteId) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#06070d] p-6 text-white">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-ink p-6 text-white">
         <MessageCircle size={64} color="#666" strokeWidth={1.5} />
         <p className="mt-4 text-lg font-semibold">Invalid chat link</p>
         <p className="mt-2 text-sm text-white/55">
@@ -1333,7 +1334,7 @@ export function ChatScreen() {
 
   if (resolutionError && !activeConvId) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#06070d] p-6 text-white">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-ink p-6 text-white">
         <MessageCircle size={64} color="#666" strokeWidth={1.5} />
         <p className="mt-4 text-lg font-semibold">Couldn&apos;t load chat</p>
         <p className="mt-2 text-sm text-white/55">
@@ -1359,10 +1360,10 @@ export function ChatScreen() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#06070d] text-white">
+    <div className="flex min-h-dvh flex-col bg-ink text-white">
       {/* ── Header ── */}
       <header
-        className={`sticky top-0 z-20 mx-auto flex w-full items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur ${chatMaxWidth}`}
+        className={`sticky top-0 z-20 mx-auto flex w-full items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur ${chatMaxWidth}`}
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -1370,7 +1371,7 @@ export function ChatScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={24} color="#fff" />
+          <ArrowLeft size={24} color={color.text} />
         </button>
 
         {isGroupChat ? (
@@ -1418,7 +1419,7 @@ export function ChatScreen() {
                 onClick={joinLiveCall}
                 aria-label="Join the live call"
                 className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-black"
-                style={{ backgroundColor: "#3FDCFF" }}
+                style={{ backgroundColor: semantic.info }}
               >
                 <Video size={14} />
                 Join
@@ -1541,7 +1542,7 @@ export function ChatScreen() {
 
         {/* ── Composer (pinned above bottom safe-area) ── */}
         <div
-          className="sticky bottom-0 z-20 border-t border-white/8 bg-[#06070d]/95 backdrop-blur"
+          className="sticky bottom-0 z-20 border-t border-white/8 bg-ink/95 backdrop-blur"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 8px + var(--dvnt-tabbar-clearance))" }}
         >
           {pendingMedia.length > 0 && (
@@ -1581,7 +1582,7 @@ export function ChatScreen() {
                 aria-label="Remove media"
                 className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10"
               >
-                <X size={18} color="#fff" />
+                <X size={18} color={color.text} />
               </button>
             </div>
           )}
@@ -1589,7 +1590,7 @@ export function ChatScreen() {
           <div className="flex items-center gap-2 px-3 py-3">
             {isResolvingConversation ? (
               <div className="flex flex-1 items-center justify-center gap-2 py-3">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-[#3FDCFF]" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-info" />
                 <span className="text-sm text-white/55">Setting up chat…</span>
               </div>
             ) : (
@@ -1645,7 +1646,7 @@ export function ChatScreen() {
               aria-label="Send"
               className="flex h-10 w-10 items-center justify-center rounded-2xl"
               style={{
-                backgroundColor: canSend ? ACCENT : "rgba(255,255,255,0.08)",
+                backgroundColor: canSend ? ACCENT : color.surface2,
               }}
             >
               <Send size={20} color={canSend ? "#000" : "#666"} />
@@ -1695,7 +1696,7 @@ export function ChatScreen() {
               className="flex h-10 w-10 items-center justify-center rounded-[20px]"
               style={{ backgroundColor: editText.trim() ? "#3EA4E5" : "#333" }}
             >
-              <Send size={18} color={editText.trim() ? "#fff" : "#666"} />
+              <Send size={18} color={editText.trim() ? color.text : "#666"} />
             </button>
           </div>
         </div>
@@ -1728,7 +1729,7 @@ export function ChatScreen() {
                     style={{
                       backgroundColor: mine
                         ? "rgba(62,164,229,0.2)"
-                        : "rgba(255,255,255,0.08)",
+                        : color.surface2,
                     }}
                   >
                     <span className="text-2xl">{emoji}</span>
@@ -1747,7 +1748,7 @@ export function ChatScreen() {
                   onClick={handleCopy}
                   className="flex w-full items-center gap-4 px-5 py-4 text-left"
                 >
-                  <Copy size={22} color="#fff" />
+                  <Copy size={22} color={color.text} />
                   <span className="text-base text-white">Copy</span>
                 </button>
               )}
@@ -1756,7 +1757,7 @@ export function ChatScreen() {
                   onClick={handleStartEdit}
                   className="flex w-full items-center gap-4 px-5 py-4 text-left"
                 >
-                  <Pencil size={22} color="#fff" />
+                  <Pencil size={22} color={color.text} />
                   <span className="text-base text-white">Edit</span>
                 </button>
               )}
@@ -1765,8 +1766,8 @@ export function ChatScreen() {
                   onClick={handleUnsend}
                   className="flex w-full items-center gap-4 px-5 py-4 text-left"
                 >
-                  <Trash2 size={22} color="#ef4444" />
-                  <span className="text-base text-[#ef4444]">Unsend</span>
+                  <Trash2 size={22} color={semantic.danger} />
+                  <span className="text-base text-danger">Unsend</span>
                 </button>
               )}
             </div>
@@ -1805,7 +1806,7 @@ export function ChatScreen() {
                     setShowMembers(false);
                     setShowAddMember(true);
                   }}
-                  className="mr-2 rounded-full bg-cyan-400 px-3 py-1 text-xs font-semibold text-[#06070d]"
+                  className="mr-2 rounded-full bg-cyan-400 px-3 py-1 text-xs font-semibold text-ink"
                 >
                   Add member
                 </button>

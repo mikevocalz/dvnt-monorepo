@@ -77,12 +77,12 @@ export default function EventsMap({ events, onClose, onOpenEvent }: {
                 <div className="rounded-xl border border-white/15 p-4">
                   <h3 className="font-bold break-words">{selected.title}</h3>
                   <p className="text-sm text-white/60 mt-1 break-words">{selected.location}</p>
-                  <button className="min-h-11 px-4 mt-3 rounded-xl bg-[#379ED8] text-black font-semibold" onClick={() => onOpenEvent(selected.id)}>View event</button>
+                  <button className="min-h-11 px-4 mt-3 rounded-xl bg-primary text-black font-semibold" onClick={() => onOpenEvent(selected.id)}>View event</button>
                 </div>
               ) : null}
               <div className="max-h-64 overflow-y-auto flex flex-col gap-2" aria-label="Events with map locations">
                 {pins.map((pin) => (
-                  <button key={pin.id} data-event-id={pin.id} onClick={() => setSelectedId(pin.id)} aria-pressed={selected?.id === pin.id} className={`shrink-0 min-h-11 text-left px-3 py-2 rounded-xl border break-words ${selected?.id === pin.id ? "border-[#379ED8] bg-[#379ED8]/15" : "border-white/10 bg-white/[0.03]"}`}>
+                  <button key={pin.id} data-event-id={pin.id} onClick={() => setSelectedId(pin.id)} aria-pressed={selected?.id === pin.id} className={`shrink-0 min-h-11 text-left px-3 py-2 rounded-xl border break-words ${selected?.id === pin.id ? "border-primary bg-primary/15" : "border-white/10 bg-white/[0.03]"}`}>
                     {pin.title}
                   </button>
                 ))}

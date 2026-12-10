@@ -361,7 +361,7 @@ export function HostBankVerificationScreen() {
                     divider
                   />
                   <DetailRow
-                    icon={<Clock size={16} color={semantic.accent} />}
+                    icon={<Clock size={16} color={palette.violet} />}
                     label="Payouts"
                     value="Enabled"
                     valueColor={semantic.success}

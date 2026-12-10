@@ -175,7 +175,7 @@ export function HostBrandingScreen() {
             {/* Color Logo */}
             <section className="rounded-2xl bg-white/4 border border-white/10 p-4">
               <div className="flex items-center gap-2 mb-3">
-                <ImageIcon size={16} className="text-accent" />
+                <ImageIcon size={16} className="text-violet" />
                 <h2 className="text-sm font-semibold text-white">Color Logo</h2>
               </div>
               <p className="text-xs text-white/40 mb-3">

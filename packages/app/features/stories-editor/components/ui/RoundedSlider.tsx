@@ -8,6 +8,7 @@
 
 import React, { useRef, useCallback } from "react";
 import { View, LayoutChangeEvent } from "react-native";
+import { color } from "@dvnt/app/lib/theme";
 
 interface RoundedSliderProps {
   value: number;
@@ -95,7 +96,7 @@ export const RoundedSlider: React.FC<RoundedSliderProps> = ({
           width: THUMB_SIZE,
           height: THUMB_SIZE,
           borderRadius: THUMB_RADIUS,
-          backgroundColor: "#FFFFFF",
+          backgroundColor: color.text,
           shadowColor: "#000",
           shadowOffset: { width: 0, height: 2 },
           shadowOpacity: 0.3,

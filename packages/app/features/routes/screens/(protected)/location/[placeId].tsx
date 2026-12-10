@@ -364,7 +364,7 @@ function LocationScreenContent() {
           Location
         </Text>
         {location && hasValidCoordinates(location) && (
-          <Pressable onPress={handleGetDirections} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Get directions" onPress={handleGetDirections} hitSlop={12}>
             <Navigation size={22} color={colors.primary} />
           </Pressable>
         )}

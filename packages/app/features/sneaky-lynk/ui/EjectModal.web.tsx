@@ -23,11 +23,12 @@ import { Ban, ShieldX, DoorClosed } from "lucide-react";
 export type { EjectKind, EjectModalProps } from "./EjectModal.types";
 import { EJECT_COPY } from "./EjectModal.types";
 import type { EjectModalProps } from "./EjectModal.types";
+import { color as palette } from "../../../lib/theme/tokens";
 
 const KIND = {
-  ban: { color: "#FC253A", Icon: Ban },
-  kick: { color: "#F5C518", Icon: ShieldX },
-  room_ended: { color: "rgba(255,255,255,0.60)", Icon: DoorClosed },
+  ban: { color: palette.signal, Icon: Ban },
+  kick: { color: palette.gold, Icon: ShieldX },
+  room_ended: { color: palette.textDim, Icon: DoorClosed },
 } as const;
 
 export function EjectModal({
@@ -46,7 +47,7 @@ export function EjectModal({
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="eject-title"
-      className="absolute inset-0 z-[60] flex items-center justify-center bg-[#02030A]/85 px-6 text-center"
+      className="absolute inset-0 z-[60] flex items-center justify-center bg-ink-deep/85 px-6 text-center"
     >
       <div className="w-full max-w-sm">
         <span

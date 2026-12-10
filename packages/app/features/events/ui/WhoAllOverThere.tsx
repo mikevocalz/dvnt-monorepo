@@ -4,6 +4,8 @@
  * Expires 24h after the event ends.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { memo, useCallback, useRef, useEffect, useState } from "react";
 import {
   View,
@@ -249,12 +251,12 @@ const MomentViewer = memo(function MomentViewer({
         </View>
 
         {/* Close */}
-        <Pressable style={[viewerStyles.closeBtn, { top: btnTop }]} onPress={onClose} hitSlop={12}>
-          <X size={20} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={[viewerStyles.closeBtn, { top: btnTop }]} onPress={onClose} hitSlop={12}>
+          <X size={20} color={semantic.text} />
         </Pressable>
 
         {/* Flag */}
-        <Pressable style={[viewerStyles.flagBtn, { top: btnTop }]} onPress={onFlag} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Report this moment" style={[viewerStyles.flagBtn, { top: btnTop }]} onPress={onFlag} hitSlop={12}>
           <Flag size={16} color="rgba(255,255,255,0.55)" />
         </Pressable>
       </View>
@@ -328,7 +330,7 @@ const MomentThumb = memo(function MomentThumb({
       )}
       {isVideo && (
         <View style={trayStyles.playBadge}>
-          <Play size={8} color="#fff" fill="#fff" />
+          <Play size={8} color={semantic.text} fill={semantic.text} />
         </View>
       )}
       {dur != null && (
@@ -363,11 +365,11 @@ const PickerSheet = memo(function PickerSheet({
         <View style={pickerStyles.handle} />
         <Text style={pickerStyles.title}>Add a Moment</Text>
         <Pressable style={pickerStyles.option} onPress={onCamera}>
-          <Camera size={20} color="#8A40CF" />
+          <Camera size={20} color={palette.violet} />
           <Text style={pickerStyles.optionText}>Take Photo or Video</Text>
         </Pressable>
         <Pressable style={pickerStyles.option} onPress={onLibrary}>
-          <ImageIcon size={20} color="#8A40CF" />
+          <ImageIcon size={20} color={palette.violet} />
           <Text style={pickerStyles.optionText}>Choose from Library</Text>
         </Pressable>
         <Pressable style={pickerStyles.cancel} onPress={onDismiss}>
@@ -550,7 +552,7 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
               </>
             ) : (
               <>
-                <Camera size={20} color="#8A40CF" />
+                <Camera size={20} color={palette.violet} />
                 <Text style={trayStyles.uploadLabel}>Add</Text>
               </>
             )}
@@ -615,20 +617,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 18,
     fontWeight: "700",
   },
   countBadge: {
-    backgroundColor: "rgba(138,64,207,0.25)",
+    backgroundColor: tokenAlpha(palette.violet, 0.25),
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.4)",
+    borderColor: tokenAlpha(palette.violet, 0.4),
   },
   countText: {
-    color: "#8A40CF",
+    color: palette.violet,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -643,7 +645,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
   },
   emptyTitle: {
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     fontSize: 14,
     fontWeight: "600",
     marginBottom: 2,
@@ -665,21 +667,21 @@ const trayStyles = StyleSheet.create({
     width: THUMB_SIZE,
     height: THUMB_SIZE,
     borderRadius: 14,
-    backgroundColor: "rgba(138,64,207,0.10)",
+    backgroundColor: tokenAlpha(palette.violet, 0.10),
     borderWidth: 1.5,
-    borderColor: "rgba(138,64,207,0.35)",
+    borderColor: tokenAlpha(palette.violet, 0.35),
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
   uploadLabel: {
-    color: "#8A40CF",
+    color: palette.violet,
     fontSize: 10,
     fontWeight: "600",
   },
   progressPct: {
-    color: "#8A40CF",
+    color: palette.violet,
     fontSize: 15,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
@@ -698,7 +700,7 @@ const trayStyles = StyleSheet.create({
   videoFallback: {
     width: "100%",
     height: "100%",
-    backgroundColor: "rgba(138,64,207,0.18)",
+    backgroundColor: tokenAlpha(palette.violet, 0.18),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -723,7 +725,7 @@ const trayStyles = StyleSheet.create({
     borderRadius: 4,
   },
   durText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 9,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
@@ -765,7 +767,7 @@ const viewerStyles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -806,10 +808,10 @@ const pickerStyles = StyleSheet.create({
     gap: 14,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: palette.surface2,
   },
   optionText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "500",
   },

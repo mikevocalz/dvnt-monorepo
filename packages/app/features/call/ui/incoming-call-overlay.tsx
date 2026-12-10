@@ -361,7 +361,7 @@ export function IncomingCallOverlay() {
                 style={styles.declineButton}
                 label="Decline"
               >
-                <PhoneOff size={28} color="#fff" />
+                <PhoneOff size={28} color={color.text} />
               </CallButton>
 
               <CallButton
@@ -370,9 +370,9 @@ export function IncomingCallOverlay() {
                 label="Accept"
               >
                 {incomingCall.call_type === "audio" ? (
-                  <Phone size={28} color="#fff" />
+                  <Phone size={28} color={color.text} />
                 ) : (
-                  <Video size={28} color="#fff" />
+                  <Video size={28} color={color.text} />
                 )}
               </CallButton>
             </Motion.View>

@@ -270,7 +270,7 @@ function ClosedRoomScreen({
       <View className="w-full py-3 border-b border-border">
         {/* Bar is full-bleed; only its CONTENTS cap to the content column. */}
         <View className="flex-row items-center px-4" style={DETAIL_HEADER_ROW}>
-        <Pressable onPress={onBack} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} hitSlop={12}>
           <ArrowLeft size={24} color="#fff" />
         </Pressable>
         <View className="flex-1 mx-4">

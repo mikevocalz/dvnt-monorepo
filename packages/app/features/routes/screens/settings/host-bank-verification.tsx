@@ -15,7 +15,7 @@ import {
   Platform,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -39,7 +39,7 @@ import type {
   ConnectAccount,
   ConnectAccountStatus,
 } from "@dvnt/app/lib/types/payments";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 const STATUS_CONFIG: Record<
@@ -306,7 +306,7 @@ export default function HostBankVerificationScreen() {
                 />
                 <View className="ml-14 h-px bg-border" />
                 <DetailRow
-                  icon={<Clock size={16} color={semantic.accent} />}
+                  icon={<Clock size={16} color={color.violet} />}
                   label="Payouts"
                   value="Enabled"
                   valueColor={semantic.success}

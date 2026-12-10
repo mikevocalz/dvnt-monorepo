@@ -1,3 +1,7 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 /**
  * My Tickets — the member's pass library.
@@ -16,7 +20,7 @@ import { ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
  *    tonight's pass.
  */
 
-import { View, Text, Pressable, ActivityIndicator, Alert } from "react-native";
+import { View, Text, Pressable, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
@@ -57,7 +61,7 @@ import {
 } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { useMotionTier } from "@dvnt/app/lib/navigation/use-motion-tier";
-import { color } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Entrance stagger is capped at six cards. `delay(index * 60)` unbounded meant
@@ -296,25 +300,23 @@ function PendingTransferCard({
     setIsActing(false);
   };
 
-  const handleDecline = () => {
-    Alert.alert("Decline transfer", "Are you sure?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Decline",
-        style: "destructive",
-        onPress: async () => {
-          setIsActing(true);
-          const result = await ticketsApi.declineTransfer(transfer.id);
-          if (result.error) {
-            showToast("error", "Error", result.error);
-          } else {
-            showToast("info", "Declined", "Transfer declined");
-            onAction();
-          }
-          setIsActing(false);
-        },
-      },
-    ]);
+  const handleDecline = async () => {
+    const confirmed = await confirm({
+      title: "Decline transfer",
+      message: "Are you sure?",
+      confirmLabel: "Decline",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setIsActing(true);
+    const result = await ticketsApi.declineTransfer(transfer.id);
+    if (result.error) {
+      showToast("error", "Error", result.error);
+    } else {
+      showToast("info", "Declined", "Transfer declined");
+      onAction();
+    }
+    setIsActing(false);
   };
 
   return (
@@ -349,7 +351,7 @@ function PendingTransferCard({
           style={{ minHeight: 44 }}
         >
           {isActing ? (
-            <ActivityIndicator size="small" color="#fff" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Updating transfer" style={SPINNER_AS_INDICATOR} />
           ) : (
             <Text className="text-primary-foreground font-sans-semibold text-xs">
               Accept

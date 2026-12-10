@@ -6,7 +6,7 @@
 
 import { View, Text, ScrollView, TextInput, Platform } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useQuery } from "@tanstack/react-query";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useNavigation } from "expo-router";
@@ -49,7 +49,7 @@ const ROWS: Row[] = [
     key: "broadcasts",
     label: "Host Broadcasts",
     detail: "Tap on the wrist when a host messages the room.",
-    icon: <Megaphone size={20} color={semantic.accent} />,
+    icon: <Megaphone size={20} color={color.violet} />,
   },
   {
     key: "calls",

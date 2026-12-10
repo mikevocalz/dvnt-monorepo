@@ -4,6 +4,8 @@
  * Design: tall poster-style cards (portrait), scroll-driven dots in DVNT colors.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   View,
@@ -25,7 +27,7 @@ import { useRouter } from "expo-router";
 import type { SpotlightItem } from "@dvnt/app/features/events/promotion-types";
 
 // DVNT brand gradient stops for the dots
-const DVNT_DOT_COLORS = ["#8A40CF", "#3FDCFF", "#FF5BFC", "#f59e0b"];
+const DVNT_DOT_COLORS = [palette.violet, semantic.info, palette.magenta, "#f59e0b"];
 
 // ── Spotlight Card (Poster) ──────────────────────────────────────────────────
 
@@ -92,7 +94,7 @@ function SpotlightCard({
           >
             <View
               style={{
-                backgroundColor: "rgba(138,64,207,0.85)",
+                backgroundColor: tokenAlpha(palette.violet, 0.85),
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
@@ -100,13 +102,13 @@ function SpotlightCard({
                 paddingVertical: 4,
                 borderRadius: 8,
                 borderWidth: 1,
-                borderColor: "rgba(138,64,207,0.5)",
+                borderColor: tokenAlpha(palette.violet, 0.5),
               }}
             >
-              <Zap size={10} color="#fff" fill="#fff" />
+              <Zap size={10} color={semantic.text} fill={semantic.text} />
               <Text
                 style={{
-                  color: "#fff",
+                  color: semantic.text,
                   fontSize: 10,
                   fontWeight: "800",
                   letterSpacing: 0.5,
@@ -138,7 +140,7 @@ function SpotlightCard({
           {/* Event title */}
           <Text
             style={{
-              color: "#fff",
+              color: semantic.text,
               fontSize: 20,
               fontWeight: "800",
               lineHeight: 24,
@@ -158,7 +160,7 @@ function SpotlightCard({
               gap: 6,
             }}
           >
-            <MapPin size={12} color="rgba(63,220,255,0.8)" />
+            <MapPin size={12} color={tokenAlpha(semantic.info, 0.8)} />
             <Text
               style={{
                 color: "rgba(255,255,255,0.7)",
@@ -174,19 +176,19 @@ function SpotlightCard({
                 style={{
                   backgroundColor: item.price === 0
                     ? "rgba(34,197,94,0.2)"
-                    : "rgba(138,64,207,0.25)",
+                    : tokenAlpha(palette.violet, 0.25),
                   paddingHorizontal: 10,
                   paddingVertical: 4,
                   borderRadius: 8,
                   borderWidth: 1,
                   borderColor: item.price === 0
                     ? "rgba(34,197,94,0.4)"
-                    : "rgba(138,64,207,0.4)",
+                    : tokenAlpha(palette.violet, 0.4),
                 }}
               >
                 <Text
                   style={{
-                    color: item.price === 0 ? "#22C55E" : "#C084FC",
+                    color: item.price === 0 ? semantic.success : semantic.accent,
                     fontSize: 12,
                     fontWeight: "800",
                   }}
@@ -328,8 +330,8 @@ export function SpotlightSection({ items }: { items: SpotlightItem[] }) {
           marginBottom: 12,
         }}
       >
-        <Zap size={16} color="#8A40CF" fill="#8A40CF" />
-        <Text style={{ color: "#fff", fontSize: 20, fontFamily: "Republica-Minor", letterSpacing: 0.5 }}>
+        <Zap size={16} color={palette.violet} fill={palette.violet} />
+        <Text style={{ color: semantic.text, fontSize: 20, fontFamily: "Republica-Minor", letterSpacing: 0.5 }}>
           Spotlight
         </Text>
         <Text style={{ color: "rgba(255,255,255,0.35)", fontSize: 13 }}>

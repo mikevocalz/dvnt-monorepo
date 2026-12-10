@@ -46,6 +46,7 @@ import {
   moveGroupCallPage,
   orderGroupCallTiles,
 } from "@dvnt/app/features/call/group-call-layout";
+import { color, glass } from "@dvnt/app/lib/theme/tokens";
 
 /** The call stack's accent. Tokenizing it is a separate sweep: swapping one
  * file leaves the stack with two different blues. */
@@ -152,7 +153,7 @@ const ParticipantTile = memo(function ParticipantTile({
 
       {cameraOff && (
         <View style={styles.stateBadge}>
-          <CameraOff size={11} color="rgba(255,255,255,0.6)" />
+          <CameraOff size={11} color={color.textDim} />
         </View>
       )}
 
@@ -174,7 +175,7 @@ const ParticipantTile = memo(function ParticipantTile({
         <View
           style={[styles.mutedBadge, { width: badgeSize, height: badgeSize }]}
         >
-          <MicOff size={12} color="#fff" />
+          <MicOff size={12} color={color.text} />
         </View>
       )}
 
@@ -423,7 +424,7 @@ export function GroupCallStage({
             accessibilityRole="button"
             accessibilityLabel={`Open participants, ${tiles.length} total`}
           >
-            <Users size={16} color="#fff" />
+            <Users size={16} color={color.text} />
             <Text style={styles.peopleText}>{tiles.length}</Text>
           </Pressable>
         )}
@@ -520,7 +521,7 @@ export function GroupCallStage({
           >
             <ChevronLeft
               size={20}
-              color={pageModel.page === 0 ? "rgba(255,255,255,0.6)" : "#fff"}
+              color={pageModel.page === 0 ? color.textDim : color.text}
             />
           </Pressable>
 
@@ -563,8 +564,8 @@ export function GroupCallStage({
               size={20}
               color={
                 pageModel.page === pageModel.pageCount - 1
-                  ? "rgba(255,255,255,0.6)"
-                  : "#fff"
+                  ? color.textDim
+                  : color.text
               }
             />
           </Pressable>
@@ -636,7 +637,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "700",
   },
@@ -659,7 +660,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
   },
   peopleText: {
-    color: "#fff",
+    color: color.text,
     fontWeight: "700",
   },
   stage: {
@@ -711,7 +712,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "rgba(4,8,16,0.58)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   tileFooter: {
     position: "absolute",
@@ -730,7 +731,7 @@ const styles = StyleSheet.create({
   },
   tileLabel: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -769,13 +770,13 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: "rgba(8,10,18,0.72)",
+    backgroundColor: glass.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   speakerChipText: {
     flexShrink: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "500",
   },
@@ -795,12 +796,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   /** A dimmer background only. Dropping opacity as well double-dims the glyph
    * past the 3:1 UI-component minimum. */
   pageButtonDisabled: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   dots: {
     flexDirection: "row",
@@ -829,13 +830,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: "rgba(10,11,14,0.94)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   cardUrgent: {
     borderColor: "rgba(252,37,58,0.4)",
   },
   cardTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "700",
   },
@@ -860,7 +861,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(142,219,255,0.48)",
   },
   stayText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "700",
   },

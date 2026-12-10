@@ -354,7 +354,7 @@ export function OrderDetailScreen() {
                 onClick={() => router.push("/feed/events/my-tickets")}
                 className="flex w-full items-center py-2 text-left active:opacity-70"
               >
-                <Ticket size={16} color={semantic.accent} />
+                <Ticket size={16} color={color.violet} />
                 <span className="ml-2 flex-1 text-sm text-white">
                   {ticket.ticketTypeName}
                 </span>

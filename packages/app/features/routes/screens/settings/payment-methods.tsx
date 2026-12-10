@@ -14,7 +14,7 @@ import {
   Platform,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -35,7 +35,7 @@ import { paymentMethodsApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useStripeSafe as useStripe } from "@dvnt/app/lib/safe-native-modules";
 import type { PaymentMethod } from "@dvnt/app/lib/types/payments";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 const BRAND_COLORS: Record<string, string> = {
@@ -201,9 +201,9 @@ export default function PaymentMethodsScreen() {
             accessibilityLabel="Add payment method"
           >
             {isAdding ? (
-              <Spinner size={spinnerSizeFor("small", Platform.OS)} color={semantic.accent} label="Adding payment method" style={SPINNER_FOLLOWS_PARENT} />
+              <Spinner size={spinnerSizeFor("small", Platform.OS)} color={color.violet} label="Adding payment method" style={SPINNER_FOLLOWS_PARENT} />
             ) : (
-              <Plus size={22} color={semantic.accent} />
+              <Plus size={22} color={color.violet} />
             )}
           </Pressable>
           <SettingsCloseButton />

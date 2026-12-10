@@ -1,4 +1,6 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
 
@@ -121,7 +123,7 @@ function EventRow({
 
   const pctColor =
     pct != null && pct >= 95
-      ? "#FC253A"
+      ? palette.signal
       : pct != null && pct >= 75
         ? "#F59E0B"
         : "rgba(255,255,255,0.65)";
@@ -132,7 +134,7 @@ function EventRow({
       onClick={onPress}
       className={`flex w-full items-center gap-3 px-2 py-3 text-left active:bg-white/5 ${
         prominent
-          ? "rounded-xl border border-[#FF5BFC]/12 bg-[#FF5BFC]/4"
+          ? "rounded-xl border border-magenta/12 bg-magenta/4"
           : ""
       }`}
     >
@@ -145,8 +147,8 @@ function EventRow({
           className="h-14 w-14 shrink-0 rounded-xl object-cover bg-white/8"
         />
       ) : (
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#3FDCFF]/18 bg-[#3FDCFF]/8">
-          <Calendar size={20} color="rgba(63,220,255,0.65)" />
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-info/18 bg-info/8">
+          <Calendar size={20} color={tokenAlpha(semantic.info, 0.65)} />
         </span>
       )}
 
@@ -181,7 +183,7 @@ function EventRow({
             </>
           ) : null}
           {event.status === "cancelled" ? (
-            <span className="ml-1 rounded-md bg-[#FC253A]/16 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#FC8FAA]">
+            <span className="ml-1 rounded-md bg-signal/16 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#FC8FAA]">
               Cancelled
             </span>
           ) : null}
@@ -277,8 +279,8 @@ function SavedDrafts({
               onClick={() => onOpen(draft.id)}
               className="flex min-w-0 flex-1 items-center gap-3 text-left"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#3FDCFF]/18 bg-[#3FDCFF]/8">
-                <Calendar size={18} color="#3FDCFF" />
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-info/18 bg-info/8">
+                <Calendar size={18} color={semantic.info} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold text-white">
@@ -419,10 +421,10 @@ export function HostScreen() {
     (savedDrafts.data?.length ?? 0) === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -430,7 +432,7 @@ export function HostScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">Host Dashboard</h1>
       </div>
@@ -460,7 +462,7 @@ export function HostScreen() {
           <button
             type="button"
             onClick={() => q.refetch()}
-            className="rounded-full border border-[#8A40CF]/40 bg-[#8A40CF]/18 px-5 py-2.5 text-sm font-semibold text-[#C084FC]"
+            className="rounded-full border border-violet/40 bg-violet/18 px-5 py-2.5 text-sm font-semibold text-accent"
           >
             Retry
           </button>

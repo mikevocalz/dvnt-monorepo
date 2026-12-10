@@ -22,7 +22,7 @@ import {
   ShoppingBag,
   ChevronRight,
 } from "lucide-react-native";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 export default function PaymentsSettingsScreen() {
@@ -61,7 +61,7 @@ export default function PaymentsSettingsScreen() {
         >
           <SectionHeader title="Payment Methods" />
           <SettingsRow
-            icon={<CreditCard size={20} color={semantic.accent} />}
+            icon={<CreditCard size={20} color={color.violet} />}
             label="Cards & Banks"
             subtitle="Manage your payment methods"
             onPress={() => router.push("/settings/payment-methods" as any)}

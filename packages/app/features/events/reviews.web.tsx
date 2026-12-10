@@ -21,6 +21,7 @@
  * content max-w-2xl, bg #06070d, accent cyan #3FDCFF.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useMemo, useRef } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -30,8 +31,8 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useEventReviewDraftStore } from "@dvnt/app/lib/stores/event-review-draft-store";
 import { Dialog } from "@dvnt/ui";
 
-const ACCENT = "#3FDCFF";
-const AMBER = "#F5C518";
+const ACCENT = semantic.info;
+const AMBER = palette.gold;
 
 // CDN URL with production fallback (mirrors native getAvatarUrl).
 const CDN_URL =
@@ -126,10 +127,10 @@ export function EventReviewsScreen() {
   });
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -137,13 +138,13 @@ export function EventReviewsScreen() {
           aria-label="Back"
           className="w-9 h-9 -ml-1 rounded-xl flex items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-bold">Reviews</h1>
         <button
           onClick={openComposer}
           aria-label="Write a review"
-          className="flex items-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-sm font-semibold text-[#3FDCFF] active:scale-95"
+          className="flex items-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-sm font-semibold text-info active:scale-95"
         >
           <PenSquare size={16} color={ACCENT} />
           Write
@@ -165,7 +166,7 @@ export function EventReviewsScreen() {
             </p>
             <button
               onClick={openComposer}
-              className="mt-4 rounded-xl bg-[#3FDCFF] px-5 py-2.5 text-sm font-bold text-black active:scale-95"
+              className="mt-4 rounded-xl bg-info px-5 py-2.5 text-sm font-bold text-black active:scale-95"
             >
               Write a review
             </button>
@@ -342,7 +343,7 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
             type="button"
             disabled={!canSubmit}
             onClick={submit}
-            className="flex-1 rounded-xl bg-[#3FDCFF] py-3 font-bold text-black disabled:opacity-40"
+            className="flex-1 rounded-xl bg-info py-3 font-bold text-black disabled:opacity-40"
           >
             {createReview.isPending ? "Submitting…" : "Submit"}
           </button>
@@ -383,7 +384,7 @@ function WriteReviewComposer({ eventId }: { eventId: string }) {
           onChange={(e) => setComment(e.target.value)}
           placeholder="Share your experience (optional)…"
           rows={4}
-          className="w-full resize-none rounded-xl border border-white/12 bg-white/4 px-3 py-2.5 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/50"
+          className="w-full resize-none rounded-xl border border-white/12 bg-white/4 px-3 py-2.5 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-info/50"
         />
 
         {createReview.isError ? (

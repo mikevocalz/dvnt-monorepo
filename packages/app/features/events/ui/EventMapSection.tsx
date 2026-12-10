@@ -4,6 +4,8 @@
  * Nicely designed card with overlay location info + full-width directions button.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { View, Text, Pressable, Platform, StyleSheet } from "react-native";
 import { MapPin, Navigation } from "lucide-react-native";
 import { DvntMap } from "@dvnt/app/components/map";
@@ -46,7 +48,7 @@ export function EventMapSection({
       <View style={styles.card}>
         <View style={styles.infoRow}>
           <View style={styles.pinWrap}>
-            <MapPin size={18} color="#3FDCFF" />
+            <MapPin size={18} color={semantic.info} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.venueName}>{displayName}</Text>
@@ -85,7 +87,7 @@ export function EventMapSection({
         <View style={styles.mapOverlay}>
           <View style={styles.infoRow}>
             <View style={styles.pinWrap}>
-              <MapPin size={16} color="#3FDCFF" />
+              <MapPin size={16} color={semantic.info} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.venueName} numberOfLines={1}>
@@ -158,12 +160,12 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: "rgba(63,220,255,0.12)",
+    backgroundColor: tokenAlpha(semantic.info, 0.12),
     alignItems: "center",
     justifyContent: "center",
   },
   venueName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -178,7 +180,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
     margin: 12,
     borderRadius: 14,
   },
@@ -208,7 +210,7 @@ export function EventMapSectionSkeleton() {
         borderColor: "rgba(255,255,255,0.07)",
       }}
     >
-      <View style={{ height: 200, backgroundColor: "rgba(255,255,255,0.04)" }} />
+      <View style={{ height: 200, backgroundColor: palette.surface }} />
       <View
         style={{
           height: 48,

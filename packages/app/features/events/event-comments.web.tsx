@@ -20,6 +20,7 @@
  */
 "use client";
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useRef, useMemo } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { Send, MessageCircle, X } from "lucide-react";
@@ -203,7 +204,7 @@ function CommentRow({
                     deleteComment.mutate({ eventId, commentId: rowId });
                     cancelDelete();
                   }}
-                  className="text-xs font-bold text-[#FC253A]"
+                  className="text-xs font-bold text-signal"
                 >
                   Delete for good
                 </button>
@@ -470,7 +471,7 @@ function EventCommentComposer({
           onClick={submit}
           disabled={!text.trim()}
           aria-label="Post comment"
-          className="text-[#3FDCFF] disabled:opacity-35"
+          className="text-info disabled:opacity-35"
         >
           <Send size={20} />
         </button>
@@ -488,10 +489,10 @@ export function EventCommentsScreen() {
   const comments = (data ?? []) as EventComment[];
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#06070d] text-white">
+    <div className="flex min-h-[100dvh] flex-col bg-ink text-white">
       {/* Sticky top bar: "Comments" + close X (legal-page.web pattern). */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -501,7 +502,7 @@ export function EventCommentsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -513,7 +514,7 @@ export function EventCommentsScreen() {
           </div>
         ) : comments.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-10 py-24 text-center">
-            <MessageCircle size={48} color="rgba(255,255,255,0.4)" />
+            <MessageCircle size={48} color={palette.textFaint} />
             <p className="mt-4 text-lg font-semibold text-white">
               No Comments Yet
             </p>

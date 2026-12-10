@@ -288,7 +288,7 @@ export function SettingsHomeScreen() {
           </div>
 
           <NavRow
-            icon={<span className="text-accent"><Moon size={20} /></span>}
+            icon={<span className="text-violet"><Moon size={20} /></span>}
             label="Weather Ambiance"
             onClick={go("/settings/weather-ambiance")}
           />

@@ -48,6 +48,7 @@ import {
   formatCallSessionCountdown,
   shouldShowCallSessionWarning,
 } from "@dvnt/app/features/call/call-session-limit";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -601,7 +602,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   sessionWarningText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
@@ -619,19 +620,19 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   aloneBannerText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "600",
     flex: 1,
   },
   aloneBannerButton: {
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
   aloneBannerButtonText: {
-    color: "#06070d",
+    color: color.ink,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -650,7 +651,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sheetTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 20,
     fontWeight: "700",
     marginBottom: 6,
@@ -666,7 +667,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   participantName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -690,10 +691,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(34,197,94,0.18)",
   },
   participantStateOff: {
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   participantStateText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 12,
     fontWeight: "600",
   },

@@ -1,4 +1,5 @@
 "use client";
+import { color as palette } from "@dvnt/app/lib/theme";
 import { useCheckoutCode } from "./use-checkout-code.web";
 import { canContinueWithCheckoutCode } from "@dvnt/app/lib/payments/checkout-code";
 
@@ -301,7 +302,7 @@ function CartPayForm({
           !elements
         }
         onClick={handlePay}
-        className="mt-4 h-12 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] font-bold text-white disabled:opacity-50"
+        className="mt-4 h-12 w-full rounded-xl bg-linear-to-r from-primary to-violet font-bold text-white disabled:opacity-50"
       >
         {payment.confirmed
           ? "Payment received"
@@ -348,7 +349,7 @@ function CheckoutEventWhen({ eventId }: { eventId: string }) {
   if (!when) return null;
   return (
     <section className="mb-5 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
-      <CalendarDays size={18} className="shrink-0 text-[#3FDCFF]" />
+      <CalendarDays size={18} className="shrink-0 text-info" />
       <div className="min-w-0">
         {event?.title ? (
           <p className="truncate text-sm font-semibold text-white">
@@ -436,7 +437,7 @@ function AddonUpsellSection({
   return (
     <section className="mb-5 flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
-        <Sparkles size={13} color="#FF5BFC" />
+        <Sparkles size={13} color={palette.magenta} />
         <h2 className="text-xs font-bold uppercase tracking-wider text-white/55">
           Before you pay
         </h2>
@@ -470,7 +471,7 @@ function AddonUpsellSection({
                     type="button"
                     disabled={disabled}
                     onClick={() => add(addon, variant.id)}
-                    className="h-8 shrink-0 rounded-lg border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 px-3 text-xs font-bold text-[#3FDCFF] active:scale-95"
+                    className="h-8 shrink-0 rounded-lg border border-info/40 bg-info/10 px-3 text-xs font-bold text-info active:scale-95"
                   >
                     Add
                   </button>
@@ -498,7 +499,7 @@ function AddonUpsellSection({
                 type="button"
                 disabled={disabled}
                 onClick={() => add(addon, null)}
-                className="h-8 shrink-0 rounded-lg border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 px-3 text-xs font-bold text-[#3FDCFF] active:scale-95"
+                className="h-8 shrink-0 rounded-lg border border-info/40 bg-info/10 px-3 text-xs font-bold text-info active:scale-95"
               >
                 Add
               </button>
@@ -547,8 +548,8 @@ function LineItemRow({
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] p-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#3FDCFF]/15">
-        <CategoryIcon category={lineItem.category} className="text-[#3FDCFF]" />
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-info/15">
+        <CategoryIcon category={lineItem.category} className="text-info" />
       </div>
 
       <div className="min-w-0 flex-1">
@@ -1014,10 +1015,10 @@ export function CheckoutReviewScreen() {
   const isEmpty = lineItems.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header — "Review Order" */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -1054,8 +1055,8 @@ export function CheckoutReviewScreen() {
       <main className="mx-auto w-full max-w-xl px-4 py-6">
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center px-8 py-24 text-center">
-            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#3FDCFF]/15">
-              <ShoppingBag size={32} className="text-[#3FDCFF]" />
+            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-info/15">
+              <ShoppingBag size={32} className="text-info" />
             </div>
             <p className="text-xl font-bold text-white">Your cart is empty</p>
             <p className="mt-2 text-sm leading-5 text-white/55">
@@ -1074,7 +1075,7 @@ export function CheckoutReviewScreen() {
                 <div className="mb-2 flex items-center gap-2">
                   <CategoryIcon
                     category={group.category}
-                    className="text-[#3FDCFF]"
+                    className="text-info"
                   />
                   <h2 className="text-xs font-bold uppercase tracking-wider text-white/55">
                     {group.title}
@@ -1111,7 +1112,7 @@ export function CheckoutReviewScreen() {
             {promoterRef?.code && !pendingPayment ? (
               <section
                 role="status"
-                className="mb-3 flex items-center justify-between rounded-2xl border border-[#8A40CF]/35 bg-[#8A40CF]/10 p-4"
+                className="mb-3 flex items-center justify-between rounded-2xl border border-violet/35 bg-violet/10 p-4"
               >
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#D8B4FE]/70">
@@ -1150,16 +1151,16 @@ export function CheckoutReviewScreen() {
                     type="button"
                     onClick={handleApplyPromo}
                     disabled={editsLocked || promoApplying || !promoCode.trim()}
-                    className="h-11 shrink-0 rounded-xl border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 px-4 text-sm font-semibold text-[#3FDCFF] active:scale-95 disabled:opacity-40"
+                    className="h-11 shrink-0 rounded-xl border border-info/40 bg-info/10 px-4 text-sm font-semibold text-info active:scale-95 disabled:opacity-40"
                   >
                     {promoApplying ? "…" : appliedPromo ? "Applied" : "Apply"}
                   </button>
                 </div>
               </FormField>
               {promoError ? (
-                <p className="mt-2 text-sm text-[#FC253A]">{promoError}</p>
+                <p className="mt-2 text-sm text-signal">{promoError}</p>
               ) : appliedPromo ? (
-                <p className="mt-2 text-sm text-[#3FDCFF]">
+                <p className="mt-2 text-sm text-info">
                   {promoLabel(appliedPromo.type, appliedPromo.value)} applied
                 </p>
               ) : null}
@@ -1190,10 +1191,10 @@ export function CheckoutReviewScreen() {
               ) : null}
               {!pendingPayment && discountCents > 0 && appliedPromo ? (
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-sm text-[#3FDCFF]">
+                  <span className="text-sm text-info">
                     {promoLabel(appliedPromo.type, appliedPromo.value)}
                   </span>
-                  <span className="text-sm font-semibold text-[#3FDCFF]">
+                  <span className="text-sm font-semibold text-info">
                     −{formatCents(discountCents)}
                   </span>
                 </div>
@@ -1201,8 +1202,8 @@ export function CheckoutReviewScreen() {
               {pendingPayment &&
               (pendingPayment.totals.discountCents ?? 0) > 0 ? (
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-sm text-[#3FDCFF]">Discount</span>
-                  <span className="text-sm font-semibold text-[#3FDCFF]">
+                  <span className="text-sm text-info">Discount</span>
+                  <span className="text-sm font-semibold text-info">
                     −{formatCents(pendingPayment.totals.discountCents!)}
                   </span>
                 </div>
@@ -1304,9 +1305,9 @@ export function CheckoutReviewScreen() {
                     type="button"
                     onClick={handlePlaceOrder}
                     disabled={isEmpty || isLoading || !codeReady}
-                    className="mt-4 flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-[#3FDCFF] text-[#06070d] active:scale-[0.99] disabled:opacity-45"
+                    className="mt-4 flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-info text-ink active:scale-[0.99] disabled:opacity-45"
                   >
-                    <CreditCard size={18} className="text-[#06070d]" />
+                    <CreditCard size={18} className="text-ink" />
                     <span className="text-[15px] font-extrabold">
                       {isLoading ? "Processing…" : "Continue to payment"}
                     </span>

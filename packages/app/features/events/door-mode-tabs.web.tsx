@@ -34,7 +34,7 @@ export function DoorModeTabs({
   const router = useRouter();
   const base =
     "flex h-12 min-w-[84px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold";
-  const activeCls = "bg-[#379ED8]/20 text-[#7fd4ff]";
+  const activeCls = "bg-primary/20 text-[#7fd4ff]";
   const idleCls = "text-white/70";
 
   const tabs: { key: DoorMode; label: string; icon: typeof ScanLine; href: string }[] = [

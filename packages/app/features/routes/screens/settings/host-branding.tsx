@@ -18,7 +18,7 @@ import {
   Platform,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -41,7 +41,7 @@ import { ScreenSkeleton } from "@dvnt/app/components/ui/screen-skeleton";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { brandingApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Main } from "@dvnt/app/components/ui/html";
 
 export default function HostBrandingScreen() {
@@ -216,7 +216,7 @@ export default function HostBrandingScreen() {
             className="bg-card rounded-2xl border border-border p-4 mt-2"
           >
             <View className="flex-row items-center gap-2 mb-3">
-              <ImageIcon size={16} color={semantic.accent} />
+              <ImageIcon size={16} color={color.violet} />
               <Text className="text-sm font-sans-semibold text-foreground">
                 Color Logo
               </Text>

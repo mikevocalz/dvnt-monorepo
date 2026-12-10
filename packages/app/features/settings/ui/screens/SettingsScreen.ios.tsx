@@ -6,7 +6,7 @@ import {
   Pressable,
 } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 
 import { Main, SafeAreaView } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
@@ -303,7 +303,7 @@ export default function SettingsScreenIOS() {
           {/* Payments */}
           <SettingsSection title="Payments">
             <SettingsListItem
-              icon={<CreditCard size={20} color={semantic.accent} />}
+              icon={<CreditCard size={20} color={color.violet} />}
               label="Payments"
               onPress={() => router.push("/settings/payments" as any)}
             />
@@ -321,7 +321,7 @@ export default function SettingsScreenIOS() {
             />
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<Crown size={20} color={semantic.accent} />}
+              icon={<Crown size={20} color={color.violet} />}
               label="Sneaky Lynk Subscription"
               onPress={() =>
                 router.push("/(protected)/sneaky-lynk/billing" as any)
@@ -490,7 +490,7 @@ export default function SettingsScreenIOS() {
             </View>
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<CloudRain size={20} color={semantic.accent} />}
+              icon={<CloudRain size={20} color={color.violet} />}
               label="Weather Ambiance"
               onPress={() => router.push("/settings/weather-ambiance" as any)}
             />

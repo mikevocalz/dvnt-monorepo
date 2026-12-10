@@ -40,6 +40,7 @@ import {
   isRoomModerator,
   participantModeration,
 } from "./moderation-permissions";
+import { color as palette } from "../../../lib/theme/tokens";
 
 interface RoomParticipantsSheetProps {
   visible: boolean;
@@ -529,7 +530,7 @@ export function RoomParticipantsSheet({
           autoCorrect={false}
           autoCapitalize="none"
           clearButtonMode="while-editing"
-          style={{ minHeight: 48, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 14, color: "#fff", fontSize: 14, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", backgroundColor: "rgba(255,255,255,0.04)" }}
+          style={{ minHeight: 48, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 14, color: palette.text, fontSize: 14, borderRadius: 8, borderWidth: 1, borderColor: palette.hairline, backgroundColor: palette.surface }}
         />
         {/* Participant list */}
         {filteredParticipants.length === 0 ? (

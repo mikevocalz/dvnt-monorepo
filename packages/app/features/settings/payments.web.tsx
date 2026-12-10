@@ -22,7 +22,7 @@ import {
   ShoppingBag,
   ChevronRight,
 } from "lucide-react";
-import { semantic } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -96,8 +96,8 @@ export function PaymentsScreen() {
         <SectionLabel>Payment Methods</SectionLabel>
         <div className="rounded-2xl bg-white/4 border border-white/10 px-4">
           <SettingsRow
-            icon={<CreditCard size={20} color={semantic.accent} />}
-            iconColor={semantic.accent}
+            icon={<CreditCard size={20} color={color.violet} />}
+            iconColor={color.violet}
             label="Cards & Banks"
             subtitle="Manage your payment methods"
             onClick={() => router.push("/settings/payment-methods")}

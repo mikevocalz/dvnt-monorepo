@@ -1,5 +1,6 @@
 /** One map surface for public event flyers and consented member avatars. */
 
+import { color as palette } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable} from "react-native";
 import {
@@ -145,7 +146,7 @@ export const EventsMapSheet: React.FC<EventsMapSheetProps> = ({
               width: 30,
               height: 30,
               borderRadius: 15,
-              backgroundColor: "rgba(255,255,255,0.08)",
+              backgroundColor: palette.surface2,
               alignItems: "center",
               justifyContent: "center",
               marginLeft: 12,

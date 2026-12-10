@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { ScrollView, View, Text, Pressable } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { AppTrace, type AppTraceEvent } from "@dvnt/app/lib/diagnostics/app-trace";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatTimestamp(ts: number): string {
   return new Date(ts).toLocaleTimeString("en-US", {
@@ -38,7 +39,7 @@ export default function TelemetryPreviewScreen() {
   );
 
   return (
-    <View className="flex-1 bg-black">
+    <Main className="flex-1 bg-black">
       <View className="px-4 pt-16 pb-4 flex-row items-center justify-between border-b border-white/10">
         <View className="gap-1">
           <Text className="text-white text-2xl font-bold">App Trace</Text>
@@ -106,6 +107,6 @@ export default function TelemetryPreviewScreen() {
           ))
         )}
       </ScrollView>
-    </View>
+    </Main>
   );
 }

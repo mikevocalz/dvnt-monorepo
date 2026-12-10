@@ -2,7 +2,7 @@ import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
-import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { signIn } from "@dvnt/app/lib/auth-client";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";

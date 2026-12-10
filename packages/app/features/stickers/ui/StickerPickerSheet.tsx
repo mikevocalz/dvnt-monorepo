@@ -20,6 +20,7 @@ import { X, Check } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { useStickerStore } from "../stores/sticker-store";
 import { StickerSheetContent } from "./StickerSheetContent";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 interface StickerPickerSheetProps {
   onDone: (stickers: string[]) => void;
@@ -77,19 +78,19 @@ export const StickerPickerSheet = memo(function StickerPickerSheet({
       >
         {/* Header */}
         <View style={styles.header}>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Close stickers"
             onPress={handleClose}
             hitSlop={12}
             style={{
               width: 32,
               height: 32,
               borderRadius: 16,
-              backgroundColor: "rgba(255,255,255,0.1)",
+              backgroundColor: color.hairline,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <X size={20} color="#fff" />
+            <X size={20} color={color.text} />
           </Pressable>
           <Text style={styles.headerTitle}>
             {selectedStickers.length > 0
@@ -105,7 +106,7 @@ export const StickerPickerSheet = memo(function StickerPickerSheet({
             disabled={selectedStickers.length === 0}
             hitSlop={12}
           >
-            <Check size={16} color="#fff" />
+            <Check size={16} color={color.text} />
             <Text style={styles.doneText}>Done</Text>
           </Pressable>
         </View>
@@ -154,6 +155,6 @@ const styles = StyleSheet.create({
   doneText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#fff",
+    color: color.text,
   },
 });

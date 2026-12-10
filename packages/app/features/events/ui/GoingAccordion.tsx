@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { canShowEventAttendees, type AttendanceEventSource } from "@dvnt/app/lib/events/event-attendee-visibility";
 import React, { memo, useCallback, useEffect } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
@@ -71,7 +73,7 @@ const AvatarTile = memo(function AvatarTile({
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontSize: sz * 0.32, fontWeight: "700" }}>
+          <Text style={{ color: semantic.text, fontSize: sz * 0.32, fontWeight: "700" }}>
             {attendee.initials || attendee.username?.charAt(0)?.toUpperCase() || "?"}
           </Text>
         </View>
@@ -178,7 +180,7 @@ const VisibleGoingAccordion = memo(function VisibleGoingAccordion({
             </BlurView>
           ))}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 8 }}>
-            <Lock size={13} color="rgba(255,255,255,0.4)" />
+            <Lock size={13} color={palette.textFaint} />
             <Text style={styles.lockedText}>Sign in to see who's going</Text>
           </View>
         </View>
@@ -218,7 +220,7 @@ const VisibleGoingAccordion = memo(function VisibleGoingAccordion({
                 />
               ) : (
                 <View style={[styles.previewAvatar, { backgroundColor: a.color || "#4B2D7F", alignItems: "center", justifyContent: "center" }]}>
-                  <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>
+                  <Text style={{ color: semantic.text, fontSize: 11, fontWeight: "700" }}>
                     {a.initials || a.username?.charAt(0)?.toUpperCase() || "?"}
                   </Text>
                 </View>
@@ -285,10 +287,10 @@ const VisibleGoingAccordion = memo(function VisibleGoingAccordion({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: "rgba(138,64,207,0.08)",
+    backgroundColor: tokenAlpha(palette.violet, 0.08),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.15)",
+    borderColor: tokenAlpha(palette.violet, 0.15),
     padding: 14,
     overflow: "hidden",
   },
@@ -314,7 +316,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   countBold: {
-    color: "#fff",
+    color: semantic.text,
     fontWeight: "700",
   },
   tapHint: {
@@ -323,7 +325,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   lockedText: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 13,
   },
   grid: {

@@ -1,5 +1,9 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { semantic } from "@dvnt/app/lib/theme";
 import React from "react";
-import { View, Text, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, Platform } from "react-native";
 import { CalendarClock, Radio, ShieldCheck } from "lucide-react-native";
 import { useMinuteClock } from "../../../lib/hooks/use-minute-clock";
 import { EventLynkHostPanel } from "./EventLynkHostPanel";
@@ -20,7 +24,7 @@ export function EventLynkCard(props: EventLynkCardProps) {
       {m.when ? <View className="mt-2 flex-row items-start gap-2" testID="event-lynk-when"><CalendarClock size={16} color="#e4e4e7" /><Text className="flex-1 text-sm font-medium text-foreground">{m.when}</Text></View> : null}
       <Text className="mt-2 text-sm leading-5 text-muted-foreground">{m.description}</Text>
       {m.action ? <Pressable accessibilityRole="button" accessibilityLabel={m.action} accessibilityState={{ busy, disabled: m.disabled }} disabled={m.disabled} onPress={primaryAction} testID={buy ? "event-lynk-buy" : "event-lynk-open"} style={{ minHeight: 48, opacity: m.disabled ? 0.6 : 1 }} className="mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 active:opacity-80">
-        {busy ? <ActivityIndicator size="small" color="#fff" /> : null}<Text className="text-sm font-semibold text-primary-foreground">{m.action}</Text>
+        {busy ? <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Loading" style={SPINNER_AS_INDICATOR} /> : null}<Text className="text-sm font-semibold text-primary-foreground">{m.action}</Text>
       </Pressable> : null}
       {m.secondaryAction ? <Pressable accessibilityRole="button" accessibilityLabel={m.secondaryAction} onPress={props.onOpen} testID="event-lynk-sign-in" style={{ minHeight: 44, justifyContent: "center" }} className="mt-2"><Text className="text-sm font-semibold text-primary">{m.secondaryAction}</Text></Pressable> : null}
       {m.showGuidance && m.guidance ? <View className="mt-3 flex-row items-start gap-2"><ShieldCheck size={14} color="#a1a1aa" /><Text className="flex-1 text-xs leading-5 text-muted-foreground">{m.guidance}</Text></View> : null}

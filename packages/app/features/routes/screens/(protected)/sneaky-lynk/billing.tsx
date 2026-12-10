@@ -10,9 +10,10 @@ import {
   Text,
   Pressable,
   ScrollView,
-  ActivityIndicator,
   Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { useState, useCallback } from "react";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
@@ -43,6 +44,8 @@ import {
   lynkPeopleLabel,
 } from "@dvnt/app/lib/subscription/lynk-plan-copy";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function BillingScreenContent({
   billing = null,
@@ -121,7 +124,7 @@ function BillingScreenContent({
     : null;
 
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+    <Main className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       {/* Header */}
       <View className="flex-row items-center px-4 py-3 gap-3">
         <Pressable
@@ -143,7 +146,7 @@ function BillingScreenContent({
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={colors.primary} />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.primary} label="Loading subscription" style={SPINNER_FOLLOWS_PARENT} />
         </View>
       ) : isError ? (
         <View className="p-4 gap-3">
@@ -160,17 +163,17 @@ function BillingScreenContent({
             className="rounded-2xl p-5 border"
             style={{
               backgroundColor: isActive
-                ? "#8A40CF10"
-                : "rgba(255,255,255,0.04)",
-              borderColor: isActive ? "#8A40CF40" : "rgba(255,255,255,0.08)",
+                ? `${color.violet}10`
+                : color.surface,
+              borderColor: isActive ? `${color.violet}40` : color.surface2,
             }}
           >
             <View className="flex-row items-center gap-3 mb-3">
               <View
                 className="w-10 h-10 rounded-xl items-center justify-center"
-                style={{ backgroundColor: "#8A40CF20" }}
+                style={{ backgroundColor: `${color.violet}20` }}
               >
-                <Crown size={20} color="#8A40CF" />
+                <Crown size={20} color={color.violet} />
               </View>
               <View className="flex-1">
                 <Text className="text-base font-sans-bold text-foreground">
@@ -184,9 +187,9 @@ function BillingScreenContent({
                 className="px-3 py-1 rounded-full"
                 style={{
                   backgroundColor: isActive
-                    ? "#22c55e20"
+                    ? `${semantic.success}20`
                     : isPastDue
-                      ? "#ef444420"
+                      ? `${semantic.danger}20`
                       : "#88888820",
                 }}
               >
@@ -194,9 +197,9 @@ function BillingScreenContent({
                   className="text-xs font-sans-semibold"
                   style={{
                     color: isActive
-                      ? "#22c55e"
+                      ? semantic.success
                       : isPastDue
-                        ? "#ef4444"
+                        ? semantic.danger
                         : "#888",
                   }}
                 >
@@ -211,13 +214,13 @@ function BillingScreenContent({
 
             <View className="flex-row flex-wrap gap-3" accessibilityRole="list">
               <View className="flex-row items-center gap-1">
-                <Check size={13} color="#22c55e" />
+                <Check size={13} color={semantic.success} />
                 <Text className="text-xs text-muted-foreground">
                   {lynkPeopleLabel(entitlements.maxParticipants)}
                 </Text>
               </View>
               <View className="flex-row items-center gap-1">
-                <Check size={13} color="#22c55e" />
+                <Check size={13} color={semantic.success} />
                 <Text className="text-xs text-muted-foreground">
                   {lynkDurationLabel(entitlements.sessionMinutes)}
                 </Text>
@@ -238,16 +241,16 @@ function BillingScreenContent({
           {isPastDue && (
             <View
               className="flex-row gap-3 p-4 rounded-2xl"
-              style={{ backgroundColor: "#ef444415" }}
+              style={{ backgroundColor: `${semantic.danger}15` }}
             >
-              <AlertCircle size={18} color="#ef4444" />
+              <AlertCircle size={18} color={semantic.danger} />
               <View className="flex-1">
                 <Text className="text-sm text-foreground">
                   Your last payment failed. Update your payment method to keep
                   access.
                 </Text>
                 {subscription?.grace_period_ends_at && (
-                  <Text className="text-xs mt-1" style={{ color: "#ef4444" }}>
+                  <Text className="text-xs mt-1" style={{ color: semantic.danger }}>
                     Access will be downgraded on{" "}
                     {new Date(
                       subscription.grace_period_ends_at,
@@ -283,10 +286,7 @@ function BillingScreenContent({
                 </View>
               </View>
               {isPortalLoading ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.mutedForeground}
-                />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.mutedForeground} label="Opening billing portal" style={SPINNER_FOLLOWS_PARENT} />
               ) : (
                 <ChevronLeft
                   size={16}
@@ -304,9 +304,9 @@ function BillingScreenContent({
             <View
               className="rounded-2xl p-4 items-center gap-1"
               style={{
-                backgroundColor: "rgba(255,255,255,0.04)",
+                backgroundColor: color.surface,
                 borderWidth: 1,
-                borderColor: "rgba(255,255,255,0.08)",
+                borderColor: color.surface2,
               }}
             >
               <Text className="text-sm font-sans-semibold text-foreground text-center">
@@ -321,9 +321,9 @@ function BillingScreenContent({
               onPress={() => setShowUpgradeModal(true)}
               accessibilityRole="button"
               className="flex-row items-center justify-center gap-2 rounded-2xl py-4"
-              style={{ backgroundColor: "#8A40CF" }}
+              style={{ backgroundColor: color.violet }}
             >
-              <Zap size={16} color="#fff" />
+              <Zap size={16} color={color.text} />
               <Text className="text-sm font-sans-bold text-white">
                 {store ? "Manage Store Plan" : isFree ? "Upgrade Plan" : "Change Plan"}
               </Text>
@@ -358,7 +358,7 @@ function BillingScreenContent({
           billing={billing}
         />
       )}
-    </View>
+    </Main>
   );
 }
 

@@ -5,9 +5,9 @@ import { EVENT_LYNK_SETUP as copy, type EventLynkSetupProps } from "./event-lynk
 export function EventLynkSetup({ enabled, onChange, linked = false }: EventLynkSetupProps) {
   const id = useId();
   if (!onChange && !enabled) return null;
-  return <div className={`rounded-2xl border p-4 ${enabled ? "border-[#8A40CF]/40 bg-[#8A40CF]/10" : "border-white/10 bg-white/[0.03]"}`} data-testid="event-lynk-setup">
+  return <div className={`rounded-2xl border p-4 ${enabled ? "border-violet/40 bg-violet/10" : "border-white/10 bg-white/[0.03]"}`} data-testid="event-lynk-setup">
     {onChange ? <label className="flex min-h-12 cursor-pointer items-start gap-3">
-      <input type="checkbox" checked={enabled} onChange={e => onChange(e.target.checked)} aria-describedby={id} className="mt-1 h-5 w-5 shrink-0 accent-[#8A40CF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white" />
+      <input type="checkbox" checked={enabled} onChange={e => onChange(e.target.checked)} aria-describedby={id} className="mt-1 h-5 w-5 shrink-0 accent-violet focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white" />
       <span><span className="block text-sm font-semibold text-white">{copy.label}</span><span id={id} className="mt-1 block text-xs leading-5 text-white/60">{copy.description}</span></span>
     </label> : <div className="flex items-center gap-2 text-sm font-semibold text-white"><Radio size={16} aria-hidden="true" />{linked ? copy.linkedTitle : copy.draftTitle}</div>}
     {enabled ? <div className={onChange ? "mt-4 border-t border-white/10 pt-4" : "mt-3"}>
