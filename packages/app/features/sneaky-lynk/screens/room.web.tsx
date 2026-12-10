@@ -381,7 +381,7 @@ function RoomInner({
   paramTitle?: string;
   roomHasVideo: boolean;
   isCreator: boolean;
-  onRejoin: () => boolean;
+  onRejoin: (cameraOn: boolean) => boolean;
 }) {
   const router = useRouter();
   const authUser = useAuthStore((s) => s.user);
@@ -1590,7 +1590,7 @@ function RoomInner({
         title={roomTitle}
         connection={connectionFeedback}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
-        recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={onRejoin} /> : undefined}
+        recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={() => onRejoin(lynkRef.current.cameraEnabled)} /> : undefined}
         anonymous={joinAnonymous}
         isHost={isHost}
         participantCount={participantCount}
@@ -2000,7 +2000,7 @@ export function SneakyLynkRoomScreen() {
   const [accountGeneration, setAccountGeneration] = useState(0);
   const entryAccountEpochRef = useRef(0);
   const entryExitedRef = useRef(false);
-  const recoveringRef = useRef(false);
+  const recoveringRef = useRef<{ cameraOn: boolean } | null>(null);
   const joinIntentRef = useRef(0);
   useEffect(() => useAuthStore.subscribe((next, previous) => {
     if (authenticatedLynkAccount(next) === authenticatedLynkAccount(previous)) return;
@@ -2022,15 +2022,15 @@ export function SneakyLynkRoomScreen() {
   // Default true unless explicitly "0" (deep-link recipients omit it).
   const isServerRoom = !id.startsWith("space-") && id !== "my-room";
   const isCreator = isHostParam === "1";
-  // URL flags are navigation hints, never camera/microphone consent.
-  // Hosts and accepted co-hosts review their arrival just like guests.
+  // URL flags cannot start a device. Only the looked-up video room can
+  // start a local preview; everyone still reviews their arrival before publishing.
   const shouldGateJoin = isServerRoom;
   const scopeKey = JSON.stringify([id, accountKey, accountGeneration, shouldGateJoin]);
   const previousScopeKey = useRef(scopeKey);
   if (previousScopeKey.current !== scopeKey) {
     previousScopeKey.current = scopeKey;
     entryExitedRef.current = false;
-    recoveringRef.current = false;
+    recoveringRef.current = null;
     joinIntentRef.current += 1;
   }
   const entryScope = useRoomEntryScope(scopeKey);
@@ -2040,7 +2040,7 @@ export function SneakyLynkRoomScreen() {
   [accountKey, accountEpoch, entryScope.isCurrent]);
   const handleBack = useCallback(() => {
     entryExitedRef.current = true;
-    recoveringRef.current = false;
+    recoveringRef.current = null;
     joinIntentRef.current += 1;
     useRoomUIStore.getState().setPhase("looking-up");
     router.push(LYNKS_LIST_ROUTE);
@@ -2101,7 +2101,11 @@ export function SneakyLynkRoomScreen() {
         if (cancelled) return;
         setRoomSnapshot(room);
         setEntryIdentity(identity);
-        if (identity.kind === "active") useRoomUIStore.getState().setJoinAnonymous(identity.anonymous);
+        const entry = useRoomUIStore.getState();
+        if (identity.kind === "active") entry.setJoinAnonymous(identity.anonymous);
+        // New video entries preview locally by default. During explicit
+        // recovery retain the camera choice from the room, including off.
+        entry.setJoinCameraOn(room.hasVideo === true && (recoveringRef.current?.cameraOn ?? true));
         setPhase("prejoin");
       }
     })().catch(() => {
@@ -2122,7 +2126,7 @@ export function SneakyLynkRoomScreen() {
       const intent = ++joinIntentRef.current;
       guardVerified("sneaky_lynk", () => {
         if (!isCurrentEntry() || joinIntentRef.current !== intent || useRoomUIStore.getState().joinAnonymous !== anonymous) return;
-        if (completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin })) recoveringRef.current = false;
+        if (completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin })) recoveringRef.current = null;
       });
     },
     [guardVerified, isCurrentEntry],
@@ -2131,9 +2135,9 @@ export function SneakyLynkRoomScreen() {
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
   // Rejoin after the media connection gives up: the same lookup and pre-join
   // entry as a first visit, so the room is rechecked and media choices reviewed.
-  const handleRejoin = useCallback(() => {
+  const handleRejoin = useCallback((cameraOn = false) => {
     if (!isCurrentEntry()) return false;
-    recoveringRef.current = true;
+    recoveringRef.current = { cameraOn };
     setLookupFailed(false);
     setPhase("looking-up");
     setLookupAttempt(value => value + 1);
@@ -2190,7 +2194,7 @@ export function SneakyLynkRoomScreen() {
   if (shouldGateJoin && phase === "prejoin") {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
-        <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current} onJoin={handleJoin} />
+        <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />
       </RoomShell>
     );
   }

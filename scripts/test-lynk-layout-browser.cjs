@@ -92,7 +92,7 @@ const fixture = `
       const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
         .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: null }]));
       onMedia?.({ ...pendingConference, state: c.transport || 'live', isLive: true,
-        error: c.transport === 'error' ? 'SECRET relay error' : null, remote });
+        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled, remote });
     }, [c, onMedia]);
     return null;
   }
@@ -212,6 +212,26 @@ async function buildFixture() {
         return Promise.resolve(stream);
       };
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
+      if(location.search.includes('previewBlocked=1')) {
+        // Block both scripted and attribute autoplay before the React mount.
+        const media=HTMLMediaElement.prototype;
+        const src=Object.getOwnPropertyDescriptor(media,'srcObject');
+        Object.defineProperty(media,'srcObject',{...src,set(value){
+          if(this.getAttribute('aria-label')==='Your camera preview' && !f.allowPreviewPlay) {
+            this.autoplay=false;
+            this.removeAttribute('autoplay');
+          }
+          return src.set.call(this,value);
+        }});
+        const play=media.play;
+        media.play=function(...args) {
+          if(this.getAttribute('aria-label')==='Your camera preview' && !f.allowPreviewPlay) {
+            this.autoplay=false;
+            return Promise.reject(new DOMException('No autoplay','NotAllowedError'));
+          }
+          return play.apply(this,args);
+        };
+      }
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
       // Prejoin starts camera and microphone off; media=chosen is a person who turned both on.
       if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
@@ -2136,32 +2156,15 @@ async function entryIdentityCases(browser,url) {
 async function livePreviewCases(browser,url) {
   for(const [device,role] of [['small-phone','host'],['desktop','participant']]) {
     const c=cases.find(c=>c.name===device);
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+(role==='host'?'&isHost=1&identity=named':''));
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+(role==='host'?'&isHost=1&identity=named&previewBlocked=1':''));
     try {
       const setup=page.getByRole('region',{name:'Set up your Lynk'});
-      const camera=setup.getByRole('button',{name:'Turn camera on',exact:true});
+      const camera=setup.getByRole('button',{name:'Turn camera off',exact:true});
       const join=setup.getByRole('button',{name:'Join Lynk',exact:true});
-      await join.waitFor();
+      await camera.waitFor();
       assert.equal(await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).count(),0);
       const box=await camera.boundingBox();
-      assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera is reachable without scrolling on '+device);
-      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
-      if(role==='host') {
-        // Mimic a browser that rejects script autoplay but permits a real click.
-        await page.evaluate(()=>{
-          const play=HTMLMediaElement.prototype.play;
-          HTMLMediaElement.prototype.play=function(...args) {
-            if(this.getAttribute('aria-label')==='Your camera preview' &&
-                !window.fixture.allowPreviewPlay) {
-              this.pause();
-              this.autoplay=false;
-              return Promise.reject(new DOMException('No autoplay','NotAllowedError'));
-            }
-            return play.apply(this,args);
-          };
-        });
-      }
-      await camera.click();
+      assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera Off is reachable without scrolling on '+device);
       if(role==='host') {
         const play=setup.getByRole('button',{name:'Play preview',exact:true});
         await play.waitFor();
@@ -2193,12 +2196,15 @@ async function livePreviewCases(browser,url) {
       await page.locator('main[data-room-phase="connected"]').waitFor();
       await page.waitForFunction(()=>window.fixture.actions.includes('camera:true'));
       assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,track:window.fixture.previewTrack.readyState})),{joins:1,track:'ended'});
-      await page.evaluate(()=>window.fixture.configure({transport:'error'}));
+      // The desktop guest has turned off their in-room camera; the host
+      // still wants theirs. A fallback reconnect respects that distinction.
+      await page.evaluate(cameraEnabled=>window.fixture.configure({transport:'error',cameraEnabled}),role==='host');
       await page.getByRole('button',{name:'Rejoin this Lynk',exact:true}).click();
       await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).waitFor();
-      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,requests:window.fixture.previewRequests})),{joins:1,requests:1});
+      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,requests:window.fixture.previewRequests})),{joins:1,requests:role==='host'?2:1});
+      assert.equal(await setup.getByText('Camera ready',{exact:true}).count(),role==='host'?1:0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
-      console.log('PASS moving local camera preview and retained Join camera intent on '+device+' ('+role+')');
+      console.log('PASS default moving private preview, explicit consent, and retained camera choice when rejoining on '+device+' ('+role+')');
     } catch(error) { await evidence(page,'FAIL-live-preview-'+device,error);recordFailure('live-preview-'+device,error) } finally { await context.close() }
   }
 }

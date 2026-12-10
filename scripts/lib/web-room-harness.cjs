@@ -185,6 +185,41 @@ async function buildRoomBundle({ extraBoundaries = {}, forbidden = [] } = {}) {
   return cached.js;
 }
 
+// Local preview uses an inert synthetic track; never access a device here.
+function installCameraFixture(window) {
+  const requests = [];
+  Object.defineProperties(window.HTMLVideoElement.prototype, {
+    paused: { configurable: true, get() { return !this.playingFixture; } },
+    videoWidth: { configurable: true, get() { return this.playingFixture ? 320 : 0; } },
+    readyState: { configurable: true, get() { return this.playingFixture ? 2 : 0; } },
+  });
+  window.HTMLVideoElement.prototype.play = function () {
+    this.playingFixture = true;
+    this.dispatchEvent(new window.Event('playing'));
+    return Promise.resolve();
+  };
+  Object.defineProperty(window.navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: async () => [],
+      addEventListener() {}, removeEventListener() {},
+      getUserMedia: async (constraints) => {
+        const track = Object.assign(new window.EventTarget(), {
+          kind: 'video', readyState: 'live', muted: false, enabled: true, stops: 0,
+          stop() { this.stops++; this.readyState = 'ended'; },
+          getSettings: () => ({}),
+        });
+        const stream = Object.assign(new window.MediaStream(), {
+          track, getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [],
+        });
+        requests.push({ constraints, stream });
+        return stream;
+      },
+    },
+  });
+  return requests;
+}
+
 /** Mounts a fresh window with the room bundle evaluated; nothing is rendered yet. */
 async function openRoomWindow(options = {}) {
   const js = await buildRoomBundle(options);
@@ -194,8 +229,10 @@ async function openRoomWindow(options = {}) {
   window.addEventListener('error', (event) => errors.push(event.error?.stack || event.message));
   window.console.timeStamp = () => {};
   window.document.body.innerHTML = '<div id="root"></div>';
+  const cameraRequests = installCameraFixture(window);
   window.eval(js);
   const f = window.fixture;
+  f.cameraRequests = cameraRequests;
   const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
   const waitFor = async (predicate, message = 'web room fixture did not settle') => {
     const deadline = Date.now() + 3000;

@@ -10,24 +10,9 @@ const {openRoomWindow} = require('./lib/web-room-harness.cjs');
 // The web room's public entry: lookup, prejoin review, then admission. Server,
 // account and media are boundaries (scripts/lib/web-room-harness.cjs).
 async function roomEntryUsesServerModeAndCompletePreJoin() {
-  const fakeMedia = window => {
-    const requests = [];
-    Object.defineProperties(window.HTMLVideoElement.prototype,{
-      paused:{configurable:true,get(){return !this.playingFixture}},videoWidth:{configurable:true,get(){return this.playingFixture?320:0}},readyState:{configurable:true,get(){return this.playingFixture?2:0}}
-    });
-    window.HTMLVideoElement.prototype.play=function(){
-      this.playingFixture=true;
-      this.dispatchEvent(new window.Event('playing'));
-      return Promise.resolve();
-    };
-    const stream = () => { const track = new window.EventTarget(); Object.assign(track, {kind:'video', readyState:'live', muted:false, enabled:true, stops:0, stop(){this.stops++;this.readyState='ended'}, getSettings:()=>({})}); return Object.assign(new window.MediaStream(), {track, getTracks:()=>[track], getVideoTracks:()=>[track], getAudioTracks:()=>[]}); };
-    Object.defineProperty(window.navigator, 'mediaDevices', {configurable:true, value:{enumerateDevices:async()=>[], addEventListener(){}, removeEventListener(){},
-      getUserMedia:constraints=>{const s=stream();requests.push({constraints,stream:s});return Promise.resolve(s)}}});
-    return requests;
-  };
   const enter = async ({search, lookupHasVideo}) => {
     const h = await openRoomWindow();
-    const requests = fakeMedia(h.window);
+    const requests = h.f.cameraRequests;
     h.f.search = search; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo: lookupHasVideo};
     h.f.renderScreen();
     await h.waitFor(() => h.button('Join Lynk'), 'prejoin did not appear');
@@ -35,10 +20,11 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
   };
   // The server says audio-only while the link claims video: the room is audio-only.
   {
-    const {h} = await enter({search:'hasVideo=1', lookupHasVideo:false});
+    const {h, requests} = await enter({search:'hasVideo=1', lookupHasVideo:false});
     try {
       assert.match(h.text(), /An audio-only room\. Your camera stays off\./, 'server audio-only mode wins over hasVideo=1');
       assert.equal(h.button('Turn camera on'), undefined, 'no camera choice in an audio-only room');
+      assert.equal(requests.length, 0, 'an audio-only room never asks the browser for a camera');
       await h.click('Join Lynk');
       await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
       assert.equal(h.button('Cam off. Turn camera on'), undefined, 'the room has no camera control either');
@@ -51,17 +37,35 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
     const {h, requests} = await enter({search:'hasVideo=0', lookupHasVideo:true});
     try {
       assert.match(h.text(), /Check your camera and choose how you arrive\./, 'server video mode wins over hasVideo=0');
-      await h.click('Turn camera on');
-      await h.waitFor(() => /Camera ready/.test(h.text()), 'camera preview did not start playing');
+      await h.waitFor(() => /Camera ready/.test(h.text()), 'the private preview must start without a camera-button click');
+      assert.deepEqual(requests.map(r=>h.plain(r.constraints)), [{video:true,audio:false}], 'one camera-only request on entry');
+      assert.equal(h.f.joins.length, 0, 'automatic preview cannot admit anyone');
+      assert.equal(h.f.callsOf('setCameraEnabled').length, 0, 'the local preview is not a publishing request');
+      assert.match(h.text(), /Microphone muted/);
       // Anonymous was chosen at review time, so admission must carry it.
       await h.click('Join anonymously');
       await h.click('Join Anonymously');
       await h.waitFor(() => h.f.joins.length === 1, 'join was not requested');
       assert.equal(h.f.joins[0].anonymous, true, 'the reviewed anonymous choice reaches admission');
+      assert.equal(requests.length, 1, 'rendering and changing identity do not ask for another preview');
       assert.equal(requests[0].stream.track.stops, 1, 'prepareJoin stops the preview before the room takes over');
       await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
       assert.ok(h.button('Cam off. Turn camera on'), 'the room has a camera control');
       assert.deepEqual(h.plain(h.f.callsOf('setCameraEnabled')[0]), ['setCameraEnabled', true], 'the reviewed camera choice opens the camera once publishing starts');
+    } finally { await h.close(); }
+  }
+  // Camera Off is sticky through preview updates and through admission.
+  {
+    const {h, requests} = await enter({search:'', lookupHasVideo:true});
+    try {
+      await h.click('Turn camera off');
+      await h.waitFor(() => requests[0].stream.track.stops === 1);
+      await h.click('Join anonymously');
+      assert.equal(requests.length, 1, 'later changes must not reopen a camera the person turned off');
+      await h.click('Join Anonymously');
+      await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'));
+      assert.equal(h.f.uiStore.getState().joinCameraOn, false);
+      assert.ok(h.f.callsOf('setCameraEnabled').every(([, value]) => value === false));
     } finally { await h.close(); }
   }
   // A verification that finishes after the person went back must not join.
@@ -134,8 +138,7 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
   const button=name=>Array.from(window.document.querySelectorAll('button')).find(b=>b.textContent===name||b.getAttribute('aria-label')===name);
   try {
     window.eval(result.outputFiles[0].text);await tick();const f=window.fixture;
-    // Nothing captures until the person chooses it, as on native. The preview
-    // says the camera is off and the labelled toggles say how to turn each on.
+    // The component alone does not choose intent; the verified room lookup starts it.
     assert.equal(requests.length,0,'mount opens no capture');assert.equal(f.store.getState().joinCameraOn,false);assert.equal(f.store.getState().joinMicOn,false);assert.equal(window.document.querySelector('video'),null);
     assert.match(body(),/Camera off/);assert.match(body(),/Turn it on to check your preview/);assert.match(body(),/join with your camera off/);assert.match(body(),/Microphone muted/);
     for(const name of ['Turn camera on','Unmute microphone']){assert.equal(button(name).getAttribute('aria-pressed'),'false',name+' starts off');assert.equal(button(name).textContent,name,name+' is the visible label too');}
@@ -147,28 +150,28 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
     button('Join without camera').click();await tick();assert.equal(f.joins[0].camera,false);const late=media();requests[0].resolve(late);await tick();assert.equal(late.track.stops,1);assert.equal(window.document.querySelector('video'),null);
     // Audio rooms never open capture, even when the person chose their camera.
     f.hide();await tick();chooseMedia();f.render(false);await tick();assert.equal(requests.length,1);assert.equal(button('Turn camera off'),undefined);assert.match(body(),/Audio-only Lynk/);button('Mute microphone').click();await tick();button('Join Lynk').click();assert.equal(f.joins.at(-1).camera,false);assert.equal(f.joins.at(-1).mic,false);
-    // StrictMode's obsolete request cannot replace the current preview.
-    f.hide();await tick();chooseMedia();f.render(true,true);await wait(()=>requests.length===3);const obsolete=media();requests[1].resolve(obsolete);const current=media();requests[2].resolve(current);await wait(()=>/Camera ready/.test(body()));assert.equal(obsolete.track.stops,1);assert.equal(current.track.stops,0);assert.match(body(),/Camera ready/);
+    // StrictMode replays setup, but the discarded effect never asks for permission.
+    f.hide();await tick();chooseMedia();f.render(true,true);await wait(()=>requests.length===2);const current=media();requests[1].resolve(current);await wait(()=>/Camera ready/.test(body()));assert.equal(requests.length,2,'one request for the surviving mount');assert.equal(current.track.stops,0);
     // A denied verification gate leaves the working preview intact.
     f.gate='deny';button('Join Lynk').click();await tick();assert.equal(current.track.stops,0);assert.ok(window.document.querySelector('video'));
     // Track interruption/recovery is reflected rather than a lying ready badge.
     current.track.muted=true;current.track.dispatchEvent(new window.Event('mute'));await tick();assert.match(body(),/Camera unavailable/);current.track.muted=false;current.track.dispatchEvent(new window.Event('unmute'));await wait(()=>/Camera ready/.test(body()));
     f.gate='defer';button('Join Lynk').click();await tick();button('Turn camera off').click();await tick();const accepted=f.pending.shift();accepted();accepted();await tick();assert.equal(f.joins.length,3,'duplicate verification acceptance commits once');assert.equal(f.joins.at(-1).camera,false,'later camera-off choice wins over old gate callback');assert.ok(current.track.stops>=1);
     // Error-specific guidance + explicit retry; no microphone is acquired.
-    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===4);requests[3].reject(Object.assign(new Error('opaque SDK message'),{name:'NotAllowedError'}));await wait(()=>button('Retry camera'));assert.match(body(),/Camera access is blocked/);assert.doesNotMatch(body(),/opaque SDK/);button('Retry camera').click();await wait(()=>requests.length===5);const retry=media();playbackBlocked=true;requests[4].resolve(retry);await wait(()=>button('Play preview'));assert.equal(window.document.querySelector('[role=alert]'),null);
+    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===3);requests[2].reject(Object.assign(new Error('opaque SDK message'),{name:'NotAllowedError'}));await wait(()=>button('Retry camera'));assert.match(body(),/Camera access is blocked/);assert.doesNotMatch(body(),/opaque SDK/);await tick();assert.equal(requests.length,3,'permission denial never triggers an automatic retry');button('Retry camera').click();await wait(()=>requests.length===4);const retry=media();playbackBlocked=true;requests[3].resolve(retry);await wait(()=>button('Play preview'));assert.equal(window.document.querySelector('[role=alert]'),null);
     assert.doesNotMatch(body(),/Camera ready/,'a live track with autoplay refused is not a preview');assert.ok(button('Join without camera'));
-    assert.equal(requests.length,5,'playback fallback does not acquire a second camera');
-    playbackBlocked=false;button('Play preview').click();await wait(()=>/Camera ready/.test(body()));assert.equal(requests.length,5);
+    assert.equal(requests.length,4,'playback fallback does not acquire a second camera');
+    playbackBlocked=false;button('Play preview').click();await wait(()=>/Camera ready/.test(body()));assert.equal(requests.length,4);
     // Accessible anonymity switch and accepted Join preserve reviewed choices.
     assert.equal(button('Join anonymously').getAttribute('aria-checked'),'false');button('Join anonymously').click();await tick();assert.equal(button('Join anonymously').getAttribute('aria-checked'),'true');f.gate='allow';button('Join Anonymously').click();await tick();assert.deepEqual({...f.joins.at(-1)},{anonymous:true,camera:true,mic:true});assert.ok(retry.track.stops>=1);
     // Leaving while capture is in flight disposes its eventual stream.
-    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===6);f.hide();await tick();const abandoned=media();requests[5].resolve(abandoned);await tick();assert.equal(abandoned.track.stops,1);
+    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===5);f.hide();await tick();const abandoned=media();requests[4].resolve(abandoned);await tick();assert.equal(abandoned.track.stops,1);
     // Reverse-order camera toggles retain only the latest device request.
-    chooseMedia();f.render();await wait(()=>requests.length===7);button('Turn camera off').click();await tick();button('Turn camera on').click();await wait(()=>requests.length===8);const newer=media();requests[7].resolve(newer);await wait(()=>window.document.querySelector('video'));const older=media();requests[6].resolve(older);await tick();assert.equal(older.track.stops,1);assert.equal(newer.track.stops,0);
+    chooseMedia();f.render();await wait(()=>requests.length===6);button('Turn camera off').click();await tick();button('Turn camera on').click();await wait(()=>requests.length===7);const newer=media();requests[6].resolve(newer);await wait(()=>window.document.querySelector('video'));const older=media();requests[5].resolve(older);await tick();assert.equal(older.track.stops,1);assert.equal(newer.track.stops,0);
     // An ended track cannot slip through Join before React handles its event.
     newer.track.readyState='ended';newer.track.dispatchEvent(new window.Event('ended'));await wait(()=>button('Join without camera'));button('Join without camera').click();await tick();assert.equal(f.joins.at(-1).camera,false);
     // Old account/room verification callbacks cannot touch a newer preview.
-    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===9);const beforeNavigation=media();requests[8].resolve(beforeNavigation);await wait(()=>/Camera ready/.test(body()));f.gate='defer';button('Join Lynk').click();await tick();const stale=f.pending.shift();const count=f.joins.length;f.scope++;f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===10);const afterNavigation=media();requests[9].resolve(afterNavigation);await wait(()=>window.document.querySelector('video'));stale();await tick();assert.equal(f.joins.length,count);assert.equal(afterNavigation.track.stops,0);assert.equal(f.store.getState().phase,'prejoin');f.hide();await tick();
+    f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===8);const beforeNavigation=media();requests[7].resolve(beforeNavigation);await wait(()=>/Camera ready/.test(body()));f.gate='defer';button('Join Lynk').click();await tick();const stale=f.pending.shift();const count=f.joins.length;f.scope++;f.hide();await tick();chooseMedia();f.render();await wait(()=>requests.length===9);const afterNavigation=media();requests[8].resolve(afterNavigation);await wait(()=>window.document.querySelector('video'));stale();await tick();assert.equal(f.joins.length,count);assert.equal(afterNavigation.track.stops,0);assert.equal(f.store.getState().phase,'prejoin');f.hide();await tick();
     // No mediaDevices (insecure/unsupported browser) is a usable recovery UI.
     Object.defineProperty(window.navigator,'mediaDevices',{value:undefined});chooseMedia();f.render();await wait(()=>button('Retry camera'));assert.match(body(),/camera couldn't start/);
     f.hide();await tick();f.store.getState().reset();f.store.getState().setJoinAnonymous(false);f.render(false,false,{kind:'active',anonymous:true,anonLabel:'Anon 07'});await tick();assert.match(body(),/Joining as Anon 07/);assert.equal(button('Join anonymously'),undefined);assert.equal(button('Rejoin Lynk'),undefined);f.gate='allow';button('Join Anonymously').click();await tick();assert.equal(f.joins.at(-1).anonymous,true);
