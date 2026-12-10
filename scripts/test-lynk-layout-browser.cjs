@@ -92,7 +92,8 @@ const fixture = `
       const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
         .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: null }]));
       onMedia?.({ ...pendingConference, state: c.transport || 'live', isLive: true,
-        error: c.transport === 'error' ? 'SECRET relay error' : null, remote });
+        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled,
+        localStream: c.localPreview ? streamFor(localUser.id) : null, remote });
     }, [c, onMedia]);
     return null;
   }
@@ -212,6 +213,30 @@ async function buildFixture() {
         return Promise.resolve(stream);
       };
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
+      if(location.search.includes('previewBlocked=1')) {
+        // Block both scripted and attribute autoplay before the React mount.
+        // Unlock on the actual button event, not before Playwright clicks it.
+        document.addEventListener('click',event=>{
+          if(event.target.closest?.('button')?.textContent.trim()==='Play preview')f.allowPreviewPlay=true;
+        },{capture:true});
+        const media=HTMLMediaElement.prototype;
+        const src=Object.getOwnPropertyDescriptor(media,'srcObject');
+        Object.defineProperty(media,'srcObject',{...src,set(value){
+          if(this.getAttribute('aria-label')==='Your camera preview' && !f.allowPreviewPlay) {
+            this.autoplay=false;
+            this.removeAttribute('autoplay');
+          }
+          return src.set.call(this,value);
+        }});
+        const play=media.play;
+        media.play=function(...args) {
+          if(this.getAttribute('aria-label')==='Your camera preview' && !f.allowPreviewPlay) {
+            this.autoplay=false;
+            return Promise.reject(new DOMException('No autoplay','NotAllowedError'));
+          }
+          return play.apply(this,args);
+        };
+      }
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
       // Prejoin starts camera and microphone off; media=chosen is a person who turned both on.
       if(location.search.includes('media=chosen')){useRoomUIStore.getState().setJoinCameraOn(true);useRoomUIStore.getState().setJoinMicOn(true);}
@@ -824,6 +849,14 @@ async function panelCases(browser,url) {
       await page.mouse.click(micBox.x+micBox.width/2,micBox.y+micBox.height/2);await tick(page);
       assert.deepEqual(await actions(page),before,c.name+': the microphone cannot be toggled through an open dialog');
       if(await chat.count()===0){await chatToggle.click();await chat.waitFor();}
+      // The pointer can hit a composer control in the owning sheet on a
+      // phone. That may open the emoji disclosure, but never the room mic.
+      const emojiTray=chat.getByRole('group',{name:'Choose an emoji',exact:true});
+      if(await emojiTray.count()){
+        await page.keyboard.press('Escape');
+        await emojiTray.waitFor({state:'detached'});
+        assert.equal(await chat.count(),1,c.name+': Escape closes the inner disclosure first');
+      }
       // Escape closes from anywhere, because the dialog owns the keyboard.
       await page.evaluate(()=>document.activeElement?.blur());
       await page.keyboard.press('Escape');
@@ -1258,6 +1291,37 @@ async function assertMediaFollowsDecode(page,label) {
 }
 
 async function tileChromeCases(browser,url) {
+  // The phone duo stages a floating self thumbnail. Its framing action never
+  // paints over that thumbnail or reattaches either participant's video.
+  {
+    const c={name:'floating-self-controls',width:390,height:844,touch:true};
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:2,localPreview:true,cameraEnabled:true}));
+      const card=page.locator('[data-stage-card="local"]');
+      const media=card.locator('[data-tile="local"] video');
+      const more=card.locator('[data-floating-video-controls]');
+      await more.waitFor();await media.waitFor();
+      assert.equal(await page.locator('[data-stage-mode="duo"]').count(),1);
+      assert.equal(await card.locator('[data-tile] button').count(),0,'no expand or framing button on floating video');
+      const target=await more.boundingBox(), video=await media.boundingBox();
+      assert.ok(target.width>=44&&target.height>=44&&target.x+target.width<=video.x,'video controls are a reachable target beside the thumbnail');
+      await assertReachable(more,c.name+' thumbnail controls');
+      const mounted=await media.elementHandle();
+      const count=await page.evaluate(()=>window.fixture.attachments.length);
+      const label=await more.getAttribute('aria-label');
+      await more.tap();
+      const panel=roomPanel(page,{name:label,exact:true});await panel.waitFor();
+      await panel.getByRole('button',{name:/Show .*whole picture/i}).tap();
+      assert.equal(await card.locator('[data-tile]').getAttribute('data-video-fit'),'contain');
+      await panel.getByRole('button',{name:'Close',exact:true}).tap();
+      assert.equal(await more.getAttribute('aria-expanded'),'false');
+      assert.equal(await media.evaluate((el,original)=>el===original,mounted),true,'framing never remounts the thumbnail');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'framing never detaches a stream');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS floating phone self-view: camera picture clear, framing action beside it, controls intact, no media reattachment');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
@@ -1425,7 +1489,7 @@ async function groupTileAction(page,card,name) {
 
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
-  const c={...viewport,name:'large-room-'+viewport.name};
+  const c={...viewport,name:'large-room-'+viewport.name,touch:viewport.name==='notched-phone'};
   const {page,context,errors}=await createPage(browser,url,c,'host');
   try {
     // 30 people, two of them hosts: the local host and Participant 01.
@@ -1464,6 +1528,32 @@ async function groupStageCase(browser,url) {
     await assertFullyVisibleCard(page.locator('[data-stage-card="publisher-01"]'),c.name+' co-host');
     const hostsBand=page.locator('[data-stage-page-band] [aria-live="polite"]');
     if(await hostsBand.count())assert.match(await hostsBand.textContent(),/^Guests 1 to \d+ of 28$/,c.name+': the Hosts view pages guests');
+    }
+    if(c.touch&&!hostsFallback) {
+      // Physical touch input through Chromium, not manually dispatched pointer
+      // events. The browser used to cancel the gesture instead of paging.
+      const host=page.locator('[data-stage-card="local"]');
+      const stationary=await host.boundingBox();
+      const box=await stage.boundingBox();
+      const guest=await page.locator('[data-stage-card][data-on-page="true"]:not([data-stage-card="local"]):not([data-stage-card="publisher-01"])').first().boundingBox();
+      assert.ok(stationary&&box&&guest,'mobile host and guest tiles render');
+      const y=Math.round(guest.y+guest.height/2);
+      const cdp=await context.newCDPSession(page);
+      try {
+        const drag=async forward=>{
+          const start=Math.round(forward?box.x+box.width-20:box.x+20);
+          const end=Math.round(forward?box.x+20:box.x+box.width-20);
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
+          for(let step=1;step<=8;step++) {
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round(start+(end-start)*step/8),y}]});
+          }
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          await page.waitForFunction(pageIndex=>document.querySelector('[data-stage-view]')?.getAttribute('data-stage-page')===pageIndex,forward?'1':'0');
+          assert.deepEqual(await host.boundingBox(),stationary,'host remains stationary while guests page');
+        };
+        await drag(true);
+        await drag(false);
+      } finally {await cdp.detach();}
     }
     await assertMediaFollowsDecode(page,c.name+' Hosts view');
     await evidence(page,'web-'+c.name+'-hosts');
@@ -2136,38 +2226,24 @@ async function entryIdentityCases(browser,url) {
 async function livePreviewCases(browser,url) {
   for(const [device,role] of [['small-phone','host'],['desktop','participant']]) {
     const c=cases.find(c=>c.name===device);
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+(role==='host'?'&isHost=1&identity=named':''));
+    // Chromium CI also covers forced denial. An alternate browser run can
+    // exercise its real muted autoplay policy instead of emulating denial.
+    const forceAutoplayDenied=role==='host'&&process.env.LYNK_LAYOUT_NATIVE_AUTOPLAY!=='1';
+    const hints=(role==='host'?'&isHost=1&identity=named':'')+(forceAutoplayDenied?'&previewBlocked=1':'');
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+hints);
     try {
       const setup=page.getByRole('region',{name:'Set up your Lynk'});
-      const camera=setup.getByRole('button',{name:'Turn camera on',exact:true});
+      const camera=setup.getByRole('button',{name:'Turn camera off',exact:true});
       const join=setup.getByRole('button',{name:'Join Lynk',exact:true});
-      await join.waitFor();
+      await camera.waitFor();
       assert.equal(await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).count(),0);
       const box=await camera.boundingBox();
-      assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera is reachable without scrolling on '+device);
-      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
-      if(role==='host') {
-        // Mimic a browser that rejects script autoplay but permits a real click.
-        await page.evaluate(()=>{
-          const play=HTMLMediaElement.prototype.play;
-          HTMLMediaElement.prototype.play=function(...args) {
-            if(this.getAttribute('aria-label')==='Your camera preview' &&
-                !window.fixture.allowPreviewPlay) {
-              this.pause();
-              this.autoplay=false;
-              return Promise.reject(new DOMException('No autoplay','NotAllowedError'));
-            }
-            return play.apply(this,args);
-          };
-        });
-      }
-      await camera.click();
-      if(role==='host') {
+      assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera Off is reachable without scrolling on '+device);
+      if(forceAutoplayDenied) {
         const play=setup.getByRole('button',{name:'Play preview',exact:true});
         await play.waitFor();
         assert.equal(await setup.getByText('Camera ready',{exact:true}).count(),0);
         await setup.getByRole('button',{name:'Join without camera',exact:true}).waitFor();
-        await page.evaluate(()=>window.fixture.allowPreviewPlay=true);
         await play.click();
       }
       await setup.getByText('Camera ready',{exact:true}).waitFor();
@@ -2178,10 +2254,11 @@ async function livePreviewCases(browser,url) {
         pixels.drawImage(video,0,0);
         return {joins:f.joinCalls,broadcasts:f.publishRequests||0,requests:f.previewRequests,
           local:video.muted&&video.playsInline&&!video.paused&&video.videoWidth===240&&video.srcObject.getAudioTracks().length===0,
+          inlineOnly:video.hasAttribute('disablepictureinpicture'),
           rgba:Array.from(pixels.getImageData(20,20,1,1).data)};
       });
       const {rgba,...boundary}=beforeJoin;
-      assert.deepEqual(boundary,{joins:0,broadcasts:0,requests:1,local:true});
+      assert.deepEqual(boundary,{joins:0,broadcasts:0,requests:1,local:true,inlineOnly:true});
       assert.equal(rgba[3],255,'video has decoded a frame');
       await page.waitForFunction(initial=>{
         const video=document.querySelector('video[aria-label="Your camera preview"]');
@@ -2193,12 +2270,15 @@ async function livePreviewCases(browser,url) {
       await page.locator('main[data-room-phase="connected"]').waitFor();
       await page.waitForFunction(()=>window.fixture.actions.includes('camera:true'));
       assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,track:window.fixture.previewTrack.readyState})),{joins:1,track:'ended'});
-      await page.evaluate(()=>window.fixture.configure({transport:'error'}));
+      // The desktop guest has turned off their in-room camera; the host
+      // still wants theirs. A fallback reconnect respects that distinction.
+      await page.evaluate(cameraEnabled=>window.fixture.configure({transport:'error',cameraEnabled}),role==='host');
       await page.getByRole('button',{name:'Rejoin this Lynk',exact:true}).click();
       await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).waitFor();
-      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,requests:window.fixture.previewRequests})),{joins:1,requests:1});
+      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,requests:window.fixture.previewRequests})),{joins:1,requests:role==='host'?2:1});
+      assert.equal(await setup.getByText('Camera ready',{exact:true}).count(),role==='host'?1:0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
-      console.log('PASS moving local camera preview and retained Join camera intent on '+device+' ('+role+')');
+      console.log('PASS default moving private preview, explicit consent, and retained camera choice when rejoining on '+device+' ('+role+')');
     } catch(error) { await evidence(page,'FAIL-live-preview-'+device,error);recordFailure('live-preview-'+device,error) } finally { await context.close() }
   }
 }
@@ -2357,6 +2437,59 @@ async function roomReportCases(browser,url) {
   }
 }
 
+async function chatEmojiCases(browser,url) {
+  const sizes=[
+    {name:'emoji-short-phone',width:320,height:568,touch:true},
+    {name:'emoji-notched-phone',width:390,height:844,touch:true,insets:{top:47,bottom:34,left:0,right:0}},
+    {name:'emoji-desktop',width:1440,height:900},
+  ];
+  for(const c of sizes) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.getByRole('button',{name:'Chat',exact:true}).click();
+      const panel=roomPanel(page,{name:'Chat',exact:true});
+      await panel.waitFor();
+      const input=panel.getByRole('textbox',{name:'Message'});
+      const trigger=panel.getByRole('button',{name:'Add emoji',exact:true});
+      const emoji='👩🏽‍💻';
+      const body='Hi '+emoji+'team!';
+      await input.fill('Hi team!');
+      await input.evaluate(element=>element.setSelectionRange(3,3));
+      await trigger.click();
+      const tray=panel.getByRole('group',{name:'Choose an emoji'});
+      await tray.waitFor();
+      assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+      await assertReachable(trigger,c.name+' emoji trigger');
+      for(const control of [trigger,input,panel.getByRole('button',{name:'Send message',exact:true})]){
+        const [box]=await dimensions(control);const [within]=await dimensions(panel);
+        assertContained([box],{left:within.x,top:within.y,right:within.right,bottom:within.bottom},c.name+' composer');
+        assert.ok(box.height>=44,c.name+' composer touch target');
+      }
+      assert.equal(await tray.getByRole('button',{name:'Heart',exact:true}).evaluate(el=>el===document.activeElement),true,'opening puts focus in the picker');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await tray.getByRole('button',{name:'Fire',exact:true}).evaluate(el=>el===document.activeElement),true,'arrows move palette focus');
+      await page.keyboard.press('Escape');
+      await tray.waitFor({state:'detached'});
+      assert.equal(await panel.count(),1,'Escape closes emoji without closing Chat');
+      assert.equal(await trigger.evaluate(el=>el===document.activeElement),true,'Escape returns focus');
+      await trigger.click();
+      await evidence(page,'web-'+c.name+'-picker');
+      await tray.getByRole('button',{name:'Technologist, medium skin tone',exact:true}).click();
+      assert.equal(await input.inputValue(),body,'complete emoji inserted at cursor');
+      assert.equal(await input.evaluate(el=>el===document.activeElement),true,'focus returns to composer');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.sent),[],'emoji selection does not send');
+      await panel.getByRole('button',{name:'Send message',exact:true}).click();
+      await page.waitForFunction((body)=>window.fixture.sent.includes(body),body);
+      assert.deepEqual(await page.evaluate(()=>window.fixture.sent),[body],'same Unicode sequence sent once');
+      await panel.getByText(body,{exact:true}).waitFor();
+      await evidence(page,'web-'+c.name+'-sent');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS chat emoji '+c.name+': bounds, focus, cursor insertion, whole glyph and one send');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error);}
+    finally {await context.close();}
+  }
+}
+
 async function main() {
   const assets=await buildFixture();
   if(process.argv.includes('--build-only')) {
@@ -2409,7 +2542,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');

@@ -82,8 +82,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
     });
   };
   const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8] focus-visible:outline-offset-2";
-  // Off is the default, not a fault, so it is drawn neutral with the action
-  // as its label; on adds the accent. Same treatment as the native prejoin.
+  // Off is a choice, not a fault. Show the action and keep the toggle neutral.
   const toggle = `flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors motion-reduce:transition-none ${focus}`;
   const toggleOn = "bg-[#379ED8]/10 ring-1 ring-inset ring-[#379ED8]/50 hover:bg-[#379ED8]/15";
   const toggleOff = "bg-white/10 hover:bg-white/15";
@@ -96,7 +95,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         <p className="mb-5 mt-2 text-sm text-white/60">{roomHasVideo ? "Check your camera and choose how you arrive." : "An audio-only room. Your camera stays off."}</p>
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
           <div className={roomHasVideo ? "relative aspect-[4/3] w-full" : "relative aspect-video w-full"}>
-            {stream ? <video ref={videoRef} autoPlay playsInline muted aria-label="Your camera preview"
+            {stream ? <video ref={videoRef} autoPlay playsInline muted disablePictureInPicture aria-label="Your camera preview"
               onPlaying={event => { if (isPreviewPlaying(event.currentTarget, stream)) setPlayback({ stream, state: "playing" }); }}
               onPause={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}
               onError={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}
@@ -178,6 +177,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         <div aria-live="polite" className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/70">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-white/50">Your arrival</p>
           <p className="flex items-center gap-2">{cameraReady ? <Video size={16} aria-hidden="true" /> : <VideoOff size={16} aria-hidden="true" />}{roomHasVideo ? cameraReady ? "Camera ready" : "You'll join with your camera off" : "Camera off for this audio room"}</p>
+          {cameraReady ? <p className="mt-1 pl-6 text-xs leading-5 text-white/60">Others can see your camera only after you join.</p> : null}
           <p className="mt-1 flex items-center gap-2">{micOn ? <Mic size={16} aria-hidden="true" /> : <MicOff size={16} aria-hidden="true" />}{micOn ? "Mic on if your room role allows it" : "Microphone muted"}</p>
           <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? `You'll appear as ${(identity?.kind === "active" && identity.anonLabel) || "Anon"}` : "You'll join with your profile"}</p>
         </div>

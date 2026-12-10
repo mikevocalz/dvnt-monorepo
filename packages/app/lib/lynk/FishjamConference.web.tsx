@@ -360,12 +360,58 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     if (!enabled) stopDevices.current.microphone();
     setMicEnabled(enabled);
   }, []);
+  const offlineRecovery = useRef<{ sawInterruption: boolean; onlineAt: number | null } | null>(null);
   const retryMedia = useCallback(() => {
     if (!alive.current || terminated.current) return;
+    offlineRecovery.current = null;
     close();
     setConnectionError("Reconnecting video…");
     refreshGrant();
   }, [close, refreshGrant]);
+
+  // The SDK retries briefly. If retries expire while the browser is offline,
+  // allow one fresh admission after recovery. Keep the outage pending if
+  // online arrives before terminal failure or while the room is hidden.
+  useEffect(() => {
+    const healthy = joined && !reconnecting && !connectionError;
+    const offline = () => {
+      if (!offlineRecovery.current || offlineRecovery.current.onlineAt !== null) {
+        offlineRecovery.current = { sawInterruption: !healthy, onlineAt: null };
+      }
+    };
+    const recover = () => {
+      const outage = offlineRecovery.current;
+      if (!outage) return;
+      if (!navigator.onLine) {
+        if (!healthy) outage.sawInterruption = true;
+        return;
+      }
+      const now = Date.now();
+      outage.onlineAt ??= now;
+      // A browser notice can leave transport healthy. Don't retry a later
+      // unrelated provider failure as part of an old, uneventful outage.
+      if (!outage.sawInterruption && now - outage.onlineAt > 15_000) {
+        offlineRecovery.current = null;
+        return;
+      }
+      if (healthy) {
+        if (outage.sawInterruption) offlineRecovery.current = null;
+        return;
+      }
+      outage.sawInterruption = true;
+      if (connectionError && !reconnecting && !document.hidden) retryMedia();
+    };
+    if (!navigator.onLine) offline();
+    recover();
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
+    return () => {
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
+    };
+  }, [connectionError, joined, reconnecting, retryMedia]);
   // Server-driven voice activity for the remote peers this room admits.
   const vadPeerIds = useMemo(() => authorizedPeerIds.split("\n").filter((id) => id && id !== grant.peerId) as PeerId[],
     [authorizedPeerIds, grant.peerId]);

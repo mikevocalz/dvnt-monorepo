@@ -64,6 +64,8 @@ export type Tile = {
 export const TILE_CONTROL_REVEAL =
   "opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[controls=open]/tile:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:group-focus-within/tile:pointer-events-auto [@media(hover:none)]:group-data-[controls=open]/tile:pointer-events-auto";
 
+export const TILE_CONTROL_SURFACE = "border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
+
 export const REACTION_EMOJIS = ["❤️", "🔥", "👏", "😮", "😂", "🙌"];
 
 export function VideoTile({
@@ -407,6 +409,7 @@ export function StageTile({
   actions,
   controlsOpen = false,
   panelOpen = false,
+  controlsOutside = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -415,6 +418,8 @@ export function StageTile({
   /** A touch viewer opened this tile's controls. */
   controlsOpen?: boolean;
   panelOpen?: boolean;
+  /** The floating self-view uses a trigger beside the tile. */
+  controlsOutside?: boolean;
   onToggleControls?: (compact: boolean) => void;
 }) {
   const tileRef = useRef<HTMLDivElement | null>(null);
@@ -458,7 +463,7 @@ export function StageTile({
   const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
   const controlCount = 1 + Number(!!actions) + Number(hasVideo);
   const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
-  const compactControls = panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
+  const compactControls = controlsOutside || panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
     tileSize.height < 6 + rowsNeeded * 48 - 4);
   const videoActions = (
     <>
@@ -470,7 +475,7 @@ export function StageTile({
             aria-pressed={fitVideo}
             title="Show whole picture · only changes your view"
             onClick={() => toggleWholePicture(roomId, tile.key)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}
           >
             <Scan size={16} aria-hidden="true" />
           </button>
@@ -515,7 +520,7 @@ export function StageTile({
           keyboard and screen-reader users; the width cap keeps wrapped controls
           clear of the status badge in the opposite corner. */}
       <div className="absolute right-1 top-1 z-10 flex max-w-[calc(100%-2.75rem)] flex-row-reverse flex-wrap gap-1">
-        {hasControls && onToggleControls ? (
+        {hasControls && onToggleControls && !controlsOutside ? (
           <button
             type="button"
             aria-label={`Video controls for ${tile.name}`}
@@ -528,7 +533,7 @@ export function StageTile({
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
+            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}>
               <Ellipsis size={16} aria-hidden="true" />
             </span>
           </button>

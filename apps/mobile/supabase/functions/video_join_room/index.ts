@@ -5,7 +5,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { provisionCallMedia } from "../_shared/call-media.ts";
-import { resolveEventRoomAccess } from "../_shared/event-access.ts";
+import { eventRoomDeadline, resolveEventRoomAccess } from "../_shared/event-access.ts";
+import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
@@ -365,6 +366,22 @@ Deno.serve(async (req) => {
         }
       }
 
+      // A host can start this event by joining its room URL. Apply verified
+      // ticket capacity before creating its first conference; the later
+      // lifecycle start can't resize a conference that already exists.
+      if (useRtc && !room.fishjam_room_id && isEventHost && eventAccess.event) {
+        try {
+          const limits = await applyPaidEventLynkLimits(supabase, eventAccess.event);
+          if (limits.applied && limits.seats !== undefined) {
+            room.max_participants = limits.seats;
+            const deadline = eventRoomDeadline(eventAccess.event, { ends_at: null });
+            room.ends_at = deadline === null ? null : new Date(deadline).toISOString();
+          }
+        } catch {
+          return errorResponse("internal_error", "Could not prepare paid event admission. Try joining again.");
+        }
+      }
+
       if (!room.is_public && !eventAccess.linked) {
         const hasPriorAccess = !!existingMember &&
           existingMember.status !== "banned" &&
@@ -519,7 +536,7 @@ Deno.serve(async (req) => {
             endsAt: room.ends_at ?? null,
             fishjamRoomId: grant.roomId,
             fishjamAppId,
-            hasVideo: true,
+            hasVideo: room.has_video === true,
             isPublic: room.is_public === true,
             topic: room.topic || "",
             description: room.description || "",

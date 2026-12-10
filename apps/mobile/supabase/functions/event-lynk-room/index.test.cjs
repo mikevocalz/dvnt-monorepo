@@ -521,6 +521,9 @@ function joinHarness({
     } },
     'call-media.ts': { provisionCallMedia: async () => { throw new Error('a Lynk join never provisions call media'); } },
     'event-lynk-host.ts': loadShared('event-lynk-host.ts'),
+    // The join handler imports the same paid capacity helper as direct Start.
+    // This fixture exercises a bound conference, so it must not resize it.
+    'event-lynk-entitlement.ts': loadShared('event-lynk-entitlement.ts'),
     'lynk-seat-recovery.ts': loadShared('lynk-seat-recovery.ts'),
     'lynk-rtc-media.ts': rtcMedia,
     'call-capacity.ts': loadShared('call-capacity.ts'),

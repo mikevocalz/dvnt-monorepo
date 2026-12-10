@@ -18,11 +18,11 @@ const host = load('../_shared/event-lynk-host.ts');
 const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
 const rtcMedia = require('../_shared/lynk-rtc-media.ts');
 
-function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {}, transport = 'fishjam-webrtc' } = {}) {
-  const calls = { provision: 0, start: 0, admit: 0, fetch: 0 };
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false } = {}) {
+  const calls = { provision: 0, start: 0, admit: 0, fetch: 0, steps: [] };
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
-    room_kind: 'lynk', is_public: false, has_video: false, app_only: true, max_participants: 50,
+    room_kind: 'lynk', is_public: false, has_video: hasVideo, app_only: appOnly, max_participants: oldCapacity, fishjam_room_id: providerRoom,
     media_transport: transport, title: 'Late show' };
   const event = { id: 9, host_id: 'event-owner', lynk_room_id: room.uuid };
   const db = {
@@ -55,16 +55,21 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
         ...rtcMedia,
         provisionLynkRtc: async params => {
           calls.provision++;
-          assert.equal(params.maxParticipants, 50);
+          calls.steps.push('provider:'+params.maxParticipants);
           return { ok: true, roomId: 'provider-room', peerId: 'provider-peer', token: 'peer-token', role: admittedRole };
         },
       };
       if (name.includes('verified-admission')) return { resolveVerifiedAdmission: async () => ({ state: 'allowed' }) };
-      if (name.includes('event-access')) return { resolveEventRoomAccess: async () => linked
+      if (name.includes('event-access')) return { eventRoomDeadline: () => null, resolveEventRoomAccess: async () => linked
         ? { ok: true, linked: true, endsAt: null, event }
         : { ok: true, linked: false, endsAt: null, event: null } };
       if (name.includes('event-lynk-host')) return host;
-      if (name.includes('event-lynk-start')) return { startEventLynk: async () => { calls.start++; return { ok: true }; } };
+      if (name.includes('event-lynk-start')) return { startEventLynk: async () => { calls.start++; calls.steps.push('start'); return { ok: true }; } };
+      if (name.includes('event-lynk-entitlement')) return { applyPaidEventLynkLimits: async () => {
+        calls.steps.push('prepare');
+        if (preparationFails) throw new Error('inventory could not be verified');
+        return paidSeats === null ? { applied: false } : { applied: true, seats: paidSeats };
+      } };
       if (name.includes('lynk-seat-recovery')) return seatRecovery;
       if (name.includes('creator-standing')) return { resolveCreatorStanding: async () => ({ state: 'allowed' }), creatorStandingRefusal: () => ({}) };
       return {};
@@ -81,6 +86,7 @@ test('the app joins an event room on the conference and the host starts the even
   assert.equal(result.data.token, 'peer-token');
   assert.equal(result.data.peer.id, 'provider-peer');
   assert.equal(result.data.room.mediaTransport, 'fishjam-webrtc');
+  assert.equal(result.data.room.hasVideo, true);
   assert.equal(result.data.room.fishjamAppId, 'fixture');
   assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, 1]);
 });
@@ -94,10 +100,43 @@ test('a guest on Android gets a conference grant and never starts the event', as
 });
 
 test('an audio-only, app-only room that no event links to still runs on the conference', async () => {
-  const h = fixture({ linked: false, userId: 'event-owner', body: { platform: 'ios', mediaTransportVersion: 1 } });
+  const h = fixture({ linked: false, hasVideo: false, userId: 'event-owner', body: { platform: 'ios', mediaTransportVersion: 1 } });
   const result = await h.run();
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
+});
+
+test('host and guest joins on mobile web preserve the audio-only privacy choice', async () => {
+  for (const [userId, admittedRole] of [['event-owner', 'host'], ['guest', 'participant']]) {
+    const h = fixture({ userId, admittedRole, hasVideo: false, appOnly: false, body: { platform: 'web', mediaTransportVersion: 1 } });
+    const result = await h.run();
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.data.room.hasVideo, false, 'the joined snapshot must not turn an audio room into a camera room');
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, userId === 'event-owner' ? 1 : 0]);
+  }
+});
+
+test('direct-link paid host prepares ticket capacity before provisioning and starting', async () => {
+  const body = { platform: 'web', mediaTransportVersion: 1 };
+  const paid = fixture({ appOnly: false, oldCapacity: 5, paidSeats: 10, body });
+  const result = await paid.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(paid.calls.steps, ['prepare', 'provider:10', 'start']);
+  const blocked = fixture({ appOnly: false, oldCapacity: 5, preparationFails: true, body });
+  assert.equal((await blocked.run()).ok, false);
+  assert.deepEqual(blocked.calls.steps, ['prepare']);
+  assert.equal(blocked.calls.admit, 0, 'never take a seat before verified event capacity');
+  for (const [config, expected] of [
+    [{ providerRoom: 'bound-room' }, ['provider:5', 'start']],
+    [{ linked: false }, ['provider:5']],
+    [{ userId: 'guest', admittedRole: 'participant' }, ['provider:5']],
+    [{ paidSeats: null }, ['prepare', 'provider:5', 'start']],
+  ]) {
+    const noResize = fixture({ appOnly: false, oldCapacity: 5, paidSeats: 10, body, ...config });
+    const result = await noResize.run();
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(noResize.calls.steps, expected);
+  }
 });
 
 test('a build without the conference path is refused before it takes a seat or a token', async () => {
