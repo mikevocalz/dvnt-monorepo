@@ -18,7 +18,7 @@
       "description": "Ecosystem grouping — Expo SDK 58 minor/patch (never majors — those are a manual SDK upgrade via the expo-upgrade skill)",
       "matchPackageNames": ["expo", "expo-*", "@expo/*"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "expo sdk 58"
+      "groupName": "expo sdk 59"
     },
     {
       "description": "Ecosystem grouping — web/Next stack",

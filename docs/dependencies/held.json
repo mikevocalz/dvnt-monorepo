@@ -4,7 +4,7 @@
       "package": "@better-auth/expo",
       "selected": "1.6.26",
       "latest": "1.7.30",
-      "reason": "Better Auth upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Better Auth upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Better Auth review.",
       "owner": "unassigned"
@@ -13,7 +13,7 @@
       "package": "@better-auth/passkey",
       "selected": "1.6.26",
       "latest": "1.7.30",
-      "reason": "Better Auth upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Better Auth upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Better Auth review.",
       "owner": "unassigned"
@@ -31,7 +31,7 @@
       "package": "@fishjam-cloud/react-client",
       "selected": "0.31.0",
       "latest": "0.32.0",
-      "reason": "Fishjam upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Fishjam upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Fishjam review.",
       "owner": "unassigned"
@@ -40,7 +40,7 @@
       "package": "@fishjam-cloud/react-native-client",
       "selected": "0.29.0",
       "latest": "0.32.0",
-      "reason": "Fishjam upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Fishjam upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Fishjam review.",
       "owner": "unassigned"
@@ -49,7 +49,7 @@
       "package": "@fishjam-cloud/react-native-webrtc",
       "selected": "0.29.0",
       "latest": "0.32.0",
-      "reason": "Fishjam upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Fishjam upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Fishjam review.",
       "owner": "unassigned"
@@ -58,7 +58,7 @@
       "package": "@fishjam-cloud/ts-client",
       "selected": "0.31.0",
       "latest": "0.32.0",
-      "reason": "Fishjam upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Fishjam upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Fishjam review.",
       "owner": "unassigned"
@@ -67,7 +67,7 @@
       "package": "@fishjam-cloud/webrtc-client",
       "selected": "0.31.0",
       "latest": "0.32.0",
-      "reason": "Fishjam upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Fishjam upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Fishjam review.",
       "owner": "unassigned"
@@ -76,7 +76,7 @@
       "package": "@moq/net",
       "selected": "0.4.3",
       "latest": "0.22.0",
-      "reason": "MoQ upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "MoQ upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated MoQ review.",
       "owner": "unassigned"
@@ -85,7 +85,7 @@
       "package": "@moq/publish",
       "selected": "0.5.2",
       "latest": "0.22.0",
-      "reason": "MoQ upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "MoQ upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated MoQ review.",
       "owner": "unassigned"
@@ -94,7 +94,7 @@
       "package": "@moq/signals",
       "selected": "0.2.5",
       "latest": "0.22.0",
-      "reason": "MoQ upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "MoQ upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated MoQ review.",
       "owner": "unassigned"
@@ -103,7 +103,7 @@
       "package": "@moq/watch",
       "selected": "0.6.2",
       "latest": "0.22.0",
-      "reason": "MoQ upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "MoQ upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated MoQ review.",
       "owner": "unassigned"
@@ -112,7 +112,7 @@
       "package": "@payloadcms/admin-bar",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -121,7 +121,7 @@
       "package": "@payloadcms/db-postgres",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -130,7 +130,7 @@
       "package": "@payloadcms/drizzle",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -139,7 +139,7 @@
       "package": "@payloadcms/graphql",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -148,7 +148,7 @@
       "package": "@payloadcms/live-preview-react",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -157,7 +157,7 @@
       "package": "@payloadcms/next",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -166,7 +166,7 @@
       "package": "@payloadcms/richtext-lexical",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -175,7 +175,7 @@
       "package": "@payloadcms/storage-s3",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -184,7 +184,7 @@
       "package": "@payloadcms/tanstack-start",
       "selected": "4.0.0-canary.26",
       "latest": "4.0.0-beta.13",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -193,7 +193,7 @@
       "package": "@payloadcms/translations",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -202,7 +202,7 @@
       "package": "@payloadcms/ui",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -211,25 +211,25 @@
       "package": "@react-native-community/datetimepicker",
       "selected": "9.2.1",
       "latest": "9.3.0",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects @react-native-community/datetimepicker@9.2.1; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "@react-native-community/slider",
       "selected": "5.2.1",
       "latest": "5.2.2",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects @react-native-community/slider@5.2.1; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "@sentry/nextjs",
       "selected": "10.69.0",
       "latest": "11.25.0",
-      "reason": "Sentry upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Sentry upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Sentry review.",
       "owner": "unassigned"
@@ -238,7 +238,7 @@
       "package": "@stripe/react-stripe-js",
       "selected": "6.8.0",
       "latest": "8.0.0",
-      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Stripe web/server/terminal SDKs review.",
       "owner": "unassigned"
@@ -247,7 +247,7 @@
       "package": "@stripe/stripe-js",
       "selected": "9.13.0",
       "latest": "10.5.0",
-      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Stripe web/server/terminal SDKs review.",
       "owner": "unassigned"
@@ -256,16 +256,16 @@
       "package": "@stripe/stripe-react-native",
       "selected": "0.81.0",
       "latest": "0.87.0",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects @stripe/stripe-react-native@0.81.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "@stripe/stripe-terminal-react-native",
       "selected": "0.0.1-beta.33",
       "latest": "6.0.0",
-      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Stripe web/server/terminal SDKs upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Stripe web/server/terminal SDKs review.",
       "owner": "unassigned"
@@ -274,7 +274,7 @@
       "package": "@supabase/supabase-js",
       "selected": "2.112.2",
       "latest": "2.120.0",
-      "reason": "Supabase upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Supabase upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Supabase review.",
       "owner": "unassigned"
@@ -283,7 +283,7 @@
       "package": "better-auth",
       "selected": "1.6.26",
       "latest": "1.7.30",
-      "reason": "Better Auth upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Better Auth upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Better Auth review.",
       "owner": "unassigned"
@@ -301,7 +301,7 @@
       "package": "eslint-config-next",
       "selected": "16.3.5",
       "latest": "16.5.1",
-      "reason": "Next.js upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Next.js upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Next.js review.",
       "owner": "unassigned"
@@ -310,7 +310,7 @@
       "package": "graphql",
       "selected": "16.14.2",
       "latest": "17.1.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -319,7 +319,7 @@
       "package": "graphql-http",
       "selected": "1.22.4",
       "latest": "1.23.1",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -330,7 +330,7 @@
       "latest": "0.88.2",
       "reason": "Must equal the Metro version @expo/metro pins, or two Metro copies load in one bundler process.",
       "conflict": "@expo/metro@58.1.0 depends on metro@0.88.1 exactly.",
-      "retest": "When an Expo SDK 58 patch moves @expo/metro to a newer Metro.",
+      "retest": "When an Expo SDK 59 patch moves @expo/metro to a newer Metro.",
       "owner": "repo owner"
     },
     {
@@ -339,14 +339,14 @@
       "latest": "0.88.2",
       "reason": "Must equal the Metro version @expo/metro pins, or two Metro copies load in one bundler process.",
       "conflict": "@expo/metro@58.1.0 depends on metro-resolver@0.88.1 exactly.",
-      "retest": "When an Expo SDK 58 patch moves @expo/metro to a newer Metro.",
+      "retest": "When an Expo SDK 59 patch moves @expo/metro to a newer Metro.",
       "owner": "repo owner"
     },
     {
       "package": "next",
       "selected": "16.3.5",
       "latest": "16.5.1",
-      "reason": "Next.js upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Next.js upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Next.js review.",
       "owner": "unassigned"
@@ -355,7 +355,7 @@
       "package": "payload",
       "selected": "4.0.0-canary.26",
       "latest": "3.95.0",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -364,7 +364,7 @@
       "package": "qs-esm",
       "selected": "7.0.3",
       "latest": "8.0.2",
-      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 58 step and go through their own review.",
+      "reason": "Payload (4.0 canary line and the graphql/qs-esm versions it pins) upgrades are out of scope for the SDK 59 step and go through their own review.",
       "conflict": "None tested; not attempted in this change.",
       "retest": "At the dedicated Payload (4.0 canary line and the graphql/qs-esm versions it pins) review.",
       "owner": "unassigned"
@@ -373,45 +373,27 @@
       "package": "react",
       "selected": "19.3.0",
       "latest": "19.3.1",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react@19.3.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "react-dom",
       "selected": "19.3.0",
       "latest": "19.3.1",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-dom@19.3.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
-      "owner": "repo owner"
-    },
-    {
-      "package": "react-native",
-      "selected": "0.88.2",
-      "latest": "0.89.0",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
-      "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native@0.88.2; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
-      "owner": "repo owner"
-    },
-    {
-      "package": "react-native-gesture-handler",
-      "selected": "3.3.0",
-      "latest": "3.5.1",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
-      "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-gesture-handler@~3.3.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "react-native-keyboard-controller",
       "selected": "1.22.7",
       "latest": "1.25.0",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-keyboard-controller@1.22.7; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
@@ -427,27 +409,27 @@
       "package": "react-native-pager-view",
       "selected": "9.0.7",
       "latest": "10.0.3",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-pager-view@9.0.7; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "react-native-reanimated",
       "selected": "4.7.1",
       "latest": "4.8.1",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-reanimated@4.7.1; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
       "package": "react-native-svg",
       "selected": "15.16.0",
       "latest": "15.16.2",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-svg@15.16.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
@@ -463,9 +445,9 @@
       "package": "react-native-worklets",
       "selected": "0.13.0",
       "latest": "0.14.1",
-      "reason": "Expo SDK 58 pins this version; versions outside the pin are not validated against the SDK 58 native modules.",
+      "reason": "Expo SDK 59 pins this version; versions outside the pin are not validated against the SDK 59 native modules.",
       "conflict": "expo@58.1.2 bundledNativeModules.json expects react-native-worklets@0.13.0; \"expo install --check\" and expo-doctor fail on any other version.",
-      "retest": "At the next Expo SDK 58 patch release that moves the pin, or the SDK 59 upgrade.",
+      "retest": "At the next Expo SDK 59 patch release that moves the pin, or the SDK 59 upgrade.",
       "owner": "repo owner"
     },
     {
@@ -476,6 +458,26 @@
       "conflict": "@typescript-eslint/eslint-plugin@8.75.0 peers typescript \">=4.8.4 <6.1.0\", which excludes 7.0.2.",
       "retest": "When typescript-eslint supports TypeScript 7.",
       "owner": "repo owner"
+    }
+  ],
+  "watch": [
+    {
+      "package": "expo-share-intent",
+      "installed": "9.0.0",
+      "concern": "Peer expo@^58, installed 59.0.0. Its own check warns on every export.",
+      "retest": "When expo-share-intent publishes a release whose peer admits expo 59; until then verify the share extension on a device build."
+    },
+    {
+      "package": "expo-video-thumbnails",
+      "installed": "58.0.3",
+      "concern": "None reported by pnpm; unverified against expo-modules-core 59 natively.",
+      "retest": "When a 59.x release is published."
+    },
+    {
+      "package": "expo-dev-launcher",
+      "installed": "59.0.0",
+      "concern": "59 removed the podspec flag the repo's network-inspector patch targeted, so the patch is retired. DevLauncherNetworkInterceptor.swift still references RCTReconnectingWebSocket under #if DEBUG.",
+      "retest": "Build a Debug iOS dev client; if it fails on RCTReconnectingWebSocket, a Swift source patch is needed."
     }
   ]
 }

@@ -31,11 +31,6 @@ const SCRIPT_PATCHES = [
     present: /PATCHED-CALLKEEP/,
   },
   {
-    script: "patch-expo-dev-launcher.sh",
-    file: "expo-dev-launcher/expo-dev-launcher.podspec",
-    present: /reactNativeTargetVersion >= 84/,
-  },
-  {
     script: "patch-insta-story.sh",
     file: "react-native-insta-story/android/build.gradle",
     present: /namespace 'com\.instastory'/,

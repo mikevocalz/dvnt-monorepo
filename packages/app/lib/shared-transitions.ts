@@ -29,7 +29,7 @@ export const heroImageTransition = SharedTransition.duration(400)
   .damping(24)
   .stiffness(200)
   .mass(1.0)
-  .overshootClamping(0);
+  .overshootClamping(false);
 
 /**
  * "Snappy avatar" — small circular elements.
@@ -41,7 +41,7 @@ export const avatarTransition = SharedTransition.duration(350)
   .damping(22)
   .stiffness(280)
   .mass(0.9)
-  .overshootClamping(Platform.OS === "android" ? 1 : 0);
+  .overshootClamping(Platform.OS === "android");
 
 /**
  * "Quick snappy" — badges, small UI elements.
@@ -52,7 +52,7 @@ export const snappyTransition = SharedTransition.duration(300)
   .damping(26)
   .stiffness(320)
   .mass(0.8)
-  .overshootClamping(1);
+  .overshootClamping(true);
 
 /**
  * Default transition — balanced for general use.
@@ -62,7 +62,7 @@ export const defaultTransition = SharedTransition.duration(380)
   .damping(20)
   .stiffness(220)
   .mass(1.0)
-  .overshootClamping(0);
+  .overshootClamping(false);
 
 // ── Tag Helpers ──────────────────────────────────────────────────────
 // Deterministic, stable, unique tags. NEVER use array index.

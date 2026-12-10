@@ -22,7 +22,7 @@
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.7",
-    "expo-image": "~58.0.19",
+    "expo-image": "~59.0.0",
     "react-native-nitro-fetch": ">=1.11.0"
   },
   "peerDependenciesMeta": {

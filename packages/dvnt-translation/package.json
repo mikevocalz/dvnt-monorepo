@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "expo": "^58.1.2",
+    "expo": "^59.0.0",
     "react": "*",
     "react-native": "*"
   }

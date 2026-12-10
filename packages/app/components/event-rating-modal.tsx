@@ -207,7 +207,7 @@ export function EventRatingModal({
             numberOfLines={4}
             maxLength={1000}
             returnKeyType="done"
-            blurOnSubmit
+            submitBehavior="blurAndSubmit"
             onSubmitEditing={() => Keyboard.dismiss()}
             style={{
               backgroundColor: colors.background,

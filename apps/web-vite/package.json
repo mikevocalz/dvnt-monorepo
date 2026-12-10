@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@dvnt/cms": "workspace:*",
-    "@expo/html-elements": "^58.0.3",
+    "@expo/html-elements": "^59.0.0",
     "@faceless-ui/window-info": "^3.0.1",
     "@payloadcms/admin-bar": "4.0.0-canary.26",
     "@payloadcms/db-postgres": "4.0.0-canary.26",
@@ -48,7 +48,7 @@
     "qs-esm": "^7.0.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native-web": "~0.21.4",
+    "react-native-web": "0.22.0-rc.0",
     "scheduler": "^0.25.0",
     "sharp": "0.35.3",
     "tailwind-merge": "^3.6.0"

@@ -132,7 +132,7 @@ export function CommentComposerFooter({
           multiline
           returnKeyType="send"
           onSubmitEditing={unavailable ? undefined : onSubmit}
-          blurOnSubmit={false}
+          submitBehavior="newline"
           enablesReturnKeyAutomatically
           editable={!unavailable}
           style={{

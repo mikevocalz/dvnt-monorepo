@@ -238,7 +238,7 @@ function CommentsScreenContent() {
     setCommentText("");
     setReplyTarget(null);
     // Sending is the end of the interaction, so the keyboard goes with it. The
-    // composer's TextInput sets `blurOnSubmit={false}` — correct, because the
+    // composer's TextInput sets `submitBehavior="newline"` — correct, because the
     // return key inserts a newline in a multiline field rather than submitting
     // — which also meant nothing dismissed it when Send was tapped.
     // KeyboardController, not Keyboard.dismiss: this screen sits inside the
