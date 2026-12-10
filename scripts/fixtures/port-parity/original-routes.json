@@ -1,0 +1,1144 @@
+{
+  "source": "github.com/mikevocalz/deviant",
+  "commit": "0056af6dd9f6c475038f651c1fe9787f3e8387a0",
+  "routes": [
+    {
+      "rel": "(auth)/forgot-password.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(auth)/login.tsx",
+      "stores": [
+        "auth-store",
+        "deep-link-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(auth)/onboarding.tsx",
+      "stores": [
+        "auth-store",
+        "onboarding-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(auth)/reset-password.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(auth)/signup.tsx",
+      "stores": [
+        "signup-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(auth)/verify-email.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/(tabs)/activity.tsx",
+      "stores": [
+        "activity-store",
+        "auth-store",
+        "ui-store",
+        "unread-counts-store"
+      ],
+      "hooks": [
+        "use-activities-query",
+        "use-bootstrap-notifications",
+        "use-follow",
+        "use-notifications-query"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/(tabs)/create.tsx",
+      "stores": [
+        "auth-store",
+        "camera-result-store",
+        "create-post-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-media-upload",
+        "use-posts"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/(tabs)/events.tsx",
+      "stores": [
+        "events-location-store",
+        "events-screen-store"
+      ],
+      "hooks": [
+        "use-bootstrap-events",
+        "use-device-location",
+        "use-events",
+        "use-is-large-screen",
+        "use-promotions"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/(tabs)/index.tsx",
+      "stores": [
+        "app-store"
+      ],
+      "hooks": [],
+      "named": [
+        "FeedModeToggle"
+      ],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/(tabs)/profile.tsx",
+      "stores": [
+        "app-store",
+        "auth-store",
+        "bookmark-store",
+        "profile-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-bookmarks",
+        "use-bootstrap-profile",
+        "use-events",
+        "use-media-upload",
+        "use-post-tags",
+        "use-posts",
+        "use-profile"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/call/[roomId].tsx",
+      "stores": [],
+      "hooks": [
+        "use-video-call"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/camera.tsx",
+      "stores": [
+        "camera-result-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/chat/[id].tsx",
+      "stores": [
+        "auth-store",
+        "camera-result-store",
+        "chat-screen-store",
+        "chat-store",
+        "feed-post-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-conversation-resolution",
+        "use-messages",
+        "use-presence",
+        "use-typing-indicator"
+      ],
+      "named": [
+        "unstable_settings"
+      ],
+      "queries": 3
+    },
+    {
+      "rel": "(protected)/checkout/review.tsx",
+      "stores": [
+        "cart"
+      ],
+      "hooks": [
+        "use-mixed-cart-checkout"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/checkout/success.tsx",
+      "stores": [
+        "auth-store",
+        "cart"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/close-friends.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [
+        "use-close-friends",
+        "use-debounce",
+        "use-search"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/comments/[postId].tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-comments",
+        "use-safe-header"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/comments/index.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/comments/replies/[commentId].tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-comments",
+        "use-safe-header"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/crop-preview.tsx",
+      "stores": [
+        "create-post-store"
+      ],
+      "hooks": [
+        "use-safe-header"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/debug-deeplinks.tsx",
+      "stores": [
+        "deep-link-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/debug-ota.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/debug.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/debug/transitions.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [
+        "use-comments",
+        "use-events",
+        "use-posts",
+        "use-stories",
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 3
+    },
+    {
+      "rel": "(protected)/edit-event/[id].tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/edit-post/[id].tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-posts"
+      ],
+      "named": [],
+      "queries": 6
+    },
+    {
+      "rel": "(protected)/edit-profile.tsx",
+      "stores": [
+        "auth-store",
+        "profile-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-media-upload",
+        "use-profile"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/[id]/analytics.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/[id]/attendees.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/events/[id]/comments.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-event-comments",
+        "use-safe-header"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/[id]/edit.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-events",
+        "use-media-upload"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/[id]/index.tsx",
+      "stores": [
+        "auth-store",
+        "event-detail-screen-store",
+        "event-store",
+        "events-location-store",
+        "offline-checkin-store",
+        "promotion-store",
+        "sale-notify-store",
+        "ticket-store",
+        "translation-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-event-realtime",
+        "use-event-reviews",
+        "use-event-waitlist",
+        "use-events",
+        "use-ticket-checkout",
+        "use-ticket-upgrade",
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/events/[id]/live.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/[id]/organizer.tsx",
+      "stores": [
+        "offline-checkin-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/[id]/promo-codes.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/[id]/reviews.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/[id]/scanner.tsx",
+      "stores": [
+        "auth-store",
+        "offline-checkin-store"
+      ],
+      "hooks": [
+        "use-events",
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/[id]/staff.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 7
+    },
+    {
+      "rel": "(protected)/events/create.tsx",
+      "stores": [
+        "create-event-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-events",
+        "use-media-upload",
+        "use-safe-header"
+      ],
+      "named": [
+        "EVENT_TYPE_LABELS"
+      ],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/edit/[id].tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [
+        "use-events"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/events/host.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/my-tickets.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/events/organizer-setup.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/location/[placeId].tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/messages.tsx",
+      "stores": [
+        "auth-store",
+        "chat-store",
+        "presence-store",
+        "ui-store",
+        "unread-counts-store"
+      ],
+      "hooks": [
+        "use-bootstrap-messages",
+        "use-messages",
+        "use-presence"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/messages/new-group.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/messages/new.tsx",
+      "stores": [
+        "auth-store",
+        "comments-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-conversation-resolution",
+        "use-search"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/post/[id].tsx",
+      "stores": [
+        "auth-store",
+        "bookmark-store",
+        "post-detail-screen-store",
+        "post-tags-store",
+        "report-sheet-store",
+        "translation-store",
+        "ui-store",
+        "video-player-store"
+      ],
+      "hooks": [
+        "use-bookmarks",
+        "use-comments",
+        "use-post-tags",
+        "use-posts",
+        "usePostLikeState"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/post/edit/[id].tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/profile/[username].tsx",
+      "stores": [
+        "app-store",
+        "auth-store",
+        "report-sheet-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-conversation-resolution",
+        "use-posts"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/profile/edit.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [
+        "default"
+      ],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/profile/followers.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [
+        "use-follow"
+      ],
+      "named": [],
+      "queries": 5
+    },
+    {
+      "rel": "(protected)/profile/following.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [
+        "use-follow"
+      ],
+      "named": [],
+      "queries": 5
+    },
+    {
+      "rel": "(protected)/search.tsx",
+      "stores": [
+        "search-store"
+      ],
+      "hooks": [
+        "use-search-screen"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/sneaky-lynk/billing.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/sneaky-lynk/create.tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/sneaky-lynk/room/[id].tsx",
+      "stores": [
+        "auth-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [
+        "ErrorBoundary"
+      ],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/story/[id].tsx",
+      "stores": [
+        "auth-store",
+        "comments-store",
+        "story-viewer-screen-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-conversation-resolution",
+        "use-stories"
+      ],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(protected)/story/create.tsx",
+      "stores": [
+        "camera-result-store",
+        "create-story-store",
+        "story-editor-result-store",
+        "story-flow-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-media-upload",
+        "use-safe-header",
+        "use-stories"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/story/editor.tsx",
+      "stores": [
+        "story-editor-result-store",
+        "story-flow-store"
+      ],
+      "hooks": [
+        "use-safe-header"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(protected)/ticket/[id].tsx",
+      "stores": [
+        "events-location-store",
+        "ticket-store",
+        "ui-store"
+      ],
+      "hooks": [
+        "use-event-realtime",
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 4
+    },
+    {
+      "rel": "(protected)/ticket/upgrade/[id].tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/(tabs)/activity.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/(tabs)/create.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/(tabs)/events.tsx",
+      "stores": [
+        "public-gate-store"
+      ],
+      "hooks": [
+        "use-events",
+        "use-promotions"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/(tabs)/index.tsx",
+      "stores": [
+        "public-gate-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/(tabs)/profile.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/dev/location-picker.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/dev/telemetry.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/events/[id].tsx",
+      "stores": [
+        "public-gate-store"
+      ],
+      "hooks": [
+        "use-events",
+        "use-tickets"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/profile/[username].tsx",
+      "stores": [],
+      "hooks": [
+        "use-posts"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/search.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(public)/tickets/guest/[token].tsx",
+      "stores": [
+        "public-gate-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 2
+    },
+    {
+      "rel": "(video)/room/[id].tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "(video)/rooms.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "index.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/about.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/account.tsx",
+      "stores": [
+        "auth-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/ad-policy.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/archived.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/blocked.tsx",
+      "stores": [],
+      "hooks": [
+        "use-blocks"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/close-friends.tsx",
+      "stores": [],
+      "hooks": [
+        "use-close-friends"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/community-guidelines.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/eligibility.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/faq.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-bank-verification.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-branding.tsx",
+      "stores": [
+        "payments-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-disputes.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-payments.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-payouts.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/host-transactions.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/identity-protection.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/index.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/language.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/likes-comments.tsx",
+      "stores": [],
+      "hooks": [
+        "use-user-settings"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/messages.tsx",
+      "stores": [],
+      "hooks": [
+        "use-user-settings"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/notifications.tsx",
+      "stores": [],
+      "hooks": [
+        "use-user-settings"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/order/[id].tsx",
+      "stores": [
+        "payments-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/payment-methods.tsx",
+      "stores": [
+        "payments-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/payments.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/privacy-policy.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/privacy.tsx",
+      "stores": [],
+      "hooks": [
+        "use-user-settings"
+      ],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/purchases.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/receipt-viewer.tsx",
+      "stores": [
+        "payments-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/receipts.tsx",
+      "stores": [
+        "payments-store",
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/refund-request.tsx",
+      "stores": [
+        "ui-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/refunds.tsx",
+      "stores": [
+        "payments-store"
+      ],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/terms.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/theme.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    },
+    {
+      "rel": "settings/weather-ambiance.tsx",
+      "stores": [],
+      "hooks": [],
+      "named": [],
+      "queries": 0
+    }
+  ]
+}

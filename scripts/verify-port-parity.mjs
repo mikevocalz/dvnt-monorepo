@@ -1,21 +1,33 @@
 #!/usr/bin/env node
 /**
- * verify-port-parity.mjs — PROMPT 5 Law 4 verifier.
+ * Checks that every screen of the original app still exists in this repo with
+ * its data wiring intact (stores, lib hooks, named exports, query count), and
+ * that each web screen carries the wiring of its native source.
  *
- * The original app (../deviant/app) is the source of truth. This diffs the
- * original route files against the ported screens and checks DATA-WIRING parity
- * (react-query keys/calls, Zustand store imports, lib/hooks imports). It also
- * flags restricted react-native imports in ported screens (Law 2) and lists web
- * coverage (Law 3).
+ * The original app is not part of this repo. Its routes and their wiring are
+ * committed as a fixture, generated from github.com/mikevocalz/deviant:
+ *
+ *   DEVIANT_APP_DIR=../deviant/app node scripts/verify-port-parity.mjs --write-fixture
  *
  * Usage: node scripts/verify-port-parity.mjs [--json]
- * Exit code 1 if any hard failures (missing routes, dropped data wiring).
+ *   DEVIANT_APP_DIR  compare against a live checkout instead of the fixture
+ *
+ * Exit 1 on a parity failure. Exit 2 when there is nothing to compare against;
+ * an empty reference is a broken check, not a pass.
  */
-import { readdirSync, statSync, existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+  readdirSync,
+  statSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, join, relative } from "node:path";
 
 const ROOT = process.cwd();
-const DEVIANT_APP = "/Users/mikevocalz/deviant/app";
+const FIXTURE = join(ROOT, "scripts/fixtures/port-parity/original-routes.json");
+const DEVIANT_APP = process.env.DEVIANT_APP_DIR;
 const PORT_DIR = join(ROOT, "packages/app/features/routes/screens");
 const WEB_APP_DIR = join(ROOT, "apps/web/src/app");
 const FEATURES_DIR = join(ROOT, "packages/app/features");
@@ -207,16 +219,6 @@ const KNOWN_WEB_DEBT = {
     phase: "P5 media",
     items: new Set(["feed-post-store", "useFeedPostUIStore"]),
   },
-  // events/event-detail.web.tsx — WS-9 debt: native detail gained a
-  // "Duplicate event" action that prefills create-event-store; the web
-  // fork's inline action menu is owned by the events-premium web lane
-  // and picks this up when it adopts the WS-9 lifecycle actions
-  // (cancel/postpone/duplicate via eventsApi.cancelEventWithRefunds /
-  // postponeEvent / resumeEvent).
-  "events/event-detail.web.tsx": {
-    phase: "WS-9 lifecycle",
-    items: new Set(["create-event-store", "useCreateEventStore"]),
-  },
   // sneaky-lynk/room.web.tsx — P6 lynk debt PAID DOWN (Prompt 14): useRoomReactions
   // + room chat + hand-queue + participant moderation + free-host timer/paywall
   // + eject are all wired to the shared stores / Supabase channels / edge fns.
@@ -245,12 +247,7 @@ const NON_ROUTE = new Set([
 ]);
 
 function walk(dir, base = dir, out = []) {
-  let entries;
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return out;
-  }
+  const entries = readdirSync(dir);
   for (const name of entries) {
     const p = join(dir, name);
     let st;
@@ -369,8 +366,79 @@ function setDiff(a, b) {
   return [...a].filter((x) => !b.has(x));
 }
 
+function refuse(message) {
+  console.error(`verify-port-parity: ${message}`);
+  process.exit(2);
+}
+
+/** Original routes and the wiring each one carried, keyed by route file. */
+function loadOriginals() {
+  if (DEVIANT_APP) {
+    if (!existsSync(DEVIANT_APP)) {
+      refuse(`DEVIANT_APP_DIR does not exist: ${DEVIANT_APP}`);
+    }
+    return walk(DEVIANT_APP)
+      .filter(isRoute)
+      .sort()
+      .map((rel) => {
+        const w = extractWiring(readFileSync(join(DEVIANT_APP, rel), "utf8"));
+        return {
+          rel,
+          stores: [...w.stores].sort(),
+          hooks: [...w.hooks].sort(),
+          named: [...w.named].sort(),
+          queries: w.queries,
+        };
+      });
+  }
+  if (!existsSync(FIXTURE)) {
+    refuse(`no reference: ${relative(ROOT, FIXTURE)} is missing and DEVIANT_APP_DIR is unset`);
+  }
+  return JSON.parse(readFileSync(FIXTURE, "utf8")).routes;
+}
+
+const originals = loadOriginals();
+if (originals.length === 0) {
+  refuse("the reference contains 0 original routes; refusing to report parity");
+}
+
+if (process.argv.includes("--write-fixture")) {
+  if (!DEVIANT_APP) refuse("--write-fixture needs DEVIANT_APP_DIR");
+  const commit = execFileSync("git", ["-C", dirname(DEVIANT_APP), "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  writeFileSync(
+    FIXTURE,
+    `${JSON.stringify({ source: "github.com/mikevocalz/deviant", commit, routes: originals }, null, 2)}\n`,
+  );
+  console.log(`wrote ${originals.length} routes from ${commit.slice(0, 12)} to ${relative(ROOT, FIXTURE)}`);
+  process.exit(0);
+}
+
+// A port may now be a one-line re-export of the screen that replaced it. Its
+// wiring is the target's, on top of what the re-export itself declares.
+function readPort(rel) {
+  const file = join(PORT_DIR, rel);
+  const src = readFileSync(file, "utf8");
+  const target = stripComments(src).match(
+    /^\s*export\s*\{\s*default\s*\}\s*from\s*["'](\.[^"']+)["'];?\s*$/,
+  );
+  if (!target) return src;
+  const resolved = join(dirname(file), `${target[1]}.tsx`);
+  return existsSync(resolved) ? `${src}\n${readFileSync(resolved, "utf8")}` : src;
+}
+
+// Wiring the original carried that the product has since removed on purpose.
+// Each entry names what replaced it, so a reviewer can tell a decision from a
+// regression.
+const RETIRED_WIRING = {
+  // The original fell back to a local Zustand ticket when the server had none
+  // yet. The ticket screen now renders server tickets only.
+  "(protected)/ticket/[id].tsx": { stores: ["ticket-store"] },
+};
+
 // ── 1. Route inventory diff ────────────────────────────────────────────────
-const deviantRoutes = walk(DEVIANT_APP).filter(isRoute);
+const deviantRoutes = originals.map((route) => route.rel);
 const missing = [];
 const present = [];
 for (const rel of deviantRoutes) {
@@ -417,20 +485,19 @@ function extractWiringWithDelegates(src) {
   return w;
 }
 const wiringDiffs = [];
-for (const rel of present) {
-  let orig, port;
-  try {
-    orig = readFileSync(join(DEVIANT_APP, rel), "utf8");
-    port = readFileSync(join(PORT_DIR, rel), "utf8");
-  } catch {
-    continue;
-  }
-  const o = extractWiring(orig);
-  const p = extractWiringWithDelegates(port);
-  const missStores = setDiff(o.stores, p.stores);
-  const missHooks = setDiff(o.hooks, p.hooks);
-  const missNamed = setDiff(o.named, p.named);
-  const queryGap = o.queries - p.queries;
+for (const original of originals) {
+  const { rel } = original;
+  if (!existsSync(join(PORT_DIR, rel))) continue;
+  const retired = RETIRED_WIRING[rel] ?? {};
+  const p = extractWiringWithDelegates(readPort(rel));
+  const dropped = (kind) =>
+    original[kind].filter(
+      (name) => !p[kind].has(name) && !(retired[kind] ?? []).includes(name),
+    );
+  const missStores = dropped("stores");
+  const missHooks = dropped("hooks");
+  const missNamed = dropped("named");
+  const queryGap = original.queries - p.queries;
   if (
     missStores.length ||
     missHooks.length ||
@@ -630,11 +697,11 @@ for (const webRel of PROMPT14_WEB_SCREENS) {
 const json = process.argv.includes("--json");
 if (json) {
   console.log(
-    JSON.stringify({ missing, wiringDiffs, webDataDiffs, realWebFails, counts: { deviantRoutes: deviantRoutes.length, present: present.length, webPages, webDataChecked: webDataChecked.length } }, null, 2),
+    JSON.stringify({ missing, wiringDiffs, webDataDiffs, webDataDebt, realWebFails, counts: { deviantRoutes: deviantRoutes.length, present: present.length, webPages, webDataChecked: webDataChecked.length } }, null, 2),
   );
 } else {
-  console.log("\n════════ PORT PARITY (PROMPT 5) ════════");
-  console.log(`Deviant routes: ${deviantRoutes.length} · Ported: ${present.length} · Web pages: ${webPages}`);
+  console.log("\n════════ PORT PARITY ════════");
+  console.log(`Original routes: ${deviantRoutes.length} · Ported: ${present.length} · Web pages: ${webPages}`);
 
   console.log(`\n── 1. MISSING SCREENS (${missing.length}) ──`);
   if (missing.length === 0) console.log("  ✓ every original route has a ported screen");
