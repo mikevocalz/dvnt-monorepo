@@ -407,6 +407,7 @@ export function StageTile({
   actions,
   controlsOpen = false,
   panelOpen = false,
+  controlsOutside = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -415,6 +416,8 @@ export function StageTile({
   /** A touch viewer opened this tile's controls. */
   controlsOpen?: boolean;
   panelOpen?: boolean;
+  /** The floating self-view uses a trigger beside the tile. */
+  controlsOutside?: boolean;
   onToggleControls?: (compact: boolean) => void;
 }) {
   const tileRef = useRef<HTMLDivElement | null>(null);
@@ -458,7 +461,7 @@ export function StageTile({
   const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
   const controlCount = 1 + Number(!!actions) + Number(hasVideo);
   const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
-  const compactControls = panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
+  const compactControls = controlsOutside || panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
     tileSize.height < 6 + rowsNeeded * 48 - 4);
   const videoActions = (
     <>
@@ -515,7 +518,7 @@ export function StageTile({
           keyboard and screen-reader users; the width cap keeps wrapped controls
           clear of the status badge in the opposite corner. */}
       <div className="absolute right-1 top-1 z-10 flex max-w-[calc(100%-2.75rem)] flex-row-reverse flex-wrap gap-1">
-        {hasControls && onToggleControls ? (
+        {hasControls && onToggleControls && !controlsOutside ? (
           <button
             type="button"
             aria-label={`Video controls for ${tile.name}`}

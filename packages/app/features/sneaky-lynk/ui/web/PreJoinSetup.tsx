@@ -95,7 +95,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         <p className="mb-5 mt-2 text-sm text-white/60">{roomHasVideo ? "Check your camera and choose how you arrive." : "An audio-only room. Your camera stays off."}</p>
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
           <div className={roomHasVideo ? "relative aspect-[4/3] w-full" : "relative aspect-video w-full"}>
-            {stream ? <video ref={videoRef} autoPlay playsInline muted aria-label="Your camera preview"
+            {stream ? <video ref={videoRef} autoPlay playsInline muted disablePictureInPicture aria-label="Your camera preview"
               onPlaying={event => { if (isPreviewPlaying(event.currentTarget, stream)) setPlayback({ stream, state: "playing" }); }}
               onPause={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}
               onError={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}

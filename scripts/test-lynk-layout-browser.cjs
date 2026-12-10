@@ -92,7 +92,8 @@ const fixture = `
       const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
         .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: null }]));
       onMedia?.({ ...pendingConference, state: c.transport || 'live', isLive: true,
-        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled, remote });
+        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled,
+        localStream: c.localPreview ? streamFor(localUser.id) : null, remote });
     }, [c, onMedia]);
     return null;
   }
@@ -214,6 +215,10 @@ async function buildFixture() {
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
       if(location.search.includes('previewBlocked=1')) {
         // Block both scripted and attribute autoplay before the React mount.
+        // Unlock on the actual button event, not before Playwright clicks it.
+        document.addEventListener('click',event=>{
+          if(event.target.closest?.('button')?.textContent.trim()==='Play preview')f.allowPreviewPlay=true;
+        },{capture:true});
         const media=HTMLMediaElement.prototype;
         const src=Object.getOwnPropertyDescriptor(media,'srcObject');
         Object.defineProperty(media,'srcObject',{...src,set(value){
@@ -1278,6 +1283,37 @@ async function assertMediaFollowsDecode(page,label) {
 }
 
 async function tileChromeCases(browser,url) {
+  // The phone duo stages a floating self thumbnail. Its framing action never
+  // paints over that thumbnail or reattaches either participant's video.
+  {
+    const c={name:'floating-self-controls',width:390,height:844,touch:true};
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:2,localPreview:true,cameraEnabled:true}));
+      const card=page.locator('[data-stage-card="local"]');
+      const media=card.locator('[data-tile="local"] video');
+      const more=card.locator('[data-floating-video-controls]');
+      await more.waitFor();await media.waitFor();
+      assert.equal(await page.locator('[data-stage-mode="duo"]').count(),1);
+      assert.equal(await card.locator('[data-tile] button').count(),0,'no expand or framing button on floating video');
+      const target=await more.boundingBox(), video=await media.boundingBox();
+      assert.ok(target.width>=44&&target.height>=44&&target.x+target.width<=video.x,'video controls are a reachable target beside the thumbnail');
+      await assertReachable(more,c.name+' thumbnail controls');
+      const mounted=await media.elementHandle();
+      const count=await page.evaluate(()=>window.fixture.attachments.length);
+      const label=await more.getAttribute('aria-label');
+      await more.tap();
+      const panel=roomPanel(page,{name:label,exact:true});await panel.waitFor();
+      await panel.getByRole('button',{name:/Show .*whole picture/i}).tap();
+      assert.equal(await card.locator('[data-tile]').getAttribute('data-video-fit'),'contain');
+      await panel.getByRole('button',{name:'Close',exact:true}).tap();
+      assert.equal(await more.getAttribute('aria-expanded'),'false');
+      assert.equal(await media.evaluate((el,original)=>el===original,mounted),true,'framing never remounts the thumbnail');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'framing never detaches a stream');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS floating phone self-view: camera picture clear, framing action beside it, controls intact, no media reattachment');
+    } catch(error){recordFailure(c.name,error)} finally {await context.close()}
+  }
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
   const style=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {opacity:Number(s.opacity),pointerEvents:s.pointerEvents,display:s.display}});
@@ -2156,7 +2192,11 @@ async function entryIdentityCases(browser,url) {
 async function livePreviewCases(browser,url) {
   for(const [device,role] of [['small-phone','host'],['desktop','participant']]) {
     const c=cases.find(c=>c.name===device);
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+(role==='host'?'&isHost=1&identity=named&previewBlocked=1':''));
+    // Chromium CI also covers forced denial. An alternate browser run can
+    // exercise its real muted autoplay policy instead of emulating denial.
+    const forceAutoplayDenied=role==='host'&&process.env.LYNK_LAYOUT_NATIVE_AUTOPLAY!=='1';
+    const hints=(role==='host'?'&isHost=1&identity=named':'')+(forceAutoplayDenied?'&previewBlocked=1':'');
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+hints);
     try {
       const setup=page.getByRole('region',{name:'Set up your Lynk'});
       const camera=setup.getByRole('button',{name:'Turn camera off',exact:true});
@@ -2165,12 +2205,11 @@ async function livePreviewCases(browser,url) {
       assert.equal(await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).count(),0);
       const box=await camera.boundingBox();
       assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera Off is reachable without scrolling on '+device);
-      if(role==='host') {
+      if(forceAutoplayDenied) {
         const play=setup.getByRole('button',{name:'Play preview',exact:true});
         await play.waitFor();
         assert.equal(await setup.getByText('Camera ready',{exact:true}).count(),0);
         await setup.getByRole('button',{name:'Join without camera',exact:true}).waitFor();
-        await page.evaluate(()=>window.fixture.allowPreviewPlay=true);
         await play.click();
       }
       await setup.getByText('Camera ready',{exact:true}).waitFor();
@@ -2181,10 +2220,11 @@ async function livePreviewCases(browser,url) {
         pixels.drawImage(video,0,0);
         return {joins:f.joinCalls,broadcasts:f.publishRequests||0,requests:f.previewRequests,
           local:video.muted&&video.playsInline&&!video.paused&&video.videoWidth===240&&video.srcObject.getAudioTracks().length===0,
+          inlineOnly:video.hasAttribute('disablepictureinpicture'),
           rgba:Array.from(pixels.getImageData(20,20,1,1).data)};
       });
       const {rgba,...boundary}=beforeJoin;
-      assert.deepEqual(boundary,{joins:0,broadcasts:0,requests:1,local:true});
+      assert.deepEqual(boundary,{joins:0,broadcasts:0,requests:1,local:true,inlineOnly:true});
       assert.equal(rgba[3],255,'video has decoded a frame');
       await page.waitForFunction(initial=>{
         const video=document.querySelector('video[aria-label="Your camera preview"]');

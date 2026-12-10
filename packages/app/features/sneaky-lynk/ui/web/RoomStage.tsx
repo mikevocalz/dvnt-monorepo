@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Pin, PinOff, Users } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Pin, PinOff, Users } from "lucide-react";
 import { PIN_LIMIT, VIEW_LABELS, type LayoutOutput, type SimulcastLayer, type TileRadius, type ViewName } from "../room-layout";
 import { buildStageModel, layerRequests, pageText, videoIds, type StageModel } from "../room-stage-model";
 import { EMPTY_SPEECH, nextChipSpeaker, nextMainSpeaker, recentSpeakerIds, recordSpeech, type SpeechState } from "../speech-hold";
@@ -265,6 +265,12 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
           // Decode budget: a card outside the decode list draws its avatar.
           // Its audio is a separate <audio> element in the conference.
           const shown: Tile = decoded || !tile.videoStream ? tile : { ...tile, videoStream: null };
+          const floating = spot.onPage && spot.floating;
+          const controlsOpen = tileControlsKey === tile.key || videoPanelKey === tile.key;
+          const toggleControls = (compact: boolean) => {
+            if (compact && onVideoPanelChange) onVideoPanelChange(videoPanelKey === tile.key ? null : tile.key);
+            else setTileControlsKey(tileControlsKey === tile.key ? null : tile.key);
+          };
           return (
             <div
               key={tile.key}
@@ -277,17 +283,30 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
               data-pinned={pinned ? "true" : undefined}
               inert={spot.onPage ? undefined : true}
               aria-hidden={spot.onPage ? undefined : true}
-              className={`overflow-hidden bg-[#0b0d14] ${spot.onPage ? RADIUS_CLASS[spot.radius] : ""}`}
+              className={`${floating ? "overflow-visible" : "overflow-hidden"} bg-[#0b0d14] ${spot.onPage ? RADIUS_CLASS[spot.radius] : ""}`}
               style={spot.onPage ? { ...spot.box, zIndex: spot.floating ? 5 : undefined } : { display: "none" }}
             >
+              {floating && shown.isCameraOn && shown.videoStream ? (
+                <button
+                  type="button"
+                  data-floating-video-controls
+                  aria-label={`Video controls for ${shown.name}`}
+                  aria-expanded={controlsOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => toggleControls(true)}
+                  className="absolute right-full top-0 mr-1 flex size-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+                >
+                  <span className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/90 text-white">
+                    <Ellipsis size={16} aria-hidden="true" />
+                  </span>
+                </button>
+              ) : null}
               <StageTile
                 tile={shown}
                 panelOpen={videoPanelKey === tile.key}
-                controlsOpen={tileControlsKey === tile.key || videoPanelKey === tile.key}
-                onToggleControls={(compact) => {
-                  if (compact && onVideoPanelChange) onVideoPanelChange(videoPanelKey === tile.key ? null : tile.key);
-                  else setTileControlsKey(tileControlsKey === tile.key ? null : tile.key);
-                }}
+                controlsOpen={controlsOpen}
+                controlsOutside={floating}
+                onToggleControls={toggleControls}
                 actions={group && !tile.isLocal ? (
                   <button
                     type="button"
