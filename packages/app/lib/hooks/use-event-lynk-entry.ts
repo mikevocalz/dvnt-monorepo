@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { eventLynkTooEarlyMessage } from "@dvnt/app/features/sneaky-lynk/errors";
+
+function openErrorMessage(error: unknown): string {
+  const refusal = error && typeof error === "object" ? error as { reason?: unknown; opensAt?: unknown } : {};
+  if (refusal.reason === "too_early") return eventLynkTooEarlyMessage(typeof refusal.opensAt === "string" ? refusal.opensAt : null);
+  return error instanceof Error && error.message ? error.message : "Couldn't open the Lynk. Try again in a moment.";
+}
 
 /** Enter only the event's linked room. Never replace it with a generic room. */
 export function useEventLynkEntry(options: {
@@ -44,8 +51,7 @@ export function useEventLynkEntry(options: {
       }
       if (stillCurrent()) options.navigate(options.roomId);
     } catch (error) {
-      if (stillCurrent()) options.onError(error instanceof Error && error.message
-        ? error.message : "Couldn't open the Lynk. Try again in a moment.");
+      if (stillCurrent()) options.onError(openErrorMessage(error));
     } finally {
       if (flight.current === token) {
         flight.current = null;

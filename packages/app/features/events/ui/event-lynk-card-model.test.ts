@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { eventLynkCardModel, eventLynkWaitingLabel, type EventLynkCardProps, type EventLynkGuestContext } from "./event-lynk-card-model.ts";
+import { eventLynkAdmission, eventLynkCardModel, eventLynkOfferLabel, eventLynkWaitingLabel, type EventLynkCardProps, type EventLynkGuestContext } from "./event-lynk-card-model.ts";
 
 const base: EventLynkCardProps = {roomId:"linked-room",signedIn:true,mayHost:true,view:null,isLoading:false,isError:false,isTerminal:false,isLive:false,isOpening:false,onOpen:()=>{},onRetry:()=>{}};
 
@@ -81,11 +81,15 @@ test("no ticket: the one primary action buys a ticket on this event page, before
  assert.equal(guestCard({},{isOpening:true}).actionKind,"buy");
 });
 
-test("signed out: buying stays primary and a ticket holder is offered sign-in",()=>{
+// Changed in WS-5: a Sneaky Lynk ticket belongs to an account, so a signed-out
+// buyer signs in first. The one primary action says so, and the separate
+// "Have a ticket? Sign in" link would only repeat it.
+test("signed out: the primary action is to sign in before buying",()=>{
  const m=guestCard({hasTicket:true},{signedIn:false});
  assert.equal(m.guestState,"buy");
- assert.deepEqual([m.action,m.actionKind,m.secondaryAction],["Get a ticket","buy","Have a ticket? Sign in"]);
- assert.doesNotMatch(words(m),/Members only|Sign in to join/);
+ assert.deepEqual([m.action,m.actionKind,m.secondaryAction,m.disabled],["Sign in to get a ticket","sign_in",null,false]);
+ assert.match(m.guidance ?? "",/sign in before you pay/);
+ assert.doesNotMatch(words(m),/Members only|Sign in to join|Get a ticket\n/);
 });
 
 test("ticket held, before start: a countdown from startsAt, the start time and the waiting room",()=>{
@@ -96,7 +100,9 @@ test("ticket held, before start: a countdown from startsAt, the start time and t
  assert.equal(m.when,"Starts Fri, Dec 4, 8:00 PM EST");
  assert.deepEqual([m.action,m.actionKind,m.disabled],["Enter the waiting room","open",false]);
  assert.match(m.description,/^Your ticket is your seat\./);
- assert.match(m.guidance ?? "",/If the host doesn’t start within 15 minutes of the start time, the event is cancelled and your ticket is refunded automatically\./);
+ // Changed in WS-5: the server now also refunds a Lynk that ends in its first
+ // 10 minutes and is not restarted, so the holder is told both rules.
+ assert.equal(m.guidance,"If the host doesn’t start within 15 minutes of the start time, or the Lynk ends in its first 10 minutes and isn’t restarted within 15, the event is cancelled and your ticket is refunded automatically.");
  assert.doesNotMatch(words(m),/available space|Get a ticket/);
  assert.deepEqual([guestCard({hasTicket:true},{isOpening:true}).action,guestCard({hasTicket:true},{isOpening:true}).disabled],["Opening Lynk…",true]);
 });
@@ -162,9 +168,11 @@ test("a host no-show says why and that tickets are refunded automatically",()=>{
 
 test("guest copy is plain: no exclamation marks, and every state names itself in words",()=>{
  const states=[guestCard(),guestCard({live:true}),guestCard({hasTicket:true}),guestCard({hasTicket:true,live:true}),guestCard({ticketUnknown:true}),
-  guestCard({ended:true}),guestCard({cancelled:true}),guestCard({cancelled:true,hostNoShow:true}),guestCard({},{signedIn:false})];
- for(const m of states){assert.doesNotMatch(words(m),/!/);assert.ok(m.badge.length>0&&m.title.length>0&&m.description.length>0);}
- assert.deepEqual([...new Set(states.map(m=>m.guestState))].sort(),["buy","cancelled","checking","ended","live","no_show","upcoming"]);
+  guestCard({ended:true}),guestCard({cancelled:true}),guestCard({cancelled:true,hostNoShow:true}),guestCard({},{signedIn:false}),
+  guestCard({admission:{priceCents:1500,varies:false,seatsLeft:0,soldOut:true}}),
+  guestCard({cancelled:true,hostNoShow:true,hostNoShowKind:"ended_early"})];
+ for(const m of states){assert.doesNotMatch(words(m),/!|(?<!waiting )\broom\b/i);assert.ok(m.badge.length>0&&m.title.length>0&&m.description.length>0);}
+ assert.deepEqual([...new Set(states.map(m=>m.guestState))].sort(),["buy","cancelled","checking","ended","live","no_show","sold_out","upcoming"]);
 });
 
 test("a host never gets the guest card, even when the page passes guest context",()=>{
@@ -178,4 +186,113 @@ test("failed ticket lookup offers a retry and preserves an already verified tick
   assert.equal(guestCard({ticketLookupFailed: true, ticketUnknown: true}).guestState, "checking");
   assert.equal(guestCard({ticketLookupFailed: true, hasTicket: true, live: true}).actionKind, "open");
   assert.equal(guestCard({ticketLookupFailed: true, cancelled: true}).actionKind, "none");
+});
+
+// ── WS-5: price, seats, sold out, server lifecycle, host schedule, calendar.
+
+const tier=(priceCents:number,available:number)=>({priceCents,available});
+
+test("admission summary: lowest price, seats summed across tiers, sold out at zero",()=>{
+ assert.equal(eventLynkAdmission([]),null);
+ assert.deepEqual(eventLynkAdmission([tier(2500,30),tier(1500,4)]),{priceCents:1500,varies:true,seatsLeft:34,soldOut:false});
+ assert.deepEqual(eventLynkAdmission([tier(1500,0),tier(1500,0)]),{priceCents:1500,varies:false,seatsLeft:0,soldOut:true});
+ assert.deepEqual(eventLynkAdmission([tier(0,2147483647),tier(0,2147483647)]),{priceCents:0,varies:false,seatsLeft:null,soldOut:false});
+});
+
+test("offer line: Free or the price, From when tiers differ, seats only at 10 or fewer",()=>{
+ assert.equal(eventLynkOfferLabel({priceCents:0,varies:false,seatsLeft:40,soldOut:false}),"Free");
+ assert.equal(eventLynkOfferLabel({priceCents:1500,varies:false,seatsLeft:11,soldOut:false}),"$15");
+ assert.equal(eventLynkOfferLabel({priceCents:1250,varies:true,seatsLeft:null,soldOut:false}),"From $12.50");
+ assert.equal(eventLynkOfferLabel({priceCents:0,varies:true,seatsLeft:null,soldOut:false}),"Free and paid tickets");
+ assert.equal(eventLynkOfferLabel({priceCents:0,varies:true,seatsLeft:2,soldOut:false}),"Free and paid tickets · 2 seats left");
+ assert.equal(eventLynkOfferLabel({priceCents:1500,varies:false,seatsLeft:10,soldOut:false}),"$15 · 10 seats left");
+ assert.equal(eventLynkOfferLabel({priceCents:0,varies:false,seatsLeft:1,soldOut:false}),"Free · 1 seat left");
+ assert.equal(eventLynkOfferLabel({priceCents:1500,varies:false,seatsLeft:0,soldOut:true}),null);
+ assert.equal(eventLynkOfferLabel(null),null);
+});
+
+test("buy card carries the offer; a holder's card does not",()=>{
+ const admission={priceCents:1500,varies:false,seatsLeft:3,soldOut:false};
+ assert.equal(guestCard({admission}).offer,"$15 · 3 seats left");
+ assert.equal(guestCard({admission},{signedIn:false}).offer,"$15 · 3 seats left");
+ assert.equal(guestCard({admission,hasTicket:true}).offer,null);
+ assert.equal(guestCard().offer,null);
+});
+
+test("sold out: no buy action, and the card says the tickets are gone",()=>{
+ const soldOut={priceCents:1500,varies:false,seatsLeft:0,soldOut:true};
+ const m=guestCard({admission:soldOut});
+ assert.deepEqual([m.guestState,m.badge,m.action,m.actionKind,m.offer],["sold_out","Sold out",null,"none",null]);
+ assert.match(m.description,/sold out/i);
+ assert.doesNotMatch(words(m),/Get a ticket/);
+ const out=guestCard({admission:soldOut},{signedIn:false});
+ assert.deepEqual([out.guestState,out.secondaryAction],["sold_out","Have a ticket? Sign in"]);
+ // A holder of a sold-out event still has their seat.
+ assert.equal(guestCard({admission:soldOut,hasTicket:true}).guestState,"upcoming");
+ assert.equal(guestCard({admission:soldOut,ticketUnknown:true}).guestState,"checking");
+});
+
+test("a holder whose Lynk the server reports ended or cancelled no longer sees the waiting room",()=>{
+ const ended=guestCard({hasTicket:true,lifecycle:"ended"});
+ assert.deepEqual([ended.guestState,ended.action,ended.actionKind],["ended",null,"none"]);
+ const cancelled=guestCard({hasTicket:true,lifecycle:"cancelled"});
+ assert.deepEqual([cancelled.guestState,cancelled.action],["cancelled",null]);
+ const refunded=guestCard({hasTicket:true,lifecycle:"cancelled",hostNoShow:true});
+ assert.equal(refunded.guestState,"no_show");
+ for(const m of [ended,cancelled,refunded]) assert.doesNotMatch(words(m),/waiting room/);
+ assert.equal(guestCard({hasTicket:true,lifecycle:"live"}).guestState,"live");
+ for(const lifecycle of ["scheduled","ready",null] as const) assert.equal(guestCard({hasTicket:true,lifecycle}).guestState,"upcoming");
+});
+
+test("each refund reason gets its own explanation",()=>{
+ const noStart=guestCard({cancelled:true,hostNoShow:true,hostNoShowKind:"no_start",hasTicket:true});
+ assert.equal(noStart.title,"The host didn’t start this Lynk");
+ const early=guestCard({cancelled:true,hostNoShow:true,hostNoShowKind:"ended_early",hasTicket:true});
+ assert.equal(early.guestState,"no_show");
+ assert.equal(early.title,"The Lynk ended early");
+ assert.equal(early.description,"The Lynk ended within 10 minutes of going live and the host didn’t restart it, so the event was cancelled. Your ticket is refunded automatically.");
+ assert.match(guestCard({cancelled:true,hostNoShow:true,hostNoShowKind:"ended_early"},{signedIn:false}).description,/Tickets are refunded automatically\.$/);
+});
+
+test("guests never see the host's start window",()=>{
+ for(const m of [guestCard(),guestCard({hasTicket:true}),guestCard({hasTicket:true},{},at("2026-12-05T00:50:00Z"))])
+  assert.doesNotMatch(words(m),/too early|You can start|15 minutes before/i);
+});
+
+const schedule={startsAt:START,startLabel:"Fri, Dec 4, 8:00 PM EST",opensAt:"2026-12-05T00:45:00.000Z",opensLabel:"7:45 PM EST"};
+const hostCard=(props:Partial<EventLynkCardProps>={},now=at("2026-12-04T22:55:00Z"))=>eventLynkCardModel({...base,schedule,...props},now);
+
+test("host card: start time, countdown, when the host can start, and the refund rule",()=>{
+ const early=hostCard();
+ assert.equal(early.title,"Starts in 2 h 5 min");
+ assert.equal(early.when,"Starts Fri, Dec 4, 8:00 PM EST");
+ assert.equal(early.description,"You and accepted admin or editor co-organizers can start from 7:45 PM EST, 15 minutes before the start time.");
+ assert.equal(early.guidance,"Tickets are refunded if you don’t start within 15 minutes of the start time, or if the Lynk ends in its first 10 minutes and you don’t restart it within 15.");
+ assert.deepEqual([early.action,early.disabled],["Start event Lynk",true]);
+ const open=hostCard({},at("2026-12-05T00:45:00Z"));
+ assert.deepEqual([open.title,open.disabled],["Starts in 15 min",false]);
+ assert.equal(open.description,"You and accepted admin or editor co-organizers can start it now.");
+ const late=hostCard({},at("2026-12-05T01:05:00Z"));
+ assert.deepEqual([late.title,late.disabled],["Your start time has passed",false]);
+ // No clock yet (server render): never lock the action on a guess.
+ assert.equal(hostCard({},0).disabled,false);
+ for(const m of [early,open,late]) assert.doesNotMatch(words(m),/\broom\b/i);
+});
+
+test("host card without a schedule, live or ended, keeps its existing copy",()=>{
+ assert.deepEqual([eventLynkCardModel(base).title,eventLynkCardModel(base).when],["Bring your event together",null]);
+ const live=hostCard({isLive:true});
+ assert.deepEqual([live.title,live.when,live.disabled],["Your room is live",null,false]);
+ assert.equal(hostCard({isTerminal:true}).title,"Until the next Lynk");
+});
+
+test("add to calendar appears only before the Lynk, and only with a start time",()=>{
+ assert.equal(guestCard().calendar,true);
+ assert.equal(guestCard({hasTicket:true}).calendar,true);
+ assert.equal(guestCard({admission:{priceCents:0,varies:false,seatsLeft:0,soldOut:true}}).calendar,true);
+ for(const m of [guestCard({hasTicket:true,live:true}),guestCard({ended:true}),guestCard({cancelled:true}),guestCard({ticketUnknown:true}),
+  guestCard({hasTicket:true,startsAt:null,startLabel:null}),eventLynkCardModel({...base,mayHost:false})]) assert.equal(m.calendar,false);
+ assert.equal(hostCard().calendar,true);
+ assert.equal(hostCard({isLive:true}).calendar,false);
+ assert.equal(eventLynkCardModel(base).calendar,false);
 });

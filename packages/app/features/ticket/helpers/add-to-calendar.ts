@@ -1,6 +1,7 @@
 /**
- * addTicketToCalendar — Add event to device calendar via expo-calendar
- * Handles permissions, duplicate detection, and graceful fallbacks.
+ * Add an event to the device calendar via expo-calendar: permissions,
+ * duplicate detection and graceful fallbacks. addTicketToCalendar and the
+ * event page's Lynk card share addEventToCalendar.
  */
 
 import { SafeCalendar as Calendar } from "@dvnt/app/lib/safe-native-modules";
@@ -11,7 +12,7 @@ import type { Ticket } from "@dvnt/app/lib/stores/ticket-store";
 const CALENDAR_EVENTS_KEY = "@deviant/calendar_events";
 const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
 
-/** Persist which tickets have been added to calendar */
+/** Persist which tickets and events have been added to the calendar, by key. */
 function getAddedEvents(): Record<string, string> {
   try {
     const raw = mmkv.getString(CALENDAR_EVENTS_KEY);
@@ -21,15 +22,15 @@ function getAddedEvents(): Record<string, string> {
   }
 }
 
-function markEventAdded(ticketId: string, calendarEventId: string) {
+function markEventAdded(key: string, calendarEventId: string) {
   const map = getAddedEvents();
-  map[ticketId] = calendarEventId;
+  map[key] = calendarEventId;
   mmkv.set(CALENDAR_EVENTS_KEY, JSON.stringify(map));
 }
 
-function isAlreadyAdded(ticketId: string): boolean {
+function isAlreadyAdded(key: string): boolean {
   const map = getAddedEvents();
-  return Boolean(map[ticketId]);
+  return Boolean(map[key]);
 }
 
 /** Get the default writable calendar */
@@ -112,12 +113,22 @@ export interface AddToCalendarResult {
   error?: string;
 }
 
+export interface CalendarEventInput {
+  /** Dedupe key: a ticket id, or `event:<id>` for an event without a ticket. */
+  key: string;
+  title: string;
+  startsAt: string | null | undefined;
+  endsAt?: string | null;
+  location?: string | null;
+  notes?: string;
+}
+
 /**
- * Add a ticket's event to the device calendar.
+ * Add one event to the device calendar.
  * Returns { success, alreadyAdded, error }.
  */
-export async function addTicketToCalendar(
-  ticket: Ticket,
+export async function addEventToCalendar(
+  input: CalendarEventInput,
 ): Promise<AddToCalendarResult> {
   try {
     // 0. Guard: Calendar module may not be in this native binary
@@ -130,7 +141,7 @@ export async function addTicketToCalendar(
     }
 
     // 1. Check duplicate
-    if (isAlreadyAdded(ticket.id)) {
+    if (isAlreadyAdded(input.key)) {
       return { success: true, alreadyAdded: true };
     }
 
@@ -148,38 +159,45 @@ export async function addTicketToCalendar(
     }
 
     // 4. Build event
-    const { startDate, endDate } = buildCalendarWindow(
-      ticket.eventDate,
-      ticket.eventEndDate,
-    );
-
-    const deepLink = `dvnt://ticket/${ticket.eventId}`;
-
-    const notes = [
-      ticket.tierName || ticket.tier?.toUpperCase() || "General Admission",
-      `Ticket ID: ${ticket.id}`,
-      "",
-      `View ticket: ${deepLink}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const { startDate, endDate } = buildCalendarWindow(input.startsAt, input.endsAt);
 
     const calendarEventId = await Calendar.createEventAsync(calendarId, {
-      title: ticket.eventTitle || "Event",
+      title: input.title,
       startDate,
       endDate,
-      location: ticket.eventLocation || undefined,
-      notes,
+      location: input.location || undefined,
+      notes: input.notes,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       alarms: [{ relativeOffset: -60 }], // 1 hour before
     });
 
     // 5. Persist
-    markEventAdded(ticket.id, calendarEventId);
+    markEventAdded(input.key, calendarEventId);
 
     return { success: true };
   } catch (err: any) {
-    console.error("[addTicketToCalendar] Error:", err);
+    console.error("[addEventToCalendar] Error:", err);
     return { success: false, error: err?.message || "unknown" };
   }
+}
+
+/** Add a ticket's event to the device calendar. */
+export function addTicketToCalendar(ticket: Ticket): Promise<AddToCalendarResult> {
+  const deepLink = `dvnt://ticket/${ticket.eventId}`;
+  const notes = [
+    ticket.tierName || ticket.tier?.toUpperCase() || "General Admission",
+    `Ticket ID: ${ticket.id}`,
+    "",
+    `View ticket: ${deepLink}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return addEventToCalendar({
+    key: ticket.id,
+    title: ticket.eventTitle || "Event",
+    startsAt: ticket.eventDate,
+    endsAt: ticket.eventEndDate,
+    location: ticket.eventLocation,
+    notes,
+  });
 }

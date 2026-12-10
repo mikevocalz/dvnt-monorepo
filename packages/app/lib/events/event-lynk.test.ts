@@ -91,3 +91,32 @@ test("the event page asks whether the room is live at the list's pace near the s
   assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-05T02:00:00Z")), 20_000);
   for (const unknown of [null, undefined, "", "not a date"]) assert.equal(eventLynkLivePollMs(unknown, 0), 20_000);
 });
+
+test("both refund reasons read as a host no-show, each with its own kind", async () => {
+  const { eventLynkHostNoShowKind, EVENT_LYNK_HOST_NO_SHOW_REASON, EVENT_LYNK_ENDED_EARLY_REASON } = await import("./event-lynk.ts");
+  assert.equal(EVENT_LYNK_ENDED_EARLY_REASON,
+    "The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.");
+  assert.equal(eventLynkHostNoShowKind(EVENT_LYNK_HOST_NO_SHOW_REASON), "no_start");
+  assert.equal(eventLynkHostNoShowKind(EVENT_LYNK_ENDED_EARLY_REASON), "ended_early");
+  for (const other of [null, undefined, "", "Weather", `${EVENT_LYNK_ENDED_EARLY_REASON} `])
+    assert.equal(eventLynkHostNoShowKind(other), null);
+});
+
+test("a host may start from 15 minutes before the start time", async () => {
+  const { eventLynkOpensAt, EVENT_LYNK_EARLY_START_MIN } = await import("./event-lynk.ts");
+  assert.equal(EVENT_LYNK_EARLY_START_MIN, 15);
+  assert.equal(eventLynkOpensAt("2026-12-05T01:00:00.000Z"), "2026-12-05T00:45:00.000Z");
+  for (const unknown of [null, undefined, "", "not a date"]) assert.equal(eventLynkOpensAt(unknown), null);
+});
+
+test("ended and cancelled are the terminal lifecycle states", async () => {
+  const { isEventLynkTerminalState } = await import("./event-lynk.ts");
+  for (const state of ["ended", "cancelled"] as const) assert.equal(isEventLynkTerminalState(state), true);
+  for (const state of ["scheduled", "ready", "live", null, undefined] as const) assert.equal(isEventLynkTerminalState(state), false);
+});
+
+test("a Sneaky Lynk event sells 49 tickets, 48 once a co-host is named", async () => {
+  const { eventLynkTicketLimit } = await import("./event-lynk.ts");
+  assert.equal(eventLynkTicketLimit(false), 49);
+  assert.equal(eventLynkTicketLimit(true), 48);
+});

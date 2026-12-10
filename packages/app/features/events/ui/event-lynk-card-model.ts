@@ -1,5 +1,49 @@
-import type { EventLynkHostView } from "../../../lib/api/event-lynk";
-import { EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, eventLynkStartsInLabel } from "../../../lib/events/event-lynk.ts";
+import type { EventLynkHostView, EventLynkState } from "../../../lib/api/event-lynk";
+import {
+  EVENT_LYNK_EARLY_START_MIN, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, eventLynkStartsInLabel, type EventLynkHostNoShowKind,
+} from "../../../lib/events/event-lynk.ts";
+
+/** What the buy card says about admission. Built by eventLynkAdmission. */
+export interface EventLynkAdmission {
+  /** The lowest admission price, in cents. */
+  priceCents: number;
+  /** Admission tiers have different prices, so the price reads "From". */
+  varies: boolean;
+  /** Seats left across admission tiers; null when no tier caps its quantity. */
+  seatsLeft: number | null;
+  soldOut: boolean;
+}
+
+/** Uncapped tiers report this from tierAvailable (pricing.ts). */
+const UNCAPPED = 2147483647;
+const SEATS_SHOWN_AT = 10;
+
+/**
+ * Admission summary from the buyer-visible, active admission tiers, each given
+ * as its display price and tierAvailable. Null when there are none to sell.
+ */
+export function eventLynkAdmission(tiers: ReadonlyArray<{ priceCents: number; available: number }>): EventLynkAdmission | null {
+  if (tiers.length === 0) return null;
+  const prices = tiers.map((t) => Math.max(0, Math.round(t.priceCents)));
+  const priceCents = Math.min(...prices);
+  const uncapped = tiers.some((t) => t.available >= UNCAPPED);
+  const seats = tiers.reduce((sum, t) => sum + Math.max(0, t.available), 0);
+  return { priceCents, varies: prices.some((p) => p !== priceCents), seatsLeft: uncapped ? null : seats, soldOut: !uncapped && seats <= 0 };
+}
+
+function priceLabel(cents: number): string {
+  if (cents === 0) return "Free";
+  const dollars = cents / 100;
+  return `$${cents % 100 ? dollars.toFixed(2) : dollars}`;
+}
+
+/** "$15", "From $12.50", "Free · 1 seat left". Null when nothing is on sale. */
+export function eventLynkOfferLabel(a: EventLynkAdmission | null | undefined): string | null {
+  if (!a || a.soldOut) return null;
+  const price = a.varies ? (a.priceCents === 0 ? "Free and paid tickets" : `From ${priceLabel(a.priceCents)}`) : priceLabel(a.priceCents);
+  if (a.seatsLeft === null || a.seatsLeft > SEATS_SHOWN_AT) return price;
+  return `${price} · ${a.seatsLeft} ${a.seatsLeft === 1 ? "seat" : "seats"} left`;
+}
 
 /**
  * What the event page knows about a guest on a ticketed Sneaky Lynk event.
@@ -18,12 +62,30 @@ export interface EventLynkGuestContext {
   live: boolean;
   ended: boolean;
   cancelled: boolean;
-  /** Cancelled because the host did not start in time; tickets are refunded. */
+  /** Cancelled by an automatic refund rule; tickets are refunded. */
   hostNoShow: boolean;
+  /** Which refund rule cancelled it. Null or absent reads as the host not starting. */
+  hostNoShowKind?: EventLynkHostNoShowKind | null;
+  /** The server's lifecycle state from event-lynk-room "status", for a ticket holder. */
+  lifecycle?: EventLynkState | null;
+  /** Price and seats for the buy card. Absent while tiers load. */
+  admission?: EventLynkAdmission | null;
+}
+
+/** The host's schedule for a ticketed Sneaky Lynk event. */
+export interface EventLynkHostSchedule {
+  startsAt: string | null;
+  startLabel: string | null;
+  /** The earliest the host may start: the start time minus 15 minutes. */
+  opensAt: string | null;
+  /** opensAt as a time of day, formatted by the event page. */
+  opensLabel: string | null;
 }
 
 export type EventLynkGuestState =
-  | "checking" | "ticket_error" | "buy" | "upcoming" | "live" | "ended" | "cancelled" | "no_show";
+  | "checking" | "ticket_error" | "buy" | "sold_out" | "upcoming" | "live" | "ended" | "cancelled" | "no_show";
+
+export type EventLynkActionKind = "open" | "buy" | "sign_in" | "retry" | "none";
 
 export interface EventLynkCardProps {
   roomId: string;
@@ -40,6 +102,11 @@ export interface EventLynkCardProps {
   guest?: EventLynkGuestContext | null;
   /** Takes the viewer to this event page's own ticket purchase. */
   onBuy?: () => void;
+  /** Sends a signed-out viewer to sign in and back to this event. Falls back to onOpen. */
+  onSignIn?: () => void;
+  /** Host of a ticketed Sneaky Lynk event: start time and start window. */
+  schedule?: EventLynkHostSchedule | null;
+  onAddToCalendar?: () => void;
 }
 
 interface GuestPresentation {
@@ -49,63 +116,97 @@ interface GuestPresentation {
   description: string;
   /** Null when the state is a plain statement with nothing to do. */
   action: string | null;
-  actionKind: "open" | "buy" | "retry" | "none";
+  actionKind: EventLynkActionKind;
   guidance: string | null;
   when: string | null;
   secondaryAction: string | null;
   loading: boolean;
   liveBadge: boolean;
+  offer: string | null;
+  calendar: boolean;
 }
 
 const NO_SHOW_TERMS = `within ${EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN} minutes of the start time`;
+const ENDED_EARLY_MIN = 10;
 
 function guestPresentation(p: EventLynkCardProps, g: EventLynkGuestContext, now: number): GuestPresentation {
   const statement = (guestState: EventLynkGuestState, badge: string, title: string, description: string): GuestPresentation => ({
     guestState, badge, title, description, action: null, actionKind: "none", guidance: null, when: null,
-    secondaryAction: null, loading: false, liveBadge: false,
+    secondaryAction: null, loading: false, liveBadge: false, offer: null, calendar: false,
   });
-  if (g.cancelled && g.hostNoShow) {
-    return statement("no_show", "Event cancelled", "The host didn’t start this Lynk",
-      `The host didn’t start ${NO_SHOW_TERMS}, so the event was cancelled. ${g.hasTicket ? "Your ticket is" : "Tickets are"} refunded automatically.`);
+  const cancelled = g.cancelled || g.lifecycle === "cancelled";
+  const ended = g.ended || g.lifecycle === "ended";
+  const live = g.live || g.lifecycle === "live";
+  const refunded = g.hasTicket ? "Your ticket is" : "Tickets are";
+  if (cancelled && g.hostNoShow && g.hostNoShowKind === "ended_early") {
+    return statement("no_show", "Event cancelled", "The Lynk ended early",
+      `The Lynk ended within ${ENDED_EARLY_MIN} minutes of going live and the host didn’t restart it, so the event was cancelled. ${refunded} refunded automatically.`);
   }
-  if (g.cancelled) return statement("cancelled", "Event cancelled", "This event was cancelled", "This Lynk won’t open.");
-  if (g.ended) return statement("ended", "Lynk ended", "This Lynk has ended", "The event is over.");
+  if (cancelled && g.hostNoShow) {
+    return statement("no_show", "Event cancelled", "The host didn’t start this Lynk",
+      `The host didn’t start ${NO_SHOW_TERMS}, so the event was cancelled. ${refunded} refunded automatically.`);
+  }
+  if (cancelled) return statement("cancelled", "Event cancelled", "This event was cancelled", "This Lynk won’t open.");
+  if (ended) return statement("ended", "Lynk ended", "This Lynk has ended", "The event is over.");
 
-  // After the start time only the host can open the room; before it, or with
+  // After the start time only the host can open the Lynk; before it, or with
   // no clock yet (server render), say nothing about waiting.
   const start = Date.parse(g.startsAt ?? "");
   const timing = eventLynkStartsInLabel(g.startsAt, now) ??
     (now > 0 && Number.isFinite(start) && now >= start ? "Waiting for the host to start" : "Event Lynk");
   const when = g.startLabel ? `Starts ${g.startLabel}` : null;
+  const calendar = !live && !!g.startsAt;
   if (p.signedIn && !g.hasTicket && g.ticketLookupFailed && !g.ticketUnknown) {
     return { ...statement("ticket_error", "Ticket check unavailable", "Check your ticket", "We couldn’t confirm whether this account has a ticket."),
       action: "Check again", actionKind: "retry", when };
   }
   if (p.signedIn && g.ticketUnknown) {
-    return { guestState: "checking", badge: "Checking your ticket", title: timing, description: "Checking whether you have a ticket for this event.",
-      action: "Checking your ticket…", actionKind: "none", guidance: null, when, secondaryAction: null, loading: true, liveBadge: false };
+    return { ...statement("checking", "Checking your ticket", timing, "Checking whether you have a ticket for this event."),
+      action: "Checking your ticket…", when, loading: true };
   }
   if (p.signedIn && g.hasTicket) {
-    if (g.live) {
-      return { guestState: "live", badge: "Live now", title: "The Lynk is live", description: "The host has started. Your ticket is your seat.",
+    if (live) {
+      return { ...statement("live", "Live now", "The Lynk is live", "The host has started. Your ticket is your seat."),
         action: p.isOpening ? "Opening Lynk…" : "Join", actionKind: "open", guidance: "Join with the account that holds your ticket.",
-        when: null, secondaryAction: null, loading: false, liveBadge: true };
+        liveBadge: true };
     }
-    return { guestState: "upcoming", badge: "You have a ticket", title: timing,
-      description: "Your ticket is your seat. You can wait in the Lynk until the host starts.",
+    return { ...statement("upcoming", "You have a ticket", timing, "Your ticket is your seat. You can wait in the Lynk until the host starts."),
       action: p.isOpening ? "Opening Lynk…" : "Enter the waiting room", actionKind: "open",
-      guidance: `If the host doesn’t start ${NO_SHOW_TERMS}, the event is cancelled and your ticket is refunded automatically.`,
-      when, secondaryAction: null, loading: false, liveBadge: false };
+      guidance: `If the host doesn’t start ${NO_SHOW_TERMS}, or the Lynk ends in its first ${ENDED_EARLY_MIN} minutes and isn’t restarted within ${EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN}, the event is cancelled and your ticket is refunded automatically.`,
+      when, calendar };
   }
-  return { guestState: "buy", badge: g.live ? "Live now" : "Ticket required",
-    title: g.live ? "The Lynk is live" : timing,
-    description: g.live ? "Get a ticket to join now. Each ticket is a seat in the Lynk."
-      : "Get a ticket to join. Each ticket is a seat in the Lynk.",
-    action: "Get a ticket", actionKind: "buy",
-    guidance: "You pay through this event. You don’t need a Sneaky Lynk subscription.",
-    when: g.live ? null : when,
-    secondaryAction: p.signedIn ? null : "Have a ticket? Sign in",
-    loading: false, liveBadge: g.live };
+  const haveTicket = p.signedIn ? null : "Have a ticket? Sign in";
+  if (g.admission?.soldOut) {
+    return { ...statement("sold_out", "Sold out", live ? "The Lynk is live" : timing,
+      "This Lynk is sold out. Each ticket is a seat, and every seat is taken."),
+      when: live ? null : when, secondaryAction: haveTicket, calendar };
+  }
+  return { ...statement("buy", live ? "Live now" : "Ticket required", live ? "The Lynk is live" : timing,
+    live ? "Get a ticket to join now. Each ticket is a seat in the Lynk." : "Get a ticket to join. Each ticket is a seat in the Lynk."),
+    action: p.signedIn ? "Get a ticket" : "Sign in to get a ticket", actionKind: p.signedIn ? "buy" : "sign_in",
+    guidance: p.signedIn ? "You pay through this event. You don’t need a Sneaky Lynk subscription."
+      : "Tickets belong to an account, so sign in before you pay. You don’t need a Sneaky Lynk subscription.",
+    when: live ? null : when, offer: eventLynkOfferLabel(g.admission), liveBadge: live, calendar };
+}
+
+const HOST_REFUND_RULE = `Tickets are refunded if you don’t start ${NO_SHOW_TERMS}, or if the Lynk ends in its first ${ENDED_EARLY_MIN} minutes and you don’t restart it within ${EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN}.`;
+
+function hostSchedulePresentation(s: EventLynkHostSchedule, now: number) {
+  const start = Date.parse(s.startsAt ?? "");
+  const opens = Date.parse(s.opensAt ?? "");
+  const tooEarly = now > 0 && Number.isFinite(opens) && now < opens;
+  const window = `${EVENT_LYNK_EARLY_START_MIN} minutes before the start time`;
+  return {
+    title: eventLynkStartsInLabel(s.startsAt, now) ??
+      (now > 0 && Number.isFinite(start) && now >= start ? "Your start time has passed" : "Bring your event together"),
+    when: s.startLabel ? `Starts ${s.startLabel}` : null,
+    description: tooEarly || now <= 0
+      ? `You and accepted admin or editor co-organizers can start from ${s.opensLabel ? `${s.opensLabel}, ${window}` : window}.`
+      : "You and accepted admin or editor co-organizers can start it now.",
+    guidance: HOST_REFUND_RULE,
+    tooEarly,
+    calendar: !!s.startsAt,
+  };
 }
 
 /**
@@ -135,12 +236,21 @@ export function eventLynkCardModel(p: EventLynkCardProps, now: number = Date.now
       : "If the host hasn’t started, you’ll wait in this event’s room. Entry depends on event access, verification and available space.") as string | null,
     showRoster: host && !!p.view && !error && !terminal && !live,
     guestState: null as EventLynkGuestState | null,
-    actionKind: "open" as "open" | "buy" | "retry" | "none",
+    actionKind: "open" as EventLynkActionKind,
     when: null as string | null,
     secondaryAction: null as string | null,
     liveBadge: live,
     showGuidance: !terminal,
+    offer: null as string | null,
+    calendar: false,
   };
+  if (host && p.schedule && !terminal && !live) {
+    const h = hostSchedulePresentation(p.schedule, now);
+    return {
+      ...base, title: h.title, when: h.when, description: h.description, guidance: h.guidance, calendar: h.calendar,
+      disabled: base.disabled || h.tooEarly,
+    };
+  }
   if (host || !p.guest) return base;
   const g = guestPresentation(p, p.guest, now);
   return {
@@ -156,6 +266,8 @@ export function eventLynkCardModel(p: EventLynkCardProps, now: number = Date.now
     secondaryAction: g.secondaryAction,
     loading: g.loading,
     liveBadge: g.liveBadge,
+    offer: g.offer,
+    calendar: g.calendar,
     showGuidance: g.guidance !== null,
     disabled: p.isOpening || g.loading || g.actionKind === "none",
   };

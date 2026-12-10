@@ -32,7 +32,30 @@ export type SneakyLynkErrorReason =
   | "app_only"
   /** Event Lynk the host has not started yet. Not an error: a waiting room. */
   | "waiting_for_host"
+  /** A host tried to start a Sneaky Lynk event before its start window. */
+  | "too_early"
   | "unknown";
+
+/** Minutes before the start time a host may start. Mirrors EVENT_LYNK_EARLY_START_MIN. */
+const EARLY_START_MIN = 15;
+
+/** Glossary for Sneaky Lynk event refusals. One string per server reason. */
+export const EVENT_LYNK_REFUSAL_COPY = {
+  event_seats_sold:
+    "Every ticket for this event is sold or held, so there’s no seat left for a co-host. Each Sneaky Lynk event has 49 seats besides the host.",
+  cohost_taken:
+    "Someone else already holds the co-host seat. Get a ticket to join as a guest, or ask the host to free the seat.",
+  sign_in_required:
+    "Tickets for a Sneaky Lynk event belong to an account. Sign in, then get your ticket.",
+} as const;
+
+/** "You can start this Lynk from 7:45 PM, 15 minutes before its start time." */
+export function eventLynkTooEarlyMessage(opensAt: string | null | undefined): string {
+  const opens = Date.parse(opensAt ?? "");
+  if (!Number.isFinite(opens)) return `You can start this Lynk from ${EARLY_START_MIN} minutes before its start time.`;
+  const time = new Date(opens).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `You can start this Lynk from ${time}, ${EARLY_START_MIN} minutes before its start time.`;
+}
 
 /**
  * Structured detail payload the backend can attach to an error for
@@ -108,6 +131,36 @@ export function classifySneakyLynkError(
       title: "Waiting for the host to start",
       body: "You're in the waiting room. You'll join automatically when the host starts.",
       ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (detailReason === "too_early") {
+    return {
+      reason: "too_early",
+      title: "Too early to start",
+      body: eventLynkTooEarlyMessage(typeof detail?.opensAt === "string" ? detail.opensAt : null),
+      ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (detailReason === "event_seats_sold" || detailReason === "cohost_taken") {
+    return {
+      reason: "forbidden",
+      title: detailReason === "event_seats_sold" ? "No seat for a co-host" : "The co-host seat is taken",
+      body: EVENT_LYNK_REFUSAL_COPY[detailReason],
+      ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (code === "sign_in_required" || detailReason === "sign_in_required") {
+    return {
+      reason: "unauthorized",
+      title: "Sign in to buy a ticket",
+      body: EVENT_LYNK_REFUSAL_COPY.sign_in_required,
+      ctaLabel: "Sign in",
       rawMessage: raw,
     };
   }

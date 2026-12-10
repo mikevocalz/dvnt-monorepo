@@ -9,8 +9,11 @@ import { useDeleteEvent } from "@dvnt/app/lib/hooks/use-events";
 import { ShareEventToStoryMenuItem } from "./ui/share-event-to-story.web";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
-import { canHostEventLynk, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
+import { canHostEventLynk, eventLynkOpensAt, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
 import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
+import { useEventLynkStatus } from "@dvnt/app/lib/hooks/use-event-lynk-status";
+import { eventLynkAdmission } from "./ui/event-lynk-card-model";
+import { downloadIcs } from "@dvnt/app/lib/calendar/download-ics.web";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { canEditEvent, canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-role";
 /**
@@ -836,12 +839,33 @@ export function EventDetailScreen() {
   // A ticketed Sneaky Lynk event: the ticket is the pass, so the card shows the
   // guest their ticket, the start and whether the room is live. Every other
   // event keeps the card it had.
-  const lynkGuestCard = !!e?.lynkRoomId && !mayHostLynk && isSneakyLynkEvent(e) && e.ticketingEnabled === true;
+  const lynkTicketedEvent = !!e?.lynkRoomId && isSneakyLynkEvent(e) && e.ticketingEnabled === true;
+  const lynkGuestCard = lynkTicketedEvent && !mayHostLynk;
   const lynkStartsAt: string | null = e?.fullDate || null;
   const lynkLive = useEventLynkLive(e?.lynkRoomId, {
     enabled: lynkGuestCard && e?.status !== "cancelled" && !eventEnded(e),
     startsAt: lynkStartsAt,
   });
+  // Server lifecycle for whoever holds a seat: a ticket holder or the host.
+  // Signed-out viewers and buyers keep the clock.
+  const lynkStatus = useEventLynkStatus(eventId, {
+    enabled: lynkTicketedEvent && (mayHostLynk || hasAdmissionTicket) && e?.status !== "cancelled",
+    startsAt: lynkStartsAt,
+  });
+  // A Sneaky Lynk ticket belongs to an account: no guest checkout, sign in first.
+  const signInToBuy = () => router.push(loginPathWithReturn(pathname));
+  const addLynkToCalendar = () => {
+    const downloaded = downloadIcs({
+      uid: `event-${eventId}@dvnt`,
+      title: e?.title || "Sneaky Lynk event",
+      startsAt: lynkStartsAt,
+      endsAt: e?.endDate ?? null,
+      location: "Sneaky Lynk",
+      url: typeof window !== "undefined" ? window.location.href : null,
+    });
+    if (downloaded) showToast("success", "Calendar file downloaded", "Open it to add this event to your calendar.");
+    else showToast("error", "Couldn’t add to calendar", "This event doesn’t have a start time yet.");
+  };
   const goToTickets = () => {
     const section = document.getElementById("event-tickets");
     if (!section) return;
@@ -952,6 +976,10 @@ export function EventDetailScreen() {
     void ticketTypesQuery.refetch();
   };
   const openGuestPurchase = (selectedId?: string) => {
+    if (isSneakyLynkEvent(e)) {
+      signInToBuy();
+      return;
+    }
     const purchase = resolveGuestPurchase({
       ...guestPurchaseInput,
       selectedTierId: selectedId,
@@ -985,6 +1013,13 @@ export function EventDetailScreen() {
     unlockedSet,
     saleNow,
   );
+  // Price and seats for the Sneaky Lynk buy card, from the live catalog only.
+  const lynkAdmission = lynkGuestCard && hasAuthoritativeCatalog
+    ? eventLynkAdmission(buyerVisibleTiers
+      .filter((t) => (t.category ?? "admission") === "admission" && !(t.sale_end && Date.parse(t.sale_end) < saleNow))
+      .map((t) => ({ priceCents: tierDisplayPriceCents(liveById(t.id), t), available: tierAvailable(t) })))
+    : null;
+  const lynkOpensAt = lynkStatus?.opensAt ?? eventLynkOpensAt(lynkStartsAt);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const attendeeAvatars: any[] = showGoing && Array.isArray(e.attendeeAvatars)
     ? e.attendeeAvatars
@@ -1848,7 +1883,9 @@ export function EventDetailScreen() {
                   data-testid="event-purchase-action"
                   className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
                 >
-                  {isFreeRsvp
+                  {!isAuthenticated && isSneakyLynkEvent(e)
+                    ? "Sign in to get tickets"
+                    : isFreeRsvp
                     ? "RSVP"
                     : !selectedCheckoutTier
                       ? "Select an available ticket"
@@ -1974,7 +2011,18 @@ export function EventDetailScreen() {
                   ended: eventEnded(e),
                   cancelled: isCancelledEvent,
                   hostNoShow: e.hostNoShow === true,
+                  hostNoShowKind: e.hostNoShowKind ?? null,
+                  lifecycle: lynkStatus?.state ?? null,
+                  admission: lynkAdmission,
                 } : null}
+                schedule={lynkTicketedEvent && mayHostLynk ? {
+                  startsAt: lynkStartsAt,
+                  startLabel: lynkStartsAt ? fmt(lynkStartsAt, e.event_tz, e.is_online ?? e.isOnline) : null,
+                  opensAt: lynkOpensAt,
+                  opensLabel: lynkOpensAt ? fmt(lynkOpensAt, e.event_tz, e.is_online ?? e.isOnline) : null,
+                } : null}
+                onAddToCalendar={lynkTicketedEvent ? addLynkToCalendar : undefined}
+                onSignIn={signInToBuy}
                 onBuy={goToTickets}
                 onOpen={() => {
                   if (!isAuthenticated) {

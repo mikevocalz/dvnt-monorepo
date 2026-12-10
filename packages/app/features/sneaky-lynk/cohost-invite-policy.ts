@@ -1,4 +1,6 @@
 /** Presentation only. An invitation never overrides server admission or media consent. */
+import { EVENT_LYNK_REFUSAL_COPY } from "./errors.ts";
+
 export interface CohostEventWindow {
   start_date?: string | null;
   end_date?: string | null;
@@ -42,6 +44,10 @@ export function cohostActivityRoute(type: string, platform: "web" | "native") {
 
 export function cohostInviteErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
+  const typed = error && typeof error === "object" ? error as { reason?: unknown; code?: unknown } : {};
+  const reason = [typed.reason, typed.code].find((r) => typeof r === "string");
+  if (reason === "event_seats_sold" || /\bevent_seats_sold\b/.test(message)) return EVENT_LYNK_REFUSAL_COPY.event_seats_sold;
+  if (reason === "cohost_taken" || /\bcohost_taken\b/.test(message)) return EVENT_LYNK_REFUSAL_COPY.cohost_taken;
   if (/waiting.*host|host.*start/i.test(message))
     return "The event host hasn't started this Lynk yet. Your invitation is still pending. Try again after it starts.";
   if (/admission ticket|event ticket/i.test(message))
