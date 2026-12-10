@@ -59,16 +59,16 @@ interface RoomUIStore {
   isMicOn: boolean;
   isCameraOn: boolean;
   /**
-   * The role `video_join_room` resolved for this member. State, not a ref: the
-   * MoQ transport only mints a PUBLISH token for host/co-host/speaker, so
-   * `canPublish` has to re-render the hook when the role lands. A ref would
+   * The role `video_join_room` resolved for this member. State, not a ref:
+   * only publisher roles capture, so `canPublish` has to re-render the room
+   * when the role lands. A ref would
    * leave a host stuck as a silent listener.
    */
   localRole: string | null;
   /**
    * OUR user id as the SERVER knows it (`video_join_room`'s user payload).
    * This is the id written to `video_room_members.user_id` and the one
-   * `peerIdFor` builds the MoQ path from. The auth store's id is not the same
+   * `peerIdForMember` derives from. The auth store's id is not the same
    * value, so every roster comparison has to use this one.
    */
   localUserId: string | null;

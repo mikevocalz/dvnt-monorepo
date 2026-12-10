@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath, URL } from "node:url";
 import { nativeRoomStageLayout } from "./native-stage-layout.ts";
+import { COMPACT_CLAMP, holdsClamp, REGULAR_CLAMP } from "./tile-aspect.ts";
 
 // Dimensions are the remaining stage rectangle, not the whole screen.
 const stages = [
@@ -91,6 +92,8 @@ async function mountRoomStage() {
           export const Pressable = ({ children, onPress, accessibilityRole }) => <div role={accessibilityRole} onClick={onPress}>{children}</div>;
           export function ScrollView({ children, testID, ...props }) { probe.scrollProps.push({ testID, ...props }); return <div data-testid={testID}>{children}</div>; }
           export const StyleSheet = { create: (styles) => styles };
+          export const Platform = { OS: 'android' };
+          export const AccessibilityInfo = { announceForAccessibility() {} };
           export const useWindowDimensions = () => ({ width: 390, height: 844 });`,
         "react-native-safe-area-context": "export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });",
         "react-native-moq": "export const useVideoPlayer = () => { throw new Error('cameras are off in this fixture'); };",
@@ -119,7 +122,7 @@ const person = (id: string, role = "participant") => ({
   id, user: { id, username: id }, role, isLocal: id === "host", isCameraOn: false, isMicOn: true,
 });
 
-test("every attendee renders in one unvirtualized scroll list, and keyed rows survive reorders and joins", async () => {
+test("every person keeps one tile under one stage parent, and keyed tiles survive reorders and joins", async () => {
   const stage = await mountRoomStage();
   try {
     for (const count of [1, 2, 3, 10, 30]) {
@@ -128,13 +131,12 @@ test("every attendee renders in one unvirtualized scroll list, and keyed rows su
       const tiles = [...stage.node.querySelectorAll("[data-tile]")].map((tile: any) => tile.getAttribute("data-tile"));
       assert.deepEqual(new Set(tiles), new Set(people.map((p) => p.id)), `${count} people: one tile each`);
       assert.equal(tiles.length, count, `${count} people: no duplicates`);
+      // The layout module pages the room (07-handoff section 6); tiles off the
+      // page stay mounted in the same parent, so paging never detaches media.
       const list = stage.node.querySelector('[data-testid="lynk-native-participants"]');
-      assert.equal(!!list, count > 1, `${count} people: attendees sit in the participant scroll list`);
-      if (list) assert.equal(list.querySelectorAll("[data-tile]").length, count - 1, `${count} people: every attendee is in that one list`);
-      assert.equal(stage.node.textContent.match(/Page \d|Next page|Previous page/), null, `${count} people: no page controls`);
+      assert.ok(list, `${count} people: one stage parent`);
+      assert.equal(list.querySelectorAll("[data-tile]").length, count, `${count} people: every person is in that one parent`);
     }
-    assert.ok(stage.scrollProps.length > 0);
-    for (const props of stage.scrollProps) assert.equal(props.removeClippedSubviews, false, "offscreen tiles stay attached while scrolling");
     assert.deepEqual(stage.pagerRenders, [], "the paginated VideoGrid is never used");
 
     // Reorder and grow the roster: each attendee keeps its DOM node (and so its media tile).
@@ -166,3 +168,50 @@ test("duo equal regions never round beyond odd-sized containers", () => {
     }
   }
 });
+
+test("every host and crowd tile holds the stage's aspect clamp, both ways (WS-2)", () => {
+  const sizes = [[320, 290], [366, 540], [390, 490], [390, 600], [430, 700], [667, 140], [756, 170], [768, 740], [768, 900], [1024, 480], [1024, 700], [1366, 900]];
+  for (const [width, height] of sizes) {
+    const clamp = width >= 700 ? REGULAR_CLAMP : COMPACT_CLAMP;
+    for (const hostCount of [1, 2]) {
+      for (const attendees of [0, 1, 6, 12, 48]) {
+        const result = nativeRoomStageLayout(width, height, hostCount, attendees);
+        const where = `${width}x${height}, ${hostCount} hosts, ${attendees} guests`;
+        for (const tile of result.host.tiles) assert.ok(holdsClamp(tile, clamp), `${where}: host ${tile.width}x${tile.height}`);
+        if (attendees > 0) {
+          assert.ok(holdsClamp({ width: result.tileWidth, height: result.tileHeight }, clamp), `${where}: guest ${result.tileWidth}x${result.tileHeight}`);
+        }
+      }
+    }
+  }
+});
+
+test("phones draw portrait or square guests and hosts; tablets draw landscape ones", () => {
+  const phone = nativeRoomStageLayout(390, 600, 1, 6);
+  assert.ok(phone.tileHeight >= phone.tileWidth, `phone guest ${phone.tileWidth}x${phone.tileHeight}`);
+  assert.ok(phone.host.tiles[0].height >= phone.host.tiles[0].width, "phone host is square or portrait");
+  const phoneTwoHosts = nativeRoomStageLayout(390, 600, 2, 6);
+  for (const tile of phoneTwoHosts.host.tiles) assert.ok(tile.height > tile.width, `phone co-host ${tile.width}x${tile.height}`);
+  const tablet = nativeRoomStageLayout(768, 900, 2, 6);
+  for (const tile of tablet.host.tiles) assert.ok(tile.width > tile.height, `tablet host ${tile.width}x${tile.height}`);
+  assert.ok(tablet.tileWidth > tablet.tileHeight, `tablet guest ${tablet.tileWidth}x${tablet.tileHeight}`);
+});
+
+test("a short crowd area keeps clamped tiles in whole columns that the wrapping stage can hold", () => {
+  for (const [width, height] of [[390, 300], [390, 330], [320, 290], [430, 360], [366, 420]]) {
+    for (const guests of [3, 12, 48]) {
+      const result = nativeRoomStageLayout(width, height, 1, guests);
+      const where = `${width}x${height}, ${guests} guests`;
+      const rowWidth = result.tileWidth * result.crowdColumns + result.gap * (result.crowdColumns - 1);
+      const contentWidth = result.crowdRegionWidth - 24;
+      assert.ok(rowWidth <= contentWidth, `${where}: ${result.crowdColumns} columns of ${result.tileWidth} fit ${contentWidth}`);
+      // flexWrap puts as many tiles on a row as fit; crowdColumns must be that count.
+      const wrapped = Math.floor((contentWidth + result.gap) / (result.tileWidth + result.gap));
+      assert.equal(result.crowdColumns, wrapped, `${where}: layout says ${result.crowdColumns} columns, wrapping gives ${wrapped}`);
+      assert.ok(result.tileHeight <= result.crowdViewportHeight, `${where}: one full row is visible`);
+      assert.ok(holdsClamp({ width: result.tileWidth, height: result.tileHeight }, COMPACT_CLAMP), `${where}: ${result.tileWidth}x${result.tileHeight}`);
+      assert.ok(result.tileWidth > 0 && result.tileHeight > 0, `${where}: tiles are not empty`);
+    }
+  }
+});
+

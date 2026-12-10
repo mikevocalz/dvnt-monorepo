@@ -28,6 +28,7 @@ on:
       - 'scripts/test-lynk-native-moderation.cjs'
       - 'scripts/test-lynk-native-countdown.cjs'
       - 'scripts/test-lynk-native-stage-lifecycle.cjs'
+      - 'scripts/test-lynk-native-stage-views.cjs'
       - 'scripts/test-lynk-native-playback-ownership.cjs'
       - 'scripts/test-lynk-guest-gallery-dom.cjs'
       - 'scripts/test-lynk-stage-polish-dom.cjs'
@@ -102,6 +103,7 @@ jobs:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-layout
         run: |
           node scripts/test-lynk-native-stage-lifecycle.cjs
+          node scripts/test-lynk-native-stage-views.cjs
           node scripts/test-lynk-native-playback-ownership.cjs
           node scripts/test-lynk-native-room-wiring-dom.cjs
           node scripts/test-lynk-plan-screens-dom.cjs

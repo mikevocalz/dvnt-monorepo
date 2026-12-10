@@ -23,6 +23,7 @@ const lynk = 'packages/app/features/sneaky-lynk/';
 
 const fixture = `
   import { create } from 'zustand';
+  import { useEffect } from 'react';
   export const noop = () => {};
   export const localUser = { id:'fixture-user', authId:'fixture-auth', username:'fixture-viewer', displayName:'Fixture Viewer', avatar:'', isVerified:true };
   export const f = window.fixture = {
@@ -35,7 +36,7 @@ const fixture = `
   const call = (name, ...args) => { f.calls.push([name, ...args]); };
   f.callsOf = name => f.calls.filter(entry => entry[0] === name);
 
-  // The transport a real useLynkBroadcast would report. Tests flip it with f.setMedia.
+  // The media the Fishjam conference would report. Tests flip it with f.setMedia.
   export const useMedia = create(() => ({
     state:'live', isLive:true, error:null, micEnabled:false, cameraEnabled:false,
     microphoneActive:false, cameraActive:false, microphoneError:null, cameraError:null,
@@ -47,9 +48,23 @@ const fixture = `
     retryCapture:()=>call('retryCapture'), setMicEnabled:value=>call('setMicEnabled', value),
     setCameraEnabled:value=>call('setCameraEnabled', value), attachCanvas:noop,
   };
-  export function useLynkBroadcast(roomId, canPublish) {
-    f.broadcastArgs = { roomId, canPublish };
-    return { ...useMedia(), ...mediaActions };
+  // Stands in for FishjamConference.web (docs/adr/005). The room mounts it only
+  // once admitted with a grant; f.broadcastArgs records the room and publish
+  // intent, and is cleared on unmount so "no room" reads as no media.
+  f.broadcastArgs = { roomId: undefined, canPublish: false };
+  // Same fields as pendingConference in FishjamConference.web.tsx.
+  export const pendingConference = { state:'connecting', error:null, isLive:false, cameraEnabled:false, micEnabled:false,
+    cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false,
+    localStream:null, localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0,
+    goLive:async()=>{}, end:noop, retryCapture:noop, retryMedia:noop, attachCanvas:noop,
+    registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop };
+  export function FishjamConference({ grant, canPublish, onMedia }) {
+    const state = useMedia();
+    f.broadcastArgs = { roomId: grant.roomId.replace(/^fj-/, ''), canPublish };
+    useEffect(() => { onMedia?.({ ...state, ...mediaActions, remote: new Map(), viewerCount: 0,
+      registerLocalPresentation: () => noop }); }, [state, onMedia]);
+    useEffect(() => () => { f.broadcastArgs = { roomId: undefined, canPublish: false }; }, []);
+    return null;
   }
 
   export const videoApi = {
@@ -63,7 +78,8 @@ const fixture = `
   f.member = (userId, role='participant') => ({ userId, role, status:'active', handRaised:false, displayName:userId, username:userId, avatar:'' });
 
   const admitted = () => ({ ok:true, data:{ peer:{ id:'peer-1', role:f.role }, user:localUser,
-    room:{ id:'fixture-room', title:'Friends', hasVideo:f.lookupRoom.hasVideo, endsAt:null, mediaTransport:'moq' } } });
+    room:{ id:'fixture-room', title:'Friends', hasVideo:f.lookupRoom.hasVideo, endsAt:null, mediaTransport:'fishjam-webrtc',
+      fishjamRoomId:'fj-fixture-room', fishjamAppId:'fixture-app' }, token:'fixture-peer-token' } });
   export const sneakyLynkApi = {
     getRoomById:(id, options) => { f.lookups.push({ id, options }); call('getRoomById', id);
       if (f.deferLookup) return new Promise((resolve, reject) => f.pendingLookups.push({ resolve, reject }));
@@ -86,7 +102,7 @@ const boundaries = new Map([
   ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),replace:path=>f.routes.push(path),back:()=>f.routes.push('back')};export const useRouter=()=>router;export const useParams=()=>({id:f.roomId??'fixture-room'});export const useSearchParams=()=>new URLSearchParams(f.search??'');`],
   ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {f,localUser} from 'fixture';export const useAuthStore=create(()=>({user:localUser,isAuthenticated:true,_hasHydrated:true,authStatus:'authenticated'}));f.setAuth=patch=>useAuthStore.setState(patch);f.originalUser=localUser;f.localUserForSwitch=localUser;`],
   ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
-  ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
+  ['@dvnt/app/lib/lynk/FishjamConference.web', `export {FishjamConference,pendingConference} from 'fixture';`],
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('The web room fixture never starts WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong,useVAD=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
@@ -138,7 +154,10 @@ async function buildRoomBundle({ extraBoundaries = {}, forbidden = [] } = {}) {
   const key = JSON.stringify({ extraBoundaries, forbidden });
   if (cached?.key === key) return cached.js;
   const esbuild = require(resolve('esbuild'));
-  const map = new Map([...boundaries, ...Object.entries(extraBoundaries)]);
+  // The stage's view store persists through MMKV, whose react-native
+  // internals esbuild cannot parse here; storage that keeps nothing is enough.
+  const storage = { '@dvnt/app/lib/mmkv-zustand': 'export const mmkv = { getString() {}, set() {}, remove() {} };\nexport const mmkvStorage = { getItem: () => null, setItem() {}, removeItem() {} };\n' };
+  const map = new Map([...boundaries, ...Object.entries(storage), ...Object.entries(extraBoundaries)]);
   const result = await esbuild.build({
     stdin: { resolveDir: ROOT, loader: 'tsx', contents: entry },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',

@@ -32,3 +32,16 @@ test("the same streams return the same Map, a new stream returns a new one", () 
   assert.equal(snapshotConferenceMedia([peer("a", { cameraTrack: { stream: camera } })], new Set(["a"]), "me", first), first);
   assert.notEqual(snapshotConferenceMedia([peer("a")], new Set(["a"]), "me", first), first);
 });
+
+test("useVAD speaking marks a peer with live audio, and changes the Map", () => {
+  const camera = stream("cam");
+  const mic = stream("mic");
+  const peers = [peer("a", { cameraTrack: { stream: camera }, microphoneTrack: { stream: mic } }), peer("b", { microphoneTrack: null })];
+  const quiet = snapshotConferenceMedia(peers, new Set(["a", "b"]), "me", new Map());
+  assert.equal(quiet.get("a")?.speaking, false);
+  const talking = snapshotConferenceMedia(peers, new Set(["a", "b"]), "me", quiet, new Set(["a", "b"]));
+  assert.notEqual(talking, quiet, "a speaking change is a new Map");
+  assert.equal(talking.get("a")?.speaking, true);
+  assert.equal(talking.get("b")?.speaking, false, "no live microphone, no speaking ring");
+  assert.equal(snapshotConferenceMedia(peers, new Set(["a", "b"]), "me", talking, new Set(["a"])), talking);
+});

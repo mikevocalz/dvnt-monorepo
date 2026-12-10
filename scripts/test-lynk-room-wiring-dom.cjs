@@ -9,7 +9,8 @@
  *     while in flight, never touches the room, and never shows server text;
  *   - the room sits inside SecureCaptureBoundary and a capture attempt reaches
  *     captureBroadcast.notifyLocalCapture;
- *   - media comes from useLynkBroadcast and the stage renders every publisher;
+ *   - media comes from the Fishjam conference (docs/adr/005) for this room and
+ *     the stage renders every publisher;
  *   - the time-limit dialog quotes the free plan's minutes from plans.ts.
  * Only account, server, media and device boundaries are fixtures. No account,
  * camera, microphone, network or live room is used. happy-dom evaluates media
@@ -32,6 +33,7 @@ const lynk = 'packages/app/features/sneaky-lynk/';
 
 const fixture = `
   import { create } from 'zustand';
+  import { useEffect } from 'react';
   export const noop = () => {};
   export const localUser = { id:'fixture-host', authId:'fixture-auth', username:'Local Host', displayName:'Local Host', avatar:'', isVerified:true };
   export const useFixture = create(() => ({ role:'host', publishers:2 }));
@@ -39,18 +41,26 @@ const fixture = `
   function roster() {
     const c = useFixture.getState();
     return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
-      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),role:'participant',status:'active',handRaised:false,displayName:'Participant '+(i+1)}))];
+      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),rtcPeerId:'peer-publisher-'+(i+1),role:'participant',status:'active',handRaised:false,displayName:'Participant '+(i+1)}))];
   }
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.membersSync?.(f.roster); };
   f.roster = roster();
   f.deadline = new Date(Date.now() + 30 * 1000).toISOString();
-  export function useLynkBroadcast(id, canPublish) {
-    f.broadcasts.push({id, canPublish});
-    useFixture();
-    return { goLive:async()=>{}, end:noop, retryMedia:noop, setMicEnabled:noop, setCameraEnabled:noop, attachCanvas:noop,
-      state:'live', isLive:true, error:null, micEnabled:false, cameraEnabled:false, cameraActive:false, microphoneActive:false,
-      localStream:null, localAudioStream:null,
-      coPublishers:f.roster.filter(m=>m.userId!==localUser.id).map(m=>({peerId:m.userId,path:'fixture/'+m.userId,videoAvailable:true})) };
+  // Stands in for FishjamConference.web: reports conference media for the
+  // granted room, one remote stream per roster publisher's rtcPeerId.
+  const media = { goLive:async()=>{}, end:noop, retryMedia:noop, retryCapture:noop, setMicEnabled:noop, setCameraEnabled:noop,
+    attachCanvas:noop, registerLocalPresentation:()=>noop, state:'live', isLive:true, error:null, micEnabled:false, cameraEnabled:false,
+    cameraActive:false, microphoneActive:false, cameraError:null, microphoneError:null, captureError:null, localStream:null,
+    localAudioStream:null, coPublishers:[], viewerCount:0 };
+  export const pendingConference = { ...media, state:'connecting', isLive:false, remote:new Map() };
+  export function FishjamConference({ grant, canPublish, onMedia }) {
+    f.broadcasts.push({id:grant.roomId.replace(/^fj-/, ''), canPublish});
+    const c = useFixture();
+    useEffect(() => {
+      const remote = new Map(f.roster.filter(m=>m.rtcPeerId).map(m=>[m.rtcPeerId, {video:null, audio:null}]));
+      onMedia?.({ ...media, remote });
+    }, [c, onMedia]);
+    return null;
   }
   const record = name => async (...args) => { f.actions.push(name); return {ok:true}; };
   export const videoApi = {
@@ -59,7 +69,8 @@ const fixture = `
     muteAll:record('muteAll'),unmuteAll:record('unmuteAll'),mutePeer:record('mute'),unmutePeer:record('unmute'),
     promotePeer:record('promote'),demotePeer:record('demote'),kickUser:record('kick'),changeRole:record('changeRole'),
   };
-  const joined = () => ({ok:true,data:{peer:{role:useFixture.getState().role},user:localUser,room:{id:'fixture-room',title:'Friday friends',hasVideo:true,endsAt:f.deadline}}});
+  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
+    room:{id:'fixture-room',title:'Friday friends',hasVideo:true,endsAt:f.deadline,mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async()=>{f.actions.push('joinRoom');return joined()}, getRoomById:async id=>({id,title:'Friday friends',hasVideo:true,status:'open',isLive:true}),
     endRoom:record('endRoom'), leaveRoom:record('leaveRoom'), toggleHand:record('toggleHand') };
   export const subscribeToRoomComments=(_id,_new,options)=>{queueMicrotask(()=>options.onSync?.([]));return()=>{}};
@@ -71,7 +82,7 @@ const boundaries = new Map([
   ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),back:()=>{},replace:path=>f.routes.push(path)};export const useRouter=()=>router;export const useParams=()=>({id:'fixture-room'});export const useSearchParams=()=>new URLSearchParams();`],
   ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {localUser} from 'fixture';export const useAuthStore=create(()=>({user:localUser,isAuthenticated:true,_hasHydrated:true,authStatus:'authenticated'}));`],
   ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
-  ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
+  ['@dvnt/app/lib/lynk/FishjamConference.web', `export {FishjamConference,pendingConference} from 'fixture';`],
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('This fixture never starts WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
@@ -189,7 +200,7 @@ async function buildFixture() {
     await waitFor(() => document.querySelector('main[data-room-phase="connected"]'), 'room connects');
 
     // ── Media and stage ─────────────────────────────────────────────────────
-    assert.ok(f.broadcasts.some((call) => call.id === 'fixture-room' && call.canPublish === true), 'media comes from useLynkBroadcast for this room, publishing as host');
+    assert.ok(f.broadcasts.some((call) => call.id === 'fixture-room' && call.canPublish === true), 'media comes from the conference for this room, publishing as host');
     for (const publishers of [2, 7]) {
       f.configure({ publishers });
       await waitFor(() => document.querySelectorAll('[data-tile]').length === publishers, publishers + ' tiles');

@@ -31,6 +31,8 @@ export interface SneakyUser {
 }
 
 export interface SneakyRoom extends DiscoveryProof, DiscoveryEventFields {
+  /** The host's "Use this view for everyone" ("stage" | "speaker" | "grid"), when the server sends one. */
+  hostDefaultView?: string | null;
   mediaTransport?: LynkMediaTransport;
   id: string;
   createdBy: string;

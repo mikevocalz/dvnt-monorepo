@@ -67,6 +67,8 @@ jobs:
             playwright: '1.56.1', esbuild: '0.25.11', webpack: '5.107.2',
             react: '19.2.3', 'react-dom': '19.2.3',
             '@moq/hang': '0.5.2', '@moq/json': '0.4.2',
+            // StageTile reads the room UI and video-fit stores.
+            zustand: '5.0.14',
           };
           for (const name of ['@moq/publish', '@moq/watch', '@moq/net', '@moq/signals', 'mediabunny', 'zod', '@zod/mini']) {
             if (!/^\d+\.\d+\.\d+$/.test(pins[name])) throw new Error(`Expected an exact production pin for ${name}`);

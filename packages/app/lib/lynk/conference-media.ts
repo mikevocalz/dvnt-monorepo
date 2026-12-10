@@ -4,6 +4,8 @@ export interface ConferencePeerMedia<S> {
   video: S | null;
   /** The peer publishes an unpaused microphone track. */
   hasAudio: boolean;
+  /** Fishjam voice activity (`useVAD`) says this peer is talking now. */
+  speaking: boolean;
 }
 export type ConferenceMedia<S> = ReadonlyMap<string, ConferencePeerMedia<S>>;
 
@@ -24,6 +26,8 @@ export function snapshotConferenceMedia<S>(
   authorized: ReadonlySet<string>,
   selfPeerId: string,
   previous: ConferenceMedia<S>,
+  /** Peer ids `useVAD` reports as speaking. */
+  speaking: ReadonlySet<string> = new Set(),
 ): ConferenceMedia<S> {
   const next = new Map<string, ConferencePeerMedia<S>>();
   for (const peer of peers) {
@@ -32,11 +36,11 @@ export function snapshotConferenceMedia<S>(
     const mic = peer.microphoneTrack;
     const video = camera && !camera.metadata?.paused ? camera.stream ?? null : null;
     const hasAudio = !!mic?.stream && !mic.metadata?.paused;
-    if (video || hasAudio) next.set(peer.id, { video, hasAudio });
+    if (video || hasAudio) next.set(peer.id, { video, hasAudio, speaking: hasAudio && speaking.has(peer.id) });
   }
   const same = next.size === previous.size && [...next].every(([id, media]) => {
     const old = previous.get(id);
-    return old?.video === media.video && old?.hasAudio === media.hasAudio;
+    return old?.video === media.video && old?.hasAudio === media.hasAudio && old?.speaking === media.speaking;
   });
   return same ? previous : next;
 }

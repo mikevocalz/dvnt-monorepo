@@ -13,7 +13,9 @@ const liveScreen = path.join(root, 'packages/app/features/screens/(protected)/ly
 // controls and shows the shared capture banner. Rendered through the room's
 // public entry with a fake broadcast hook (scripts/lib/web-room-harness.cjs).
 async function sneakyLynkRoomFollowsCapture() {
-  const enter = async ({role='host', hasVideo=true}={}) => {
+  // rosterRole: the role the roster reports after admission. Every grant is a
+  // publisher (docs/adr/005), so a listener exists only through a demotion.
+  const enter = async ({role='host', hasVideo=true, rosterRole=role}={}) => {
     const h = await openRoomWindow();
     h.f.role = role; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo};
     h.f.renderScreen();
@@ -21,7 +23,7 @@ async function sneakyLynkRoomFollowsCapture() {
     await h.click('Join Lynk');
     await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
     await h.waitFor(() => h.f.membersSync);
-    h.f.deliverMembers([h.f.member('fixture-user', role)]);
+    h.f.deliverMembers([h.f.member('fixture-user', rosterRole)]);
     await h.settle();
     return h;
   };
@@ -69,7 +71,7 @@ async function sneakyLynkRoomFollowsCapture() {
   }
   // A listener cannot publish, so active capture is never shown as sending.
   {
-    const h = await enter({role:'listener'});
+    const h = await enter({role:'participant', rosterRole:'listener'});
     try {
       assert.equal(main(h).getAttribute('data-can-publish'), 'false');
       h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:true, cameraActive:true}); await h.settle();

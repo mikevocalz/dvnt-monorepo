@@ -3,15 +3,15 @@ import type { EventWaitingStatus } from "@dvnt/app/features/sneaky-lynk/hooks/us
 /**
  * Private Video Room
  * Live audio/video room with speakers, listeners, and controls
- * Uses Fishjam for real audio/video — no mock data
- *
- * ARCHITECTURE: Two separate components to avoid useVideoRoom's internal
- * useCamera() from interfering with the shared Fishjam camera context.
- * - LocalRoom: uses useCamera/useMicrophone directly (no useVideoRoom)
- * - ServerRoom: uses useVideoRoom for full Fishjam room management
+ * Media runs on the Fishjam conference (docs/adr/005). Each screen below has
+ * its own LynkConferenceProvider, so devices never cross between them:
+ * - PreJoinScreen and LocalRoom: local camera/microphone only (useLocalMedia)
+ * - ServerRoom: useVideoRoom, which joins the conference
  */
 
-import { isRoomModerator, participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { useVideoFitStore } from "@dvnt/app/features/sneaky-lynk/stores/video-fit-store";
+import { showsWholePicture, videoObjectFit } from "@dvnt/app/features/sneaky-lynk/ui/tile-aspect";
 import {
   View,
   Text,
@@ -48,7 +48,7 @@ import {
   useCameraPermission,
   useMicrophonePermission,
 } from "react-native-vision-camera";
-import { useCamera, useMicrophone } from "react-native-moq";
+import { useLocalCameraPreview, useLocalMicrophone } from "@dvnt/app/lib/lynk/useLocalMedia.native";
 import { RoomConnectionNotice } from "@dvnt/app/features/sneaky-lynk/ui/RoomConnectionNotice";
 import { CaptureErrorBanner } from "@dvnt/app/features/sneaky-lynk/ui/CaptureErrorBanner";
 import { RoomVideo } from "@dvnt/app/features/sneaky-lynk/ui/RoomVideo";
@@ -59,7 +59,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import {
   VideoGrid,
-  RoomStage,
+  ConnectedRoomStage,
   ParticipantActions,
   ControlsBar,
   REACTION_EMOJIS,
@@ -67,7 +67,6 @@ import {
   ChatSheet,
   RoomParticipantsSheet,
   HandQueueSheet,
-  RemoteAudioLayer,
 } from "@dvnt/app/features/sneaky-lynk/ui";
 import type { VideoParticipant } from "@dvnt/app/features/sneaky-lynk/ui";
 import type {
@@ -94,7 +93,6 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { getRoomEntryStatus } from "@dvnt/app/features/sneaky-lynk/room-entry-status";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "@dvnt/app/features/sneaky-lynk/api/room-entry-identity";
-import { getCurrentUserAuthId } from "@dvnt/app/lib/api/auth-helper";
 import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
 import { roomShareCopy } from "@dvnt/app/features/sneaky-lynk/room-sharing";
@@ -111,11 +109,15 @@ import {
   GPU_REACTION_CAP,
 } from "@dvnt/app/features/sneaky-lynk";
 import { RoomTimer } from "@dvnt/ui";
+import { isEventRoom, parseHostDefault } from "@dvnt/app/features/sneaky-lynk/ui/room-stage-model";
+import type { ViewName } from "@dvnt/app/features/sneaky-lynk/ui/room-layout";
 import { HOST_MUTE_COPY } from "@dvnt/app/lib/video/host-mute";
 import { useRoomSession } from "@dvnt/app/features/sneaky-lynk/session/useRoomSession";
-import { isActive } from "@dvnt/app/features/sneaky-lynk/session/machine";
 import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-room";
 import { useRoomHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/useRoomHeartbeat";
+import { shouldSendHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/heartbeat-gate";
+import { reportLynkRoom } from "@dvnt/app/features/sneaky-lynk/api/report-room";
+import { reportRoomToast } from "@dvnt/app/features/sneaky-lynk/api/report-room-toast";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { SneakySubscriptionModal } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
@@ -355,7 +357,7 @@ function PreJoinScreen({
   const { hasPermission: cameraPermission, requestPermission: requestCamera } = useCameraPermission();
   const { hasPermission: micPermission, requestPermission: requestMic } = useMicrophonePermission();
   const previewEnabled = hasVideo && cameraOn && cameraPermission && isCurrent();
-  const previewCamera = useCamera({ enabled: previewEnabled });
+  const previewCamera = useLocalCameraPreview(previewEnabled);
 
   const toggleDevice = async (device: "camera" | "microphone") => {
     if (permissionBusyRef.current || !isCurrent()) return;
@@ -403,7 +405,7 @@ function PreJoinScreen({
           </View>
           <View style={{ borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", backgroundColor: "#0D1019" }}>
             <View style={{ width: "100%", aspectRatio: 16 / 10 }}>
-              {previewEnabled && previewCamera ? <RoomVideo camera={previewCamera} mirror /> : (
+              {previewEnabled && previewCamera.stream ? <RoomVideo stream={previewCamera.stream} mirror={previewCamera.isFront} /> : (
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
                   <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.04)", alignItems: "center", justifyContent: "center" }}>
                     <VideoOff size={28} color="#B7B9C5" />
@@ -657,10 +659,12 @@ function SneakyLynkRoomScreenContent({
       message="This Lynk has ended and can't be reopened." onBack={handleBack} />;
   }
   if (isServerRoom && reviewedJoin?.key !== entryKey) {
-    return <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
-      roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
-      identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
-      onJoin={handleJoin} onBack={handleBack} />;
+    return <LynkConferenceProvider key={`${entryKey}:${reviewGeneration}`}>
+      <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
+        roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
+        identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
+        onJoin={handleJoin} onBack={handleBack} />
+    </LynkConferenceProvider>;
   }
   if (isServerRoom && reviewedJoin) {
     return <LynkConferenceProvider key={entryKey}>
@@ -670,10 +674,12 @@ function SneakyLynkRoomScreenContent({
         initialRoom={currentLookup?.room ?? null} billing={billing} />
     </LynkConferenceProvider>;
   }
-  return <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />;
+  return <LynkConferenceProvider>
+    <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />
+  </LynkConferenceProvider>;
 }
 
-// ── LocalRoom: direct MoQ capture, NO useVideoRoom ─────────────────
+// ── LocalRoom: local capture only, NO useVideoRoom ─────────────────
 
 function LocalRoom({
   id,
@@ -777,11 +783,8 @@ function LocalRoom({
   // — so these exist for the preview and to make mute mean something: with
   // `enabled: false` the hardware actually stops, which also releases the iOS
   // audio session rather than holding it in playAndRecord.
-  const camera = useCamera({
-    enabled: effectiveVideoOn,
-    videoCodec: "h264",
-  });
-  const mic = useMicrophone({ enabled: localMicEnabled && hasMicPermission });
+  const camera = useLocalCameraPreview(effectiveVideoOn);
+  useLocalMicrophone(localMicEnabled && hasMicPermission);
 
   // Audio session for the room (no CallKit for Lynk rooms — they are social
   // rooms, not private calls, so audio always routes to the speaker).
@@ -885,11 +888,14 @@ function LocalRoom({
     setLocalVideoOn((prev) => !prev);
   }, [localVideoOn, hasCamPermission, requestCamPermission, showToast]);
   const handleSwitchCamera = useCallback(async () => {
-    // `flip()` swaps capture position natively — no device enumeration, and no
-    // deprecated _switchCamera() facingMode trap. See useVideoRoom.switchCamera.
-    camera.flip();
+    try {
+      await camera.flip();
+    } catch {
+      showToast("error", "Couldn't reverse camera", "Try again in a moment.");
+      return;
+    }
     setIsFrontCamera((prev) => !prev);
-  }, [camera]);
+  }, [camera, showToast]);
 
   const handleToggleHand = useCallback(async () => {
     if (handToggleInFlightRef.current) return;
@@ -947,9 +953,7 @@ function LocalRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    // The practice space had no preview at all: its tile rendered from a
-    // Fishjam stream that was never wired to one. The capture track is.
-    localCamera: camera,
+    stream: camera.stream ?? undefined,
     isHandRaised,
     isFrontCamera,
   });
@@ -1058,6 +1062,12 @@ function ServerRoom({
   const showToast = useUIStore((s) => s.showToast);
   const authUser = useAuthStore((s) => s.user);
   const endRoomHistory = useLynkHistoryStore((s) => s.endRoom);
+  // "Show whole picture": this viewer's per-person fit, kept for the rest of this Lynk.
+  const wholePictureRoom = useVideoFitStore((s) => s.roomId);
+  const wholePictureIds = useVideoFitStore((s) => s.personIds);
+  const toggleWholePicture = useVideoFitStore((s) => s.toggle);
+  const wholePicture = { roomId: wholePictureRoom, personIds: wholePictureIds };
+  const fitFor = (personId: string) => videoObjectFit(showsWholePicture(wholePicture, id, personId));
 
   // VisionCamera permissions for native camera fallback
   const { hasPermission: hasCamPermission, requestPermission: requestCamPermission } = useCameraPermission();
@@ -1349,6 +1359,10 @@ function ServerRoom({
       markRoomClosed(null, message);
     },
   });
+  // Event rooms open in the Hosts view (resolveView rule 3). A latch: the
+  // hook clears its event once admitted.
+  const eventRoomSeenRef = useRef(false);
+  if (eventWaiting?.event?.sneakyLynkEvent) eventRoomSeenRef.current = true;
 
   // When anonymous, use the anon label from the server response instead of real profile
   const localAnonLabel = normalizeSneakyAnonLabel(
@@ -1383,10 +1397,10 @@ function ServerRoom({
       }
     : buildLocalUser(authUser);
   const isHost = videoRoom.localUser?.role === "host";
-  const moderationRole =
-    videoRoom.isEjected || videoRoom.room?.status === "ended"
-      ? null
-      : videoRoom.localUser?.role;
+  // Ejected, or the room ended while this screen is mounted: no tile opens
+  // and no moderation surface shows.
+  const roomTerminal = videoRoom.isEjected || videoRoom.room?.status === "ended";
+  const moderationRole = roomTerminal ? null : videoRoom.localUser?.role;
   const effectiveMuted = !videoRoom.isMicOn;
   const effectiveVideoOn = videoRoom.isCameraOn;
 
@@ -1428,7 +1442,9 @@ function ServerRoom({
   });
   // See the web leg: without this every member reports no last_seen_at and
   // video_list_rooms keeps the room "Live" for twelve hours.
-  useRoomHeartbeat(id, isActive(session));
+  // A guest refused with room_full stays in `joining`; the gate keeps the
+  // full-room sheet from heartbeating a room it never entered.
+  useRoomHeartbeat(id, shouldSendHeartbeat(session, joinError, videoRoom.isAdmitted));
   const previousConnectionStateRef = useRef(connectionState);
   const appStateRef = useRef(AppState.currentState);
   const isHostRef = useRef(isHost);
@@ -1683,9 +1699,8 @@ function ServerRoom({
     if (connectionState !== "connected") return;
     if (videoRoom.participants.length === 0) return;
     if (!desiredMicEnabledRef.current) return;
-    // Was `microphone.isMicrophoneOn` (Fishjam's hardware truth). On MoQ the
-    // equivalent "desired but not actually going out" signal is: the store says
-    // mic-on AND we are publishing.
+    // "Desired but not actually going out": the store says mic-on AND the
+    // conference is live.
     if (videoRoom.isMicOn && videoRoom.isLive) return;
 
     const timer = setTimeout(async () => {
@@ -2053,35 +2068,9 @@ function ServerRoom({
     reportInFlightRef.current = true;
 
     try {
-      const reporterId = await getCurrentUserAuthId();
-      if (!reporterId) {
-        showToast("error", "Sign In Required", "Sign in to report this room.");
-        return;
-      }
-
-      const { error } = await supabase.from("reports_video_rooms").insert({
-        room_id: id,
-        reporter_id: reporterId,
-        reason: "in_room_report",
-        details: `Reported from active Lynk room: ${roomTitle}`,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      showToast(
-        "success",
-        "Report Submitted",
-        "Thanks. Our safety team will review this room.",
-      );
-    } catch (error: any) {
-      console.error("[SneakyLynk:Server] Report room failed:", error);
-      showToast(
-        "error",
-        "Report Failed",
-        error?.message || "We couldn't submit this report right now.",
-      );
+      // reportLynkRoom logs the server error; the person sees glossary copy.
+      const toast = reportRoomToast(await reportLynkRoom({ roomId: id, roomTitle }));
+      showToast(toast.type, toast.title, toast.message);
     } finally {
       reportInFlightRef.current = false;
     }
@@ -2304,9 +2293,7 @@ function ServerRoom({
 
   // ── Build flat VideoParticipant[] for VideoGrid ──────────────────
   const remotePeers = videoRoom.participants || [];
-  // Conference rooms preview our own camera stream through RTCView. MoQ rooms
-  // preview the capture track itself, through `<PublisherView>`.
-  const localCamera = videoRoom.cameraTrack;
+  // Our own camera stream, rendered through RTCView like every other tile.
   const localStream = videoRoom.localStream;
 
   const allParticipants: VideoParticipant[] = [];
@@ -2319,10 +2306,10 @@ function ServerRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    localCamera,
     stream: localStream ?? undefined,
     isHandRaised,
     isFrontCamera: videoRoom.isFrontCamera,
+    objectFit: fitFor(localUser.id),
   });
 
   // Remote peers - exclude local user to prevent duplicates
@@ -2338,9 +2325,10 @@ function ServerRoom({
       isLocal: false,
       isCameraOn: p.isCameraOn || false,
       isMicOn: p.isMicOn || false,
-      broadcast: p.broadcast,
       stream: p.videoStream,
+      rtcPeerId: p.rtcPeerId,
       isHandRaised: !!raisedHands[peerId],
+      objectFit: fitFor(peerId),
     });
   });
 
@@ -2377,6 +2365,8 @@ function ServerRoom({
         participantCount={totalParticipants}
         allParticipants={allParticipants}
         hostUserId={roomSnapshot?.host?.id ?? null}
+        stageIsEvent={eventRoomSeenRef.current || isEventRoom(roomSnapshot)}
+        stageHostDefault={parseHostDefault(roomSnapshot?.hostDefaultView)}
         activeSpeakers={activeSpeakerIds}
         effectiveMuted={effectiveMuted}
         effectiveVideoOn={effectiveVideoOn}
@@ -2396,11 +2386,10 @@ function ServerRoom({
         onChat={handleChat}
         onCloseChat={handleCloseChat}
         onEjectDismiss={handleEjectDismiss}
-        onParticipantPress={
-          isRoomModerator(moderationRole)
-            ? handleParticipantPress
-            : undefined
-        }
+        // Every viewer can open a tile while the room is live: "Show whole
+        // picture" is for everyone, and the sheet shows moderator rows only to
+        // a host or co-host.
+        onParticipantPress={roomTerminal ? undefined : handleParticipantPress}
         onMuteAll={isHost ? handleToggleMuteAll : undefined}
         allMuted={allMuted}
         // Share is host + co-host only. Matches the product intent:
@@ -2557,6 +2546,17 @@ function ServerRoom({
               ? { userId: current.id, user: current.user, role: current.role, isMicOn: current.isMicOn }
               : null;
           })()}
+          wholePicture={(() => {
+            const current = allParticipants.find(
+              (member) => member.id === actionTarget?.id,
+            );
+            return current && current.isCameraOn
+              ? {
+                  on: showsWholePicture(wholePicture, id, current.id),
+                  onToggle: () => toggleWholePicture(id, current.id),
+                }
+              : undefined;
+          })()}
           onMute={handleMutePeer}
           onUnmute={handleUnmutePeer}
           onMakeCoHost={handleMakeCoHost}
@@ -2584,6 +2584,8 @@ function RoomLayout({
   participantCount,
   allParticipants,
   hostUserId,
+  stageIsEvent,
+  stageHostDefault,
   activeSpeakers,
   effectiveMuted,
   effectiveVideoOn,
@@ -2645,6 +2647,8 @@ function RoomLayout({
   participantCount: number;
   allParticipants: VideoParticipant[];
   hostUserId?: string | null;
+  stageIsEvent?: boolean;
+  stageHostDefault?: ViewName | null;
   activeSpeakers: Set<string>;
   effectiveMuted: boolean;
   effectiveVideoOn: boolean;
@@ -2759,18 +2763,21 @@ function RoomLayout({
           }}
         >
           {/* A measured stage above the in-flow dock. */}
-          <RoomStage
+          <ConnectedRoomStage
+            viewerId={localUser.id}
+            roomId={roomId}
             participants={allParticipants}
             activeSpeakers={activeSpeakers}
             isHost={isHost}
             hostUserId={hostUserId}
+            isEvent={stageIsEvent}
+            hostDefault={stageHostDefault}
             onParticipantPress={onParticipantPress}
             onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}
           />
         </View>
 
-        <RemoteAudioLayer participants={allParticipants} />
 
 
         <ControlsBar

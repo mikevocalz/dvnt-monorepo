@@ -23,7 +23,10 @@ import {
   useConnection,
   useMicrophone,
   usePeers,
+  useVAD,
+  Variant,
   type MediaStream,
+  type PeerId,
 } from "@fishjam-cloud/react-native-client";
 import type { LynkState } from "./lynkState";
 import type { LynkConferenceGrant } from "./conference-grant";
@@ -63,12 +66,25 @@ interface ConferenceIntent {
   ended: boolean;
   /** Bumped when a device toggle settles, so reconciliation looks again. */
   settled: number;
+  /**
+   * Simulcast layer wanted per remote Fishjam peer id, from the stage's
+   * decode list (room-layout.ts). Null until the stage first lays out, so
+   * nothing is downgraded before then. Peers missing from a non-null map
+   * are not drawn and get the low layer.
+   */
+  videoLayers: Readonly<Record<string, "low" | "medium" | "high">> | null;
 }
 
 const initialIntent: ConferenceIntent = {
   camera: false, microphone: false, cameraError: null, microphoneError: null,
-  connectionError: null, ended: false, settled: 0,
+  connectionError: null, ended: false, settled: 0, videoLayers: null,
 };
+
+const VARIANT_FOR = {
+  low: Variant.VARIANT_LOW,
+  medium: Variant.VARIANT_MEDIUM,
+  high: Variant.VARIANT_HIGH,
+} as const;
 
 /** One conference per app process: the provider owns a single peer. */
 export const useLynkConferenceStore = create<ConferenceIntent & {
@@ -213,12 +229,40 @@ export function useLynkConference({
     if (error) throw new Error("Couldn't switch camera");
   }, []);
 
-  const authorized = useMemo(() => new Set(authorizedPeerIds.split("\n").filter(Boolean)), [authorizedPeerIds]);
+  const authorizedList = useMemo(() => authorizedPeerIds.split("\n").filter(Boolean) as PeerId[], [authorizedPeerIds]);
+  const authorized = useMemo(() => new Set<string>(authorizedList), [authorizedList]);
+  // Remote voice activity comes from the server's vadNotification
+  // (react-client useVAD.d.ts); the record changes only when someone starts
+  // or stops talking.
+  const vad = useVAD({ peerIds: authorizedList }) as Record<PeerId, boolean> | null | undefined;
+  const speaking = useMemo(
+    () => new Set<string>(Object.entries(vad ?? {}).flatMap(([peerId, on]) => (on ? [peerId] : []))),
+    [vad],
+  );
   const remoteRef = useRef<ConferenceMedia<MediaStream>>(new Map());
   remoteRef.current = snapshotConferenceMedia(
     identityMatches && !intent.ended && !intent.connectionError ? remotePeers : [],
-    authorized, grantPeerId, remoteRef.current,
+    authorized, grantPeerId, remoteRef.current, speaking,
   );
+
+  // Decode budget (07-handoff section 12): ask Fishjam for the layer each
+  // drawn tile needs and the low layer for every camera the stage does not
+  // draw. The client SDK has no per-track unsubscribe; RemoteTrack
+  // .setReceivedQuality is the receive control it exposes.
+  const requestedRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    const layers = intent.videoLayers;
+    if (!layers) return;
+    for (const peer of remotePeers) {
+      const track = peer.cameraTrack;
+      if (!track || !authorized.has(peer.id)) continue;
+      const layer = layers[peer.id] ?? "low";
+      const key = `${track.trackId}:${layer}`;
+      if (requestedRef.current.get(peer.id) === key) continue;
+      requestedRef.current.set(peer.id, key);
+      track.setReceivedQuality?.(VARIANT_FOR[layer]);
+    }
+  }, [intent.videoLayers, remotePeers, authorized]);
 
   const state: LynkState = !grant ? "idle" : intent.ended ? "ended" : intent.connectionError ? "error"
     : reconnecting ? "reconnecting" : joined ? "live" : "connecting";

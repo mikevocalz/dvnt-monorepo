@@ -106,8 +106,16 @@ const requireScript = createRequire(import.meta.url);
 const { openRoomWindow } = requireScript("../../../../../scripts/lib/web-room-harness.cjs");
 const { createNativeRoomHarness } = requireScript("../../../../../scripts/lib/native-room-harness.cjs");
 
+// The stage keeps view choices in a persisted store (stores/room-view-store.ts).
+// Its MMKV adapter pulls react-native internals the harness bundler cannot
+// parse, so the room runs here with storage that keeps nothing.
+const webStorageStub = {
+  "@dvnt/app/lib/mmkv-zustand": "export const mmkv = { getString() {}, set() {}, remove() {} };\n" +
+    "export const mmkvStorage = { getItem: () => null, setItem() {}, removeItem() {} };\n",
+};
+
 async function enterWebRoom(role = "host") {
-  const h = await openRoomWindow();
+  const h = await openRoomWindow({ extraBoundaries: webStorageStub });
   h.f.role = role;
   h.f.renderScreen();
   await h.waitFor(() => h.button("Join Lynk"), "web prejoin did not appear");
@@ -159,7 +167,7 @@ test("web room shows a roster failure beside the stage and keeps publishing auth
 });
 
 test("web room publishes only when admitted with a publisher role", async () => {
-  const pending = await openRoomWindow();
+  const pending = await openRoomWindow({ extraBoundaries: webStorageStub });
   try {
     pending.f.deferJoin = true;
     pending.f.renderScreen();
@@ -169,20 +177,29 @@ test("web room publishes only when admitted with a publisher role", async () => 
     assert.equal(webMain(pending).getAttribute("data-can-publish"), "false", "no publishing before admission");
     assert.equal(pending.f.broadcastArgs.canPublish, false, "the transport is not asked to publish before admission");
   } finally { await pending.close(); }
-  const listener = await enterWebRoom("listener");
+  // Every joiner is a publisher on the conference (docs/adr/005); a grant for a
+  // role that cannot publish is refused, so no conference is mounted for it.
+  const refused = await openRoomWindow();
   try {
-    assert.equal(webMain(listener).getAttribute("data-can-publish"), "false", "a listener cannot publish");
-    assert.equal(listener.f.broadcastArgs.canPublish, false);
-    listener.f.deliverMembers([listener.f.member("fixture-user", "co-host")]);
-    // Wait on the promoted state rather than a fixed delay: under a loaded test run the
-    // roster update can land after the harness's default 20 ms settle.
-    await listener.waitFor(
-      () => webMain(listener).getAttribute("data-can-publish") === "true" && listener.f.broadcastArgs.canPublish === true,
-      "a roster promotion grants publishing",
+    refused.f.role = "listener";
+    refused.f.renderScreen();
+    await refused.waitFor(() => refused.button("Join Lynk"));
+    await refused.click("Join Lynk");
+    await refused.waitFor(() => /Couldn't join this Lynk/.test(refused.text()), "a listener grant is refused");
+    assert.equal(refused.window.document.querySelector('main[data-room-phase="connected"]'), null);
+    assert.equal(refused.f.broadcastArgs.roomId, undefined, "no conference for a refused grant");
+  } finally { await refused.close(); }
+  // A roster demotion takes publishing away from an admitted participant.
+  const member = await enterWebRoom("participant");
+  try {
+    assert.equal(webMain(member).getAttribute("data-can-publish"), "true");
+    assert.equal(member.f.broadcastArgs.canPublish, true);
+    member.f.deliverMembers([member.f.member("fixture-user", "listener")]);
+    await member.waitFor(
+      () => webMain(member).getAttribute("data-can-publish") === "false" && member.f.broadcastArgs.canPublish === false,
+      "a roster demotion revokes publishing",
     );
-    assert.equal(webMain(listener).getAttribute("data-can-publish"), "true", "a roster promotion grants publishing");
-    assert.equal(listener.f.broadcastArgs.canPublish, true);
-  } finally { await listener.close(); }
+  } finally { await member.close(); }
 });
 
 test("web stage keeps one tile per keyed card across reordering", async () => {
@@ -253,11 +270,17 @@ test("native room measures the space above the dock and sizes the stage with it"
     // learn the height from the room passing it down.
     const stageContainer = (node: any) => node.getAttribute("data-testid") !== "lynk-native-stage" && !!node.querySelector('[data-testid="lynk-native-stage"]');
     assert.equal(await h.fireLayout({ height: 2400, match: stageContainer }), 1, "the room measures one stage container");
-    assert.doesNotMatch(h.text(), /Scroll for more/, "a tall measured stage fits all 14 guests");
+    // 15 people on a phone default to Speaker; Grid is the view that pages.
+    await h.press("View: Speaker");
+    await h.press("Grid");
+    // The stage pages its tiles (layout module), so the page band is how a
+    // short stage shows it holds more people than fit.
+    // A phone Grid page holds 8 at any height (07-handoff 4.2); tile sizes per
+    // stage box are covered in room-layout.test.ts.
+    assert.match(h.text(), /People 1 to 8 of 15/, "a tall measured stage pages 15 people by 8");
     await h.fireLayout({ height: 260, match: stageContainer });
-    assert.match(h.text(), /Scroll for more/, "a short measured stage scrolls its guests");
-    await h.fireLayout({ height: 2400, match: stageContainer });
-    assert.doesNotMatch(h.text(), /Scroll for more/, "the stage follows each new measurement");
+    assert.match(h.text(), /People 1 to \d+ of 15/, "a short measured stage still pages: " + (h.text().match(/People[^A-Z]*of 15/)?.[0] ?? h.text().slice(0, 200)));
+    assert.ok(h.query("Next page"), "page buttons stay reachable on a short stage");
   } finally { await h.dispose(); }
 });
 

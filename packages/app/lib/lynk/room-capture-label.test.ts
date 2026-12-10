@@ -7,10 +7,10 @@ import { fileURLToPath, URL } from "node:url";
 // What the rooms render and call is checked by rendering them:
 //   web:    scripts/test-lynk-room-wiring-dom.cjs (SecureCaptureBoundary around
 //           the stage, PrintScreen reaching captureBroadcast.notifyLocalCapture,
-//           useLynkBroadcast media, RoomStage tiles, no platform warning)
+//           conference media, RoomStage tiles, no platform warning)
 //   native: scripts/test-lynk-native-room-wiring-dom.cjs (protection calling
-//           captureBroadcast.notifyLocalScreenshot, RoomStage and
-//           RemoteAudioLayer with every participant, no platform warning)
+//           captureBroadcast.notifyLocalScreenshot, RoomStage with every
+//           participant, no platform warning)
 // This file checks the one thing with no render: the removed chip is gone from
 // the UI barrel's export list.
 const load = createRequire(import.meta.url);
@@ -34,9 +34,11 @@ async function exportNames(entry: string): Promise<string[]> {
 
 test("the Sneaky Lynk UI barrel no longer exports the capture disclosure chip", async () => {
   const names = await exportNames(fileURLToPath(new URL("index.ts", uiDir)));
-  for (const kept of ["RoomStage", "RemoteAudioLayer", "ControlsBar", "VideoGrid"]) {
+  for (const kept of ["RoomStage", "ControlsBar", "VideoGrid"]) {
     assert.ok(names.includes(kept), `the barrel still exports ${kept}`);
   }
+  // MoQ audio went with MoQ (docs/adr/005); the conference plays remote audio.
+  assert.ok(!names.includes("RemoteAudioLayer"), "RemoteAudioLayer is not exported");
   assert.ok(!names.includes("CaptureDisclosureChip"), "CaptureDisclosureChip is not exported");
   assert.ok(!names.includes("ViewerDisclosureChip"), "ViewerDisclosureChip is not exported");
   // The component file is gone too, so nothing can import it directly.

@@ -35,7 +35,9 @@ const root = path.resolve(__dirname, "..");
         }
         export const FishjamProvider=props=>{ f.provider={id:props.fishjamId,reconnect:props.fishjamClient.options.reconnect,persist:props.persistLastDevice};return props.children; };
         export const useConnection=()=>{const {peerStatus,reconnectionStatus}=state();return {peerStatus,reconnectionStatus,joinRoom:f.join,leaveRoom:f.leave};};
-        export const usePeers=()=>{const {localPeer,remotePeers}=state();return {localPeer,remotePeers:[...remotePeers]};};` }));
+        export const usePeers=()=>{const {localPeer,remotePeers}=state();return {localPeer,remotePeers:[...remotePeers]};};
+        // Server-driven voice activity; nobody talks in this fixture.
+        export const useVAD=()=>({});` }));
     } }],
   });
   async function until(test, message) {
