@@ -31,7 +31,7 @@ import {
 } from "../_shared/tier-visibility.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
 import { tierSaleAvailabilityError } from "../_shared/tier-sale-availability.ts";
-import { isUnpublished } from "../_shared/event-access.ts";
+import { isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { deliverTicketBundleEmail } from "../_shared/ticket-email-delivery.ts";
 import { unwrapWebTicketContactRequest, checkFullName, checkPhone, isWebTicketContactRequest, parseCheckoutProfileFields, parseWebGuestTicketContact } from "../_shared/checkout-profile-fields.ts";
@@ -221,7 +221,7 @@ Deno.serve(async (req) => {
     // Enforce guest eligibility here before quotes, holds, orders or payments.
     const { data: ev } = await supabase
       .from("events")
-      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at")
+      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at, location_type, lynk_room_id")
       .eq("id", eventId)
       .single();
     // A guest has no account, so no relationship can open a hidden or
@@ -232,6 +232,13 @@ Deno.serve(async (req) => {
       return err("event_unavailable", "Tickets aren't available for this event.", 409);
     // Card-not-present sales stop 30 min before the event ends — after
     // that the only legitimate way to sell is card-present (Tap to Pay).
+    // A Sneaky Lynk event ticket is a seat in the Lynk, and only a signed-in
+    // account can take a seat. Selling it to a guest would take payment for a
+    // ticket nobody can use until an account claims it, so it is refused here,
+    // before any quote, hold, order or payment.
+    if (isSneakyLynkEvent(ev)) {
+      return err("sign_in_required", "Sign in to buy a ticket. Your ticket is your seat in the Lynk.");
+    }
     if (isSalesClosed(ev)) return err("sales_closed", "Ticket sales have ended for this event.");
 
     // Attendee-name requirement (Eventbrite parity) — enforced before payment.

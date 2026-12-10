@@ -56,6 +56,9 @@ function harness({ tables: overrides = {}, failTables = [], failures: failureCou
   const notice = (eventId) => tables.event_lynk_live_notices.find((row) => row.event_id === eventId);
   const db = {
     async rpc(name, args) {
+      // Paid room limits (apply_paid_event_lynk_limits) are tested against
+      // real migrations in scripts/test-sneaky-lynk-event-seats.cjs.
+      if (name === 'apply_paid_event_lynk_limits') return { data: null, error: null };
       if (name === 'start_event_lynk_atomic') {
         const started = !live;
         live = true;
@@ -273,8 +276,8 @@ test('off the edge runtime the start waits for one attempt only and leaves the r
 test('a transient failure is retried in the background with backoff until the notice is out', async () => {
   for (const flaky of ['begin_event_lynk_live_notice', 'events', 'tickets', 'users', 'deliver_event_lynk_live_in_app',
     'claim_event_lynk_live_pushes', 'push_tokens', 'settle_event_lynk_live_notice']) {
-    // The start itself reads the event once before the notice does.
-    const h = harness({ edgeRuntime: true, failures: { [flaky]: flaky === 'events' ? { after: 1, count: 2 } : 2 } });
+    // The paid-limits step is one RPC now, so the notice makes the first events read.
+    const h = harness({ edgeRuntime: true, failures: { [flaky]: 2 } });
     await h.start();
     await h.settled();
     assert.deepEqual(h.waits, [2000, 6000], flaky);

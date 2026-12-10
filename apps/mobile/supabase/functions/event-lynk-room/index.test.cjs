@@ -78,6 +78,12 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
         if (failTables.includes(name)) return { data: null, error: { message: `${name} offline` } };
         return { data: noticeRecord[name](args), error: null };
       }
+      // The paid-room rule is SQL (apply_paid_event_lynk_limits), exercised in
+      // scripts/test-sneaky-lynk-event-seats.cjs. These events keep plan limits.
+      if (name === 'apply_paid_event_lynk_limits') {
+        if (failTables.includes(name)) return { data: null, error: { message: `${name} offline` } };
+        return { data: null, error: null };
+      }
       if (name !== 'start_event_lynk_atomic') throw new Error(`unexpected rpc ${name}`);
       if (['events', 'video_rooms', 'event_lynk_lifecycle'].some(table => failTables.includes(table))) {
         return { data: null, error: { message: 'start unavailable' } };
@@ -93,7 +99,8 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
       const decision = shared['event-access.ts'].decideEventRoomAccess(ev,
         { organizer: true, ticket: false, invited: false }, room ?? { status: 'ended' },
         Date.now(), lifecycle?.state === 'live', lifecycle?.state);
-      if (!decision.ok) return { data: { ok: false, reason: decision.detail.reason, message: decision.message } };
+      if (!decision.ok) return { data: { ok: false, reason: decision.detail.reason, message: decision.message,
+        ...(decision.detail.opensAt ? { opensAt: decision.detail.opensAt } : {}) } };
       const started = lifecycle?.state !== 'live';
       if (!lifecycle) { lifecycle = { event_id: ev.id, state: 'scheduled' }; tables.event_lynk_lifecycle.push(lifecycle); }
       lifecycle.state = 'live';
@@ -730,7 +737,8 @@ test('new start API uses only bound action and never falls back on old backend r
 
 // A Sneaky Lynk event is virtual and held in its room. The fixture's default
 // event has no location type, so every test above also covers "no notice".
-const sneaky = { event: { location_type: 'virtual' } };
+// It starts in ten minutes: inside the 15-minute window a host may start in.
+const sneaky = { event: { location_type: 'virtual', start_date: new Date(Date.now() + 10 * 60 * 1000).toISOString() } };
 const liveNotices = (h) => h.tables.notifications.map((n) => n.recipient_id).sort();
 
 test('the host starting a Sneaky Lynk event tells every ticket holder once, through the real handler', async () => {
@@ -780,4 +788,39 @@ test('a live notice that cannot be delivered still starts the room', async () =>
     const got = await h.start();
     assert.deepEqual([got.status, got.body.started, h.state()], [200, true, 'live'], failTables[0]);
   }
+});
+
+test('a Sneaky Lynk event cannot be started, or its room opened by a host, before the 15-minute window', async () => {
+  const h = harness({ event: { location_type: 'virtual' } });
+  const early = await h.start();
+  assert.equal(early.status, 409);
+  assert.equal(early.body.reason, 'too_early');
+  assert.ok(Date.parse(early.body.opensAt) > Date.now(), 'opensAt tells the host when');
+  const wait = await h.wait('host-auth');
+  assert.equal(wait.status, 409);
+  assert.equal(wait.body.reason, 'too_early');
+  assert.equal(h.tables.event_lynk_lifecycle.some((r) => r.state === 'live'), false);
+  const list = await h.list();
+  assert.deepEqual([list.status, list.body.state, list.body.count], [200, 'scheduled', 0], 'the host list reads scheduled, not ended');
+  // An in-person event with a companion Lynk keeps starting any time.
+  const companion = harness({ event: { location_type: 'physical' } });
+  assert.equal((await companion.start()).status, 200);
+});
+
+test('status reports lifecycle to anyone who can view the event, and an ended room wins over a stale live row', async () => {
+  const h = harness({ event: { location_type: 'virtual', visibility: 'public' } });
+  const scheduled = await h.call('ann-auth', { action: 'status', event_id: 9 });
+  assert.equal(scheduled.status, 200);
+  assert.equal(scheduled.body.state, 'scheduled');
+  assert.equal(Date.parse(scheduled.body.startsAt) - Date.parse(scheduled.body.opensAt), 15 * 60 * 1000);
+  h.tables.event_lynk_lifecycle.push({ event_id: 9, room_uuid: 'room-uuid', state: 'live', live_at: new Date().toISOString(), host_left_at: null });
+  const live = await h.call('ann-auth', { action: 'status', event_id: 9 });
+  assert.deepEqual([live.body.state, live.body.hostPresent], ['live', true]);
+  h.tables.video_rooms[0].status = 'ended';
+  assert.equal((await h.call('ann-auth', { action: 'status', event_id: 9 })).body.state, 'ended');
+  h.tables.events[0].status = 'cancelled';
+  const cancelled = await h.call('ann-auth', { action: 'status', event_id: 9 });
+  assert.equal(cancelled.status, 404, 'a cancelled event is not viewable through this read');
+  const hidden = harness({ event: { location_type: 'virtual', visibility: 'private' } });
+  assert.equal((await hidden.call('stranger-auth', { action: 'status', event_id: 9 })).status, 404);
 });

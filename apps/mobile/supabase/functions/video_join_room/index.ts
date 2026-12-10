@@ -426,14 +426,22 @@ Deno.serve(async (req) => {
       // Already-admitted reconnects retain their role and anonymous identity.
       // A full room first gives back seats held by guests who vanished without
       // leaving, then is asked once more.
-      const { data: admittedMember, error: admitError } = await admitWithSeatRecovery(
-        supabase,
-        {
+      // An accepted admin/editor co-organizer of the room's event takes the
+      // co-host seat held for them (lynk_admit_event_cohost_atomic). The
+      // owner and everyone else use ordinary admission.
+      const { data: admittedMember, error: admitError } = isEventHost && userId !== room.created_by
+        ? await supabase.rpc("lynk_admit_event_cohost_atomic", {
           p_room_id: internalRoomId,
           p_user_id: userId,
-          p_anonymous: anonymous,
-        },
-      );
+        })
+        : await admitWithSeatRecovery(
+          supabase,
+          {
+            p_room_id: internalRoomId,
+            p_user_id: userId,
+            p_anonymous: anonymous,
+          },
+        );
       if (admitError) {
         console.error("[video_join_room] Atomic admission failed:", admitError.message);
         return errorResponse("internal_error", "Could not join this room. Try again.");
@@ -457,6 +465,14 @@ Deno.serve(async (req) => {
             return errorResponse("not_found", "Room not found");
           case "member_banned":
             return errorResponse("forbidden", "You are banned from this room");
+          case "cohost_taken":
+            return errorResponse("conflict", "The co-host seat is taken. Join with a ticket.", {
+              reason: "cohost_taken",
+            });
+          case "event_seats_sold":
+            return errorResponse("conflict", "Every seat for this event is sold or held, so there's no co-host seat.", {
+              reason: "event_seats_sold",
+            });
           default:
             return errorResponse("internal_error", "Could not join this room. Try again.");
         }

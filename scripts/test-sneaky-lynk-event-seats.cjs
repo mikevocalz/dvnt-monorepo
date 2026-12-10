@@ -1,0 +1,317 @@
+// Sneaky Lynk event matrix (lane WS-5) against the real migrations in
+// isolated PostgreSQL-WASM. Synthetic rows only; never points at a live DB.
+//   NODE_PATH=<directory with @electric-sql/pglite> node --test scripts/test-sneaky-lynk-event-seats.cjs
+// LYNK_EVENT_SEATS_BASELINE=1 runs the same cases without the WS-5 migration,
+// to show which ones the 2026-12-07 rules fail.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { PGlite } = require('@electric-sql/pglite');
+
+const { migration, WS5, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
+
+async function fixture() {
+  const db = new PGlite();
+  await db.exec(SCHEMA);
+  for (const name of MIGRATIONS) await db.exec(migration(name));
+  // Re-applying the WS-5 migration must be harmless.
+  if (!BASELINE) await db.exec(migration(WS5));
+  const q = (sql, args) => db.query(sql, args);
+  const one = async (sql, args) => (await q(sql, args)).rows[0];
+  const val = async (sql, args) => Object.values(await one(sql, args))[0];
+  const h = {
+    db, q, one, val,
+    // A ticketed Sneaky Lynk event with one paid tier of `total` and `sold`
+    // issued tickets, organizer able to charge, owner seated as host.
+    async event({ total = 49, sold = 0, start = "now() + interval '1 hour'", paid = true } = {}) {
+      const room = await one(`INSERT INTO video_rooms DEFAULT VALUES RETURNING id, uuid`);
+      await q(`INSERT INTO video_room_members(room_id,user_id,role,status) VALUES ($1,'owner','host','left')`, [room.id]);
+      const ev = await one(`INSERT INTO events(start_date) VALUES (${start}) RETURNING id`);
+      const tier = await one(
+        `INSERT INTO ticket_types(event_id,quantity_total,quantity_sold,price_cents) VALUES ($1,$2,$3,$4) RETURNING id`,
+        [ev.id, total, sold, paid ? 1500 : 0]);
+      if (sold) {
+        await q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents)
+          SELECT $1,$2,'buyer-'||g,$3 FROM generate_series(1,$4) g`, [ev.id, tier.id, paid ? 1500 : 0, sold]);
+      }
+      await q(`UPDATE events SET location_type='virtual', lynk_room_id=$2 WHERE id=$1`, [ev.id, room.uuid]);
+      await q(`INSERT INTO organizer_accounts VALUES ('owner','acct_fixture',true) ON CONFLICT DO NOTHING`);
+      return { id: ev.id, room: room.id, uuid: room.uuid, tier: tier.id };
+    },
+    seats: (room) => one('SELECT * FROM lynk_room_seats($1)', [room]),
+    sized: (id) => val('SELECT paid_event_lynk_ticket_seats($1)', [id]),
+    start: async (e, actor = 'owner') =>
+      (await one('SELECT start_event_lynk_atomic($1,$2,$3) AS r', [e.id, actor, e.uuid])).r,
+    claim: (id) => val('SELECT claim_event_lynk_no_show_cancellation($1)', [id]),
+    join: (e, user, role = 'participant') => q(
+      `INSERT INTO video_room_members(room_id,user_id,role,status) VALUES ($1,$2,$3,'active')
+       ON CONFLICT (room_id,user_id) DO UPDATE SET status='active', role=EXCLUDED.role`, [e.room, user, role]),
+    leave: (e, user) => q(`UPDATE video_room_members SET status='left' WHERE room_id=$1 AND user_id=$2`, [e.room, user]),
+    lifecycle: (id) => one('SELECT * FROM event_lynk_lifecycle WHERE event_id=$1', [id]),
+    tierTotal: (tier) => val('SELECT quantity_total FROM ticket_types WHERE id=$1', [tier]),
+  };
+  return h;
+}
+
+const rejects = async (promise, pattern) => {
+  await assert.rejects(promise, (error) => { assert.match(String(error.message), pattern); return true; });
+};
+const caseTest = BASELINE ? (name, fn) => test(`[baseline] ${name}`, fn) : test;
+
+caseTest('49 sold with one host: the room seats 49 guests and a 50th ticket cannot exist', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 49 });
+  assert.equal(await h.sized(e.id), 50);
+  await rejects(h.q(`UPDATE ticket_types SET quantity_total=50 WHERE id=$1`, [e.tier]), /tickets add up to 50/);
+  await rejects(h.q(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,1,0)`, [e.id]),
+    /tickets add up to 50/);
+  await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]);
+  assert.deepEqual(await h.seats(e.room), { total_seats: 50, host_seats: 1, guest_seats: 49 });
+});
+
+caseTest('48 sold, then a co-host: the 49th unsold seat is taken off sale and the room still seats 48 guests', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 48 });
+  await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]);
+  await h.join(e, 'owner', 'host');
+  await h.join(e, 'buyer-1');
+  const invite = await h.val(`SELECT lynk_invite_cohost_atomic($1,'owner','buyer-1')`, [e.room]);
+  assert.equal(invite.ok, true, JSON.stringify(invite));
+  assert.equal(await h.tierTotal(e.tier), 48, 'unsold inventory trimmed to 48');
+  assert.deepEqual(await h.seats(e.room), { total_seats: 50, host_seats: 2, guest_seats: 48 });
+  assert.equal(await h.sized(e.id), 50);
+  await rejects(h.q(`UPDATE ticket_types SET quantity_total=49 WHERE id=$1`, [e.tier]), /up to 48 guests/);
+
+  // Smaller event: naming a co-host grows the paid room by one seat.
+  const small = await h.event({ total: 20, sold: 10 });
+  await h.val('SELECT apply_paid_event_lynk_limits($1)', [small.id]);
+  assert.equal((await h.seats(small.room)).total_seats, 21);
+  await h.join(small, 'owner', 'host');
+  await h.join(small, 'buyer-2');
+  assert.equal((await h.val(`SELECT lynk_change_role_atomic($1,'owner','buyer-2','co-host')`, [small.room])).ok, true);
+  assert.deepEqual(await h.seats(small.room), { total_seats: 22, host_seats: 2, guest_seats: 20 });
+  assert.equal(await h.tierTotal(small.tier), 20, 'nothing trimmed below 48');
+});
+
+caseTest('a co-host is refused once 49 tickets are sold or held, on every path', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 49 });
+  await h.join(e, 'owner', 'host');
+  await h.join(e, 'buyer-1');
+  await rejects(h.val(`SELECT lynk_invite_cohost_atomic($1,'owner','buyer-1')`, [e.room]), /event_seats_sold/);
+  await rejects(h.val(`SELECT lynk_change_role_atomic($1,'owner','buyer-1','co-host')`, [e.room]), /event_seats_sold/);
+  const coorg = await h.one(`INSERT INTO event_co_organizers(event_id,user_id,role) VALUES ($1,'staff-admin','admin') RETURNING id`, [e.id]);
+  await rejects(h.q(`UPDATE event_co_organizers SET accepted=true WHERE id=$1`, [coorg.id]), /event_seats_sold/);
+  assert.equal(await h.val(`SELECT count(*)::int FROM lynk_cohost_invites WHERE room_id=$1`, [e.room]), 0);
+  assert.equal(await h.val(`SELECT role FROM video_room_members WHERE room_id=$1 AND user_id='buyer-1'`, [e.room]), 'participant');
+  assert.equal(await h.tierTotal(e.tier), 49);
+
+  // 48 sold plus one live checkout hold is 49 sold or held.
+  const held = await h.event({ total: 49, sold: 48 });
+  await h.q(`INSERT INTO ticket_holds VALUES ($1,1,'active',now()+interval '10 minutes')`, [held.tier]);
+  const heldCoorg = await h.one(`INSERT INTO event_co_organizers(event_id,user_id,role) VALUES ($1,'staff-editor','editor') RETURNING id`, [held.id]);
+  await rejects(h.q(`UPDATE event_co_organizers SET accepted=true WHERE id=$1`, [heldCoorg.id]), /event_seats_sold/);
+  // Once the hold expires the co-organizer can be named, and the tier drops to 48.
+  await h.q(`UPDATE ticket_holds SET expires_at=now()-interval '1 minute' WHERE ticket_type_id=$1`, [held.tier]);
+  await h.q(`UPDATE event_co_organizers SET accepted=true WHERE id=$1`, [heldCoorg.id]);
+  assert.equal(await h.tierTotal(held.tier), 48);
+  assert.equal((await h.seats(held.room)).host_seats, 2);
+  // A scanner is staff, not a host: no seat held.
+  const scanner = await h.event({ total: 49, sold: 49 });
+  await h.q(`INSERT INTO event_co_organizers(event_id,user_id,role,accepted) VALUES ($1,'door','scanner',true)`, [scanner.id]);
+  assert.equal((await h.seats(scanner.room)).host_seats, 1);
+});
+
+caseTest('comp tickets count toward the 50', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 48, sold: 48 });
+  const comp = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,quantity_sold,price_cents) VALUES ($1,1,1,0) RETURNING id`, [e.id]);
+  await h.q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents) VALUES ($1,$2,'comp-guest',0)`, [e.id, comp.id]);
+  assert.equal(await h.val('SELECT sneaky_lynk_sold_or_held($1)', [e.id]), 49);
+  await rejects(h.q(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,1,0)`, [e.id]), /tickets add up to 50/);
+  await h.join(e, 'owner', 'host');
+  await h.join(e, 'comp-guest');
+  await rejects(h.val(`SELECT lynk_invite_cohost_atomic($1,'owner','comp-guest')`, [e.room]), /event_seats_sold/);
+  // A comp reserved on the tier but not issued yet also counts.
+  const reserved = await h.event({ total: 49, sold: 47 });
+  await h.q(`UPDATE ticket_types SET quantity_reserved_comp=2 WHERE id=$1`, [reserved.tier]);
+  assert.equal(await h.val('SELECT sneaky_lynk_sold_or_held($1)', [reserved.id]), 49);
+});
+
+caseTest('early start is refused until 15 minutes before the start time', async () => {
+  const h = await fixture();
+  const early = await h.event({ start: "now() + interval '20 minutes'" });
+  const r = await h.start(early);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'too_early');
+  assert.ok(r.opensAt, 'opensAt returned');
+  assert.equal((await h.lifecycle(early.id)).state, 'scheduled');
+
+  const inWindow = await h.event({ start: "now() + interval '10 minutes'" });
+  const started = await h.start(inWindow);
+  assert.equal(started.ok, true, JSON.stringify(started));
+  assert.equal((await h.lifecycle(inWindow.id)).state, 'live');
+
+  // Ordinary events (an in-person event with a companion Lynk) keep starting any time.
+  const room = await h.one(`INSERT INTO video_rooms DEFAULT VALUES RETURNING id, uuid`);
+  const ordinary = await h.one(`INSERT INTO events(start_date, lynk_room_id) VALUES (now()+interval '3 days', $1) RETURNING id`, [room.uuid]);
+  assert.equal((await h.start({ id: ordinary.id, uuid: room.uuid })).ok, true);
+  assert.equal(await h.val('SELECT lynk_event_room_held_open($1)', [room.id]), false, 'no hold on ordinary events');
+});
+
+caseTest('a Sneaky Lynk event room is held open until its scheduled end', async () => {
+  const h = await fixture();
+  const e = await h.event({ start: "now() - interval '5 minutes'" });
+  assert.equal(await h.val('SELECT lynk_event_room_held_open($1)', [e.room]), true);
+  await h.q(`UPDATE events SET end_date=now()-interval '1 minute' WHERE id=$1`, [e.id]);
+  assert.equal(await h.val('SELECT lynk_event_room_held_open($1)', [e.room]), false);
+  const cancelled = await h.event({ start: "now() - interval '5 minutes'" });
+  await h.q(`UPDATE events SET status='cancelled' WHERE id=$1`, [cancelled.id]);
+  assert.equal(await h.val('SELECT lynk_event_room_held_open($1)', [cancelled.room]), false);
+});
+
+caseTest('a room that drops within 10 minutes of going live is refunded once the restart window passes', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(e, 'owner', 'host');
+  assert.equal((await h.start(e)).ok, true);
+  await h.leave(e, 'owner');
+  const dropped = await h.lifecycle(e.id);
+  assert.equal(dropped.state, 'live');
+  assert.ok(dropped.host_left_at, 'the drop is recorded');
+  assert.equal(await h.claim(e.id), 'not_no_show', 'inside the restart window');
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), null);
+  // 16 minutes later, no restart.
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=live_at-interval '16 minutes', host_left_at=host_left_at-interval '16 minutes' WHERE event_id=$1`, [e.id]);
+  await h.q(`UPDATE events SET start_date=start_date-interval '16 minutes' WHERE id=$1`, [e.id]);
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), 'claim');
+  assert.equal(await h.claim(e.id), 'cancelled');
+  assert.equal(await h.val('SELECT cancel_reason FROM events WHERE id=$1', [e.id]), SHORT_SESSION);
+
+  // An explicit end 5 minutes after going live cannot be restarted: refunded at once.
+  const ended = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(ended, 'owner', 'host');
+  assert.equal((await h.start(ended)).ok, true);
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=now()-interval '5 minutes' WHERE event_id=$1`, [ended.id]);
+  await h.q(`UPDATE video_rooms SET status='ended', ended_at=now() WHERE id=$1`, [ended.room]);
+  await h.leave(ended, 'owner');
+  assert.equal(await h.claim(ended.id), 'cancelled');
+
+  // Live for 12 minutes is a held session, not a no-show.
+  const held = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(held, 'owner', 'host');
+  assert.equal((await h.start(held)).ok, true);
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=now()-interval '12 minutes' WHERE event_id=$1`, [held.id]);
+  await h.leave(held, 'owner');
+  await h.q(`UPDATE event_lynk_lifecycle SET host_left_at=now()-interval '1 hour', live_at=now()-interval '72 minutes' WHERE event_id=$1`, [held.id]);
+  assert.equal(await h.claim(held.id), 'not_no_show');
+
+  // A Start nobody joins counts as the host being absent from the start.
+  const absent = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  assert.equal((await h.start(absent)).ok, true);
+  assert.ok((await h.lifecycle(absent.id)).host_left_at, 'absent from the start');
+});
+
+caseTest('a restart in the same room keeps the event live and unrefunded', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(e, 'owner', 'host');
+  assert.equal((await h.start(e)).ok, true);
+  await h.leave(e, 'owner');
+  await h.join(e, 'owner', 'host');
+  const back = await h.lifecycle(e.id);
+  assert.equal(back.state, 'live');
+  assert.equal(back.host_left_at, null);
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=live_at-interval '40 minutes' WHERE event_id=$1`, [e.id]);
+  await h.q(`UPDATE events SET start_date=start_date-interval '40 minutes' WHERE id=$1`, [e.id]);
+  assert.equal(await h.claim(e.id), 'not_no_show');
+  // A co-host coming back counts as a restart too.
+  await h.join(e, 'buyer-1');
+  await h.leave(e, 'owner');
+  assert.ok((await h.lifecycle(e.id)).host_left_at);
+  await h.q(`UPDATE video_room_members SET role='co-host' WHERE room_id=$1 AND user_id='buyer-1'`, [e.room]);
+  await h.leave(e, 'buyer-1');
+  await h.join(e, 'buyer-1', 'co-host');
+  assert.equal((await h.lifecycle(e.id)).host_left_at, null);
+});
+
+caseTest('the no-show sweep is idempotent and resumes until the refund run is complete', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 10, start: "now() - interval '20 minutes'" });
+  await h.val('SELECT sync_event_lynk_lifecycle($1)', [e.id]);
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), 'claim');
+  assert.equal(await h.claim(e.id), 'cancelled');
+  assert.equal(await h.val('SELECT cancel_reason FROM events WHERE id=$1', [e.id]), NEVER_STARTED);
+  assert.equal(await h.claim(e.id), 'resumed');
+  // Past the old two-hour cap the run still resumes while it is unfinished.
+  await h.q(`UPDATE events SET cancelled_at=now()-interval '3 hours' WHERE id=$1`, [e.id]);
+  assert.equal(await h.claim(e.id), 'resumed');
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), 'resume');
+  const page = async () => (await h.q('SELECT event_id FROM event_lynk_sweep_page(0, 500)')).rows.map((r) => r.event_id);
+  assert.ok((await page()).includes(e.id));
+  assert.equal(await h.val('SELECT complete_event_lynk_no_show_refund($1)', [e.id]), true);
+  assert.equal(await h.val('SELECT complete_event_lynk_no_show_refund($1)', [e.id]), false);
+  assert.equal(await h.claim(e.id), 'not_no_show');
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), null);
+  // The room is still open, so the sweep keeps it until the room is closed.
+  await h.q(`UPDATE video_rooms SET status='ended' WHERE id=$1`, [e.room]);
+  await h.q(`UPDATE event_lynk_lifecycle SET state='cancelled' WHERE event_id=$1`, [e.id]);
+  assert.equal((await page()).includes(e.id), false, 'a settled event leaves the sweep');
+  // A cancelled-by-owner event is never claimed.
+  const owner = await h.event({ start: "now() - interval '20 minutes'" });
+  await h.q(`UPDATE events SET status='cancelled', cancel_reason='owner cancelled' WHERE id=$1`, [owner.id]);
+  assert.equal(await h.claim(owner.id), 'not_no_show');
+});
+
+caseTest('an accepted admin co-organizer joining takes the co-host seat; a second one needs a ticket', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 40, sold: 40, start: "now() - interval '1 minute'" });
+  await h.q(`INSERT INTO event_co_organizers(event_id,user_id,role,accepted) VALUES ($1,'admin-a','admin',true),($1,'admin-b','editor',true)`, [e.id]);
+  assert.equal((await h.seats(e.room)).host_seats, 2, 'held from acceptance');
+  const first = await h.val(`SELECT lynk_admit_event_cohost_atomic($1,'admin-a')`, [e.room]);
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(first.memberRole, 'co-host');
+  const second = await h.val(`SELECT lynk_admit_event_cohost_atomic($1,'admin-b')`, [e.room]);
+  assert.equal(second.ok, false);
+  assert.equal(second.reason, 'cohost_taken');
+  await h.q(`INSERT INTO tickets(event_id,user_id,purchase_amount_cents) VALUES ($1,'admin-b',0)`, [e.id]);
+  const withTicket = await h.val(`SELECT lynk_admit_event_cohost_atomic($1,'admin-b')`, [e.room]);
+  assert.equal(withTicket.ok, true);
+  assert.equal(withTicket.memberRole, 'participant');
+  // The owner goes through ordinary admission into the host seat.
+  const owner = await h.val(`SELECT lynk_admit_event_cohost_atomic($1,'owner')`, [e.room]);
+  assert.equal(owner.memberRole, 'host');
+});
+
+caseTest('signed-out and signed-in clients can no longer read co-host invites', async () => {
+  const h = await fixture();
+  assert.equal(await h.val(`SELECT has_table_privilege('anon','public.lynk_cohost_invites','select')`), false);
+  assert.equal(await h.val(`SELECT has_table_privilege('authenticated','public.lynk_cohost_invites','select')`), false);
+  for (const fn of ['sneaky_lynk_hold_cohost_seat(integer)', 'apply_paid_event_lynk_limits(integer)',
+    'lynk_admit_event_cohost_atomic(integer,text)', 'event_lynk_sweep_page(integer,integer)',
+    'complete_event_lynk_no_show_refund(integer)', 'lynk_event_room_held_open(integer)']) {
+    assert.equal(await h.val(`SELECT has_function_privilege('authenticated','public.${fn}','execute')`), false, fn);
+  }
+});
+
+caseTest('paid room limits apply only to a ticketed, paid Sneaky Lynk event of a charge-enabled organizer', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 30, sold: 5 });
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 31);
+  assert.deepEqual(await h.one('SELECT max_participants, ends_at FROM video_rooms WHERE id=$1', [e.room]),
+    { max_participants: 31, ends_at: null });
+  const free = await h.event({ total: 30, paid: false });
+  await h.q(`UPDATE video_rooms SET ends_at=now()+interval '5 minutes' WHERE id=$1`, [free.room]);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [free.id]), null, 'free keeps the plan');
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [free.room]), 5);
+  const inPerson = await h.event({ total: 30 });
+  await h.q(`UPDATE events SET location_type='physical' WHERE id=$1`, [inPerson.id]);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [inPerson.id]), null, 'companion Lynk keeps the plan');
+  const noCharges = await h.event({ total: 30 });
+  await h.q(`UPDATE events SET host_id='other' WHERE id=$1`, [noCharges.id]);
+  await h.q(`INSERT INTO organizer_accounts VALUES ('other','acct_other',false)`);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [noCharges.id]), null, 'charges disabled');
+  const closed = await h.event({ total: 30 });
+  await h.q(`UPDATE video_rooms SET status='ended' WHERE id=$1`, [closed.room]);
+  await h.val('SELECT apply_paid_event_lynk_limits($1)', [closed.id]);
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [closed.room]), 5, 'an ended room is not rewritten');
+});

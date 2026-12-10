@@ -7,8 +7,9 @@
  * Owner only: cancellation moves money and cannot be undone. The one other
  * caller is the event Lynk lifecycle sweep, authenticated by the cron secret,
  * for a host no-show: `{ eventId, system: "host_no_show" }`. That path takes
- * no reason from the caller and re-derives the no-show from the event and its
- * Lynk lifecycle before it cancels anything.
+ * no reason from the caller: claim_event_lynk_no_show_cancellation re-derives
+ * the no-show (never started, or ended within 10 minutes of going live and not
+ * restarted) under the event lock and writes the reason itself.
  * Content editing and staff management do not grant refunds. Supersedes the legacy
  * `cancel-event` fn (owner-only, no batching/resume, no waitlist
  * close-out, no guest email) — that directory is frozen by the identity
@@ -57,6 +58,8 @@ import { sendResendEmail, broadcast } from "../_shared/send-resend-email.ts";
 
 import {
   HOST_NO_SHOW_REASON,
+  HOST_NO_SHOW_REASONS,
+  HOST_SHORT_SESSION_REASON,
 } from "../_shared/event-lynk-no-show.ts";
 
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -159,7 +162,7 @@ Deno.serve(async (req: Request) => {
       );
     }
     const hostNoShow = fromSweep;
-    const reason = hostNoShow
+    let reason = hostNoShow
       ? HOST_NO_SHOW_REASON
       : typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
 
@@ -201,6 +204,17 @@ Deno.serve(async (req: Request) => {
         );
       }
       noShowClaim = claim;
+      // The claim wrote which no-show this is; every message below uses it.
+      const { data: claimed, error: claimedError } = await supabase
+        .from("events").select("cancel_reason").eq("id", eventId).maybeSingle();
+      if (claimedError || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimed?.cancel_reason ?? "")) {
+        return json(
+          { ok: false, error: { message: "Could not read the no-show cancellation" } },
+          500,
+          req,
+        );
+      }
+      reason = claimed.cancel_reason;
     } else if (String(event.host_id) !== String(authId)) {
       // Destructive cancellation and refund authority belongs to the owner only.
       // Recheck every invocation, including resumable refund sweeps.
@@ -494,7 +508,9 @@ Deno.serve(async (req: Request) => {
                 entity_payload: {
                   title: event.title || "Event cancelled",
                   body: hostNoShow
-                    ? "The host did not start this Sneaky Lynk. Paid tickets are being refunded."
+                    ? reason === HOST_SHORT_SESSION_REASON
+                      ? "This Sneaky Lynk ended early and the host didn’t restart it. Paid tickets are being refunded."
+                      : "The host did not start this Sneaky Lynk. Paid tickets are being refunded."
                     : effectiveReason
                     ? `Cancelled by the host: ${effectiveReason}. Paid tickets are being refunded.`
                     : "Cancelled by the host. Paid tickets are being refunded.",
