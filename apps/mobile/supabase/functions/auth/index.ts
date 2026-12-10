@@ -22,6 +22,7 @@ import {
 } from "../_shared/email/templates.ts";
 import { brandEmailWrapper } from "../_shared/email/wrapper.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
+import { redactAuthPath, webFirstPartyEmailLink } from "../_shared/email-link.ts";
 import { checkAdultBirthDate, checkAccountCreationAdmission } from "../_shared/age-policy.ts";
 
 // ─── Env ────────────────────────────────────────────────────────────────────
@@ -69,52 +70,6 @@ function fixEmailUrl(url: string): string {
     : fixed;
 }
 
-/**
- * For WEB recovery/verification, point the email link at the requesting app
- * origin's OWN page with the token in the query — a first-party, TOKEN-BASED
- * link. The page completes the action with the token directly, so it never
- * depends on a session cookie (which Better Auth would have set on the Supabase
- * domain, not the app domain — the cause of web "This link is no longer valid").
- *
- * Returns null for native requests (callbackURL is a `dvnt://` deep link, not
- * https) so those keep the existing `fixEmailUrl` behavior untouched.
- */
-function webFirstPartyEmailLink(url: string, req?: Request | null): string | null {
-  try {
-    const u = new URL(url);
-    const token =
-      u.searchParams.get("token") ||
-      u.pathname.match(/\/(?:reset-password|verify-email)\/([^/?]+)/)?.[1] ||
-      null;
-    if (!token) return null;
-    const callbackURL = u.searchParams.get("callbackURL");
-    // Web callers pass their own page URL — first-party link lands there.
-    if (callbackURL && /^https?:\/\//i.test(callbackURL)) {
-      const sep = callbackURL.includes("?") ? "&" : "?";
-      return `${callbackURL}${sep}token=${encodeURIComponent(token)}`;
-    }
-    // App-scheme callbacks (dvnt://, exp://) keep the legacy edge link: the
-    // endpoint 302s onto the deep link and hands the user back to the app.
-    if (callbackURL && callbackURL !== "/") return null;
-    // No usable callback — signup/resend callers pass none, so Better Auth
-    // emits "/" and the post-verify 302 would dump the user on the Supabase
-    // origin's 404 root at the exact moment verification SUCCEEDED. That
-    // was the "verification fails" report: the email verified, the page
-    // died. Synthesize the first-party page link on the requesting origin
-    // (falling back to the production web origin) so the click lands on the
-    // app's own verify screen, which completes the token exchange and shows
-    // the success state.
-    const page = u.pathname.includes("reset-password")
-      ? "/auth/reset-password"
-      : "/auth/verify-email";
-    const origin = req?.headers.get("origin");
-    const base =
-      origin && /^https?:\/\//i.test(origin) ? origin : "https://dvntapp.live";
-    return `${base}${page}?token=${encodeURIComponent(token)}`;
-  } catch {
-    return null;
-  }
-}
 console.log("[Auth] Starting edge function...");
 console.log("[Auth] DATABASE_URL:", DATABASE_URL ? "SET" : "MISSING");
 console.log(
@@ -358,10 +313,10 @@ async function getAuth() {
           req?: Request,
         ) => {
           console.log(`[Auth] Password reset requested for ${user.email}`);
-          console.log(`[Auth] Original reset URL: ${url}`);
           // Web → first-party token link (cookie-independent); native → legacy.
-          const resetUrl = webFirstPartyEmailLink(url, req) ?? fixEmailUrl(url);
-          console.log(`[Auth] Fixed reset URL: ${resetUrl}`);
+          const resetUrl =
+            webFirstPartyEmailLink(url, req?.headers.get("origin")) ??
+            fixEmailUrl(url);
           const { subject, html } = resetPasswordEmail(resetUrl);
           await sendEmail(user.email, subject, html);
         },
@@ -390,7 +345,8 @@ async function getAuth() {
           console.log(`[Auth] Email verification requested for ${user.email}`);
           // Web → first-party token link (cookie-independent); native → legacy.
           const verifyUrl =
-            webFirstPartyEmailLink(url, req) ?? fixEmailUrl(url);
+            webFirstPartyEmailLink(url, req?.headers.get("origin")) ??
+            fixEmailUrl(url);
           const name = user.name || user.email.split("@")[0];
           const { subject, html } = verifyEmailLink(verifyUrl, name);
           await sendEmail(user.email, subject, html);
@@ -712,7 +668,13 @@ Deno.serve(async (req: Request) => {
     const strippedPath = path.replace(/^\/auth/, "") || "/";
     const rewrittenUrl = `${AUTH_BASE_URL}${strippedPath}${url.search}`;
 
-    console.log("[Auth]", req.method, path, "→", strippedPath);
+    console.log(
+      "[Auth]",
+      req.method,
+      redactAuthPath(path),
+      "→",
+      redactAuthPath(strippedPath),
+    );
 
     const authRequest = new Request(rewrittenUrl, {
       method: req.method,
