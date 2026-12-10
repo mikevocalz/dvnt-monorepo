@@ -32,8 +32,8 @@ const SCRIPT_PATCHES = [
   },
   {
     script: "patch-expo-dev-launcher.sh",
-    file: "expo-dev-launcher/ios/EXDevLauncherController.m",
-    present: /REACT_NATIVE_TARGET_VERSION < 84/,
+    file: "expo-dev-launcher/expo-dev-launcher.podspec",
+    present: /reactNativeTargetVersion >= 84/,
   },
   {
     script: "patch-insta-story.sh",
@@ -45,11 +45,6 @@ const SCRIPT_PATCHES = [
     file: `@react-native/gradle-plugin/${dir || "react-native-gradle-plugin/"}build.gradle.kts`,
     present: /maven-central\.storage-download\.googleapis\.com/,
   })),
-  {
-    script: "patch-screen-transitions.sh",
-    file: "react-native-screen-transitions/src/shared/configs/presets.ts",
-    present: /\}\) as ScreenStyleInterpolator,/,
-  },
   {
     script: "patch-vision-camera.sh",
     file: "react-native-vision-camera/ios/Hybrid Objects/Constraints/ResolvableConstraint/ResolvableConstraint+ResolutionBiasConstraint.swift",
@@ -87,14 +82,79 @@ for (const name of readdirSync(join(ROOT, PATCH_DIR)).filter((file) => file.ends
   }
 }
 
-// pnpm applies patchedDependencies itself and fails the install when one does
-// not fit, so the only drift left to catch is a patch file nothing references.
+// pnpm applies patchedDependencies on install, but an existing node_modules
+// can keep an unpatched copy until the package is rebuilt, so each one is
+// checked the same way: applied exactly when it reverses cleanly.
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-const referenced = new Set(Object.values(manifest.pnpm?.patchedDependencies ?? {}));
+const patched = manifest.pnpm?.patchedDependencies ?? {};
+const referenced = new Set(Object.values(patched));
 for (const name of readdirSync(join(ROOT, "pnpm-patches"))) {
   checked += 1;
   if (!referenced.has(`pnpm-patches/${name}`)) {
     failures.push(`pnpm-patches/${name}: not listed in pnpm.patchedDependencies`);
+  }
+}
+/**
+ * Every directory that can hold a hoisted or nested copy of a package: the
+ * root, each workspace, and one level under each installed package.
+ */
+function moduleRoots() {
+  const roots = ["node_modules"];
+  for (const group of ["apps", "packages"]) {
+    for (const workspace of readdirSync(join(ROOT, group))) {
+      roots.push(join(group, workspace, "node_modules"));
+    }
+  }
+  for (const entry of readdirSync(MODULES)) {
+    if (entry.startsWith(".")) continue;
+    if (entry.startsWith("@")) {
+      for (const scoped of readdirSync(join(MODULES, entry))) {
+        roots.push(join("node_modules", entry, scoped, "node_modules"));
+      }
+    } else {
+      roots.push(join("node_modules", entry, "node_modules"));
+    }
+  }
+  return roots;
+}
+
+const roots = moduleRoots();
+for (const [spec, patchPath] of Object.entries(patched)) {
+  checked += 1;
+  const at = spec.lastIndexOf("@");
+  const name = spec.slice(0, at);
+  const version = spec.slice(at + 1);
+  const copies = roots
+    .map((root) => join(root, name))
+    .filter((dir) => {
+      const packageJson = join(ROOT, dir, "package.json");
+      return (
+        existsSync(packageJson) &&
+        JSON.parse(readFileSync(packageJson, "utf8")).version === version
+      );
+    });
+  if (copies.length === 0) {
+    failures.push(`${patchPath}: ${name}@${version} is not installed`);
+    continue;
+  }
+  for (const packageDir of copies) {
+    try {
+      execFileSync(
+        "git",
+        // Some of these patches carry hunks with no context lines.
+        [
+          "apply",
+          "--check",
+          "--reverse",
+          "--unidiff-zero",
+          `--directory=${packageDir}`,
+          join(ROOT, patchPath),
+        ],
+        { cwd: ROOT, stdio: "pipe" },
+      );
+    } catch {
+      failures.push(`${patchPath}: not applied to ${packageDir}`);
+    }
   }
 }
 

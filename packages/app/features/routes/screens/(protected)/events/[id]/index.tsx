@@ -13,6 +13,7 @@ import {
   TextInput,
   type ScrollView,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 // Galeria → MediaLightbox temporary swap (iOS 26 gesture issue, no native dep)
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
 import { MediaLightbox as Galeria } from "@dvnt/app/components/media/MediaLightbox";
@@ -346,7 +347,7 @@ function EventDetailScreenContent() {
   );
   const eventId = normalizedParams.id || "";
   const requestedSection = rawParams.section === "reviews" ? "reviews" : null;
-  const detailsScrollRef = useRef<ScrollView>(null);
+  const detailsScrollRef = useRef<ScrollViewInstance>(null);
   const sectionLayout = useRef<{ eventId: string; contentY?: number; reviewsY?: number; handled: boolean }>({ eventId, handled: false });
   if (sectionLayout.current.eventId !== eventId) {
     sectionLayout.current = { eventId, handled: false };

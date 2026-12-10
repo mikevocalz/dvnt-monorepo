@@ -32,7 +32,7 @@ export function VideoTile({
   avatarUrl,
   isSpeaking,
 }: VideoTileProps) {
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<object>>(null);
 
   const html = useMemo(
     () =>

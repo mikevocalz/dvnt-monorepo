@@ -15,6 +15,7 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import {
   useKeyboardHandler,
@@ -77,7 +78,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
   onDone,
   onCancel,
 }) => {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const canvasToViewScale = screenWidth / CANVAS_WIDTH;

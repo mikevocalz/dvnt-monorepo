@@ -18,6 +18,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTicketViewerId } from "@dvnt/app/lib/hooks/use-tickets";
 import { confirmPendingTransfer } from "@dvnt/app/lib/tickets/transfer-cache";
@@ -125,7 +126,7 @@ export const TicketActionsBar = memo(function TicketActionsBar({
   }, [ticket, shareState, showToast]);
 
   // ── Transfer ──
-  const transferInputRef = useRef<TextInput>(null);
+  const transferInputRef = useRef<TextInputInstance>(null);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferQuery, setTransferQuery] = useState("");
   useEffect(() => {

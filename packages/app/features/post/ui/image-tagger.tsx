@@ -15,6 +15,7 @@ import {
   StyleSheet,
   Dimensions,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Image } from "expo-image";
 import { X, UserPlus, Search, RotateCw } from "lucide-react-native";
@@ -80,7 +81,7 @@ export function ImageTagger({
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const searchInputRef = useRef<TextInput>(null);
+  const searchInputRef = useRef<TextInputInstance>(null);
   const searchDebouncerRef = useRef(
     new Debouncer(
       async (query: string) => {

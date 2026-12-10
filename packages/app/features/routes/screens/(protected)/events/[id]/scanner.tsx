@@ -477,7 +477,9 @@ function subscribeAppState(onChange: () => void): () => void {
   const subscription = AppState.addEventListener("change", onChange);
   return () => subscription.remove();
 }
-const readAppState = (): string => AppState.currentState;
+// React Native 0.88 types `currentState` as absent until the native module
+// reports; "unknown" is its own name for that state and keeps the camera off.
+const readAppState = (): string => AppState.currentState ?? "unknown";
 
 // ── LiveCamera ────────────────────────────────────────────────────────────────
 // Separate component so useBarcodeScannerOutput + useCameraDevice are

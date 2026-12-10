@@ -181,14 +181,16 @@ function wearBridge(): WearBridge | null {
   return ((NativeModules as any)?.DVNTWearBridge as WearBridge) ?? null;
 }
 
+type WearMessage = { nodeId: string; requestId: string; payload: string };
+
 function commandTransport(): any | null {
   if (Platform.OS === "ios") return requireWatchConnectivity<any>();
   const native = wearBridge();
   if (!native) return null;
-  const emitter = new NativeEventEmitter(NativeModules.DVNTWearBridge);
+  const emitter = new NativeEventEmitter<{ DVNTWearMessage: [WearMessage] }>(NativeModules.DVNTWearBridge);
   return { watchEvents: { addListener: (event: string, callback: (payload: unknown, reply?: (body: unknown) => void) => void) => {
     if (event !== "message") return () => {};
-    const sub = emitter.addListener("DVNTWearMessage", (event: { nodeId: string; requestId: string; payload: string }) => {
+    const sub = emitter.addListener("DVNTWearMessage", (event) => {
       try {
         callback(JSON.parse(event.payload), (body) => {
           void native.sendResponse(event.nodeId, event.requestId, JSON.stringify(body)).catch(() => {});

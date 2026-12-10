@@ -118,8 +118,8 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
 
   return (
     <Motion.View
-      initial={{ opacity: 0, translateY: 8 }}
-      animate={{ opacity: 1, translateY: 0 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", damping: 24, stiffness: 220 }}
       style={styles.wrapper}
     >

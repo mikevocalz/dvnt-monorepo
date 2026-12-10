@@ -21,9 +21,9 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@tanstack/react-query": ">=5",
-    "expo-image": "*",
-    "react-native-nitro-fetch": "*"
+    "@tanstack/react-query": "^5.108.7",
+    "expo-image": "~58.0.19",
+    "react-native-nitro-fetch": ">=1.11.0"
   },
   "peerDependenciesMeta": {
     "expo-image": {

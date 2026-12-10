@@ -181,6 +181,7 @@ export function UserProfileScreen() {
         return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
     queryClient.prefetchInfiniteQuery({
       queryKey: ["users", "following", userId],
@@ -189,6 +190,7 @@ export function UserProfileScreen() {
         return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   }, [userId, queryClient, privateProfile.locked]);
 

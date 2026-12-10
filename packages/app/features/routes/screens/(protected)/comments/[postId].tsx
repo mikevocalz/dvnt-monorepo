@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   TextInput,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import {
   LegendList,
   type LegendListRef,
@@ -85,7 +86,7 @@ function CommentsScreenContent() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const showToast = useUIStore((state) => state.showToast);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const redirectedReplyRef = useRef(false);
   const listRef = useRef<LegendListRef>(null);
 

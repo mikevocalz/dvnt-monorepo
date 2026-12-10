@@ -47,6 +47,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { X } from "lucide-react-native";
 import {
   BottomSheetBackdrop,
@@ -109,7 +110,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
     ? snapshotItems.flatMap(item => leasedItems.filter(fresh => fresh.order === item.order && fresh.type === item.type))
     : snapshotItems;
   const sheetRef = useRef<BottomSheetModal>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [openIndex, setOpenIndex] = useState(0);
   const [initialIndex, setInitialIndex] = useState(0);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

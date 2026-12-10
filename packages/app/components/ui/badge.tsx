@@ -1,7 +1,7 @@
 import { TextClassContext } from "./text"
 import { cn } from "../../lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Platform, View, ViewProps } from "react-native"
+import { Platform, View, type HostInstance, type ViewProps } from "react-native"
 
 const badgeVariants = cva(
   cn(
@@ -49,7 +49,7 @@ const badgeTextVariants = cva("text-xs font-medium", {
 })
 
 type BadgeProps = ViewProps &
-  React.RefAttributes<View> & {
+  React.RefAttributes<HostInstance> & {
     asChild?: boolean
   } & VariantProps<typeof badgeVariants>
 

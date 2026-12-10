@@ -414,7 +414,7 @@ function LocationScreenContent() {
             // remount a rotation keeps the old lanes.
             key={`location-grid-${gridCols}`}
             refreshControl={
-              <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+              <RefreshControl refreshing={isLoading} onRefresh={() => void refetch()} />
             }
           />
         )}

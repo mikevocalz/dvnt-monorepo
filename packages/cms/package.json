@@ -25,5 +25,8 @@
     "@payloadcms/richtext-lexical": "4.0.0-canary.26",
     "payload": "4.0.0-canary.26",
     "sharp": "0.35.3"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2"
   }
 }

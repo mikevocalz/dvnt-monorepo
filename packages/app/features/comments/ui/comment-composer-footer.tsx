@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { View, Text, Pressable, TextInput, ActivityIndicator } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { Image } from "expo-image";
 import { Send, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +17,7 @@ interface CommentComposerFooterProps {
   disabled?: boolean;
   replyTargetLabel?: string | null;
   mentionSuggestions?: MentionSuggestion[];
-  inputRef?: RefObject<TextInput | null>;
+  inputRef?: RefObject<TextInputInstance | null>;
   onChangeText: (text: string) => void;
   onSelectionChange: (cursor: number) => void;
   onInsertMention: (username: string) => void;

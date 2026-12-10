@@ -8,8 +8,9 @@ import {
   Platform,
   Alert,
   StyleSheet,
-  InteractionManager,
 } from "react-native";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
+import type { TextInputInstance } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import {
   BottomSheetBackdrop,
@@ -1174,7 +1175,7 @@ function ChatScreenContent() {
 
   const isRecipientTyping = typingUsers.length > 0;
 
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<LegendListRef>(null);
   const sendButtonScale = useRef(new Animated.Value(1)).current;
 
@@ -1245,7 +1246,7 @@ function ChatScreenContent() {
 
     // PERF: Defer keyboard dismiss — calling it synchronously before send
     // triggers a layout recalculation that blocks the JS thread on iOS.
-    InteractionManager.runAfterInteractions(() => KeyboardController.dismiss());
+    runWhenIdle(() => KeyboardController.dismiss());
     // Use the resolved conversation ID from TanStack Query
     const convId = activeConvId;
 

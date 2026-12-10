@@ -22,6 +22,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { SheetHeader } from "@dvnt/app/components/ui/sheet-header";
 import { CommentComposerFooter } from "@dvnt/app/features/comments";
@@ -453,7 +454,7 @@ export function ChatSheet({
   enabled = true,
 }: ChatSheetProps) {
   const sheetRef = useRef<React.ComponentRef<typeof TrueSheetComponent>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<any>(null);
 
   const [inputText, setInputText] = useState("");

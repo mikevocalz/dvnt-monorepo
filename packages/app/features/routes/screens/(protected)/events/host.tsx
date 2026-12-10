@@ -395,7 +395,7 @@ export default function HostDashboardScreen() {
           refreshControl={
             <RefreshControl
               refreshing={q.isFetching}
-              onRefresh={q.refetch}
+              onRefresh={() => void q.refetch()}
               tintColor="rgba(255,255,255,0.4)"
             />
           }

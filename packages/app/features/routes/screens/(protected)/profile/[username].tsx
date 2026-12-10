@@ -588,6 +588,7 @@ function UserProfileScreenComponent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
     queryClient.prefetchInfiniteQuery({
       queryKey: ["users", "following", userId],
@@ -599,6 +600,7 @@ function UserProfileScreenComponent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   }, [userId, queryClient, privateProfile.locked]);
 
@@ -942,6 +944,7 @@ function UserProfileScreenComponent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/followers?userId=${userId}&username=${user.username}`,
@@ -983,6 +986,7 @@ function UserProfileScreenComponent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/following?userId=${userId}&username=${user.username}`,

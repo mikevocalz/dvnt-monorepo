@@ -14,6 +14,7 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
@@ -46,7 +47,7 @@ function EventCommentsScreenContent() {
   const [commentText, setCommentText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cursorPos, setCursorPos] = useState(0);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const {
     data: comments = [],

@@ -89,12 +89,12 @@ function CreateLynkScreenContent() {
       creatingRef.current = false;
       setIsCreating(false);
     };
-    const removeBeforeRemove = navigation.addListener("beforeRemove", revoke);
+    // expo-router 58 dropped the `beforeRemove` event. A popped screen is
+    // still revoked: useLynkCreateScope ends its scope when it unmounts.
     const removeBlur = navigation.addListener("blur", revoke);
     const removeFocus = navigation.addListener("focus", focus);
     if (!navigation.isFocused()) revoke();
     return () => {
-      removeBeforeRemove();
       removeBlur();
       removeFocus();
     };

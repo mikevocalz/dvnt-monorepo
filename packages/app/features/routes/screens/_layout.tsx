@@ -69,8 +69,8 @@ import {
   Pressable,
   Text,
   ActivityIndicator,
-  InteractionManager,
 } from "react-native";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
 import { useUpdates } from "@dvnt/app/lib/hooks/use-updates";
 import { useNotifications } from "@dvnt/app/lib/hooks/use-notifications";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
@@ -217,12 +217,11 @@ function RootLayout() {
    */
   const [deferredStripeKey, setDeferredStripeKey] = useState("");
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    return runWhenIdle(() => {
       setDeferredStripeKey(
         process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || "",
       );
     });
-    return () => task.cancel();
   }, []);
 
   const { colorScheme } = useColorScheme();

@@ -23,6 +23,7 @@ import {
   Platform,
   StyleSheet,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { X, Mail, Ticket, AtSign, User, Phone, Check } from "lucide-react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -69,9 +70,9 @@ export function GuestCheckoutSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const profile = useCheckoutProfileStore();
   const resetProfile = profile.reset;
-  const fullNameRef = useRef<TextInput>(null);
-  const phoneRef = useRef<TextInput>(null);
-  const usernameRef = useRef<TextInput>(null);
+  const fullNameRef = useRef<TextInputInstance>(null);
+  const phoneRef = useRef<TextInputInstance>(null);
+  const usernameRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     if (visible) resetProfile();
   }, [visible, resetProfile]);

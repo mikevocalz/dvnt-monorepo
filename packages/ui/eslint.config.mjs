@@ -44,5 +44,6 @@ export default [
     "react-hooks/use-memo",
     "no-undef",
     "react-hooks/preserve-manual-memoization",
+    "react-hooks/set-state-in-effect",
   ]),
 ];

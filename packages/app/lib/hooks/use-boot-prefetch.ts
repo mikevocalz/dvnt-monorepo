@@ -147,6 +147,7 @@ export function useBootPrefetch() {
             useAppStore.getState().nsfwEnabled,
           ),
         initialPageParam: 0,
+        getNextPageParam: (lastPage) => lastPage?.nextCursor ?? undefined,
       }),
       queryClient.prefetchQuery({
         queryKey: profileKeys.byId(userId),

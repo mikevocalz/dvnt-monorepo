@@ -7,8 +7,9 @@ import {
   Platform,
   PermissionsAndroid,
   ScrollView,
-  InteractionManager,
 } from "react-native";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
+import type { ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { VisionCamera } from "react-native-vision-camera";
 import * as WebBrowser from "expo-web-browser";
@@ -107,7 +108,7 @@ export function SignUpStep2() {
   const [manualReviewSubmitted, setManualReviewSubmitted] = useState(false);
   const [createdAuthId, setCreatedAuthId] = useState<string | null>(null);
   const startServerVerification = useStartVerification();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     if (verificationTab === "selfie") {
@@ -372,10 +373,9 @@ export function SignUpStep2() {
   // Auto-scroll to "Complete Signup" button when verification succeeds
   useEffect(() => {
     if (idVerification.isVerified) {
-      const task = InteractionManager.runAfterInteractions(() => {
+      return runWhenIdle(() => {
         scrollRef.current?.scrollToEnd({ animated: true });
       });
-      return () => task.cancel();
     }
   }, [idVerification.isVerified]);
 

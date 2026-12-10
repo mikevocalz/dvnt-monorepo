@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { TextInput, View, Text, Pressable, Platform } from 'react-native'
+import type { TextInputInstance } from 'react-native'
 import { Eye, EyeOff } from 'lucide-react-native'
 import { cn } from '@dvnt/app/lib/cn'
 
@@ -11,7 +12,7 @@ export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextIn
   rightIcon?: React.ReactNode
 }
 
-export const Input = React.forwardRef<TextInput, InputProps>(
+export const Input = React.forwardRef<TextInputInstance, InputProps>(
   ({ label, labelClassName, error, leftIcon, rightIcon, secureTextEntry, className, ...props }, ref) => {
     const [hidden, setHidden] = React.useState(!!secureTextEntry)
 

@@ -29,8 +29,12 @@
     "@sentry/react": ">=8.0.0"
   },
   "peerDependenciesMeta": {
-    "@sentry/react-native": { "optional": true },
-    "@sentry/react": { "optional": true }
+    "@sentry/react-native": {
+      "optional": true
+    },
+    "@sentry/react": {
+      "optional": true
+    }
   },
   "scripts": {
     "lint": "eslint .",
@@ -40,6 +44,6 @@
   },
   "devDependencies": {
     "typescript": "~6.0.3",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   }
 }

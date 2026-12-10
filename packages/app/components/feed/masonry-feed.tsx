@@ -21,6 +21,7 @@ import {
   RefreshControl,
   useWindowDimensions,
 } from "react-native";
+import type { HostInstance } from "react-native";
 import { Image } from "expo-image";
 import { useMemo, useCallback, memo, useEffect, useRef, useState, createContext, useContext } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -100,10 +101,10 @@ import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
 const MasonryViewport = createContext<{
   revision: number;
   enabled: boolean;
-  container: React.RefObject<View | null>;
+  container: React.RefObject<HostInstance | null>;
 } | null>(null);
 
-function useCellVisibility(ref: React.RefObject<View | null>, animated: boolean) {
+function useCellVisibility(ref: React.RefObject<HostInstance | null>, animated: boolean) {
   const viewport = useContext(MasonryViewport);
   const [visible, setVisible] = useState(false);
   const enabled = viewport?.enabled ?? false;
@@ -401,7 +402,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
   const isGif = media?.type === "gif";
   const isAnimatedVideo = media?.type === "animated_video";
   const isLivePhoto = media?.type === "livePhoto";
-  const cellRef = useRef<View>(null);
+  const cellRef = useRef<HostInstance>(null);
   const isPlaying = useCellVisibility(cellRef, isVideo || isGif || isAnimatedVideo || isLivePhoto);
   const coverUrl = isVideo
     ? post.thumbnail || media?.thumbnail || null
@@ -759,7 +760,7 @@ export function MasonryFeed() {
     [filteredPosts, forYouEvents, sectionSize],
   );
   const playbackEnabled = useFeedPlaybackEnabled();
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<HostInstance>(null);
   const [viewportRevision, setViewportRevision] = useState(0);
   const viewportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshViewport = useCallback(() => {
