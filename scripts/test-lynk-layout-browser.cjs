@@ -112,11 +112,12 @@ const fixture = `
   // The production timer only renders during the final minute. Keep a real
   // server deadline in that window so host header geometry includes the badge.
   f.joinMode=params.get('join');f.joinCalls=0;f.joinArgs=[];f.lookupCalls=0;f.lookupArgs=[];
+  const lookupRoom=()=>({id:'fixture-room',title:'Friends',hasVideo:params.get('preview')==='live',status:'open',isLive:true});
   const success=()=>({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
     room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:f.deadline,
       mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async(...args)=>{f.joinCalls++;f.joinArgs.push(args);if(f.joinMode==='throw')throw new Error('SECRET server failure');if(f.joinMode==='full')return {ok:false,error:{code:'conflict',message:'Room is full'}};if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveJoin=()=>resolve(success()));return success()},
-    getRoomById:async(id)=>{f.lookupCalls++;f.lookupArgs.push(id);if(f.joinMode==='throw')throw new Error('SECRET lookup failure');if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveLookup=()=>resolve({id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}));return {id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}},
+    getRoomById:async(id)=>{f.lookupCalls++;f.lookupArgs.push(id);if(f.joinMode==='throw')throw new Error('SECRET lookup failure');if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveLookup=()=>resolve(lookupRoom()));return lookupRoom()},
     endRoom:async()=>{f.actions.push('endRoom');return {ok:true}},leaveRoom:async()=>{f.actions.push('leaveRoom');return {ok:true}},toggleHand:async()=>({ok:true}) };
   const comments = Array.from({length:30},(_,i)=>({id:i+1,roomId:'fixture-room',authorId:'publisher-1',body:'Earlier message '+i+' with enough text to wrap on a narrow phone.',parentId:null,rootId:null,depth:0,mentions:[],createdAt:new Date(1700000000000+i).toISOString(),author:{displayName:'Participant 01',username:'Participant 01',avatar:''}}));
   export const subscribeToRoomComments=(_id,_new,options)=>{f.commentsSync=options.onSync;queueMicrotask(()=>f.commentsSync?.(comments));return()=>{f.commentsSync=null}};
@@ -195,7 +196,21 @@ async function buildFixture() {
       f.previewRequests=0;
       const fixtureDevices=new EventTarget();
       fixtureDevices.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'fixture-camera',label:'USB camera'},{kind:'audioinput',deviceId:'fixture-microphone',label:'Headset microphone'}];
-      fixtureDevices.getUserMedia=()=>{f.previewRequests++;return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}))};
+      fixtureDevices.getUserMedia=constraints=>{
+        f.previewRequests++;
+        if(!location.search.includes('preview=live'))return Promise.reject(Object.assign(new Error('synthetic denied capture'),{name:'NotAllowedError'}));
+        if(constraints.audio || !constraints.video)throw Error('Unexpected pre-join capture');
+        const canvas=document.createElement('canvas');
+        canvas.width=240;canvas.height=180;
+        const context=canvas.getContext('2d');
+        const stream=canvas.captureStream(15);
+        let frame=0;
+        const paint=()=>{context.fillStyle=++frame%2?'#22aa77':'#cc3344';context.fillRect(0,0,240,180);};
+        paint();
+        const timer=setInterval(()=>{if(stream.getVideoTracks()[0].readyState==='ended')clearInterval(timer);else paint();},66);
+        f.previewTrack=stream.getVideoTracks()[0];
+        return Promise.resolve(stream);
+      };
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:fixtureDevices});
       if(location.search.includes('rail=prejoin'))useRoomUIStore.getState().setJoinCameraOn(false);
       // Prejoin starts camera and microphone off; media=chosen is a person who turned both on.
@@ -470,7 +485,7 @@ async function prejoinCases(browser,url) {
       await evidence(page,'prejoin-audio-'+c.name);
       await page.evaluate(()=>window.fixture.configure({hasVideo:true}));await tick(page);
       if(process.env.LYNK_LAYOUT_OUTPUT)await page.screenshot({path:path.join(path.resolve(process.env.LYNK_LAYOUT_OUTPUT),'prejoin-video-'+c.name+'.png'),fullPage:true});
-      await joinAnonymous.click();await page.waitForFunction(()=>window.fixture.actions.includes('prejoinAccepted:false'));
+      await setup.getByRole('button',{name:'Join without camera',exact:true}).click();await page.waitForFunction(()=>window.fixture.actions.includes('prejoinAccepted:false'));
       assert.deepEqual(errors,[],c.name+' prejoin runtime errors');assert.deepEqual(unexpectedRequests,[],c.name+' prejoin live request guard');
       console.log('PASS actual prejoin '+c.name+': no overflow, 44px targets, reachable Join, permissions/retry, anonymity, audio-only no capture');
     } catch(error) {await evidence(page,'FAIL-prejoin-'+c.name,error);recordFailure('prejoin-'+c.name,error)} finally {await context.close()}
@@ -2097,7 +2112,7 @@ async function entryIdentityCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'authoritative audio-only mode suppresses camera preview');
       if(hint==='identity=named'||hint==='identity=anonymous') {
         assert.equal(await page.getByRole('switch',{name:'Join anonymously'}).count(),0,'active identity cannot be deceptively changed');
-        assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Rejoining as Anon 07/:/Rejoining with your profile/);
+        assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Joining as Anon 07/:/Joining with your profile/);
       } else {
         await page.evaluate(()=>window.fixture.deferVerify=true);
         await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
@@ -2107,7 +2122,7 @@ async function entryIdentityCases(browser,url) {
         assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
         await page.evaluate(()=>window.fixture.deferVerify=false);
       }
-      await page.getByRole('button',{name:['identity=named','identity=anonymous'].includes(hint)?'Rejoin Lynk':'Join Anonymously',exact:true}).click();
+      await page.getByRole('button',{name:hint==='identity=named'?'Join Lynk':'Join Anonymously',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);
@@ -2115,6 +2130,76 @@ async function entryIdentityCases(browser,url) {
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS actual web entry '+hint+': explicit media review, authoritative membership identity, guarded deferred verification');
     }catch(error){recordFailure('entry-identity-'+hint,error)}finally{await context.close()}
+  }
+}
+
+async function livePreviewCases(browser,url) {
+  for(const [device,role] of [['small-phone','host'],['desktop','participant']]) {
+    const c=cases.find(c=>c.name===device);
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'entry&preview=live'+(role==='host'?'&isHost=1&identity=named':''));
+    try {
+      const setup=page.getByRole('region',{name:'Set up your Lynk'});
+      const camera=setup.getByRole('button',{name:'Turn camera on',exact:true});
+      const join=setup.getByRole('button',{name:'Join Lynk',exact:true});
+      await join.waitFor();
+      assert.equal(await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).count(),0);
+      const box=await camera.boundingBox();
+      assert.ok(box.height>=44 && box.y+box.height<=c.height,'camera is reachable without scrolling on '+device);
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      if(role==='host') {
+        // Mimic a browser that rejects script autoplay but permits a real click.
+        await page.evaluate(()=>{
+          const play=HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play=function(...args) {
+            if(this.getAttribute('aria-label')==='Your camera preview' &&
+                !window.fixture.allowPreviewPlay) {
+              this.pause();
+              this.autoplay=false;
+              return Promise.reject(new DOMException('No autoplay','NotAllowedError'));
+            }
+            return play.apply(this,args);
+          };
+        });
+      }
+      await camera.click();
+      if(role==='host') {
+        const play=setup.getByRole('button',{name:'Play preview',exact:true});
+        await play.waitFor();
+        assert.equal(await setup.getByText('Camera ready',{exact:true}).count(),0);
+        await setup.getByRole('button',{name:'Join without camera',exact:true}).waitFor();
+        await page.evaluate(()=>window.fixture.allowPreviewPlay=true);
+        await play.click();
+      }
+      await setup.getByText('Camera ready',{exact:true}).waitFor();
+      const beforeJoin=await page.evaluate(()=>{
+        const f=window.fixture;
+        const video=document.querySelector('video[aria-label="Your camera preview"]');
+        const pixels=document.createElement('canvas').getContext('2d');
+        pixels.drawImage(video,0,0);
+        return {joins:f.joinCalls,broadcasts:f.publishRequests||0,requests:f.previewRequests,
+          local:video.muted&&video.playsInline&&!video.paused&&video.videoWidth===240&&video.srcObject.getAudioTracks().length===0,
+          rgba:Array.from(pixels.getImageData(20,20,1,1).data)};
+      });
+      const {rgba,...boundary}=beforeJoin;
+      assert.deepEqual(boundary,{joins:0,broadcasts:0,requests:1,local:true});
+      assert.equal(rgba[3],255,'video has decoded a frame');
+      await page.waitForFunction(initial=>{
+        const video=document.querySelector('video[aria-label="Your camera preview"]');
+        const pixels=document.createElement('canvas').getContext('2d');
+        pixels.drawImage(video,0,0);
+        return Math.abs(pixels.getImageData(20,20,1,1).data[0]-initial)>50;
+      },rgba[0]);
+      await join.click();
+      await page.locator('main[data-room-phase="connected"]').waitFor();
+      await page.waitForFunction(()=>window.fixture.actions.includes('camera:true'));
+      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,track:window.fixture.previewTrack.readyState})),{joins:1,track:'ended'});
+      await page.evaluate(()=>window.fixture.configure({transport:'error'}));
+      await page.getByRole('button',{name:'Rejoin this Lynk',exact:true}).click();
+      await setup.getByRole('button',{name:'Rejoin Lynk',exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>({joins:window.fixture.joinCalls,requests:window.fixture.previewRequests})),{joins:1,requests:1});
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS moving local camera preview and retained Join camera intent on '+device+' ('+role+')');
+    } catch(error) { await evidence(page,'FAIL-live-preview-'+device,error);recordFailure('live-preview-'+device,error) } finally { await context.close() }
   }
 }
 
@@ -2324,7 +2409,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
