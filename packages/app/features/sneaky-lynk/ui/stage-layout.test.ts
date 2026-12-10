@@ -139,9 +139,7 @@ test("degenerate inputs do not produce negative boxes", () => {
 });
 
 // ── Host stage: 1 vs 2 hosts at phone, tablet and desktop widths ──────────
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
 import { HOST_STAGE_MAX_WIDTH, HOST_TILE_GAP, hostStageLayout } from "./stage-layout.ts";
 
 const WIDTHS = [
@@ -191,9 +189,23 @@ test("a host leaving collapses two tiles back to one; nobody hosting draws none"
   assert.equal(hostStageLayout(3, 366, 400, "native").tiles.length, 2, "the top holds two hosts at most");
 });
 
+// sheet-metrics.ts imports react-native for its hook; only that import is
+// swapped, so the constant and the sizing function are the real ones.
+const { registerHooks } = createRequire(import.meta.url)("node:module");
+const sheetHooks = registerHooks({
+  resolve(specifier: string, context: any, next: any) {
+    if (specifier === "react-native" && context.parentURL?.endsWith("/lib/ui/sheet-metrics.ts")) {
+      return { url: "data:text/javascript,export const useWindowDimensions=()=>({width:0,height:0});", shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+});
+const { MAX_SHEET_WIDTH, detachedSheetMetrics } = await import("../../../lib/ui/sheet-metrics.ts");
+sheetHooks.deregister();
+
 test("the stage cap is the app's max-w-3xl content column", () => {
-  const sheet = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "lib", "ui", "sheet-metrics.ts"), "utf8");
-  const m = sheet.match(/MAX_SHEET_WIDTH = (\d+);/);
-  assert.ok(m, "MAX_SHEET_WIDTH moved");
-  assert.equal(Number(m[1]), HOST_STAGE_MAX_WIDTH);
+  assert.equal(MAX_SHEET_WIDTH, HOST_STAGE_MAX_WIDTH);
+  // A wide window caps sheets at the same column the stage stops growing at.
+  assert.equal(detachedSheetMetrics(2000, 2000).width, HOST_STAGE_MAX_WIDTH);
+  assert.equal(hostStageLayout(1, 2000, 2000, "native").stage.width, detachedSheetMetrics(2000, 2000).width);
 });
