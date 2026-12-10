@@ -1,7 +1,10 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ChevronLeft, X } from "lucide-react-native";
+import { IconButton } from "@nyc-tron/ui/components/IconButton";
+import { Toolbar } from "@nyc-tron/ui/components/Toolbar";
 
-const DVNT_FUCHSIA = "rgb(255, 109, 193)";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
+
+import { SHEET_HEADER_LABELS, sheetHeaderToolbar } from "./sheet-header-model";
 
 interface SheetHeaderProps {
   title: string;
@@ -9,75 +12,41 @@ interface SheetHeaderProps {
   onBack?: () => void;
 }
 
+/**
+ * Header for a sheet: title, optional Back, Close. Rendered by NYC-Tron UI's
+ * Toolbar and IconButton, which give the title its heading role and both
+ * controls a 44pt target (they were 32pt with hit slop).
+ */
 export function SheetHeader({ title, onClose, onBack }: SheetHeaderProps) {
+  const toolbar = sheetHeaderToolbar(title, onBack !== undefined);
   return (
-    <View style={styles.container}>
-      <View style={styles.leading}>
-        {onBack ? (
-          <Pressable
+    <Toolbar
+      title={title}
+      density={toolbar.density}
+      unstyled={toolbar.unstyled}
+      className={toolbar.className}
+      titleClassName={toolbar.titleClassName}
+      actionsLabel={toolbar.actionsLabel}
+      leading={
+        toolbar.showBack ? (
+          <IconButton
+            aria-label={SHEET_HEADER_LABELS.back}
+            size="sm"
+            variant="outline"
             onPress={onBack}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.backButton}
-          >
-            <ChevronLeft size={22} color="#fff" />
-          </Pressable>
-        ) : null}
-        <Text style={styles.title}>{title}</Text>
-      </View>
-      <Pressable
-        onPress={onClose}
-        hitSlop={12}
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        style={styles.closeButton}
-      >
-        <X size={22} color={DVNT_FUCHSIA} />
-      </Pressable>
-    </View>
+            icon={<ChevronLeft size={22} color={semantic.text} />}
+          />
+        ) : undefined
+      }
+      actions={
+        <IconButton
+          aria-label={SHEET_HEADER_LABELS.close}
+          size="sm"
+          variant="outline"
+          onPress={onClose}
+          icon={<X size={22} color={color.magenta} />}
+        />
+      }
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
-  leading: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flexShrink: 1,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#34A2DF",
-  },
-  backButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

@@ -5,7 +5,8 @@
  * NOT in this module (honest scope): a folded foldable that has never been
  * opened in this session reports exactly what a phone reports — a short edge
  * under 600dp and no fold — so it resolves to `phone` until it is unfolded
- * once. Closing that gap needs a native fold-detection module.
+ * once, unless `@nyc-tron/reserved-regions` is linked and reports a fold
+ * (see `fold-regions.ts`); that path is unproven on a device.
  */
 import { TABLET_MIN_SHORT_EDGE_DP } from "../theme/layout.ts";
 import type { HardwareEdgeColumn } from "./adaptive-navigation.ts";

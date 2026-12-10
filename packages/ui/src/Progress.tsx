@@ -1,19 +1,46 @@
-import { View } from 'react-native';
-import type { DimensionValue, ViewProps } from 'react-native';
-import { cn } from './utils';
+import type { ViewProps } from 'react-native';
+import { ProgressBar } from '@nyc-tron/ui/components/feedback/ProgressBar';
 
-interface ProgressProps extends ViewProps {
-  value: number;
+import { controlName, progressValue } from './control-model';
+
+export interface ProgressProps
+  extends Omit<ViewProps, 'children' | 'role' | 'accessibilityRole' | 'accessibilityValue'> {
+  /** 0 to 100. Out-of-range and non-finite values are clamped. */
+  value?: number | null;
+  /** Visible label above the bar; also the accessible name. */
+  label?: string;
+  /** Indicator colour on iOS and Android, where the OS bar cannot read CSS tokens. */
+  color?: string;
   className?: string;
+  /** Fill classes. Web only: iOS and Android draw the OS progress bar. */
   indicatorClassName?: string;
 }
 
-export function Progress({ value, className, indicatorClassName, ...props }: ProgressProps) {
-  const width = `${Math.max(0, Math.min(100, value))}%` as DimensionValue;
-
+/**
+ * Determinate progress bar on NYC-Tron UI's ProgressBar: SwiftUI
+ * `ProgressView` on iOS, Material 3 `LinearProgressIndicator` on Android,
+ * token-styled views on web. Reports its value to assistive tech, which the
+ * earlier bar did not.
+ */
+export function Progress({
+  value,
+  label,
+  color,
+  className,
+  indicatorClassName,
+  accessibilityLabel,
+  ...props
+}: ProgressProps) {
   return (
-    <View className={cn('h-2 overflow-hidden rounded-full bg-gray-100', className)} {...props}>
-      <View className={cn('h-full rounded-full bg-gray-900', indicatorClassName)} style={{ width }} />
-    </View>
+    <ProgressBar
+      {...props}
+      value={progressValue(value)}
+      label={label}
+      accessibilityLabel={controlName('progress', accessibilityLabel, label)}
+      color={color}
+      colorScheme="dark"
+      className={className}
+      fillClassName={indicatorClassName}
+    />
   );
 }

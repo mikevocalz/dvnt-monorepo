@@ -1,32 +1,52 @@
-import { Pressable, Text, View } from 'react-native';
-import type { PressableProps } from 'react-native';
-import { cn } from './utils';
+import type { ColorValue } from 'react-native';
+import { Checkbox as TronCheckbox } from '@nyc-tron/ui/components/forms/Checkbox';
 
-interface CheckboxProps extends Omit<PressableProps, 'children'> {
+import { controlName } from './control-model';
+
+export interface CheckboxProps {
   checked: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+  /** Visible label next to the box; also the accessible name. */
   label?: string;
+  /** Accessible name when there is no visible label. Pass one: the fallback is generic. */
+  accessibilityLabel?: string;
   disabled?: boolean;
+  /** Control colour. The platform control cannot read CSS tokens, so the app passes its primary. */
+  color?: ColorValue;
   className?: string;
+  testID?: string;
 }
 
-export function Checkbox({ checked, label, disabled = false, className, ...props }: CheckboxProps) {
+/**
+ * Checkbox on NYC-Tron UI's Checkbox.
+ *
+ * PLATFORM BEHAVIOR:
+ * - Android: Material 3 checkbox.
+ * - Web: a native `<input type="checkbox">` with a drawn box.
+ * - iOS: SwiftUI has no checkbox control, so Tron renders a `Toggle`. It
+ *   LOOKS like a switch and VoiceOver says "switch".
+ */
+export function Checkbox({
+  checked,
+  onCheckedChange,
+  label,
+  accessibilityLabel,
+  disabled = false,
+  color,
+  className,
+  testID,
+}: CheckboxProps) {
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked, disabled }}
+    <TronCheckbox
+      checked={checked}
+      onCheckedChange={(next) => onCheckedChange?.(next)}
+      label={label}
+      accessibilityLabel={controlName('checkbox', accessibilityLabel, label)}
       disabled={disabled}
-      className={cn('flex-row items-center gap-2 active:opacity-80', disabled && 'opacity-50', className)}
-      {...props}
-    >
-      <View
-        className={cn(
-          'h-5 w-5 items-center justify-center rounded border',
-          checked ? 'border-gray-900 bg-gray-900' : 'border-gray-300 bg-white',
-        )}
-      >
-        {checked ? <Text className="text-xs font-bold leading-none text-white">✓</Text> : null}
-      </View>
-      {label ? <Text className="text-sm text-gray-700">{label}</Text> : null}
-    </Pressable>
+      color={color}
+      colorScheme="dark"
+      className={className}
+      testID={testID}
+    />
   );
 }

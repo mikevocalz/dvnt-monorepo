@@ -23,6 +23,16 @@
 @source "../../../";
 @source "../../../../../packages/app";
 @source "../../../../../packages/ui";
+/* NYC-Tron ships compiled JS only; its class names live in dist. node-linker is
+   hoisted, so the packages sit in the repo-root node_modules. */
+@source "../../../../../node_modules/@nyc-tron/ui/dist/components";
+@source "../../../../../node_modules/@nyc-tron/expo-controls/dist";
+@source "../../../../../node_modules/@nyc-tron/panes/dist";
+
+/* Colour and radius tokens, shared with apps/mobile. This stylesheet declared
+   none before, so `bg-card`, `text-foreground` and the rest produced no CSS
+   on Next. */
+@import "../../../../../packages/app/theme/tron-tokens.css";
 
 /* Rounded scrollbar utilities (scrollbar-thin, scrollbar-thumb-*, etc.).
    nocompatible enables the rounded-thumb + custom-width variants. */

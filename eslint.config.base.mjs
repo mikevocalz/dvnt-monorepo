@@ -25,9 +25,38 @@ export const sharedIgnores = {
   ],
 };
 
+// NYC-Tron UI import rules (docs in the library: llms.txt, docs/MIGRATION.md).
+//
+// These sit on `@typescript-eslint/no-restricted-imports`, not the core rule:
+// a later `no-restricted-imports` entry replaces an earlier one for the same
+// file instead of adding to it, and packages/app and packages/ui each already
+// own the core rule for their boundary checks (one of them as a warning).
+export const tronImportBans = {
+  paths: [
+    {
+      name: "@nyc-tron/ui",
+      message:
+        "Import each NYC-Tron component from its own subpath (`@nyc-tron/ui/components/Button`). The root barrel pulls every component, including ones whose optional peers this app does not install.",
+    },
+  ],
+  patterns: [
+    {
+      group: ["@nyc-tron/ui/components/theme", "@nyc-tron/ui/components/theme/**"],
+      message:
+        "TronThemeProvider and NightScope import `uniwind`, which this app does not run (NativeWind 5). DVNT is dark-only and defines the tokens in packages/app/theme/tron-tokens.css.",
+    },
+    {
+      group: ["@nyc-tron/ui/components/forge", "@nyc-tron/ui/components/forge/**"],
+      message:
+        "`components/forge` was removed from @nyc-tron/ui in 1.0.0-rc.3 (moved to @nitro-forge/editor-controls). Three inputs stayed under `@nyc-tron/ui/components/shell`.",
+    },
+  ],
+};
+
 // `@ts-expect-error` stays legal because it fails the build once the error it
 // covers is gone; `@ts-ignore` and `@ts-nocheck` never do.
 export const sharedTsRules = {
+  "@typescript-eslint/no-restricted-imports": ["error", tronImportBans],
   "@typescript-eslint/no-explicit-any": "error",
   "@typescript-eslint/ban-ts-comment": [
     "error",

@@ -7,6 +7,7 @@ import { withPayload } from '@payloadcms/next/withPayload';
 import { withSentryConfig } from '@sentry/nextjs';
 import { localVerificationSentryOptions } from '../../scripts/local-web-verification.cjs';
 import { checkInstalledPublisher, withOrientationCache } from '../../scripts/lynk-orientation-build.cjs';
+import { tronReactNativeRule } from './src/platform/tron-webpack-rule.js';
 
 class CopySkiaPlugin {
   apply(compiler: Compiler) {
@@ -155,6 +156,14 @@ const nextConfig: NextConfig = {
     '@dvnt/observability',
     '@dvnt/types',
     '@shopify/react-native-skia',
+    // NYC-Tron UI ships ESM `dist/` that imports `react-native`. Bundling it
+    // (instead of leaving it external on the server) is what lets the scoped
+    // alias in `webpack` below reach it.
+    '@nyc-tron/core',
+    '@nyc-tron/ui',
+    '@nyc-tron/expo-controls',
+    '@nyc-tron/panes',
+    '@nyc-tron/reserved-regions',
   ],
   // Solito Image → next/image. App media is served from Bunny CDN and
   // dvntapp.live; avatars/assets also come from Supabase storage.
@@ -420,6 +429,13 @@ const nextConfig: NextConfig = {
       test: /\.(mp4|mov|webm|ttf|otf)$/i,
       type: 'asset/resource',
     });
+    // NYC-Tron components style React Native primitives through `className`,
+    // which the app-wide `react-native$` alias above drops. For modules inside
+    // @nyc-tron only, resolve `react-native` to a build of React Native Web
+    // that forwards the classes to the DOM. App code keeps the plain alias.
+    // `scripts/test-tron-next-bridge.cjs` renders a Tron Button through this
+    // same rule and measures its colours in Chrome.
+    config.module.rules.push(tronReactNativeRule(__dirname));
     config.plugins = [
       ...(config.plugins ?? []),
       new CopySkiaPlugin(),

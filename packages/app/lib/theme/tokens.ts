@@ -37,6 +37,33 @@ export const color = {
 } as const;
 export type ColorName = keyof typeof color;
 
+/**
+ * NYC-Tron UI's semantic colour tokens, with DVNT's values. Tron components
+ * read these through CSS (`bg-primary`, `text-on-primary`, ...); the CSS copy
+ * is packages/app/theme/tron-tokens.css and `tron-tokens.test.ts` fails when
+ * the two disagree. Use this object where a native API needs a colour string
+ * (ActivityIndicator, an SDK appearance) and a class cannot reach.
+ *
+ * `onPrimary` is ink, not white: white on `primary` is 2.98:1, ink is 6.75:1.
+ */
+export const semantic = {
+  primary: color.cyan,
+  onPrimary: color.ink,
+  surfaceRaised: "#1A1B20",
+  surfaceSunken: "#101117",
+  border: "#1F2025", // divider only: 1.24:1 on ink
+  borderStrong: "#6A6A6E", // the visible edge of an input
+  text: color.text,
+  textMuted: "#9B9C9E",
+  danger: "#EF4444",
+  onDanger: color.ink,
+  accent: "#C084FC",
+  info: "#3FDCFF",
+  success: "#22C55E",
+  focus: "#3FDCFF",
+} as const;
+export type SemanticColorName = keyof typeof semantic;
+
 /** The Deviant Gradient — the one brand stroke (brief: teal-blue → purple,
  * glows through glass, never a flat section background). Spent only on the
  * signature moments (primary CTA, price-from chip, unseen "going" ring, header
@@ -69,6 +96,12 @@ export const radius = {
   sm: 8, md: 12, lg: 16, xl: 20, "2xl": 24, full: 9999,
 } as const;
 export type RadiusName = keyof typeof radius;
+
+/** Tron's two radius tokens (`rounded-control`, `rounded-card`), in px. */
+export const semanticRadius = {
+  control: radius.md,
+  card: radius.lg,
+} as const;
 
 /** Depth is hairlines + one liquid-glass header, not drop-shadows everywhere. */
 export const glass = {

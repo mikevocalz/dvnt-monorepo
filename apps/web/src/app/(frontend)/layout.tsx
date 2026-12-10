@@ -6,6 +6,8 @@ import { ImageProvider } from "@dvnt/ui/image-provider";
 import { SiteChrome } from "@/components/site-chrome";
 import { WebVitalsReporter } from "@/components/web-vitals-reporter";
 import { WebToaster } from "@/components/web-toaster";
+import { ToastHost } from "@dvnt/app/lib/toast/ToastHost";
+import { ConfirmHost } from "@dvnt/app/lib/confirm/ConfirmHost";
 import { CohostInviteWatcher } from "@/components/cohost-invite-watcher";
 import { VerifiedOnlyPopupHost } from "@/components/verified-only-popup-host";
 import { ProfileCompletionPopupHost } from "@/components/profile-completion-popup-host";
@@ -120,6 +122,10 @@ export default function FrontendLayout({
               {/* Single web toast host — the RNW auth screens call sonner's
                   `toast.*`; without this nothing rendered (silent login errors). */}
               <WebToaster />
+              <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 2000 }}>
+                <ToastHost />
+              </div>
+              <ConfirmHost />
               {/* Raises the co-host invite toast wherever you are in the app —
                   an invite is time-bounded, so it cannot wait for you to open
                   Notifications. */}

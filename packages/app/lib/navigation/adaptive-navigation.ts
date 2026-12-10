@@ -1,6 +1,11 @@
 /**
- * Where the primary navigation sits. Pure: no react-native import, so
- * `node --test` covers every platform, posture and width.
+ * Where the primary navigation sits. A thin adapter: NYC-Tron UI's
+ * `resolveNavigationShell` (`@nyc-tron/core/navigation`) decides the shell
+ * from the hardware FAMILY, and this module adds what is DVNT's own: the
+ * Menu-in-rail rule, the iOS hardware control column, the expanded rail, and
+ * a window-width fallback for the cases Tron leaves unresolved. Pure: no
+ * react-native import, so `node --test` covers every platform, posture and
+ * width.
  *
  * PLATFORM BEHAVIOR:
  * - iOS / Android phone: bottom tabs in portrait AND landscape. A wide
@@ -16,19 +21,25 @@
  *   a folded foldable is indistinguishable from a phone.
  * - RTL. `isRTL` is accepted so callers cannot forget it exists, and is
  *   ignored on purpose: the rail is physically right in both directions.
+ * - Tron's `windows-drawer` and `macos-sidebar` shells. DVNT ships neither
+ *   platform and never passes one, so they cannot be returned.
  */
+import {
+  resolveNavigationShell,
+  type DeviceFamily as TronDeviceFamily,
+} from "@nyc-tron/core/navigation";
+import type { FoldLayout as TronFoldLayout } from "@nyc-tron/core/folds";
+
 import type { WindowSizeClass } from "../theme/layout.ts";
 
-/** The part of a hinge or fold the policy needs: that one exists. */
-export interface FoldLayout {
-  orientation: "vertical" | "horizontal";
-  /** True when the fold splits the window into two usable areas. */
-  separating: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+/**
+ * The part of a hinge or fold the policy needs: that one exists. Tron's
+ * `foldLayoutsFromRegions` output satisfies it.
+ */
+export type FoldLayout = Pick<
+  TronFoldLayout,
+  "orientation" | "separating" | "x" | "y" | "width" | "height"
+>;
 
 export type AdaptiveNavigationKind =
   | "website-header"
@@ -86,62 +97,95 @@ const WIDTH_RAIL_CLASSES: readonly WindowSizeClass[] = [
   "extraLarge",
 ];
 
+type FamilyInput = Pick<
+  ResolveAdaptiveNavigationPlacementInput,
+  "folds" | "hardwareEdge" | "isFoldable" | "isTablet"
+>;
+
+/** A fold, a remembered fold or a hardware control column: the device folds. */
+function isFoldableDevice({ folds, hardwareEdge, isFoldable }: FamilyInput): boolean {
+  return Boolean(isFoldable) || folds.length > 0 || Boolean(hardwareEdge?.width);
+}
+
+/**
+ * DVNT's device signals as the hardware family Tron's shell resolver takes.
+ * Only an explicit `isTablet: false` identifies a phone; with no signal the
+ * family is `unknown`, which Tron leaves unresolved rather than guessing.
+ */
+export function tronDeviceFamily(input: FamilyInput): TronDeviceFamily {
+  if (isFoldableDevice(input)) return "foldable";
+  if (input.isTablet === true) return "tablet";
+  if (input.isTablet === false) return "phone";
+  return "unknown";
+}
+
+function bottomTabs(sizeClass: WindowSizeClass, byWidth: boolean): AdaptiveNavigationPlacement {
+  return {
+    // A device identified as a phone is always the compact bar; only the
+    // width fallback distinguishes a medium window.
+    kind: byWidth && sizeClass !== "compact" ? "bottom-medium" : "bottom-compact",
+    position: "bottom",
+    rail: false,
+    expanded: false,
+    hardwareWidth: 0,
+    menuInRail: false,
+  };
+}
+
 /**
  * Native navigation follows the device family, not the current window width.
- * Platforms that are neither iOS, Android nor web have no family signal, so
- * they fall back to width.
+ * Tron answers `unresolved` when it has no family: an unknown iOS or Android
+ * device, and platforms that are neither iOS, Android nor web. Those fall
+ * back to width here.
  */
-export function resolveAdaptiveNavigationPlacement({
-  platform,
-  sizeClass,
-  folds,
-  hardwareEdge,
-  isFoldable,
-  isTablet,
-}: ResolveAdaptiveNavigationPlacementInput): AdaptiveNavigationPlacement {
-  if (platform === "web") return websiteHeaderPlacement;
+export function resolveAdaptiveNavigationPlacement(
+  input: ResolveAdaptiveNavigationPlacementInput,
+): AdaptiveNavigationPlacement {
+  const { platform, sizeClass, hardwareEdge, isTablet } = input;
+  const native = platform === "android" || platform === "ios";
 
-  if (platform === "other") {
-    const rail = WIDTH_RAIL_CLASSES.includes(sizeClass);
-    return {
-      kind: rail
-        ? "rail-collapsed"
-        : sizeClass === "compact"
-          ? "bottom-compact"
-          : "bottom-medium",
-      position: rail ? "right" : "bottom",
-      rail,
-      expanded: false,
-      hardwareWidth: 0,
-      menuInRail: rail,
-    };
+  const shell = resolveNavigationShell(
+    platform === "web"
+      ? { runtime: "web", family: "unknown" }
+      : {
+          runtime: "native",
+          // `other` has no family signal at all, so Tron is asked without a platform.
+          platform: native ? platform : undefined,
+          family: native ? tronDeviceFamily(input) : "unknown",
+        },
+  );
+
+  if (shell.kind === "web-header") return websiteHeaderPlacement;
+  if (shell.kind === "bottom-tabs") return bottomTabs(sizeClass, false);
+
+  if (shell.kind !== "physical-right-rail") {
+    // Width fallback. A native device of unknown family takes a rail from
+    // `medium` up; a platform with no family signal only from `expanded`,
+    // and never claims the Menu button for a rail it cannot vouch for.
+    const rail = native ? sizeClass !== "compact" : WIDTH_RAIL_CLASSES.includes(sizeClass);
+    if (!rail) return bottomTabs(sizeClass, !native);
+    if (!native) {
+      return {
+        kind: "rail-collapsed",
+        position: "right",
+        rail: true,
+        expanded: false,
+        hardwareWidth: 0,
+        menuInRail: true,
+      };
+    }
   }
 
-  const foldable =
-    Boolean(isFoldable) || folds.length > 0 || Boolean(hardwareEdge?.width);
   const hardwareWidth =
-    platform === "ios" && hardwareEdge?.edge === "right"
-      ? hardwareEdge.width
-      : 0;
-  // Only an explicit `isTablet: false` identifies a phone. An unknown family
-  // falls back to width rather than guessing "phone".
-  const identifiedPhone = isTablet === false && !foldable;
-  const rail =
-    !identifiedPhone && (foldable || Boolean(isTablet) || sizeClass !== "compact");
-  const expanded = rail && !hardwareWidth && sizeClass === "extraLarge";
+    platform === "ios" && hardwareEdge?.edge === "right" ? hardwareEdge.width : 0;
+  const expanded = !hardwareWidth && sizeClass === "extraLarge";
 
   return {
-    kind: !rail
-      ? "bottom-compact"
-      : hardwareWidth
-        ? "hardware-rail"
-        : expanded
-          ? "rail-expanded"
-          : "rail-collapsed",
-    position: rail ? "right" : "bottom",
-    rail,
+    kind: hardwareWidth ? "hardware-rail" : expanded ? "rail-expanded" : "rail-collapsed",
+    position: "right",
+    rail: true,
     expanded,
     hardwareWidth,
-    menuInRail: rail && (foldable || Boolean(isTablet)),
+    menuInRail: isFoldableDevice(input) || Boolean(isTablet),
   };
 }

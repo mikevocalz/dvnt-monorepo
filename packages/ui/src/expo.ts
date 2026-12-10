@@ -13,15 +13,6 @@ export type {
   PickerItemValue,
   PickerProps,
 } from './ExpoPicker';
-export { MenuView } from './MenuView';
-export type {
-  MenuAction,
-  MenuAttributes,
-  MenuComponentRef,
-  MenuState,
-  MenuViewProps,
-  NativeActionEvent,
-} from './MenuView';
 export { PagerView } from './PagerView';
 export type {
   PageScrollStateChangedEvent,
@@ -33,11 +24,3 @@ export type {
   PagerViewProps,
   PagerViewRef,
 } from './PagerView';
-export { Popover } from './Popover';
-export type {
-  PopoverContentProps,
-  PopoverProps,
-  PopoverTriggerProps,
-} from './Popover';
-export { Slider } from './Slider';
-export type { SliderProps } from './Slider';

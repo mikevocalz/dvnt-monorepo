@@ -51,9 +51,10 @@ test("a foldable seen unfolded keeps its rail once folded", () => {
 });
 
 test("KNOWN GAP: a cover screen never seen unfolded resolves as a phone", () => {
-  // There is no native fold-detection module, so nothing distinguishes this
-  // from a 360dp phone. Pinned so the gap is visible, and so the test fails
-  // — and gets rewritten — on the day a module closes it.
+  // With no fold reported, nothing distinguishes this from a 360dp phone.
+  // @nyc-tron/reserved-regions can report folds (fold-regions.test.ts covers
+  // the policy once it does), but no binary links it yet and it has not been
+  // observed on a device. Pinned until a device shows the gap closed.
   const folded = { platform: "android", isPad: false, screenWidth: 360, screenHeight: 800, ...never } as const;
   assert.deepEqual(deviceFamily(folded), { isTablet: false, isFoldable: false });
   assert.equal(placementFor(folded, 360).position, "bottom");
