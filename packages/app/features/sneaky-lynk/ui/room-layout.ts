@@ -73,6 +73,11 @@ export const HOSTS_LOW_LAYER_MIN_GUESTS = 6;
 export const PIN_LIMIT: Readonly<Record<LayoutPlatform, number>> = { phone: 4, tablet: 9, web: 9 };
 /** Guests a host may spotlight besides the hosts (open item C). */
 export const SPOTLIGHT_LIMIT = 2;
+/**
+ * The Hosts view row holds 1 to 4 people: two hosts plus two spotlit guests.
+ * SQL allows at most two hosts (WS-3); anyone past four goes to the guest pages.
+ */
+export const HOST_ROW_LIMIT = 4;
 /** Your floating tile in a phone Duo. */
 export const SELF_FLOAT: Size = { width: 90, height: 120 };
 export const SELF_FLOAT_INSET = 12;
@@ -252,7 +257,7 @@ export function fitRatio(width: number, height: number, ratio: Ratio, clamp: Asp
 
 /** One cell's length when `count` cells and their gaps share `total`. */
 function cellLength(total: number, count: number): number {
-  return Math.floor((total - GAP * (count - 1)) / count);
+  return Math.max(0, Math.floor((total - GAP * (count - 1)) / count));
 }
 
 const span = (count: number, length: number) => count * length + (count - 1) * GAP;
@@ -262,8 +267,8 @@ const span = (count: number, length: number) => count * length + (count - 1) * G
  * centred in `area`. A short last row is centred too.
  */
 function placeGrid(ids: readonly string[], cols: number, rows: number, size: Size, area: Box): Box[] {
-  const left = area.x + Math.floor((area.width - span(cols, size.width)) / 2);
-  const top = area.y + Math.floor((area.height - span(rows, size.height)) / 2);
+  const left = area.x + Math.max(0, Math.floor((area.width - span(cols, size.width)) / 2));
+  const top = area.y + Math.max(0, Math.floor((area.height - span(rows, size.height)) / 2));
   return ids.map((_, index) => {
     const row = Math.floor(index / cols);
     const col = index % cols;
@@ -294,7 +299,8 @@ function paginate(ids: readonly string[], perPage: number, selfId: string): stri
 }
 
 function pageInfo(pages: readonly string[][], requested: number): { info: PageInfo | null; current: number } {
-  const current = Math.max(0, Math.min(Math.floor(requested), pages.length - 1));
+  const wanted = Number.isFinite(requested) ? Math.floor(requested) : 0;
+  const current = Math.max(0, Math.min(wanted, pages.length - 1));
   if (pages.length < 2) return { info: null, current: 0 };
   const before = pages.slice(0, current).reduce((sum, page) => sum + page.length, 0);
   const total = pages.reduce((sum, page) => sum + page.length, 0);
@@ -532,14 +538,16 @@ function pickMain(ctx: Context): string | null {
 function layoutSpeaker(ctx: Context): Placement {
   const { width, height } = ctx.stage;
   const tile = FILMSTRIP[ctx.shape];
-  const mainArea = height - tile.height - GAP;
+  const mainArea = Math.max(0, height - tile.height - GAP);
   const mainSize = clampSize(width, mainArea, ctx.clamp);
   const mainId = pickMain(ctx);
   const shown = shownIds(ctx, ctx.people.map((p) => p.id));
   const stripIds = [...shown.filter((id) => id !== ctx.selfId), ...shown.filter((id) => id === ctx.selfId)];
   const itemCount = stripIds.length + 1;
   const visibleCount = Math.max(1, Math.floor((width + GAP) / (tile.width + GAP)));
-  const first = Math.max(0, Math.min(Math.floor(ctx.viewer.filmstripFirst ?? 0), itemCount - visibleCount));
+  const requested = ctx.viewer.filmstripFirst ?? 0;
+  const wanted = Number.isFinite(requested) ? Math.floor(requested) : 0;
+  const first = Math.max(0, Math.min(wanted, itemCount - visibleCount));
   const visible = stripIds.slice(first, first + visibleCount).filter((id) => id !== mainId);
   return {
     mode: "speaker",
@@ -609,12 +617,13 @@ function hostRowBoxes(ctx: Context, ids: readonly string[], row: Box): Box[] {
 
 function layoutHosts(ctx: Context): Placement {
   const { width, height } = ctx.stage;
-  const rowIds = shownIds(ctx, [...ctx.hosts, ...ctx.spotlight]);
+  const rowMembers = [...ctx.hosts, ...ctx.spotlight].slice(0, HOST_ROW_LIMIT);
+  const rowIds = shownIds(ctx, rowMembers);
   if (rowIds.length === 0) return layoutGrid(ctx);
   const rowHeight = Math.ceil(height / 2);
   const row: Box = { x: 0, y: 0, width, height: rowHeight };
   const rowBoxes = hostRowBoxes(ctx, rowIds, row);
-  const inRow = new Set([...ctx.hosts, ...ctx.spotlight]);
+  const inRow = new Set(rowMembers);
   const guests = shownIds(
     ctx,
     ctx.people.map((p) => p.id).filter((id) => !inRow.has(id)),
@@ -657,7 +666,7 @@ function layoutHosts(ctx: Context): Placement {
     pages: info,
     pageOf: pageIndex(pages),
     claims: [...rowIds, ...ctx.hosts, ...ctx.pins, ...onPage],
-    layerOf: (id) => (rowSet.has(id) || ctx.hosts.includes(id) ? "high" : guestLayer),
+    layerOf: (id) => (rowSet.has(id) ? "high" : guestLayer),
     empty: null,
   };
 }
@@ -665,7 +674,7 @@ function layoutHosts(ctx: Context): Placement {
 // ---------------------------------------------------------------- output
 
 function decodeList(ctx: Context, placement: Placement, platform: LayoutPlatform): DecodeClaim[] {
-  const cap = ctx.tier === "compact" && platform === "phone" ? PHONE_DECODE_CAP : Number.POSITIVE_INFINITY;
+  const cap = platform === "phone" ? PHONE_DECODE_CAP : Number.POSITIVE_INFINITY;
   const seen = new Set<string>();
   const claims: DecodeClaim[] = [];
   for (const id of placement.claims) {
@@ -689,10 +698,43 @@ function radiusOf(slot: Slot, mode: LayoutOutput["mode"]): TileRadius {
   return slot.box.width < SMALL_TILE_WIDTH ? "md" : "lg";
 }
 
-/** Lay the room out. Pure; call it again whenever an input changes. */
-export function layoutRoom(input: LayoutInput): LayoutOutput {
-  const stage: Size = { width: Math.max(0, Math.floor(input.stage.width)), height: Math.max(0, Math.floor(input.stage.height)) };
+const unique = (ids: readonly string[]) => [...new Set(ids)];
+
+/** Repeated ids keep their first occurrence, so no person gets two tiles. */
+function dedupeInput(input: LayoutInput): LayoutInput {
+  const seen = new Set<string>();
+  const people = input.people.filter((p) => !seen.has(p.id) && seen.add(p.id) !== undefined);
+  const viewer = { ...input.viewer, pins: unique(input.viewer.pins.slice().reverse()).reverse() };
+  return { ...input, people, viewer, spotlight: unique(input.spotlight) };
+}
+
+/**
+ * Lay the room out. Pure; call it again whenever an input changes. Ids are
+ * expected to be unique; a repeated id keeps its first occurrence (for pins,
+ * its latest). Boxes with no area are dropped, so a stage too small to hold
+ * a tile returns none.
+ */
+export function layoutRoom(rawInput: LayoutInput): LayoutOutput {
+  const input = dedupeInput(rawInput);
+  const stage: Size = {
+    width: Number.isFinite(input.stage.width) ? Math.max(0, Math.floor(input.stage.width)) : 0,
+    height: Number.isFinite(input.stage.height) ? Math.max(0, Math.floor(input.stage.height)) : 0,
+  };
   const tier = tierFor(stage);
+  if (input.people.length === 0) {
+    return {
+      tier,
+      platform: input.platform,
+      mode: "alone",
+      tiles: [],
+      filmstrip: null,
+      pages: null,
+      pageBand: null,
+      decode: [],
+      offPageSpeaker: null,
+      empty: "alone",
+    };
+  }
   const byId = new Map(input.people.map((p) => [p.id, p]));
   const selfId = input.viewer.selfId;
   const present = (id: string) => byId.has(id);
@@ -717,11 +759,11 @@ export function layoutRoom(input: LayoutInput): LayoutOutput {
   let placement: Placement;
   if (input.people.length <= 2) {
     placement = layoutDuoOrAlone(ctx);
-  } else if (othersShown.length === 0 && byId.has(selfId)) {
+  } else if (othersShown.length === 0) {
     const [box] = duoBoxes(ctx, 1);
     placement = {
       mode: "alone",
-      slots: [{ id: selfId, role: "main", box: box! }],
+      slots: input.viewer.hideSelf || !byId.has(selfId) ? [] : [{ id: selfId, role: "main", box: box! }],
       filmstrip: null,
       mainId: null,
       pages: null,
@@ -738,9 +780,11 @@ export function layoutRoom(input: LayoutInput): LayoutOutput {
     placement = layoutGrid(ctx);
   }
 
-  const decode = decodeList(ctx, placement, input.platform);
+  const decode = stage.width > 0 && stage.height > 0 ? decodeList(ctx, placement, input.platform) : [];
   const decoded = new Map(decode.map((c) => [c.id, c.layer]));
-  const tiles: Tile[] = placement.slots.map((slot) => ({
+  const tiles: Tile[] = placement.slots
+    .filter((slot) => slot.box.width > 0 && slot.box.height > 0)
+    .map((slot) => ({
     ...slot.box,
     id: slot.id,
     role: slot.role,

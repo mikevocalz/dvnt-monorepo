@@ -98,7 +98,7 @@ export interface MainSpeakerOptions {
 function openRuns(state: SpeechState, present: ReadonlySet<string>, selfId: string): Array<[string, number]> {
   return Object.entries(state.open)
     .filter(([id]) => id !== selfId && present.has(id))
-    .sort(([idA, a], [idB, b]) => a - b || idA.localeCompare(idB));
+    .sort(([idA, a], [idB, b]) => a - b || (idA < idB ? -1 : idA > idB ? 1 : 0));
 }
 
 /**
@@ -106,6 +106,9 @@ function openRuns(state: SpeechState, present: ReadonlySet<string>, selfId: stri
  *
  * `previous` is the value this returned last time (null on the first call).
  * A pin is applied by the layout on top of this, so it is not an input here.
+ * One exception to the hold: when the main person leaves, whoever is
+ * speaking takes the tile at once (03-system.md section 4, "Speaker", edge
+ * cases), since there is nobody left to hold it.
  */
 export function nextMainSpeaker(
   previous: string | null,

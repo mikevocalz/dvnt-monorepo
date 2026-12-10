@@ -54,7 +54,7 @@ export function orderPeople(people: readonly OrderPerson[], ctx: OrderContext): 
         a.rank.group - b.rank.group ||
         a.rank.within - b.rank.within ||
         a.person.joinedAt - b.person.joinedAt ||
-        a.person.id.localeCompare(b.person.id),
+        (a.person.id < b.person.id ? -1 : a.person.id > b.person.id ? 1 : 0),
     )
     .map(({ person }) => person.id);
 }
@@ -66,11 +66,8 @@ export interface StableOrder {
 }
 
 function orderKey(people: readonly OrderPerson[], ctx: OrderContext): string {
-  const members = people
-    .map((p) => `${p.id}:${p.role}:${p.handRaisedAt ?? ""}`)
-    .sort()
-    .join(",");
-  return `${members}|${ctx.pins.join(",")}|${ctx.spotlight.join(",")}`;
+  const members = people.map((p) => [p.id, p.role, p.handRaisedAt]).sort(([a], [b]) => (a! < b! ? -1 : a! > b! ? 1 : 0));
+  return JSON.stringify([members, ctx.pins, ctx.spotlight]);
 }
 
 /**

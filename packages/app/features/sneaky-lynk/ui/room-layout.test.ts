@@ -30,7 +30,7 @@ import {
   type Size,
   type ViewName,
 } from "./room-layout.ts";
-import { orderPeople, type OrderPerson } from "./room-order.ts";
+import { orderPeople, stableOrder, type OrderPerson } from "./room-order.ts";
 
 const PHONE: Size = { width: 366, height: 619 };
 const TABLET: Size = { width: 976, height: 616 };
@@ -480,17 +480,27 @@ describe("Grid placement and pages", () => {
 });
 
 describe("speaking moves no tile", () => {
-  const stripBoxes = (out: LayoutOutput) => out.tiles.map((t) => [t.id, t.x, t.y, t.width, t.height]);
+  const boxes = (out: LayoutOutput) => out.tiles.map((t) => [t.id, t.x, t.y, t.width, t.height]);
   for (const view of ["grid", "stage"] as const) {
     for (const [name, stage] of Object.entries(SPEC_STAGES)) {
-      test(`${view} on ${name}: a new speaker and the chip change no box`, () => {
-        const people = room(25, { hosts: 2 });
-        const quiet = layoutRoom(input(stage, people, view));
+      test(`${view} on ${name}: order, speaker and chip from new speech change no box`, () => {
+        const everyone = room(25, { hosts: 2 });
+        const byId = new Map(everyone.map((p) => [p.id, p]));
+        const asOrder: OrderPerson[] = everyone.map((p, i) => ({ id: p.id, role: p.role, joinedAt: i, handRaisedAt: null }));
+        const ctx = { pins: [], spotlight: [], recentSpeakers: [] as string[] };
+        const first = stableOrder(null, asOrder, ctx);
+        const lay = (ids: readonly string[], speaker: string | null) =>
+          layoutRoom(input(stage, ids.map((id) => byId.get(id)!), view, { mainSpeakerId: speaker, chipSpeakerId: speaker }));
+        const quiet = lay(first.ids, null);
         for (const speaker of ["g1", "g9", "g20", "host2"]) {
-          const loud = layoutRoom(input(stage, people, view, { mainSpeakerId: speaker, chipSpeakerId: speaker }));
-          assert.deepEqual(stripBoxes(loud), stripBoxes(quiet));
+          const order = stableOrder(first, asOrder, { ...ctx, recentSpeakers: [speaker] });
+          const loud = lay(order.ids, speaker);
+          assert.deepEqual(boxes(loud), boxes(quiet));
           assert.deepEqual(loud.pages, quiet.pages);
         }
+        // The same pipeline does move tiles when the order is rebuilt, so the check above can fail.
+        const rebuilt = orderPeople(asOrder, { ...ctx, recentSpeakers: ["g20"] });
+        assert.notDeepEqual(boxes(lay(rebuilt, "g20")), boxes(quiet));
       });
     }
   }
@@ -620,5 +630,62 @@ describe("default view (03-system section 4, Defaults)", () => {
   });
   test("5. Grid otherwise, including regular stages at 50", () => {
     assert.deepEqual(resolveView({ ...base, tier: "regular", count: 50 }), { view: "grid", source: "auto" });
+  });
+});
+
+describe("input the screens can send by accident", () => {
+  test("nobody in the Lynk yet returns an empty stage, not an error", () => {
+    const out = layoutRoom(input(PHONE, [], "grid"));
+    assert.deepEqual([out.mode, out.tiles.length, out.empty, out.decode.length], ["alone", 0, "alone", 0]);
+  });
+  test("hide self view still applies when hiding camera-off tiles leaves only you", () => {
+    const people = room(3, { cameraOff: ["host1", "g1"] });
+    const out = layoutRoom(input(PHONE, people, "grid", { viewer: { ...VIEWER, hideSelf: true, hideNoVideo: true } }));
+    assert.deepEqual([out.mode, out.tiles.length, out.empty], ["alone", 0, "no-video"]);
+  });
+  test("the host row never holds more than four, extra hosts go to the guest pages", () => {
+    const people: LayoutPerson[] = [
+      { id: "h1", role: "host", hasVideo: true },
+      { id: "h2", role: "co-host", hasVideo: true },
+      { id: "h3", role: "co-host", hasVideo: true },
+      { id: "h4", role: "co-host", hasVideo: true },
+      ...room(6).filter((p) => p.role === "guest"),
+    ];
+    for (const stage of [PHONE, TABLET, DESKTOP, { width: 1726, height: 523 }]) {
+      const out = layoutRoom(input(stage, people, "stage", { spotlight: ["g1"] }));
+      assert.equal(out.tiles.filter((t) => t.role === "host").length, 4);
+      assertSound(out, stage, `5 for the row on ${sizeOf(stage)}`);
+    }
+  });
+  test("repeated ids give one tile each; a repeated pin or spotlight uses one slot", () => {
+    const people = room(7);
+    const doubled = [...people, people[2]!];
+    const out = layoutRoom(input(DESKTOP, doubled, "stage", { spotlight: ["g1", "g1", "g2"] }));
+    const ids = out.tiles.map((t) => t.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.deepEqual(out.tiles.filter((t) => t.role === "host").map((t) => t.id), ["host1", "g1", "g2"]);
+    const pins = ["g1", "g2", "g1", "g3", "g4", "g5"];
+    const phone = layoutRoom(input(PHONE, room(50), "grid", { viewer: { ...VIEWER, pins, page: 5 } }));
+    assert.deepEqual(phone.decode.slice(1, 5).map((c) => c.id), ["g1", "g3", "g4", "g5"]);
+  });
+  test("a page or filmstrip position that is not a number lands on the start", () => {
+    const grid = layoutRoom(input(PHONE, room(25), "grid", { viewer: { ...VIEWER, page: Number.NaN } }));
+    assert.equal(grid.pages?.current, 0);
+    const strip = layoutRoom(input(PHONE, room(25), "speaker", { viewer: { ...VIEWER, filmstripFirst: Number.NaN } }));
+    assert.equal(strip.filmstrip?.first, 0);
+  });
+  test("a stage too small for a tile returns no boxes outside it", () => {
+    for (const stage of [{ width: 100, height: 50 }, { width: 605, height: 39 }, { width: 217, height: 85 }, { width: 0, height: 0 }]) {
+      for (const view of VIEWS) {
+        const out = layoutRoom(input(stage, room(12), view));
+        for (const t of out.tiles) {
+          assert.ok(t.x >= 0 && t.y >= 0 && t.x + t.width <= stage.width && t.y + t.height <= stage.height, `${view} ${sizeOf(stage)}`);
+        }
+      }
+    }
+  });
+  test("the phone cap follows the platform, whatever the stage width", () => {
+    const out = layoutRoom(input({ width: 844, height: 390 }, room(20), "grid", { platform: "phone" }));
+    assert.equal(out.decode.length, PHONE_DECODE_CAP);
   });
 });
