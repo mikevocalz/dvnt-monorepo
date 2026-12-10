@@ -216,6 +216,7 @@ export function CreateEventScreen() {
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
         showAttendees: state.showAttendees === true,
+        hideAttendees: state.hideAttendees === true,
         ticketingEnabled: state.ticketingEnabled,
         visibility: state.visibility,
         ageRestriction: state.ageRestriction,
@@ -1280,7 +1281,8 @@ export function CreateEventScreen() {
                 eventType={s.eventType}
                 lynkRoomId={s.attachLynkRoom ? "draft-room" : null}
                 showAttendees={s.showAttendees}
-                onChange={s.setShowAttendees}
+                hideAttendees={s.hideAttendees}
+                onChange={s.setAttendeeListVisible}
               />
               <EventPublicationFieldWeb
                 isHidden={s.isHidden}

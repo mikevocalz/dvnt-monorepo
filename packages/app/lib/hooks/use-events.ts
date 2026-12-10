@@ -93,6 +93,7 @@ export interface Event {
   category?: string;
   lynkRoomId?: string | null;
   showAttendees?: boolean | null;
+  hideAttendees?: boolean;
   likes?: number;
   isLiked?: boolean;
   locationLat?: number;
@@ -371,6 +372,10 @@ function buildEventCachePatch(updates: any): Record<string, unknown> {
     patch.show_attendees = false;
     patch.showAttendees = false;
   }
+  if (updates.hideAttendees !== undefined) {
+    patch.hide_attendees = updates.hideAttendees === true;
+    patch.hideAttendees = updates.hideAttendees === true;
+  }
   if (updates.showAttendees !== undefined) {
     patch.show_attendees = updates.showAttendees === true;
     patch.showAttendees = updates.showAttendees === true;
@@ -448,7 +453,7 @@ export function useUpdateEvent() {
         if (!isCurrent()) throw new Error("Your sign-in changed. Reopen the event before saving.");
       };
       assertCurrent();
-      const privacyRevision = updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined
+      const privacyRevision = updates.hideAttendees !== undefined || updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined
         ? advanceEventAttendanceRevision(eventId)
         : getEventAttendanceRevision(eventId);
       const predicate = queryContainsEntity("event", eventId);
@@ -468,7 +473,7 @@ export function useUpdateEvent() {
         eventId,
         buildEventCachePatch(updates),
       );
-      if (updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined) {
+      if (updates.hideAttendees !== undefined || updates.showAttendees !== undefined || updates.category !== undefined || updates.lynkRoomId !== undefined) {
         const updated = queryClient.getQueryData<Event>(eventKeys.detail(eventId));
         if (updated) useEventAttendeesStore.getState().setAllowed(eventId, canShowEventAttendees(updated));
       }
@@ -515,6 +520,7 @@ export function useUpdateEvent() {
             category: storedEventType(r),
             lynkRoomId: r.lynk_room_id,
             showAttendees: r.show_attendees,
+            hideAttendees: r.hide_attendees,
             visibility: r.visibility,
             ageRestriction: r.age_restriction,
             dressCode: r.dress_code,
