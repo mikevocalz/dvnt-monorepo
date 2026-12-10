@@ -10,7 +10,7 @@ can't access Lynk on mobile. Build accordingly.
 
 ## Stack (do not substitute)
 - Web: Next.js App Router (`apps/web`)
-- Native: Expo SDK 56 / RN 0.86 (`apps/mobile`) — parallel track, post-approval distribution
+- Native: Expo SDK 59 / RN 0.89 (`apps/mobile`) — parallel track, post-approval distribution
 - Mono: pnpm + Turbo
 - Data: Supabase / Postgres + Deno edge functions
 - Client query: TanStack Query (predicate-based propagation)

@@ -9,8 +9,11 @@ const ts = require('typescript');
 const { betterAuth } = require('better-auth');
 const { memoryAdapter } = require('better-auth/adapters/memory');
 const origin = 'http://localhost:3000';
-async function fixture() {
+// `realEmailLinks` keeps the function's own verification sender, so the link it
+// would mail is observed at the template boundary instead of being replaced.
+async function fixture({ realEmailLinks = false } = {}) {
   const db = { user: [], account: [], session: [], verification: [] }, sent = [], magic = [];
+  const links = { verify: [], reset: [] };
   const exports = {};
   const source = fs.readFileSync(`${__dirname}/../auth/index.ts`, 'utf8') + '\nexports.loadAuth = getAuth;';
   class Pool {
@@ -27,22 +30,31 @@ async function fixture() {
         assert.equal(options.user.additionalFields.emailVerified, undefined);
         assert.equal(options.user.changeEmail, undefined);
         return betterAuth({ ...options, database: memoryAdapter(db), logger: { disabled: true },
-          emailVerification: { ...options.emailVerification, sendVerificationEmail: async value => { sent.push(value); } },
+          ...(realEmailLinks ? {} : {
+            emailVerification: { ...options.emailVerification, sendVerificationEmail: async value => { sent.push(value); } },
+          }),
         });
       } };
       if (name === 'npm:pg@8.13.1') return { Pool };
       if (name.startsWith('npm:')) return require(name.slice(4).replace('@1.6.26', ''));
-      if (name.endsWith('/email/templates.ts')) return { welcome: () => ({ subject: '', html: '' }), magicLinkEmail: url => { magic.push(url); return { subject: '', html: '' }; } };
+      if (name.endsWith('/email/templates.ts')) return { welcome: () => ({ subject: '', html: '' }), magicLinkEmail: url => { magic.push(url); return { subject: '', html: '' }; },
+        verifyEmailLink: url => { links.verify.push(url); return { subject: '', html: '' }; },
+        resetPassword: url => { links.reset.push(url); return { subject: '', html: '' }; } };
       if (name.endsWith('/email/wrapper.ts')) return { brandEmailWrapper: value => value };
       if (name.endsWith('/age-policy.ts')) return require('../_shared/age-policy.ts');
       if (name.endsWith('/rate-limit.ts')) return {};
+      // The real allowlists: which origin a mailed link may point at is the
+      // behaviour under test, not a boundary to fake.
+      if (name.endsWith('/_shared/email-link.ts')) return require('../_shared/email-link.ts');
+      if (name.endsWith('/_shared/cors-origin.ts')) return require('../_shared/cors-origin.ts');
       throw Error(`Unexpected auth dependency ${name}`);
     },
   });
   const auth = await exports.loadAuth();
-  async function request(path, body, cookie) {
+  // `from`: the Origin header to present; null sends none, as a native client does.
+  async function request(path, body, cookie, from = origin) {
     return auth.handler(new Request(`${origin}/api/auth${path}`, {
-      method: body ? 'POST' : 'GET', headers: { origin, ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+      method: body ? 'POST' : 'GET', headers: { ...(from === null ? {} : { origin: from }), ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     }));
   }
@@ -51,7 +63,7 @@ async function fixture() {
   assert.equal(signup.status, 200);
   const cookie = signup.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   assert.ok(cookie);
-  return { db, sent, magic, request, cookie };
+  return { db, sent, magic, links, request, cookie };
 }
 test('actual configured signup and authenticated update cannot forge email verification', async () => {
   const f = await fixture();
@@ -93,4 +105,68 @@ test('actual magic-link plugin verifies only a consumed server-issued token', as
   const replay = await f.request('/magic-link/verify' + url.search);
   assert.ok(replay.headers.get('location')?.includes('INVALID_TOKEN'));
   assert.equal(f.db.user.length, 1);
+});
+
+// A mailed link carries a single-use token that signs its holder in. Origin,
+// callbackURL and redirectTo are all chosen by whoever sends the request, which
+// needs no session: none of them may decide where that token is delivered.
+const ATTACKER_ORIGINS = ['https://evil.example', 'https://dvntapp.live.evil.example', 'https://evil.example/https://dvntapp.live', 'null'];
+const FIRST_PARTY_LINK_ORIGINS = ['https://dvntapp.live', 'https://www.dvntapp.live', 'https://blog.dvntapp.live', 'http://localhost:3000'];
+const linkOrigin = link => new URL(link).origin;
+for (const flow of [
+  { name: 'password reset', path: '/request-password-reset', page: '/auth/reset-password', callbackField: 'redirectTo', code: 'INVALID_REDIRECT_URL', sent: f => f.links.reset },
+  { name: 'email verification', path: '/send-verification-email', page: '/auth/verify-email', callbackField: 'callbackURL', code: 'INVALID_CALLBACK_URL', sent: f => f.links.verify },
+]) {
+  test(`actual ${flow.name} link never follows an attacker-supplied Origin`, async () => {
+    const f = await fixture({ realEmailLinks: true });
+    for (const attacker of ATTACKER_ORIGINS) {
+      const before = flow.sent(f).length;
+      const response = await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, attacker);
+      assert.equal(response.status, 200, attacker);
+      const mailed = flow.sent(f).slice(before);
+      assert.equal(mailed.length, 1, attacker);
+      const link = new URL(mailed[0]);
+      assert.equal(link.origin, 'https://dvntapp.live', `${attacker} must fall back to the production origin`);
+      assert.equal(link.pathname, flow.page);
+      assert.ok(link.searchParams.get('token'));
+      assert.doesNotMatch(mailed[0], /evil\.example/);
+    }
+  });
+  test(`actual ${flow.name} refuses an attacker-supplied ${flow.callbackField} and mails nothing`, async () => {
+    const f = await fixture({ realEmailLinks: true });
+    for (const from of [null, origin, 'https://www.dvntapp.live', 'https://evil.example']) {
+      for (const target of ['https://evil.example/collect', 'https://dvntapp.live.evil.example/auth', '//evil.example/collect']) {
+        const before = flow.sent(f).length;
+        const response = await f.request(flow.path, { email: 'synthetic@example.test', [flow.callbackField]: target }, undefined, from);
+        assert.equal(response.status, 403, `${from} -> ${target}`);
+        assert.equal((await response.json()).code, flow.code);
+        assert.equal(flow.sent(f).length, before, 'a refused request must not mail a token');
+      }
+    }
+  });
+  test(`actual ${flow.name} link uses the requesting first-party origin, or production when there is none`, async () => {
+    const f = await fixture({ realEmailLinks: true });
+    for (const from of FIRST_PARTY_LINK_ORIGINS) {
+      const before = flow.sent(f).length;
+      assert.equal((await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, from)).status, 200);
+      const mailed = flow.sent(f).slice(before);
+      assert.equal(mailed.length, 1, from);
+      assert.equal(linkOrigin(mailed[0]), from);
+      assert.equal(new URL(mailed[0]).pathname, flow.page);
+    }
+    const before = flow.sent(f).length;
+    assert.equal((await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, null)).status, 200);
+    assert.deepEqual(flow.sent(f).slice(before).map(linkOrigin), ['https://dvntapp.live']);
+  });
+}
+test('actual signup mails its verification link to the first-party page, and that link verifies only its account', async () => {
+  const f = await fixture({ realEmailLinks: true });
+  assert.equal(f.links.verify.length, 1);
+  const link = new URL(f.links.verify[0]);
+  assert.equal(link.origin, origin);
+  assert.equal(link.pathname, '/auth/verify-email');
+  assert.equal(f.db.user[0].emailVerified, false);
+  const verified = await f.request(`/verify-email?token=${encodeURIComponent(link.searchParams.get('token'))}`);
+  assert.equal(verified.status, 200);
+  assert.equal(f.db.user[0].emailVerified, true);
 });

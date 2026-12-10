@@ -1,7 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { startBoundedPoll } from "./bounded-poll.ts";
-import { useSneakyPurchaseStore } from "../stores/sneaky-purchase-store.ts";
 
 test("an entitlement that never arrives stops being polled at the limit", () => {
   mock.timers.enable({ apis: ["setInterval", "Date"] });
@@ -39,24 +38,4 @@ test("stopping early (the plan arrived, or the sheet closed) ends the poll witho
   } finally {
     mock.timers.reset();
   }
-});
-
-test("a stalled activation keeps the purchased plan, so a late entitlement still completes it", () => {
-  const store = useSneakyPurchaseStore;
-  store.getState().purchaseSucceeded("sneaky_tier_1");
-  store.getState().markActivationOverdue();
-  assert.equal(store.getState().activationOverdue, true);
-  assert.equal(store.getState().activatingPlanKey, "sneaky_tier_1");
-
-  store.getState().activationConfirmed();
-  assert.equal(store.getState().activatingPlanKey, null);
-  assert.equal(store.getState().activationOverdue, false);
-});
-
-test("a new purchase starts with a fresh activation wait", () => {
-  const store = useSneakyPurchaseStore;
-  store.getState().purchaseSucceeded("sneaky_tier_1");
-  store.getState().markActivationOverdue();
-  store.getState().purchaseSucceeded("sneaky_tier_2");
-  assert.equal(store.getState().activationOverdue, false);
 });

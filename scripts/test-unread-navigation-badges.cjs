@@ -18,7 +18,8 @@ const mocks = {
   counts: `export const notificationsApi={getBadges:()=>globalThis.F.fetch('activity')}; export const messagesApi={getUnreadCounts:()=>globalThis.F.fetch('messages')};`,
   store: `export const useUnreadCountsStore={getState:()=>({messagesUnread:999,spamUnread:999,lastMessagesRefresh:Number.MAX_SAFE_INTEGER,setMessagesUnread(){},setSpamUnread(){}})};`,
   client: `export const supabase={channels:[],getChannels(){return this.channels},channel(topic){const c={topic:'realtime:'+topic,handlers:[],on(event,filter,callback){this.handlers.push({filter,callback});return this},subscribe(callback){this.status=callback;queueMicrotask(()=>callback?.('SUBSCRIBED'));return this}};this.channels.push(c);return c},removeChannel(c){this.channels=this.channels.filter(x=>x!==c);return Promise.resolve()}};`,
-  route: `export const useRouter=()=>({push:(route)=>globalThis.F.routes.push(route)}); export const usePathname=()=>'/feed'; export function Link({children}){return children};`,
+  route: `export const useRouter=()=>({push:(route)=>globalThis.F.routes.push(route)}); export const usePathname=()=>'/feed'; export function Link({children}){return children}; export const useNavigationContainerRef=()=>({isReady:()=>false,getRootState:()=>undefined,dispatch(){}});`,
+  gradient: `import {View} from 'react-native'; export function LinearGradient({colors,start,end,locations,...props}){return <View {...props}/>}`,
   logo: `export default function Logo(){return <span style={{color:'#fff',fontWeight:800,fontSize:24}}>DVNT</span>}`, 
   html: `import {View} from 'react-native'; export function Header(props){return <View {...props} role="banner"/>}`,
   colors: `export const useColorScheme=()=>({colors:{foreground:'#fff'}});`,
@@ -42,6 +43,7 @@ const aliases = [
   [/\/components\/spicy-toggle-fab$/, "spicy"],
   [/^react-native-safe-area-context$/, "safe"],
   [/^expo-router\/unstable-native-tabs$/, "tabs"],
+  [/^expo-linear-gradient$/, "gradient"],
   [/\/perf\/tab-prefetches$/, "empty"],
 ];
 const plugin = {name:"fixture-boundaries",setup(b){

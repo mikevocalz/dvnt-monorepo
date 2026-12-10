@@ -19,8 +19,16 @@ const root = path.resolve(__dirname, '..');
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const expoEntry = require.resolve('expo-image-manipulator');
 const expoPackage = JSON.parse(fs.readFileSync(path.join(path.dirname(expoEntry), '../package.json'), 'utf8'));
-const pinnedExpo = JSON.parse(fs.readFileSync(path.join(root, 'apps/mobile/package.json'), 'utf8')).dependencies['expo-image-manipulator'];
-assert.equal(`~${expoPackage.version}`, pinnedExpo, 'exercise the encoder version actually pinned by this app');
+// The lockfile, not the manifest range, is what a build installs: the range
+// also admits patch releases the app has never shipped.
+const lockedExpo = /^  expo-image-manipulator@(\d+\.\d+\.\d+[^:(\s]*):$/m.exec(fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'))?.[1];
+assert.ok(lockedExpo, 'pnpm-lock.yaml must resolve expo-image-manipulator');
+assert.equal(expoPackage.version, lockedExpo, 'exercise the encoder version actually pinned by this app');
+const declaredExpo = JSON.parse(fs.readFileSync(path.join(root, 'apps/mobile/package.json'), 'utf8')).dependencies['expo-image-manipulator'];
+const [lockedMajor, lockedMinor, lockedPatch] = lockedExpo.split('.').map(part => Number.parseInt(part, 10));
+const declared = /^~(\d+)\.(\d+)\.(\d+)$/.exec(declaredExpo);
+assert.ok(declared && Number(declared[1]) === lockedMajor && Number(declared[2]) === lockedMinor && lockedPatch >= Number(declared[3]),
+  `the locked encoder ${lockedExpo} must satisfy the mobile app's declared ${declaredExpo}`);
 
 (async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-original-boundary-'));
@@ -44,8 +52,10 @@ assert.equal(`~${expoPackage.version}`, pinnedExpo, 'exercise the encoder versio
     const adapters = {
       react: `export const useState = value => [value, () => {}]; export const useCallback = fn => fn;`,
       'react-native': `export const Platform = { OS: 'web' };`,
-      expo: `export class SharedObject { release() {} } export class SharedRef extends SharedObject {} export class NativeModule {}`,
-      'expo-modules-core': `export const registerWebModule = Module => new Module(); export const useReleasingSharedObject = create => create(); export class CodedError extends Error { constructor(code, message) { super(message); this.code = code; } }`,
+      // The encoder takes its module runtime from `expo` (older releases took
+      // part of it from expo-modules-core). No requireNativeModule on purpose:
+      // bundling the native module instead of the web one must fail the build.
+      expo: `export class SharedObject { release() {} } export class SharedRef extends SharedObject {} export class NativeModule {} export const registerWebModule = Module => new Module(); export const useReleasingSharedObject = create => create(); export class CodedError extends Error { constructor(code, message) { super(message); this.code = code; } }`,
       'expo-file-system/legacy': `export const cacheDirectory = null;`,
       '@dvnt/app/lib/auth-client': `export const getAuthToken = async () => 'fixture-token';`,
       '@dvnt/app/lib/media/upload-watchdog-store': `export const beginUpload = () => 'fixture'; export const settleUpload = () => {};`,
@@ -106,7 +116,7 @@ assert.equal(`~${expoPackage.version}`, pinnedExpo, 'exercise the encoder versio
       };
     ` }, bundle: true, platform: 'browser', outfile: path.join(directory, 'app.js'),
       alias: { '@dvnt/app': path.join(root, 'packages/app') },
-      resolveExtensions: ['.web.ts', '.web.tsx', '.ts', '.tsx', '.mjs', '.js', '.json'],
+      resolveExtensions: ['.web.ts', '.web.tsx', '.web.js', '.ts', '.tsx', '.mjs', '.js', '.json'],
       nodePaths: (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),
       define: { 'process.env': '{}' },
       plugins: [{ name: 'explicit-isolation', setup(build) {

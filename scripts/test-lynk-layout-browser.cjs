@@ -104,7 +104,7 @@ const boundaries = new Map([
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   ['@dvnt/app/lib/secure-capture', `export {SecureCaptureBoundary} from '${source('packages/app/lib/secure-capture/SecureCaptureBoundary.tsx')}';`],
   [source(lynk+'api/supabase'), `export {sneakyLynkApi} from 'fixture';`],
-  [source(lynk+'api/room-entry-identity'), `import {f} from 'fixture';export const getRoomEntryIdentity=async()=>{const kind=new URLSearchParams(location.search).get('identity');if(kind==='error'&&!f.identityRecovered)throw Error('SECRET identity failure');return kind==='named'?{kind:'active',anonymous:false,anonLabel:null}:kind==='anonymous'?{kind:'active',anonymous:true,anonLabel:'Anon 07'}:{kind:'choice'}};`],
+  [source(lynk+'api/room-entry-identity'), `import {f} from 'fixture';export const getRoomEntryIdentity=async()=>{const kind=new URLSearchParams(location.search).get('identity');if(kind==='error'&&!f.identityRecovered)throw Error('SECRET identity failure');const resumable=!new URLSearchParams(location.search).has('firstEntry');return kind==='named'?{kind:'active',anonymous:false,anonLabel:null,resumable}:kind==='anonymous'?{kind:'active',anonymous:true,anonLabel:'Anon 07',resumable}:{kind:'choice'}};`],
   [source(lynk+'api/comments'), `export {subscribeToRoomComments,postRoomComment} from 'fixture';`],
   [source('packages/app/features/video/api'), `export {videoApi} from 'fixture';`],
   [source(lynk+'hooks/useRoomHeartbeat'), `export const useRoomHeartbeat=()=>{};`],
@@ -1939,7 +1939,10 @@ async function entryIdentityCases(browser,url) {
       console.log('PASS actual web malformed room link: terminal guidance, no lookup/admission/media');
     }catch(error){recordFailure('entry-malformed-'+JSON.stringify(id),error)}finally{await context.close()}
   }
-  for(const hint of ['isHost=1','viaInvite=1','identity=named','identity=anonymous','identity=error']) {
+  // `firstEntry`: an active membership that has never connected (a creator's
+  // row exists from room creation, an accepted co-host's from acceptance).
+  for(const hint of ['isHost=1','viaInvite=1','identity=named','identity=anonymous','identity=named&firstEntry=1','identity=anonymous&firstEntry=1','identity=error']) {
+    const member=hint.startsWith('identity=named')||hint.startsWith('identity=anonymous'),anonymousMember=hint.startsWith('identity=anonymous'),firstEntry=hint.endsWith('firstEntry=1');
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry&'+hint);
     try {
       if(hint==='identity=error') {
@@ -1952,9 +1955,17 @@ async function entryIdentityCases(browser,url) {
       await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'hints never admit or grant media consent');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'authoritative audio-only mode suppresses camera preview');
-      if(hint==='identity=named'||hint==='identity=anonymous') {
+      if(member) {
         assert.equal(await page.getByRole('switch',{name:'Join anonymously'}).count(),0,'active identity cannot be deceptively changed');
-        assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Rejoining as Anon 07/:/Rejoining with your profile/);
+        const text=await page.locator('body').innerText();
+        if(firstEntry) {
+          assert.match(text,anonymousMember?/Joining as Anon 07/:/Joining with your profile/);
+          assert.doesNotMatch(text,/Rejoin/,'a member who never connected is not told they are returning');
+          assert.equal(await page.getByRole('button',{name:'Rejoin Lynk',exact:true}).count(),0);
+        } else {
+          assert.match(text,anonymousMember?/Rejoining as Anon 07/:/Rejoining with your profile/);
+          assert.equal(await page.getByRole('button',{name:/^Join (Lynk|Anonymously)$/}).count(),0,'a returning member is offered Rejoin only');
+        }
       } else {
         await page.evaluate(()=>window.fixture.deferVerify=true);
         await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
@@ -1964,9 +1975,9 @@ async function entryIdentityCases(browser,url) {
         assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
         await page.evaluate(()=>window.fixture.deferVerify=false);
       }
-      await page.getByRole('button',{name:['identity=named','identity=anonymous'].includes(hint)?'Rejoin Lynk':'Join Anonymously',exact:true}).click();
+      await page.getByRole('button',{name:member&&!firstEntry?'Rejoin Lynk':member&&!anonymousMember?'Join Lynk':'Join Anonymously',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
-      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
+      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint.startsWith('identity=named')?false:true);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][0]),'fixture-room','the reviewed exact room reaches admission');
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
