@@ -24,6 +24,10 @@ export interface PublisherLike {
   /** Track presence drives the camera/mic indicators. */
   hasVideo?: boolean;
   hasAudio?: boolean;
+  /** Conference only — voice activity from the SDK's `useVAD`. */
+  isSpeaking?: boolean;
+  /** Conference only — the Fishjam peer id, for receive-layer requests. */
+  rtcPeerId?: string;
 }
 
 /** Path-safe peer id derived from a member. Mirrors the edge function. */
@@ -50,6 +54,8 @@ export function peerIdForMember(
 export interface ConferencePeerLike {
   video: unknown | null;
   hasAudio: boolean;
+  /** Fishjam voice activity for this peer. */
+  speaking?: boolean;
 }
 
 export function mergeParticipants(input: {
@@ -72,6 +78,8 @@ export function mergeParticipants(input: {
         hasVideo: !!media.video,
         hasAudio: media.hasAudio,
         videoStream: media.video ?? undefined,
+        isSpeaking: !!media.speaking,
+        rtcPeerId: m.rtcPeerId,
       }] : [];
     })
     : input.publishers;
@@ -100,6 +108,8 @@ export function mergeParticipants(input: {
         isScreenSharing: false,
         broadcast: pub?.broadcast,
         videoStream: pub?.videoStream,
+        ...(pub?.isSpeaking ? { isSpeaking: true } : {}),
+        ...(pub?.rtcPeerId ? { rtcPeerId: pub.rtcPeerId } : {}),
         isAnonymous: m.isAnonymous ?? false,
         anonLabel: m.anonLabel ?? null,
         isHandRaised: !!m.handRaised,

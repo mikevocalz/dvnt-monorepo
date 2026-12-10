@@ -61,6 +61,8 @@ export interface VideoParticipant {
   isFrontCamera?: boolean;
   /** This viewer's fit for the person: cover unless "Show whole picture" is on. */
   objectFit?: VideoObjectFit;
+  /** Conference rooms: the person's Fishjam peer id, for receive-layer requests. */
+  rtcPeerId?: string;
 }
 
 interface VideoGridProps {
@@ -124,6 +126,7 @@ export const VideoTile = memo(function VideoTile({
   tileHeight,
   isHost,
   onPress,
+  videoPaused = false,
 }: {
   participant: VideoParticipant;
   isSpeaking: boolean;
@@ -131,6 +134,11 @@ export const VideoTile = memo(function VideoTile({
   tileHeight: number;
   isHost: boolean;
   onPress?: () => void;
+  /**
+   * Past the phone decode cap (07-handoff section 12): the camera is on but
+   * this viewer draws the avatar. Audio plays through RemoteAudioLayer.
+   */
+  videoPaused?: boolean;
 }) {
   const {
     user,
@@ -148,7 +156,7 @@ export const VideoTile = memo(function VideoTile({
   // Conference rooms render a camera stream (ours or theirs). MoQ rooms render
   // our capture track locally and the live broadcast remotely. Camera-off
   // falls through to the avatar.
-  const showVideo = isCameraOn && !!(stream || (isLocal ? localCamera : broadcast));
+  const showVideo = isCameraOn && !videoPaused && !!(stream || (isLocal ? localCamera : broadcast));
   const isAnon = user.isAnonymous;
   const label = getSneakyUserLabel(user);
   const showHostIdentityPill = role === "host";
@@ -237,7 +245,7 @@ export const VideoTile = memo(function VideoTile({
       >
         <Pressable
           accessibilityRole={onPress ? "button" : "text"}
-          accessibilityLabel={`${label}${isLocal ? ", you" : ""}, ${role}, ${isCameraOn ? showVideo ? "camera on" : "video connecting" : "camera off"}, ${isMicOn ? "microphone on" : "microphone muted"}${isHandRaised ? ", hand raised" : ""}`}
+          accessibilityLabel={`${label}${isLocal ? ", you" : ""}, ${role}, ${isCameraOn ? videoPaused ? "video paused to save data" : showVideo ? "camera on" : "video connecting" : "camera off"}, ${isMicOn ? "microphone on" : "microphone muted"}${isHandRaised ? ", hand raised" : ""}`}
           accessibilityHint={onPress ? "Opens options for this person" : undefined}
           onPress={onPress}
           onLongPress={onPress}

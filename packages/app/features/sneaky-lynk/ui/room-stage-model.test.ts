@@ -133,3 +133,13 @@ test("store helpers: prefs merge per user, pins cap at the newest", () => {
   assert.deepEqual(pinPerson(["a", "b", "c", "d"], "e", 4), ["b", "c", "d", "e"]);
   assert.deepEqual(pinPerson(["a", "b"], "a", 4), ["b"]);
 });
+
+test("a stage with no size lays out nothing instead of throwing", () => {
+  for (const count of [1, 2, 3, 12]) {
+    for (const view of ["grid", "speaker", "stage"] as const) {
+      const model = buildStageModel(input({ stage: { width: 0, height: 0 }, people: people(count), selfId: "p0", prefs: { ...DEFAULT_VIEW_PREFS, view } }));
+      // Only the fixed-size floating self tile of a Duo can survive a 0 x 0 stage.
+      assert.ok(model.layout.tiles.length <= 1, `${count} people, ${view}`);
+    }
+  }
+});

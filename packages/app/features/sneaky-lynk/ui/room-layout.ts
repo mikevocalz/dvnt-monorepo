@@ -783,7 +783,8 @@ export function layoutRoom(rawInput: LayoutInput): LayoutOutput {
   const decode = stage.width > 0 && stage.height > 0 ? decodeList(ctx, placement, input.platform) : [];
   const decoded = new Map(decode.map((c) => [c.id, c.layer]));
   const tiles: Tile[] = placement.slots
-    .filter((slot) => slot.box.width > 0 && slot.box.height > 0)
+    // A stage too small for a box leaves the slot without one (duoBoxes on a 0 x 0 stage).
+    .filter((slot) => slot.box !== undefined && slot.box.width > 0 && slot.box.height > 0)
     .map((slot) => ({
     ...slot.box,
     id: slot.id,

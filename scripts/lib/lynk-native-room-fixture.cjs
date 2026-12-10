@@ -97,6 +97,8 @@ const fakes = {
   "packages/app/features/sneaky-lynk/ui": `
     import React from 'react';
     export {RoomStage} from '${LYNK}ui/RoomStage';
+    // The view store and conference layers are outside this fixture; the stage itself is real.
+    export {RoomStage as ConnectedRoomStage} from '${LYNK}ui/RoomStage';
     export {VideoGrid} from '${LYNK}ui/VideoGrid';
     export {ParticipantActions} from '${LYNK}ui/ParticipantActions';
     export {RoomParticipantsSheet} from '${LYNK}ui/RoomParticipantsSheet';

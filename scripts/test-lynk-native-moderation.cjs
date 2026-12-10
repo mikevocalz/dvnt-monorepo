@@ -135,7 +135,7 @@ async function productionRouteModeration() {
         export const AccessibilityInfo={announceForAccessibility:(message)=>(f.announcements||(f.announcements=[])).push(message)};
         export const BackHandler={addEventListener:(_,listener)=>{f.backListeners.add(listener);return {remove:()=>f.backListeners.delete(listener)}}};
         export const Modal=({visible,children})=>visible?<div role="dialog">{children}</div>:null;
-        export const StyleSheet={create:x=>x,absoluteFill:{},absoluteFillObject:{}};export const useWindowDimensions=()=>({width:390,height:844});
+        export const StyleSheet={create:x=>x,absoluteFill:{},absoluteFillObject:{}};export const Platform={OS:'android'};export const useWindowDimensions=()=>({width:390,height:844});
       `
                   : n === "react-native-reanimated"
                     ? `import {View} from 'react-native';const animation={delay:()=>animation,duration:()=>animation,springify:()=>animation,damping:()=>animation};export const FadeInDown=animation;export default {View};`

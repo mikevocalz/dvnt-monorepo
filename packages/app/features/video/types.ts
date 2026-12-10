@@ -156,6 +156,10 @@ export interface Participant {
   anonLabel?: string | null;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
+  /** Conference rooms: Fishjam voice activity (`useVAD`). */
+  isSpeaking?: boolean;
+  /** Conference rooms: the member's Fishjam peer id. */
+  rtcPeerId?: string;
 }
 
 export interface ConnectionState {

@@ -4,6 +4,7 @@
 
 export { VideoGrid } from "./VideoGrid";
 export { RoomStage } from "./RoomStage";
+export { ConnectedRoomStage } from "./ConnectedRoomStage";
 export type { VideoParticipant } from "./VideoGrid";
 export { ParticipantActions } from "./ParticipantActions";
 export { RoomParticipantsSheet } from "./RoomParticipantsSheet";
