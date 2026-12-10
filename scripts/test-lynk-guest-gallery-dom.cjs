@@ -35,9 +35,9 @@ const { build } = require(resolveDependency('esbuild'));
         import React, { act } from 'react'; import { createRoot } from 'react-dom/client';
         import { RoomStage } from './packages/app/features/sneaky-lynk/ui/web/RoomStage';
         export { act };
-        export const attachments = [];
-        const attachCanvas = (key, element) => attachments.push({ key, attached: !!element });
-        export const tile = (key, host = false) => ({ key, name: key, isHost: host, isLocal: host, isCoHost: key === 'guest-1', isCameraOn: true, isMicOn: true, videoStream: null, canvasPath: host ? undefined : key, attachCanvas });
+        const guestStreams = new Map();
+        const guestStream = key => { if (!guestStreams.has(key)) { const remote = new window.MediaStream(); remote.getVideoTracks = () => [{}]; guestStreams.set(key, remote); } return guestStreams.get(key); };
+        export const tile = (key, host = false) => ({ key, name: key, isHost: host, isLocal: host, isCoHost: key === 'guest-1', isCameraOn: true, isMicOn: true, videoStream: host ? null : guestStream(key) });
         export function mount(node) { const root = createRoot(node); return { render: tiles => root.render(<RoomStage tiles={tiles} />), unmount: () => root.unmount() }; }
       ` },
       bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -47,12 +47,12 @@ const { build } = require(resolveDependency('esbuild'));
       nodePaths: (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
-    const { act, tile, attachments } = fixture;
+    const { act, tile } = fixture;
     const node = document.createElement('div'); document.body.append(node);
     renderer = fixture.mount(node);
     const host = tile('host', true), guest = tile('guest-1');
     const card = key => node.querySelector(`[data-stage-card="${key}"]`);
-    const video = key => card(key).querySelector('canvas');
+    const video = key => card(key).querySelector('video');
     const scroller = () => node.querySelector('[data-stage-scroll]');
     const button = label => [...node.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === label);
     const render = tiles => act(async () => renderer.render(tiles));
@@ -68,14 +68,13 @@ const { build } = require(resolveDependency('esbuild'));
 
     await render([guest, host]);
     const guestCanvas = video('guest-1');
+    assert.ok(guestCanvas, 'a remote guest renders conference video in a <video> element');
+    assert.equal(node.querySelector('canvas'), null);
     assertStacked();
-    await click("Rotate guest-1's video clockwise");
-    assert.equal(card('guest-1').querySelector('[data-tile]').dataset.videoRotation, '90');
     for (const [w, h] of [[320, 360], [740, 180], [768, 700], [1440, 650], [390, 650]]) {
       await resize(w, h); assertStacked();
       assert.equal(video('guest-1'), guestCanvas, 'resizing must not detach media');
     }
-    assert.deepEqual(attachments, [{ key: 'guest-1', attached: true }]);
 
     const guests = Array.from({ length: 9 }, (_, index) => index === 0 ? guest : tile(`guest-${index + 1}`));
     await render([host, ...guests]);
@@ -87,10 +86,8 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(card('guest-1').hasAttribute('inert'), false);
     assert.equal(card('guest-5').hasAttribute('inert'), true, 'inactive guest pages cannot receive keyboard focus');
     assert.equal(card('guest-5').getAttribute('aria-hidden'), 'true');
-    assert.equal(video('guest-1'), guestCanvas, 'duo-to-group transition keeps the existing canvas');
-    assert.equal(card('guest-1').querySelector('[data-tile]').dataset.videoRotation, '90');
+    assert.equal(video('guest-1'), guestCanvas, 'duo-to-group transition keeps the existing video element');
     const canvasByKey = new Map(guests.map(guest => [guest.key, video(guest.key)]));
-    const mounted = attachments.length;
     await act(async () => { scroller().scrollLeft = 200; scroller().dispatchEvent(new window.Event('scroll')); });
     assert.equal(scroller().dataset.stagePage, '1');
     assert.equal(scroller().scrollLeft, 200, 'tracking a partial swipe must not jump to a snap boundary mid-gesture');
@@ -105,24 +102,23 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(button('Next guest page').disabled, true);
     await act(async () => scroller().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     assert.equal(scroller().dataset.stagePage, '1', 'keyboard paging is available');
-    assert.equal(attachments.length, mounted, 'paging never unmounts offscreen audio/video');
+    for (const guest of guests) assert.equal(video(guest.key), canvasByKey.get(guest.key), 'paging never unmounts offscreen video');
 
     await click('Next guest page');
     await click('Focus guest-9');
     assert.equal(card('guest-9').dataset.focused, 'true');
     assert.equal(scroller().dataset.stagePage, '0');
-    for (const guest of guests) assert.equal(video(guest.key), canvasByKey.get(guest.key), 'changing focus preserves canvas identity');
-    assert.equal(attachments.length, mounted);
+    for (const guest of guests) assert.equal(video(guest.key), canvasByKey.get(guest.key), 'changing focus preserves video identity');
     await act(async () => [...node.querySelectorAll('button')].find(button => button.textContent === 'Reset focus').click());
     assert.equal(card('host').dataset.focused, 'true');
-    assert.equal(attachments.length, mounted);
+    for (const guest of guests) assert.equal(video(guest.key), canvasByKey.get(guest.key));
 
     await click('Next guest page'); await click('Next guest page');
     await render([host, ...guests.slice(0, 2)]);
     assert.equal(scroller().dataset.stagePage, '0', 'departing final page cannot leave a blank page');
     assert.equal(scroller().scrollLeft, 0);
     assert.equal(video('guest-1'), guestCanvas);
-    assert.deepEqual(attachments.filter(entry => !entry.attached).map(entry => entry.key).sort(), guests.slice(2).map(guest => guest.key).sort());
+    for (const gone of guests.slice(2)) assert.equal(node.querySelector(`[data-stage-card="${gone.key}"]`), null, 'departed guests leave no video behind');
 
     await click('Focus guest-2');
     await render([guest, host]);
@@ -134,7 +130,7 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(card('host').style.width, '390px');
     assert.equal(card('host').style.height, '520px');
     assert.equal(node.querySelectorAll('[data-stage-card]').length, 1);
-    console.log('PASS web Zoom gallery: stacked duo across sizes, 2x2 guest pages, swipe/keyboard/buttons, stable video/audio mounts, rotation state, focus, join/leave and departed-page recovery.');
+    console.log('PASS web Zoom gallery: stacked duo across sizes, 2x2 guest pages, swipe/keyboard/buttons, stable <video> mounts with no canvas, focus, join/leave and departed-page recovery.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();

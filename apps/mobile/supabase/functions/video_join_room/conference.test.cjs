@@ -18,12 +18,12 @@ const host = load('../_shared/event-lynk-host.ts');
 const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
 const rtcMedia = require('../_shared/lynk-rtc-media.ts');
 
-function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {} } = {}) {
-  const calls = { provision: 0, start: 0, admit: 0 };
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {}, transport = 'fishjam-webrtc' } = {}) {
+  const calls = { provision: 0, start: 0, admit: 0, fetch: 0 };
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
     room_kind: 'lynk', is_public: false, has_video: false, app_only: true, max_participants: 50,
-    media_transport: 'fishjam-webrtc', title: 'Late show' };
+    media_transport: transport, title: 'Late show' };
   const event = { id: 9, host_id: 'event-owner', lynk_room_id: room.uuid };
   const db = {
     rpc: async name => {
@@ -36,7 +36,7 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
       const filters = [];
       const rows = table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : [];
       const result = async () => ({ data: rows.find(row => filters.every(f => f(row))) ?? null, error: null });
-      const q = { select: () => q, limit: () => q,
+      const q = { select: () => q, limit: () => q, insert: async () => ({ error: null }),
         eq: (k, value) => { filters.push(row => !(k in row) || row[k] === value); return q; },
         in: (k, values) => { filters.push(row => !(k in row) || values.includes(row[k])); return q; },
         single: result, maybeSingle: result };
@@ -45,7 +45,7 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
   };
   const chain = { uuid() { return this; }, optional() { return this; }, default() { return this; }, max() { return this; } };
   vm.runInNewContext(transpile(path.join(__dirname, 'index.ts')), {
-    exports: {}, Date, Error, Response, AbortSignal, console: { log() {}, warn() {}, error() {} },
+    exports: {}, Date, Error, Response, AbortSignal, fetch: async () => { calls.fetch++; throw new Error('no provider calls'); }, console: { log() {}, warn() {}, error() {} },
     Deno: { env: { get: () => 'fixture' }, serve: fn => { handler = fn; } },
     require: name => {
       if (name.includes('supabase-js')) return { createClient: () => db };
@@ -107,4 +107,23 @@ test('a build without the conference path is refused before it takes a seat or a
     assert.equal(result.error.detail.reason, 'room_media_upgrade');
     assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [0, 0, 0]);
   }
+});
+
+test('a Sneaky Lynk client is told a MoQ room has ended, before any seat', async () => {
+  const h = fixture({ transport: 'moq', body: { platform: 'ios', mediaTransportVersion: 1 } });
+  const result = await h.run();
+  assert.equal(result.error.detail.reason, 'room_ended');
+  assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch], [0, 0, 0]);
+});
+
+test('the Lynk Live route is admitted to a MoQ room with no Fishjam room, peer or token', async () => {
+  const h = fixture({ transport: 'moq', userId: 'guest', admittedRole: 'participant', body: { platform: 'ios' } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.room.mediaTransport, 'moq');
+  assert.equal(result.data.token, undefined);
+  assert.equal(result.data.room.fishjamRoomId, undefined);
+  assert.equal(result.data.peer.role, 'participant');
+  assert.equal(result.data.user.id, 'guest');
+  assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch, h.calls.start], [1, 0, 0, 0]);
 });

@@ -435,6 +435,7 @@ export function EventEditScreen() {
         eventTz: schedule.eventTz,
         isHidden: s.isHidden,
         showAttendees: s.showAttendees === true,
+        ...(s.hideAttendeesChanged ? { hideAttendees: s.hideAttendees } : {}),
         publishAt: publishAtLocalToInstant(s.publishAt, schedule.eventTz),
         price: s.price ? parseFloat(s.price) : 0,
         maxAttendees: s.maxAttendees ? parseInt(s.maxAttendees) : undefined,
@@ -1001,7 +1002,8 @@ export function EventEditScreen() {
             eventType={s.category}
             lynkRoomId={s.lynkRoomId}
             showAttendees={s.showAttendees}
-            onChange={s.setShowAttendees}
+            hideAttendees={s.hideAttendees}
+            onChange={s.setAttendeeListVisible}
           />
           <div className="mb-4">
             <EventPublicationFieldWeb

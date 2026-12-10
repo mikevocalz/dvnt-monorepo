@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
+// Isolated PostgreSQL-WASM; CI puts it on NODE_PATH next to typescript.
+const { PGlite } = require('@electric-sql/pglite');
 
 const ROOM_ID = '00000000-0000-4000-8000-000000000002';
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -239,9 +241,34 @@ test('inactive creator still cannot end an open room without host authorization'
   assert.equal(room.state.fetchCalls.length, 0);
 });
 
+// The handler below treats 'closed' as a real room state. Load the schema
+// migration into PostgreSQL-WASM and prove the column accepts exactly the
+// states the handler is written for.
+test('the video_rooms schema accepts open, closed and ended and refuses any other status', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(`${__dirname}/../../migrations/20260213100001_video_rooms_schema.sql`, 'utf8'));
+    const insert = (status) => db.query(
+      'INSERT INTO public.video_rooms(created_by, title, status) VALUES ($1, $2, $3) RETURNING status',
+      ['fixture-host', 'Fixture', status],
+    );
+    for (const status of ['open', 'closed', 'ended']) {
+      assert.equal((await insert(status)).rows[0].status, status);
+    }
+    for (const status of ['fixture-unknown', 'live', 'OPEN', '']) {
+      await assert.rejects(insert(status), /video_rooms_status_check/, status);
+    }
+    const { rows: [created] } = await db.query(
+      "INSERT INTO public.video_rooms(created_by, title) VALUES ('fixture-host', 'Default') RETURNING status",
+    );
+    assert.equal(created.status, 'open', 'a new room starts open');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.video_rooms')).rows[0].n, 4);
+  } finally {
+    await db.close();
+  }
+});
+
 test('documented closed state finalizes safely; unknown state never falsely succeeds', async () => {
-  const migration = fs.readFileSync(`${__dirname}/../../migrations/20260213100001_video_rooms_schema.sql`, 'utf8');
-  assert.match(migration, /status TEXT NOT NULL DEFAULT 'open' CHECK \(status IN \('open', 'closed', 'ended'\)\)/);
   const closed = fixture();
   closed.state.tables.video_rooms[0].status = 'closed';
   assert.equal((await closed.invoke()).data.ended, true);

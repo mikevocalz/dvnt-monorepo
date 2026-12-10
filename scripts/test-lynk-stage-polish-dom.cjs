@@ -16,7 +16,9 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
   const observers = new Set();
   const playback = [];
   let rejectNextPlay = true;
+  // Remote tiles are <video> elements too; only self-view playback is tracked.
   window.HTMLMediaElement.prototype.play = function () {
+    if (!this.srcObject?.isLocalPreview) return Promise.resolve();
     playback.push({ video: this, muted: this.muted, inline: this.playsInline, source: this.srcObject });
     if (rejectNextPlay) {
       rejectNextPlay = false;
@@ -45,19 +47,23 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
         import React, { act } from 'react'; import { createRoot } from 'react-dom/client';
         import { RoomStage } from './packages/app/features/sneaky-lynk/ui/web/RoomStage';
         export { act };
-        export const attachments = [];
-        const attachCanvas = (key, element) => attachments.push({ key, attached: !!element });
         export const stream = new window.MediaStream();
+        stream.isLocalPreview = true;
         const localTrack = {};
         stream.getVideoTracks = () => [localTrack];
+        // One conference stream per guest, stable across renders like the SDK's.
+        const guestStreams = new Map();
+        const guestStream = key => {
+          if (!guestStreams.has(key)) { const remote = new window.MediaStream(); remote.getVideoTracks = () => [{}]; guestStreams.set(key, remote); }
+          return guestStreams.get(key);
+        };
         export const previews = [];
         const registerCapturePreview = (track, video) => {
           previews.push({ track, video, active: true });
           return () => previews.push({ track, video, active: false });
         };
         export const tile = (key, isLocal = false) => ({ key, name: key, isHost: isLocal, isLocal, isCoHost: false,
-          isCameraOn: true, isMicOn: false, videoStream: isLocal ? stream : null,
-          canvasPath: isLocal ? undefined : key, attachCanvas, registerCapturePreview });
+          isCameraOn: true, isMicOn: false, videoStream: isLocal ? stream : guestStream(key), registerCapturePreview });
         export function mount(node) { const root = createRoot(node); return { render: tiles => root.render(<RoomStage tiles={tiles} />), unmount: () => root.unmount() }; }
       ` },
       bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -67,7 +73,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       outfile: path.join(dir, 'fixture.cjs'),
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
-    const { act, tile, attachments, stream, previews } = fixture;
+    const { act, tile, stream, previews } = fixture;
     const node = document.createElement('div'); document.body.append(node);
     renderer = fixture.mount(node);
     const host = tile('host', true), guests = Array.from({ length: 9 }, (_, index) => tile(`guest-${index + 1}`));
@@ -78,8 +84,10 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     const key = value => act(async () => scroller().dispatchEvent(new window.KeyboardEvent('keydown', { key: value, bubbles: true })));
     const render = tiles => act(async () => renderer.render(tiles));
     await render([host, ...guests]);
-    const hostVideo = card('host').querySelector('video'), guestCanvas = card('guest-1').querySelector('canvas');
-    const mounted = attachments.length;
+    const hostVideo = card('host').querySelector('video');
+    let guestVideo = card('guest-1').querySelector('video');
+    const remoteSource = guestVideo.srcObject;
+    assert.ok(remoteSource && remoteSource !== stream, 'a remote tile binds that guest\'s conference stream');
     assert.equal(hostVideo.srcObject, stream);
     assert.deepEqual(previews.map(p => [p.video, p.active]), [[hostVideo, true]], 'only the local presentation is registered');
     assert.equal(playback.length, 1, 'start self-view explicitly after attaching the camera');
@@ -91,13 +99,15 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(playback[1].video === hostVideo, true);
     assert.equal(button('Show my video'), undefined);
     assert.equal(previews.length, 1, 'retrying does not replace the capture presentation');
-    assert.equal(attachments.length, mounted, 'retrying does not touch the remote connections');
-    assert.equal(guestCanvas.style.objectFit, 'cover', 'fill remains the default');
+    assert.equal(card('guest-1').querySelector('video'), guestVideo, 'retrying does not touch remote video');
+    assert.ok(guestVideo.className.includes('object-cover'), 'fill remains the default');
     for (const name of ['host', 'guest-1']) {
       assert.equal(card(name).children.length, 1, 'no bar shares the card with the picture');
       assert.ok(card(name).firstElementChild.hasAttribute('data-tile'), 'the video tile is the whole card');
     }
-    for (const label of ['Focus guest-1', "Show guest-1's whole picture", "Rotate guest-1's video clockwise"]) {
+    assert.equal(node.querySelector('canvas'), null, 'no canvas tiles: every video is a <video> element');
+    assert.equal(button("Rotate guest-1's video clockwise"), undefined, 'conference video carries its orientation; no manual rotate');
+    for (const label of ['Focus guest-1', "Show guest-1's whole picture"]) {
       const classes = button(label).className.split(/\s+/);
       for (const reveal of ['opacity-0', 'group-hover/tile:opacity-100', 'group-focus-within/tile:opacity-100', 'group-data-[controls=open]/tile:opacity-100', '[@media(hover:none)]:pointer-events-none'])
         assert.ok(classes.includes(reveal), `${label} waits for hover, focus or the touch affordance (${reveal})`);
@@ -123,8 +133,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.ok(hand.querySelector('svg'), 'the raised hand is an icon, not a colour');
     await render([host, ...guests]);
     assert.equal(node.querySelectorAll('[aria-label$=" raised their hand"]').length, 0);
-    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
-    assert.equal(attachments.length, mounted, 'hand and control state never remount media');
+    assert.equal(card('guest-1').querySelector('video'), guestVideo, 'hand and control state never remount media');
 
     for (const name of ['host', 'guest-1']) {
       const fit = button(`Show ${name}'s whole picture`);
@@ -135,36 +144,27 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       assert.equal(card(name).querySelector('[data-tile]').dataset.videoFit, 'contain');
       assert.match(fit.title, /only changes your view/);
     }
-    assert.equal(guestCanvas.style.objectFit, 'contain');
+    assert.ok(guestVideo.className.includes('object-contain'));
     assert.ok(hostVideo.className.includes('object-contain'));
     assert.equal(card('host').querySelector('video'), hostVideo);
     assert.equal(hostVideo.srcObject, stream, 'fitting the local preview never rebinds capture');
     assert.equal(previews.length, 1, 'framing does not change the encoder presentation');
-    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
-    assert.equal(attachments.length, mounted, 'fitting must never detach or replace remote audio/video');
-
-    for (const angle of [90, 180, 270, 0]) {
-      await click("Rotate guest-1's video clockwise");
-      assert.equal(card('guest-1').querySelector('[data-tile]').dataset.videoRotation, String(angle));
-      assert.equal(guestCanvas.style.objectFit, 'contain', 'rotation preserves the viewer framing preference');
-      assert.equal(guestCanvas.style.width, angle % 180 ? '101px' : '100%');
-    }
-    assert.ok(button("Rotate guest-1's video clockwise").className.includes('h-11'));
+    assert.equal(card('guest-1').querySelector('video'), guestVideo, 'fitting must never detach or replace remote video');
+    assert.equal(guestVideo.srcObject, remoteSource);
     assert.equal(node.querySelectorAll('[aria-label$=" is muted"]').length, 1, 'discovery cannot invent remote mute state');
     assert.ok(card('host').querySelector('[aria-label="host is muted"]'));
 
     await render([host, { ...guests[0], isCameraOn: false, isSpeaking: true }, ...guests.slice(1)]);
-    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
-    assert.equal(guestCanvas.style.opacity, '0', 'no stale remote frame when video becomes unavailable');
+    assert.equal(card('guest-1').querySelector('video'), null, 'no stale remote frame when video becomes unavailable');
     assert.match(card('guest-1').textContent, /No video/);
     assert.ok(card('guest-1').querySelector('[aria-label="guest-1 is speaking"]'));
     assert.equal(button("Show guest-1's whole picture"), undefined);
-    assert.equal(attachments.length, mounted, 'no-video and speaking state keep receiving audio');
     await render([host, ...guests]);
-    assert.equal(guestCanvas.style.opacity, '1');
-    assert.equal(guestCanvas.style.objectFit, 'contain');
+    guestVideo = card('guest-1').querySelector('video');
+    assert.equal(guestVideo.srcObject, remoteSource, 'the same conference stream comes back');
+    assert.ok(guestVideo.className.includes('object-contain'), 'the viewer framing preference survives');
     await click("Show guest-1's whole picture");
-    assert.equal(guestCanvas.style.objectFit, 'cover');
+    assert.ok(guestVideo.className.includes('object-cover'));
 
     assert.match(document.getElementById(scroller().getAttribute('aria-describedby')).textContent, /Audio continues/);
     assert.match(scroller().getAttribute('aria-keyshortcuts'), /Home End/);
@@ -183,12 +183,11 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(card('host').dataset.focused, 'true');
     assert.equal(document.activeElement, scroller());
     assert.equal(button('Focus host').getAttribute('aria-pressed'), 'false', 'automatic host view is not a user pin');
-    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
-    assert.equal(card('host').querySelector('video'), hostVideo);
-    assert.equal(attachments.length, mounted, 'framing, rotation, paging and pin toggles preserve every player');
+    assert.equal(card('guest-1').querySelector('video'), guestVideo);
+    assert.equal(card('host').querySelector('video'), hostVideo, 'framing, paging and pin toggles preserve every player');
 
     await act(async () => { width = 320; height = 360; for (const observer of observers) observer.callback(); });
-    assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
+    assert.equal(card('guest-1').querySelector('video'), guestVideo);
     await render([{ ...host, isCameraOn: false }, ...guests]);
     assert.match(card('host').textContent, /Camera off/);
     assert.equal(hostVideo.srcObject, null, 'camera off detaches the old local presentation');
@@ -201,8 +200,8 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.ok(restarted && restarted !== hostVideo);
     assert.equal(restarted.srcObject, stream);
     assert.equal(playback.at(-1).video === restarted, true);
-    assert.equal(attachments.length, mounted, 'camera changes never detach a remote player');
-    console.log('PASS stage polish: self-view start/retry/cleanup, fit/fill + rotation preserve source/ref identity, truthful media states, full-bleed tiles, raised hands, 44px overlay controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
+    assert.equal(card('guest-1').querySelector('video'), guestVideo, 'camera changes never detach a remote player');
+    console.log('PASS stage polish: self-view start/retry/cleanup, fit/fill preserves source/ref identity, conference video in <video> tiles with no canvas or rotate, truthful media states, full-bleed tiles, raised hands, 44px overlay controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();

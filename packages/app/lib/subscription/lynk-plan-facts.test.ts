@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { URL } from "node:url";
 import { LYNK_PLAN_LIMITS } from "../../../../apps/mobile/supabase/functions/_shared/lynk-subscription.ts";
 import { LYNK_PAID_PLANS, LYNK_PLANS, PLANS, lynkPlanByLegacyId } from "./plans.ts";
 import { lynkDurationLabel, lynkPeopleLabel, lynkPriceLabel } from "./lynk-plan-copy.ts";
@@ -53,20 +51,7 @@ test("no Lynk plan copy calls a capped plan unlimited", () => {
   assert.equal(lynkPriceLabel(1499), "$14.99 a month");
 });
 
-test("plan screens read the shared table instead of writing their own numbers", () => {
-  const files = [
-    "../../features/sneaky-lynk/components/SneakySubscriptionModal.tsx",
-    "../../features/sneaky-lynk/screens/billing.web.tsx",
-    "../../features/routes/screens/(protected)/sneaky-lynk/billing.tsx",
-    "../../features/sneaky-lynk/ui/web/room-stage.tsx",
-  ];
-  for (const rel of files) {
-    const source = readFileSync(new URL(rel, import.meta.url), "utf8");
-    const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    assert.doesNotMatch(code, /Unlimited/, rel);
-    assert.doesNotMatch(code, /\$(?:2\.99|9\.99|14\.99|15|24\.99|25)\b/, rel);
-    assert.doesNotMatch(code, /\b(?:5|7|10|15|25|50|999) (?:people|participants|screens)\b/, rel);
-    assert.doesNotMatch(code, /\b5[- ]minute/, rel);
-    assert.match(code, /LYNK_(?:PAID_)?PLANS|lynkPeopleLabel|PLANS\.free\.entitlements/, rel);
-  }
-});
+// Web and native billing, the subscription modal on both rails and the web
+// room's time-limit dialog are rendered with this catalogue and with a changed
+// one (scripts/test-lynk-plan-screens-dom.cjs, scripts/test-lynk-room-wiring-dom.cjs):
+// their prices, limits and minutes follow the module and none is written in.

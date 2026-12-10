@@ -2,7 +2,6 @@
 // adapted deterministically; no native hardware or live rooms touched.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const fs = require('node:fs');
 const deps = (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean);
 const resolve = name => require.resolve(name, { paths: deps });
 (async () => {
@@ -66,29 +65,83 @@ const resolve = name => require.resolve(name, { paths: deps });
     assert.equal(expired, 2, 'native-shaped globals retain once-only expiry');
     await resume(); assert.equal(expired, 2);
     await act(() => root.unmount()); assert.equal(f.listeners.size, 0); assert.equal(f.motion.size, 0);
-    const route = fs.readFileSync(path.join(__dirname, '../packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx'), 'utf8');
-    assert.match(route, /timerEndsAt=\{videoRoom\.serverEndsAt\}/);
-    assert.match(route, /!hideTimer && \(timerEndsAt != null \|\| timerStartedAt != null\)/);
-    assert.doesNotMatch(route, /hostOverlay=\{/);
-    const expiryStart = route.indexOf('  const handleTimeUp = useCallback', route.indexOf('  const timerStartedAt = parseRoomStartedAt'));
-    const expirySource = route.slice(expiryStart, route.indexOf('\n\n  const handleToggleMic', expiryStart));
-    const order = [], cameraIntent = { current: true }, micIntent = { current: true };
-    const departures = [], authIntentEpochRef = { current: 7 };
-    let finishDeparture;
-    const expire = new Function('useCallback', 'desiredVideoEnabledRef', 'desiredMicEnabledRef', 'videoRoomRef', 'markRoomClosed', 'queueRoomDeparture', 'useAuthStore', 'authIntentEpochRef', expirySource + '; return handleTimeUp;')(
-      fn => fn, cameraIntent, micIntent,
-      { current: { leave: () => { order.push('media-stop'); } } },
-      () => order.push('terminal-screen'),
-      (owner, authEpoch) => { departures.push({ owner, authEpoch }); order.push('presence-leave'); return new Promise(resolve => { finishDeparture = resolve; }); },
-      { getState: () => ({ user: { id: 'profile-id', authId: 'account-id' } }) }, authIntentEpochRef);
-    expire();
-    assert.deepEqual(order, ['media-stop', 'terminal-screen', 'presence-leave']);
-    assert.equal(cameraIntent.current, false); assert.equal(micIntent.current, false);
-    assert.deepEqual(departures, [{ owner: 'account-id', authEpoch: 7 }], 'expiry queues cleanup for the authenticated owner and current identity generation');
-    // Terminal UI and device shutoff never wait for the serialized departure.
-    finishDeparture(); await Promise.resolve();
-    assert.deepEqual(order, ['media-stop', 'terminal-screen', 'presence-leave'], 'late departure completion cannot restore capture or reopen the room');
-    assert.doesNotMatch(expirySource, /isPaidHost|handleLeave|setShowTimesUpPaywall|Alert\./, 'terminal expiry never depends on entitlement or confirmation');
     console.log('PASS native countdown: absolute deadline without createdAt, always-visible header wiring, exact 30-second warning, AppState immediate resume including bare window/no document, reduced motion, once-only expiry, unlimited/invalid deadline and listener cleanup. Native primitives mocked.');
   } finally { Date.now = oldNow; window.happyDOM.abort(); window.close(); delete global.__nativeCountdown; for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete global[key]; else global[key] = value; } }
-})().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
+})().then(roomExpiryBehaviour).then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
+
+// The real native room screen (scripts/lib/native-room-harness.cjs): where the
+// header timer comes from, when it shows, and what expiry does. Media, network
+// and platform modules are recording fakes; the clock is the harness clock.
+async function roomExpiryBehaviour() {
+  const { createNativeRoomHarness } = require('./lib/native-room-harness.cjs');
+  const withRoom = async (setup, run) => {
+    const h = await createNativeRoomHarness();
+    try { setup(h); await run(h); } finally { await h.dispose(); }
+  };
+  const inFive = (h) => new Date(h.f.clock.now + 300000).toISOString();
+  const roomWith = (h, createdAt) => (id) => ({ id, title: 'Friday Lynk', status: 'open', isLive: true, hasVideo: true, createdAt, listeners: 0, speakers: [] });
+
+  // The server deadline from the join response drives the badge for guests and hosts alike.
+  for (const role of ['participant', 'host']) {
+    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { sessionMinutes: null }; h.f.serverEndsAt = inFive(h); }, async (h) => {
+      await h.enterRoom();
+      assert.match(h.text(), /Time left 5:00/, `${role} sees the server deadline`);
+    });
+  }
+  // An explicit unlimited answer hides the badge even when the room's start time is known.
+  await withRoom((h) => { h.f.serverEndsAt = null; h.f.lookupRoom = roomWith(h, new Date(h.f.clock.now).toISOString()); }, async (h) => {
+    await h.enterRoom();
+    assert.doesNotMatch(h.text(), /Time left/);
+  });
+  // Before the server answers, a known start time is enough to count down; with neither there is no badge.
+  await withRoom((h) => { h.f.lookupRoom = roomWith(h, new Date(h.f.clock.now).toISOString()); }, async (h) => {
+    h.joinWith(() => new Promise(() => {}));
+    await h.enterRoom();
+    assert.match(h.text(), /Time left 5:00/);
+  });
+  await withRoom(() => {}, async (h) => {
+    h.joinWith(() => new Promise(() => {}));
+    await h.enterRoom();
+    assert.doesNotMatch(h.text(), /Time left/);
+  });
+
+  // Expiry is terminal for every role and plan: media stops first, the room
+  // closes, presence leaves for this account, and nothing asks or upsells.
+  for (const [role, sessionMinutes] of [['host', null], ['host', 60], ['participant', 60]]) {
+    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { sessionMinutes }; h.f.serverEndsAt = new Date(h.f.clock.now + 60000).toISOString(); }, async (h) => {
+      const departure = h.deferred();
+      h.f.leaveRoomHandler = () => departure.promise;
+      await h.enterRoom({ camera: true, microphone: true });
+      const mark = h.f.calls.length;
+      await h.advance(61000);
+      const after = h.callsSince(mark);
+      const label = `${role} with sessionMinutes=${sessionMinutes}`;
+      assert.match(h.text(), /This Lynk reached its session time limit and has ended\./, label);
+      assert.ok(after.includes('media.end'), label + ': media stops');
+      assert.ok(after.indexOf('media.end') < after.indexOf('sneakyLynkApi.leaveRoom'), label + ': devices stop before the network call');
+      const [leave] = h.f.callsTo('sneakyLynkApi.leaveRoom');
+      assert.equal(leave.args[0], h.f.roomId);
+      assert.equal(leave.args[1].isCurrent(), true, label + ': presence leave belongs to the signed-in account');
+      assert.equal(h.f.callsTo('sneakyLynkApi.endRoom').length, 0, label + ': expiry never calls the host end');
+      assert.equal(h.f.alerts.length, 0, label + ': expiry never asks for confirmation');
+      assert.ok(!h.f.paywall.includes(true), label + ': expiry never shows the paywall');
+      assert.equal(h.f.broadcast.room, undefined, label + ': admission is released');
+      // A late departure answer cannot restart capture or reopen the room.
+      const beforeLate = h.f.calls.length;
+      await h.act(() => departure.resolve({ ok: true }));
+      await h.setAppState('background'); await h.setAppState('active');
+      assert.ok(!h.f.calls.slice(beforeLate).some((call) => /media\.set(Camera|Mic)Enabled/.test(call.name) && call.args[0] === true), label + ': capture stays off');
+      assert.match(h.text(), /session time limit/);
+    });
+  }
+  // Switching account while the expiry departure waits makes it stale.
+  await withRoom((h) => { h.f.serverEndsAt = new Date(h.f.clock.now + 60000).toISOString(); }, async (h) => {
+    h.f.leaveRoomHandler = () => new Promise(() => {});
+    await h.enterRoom();
+    await h.advance(61000);
+    const [leave] = h.f.callsTo('sneakyLynkApi.leaveRoom');
+    await h.setAccount('account-b');
+    assert.equal(leave.args[1].isCurrent(), false);
+  });
+  console.log('PASS native room expiry: the header badge follows the server deadline for guests and hosts, hides for unlimited rooms, falls back to the room start time before admission, and expiry stops media, closes the room and leaves presence for the signed-in account without confirmation, paywall or host end. Real route on happy-dom; media, network and platform faked.');
+}

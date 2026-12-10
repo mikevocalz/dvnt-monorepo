@@ -283,28 +283,44 @@ window.mountStage = (container, tiles) => {
       assert.equal(row.normalized.width, row.input.width);
       assert.equal(row.normalized.height, row.input.height);
     }
-    // Mount the real remote browser tile. Only transport attachment and icons
-    // are adapted; frames are the real encoded/decoded outputs from above.
-    await page.addStyleTag({ content: `body{margin:0} #stage{display:flex;gap:12px} [data-tile]{position:relative;overflow:hidden;flex:none;border:0;border-radius:0} [data-tile] canvas{position:absolute} [data-tile] button{position:absolute;right:0;top:0;width:24px;height:24px;z-index:10}` });
+    // Mount the real remote browser tile. Sneaky Lynk remote video is a
+    // conference MediaStream on a <video> (docs/adr/005); the decoded frames
+    // from above are drawn into a canvas whose captureStream is the tile's
+    // videoStream. Only icons are adapted.
+    await page.addStyleTag({ content: `body{margin:0} #stage{display:flex;gap:12px} [data-tile]{position:relative;overflow:hidden;flex:none;border:0;border-radius:0} [data-tile] button{position:absolute;right:0;top:0;width:24px;height:24px;z-index:10}` });
     await page.evaluate(() => {
       const host = document.createElement('div'); host.id = 'stage'; document.body.appendChild(host);
       window.attachments = [];
-      window.attachFrame = (path, canvas) => {
-        window.attachments.push({path, attached:!!canvas});
-        if (canvas) window.remoteCanvas = canvas;
-      };
-      window.remoteTile = {key:'guest',name:'Guest',isLocal:false,isHost:false,isCoHost:false,isCameraOn:true,isMicOn:true,isSpeaking:false,videoStream:null,canvasPath:'generated/guest',attachCanvas:window.attachFrame};
-      window.stageRoot = window.mountStage(host, [window.remoteTile, {...window.remoteTile,key:'other',name:'Other',canvasPath:'generated/other',attachCanvas:()=>{}}]);
+      const srcObject = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+      Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true,
+        get() { return srcObject.get.call(this); },
+        set(value) { if (srcObject.get.call(this) !== value) window.attachments.push({ attached: !!value }); srcObject.set.call(this, value); } });
+      window.source = document.createElement('canvas'); window.source.width = 64; window.source.height = 32;
+      window.guestStream = window.source.captureStream(30);
+      const other = document.createElement('canvas'); other.width = 16; other.height = 16; other.getContext('2d').fillRect(0, 0, 16, 16);
+      window.remoteTile = {key:'guest',name:'Guest',isLocal:false,isHost:false,isCoHost:false,isCameraOn:true,isMicOn:true,isSpeaking:false,videoStream:window.guestStream};
+      window.stageRoot = window.mountStage(host, [window.remoteTile, {...window.remoteTile,key:'other',name:'Other',videoStream:other.captureStream(1)}]);
     });
-    await page.waitForSelector('[data-tile="guest"] canvas');
+    await page.waitForSelector('[data-tile="guest"] video');
     for (const row of results.rows) {
       await page.evaluate(async (frame) => {
         const tile = document.querySelector('[data-tile="guest"]');
         tile.style.width = `${frame.width * 4}px`; tile.style.height = `${frame.height * 4}px`;
         const other = document.querySelector('[data-tile="other"]'); other.style.width='128px'; other.style.height='128px';
         const image = new Image(); image.src = frame.dataUrl; await image.decode();
-        const canvas = tile.querySelector('canvas'); canvas.width=frame.width; canvas.height=frame.height;
-        canvas.getContext('2d').drawImage(image,0,0);
+        window.source.width = frame.width; window.source.height = frame.height;
+        const video = tile.querySelector('video');
+        // Keep painting until the <video> presents a frame of the new size.
+        await new Promise((resolve) => {
+          const paint = () => {
+            window.source.getContext('2d').drawImage(image, 0, 0);
+            if (video.videoWidth === frame.width && video.videoHeight === frame.height && video.readyState >= 2) {
+              video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => resolve()) : resolve();
+              window.source.getContext('2d').drawImage(image, 0, 0);
+            } else requestAnimationFrame(paint);
+          };
+          void video.play().catch(() => {}); paint();
+        });
       }, row.normalized);
       const png = await page.locator('[data-tile="guest"]').screenshot();
       const corners = await page.evaluate(async (base64) => {
@@ -319,17 +335,17 @@ window.mountStage = (container, tiles) => {
       assert.equal(corners,row.normalized.corners,'production remote tile preserves decoded orientation without additional rotation');
     }
     const before = await page.evaluate(()=>window.attachments.length);
-    await page.getByRole('button',{name:"Rotate Guest's video clockwise"}).click();
-    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),'90');
-    assert.equal(await page.locator('[data-tile="other"]').getAttribute('data-video-rotation'),'0');
+    // The quarter-turn control existed only for MoQ canvases; conference video has none.
+    assert.equal(await page.getByRole('button',{name:"Rotate Guest's video clockwise"}).count(),0,'no rotate control on conference video');
+    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),null);
     await page.evaluate(()=>{document.querySelector('[data-tile="guest"]').style.width='200px';});
     await page.waitForTimeout(50);
-    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),'90','resize must not rotate participant');
-    assert.equal(await page.evaluate(()=>window.attachments.length),before,'manual rotation/resize must not reconnect media');
-    await page.evaluate(()=>window.stageRoot.render([{...window.remoteTile,canvasPath:'generated/new-guest'}]));
-    await page.waitForFunction(()=>document.querySelector('[data-tile="guest"]')?.dataset.videoRotation==='0');
+    assert.equal(await page.evaluate(()=>window.attachments.length),before,'resize must not reconnect media');
+    assert.equal(await page.locator('[data-tile="guest"] video').evaluate(video=>video.srcObject===window.guestStream),true);
+    await page.evaluate(()=>window.stageRoot.render([{...window.remoteTile,videoStream:window.source.captureStream(1)}]));
+    await page.waitForFunction(()=>document.querySelector('[data-tile="guest"] video')?.srcObject!==window.guestStream);
     await page.evaluate(()=>window.stageRoot.unmount());
-    console.log('Production remote StageTile: all eight decoded frame pixel cases, per-participant rotation, resize stability, path reset, and attachment stability passed. No relay or live account used.');
+    console.log('Production remote StageTile: all eight decoded frame pixel cases on a conference <video>, no rotate control, resize stability, stream replacement, and attachment stability passed. No relay or live account used.');
     for (const frame of results.pipeline) {
       assert.equal(frame.rotation, 0); assert.equal(frame.flip, false);
       assert.equal(frame.rawClosed, true); assert.equal(frame.previousClosed, true);

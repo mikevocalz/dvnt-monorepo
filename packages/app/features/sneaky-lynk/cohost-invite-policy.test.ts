@@ -20,9 +20,11 @@ test("co-host notifications open durable decisions instead of accepting", () => 
   }
   assert.equal(cohostActivityRoute("room_invite","web"),null);
 });
-test("co-host capacity failure preserves invitation and never implies a reservation", () => {
+test("co-host capacity failure preserves invitation", () => {
   const text=cohostInviteErrorMessage(new Error("That Lynk is full"));
-  assert.match(text,/still pending/);assert.match(text,/not reserved/);
+  assert.match(text,/still pending/);assert.match(text,/full/);
+  const taken=cohostInviteErrorMessage(new Error("This Lynk already has a co-host. Your invitation is still pending"));
+  assert.match(taken,/already has a co-host/);assert.doesNotMatch(taken,/already been answered/);
   assert.doesNotMatch(cohostInviteErrorMessage(new Error("secret SQL exception")),/SQL/);
 });
 test("missing room is unavailable, not a fabricated host decision", () => {

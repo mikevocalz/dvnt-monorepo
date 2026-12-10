@@ -5,9 +5,8 @@
  * (`@dvnt/app/features/sneaky-lynk`) — never a deep path into `api/`, `hooks/`,
  * `stores/`, or `ui/`. Route-bound screens under `screens/` are consumed
  * directly by the app routers (apps/web pages, mobile route files) via their own
- * platform-forked paths and are intentionally NOT re-exported here. The RTC
- * transport lives in `lib/lynk/` (MoQ) — this feature owns no transport of its
- * own.
+ * platform-forked paths and are intentionally NOT re-exported here. The
+ * conference transport lives in `lib/lynk/` (Fishjam, docs/adr/005).
  *
  * The capture hooks keep their own STOP-THE-LINE / honest-scope docstrings in
  * `hooks/useSneakyLynkCapture{Protection,Broadcast}.ts` — this barrel only

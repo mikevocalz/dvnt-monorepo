@@ -20,5 +20,46 @@ const busy=render(RoomFullSheet,{visible:true,retrying:true,capacity:{current:12
 const {ControlsBar}=load('packages/app/features/sneaky-lynk/ui/ControlsBar.tsx');
 const dock=render(ControlsBar,{isMuted:true,isVideoEnabled:false,hasVideo:true,handRaised:false,localRole:'participant',onLeave(){},onToggleMute(){},onToggleVideo(){},onToggleHand(){},onOpenChat(){},onSendReaction(){}});assert.match(dock,/Mic off/);assert.match(dock,/Cam off/);assert.match(dock,/Leave/);assert.match(dock,/Raise hand/);
 const leavingOn=render(ControlsBar,{isLeaving:true,isMuted:false,isVideoEnabled:true,hasVideo:true,handRaised:false,localRole:'host'});assert.match(leavingOn,/<button aria-label="Mute microphone"/);assert.match(leavingOn,/<button aria-label="Turn camera off"/);assert.match(leavingOn,/<button disabled="" aria-label="Leaving room"/);const leavingOff=render(ControlsBar,{isLeaving:true,isMuted:true,isVideoEnabled:false,hasVideo:true,handRaised:false,localRole:'host'});assert.match(leavingOff,/<button disabled="" aria-label="Unmute microphone"/);assert.match(leavingOff,/<button disabled="" aria-label="Turn camera on"/);
-const route=fs.readFileSync(root+'/packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx','utf8');const server=route.slice(route.indexOf('function ServerRoom('));assert.match(server,/const joinWithReviewedMedia = useCallback/);assert.equal((server.match(/videoRoom(?:Ref\.current)?\.join\(/g)||[]).length,1,'all admission routes use the consent wrapper');assert.match(server,/await videoRoomRef.current.setCameraEnabled\(false\)/);assert.match(server,/await videoRoomRef.current.setMicEnabled\(false\)/);assert.match(route,/if \(!previewLifetimeRef.current\) return;/);assert.match(route,/onSeatOpen=\{\(\) => void handleRetryJoin\(\)\}/);assert.doesNotMatch(fs.readFileSync(root+'/packages/app/features/sneaky-lynk/ui/RoomFullSheet.tsx','utf8'),/useRoomCapacityWatcher/);
-console.log('PASS: native dock, recovery, capacity busy/manual-only, prejoin permission/lifetime and real retry contracts (SSR and source contracts).');
+// Real native room screen (scripts/lib/native-room-harness.cjs): every
+// admission route goes through the reviewed-media join, a late permission
+// answer cannot start a replaced preview, and an open full sheet never probes.
+async function roomBehaviour(){
+  const {createNativeRoomHarness}=require('./lib/native-room-harness.cjs');
+  const SHEET={within:'[role="dialog"]'};
+  const withRoom=async(run)=>{const h=await createNativeRoomHarness();try{await run(h);}finally{await h.dispose();}};
+  const assertReviewedJoins=(h,expected)=>{let cam=false,mic=false,joins=0;for(const call of h.f.calls){if(call.name==='media.setCameraEnabled'&&call.args[0]===false)cam=true;if(call.name==='media.setMicEnabled'&&call.args[0]===false)mic=true;if(call.name==='videoApi.joinRoom'){assert.ok(cam&&mic,'camera and microphone are off before join '+(joins+1));assert.equal(call.args[0].anonymous,true,'join '+(joins+1)+' keeps the anonymous choice');cam=mic=false;joins++;}}assert.equal(joins,expected);};
+  await withRoom(async(h)=>{
+    // Mount join fails, then the connection notice retry, the full sheet retry and an automatic retry each join again.
+    const answers=[()=>({ok:false,error:{code:'internal',message:'Upstream timeout'}}),()=>h.f.fullResponse(),()=>h.f.fullResponse(),(r)=>h.f.joinResponse(r.roomId,r.anonymous)];
+    h.joinWith((request)=>answers.shift()(request));
+    await h.enterRoom({anonymous:true,camera:true,microphone:true});
+    assert.ok(h.f.toasts.some((t)=>t.title==="Couldn't join"));
+    await h.press('Try again');
+    assert.match(h.text(),/This Lynk is full/);
+    await h.press('Try again',SHEET);
+    await h.press('Try automatically',SHEET);
+    await h.advance(10000);
+    assert.equal(h.f.broadcast.room,h.f.roomId,'the automatic retry admits');
+    assertReviewedJoins(h,4);
+  });
+  await withRoom(async(h)=>{
+    // A permission answer that arrives after the review was replaced never starts that preview.
+    h.f.permissions.camera=false;const late=h.deferred();h.f.permissionRequests.camera=late.promise;
+    await h.render();await h.press('Turn camera on');
+    await h.blur();await h.focus();
+    await h.act(()=>late.resolve(true));
+    assert.equal(h.f.preview.starts,0);assert.ok(h.has('Turn camera on'));
+    const again=h.deferred();h.f.permissions.camera=false;h.f.permissionRequests.camera=again.promise;
+    await h.press('Turn camera on');await h.unmount();
+    await h.act(()=>again.resolve(true));
+    assert.equal(h.f.preview.starts,0,'a late answer after leaving the screen starts nothing');
+  });
+  await withRoom(async(h)=>{
+    // An open full sheet makes no capacity or admission requests by itself.
+    h.joinWith(()=>h.f.fullResponse());await h.enterRoom();
+    const mark=h.f.calls.length;await h.advance(5*60000);
+    assert.deepEqual(h.callsSince(mark).filter((n)=>n!=='sneakyLynkApi.heartbeat'&&/^(videoApi|sneakyLynkApi|supabase)\./.test(n)),[]);
+  });
+}
+roomBehaviour().then(()=>{
+console.log('PASS: native dock, recovery, capacity busy/manual-only, prejoin permission/lifetime and real retry behaviour (SSR presentation and the real room screen with faked media, network and platform).');}).catch((error)=>{console.error(error);process.exitCode=1;});

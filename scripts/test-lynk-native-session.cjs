@@ -20,8 +20,8 @@ const resolve = name => require.resolve(name, { paths: deps });
       captureError: null, error: null, retryCapture() {}, goLive: async () => {},
       setCameraEnabled() {}, setMicEnabled(on) { f.mic.push(on); }, end() { f.ended++; } },
     response: () => ({ ok: true, data: {
-      room: { id: 'room', title: 'VIP room', fishjamRoomId: 'unused-webRTC-room', endsAt: null },
-      token: 'unused-webRTC-token', peer: { id: 'provider-peer-id-not-token-jti', role: 'participant' },
+      room: { id: 'room', title: 'VIP room', fishjamRoomId: 'fj-room', endsAt: null, mediaTransport: 'fishjam-webrtc', fishjamAppId: 'fj-app' },
+      token: 'fj-peer-token', peer: { id: 'provider-peer-id-not-token-jti', role: 'participant' },
       user: { id: 'member', username: 'guest' }, expiresAt: new Date(f.now + 3600000).toISOString(),
     } }),
   };
@@ -31,13 +31,12 @@ const resolve = name => require.resolve(name, { paths: deps });
     bundle: true, write: false, platform: 'node', format: 'cjs',
     plugins: [{ name: 'session-boundaries', setup(build) {
       build.onResolve({ filter: /^(react|zustand)$/ }, ({path:p}) => ({path: resolve(p), external: true}));
-      build.onResolve({ filter: /^(react-native|.*useLynkBroadcast\.native|.*useLynkConference\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({path:p}) => ({path:p, namespace:'session-fake'}));
+      build.onResolve({ filter: /^(react-native|.*useLynkConference\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({path:p}) => ({path:p, namespace:'session-fake'}));
       build.onLoad({filter:/.*/,namespace:'session-fake'}, ({path:p}) => ({loader:'js', contents:
         p === 'react-native' ? `export const AppState={addEventListener(){return {remove(){}}}};` :
         p.endsWith('auth-store') ? `export const useAuthStore=s=>s({user:{id:'account',authId:'member'}});` :
         p.endsWith('audioSession') ? `export const audioSession={setMicMuted(){}};` :
-        p.endsWith('useLynkConference.native') ? `const idle={state:'idle',error:null,isLive:false,cameraEnabled:false,micEnabled:false,cameraError:null,microphoneError:null,captureError:null,retryCapture(){},setCameraEnabled(){},setMicEnabled(){},end(){},localStream:null,isFrontCamera:true,flip:async()=>{},remote:new Map()};export const useLynkConference=o=>{const probe=globalThis.__conferenceProbe;if(probe){probe.grant=o.grant;probe.canPublish=o.canPublish;}return idle;};` :
-        p.endsWith('useLynkBroadcast.native') ? `export const useLynkBroadcast=(room,canPublish)=>{globalThis.__nativeSession.mediaRoom=room;globalThis.__nativeSession.canPublish=canPublish;return globalThis.__nativeSession.media};` :
+        p.endsWith('useLynkConference.native') ? `const remote=new Map();export const useLynkConference=o=>{const f=globalThis.__nativeSession;const probe=globalThis.__conferenceProbe;if(probe){probe.grant=o.grant;probe.canPublish=o.canPublish;}f.mediaRoom=o.grant?'room':undefined;f.canPublish=o.canPublish;return {...f.media,isFrontCamera:true,flip:async()=>{},remote,localStream:null};};` :
         p === '../useRoomLifecycle' ? `export const useRoomLifecycle=options=>{const f=globalThis.__nativeSession;f.lifecycle=options;return {notifyEnded:options.onEnded}};` :
         `const f=globalThis.__nativeSession;export const videoApi={
           joinRoom:async()=>{f.joins++;return f.pendingJoin?await f.pendingJoin:f.response()},
