@@ -5,6 +5,9 @@
  *   - `stream` — conference rooms (fishjam-webrtc): a camera `MediaStream`,
  *     ours or a remote peer's → `<RTCView objectFit="cover">`, so the video
  *     fills the tile with no bars and no stretch (fishjam skill, rtcview.md).
+ *     `objectFit="contain"` is the viewer's "Show whole picture" choice; the
+ *     bars it leaves are black. objectFit is always passed: Android's native
+ *     view defaults to aspect-fit and iOS to cover (see tile-aspect.ts).
  *   - `camera`  — MoQ rooms: our own capture track → `<PublisherView>`.
  *   - `broadcast` — MoQ rooms: a remote participant's `BroadcastInfo` → `<VideoView>`.
  *
@@ -16,7 +19,8 @@
 import { memo, useEffect } from "react";
 import { useRoomVideoPlayback } from "./RoomVideoPlayback";
 import { nativePlaybackKey } from "./native-playback-key";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { videoObjectFit, type VideoObjectFit } from "./tile-aspect";
 import { RTCView, type MediaStream } from "@fishjam-cloud/react-native-client";
 import {
   VideoView,
@@ -74,6 +78,7 @@ export const RoomVideo = memo(function RoomVideo({
   broadcast,
   camera,
   mirror,
+  objectFit = "cover",
   style,
 }: {
   /** Conference camera stream (own or remote). */
@@ -83,16 +88,26 @@ export const RoomVideo = memo(function RoomVideo({
   /** Local capture track (own tile). */
   camera?: CameraTrack | null;
   mirror?: boolean;
+  /** Conference video only. Cover unless the viewer chose the whole picture. */
+  objectFit?: VideoObjectFit;
   style?: any;
 }) {
   if (stream) {
+    const fit = videoObjectFit(objectFit === "contain");
+    // One wrapper in both fits, so switching fit never remounts the video.
+    // The black bars come from the wrapper. The native video view keeps no
+    // background of its own: on Android it hosts a SurfaceView, drawn through
+    // a hole in the window, and a background set on it covers the picture.
+    // The device pass checks both platforms (DEVICES.md W2-13).
     return (
-      <RTCView
-        mediaStream={stream as MediaStream}
-        objectFit="cover"
-        mirror={mirror}
-        style={style ?? StyleSheet.absoluteFill}
-      />
+      <View style={[style ?? StyleSheet.absoluteFill, fit === "contain" ? styles.wholePicture : null]}>
+        <RTCView
+          mediaStream={stream as MediaStream}
+          objectFit={fit}
+          mirror={mirror}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
     );
   }
   if (camera) {
@@ -112,4 +127,8 @@ export const RoomVideo = memo(function RoomVideo({
     return <OwnedRemoteVideo broadcast={broadcast as BroadcastInfo} style={style} />;
   }
   return null;
+});
+
+const styles = StyleSheet.create({
+  wholePicture: { backgroundColor: "#000000" },
 });

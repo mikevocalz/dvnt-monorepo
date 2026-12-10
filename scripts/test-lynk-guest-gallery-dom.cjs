@@ -130,7 +130,9 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(video('guest-1'), guestCanvas, 'focused guest leaving returns to stacked host without resetting survivors');
     await render([host]);
     assert.equal(node.querySelector('[data-stage-mode]').dataset.stageMode, 'solo');
-    assert.equal(card('host').style.height, '650px');
+    // Alone on a 390-wide phone stage the host is held to 3:4 (spec WS-2), not stretched to 390 x 650.
+    assert.equal(card('host').style.width, '390px');
+    assert.equal(card('host').style.height, '520px');
     assert.equal(node.querySelectorAll('[data-stage-card]').length, 1);
     console.log('PASS web Zoom gallery: stacked duo across sizes, 2x2 guest pages, swipe/keyboard/buttons, stable video/audio mounts, rotation state, focus, join/leave and departed-page recovery.');
   } finally {

@@ -97,7 +97,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       assert.equal(card(name).children.length, 1, 'no bar shares the card with the picture');
       assert.ok(card(name).firstElementChild.hasAttribute('data-tile'), 'the video tile is the whole card');
     }
-    for (const label of ['Focus guest-1', "Fit guest-1's full video", "Rotate guest-1's video clockwise"]) {
+    for (const label of ['Focus guest-1', "Show guest-1's whole picture", "Rotate guest-1's video clockwise"]) {
       const classes = button(label).className.split(/\s+/);
       for (const reveal of ['opacity-0', 'group-hover/tile:opacity-100', 'group-focus-within/tile:opacity-100', 'group-data-[controls=open]/tile:opacity-100', '[@media(hover:none)]:pointer-events-none'])
         assert.ok(classes.includes(reveal), `${label} waits for hover, focus or the touch affordance (${reveal})`);
@@ -127,10 +127,10 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(attachments.length, mounted, 'hand and control state never remount media');
 
     for (const name of ['host', 'guest-1']) {
-      const fit = button(`Fit ${name}'s full video`);
+      const fit = button(`Show ${name}'s whole picture`);
       assert.ok(fit.className.includes('h-11') && fit.className.includes('w-11'), 'framing target is 44px');
       assert.equal(fit.getAttribute('aria-pressed'), 'false');
-      await click(`Fit ${name}'s full video`);
+      await click(`Show ${name}'s whole picture`);
       assert.equal(fit.getAttribute('aria-pressed'), 'true');
       assert.equal(card(name).querySelector('[data-tile]').dataset.videoFit, 'contain');
       assert.match(fit.title, /only changes your view/);
@@ -158,12 +158,12 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(guestCanvas.style.opacity, '0', 'no stale remote frame when video becomes unavailable');
     assert.match(card('guest-1').textContent, /No video/);
     assert.ok(card('guest-1').querySelector('[aria-label="guest-1 is speaking"]'));
-    assert.equal(button("Fit guest-1's full video"), undefined);
+    assert.equal(button("Show guest-1's whole picture"), undefined);
     assert.equal(attachments.length, mounted, 'no-video and speaking state keep receiving audio');
     await render([host, ...guests]);
     assert.equal(guestCanvas.style.opacity, '1');
     assert.equal(guestCanvas.style.objectFit, 'contain');
-    await click("Fit guest-1's full video");
+    await click("Show guest-1's whole picture");
     assert.equal(guestCanvas.style.objectFit, 'cover');
 
     assert.match(document.getElementById(scroller().getAttribute('aria-describedby')).textContent, /Audio continues/);

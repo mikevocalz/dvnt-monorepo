@@ -44,7 +44,10 @@ function RoomStageLayout({
   hostOverlay,
 }: RoomStageProps) {
   const actor = participants.find((participant) => participant.isLocal);
+  // A tile opens for a moderator who can act on that person, and for anyone
+  // when the person's camera is on, for "Show whole picture" (03-system 3).
   const canOpenActions = (participant: VideoParticipant) =>
+    participant.isCameraOn ||
     participantModeration(actor?.role, actor?.id, participant.id, participant.role).mute;
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();

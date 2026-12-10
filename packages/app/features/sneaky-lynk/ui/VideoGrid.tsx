@@ -28,6 +28,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { RoomVideo } from "./RoomVideo";
 import { getSneakyUserLabel } from "./user-labels";
 import { gridColumns } from "./stage-layout";
+import type { VideoObjectFit } from "./tile-aspect";
 import type { SneakyUser } from "../types";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import Animated, {
@@ -58,6 +59,8 @@ export interface VideoParticipant {
   stream?: unknown;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
+  /** This viewer's fit for the person: cover unless "Show whole picture" is on. */
+  objectFit?: VideoObjectFit;
 }
 
 interface VideoGridProps {
@@ -140,6 +143,7 @@ export const VideoTile = memo(function VideoTile({
     role,
     isHandRaised,
     isFrontCamera,
+    objectFit,
   } = participant;
   // Conference rooms render a camera stream (ours or theirs). MoQ rooms render
   // our capture track locally and the live broadcast remotely. Camera-off
@@ -234,7 +238,7 @@ export const VideoTile = memo(function VideoTile({
         <Pressable
           accessibilityRole={onPress ? "button" : "text"}
           accessibilityLabel={`${label}${isLocal ? ", you" : ""}, ${role}, ${isCameraOn ? showVideo ? "camera on" : "video connecting" : "camera off"}, ${isMicOn ? "microphone on" : "microphone muted"}${isHandRaised ? ", hand raised" : ""}`}
-          accessibilityHint={onPress ? "Open participant actions" : undefined}
+          accessibilityHint={onPress ? "Opens options for this person" : undefined}
           onPress={onPress}
           onLongPress={onPress}
           delayLongPress={260}
@@ -246,6 +250,7 @@ export const VideoTile = memo(function VideoTile({
               broadcast={broadcast}
               camera={isLocal ? localCamera : null}
               mirror={isLocal && isFrontCamera !== false}
+              objectFit={objectFit}
             />
           ) : (
             <LinearGradient

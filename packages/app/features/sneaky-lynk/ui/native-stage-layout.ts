@@ -1,9 +1,37 @@
-import { hostStageLayout, type HostStageLayout } from "./stage-layout.ts";
+import {
+  HOST_STAGE_MAX_WIDTH,
+  HOST_TILE_GAP,
+  TABLET_MIN_WIDTH,
+  type HostStageLayout,
+} from "./stage-layout.ts";
+import { clampForStageWidth, clampSize, COMPACT_CLAMP, type AspectClamp } from "./tile-aspect.ts";
 
 const OUTER_PADDING = 12;
 const GAP = 8;
 export const NATIVE_CROWD_HEADER_HEIGHT = 32;
 const MIN_CROWD_TILE_HEIGHT = 96;
+/** Tallest crowd tile: phones (3:4 portrait) and tablets (4:3 landscape). */
+const MAX_PORTRAIT_CROWD_HEIGHT = 240;
+const MAX_LANDSCAPE_CROWD_HEIGHT = 180;
+
+/**
+ * Host tiles held to the stage's aspect clamp (spec WS-2): one host takes the
+ * largest clamped box in the host area, two split it. A phone stage gives
+ * portrait or square hosts, a tablet stage landscape ones. Tablets keep the
+ * hero inside HOST_STAGE_MAX_WIDTH. The caller centres the stage box.
+ */
+function clampedHosts(hostCount: number, width: number, height: number, clamp: AspectClamp): HostStageLayout {
+  const count = Math.max(0, Math.min(2, Math.floor(hostCount)));
+  const boxWidth = width >= TABLET_MIN_WIDTH ? Math.min(width, HOST_STAGE_MAX_WIDTH) : width;
+  const gap = count === 2 ? HOST_TILE_GAP : 0;
+  const tile = clampSize(count === 2 ? (boxWidth - gap) / 2 : boxWidth, height, clamp);
+  if (count === 0) return { stage: tile, tiles: [], gap: 0 };
+  return {
+    stage: { width: tile.width * count + gap, height: tile.height },
+    tiles: Array.from({ length: count }, () => ({ ...tile })),
+    gap,
+  };
+}
 
 export interface NativeRoomStageLayout {
   sideBySide: boolean;
@@ -40,7 +68,8 @@ export function nativeRoomStageLayout(
     const sideBySide = safeWidth > safeHeight * 1.2;
     const regionWidth = sideBySide ? Math.max(0, (safeWidth - gap) / 2) : safeWidth;
     const maxHeight = sideBySide ? safeHeight : Math.max(0, Math.floor((safeHeight - gap) / 2));
-    const host = hostStageLayout(1, Math.max(0, regionWidth - OUTER_PADDING * 2), maxHeight, "native");
+    const hostWidth = Math.max(0, regionWidth - OUTER_PADDING * 2);
+    const host = clampedHosts(1, hostWidth, maxHeight, clampForStageWidth(safeWidth));
     return {
       duo,
       sideBySide,
@@ -64,25 +93,31 @@ export function nativeRoomStageLayout(
         Math.round(safeHeight * (hasCrowd ? 0.44 : 0.65)),
         hasCrowd ? safeHeight - gap - NATIVE_CROWD_HEADER_HEIGHT - MIN_CROWD_TILE_HEIGHT : safeHeight,
       ));
-  const host = hostStageLayout(
-    hostCount,
-    Math.max(0, hostRegionWidth - OUTER_PADDING * 2),
-    hostRegionHeight,
-    "native",
-  );
+  const clamp = clampForStageWidth(safeWidth);
+  const hostWidth = Math.max(0, hostRegionWidth - OUTER_PADDING * 2);
+  const host = clampedHosts(hostCount, hostWidth, hostRegionHeight, clamp);
   // Use actual aspect-constrained hero height, never reserve a phantom block.
   const resolvedHostHeight = sideBySide ? safeHeight : host.stage.height;
   const crowdRegionWidth = sideBySide ? Math.max(0, safeWidth - hostRegionWidth - gap) : safeWidth;
   const crowdRegionHeight = sideBySide ? safeHeight : Math.max(0, safeHeight - resolvedHostHeight - gap);
   const crowdViewportHeight = Math.max(0, crowdRegionHeight - NATIVE_CROWD_HEADER_HEIGHT);
   const contentWidth = Math.max(0, crowdRegionWidth - OUTER_PADDING * 2);
-  const crowdColumns = Math.max(1, Math.min(4, Math.floor((contentWidth + gap) / (136 + gap))));
-  const tileWidth = Math.max(0, Math.floor((contentWidth - gap * (crowdColumns - 1)) / crowdColumns));
-  const tileHeight = Math.max(0, Math.min(
-    180,
-    Math.max(MIN_CROWD_TILE_HEIGHT, Math.round(tileWidth * 0.75)),
-    Math.max(0, crowdViewportHeight - gap),
-  ));
+  const fittingColumns = Math.max(1, Math.min(4, Math.floor((contentWidth + gap) / (136 + gap))));
+  const cellWidth = Math.max(0, Math.floor((contentWidth - gap * (fittingColumns - 1)) / fittingColumns));
+  // Phones: portrait 3:4, falling back toward square when the crowd area is
+  // short. Tablets: landscape 4:3. Either way the clamp has the last word.
+  const portrait = clamp === COMPACT_CLAMP;
+  const wantedHeight = portrait
+    ? Math.min(MAX_PORTRAIT_CROWD_HEIGHT, Math.floor((cellWidth * 4) / 3))
+    : Math.min(MAX_LANDSCAPE_CROWD_HEIGHT, Math.max(MIN_CROWD_TILE_HEIGHT, Math.round(cellWidth * 0.75)));
+  const crowdTile = clampSize(cellWidth, Math.min(wantedHeight, Math.max(0, crowdViewportHeight - gap)), clamp);
+  const tileWidth = crowdTile.width;
+  const tileHeight = crowdTile.height;
+  // A short crowd area narrows the clamped tile below its cell. The stage lays
+  // tiles out by wrapping, so count the columns those narrower tiles fill.
+  const crowdColumns = tileWidth > 0 && tileWidth < cellWidth
+    ? Math.max(fittingColumns, Math.floor((contentWidth + gap) / (tileWidth + gap)))
+    : fittingColumns;
   return {
     duo,
     sideBySide,

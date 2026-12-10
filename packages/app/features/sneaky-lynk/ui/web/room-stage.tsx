@@ -17,10 +17,12 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
+import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Scan, Smile, Zap } from "lucide-react";
 
 import { createPortal } from "react-dom";
 import { SidePanel, SquareAvatar } from "./room-panels";
+import { useRoomUIStore } from "../../stores/room-ui-store";
+import { useShowsWholePicture, useVideoFitStore } from "../../stores/video-fit-store";
 import { PLANS } from "@dvnt/app/lib/subscription/plans";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
@@ -434,9 +436,15 @@ export function StageTile({
   // MoQ exposes no camera orientation metadata to the web watcher. A blanket
   // transform would break upright cameras, so correction is per remote tile.
   const [rotation, setRotation] = useState(0);
-  // Presentation only: neither this preference nor rotation can recreate the
+  // "Show whole picture" (03-system section 3): contain instead of cover for
+  // this person, in this viewer's room only, kept for the rest of the Lynk.
+  // Presentation only: neither this choice nor rotation can recreate the
   // MoQ canvas ref or change capture, subscriptions, or another person's view.
-  const [fitVideo, setFitVideo] = useState(false);
+  // The snapshot is set at room lookup, before the stage shows. Should a tile
+  // render earlier, its choice is scoped to "" and does not carry into the room.
+  const roomId = useRoomUIStore((state) => state.roomSnapshot?.id ?? "");
+  const fitVideo = useShowsWholePicture(roomId, tile.key);
+  const toggleWholePicture = useVideoFitStore((state) => state.toggle);
   const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
   const hasVideo = tile.isCameraOn && (!!canvasPath || !!tile.videoStream);
   const canRotate = !!canvasPath && !tile.isLocal && tile.isCameraOn;
@@ -500,13 +508,13 @@ export function StageTile({
         {hasVideo ? (
           <button
             type="button"
-            aria-label={`Fit ${tile.name}'s full video`}
+            aria-label={`Show ${tile.name}'s whole picture`}
             aria-pressed={fitVideo}
-            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
-            onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            title="Show whole picture · only changes your view"
+            onClick={() => toggleWholePicture(roomId, tile.key)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
           >
-            {fitVideo ? "Fill" : "Fit"}
+            <Scan size={16} aria-hidden="true" />
           </button>
         ) : null}
         {canRotate ? (
@@ -562,7 +570,7 @@ export function StageTile({
           muted={tile.isLocal}
           mirror={tile.isLocal}
           registerCapturePreview={tile.isLocal ? tile.registerCapturePreview : undefined}
-          className={`absolute inset-0 h-full w-full bg-[#0b0d14] ${fitVideo ? "object-contain" : "object-cover"}`}
+          className={`absolute inset-0 h-full w-full ${fitVideo ? "bg-black object-contain" : "bg-[#0b0d14] object-cover"}`}
         />
       ) : null}
       {/* Reversed so the touch affordance holds the corner and comes first for

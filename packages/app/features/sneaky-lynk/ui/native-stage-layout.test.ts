@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { nativeRoomStageLayout } from "./native-stage-layout.ts";
+import { COMPACT_CLAMP, holdsClamp, REGULAR_CLAMP } from "./tile-aspect.ts";
 
 // Dimensions are the remaining stage rectangle, not the whole screen.
 const stages = [
@@ -79,3 +80,50 @@ test("duo equal regions never round beyond odd-sized containers", () => {
     }
   }
 });
+
+test("every host and crowd tile holds the stage's aspect clamp, both ways (WS-2)", () => {
+  const sizes = [[320, 290], [366, 540], [390, 490], [390, 600], [430, 700], [667, 140], [756, 170], [768, 740], [768, 900], [1024, 480], [1024, 700], [1366, 900]];
+  for (const [width, height] of sizes) {
+    const clamp = width >= 700 ? REGULAR_CLAMP : COMPACT_CLAMP;
+    for (const hostCount of [1, 2]) {
+      for (const attendees of [0, 1, 6, 12, 48]) {
+        const result = nativeRoomStageLayout(width, height, hostCount, attendees);
+        const where = `${width}x${height}, ${hostCount} hosts, ${attendees} guests`;
+        for (const tile of result.host.tiles) assert.ok(holdsClamp(tile, clamp), `${where}: host ${tile.width}x${tile.height}`);
+        if (attendees > 0) {
+          assert.ok(holdsClamp({ width: result.tileWidth, height: result.tileHeight }, clamp), `${where}: guest ${result.tileWidth}x${result.tileHeight}`);
+        }
+      }
+    }
+  }
+});
+
+test("phones draw portrait or square guests and hosts; tablets draw landscape ones", () => {
+  const phone = nativeRoomStageLayout(390, 600, 1, 6);
+  assert.ok(phone.tileHeight >= phone.tileWidth, `phone guest ${phone.tileWidth}x${phone.tileHeight}`);
+  assert.ok(phone.host.tiles[0].height >= phone.host.tiles[0].width, "phone host is square or portrait");
+  const phoneTwoHosts = nativeRoomStageLayout(390, 600, 2, 6);
+  for (const tile of phoneTwoHosts.host.tiles) assert.ok(tile.height > tile.width, `phone co-host ${tile.width}x${tile.height}`);
+  const tablet = nativeRoomStageLayout(768, 900, 2, 6);
+  for (const tile of tablet.host.tiles) assert.ok(tile.width > tile.height, `tablet host ${tile.width}x${tile.height}`);
+  assert.ok(tablet.tileWidth > tablet.tileHeight, `tablet guest ${tablet.tileWidth}x${tablet.tileHeight}`);
+});
+
+test("a short crowd area keeps clamped tiles in whole columns that the wrapping stage can hold", () => {
+  for (const [width, height] of [[390, 300], [390, 330], [320, 290], [430, 360], [366, 420]]) {
+    for (const guests of [3, 12, 48]) {
+      const result = nativeRoomStageLayout(width, height, 1, guests);
+      const where = `${width}x${height}, ${guests} guests`;
+      const rowWidth = result.tileWidth * result.crowdColumns + result.gap * (result.crowdColumns - 1);
+      const contentWidth = result.crowdRegionWidth - 24;
+      assert.ok(rowWidth <= contentWidth, `${where}: ${result.crowdColumns} columns of ${result.tileWidth} fit ${contentWidth}`);
+      // flexWrap puts as many tiles on a row as fit; crowdColumns must be that count.
+      const wrapped = Math.floor((contentWidth + result.gap) / (result.tileWidth + result.gap));
+      assert.equal(result.crowdColumns, wrapped, `${where}: layout says ${result.crowdColumns} columns, wrapping gives ${wrapped}`);
+      assert.ok(result.tileHeight <= result.crowdViewportHeight, `${where}: one full row is visible`);
+      assert.ok(holdsClamp({ width: result.tileWidth, height: result.tileHeight }, COMPACT_CLAMP), `${where}: ${result.tileWidth}x${result.tileHeight}`);
+      assert.ok(result.tileWidth > 0 && result.tileHeight > 0, `${where}: tiles are not empty`);
+    }
+  }
+});
+

@@ -67,8 +67,7 @@ export function VideoTile({
       {/* Video Stream or Avatar Fallback */}
       {isCameraOn && videoTrack?.stream ? (
         <RTCView
-          // @ts-expect-error - RTCView types may vary between versions
-          stream={videoTrack.stream}
+          mediaStream={videoTrack.stream}
           style={{ flex: 1 }}
           objectFit="cover"
           mirror={isLocal}

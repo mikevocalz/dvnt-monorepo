@@ -11,7 +11,9 @@ import type { EventWaitingStatus } from "@dvnt/app/features/sneaky-lynk/hooks/us
  * - ServerRoom: uses useVideoRoom for full Fishjam room management
  */
 
-import { isRoomModerator, participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { useVideoFitStore } from "@dvnt/app/features/sneaky-lynk/stores/video-fit-store";
+import { showsWholePicture, videoObjectFit } from "@dvnt/app/features/sneaky-lynk/ui/tile-aspect";
 import {
   View,
   Text,
@@ -1058,6 +1060,12 @@ function ServerRoom({
   const showToast = useUIStore((s) => s.showToast);
   const authUser = useAuthStore((s) => s.user);
   const endRoomHistory = useLynkHistoryStore((s) => s.endRoom);
+  // "Show whole picture": this viewer's per-person fit, kept for the rest of this Lynk.
+  const wholePictureRoom = useVideoFitStore((s) => s.roomId);
+  const wholePictureIds = useVideoFitStore((s) => s.personIds);
+  const toggleWholePicture = useVideoFitStore((s) => s.toggle);
+  const wholePicture = { roomId: wholePictureRoom, personIds: wholePictureIds };
+  const fitFor = (personId: string) => videoObjectFit(showsWholePicture(wholePicture, id, personId));
 
   // VisionCamera permissions for native camera fallback
   const { hasPermission: hasCamPermission, requestPermission: requestCamPermission } = useCameraPermission();
@@ -2323,6 +2331,7 @@ function ServerRoom({
     stream: localStream ?? undefined,
     isHandRaised,
     isFrontCamera: videoRoom.isFrontCamera,
+    objectFit: fitFor(localUser.id),
   });
 
   // Remote peers - exclude local user to prevent duplicates
@@ -2341,6 +2350,7 @@ function ServerRoom({
       broadcast: p.broadcast,
       stream: p.videoStream,
       isHandRaised: !!raisedHands[peerId],
+      objectFit: fitFor(peerId),
     });
   });
 
@@ -2396,11 +2406,9 @@ function ServerRoom({
         onChat={handleChat}
         onCloseChat={handleCloseChat}
         onEjectDismiss={handleEjectDismiss}
-        onParticipantPress={
-          isRoomModerator(moderationRole)
-            ? handleParticipantPress
-            : undefined
-        }
+        // Every viewer can open a tile: "Show whole picture" is for everyone,
+        // and the sheet shows moderator rows only to a host or co-host.
+        onParticipantPress={handleParticipantPress}
         onMuteAll={isHost ? handleToggleMuteAll : undefined}
         allMuted={allMuted}
         // Share is host + co-host only. Matches the product intent:
@@ -2556,6 +2564,17 @@ function ServerRoom({
             return current
               ? { userId: current.id, user: current.user, role: current.role, isMicOn: current.isMicOn }
               : null;
+          })()}
+          wholePicture={(() => {
+            const current = allParticipants.find(
+              (member) => member.id === actionTarget?.id,
+            );
+            return current && current.isCameraOn
+              ? {
+                  on: showsWholePicture(wholePicture, id, current.id),
+                  onToggle: () => toggleWholePicture(id, current.id),
+                }
+              : undefined;
           })()}
           onMute={handleMutePeer}
           onUnmute={handleUnmutePeer}

@@ -300,4 +300,30 @@ for (const leg of [
 }
 console.log("8. OK — one reaction renderer per leg");
 
+// --- 9. Every native video view gets its stream and an explicit fit ---------
+// Fishjam's RTCView reads `mediaStream` and turns it into the native
+// `streamURL` (@fishjam-cloud/react-native-client dist/overrides/RTCView.js).
+// A tile that passes `stream` instead hands the native view no stream and
+// draws nothing, and the old `@ts-expect-error` hid that from typecheck.
+// objectFit must be explicit: Android's native view defaults to aspect-fit
+// (react-native-webrtc WebRTCView.java) while iOS defaults to cover, so a
+// missing prop draws bars on one platform only. Behaviour is covered by
+// scripts/test-lynk-video-fill.cjs; this keeps new call sites honest.
+const rtcFiles = execFileSync("git", ["grep", "-l", "-E", "<RTC(PIP)?View", "--", "packages", "apps"], { cwd: root, encoding: "utf8" })
+  .split("\n").filter((p) => /\.(t|j)sx$/.test(p) && !p.startsWith("apps/web/src/platform/"));
+let rtcViews = 0;
+for (const rel of rtcFiles) {
+  const src = strip(read(rel));
+  for (const match of src.matchAll(/<RTC(?:PIP)?View\b([\s\S]*?)\/?>/g)) {
+    rtcViews += 1;
+    const props = match[1];
+    assert.ok(/\bmediaStream=/.test(props), `${rel}: an RTCView without mediaStream renders no video`);
+    assert.ok(!/(^|\s)stream=/.test(props), `${rel}: RTCView takes mediaStream, not stream`);
+    assert.ok(/\bobjectFit=/.test(props), `${rel}: RTCView needs an explicit objectFit (Android defaults to aspect-fit, iOS to cover)`);
+  }
+  assert.ok(!/@ts-expect-error[^\n]*RTCView/.test(read(rel)), `${rel}: no @ts-expect-error on an RTCView prop`);
+}
+assert.ok(rtcViews >= 6, `found ${rtcViews} RTCView call sites; the scan is looking in the wrong place`);
+console.log(`9. OK — ${rtcViews} RTCView call sites pass mediaStream and an explicit objectFit`);
+
 console.log("\nverify-lynk: all sections pass");

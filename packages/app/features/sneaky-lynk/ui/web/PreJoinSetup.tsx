@@ -56,7 +56,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
           <div className={roomHasVideo ? "relative aspect-[4/3] w-full" : "relative aspect-video w-full"}>
             {cameraReady && preview.stream ? <video ref={bindPreview} autoPlay playsInline muted aria-label="Your camera preview"
-              className="absolute inset-0 h-full w-full object-contain" style={{ transform: "scaleX(-1)" }} /> :
+              className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} /> :
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-6 pb-10 text-center">
                 <span aria-hidden="true" className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-white/70">
                   {roomHasVideo ? <VideoOff size={24} /> : <Radio size={24} />}

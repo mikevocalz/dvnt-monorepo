@@ -1197,7 +1197,7 @@ async function tileChromeCases(browser,url) {
       await trigger.tap();
       const panel=page.getByRole('dialog',{name:'Video controls for Participant 01'});
       const controls=await panel.count()?panel:tile;
-      const fit=controls.getByRole('button',{name:/Fit Participant 01/});
+      const fit=controls.getByRole('button',{name:/Show Participant 01's whole picture/});
       const rotate=controls.getByRole('button',{name:/Rotate Participant 01/});
       await assertReachable(fit,c.name+' fit');await fit.tap();
       assert.equal(await tile.getAttribute('data-video-fit'),'contain');
@@ -1234,7 +1234,7 @@ async function tileChromeCases(browser,url) {
       assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),0,c.name+': a lowered hand clears the indicator');
 
       const guest=page.locator('[data-tile="publisher-02"]');
-      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Fit Participant 02's full video",exact:true}),guest.getByRole('button',{name:"Rotate Participant 02's video clockwise",exact:true})];
+      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Show Participant 02's whole picture",exact:true}),guest.getByRole('button',{name:"Rotate Participant 02's video clockwise",exact:true})];
       const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
       for(const control of controls)assert.equal((await style(control)).opacity,0,c.name+': tile controls stay off the picture at rest');
       if(c.touch) {

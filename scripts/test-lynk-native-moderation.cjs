@@ -58,6 +58,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
         export const Pressable=({children,onPress,accessibilityLabel,disabled,accessibilityState})=><div role="button" aria-label={accessibilityLabel} aria-disabled={disabled||undefined} aria-busy={accessibilityState?.busy} onClick={disabled?undefined:onPress}>{children}</div>;
         export const TextInput=({value,onChangeText,accessibilityLabel,placeholder})=><input aria-label={accessibilityLabel} placeholder={placeholder} value={value} onInput={event=>onChangeText(event.currentTarget.value)}/>;
         export const Alert={alert:(title,message,buttons)=>f.alerts.push({title,message,buttons})};
+        export const AccessibilityInfo={announceForAccessibility:(message)=>(f.announcements||(f.announcements=[])).push(message)};
         export const BackHandler={addEventListener:(_,listener)=>{f.backListeners.add(listener);return {remove:()=>f.backListeners.delete(listener)}}};
         export const Modal=({visible,children})=>visible?<div role="dialog">{children}</div>:null;
         export const StyleSheet={create:x=>x,absoluteFill:{},absoluteFillObject:{}};export const useWindowDimensions=()=>({width:390,height:844});
@@ -69,7 +70,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
                       : n === "react-native-moq"
                         ? `export const useVideoPlayer=()=>{throw new Error('No live broadcast is allowed in moderation geometry fixture')};`
                         : n === "lucide-react-native"
-                          ? `export const Users=()=>null,Mic=Users,MicOff=Users,Crown=Users,Hand=Users,UserMinus=Users,X=Users,EyeOff=Users,Shield=Users;`
+                          ? `export const Users=()=>null,Mic=Users,MicOff=Users,Crown=Users,Hand=Users,UserMinus=Users,X=Users,EyeOff=Users,Shield=Users,Check=Users,Scan=Users;`
                           : n === "expo-router"
                             ? `export const useRouter=()=>({push:()=>{}});`
                             : n === "@gorhom/bottom-sheet"
@@ -102,6 +103,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
     selected = null,
     events = [],
     rosterVisible = true;
+  const wholePictureIds = new Set();
   const render = () =>
     React.act(async () => {
       const actor = participants.find((p) => p.isLocal);
@@ -153,6 +155,9 @@ const resolve = (n) => require.resolve(n, { paths: deps });
               selected = null;
               events.push(["close"]);
             },
+            wholePicture: target?.isCameraOn
+              ? { on: wholePictureIds.has(target.id), onToggle: () => { events.push(["whole-picture", target.id]); wholePictureIds.add(target.id); } }
+              : undefined,
           }),
         ),
       );
@@ -282,6 +287,40 @@ const resolve = (n) => require.resolve(n, { paths: deps });
       assert.equal(dialog(), null, "departed target clears stale actions");
     }
   }
+  // WS-2: any viewer can open a camera-on tile for "Show whole picture", and
+  // sees no moderator rows unless their role allows them.
+  const beforeWholePicture = participants;
+  for (const role of ["participant", "host"]) {
+    wholePictureIds.clear();
+    participants = [
+      { id: "me", user: { id: "me", username: "Person 0" }, role, isLocal: true, isCameraOn: true, isMicOn: true },
+      { id: "guest-1", user: { id: "guest-1", username: "Person 1" }, role: role === "host" ? "participant" : "host", isLocal: false, isCameraOn: true, isMicOn: true },
+      { id: "guest-2", user: { id: "guest-2", username: "Person 2" }, role: "participant", isLocal: false, isCameraOn: true, isMicOn: true },
+      { id: "guest-3", user: { id: "guest-3", username: "Person 3" }, role: "participant", isLocal: false, isCameraOn: false, isMicOn: true },
+    ];
+    selected = null;
+    events = [];
+    rosterVisible = false;
+    await render();
+    assert.equal(node.querySelector('[data-tile="guest-2"]').disabled, false, `${role}: a camera-on tile opens for everyone`);
+    assert.equal(node.querySelector('[data-tile="me"]').disabled, false, `${role}: your own camera-on tile opens too`);
+    assert.equal(node.querySelector('[data-tile="guest-3"]').disabled, role !== "host", `${role}: a camera-off tile opens only for a moderator`);
+    await click(node.querySelector('[data-tile="guest-2"]'));
+    await render();
+    const item = button("Show whole picture", dialog());
+    assert.ok(item, `${role}: the sheet offers Show whole picture`);
+    assert.equal(!!button("Mute Person 2", dialog()), role === "host", `${role}: moderator rows follow the role`);
+    await click(item);
+    assert.ok(events.some((e) => e[0] === "whole-picture" && e[1] === "guest-2"));
+    assert.ok(events.some((e) => e[0] === "close"), "choosing it closes the sheet");
+    assert.equal(nativeEvents.announcements?.at(-1), "Showing Person 2's whole picture", "the closed sheet still says what changed");
+  }
+  participants = beforeWholePicture;
+  selected = null;
+  events = [];
+  rosterVisible = true;
+  await render();
+
   const tile = fs.readFileSync(
     path.join(rootPath, ui, "VideoGrid.tsx"),
     "utf8",
@@ -300,8 +339,8 @@ const resolve = (n) => require.resolve(n, { paths: deps });
   );
   assert.match(
     screen,
-    /onParticipantPress=\{\s*isRoomModerator\(moderationRole\)/,
-    "production route passes capability-specific handler",
+    /onParticipantPress=\{handleParticipantPress\}/,
+    "production route opens tiles for every viewer; the sheet gates moderator rows",
   );
   assert.match(
     screen,
