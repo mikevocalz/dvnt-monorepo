@@ -20,27 +20,32 @@
  */
 import { useRouter, usePathname } from "solito/navigation";
 import { useWindowDimensions } from "react-native";
-import {
-  Home,
-  Calendar,
-  BookOpen,
-  Search,
-  Heart,
-  MessageCircle,
-  Gamepad2,
-  User,
-  Plus,
-} from "lucide-react";
+import { Plus, type LucideIcon } from "lucide-react";
 import Logo from "@dvnt/app/components/logo";
-import { WebTabBar } from "./web-tab-bar.web";
+import { WEB_NAV_ICONS, WebTabBar } from "./web-tab-bar.web";
 import { WebTopBar } from "./web-top-bar.web";
 import { UnreadBadge } from "./unread-badge";
 import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { useUnreadMessageCount } from "@dvnt/app/lib/hooks/use-messages";
 import { routeOwnsHeader } from "@dvnt/app/lib/web-chrome";
 import { unreadAccessibilityLabel } from "@dvnt/app/lib/badges/unread-badge";
+import {
+  createEntryFor,
+  destinationsFor,
+  selectablePaths,
+  type NavBadgeKey,
+} from "@dvnt/app/lib/navigation/registry";
+import { selectedEntryId } from "@dvnt/app/lib/navigation/shell-model";
+import { color } from "@dvnt/app/lib/theme";
 
-const ACCENT = "#379ED8"; // teal-blue (refined brand)
+const ACCENT = color.cyan;
+const RAIL_ITEMS = destinationsFor("web-rail");
+const RAIL_PATHS = selectablePaths(RAIL_ITEMS, "web");
+const CREATE_PATH = createEntryFor("web-rail")?.paths.web ?? null;
+const BADGE_LABEL: Record<NavBadgeKey, "Activity" | "Messages"> = {
+  activity: "Activity",
+  messages: "Messages",
+};
 const HEADER_FONT = "Republica-Minor"; // the display font (Create CTA)
 // Nav items use a crisp upright system sans — the display font reads slanted and
 // hard on the eye at nav size.
@@ -66,21 +71,15 @@ const CREATE_CSS = `
 @media (prefers-reduced-motion: reduce){ .dvnt-create-btn{ animation:none !important } }
 `;
 
-type NavItem = { href: string; Icon: typeof Home; label: string };
-
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/feed") return pathname === "/feed" || pathname === "/";
-  return pathname === href || pathname.startsWith(href + "/");
-}
-
-function NavRow({ Icon, label, active, expanded, unreadCount, onPress }: NavItem & {
+function NavRow({ Icon, label, badge, active, expanded, unreadCount, onPress }: {
+  Icon: LucideIcon; label: string; badge?: NavBadgeKey;
   active: boolean; expanded: boolean; unreadCount: number; onPress: () => void;
 }) {
   return (
     <button
       onClick={onPress}
       title={label}
-      aria-label={label === "Activity" || label === "Messages" ? unreadAccessibilityLabel(label, unreadCount) : label}
+      aria-label={badge ? unreadAccessibilityLabel(BADGE_LABEL[badge], unreadCount) : label}
       aria-current={active ? "page" : undefined}
       style={{
         display: "flex",
@@ -146,25 +145,13 @@ export function AppShell({
   const showAside = width >= 1280 && !!aside;
   const railW = expanded ? 244 : 78;
 
-  const items: NavItem[] = [
-    { href: "/feed", Icon: Home, label: "Home" },
-    { href: "/events", Icon: Calendar, label: "Events" },
-    { href: "/blog", Icon: BookOpen, label: "Blog" },
-    { href: "/feed/search", Icon: Search, label: "Search" },
-    { href: "/notifications", Icon: Heart, label: "Activity" },
-    { href: "/feed/messages", Icon: MessageCircle, label: "Messages" },
-    // Lands in the same change as /game-night, never before it.
-    { href: "/game-night", Icon: Gamepad2, label: "Game Night" },
-    {
-      // Own profile route directly — ProfileScreen. Going via
-      // /profile/{username} loaded the OTHER-user UserProfileScreen first,
-      // which then router.replace'd to /feed/profile: a two-URL, two-page
-      // flicker on every Profile tap.
-      href: "/feed/profile",
-      Icon: User,
-      label: "Profile",
-    },
-  ];
+  // The site root renders the feed, so Home stays lit there. Deepest match
+  // otherwise: exactly one row is ever selected.
+  const selectedId = selectedEntryId(pathname === "/" ? "/feed" : pathname, RAIL_PATHS);
+  const unread: Record<NavBadgeKey, number> = {
+    activity: badges?.unread ?? 0,
+    messages: messagesUnread,
+  };
 
   return (
     <div
@@ -236,16 +223,22 @@ export function AppShell({
 
         {/* 40px breathing room between the logo and the first nav item. */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 40 }}>
-          {items.map((it) => (
-            <NavRow
-              key={it.href}
-              {...it}
-              active={isActive(pathname, it.href)}
-              expanded={expanded}
-              unreadCount={it.label === "Activity" ? (badges?.unread ?? 0) : it.label === "Messages" ? messagesUnread : 0}
-              onPress={() => router.push(it.href)}
-            />
-          ))}
+          {RAIL_ITEMS.map((entry) => {
+            const href = entry.paths.web;
+            if (href === null) return null;
+            return (
+              <NavRow
+                key={entry.id}
+                Icon={WEB_NAV_ICONS[entry.icon.lucide]}
+                label={entry.label}
+                badge={entry.badge}
+                active={selectedId === entry.id}
+                expanded={expanded}
+                unreadCount={entry.badge ? unread[entry.badge] : 0}
+                onPress={() => router.push(href)}
+              />
+            );
+          })}
         </div>
 
         {/* Spacer pushes Create to the BOTTOM of the rail. */}
@@ -255,7 +248,9 @@ export function AppShell({
             pulsing glow + hover lift), pinned to the bottom with a 20px margin. */}
         <style>{CREATE_CSS}</style>
         <button
-          onClick={() => router.push("/feed/create")}
+          onClick={() => {
+            if (CREATE_PATH) router.push(CREATE_PATH);
+          }}
           title="Create"
           aria-label="Create"
           className="dvnt-create-btn"

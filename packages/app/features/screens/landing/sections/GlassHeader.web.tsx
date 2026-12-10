@@ -22,7 +22,8 @@ import { usePathname, useRouter } from "solito/navigation";
 import Logo from "@dvnt/app/components/logo";
 import { GlassSurface } from "../components/GlassSurface";
 import { HeaderLoginButton } from "./HeaderLoginButton";
-import { HEADER_DRAWER_ID, HeaderDrawer } from "./HeaderDrawer";
+import { HeaderDrawer } from "./HeaderDrawer";
+import { HEADER_DRAWER_ID } from "./header-drawer-id";
 import { clientNav } from "./client-nav";
 import { EASE_SETTLE_CSS, HEADER, LANDING_COLORS } from "../theme";
 

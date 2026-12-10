@@ -16,8 +16,7 @@ import { useRouter } from "solito/navigation";
 import Logo from "@dvnt/app/components/logo";
 import { clientNav } from "./client-nav";
 import { isNavItemCurrent, wrapFocus } from "./focus-wrap";
-
-export const HEADER_DRAWER_ID = "dvnt-header-menu";
+import { HEADER_DRAWER_ID } from "./header-drawer-id";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 

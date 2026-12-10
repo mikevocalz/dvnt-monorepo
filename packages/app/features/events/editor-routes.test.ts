@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const screens = new URL("../routes/screens/(protected)/", import.meta.url);
-const read = (rel: string) =>
-  readFileSync(fileURLToPath(new URL(rel, screens)), "utf8");
+const SCREENS = join(import.meta.dirname, "../routes/screens/(protected)");
+const read = (rel: string) => readFileSync(join(SCREENS, rel), "utf8");
 
 // The legacy editor once kept its own save: it wrote the event row directly,
 // skipped the role check, and stored a device-local image URI as the cover.
