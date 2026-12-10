@@ -92,6 +92,8 @@ async function mountRoomStage() {
           export const Pressable = ({ children, onPress, accessibilityRole }) => <div role={accessibilityRole} onClick={onPress}>{children}</div>;
           export function ScrollView({ children, testID, ...props }) { probe.scrollProps.push({ testID, ...props }); return <div data-testid={testID}>{children}</div>; }
           export const StyleSheet = { create: (styles) => styles };
+          export const Platform = { OS: 'android' };
+          export const AccessibilityInfo = { announceForAccessibility() {} };
           export const useWindowDimensions = () => ({ width: 390, height: 844 });`,
         "react-native-safe-area-context": "export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });",
         "react-native-moq": "export const useVideoPlayer = () => { throw new Error('cameras are off in this fixture'); };",
@@ -120,7 +122,7 @@ const person = (id: string, role = "participant") => ({
   id, user: { id, username: id }, role, isLocal: id === "host", isCameraOn: false, isMicOn: true,
 });
 
-test("every attendee renders in one unvirtualized scroll list, and keyed rows survive reorders and joins", async () => {
+test("every person keeps one tile under one stage parent, and keyed tiles survive reorders and joins", async () => {
   const stage = await mountRoomStage();
   try {
     for (const count of [1, 2, 3, 10, 30]) {
@@ -129,13 +131,12 @@ test("every attendee renders in one unvirtualized scroll list, and keyed rows su
       const tiles = [...stage.node.querySelectorAll("[data-tile]")].map((tile: any) => tile.getAttribute("data-tile"));
       assert.deepEqual(new Set(tiles), new Set(people.map((p) => p.id)), `${count} people: one tile each`);
       assert.equal(tiles.length, count, `${count} people: no duplicates`);
+      // The layout module pages the room (07-handoff section 6); tiles off the
+      // page stay mounted in the same parent, so paging never detaches media.
       const list = stage.node.querySelector('[data-testid="lynk-native-participants"]');
-      assert.equal(!!list, count > 1, `${count} people: attendees sit in the participant scroll list`);
-      if (list) assert.equal(list.querySelectorAll("[data-tile]").length, count - 1, `${count} people: every attendee is in that one list`);
-      assert.equal(stage.node.textContent.match(/Page \d|Next page|Previous page/), null, `${count} people: no page controls`);
+      assert.ok(list, `${count} people: one stage parent`);
+      assert.equal(list.querySelectorAll("[data-tile]").length, count, `${count} people: every person is in that one parent`);
     }
-    assert.ok(stage.scrollProps.length > 0);
-    for (const props of stage.scrollProps) assert.equal(props.removeClippedSubviews, false, "offscreen tiles stay attached while scrolling");
     assert.deepEqual(stage.pagerRenders, [], "the paginated VideoGrid is never used");
 
     // Reorder and grow the roster: each attendee keeps its DOM node (and so its media tile).
