@@ -5,7 +5,6 @@
  * Draft auto-saves on every field change. User can resume after app restart.
  */
 
-import { isSpicyEventType } from "../events/event-spicy";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { mmkvStorage } from "@dvnt/app/lib/mmkv-zustand";
@@ -197,6 +196,7 @@ interface DraftFields {
   flyerFallbackImage: string | null;
   eventType: EventType | null;
   disclaimers: string;
+  // The organizer’s choice, not the effective rating required by the category.
   isNsfw: boolean;
 }
 
@@ -460,14 +460,12 @@ export const useCreateEventStore = create<CreateEventState>()(
       setFlyerFallbackImage: (v) => set({ flyerFallbackImage: v }),
       setEventType: (v) => set((s) => ({
         eventType: v,
-        ...(isSpicyEventType(v) ? { isNsfw: true } : {}),
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) &&
-          isSensitiveAttendanceEvent({ eventType: v,
-        ...(isSpicyEventType(v) ? { isNsfw: true } : {}), lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
+          isSensitiveAttendanceEvent({ eventType: v, lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
           ? { showAttendees: false } : {}),
       })),
       setDisclaimers: (v) => set({ disclaimers: v }),
-      setIsNsfw: (v) => set((s) => ({ isNsfw: v || isSpicyEventType(s.eventType) })),
+      setIsNsfw: (v) => set({ isNsfw: v === true }),
       setServerDraftMeta: (id, revision) =>
         set({ serverDraftId: id, serverDraftRevision: revision }),
       setPromoterTemplates: (v) =>
@@ -479,6 +477,9 @@ export const useCreateEventStore = create<CreateEventState>()(
           ...payload,
           showAttendees: payload.showAttendees === true,
           hideAttendees: payload.hideAttendees === true,
+          // Older drafts don't record why Spicy was enabled. Keep a saved
+          // true until the organizer explicitly unchecks it.
+          isNsfw: payload.isNsfw === true,
           // A duplicated draft carries its source event's zone. A draft saved
           // without one (or with a zone Intl does not know) falls back to this
           // device's zone, which is what its wall clock was typed in.
@@ -653,7 +654,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         if (Array.isArray(p.eventImages)) {
           p.eventImages = p.eventImages.filter((u) => !dead(u));
         }
-        return { ...current, ...p, showAttendees: p.showAttendees === true, hideAttendees: p.hideAttendees === true };
+        return { ...current, ...p, showAttendees: p.showAttendees === true, hideAttendees: p.hideAttendees === true, isNsfw: p.isNsfw === true };
       },
       partialize: (state) => ({
         clientRequestId: state.clientRequestId,

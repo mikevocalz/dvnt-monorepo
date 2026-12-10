@@ -358,3 +358,76 @@ test('web edit hydrates a standard opt-out and tracks only an explicit privacy e
   edit.getState().setAttendeeListVisible(false);
   assert.equal(edit.getState().hideAttendees,true);
 });
+
+test('changing from an adult type to Game Night does not carry an automatic Spicy flag through a saved draft', async () => {
+  create.getState().resetDraft();
+  create.getState().setEventType('sex_party');
+  reply = { ok: true, draft: { id: 'rating', revision: 1, payload: {} } };
+  await drafts.saveCurrent();
+  const payload = requests.at(-1).payload;
+  assert.equal(payload.isNsfw, false, 'server drafts save the manual choice, not the category requirement');
+  assert.equal(saved.get('create-event-draft').state.isNsfw, false);
+  create.getState().loadServerDraft(payload, { id: 'rating', revision: 1 });
+  create.getState().setEventType('game_night');
+  assert.equal(create.getState().isNsfw, false);
+});
+
+test('a deliberate Spicy choice survives category changes, server resume, and local resume', async () => {
+  create.getState().resetDraft();
+  create.getState().setEventType('party');
+  create.getState().setIsNsfw(true);
+  for (const type of ['sex_party', 'game_night']) create.getState().setEventType(type);
+  await drafts.saveCurrent();
+  const payload = requests.at(-1).payload;
+  assert.equal(payload.isNsfw, true);
+  create.getState().loadServerDraft(payload, { id: 'rating', revision: 2 });
+  await create.persist.rehydrate();
+  assert.equal(create.getState().isNsfw, true);
+  create.getState().setIsNsfw(false);
+  assert.equal(create.getState().isNsfw, false);
+  create.getState().resetDraft();
+  assert.equal(create.getState().isNsfw, false);
+});
+
+test('actual web rating control locks required types and previews the effective rating before publish', async () => {
+  const { EventContentRatingField, EventContentRatingSummary } =
+    load('packages/app/features/events/create/event-content-rating.web.tsx');
+  const dom = new JSDOM('<!doctype html><div id="rating"></div>', { url: 'https://fixture.invalid' });
+  Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const element = document.getElementById('rating');
+  const view = createRoot(element);
+  create.getState().resetDraft();
+  function Connected() {
+    const state = create();
+    const props = { eventType: state.eventType, organizerChoice: state.isNsfw };
+    return React.createElement(React.Fragment, null,
+      React.createElement(EventContentRatingField, { ...props, onChange: state.setIsNsfw }),
+      React.createElement(EventContentRatingSummary, props));
+  }
+  try {
+    await React.act(async () => view.render(React.createElement(Connected)));
+    const checkbox = element.querySelector('input');
+    const summary = element.querySelector('strong');
+    const hint = document.getElementById(checkbox.getAttribute('aria-describedby'));
+    await React.act(async () => create.getState().setEventType('sex_party'));
+    assert.equal(checkbox.checked, true);
+    assert.equal(checkbox.disabled, true);
+    assert.match(hint.textContent, /Required for this category/);
+    assert.equal(summary.textContent, 'Spicy');
+    assert.equal(create.getState().isNsfw, false);
+    await React.act(async () => create.getState().setEventType('game_night'));
+    assert.equal(checkbox.disabled, false);
+    assert.equal(checkbox.checked, false);
+    assert.equal(summary.textContent, 'Sweet');
+    await React.act(async () => create.getState().setAgeRestriction('21+'));
+    assert.equal(summary.textContent, 'Sweet');
+    await React.act(async () => checkbox.click());
+    assert.equal(create.getState().isNsfw, true);
+    assert.equal(summary.textContent, 'Spicy');
+    await React.act(async () => checkbox.click());
+    assert.equal(summary.textContent, 'Sweet');
+  } finally {
+    await React.act(async () => view.unmount());
+    dom.window.close();
+  }
+});
