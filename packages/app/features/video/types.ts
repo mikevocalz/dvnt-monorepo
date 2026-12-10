@@ -91,6 +91,10 @@ export interface JoinRoomResponse {
      *  displays this; video_join_room is what actually enforces it. */
     endsAt?: string | null;
     fishjamRoomId: string;
+    /** "fishjam-webrtc" when the room runs on the conference. Absent = MoQ. */
+    mediaTransport?: "moq" | "fishjam-webrtc";
+    /** Fishjam app the peer token belongs to (conference rooms). */
+    fishjamAppId?: string;
   };
   token: string;
   peer: {
@@ -142,6 +146,12 @@ export interface Participant {
    * tile is the only thing that narrows it.
    */
   broadcast?: unknown;
+  /**
+   * Conference camera stream (`MediaStream` from
+   * `@fishjam-cloud/react-native-webrtc`) while the participant is on camera.
+   * `unknown` for the same reason as `broadcast`.
+   */
+  videoStream?: unknown;
   isAnonymous?: boolean;
   anonLabel?: string | null;
   isHandRaised?: boolean;

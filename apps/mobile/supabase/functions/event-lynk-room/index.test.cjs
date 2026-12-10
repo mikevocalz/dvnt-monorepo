@@ -438,12 +438,21 @@ test('video_join_room starts the room when a host joins, after the join succeeds
   const join = fs.readFileSync(path.join(__dirname, '../video_join_room/index.ts'), 'utf8');
   assert.match(join, /from "\.\.\/_shared\/event-lynk-start\.ts"/);
   assert.match(join, /from "\.\.\/_shared\/event-lynk-host\.ts"/);
-  const tokenStored = join.indexOf('.from("video_room_tokens")');
   const hostCheck = join.indexOf('isEventLynkHost(supabase,');
-  const start = join.indexOf('startEventLynk(supabase,');
   const standing = join.indexOf('resolveCreatorStanding(supabase, userId)');
-  assert.ok(hostCheck > 0 && standing > hostCheck && tokenStored > standing && start > tokenStored,
-    'host standing is checked before media; automatic start waits until the peer token exists');
+  assert.ok(hostCheck > 0 && standing > hostCheck, 'host standing is checked before media');
+  // Conference rooms: the start follows a successful grant (a minted peer token).
+  const granted = join.indexOf('if (!grant.ok)');
+  const conferenceStart = join.indexOf('startEventLynk(supabase,', granted);
+  assert.ok(granted > standing && conferenceStart > granted && conferenceStart < join.indexOf('return jsonResponse', granted),
+    'automatic start on the conference waits until the peer token exists');
+  // MoQ rooms: the start follows the stored peer token.
+  const tokenStored = join.indexOf('.from("video_room_tokens")');
+  if (tokenStored > 0) {
+    assert.ok(join.indexOf('startEventLynk(supabase,', tokenStored) > tokenStored,
+      'automatic start on MoQ waits until the peer token exists');
+  }
+  // Behaviour for the conference path: video_join_room/conference.test.cjs.
 });
 
 test('the migration marks events already in progress live and leaves future ones scheduled', () => {

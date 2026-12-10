@@ -37,6 +37,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLynkBroadcast } from "@dvnt/app/lib/lynk/useLynkBroadcast.native";
+import { useLynkConference } from "@dvnt/app/lib/lynk/useLynkConference.native";
+import type { LynkState } from "@dvnt/app/lib/lynk/lynkState";
 import { isPublisherRole } from "@dvnt/app/features/sneaky-lynk/publish-roles";
 import { AppState, type AppStateStatus } from "react-native";
 import { videoApi } from "../api";
@@ -58,6 +60,28 @@ import type {
 
 import { useRoomLifecycle } from "../useRoomLifecycle";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+
+/** What the room needs from either transport. */
+interface RoomMedia {
+  state: LynkState;
+  error: string | null;
+  isLive: boolean;
+  cameraEnabled: boolean;
+  micEnabled: boolean;
+  cameraError: string | null;
+  microphoneError: string | null;
+  captureError: string | null;
+  retryCapture: () => void;
+  setCameraEnabled: (on: boolean) => void;
+  setMicEnabled: (on: boolean) => void;
+  end: () => void;
+  goLive: () => Promise<void>;
+  isFrontCamera: boolean;
+  flip: () => void | Promise<void>;
+}
+
+// The conference publishes as soon as it is joined; there is no go-live step.
+const conferenceGoLive = async () => {};
 
 interface UseVideoRoomOptions {
   roomId: string;
@@ -110,11 +134,28 @@ export function useVideoRoom({
   // token and the host was hosting people who could see and hear but could
   // never be seen or heard.
   const canPublish = admitted && isPublisherRole(localRole);
-  const media = useLynkBroadcast(admitted ? roomId : undefined, canPublish);
 
   // The roster carries identity for remote tiles (MoQ paths carry none).
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [rosterState, setRosterState] = useState({ key: "", ready: false, error: false });
+
+  // A fishjam-webrtc room runs the conference; a room still on MoQ keeps MoQ
+  // until it ends. Both hooks are always mounted; only one is given a room.
+  const conferenceGrant = store.lynkConference;
+  const onConference = admitted && !!conferenceGrant;
+  const moq = useLynkBroadcast(admitted && !conferenceGrant ? roomId : undefined, canPublish && !conferenceGrant);
+  const localUserId = store.localUser?.id;
+  const authorizedPeerIds = members
+    .filter((m) => m.status === "active" && m.userId !== localUserId && isPublisherRole(m.role) && !!m.rtcPeerId)
+    .map((m) => m.rtcPeerId as string).sort().join("\n");
+  const conference = useLynkConference({
+    grant: onConference ? conferenceGrant : null,
+    canPublish: canPublish && onConference,
+    authorizedPeerIds,
+  });
+  const media: RoomMedia = onConference
+    ? { ...conference, goLive: conferenceGoLive }
+    : { ...moq, isFrontCamera: moq.cameraTrack.position !== "back", flip: () => moq.cameraTrack.flip() };
 
   // ── Internal refs (timers, subscriptions) ───────────────────────────
   const unsubscribeEventsRef = useRef<(() => void) | null>(null);
@@ -161,8 +202,8 @@ export function useVideoRoom({
   }, [media.micEnabled, media.microphoneError, canPublish, getStore]);
 
   useEffect(() => {
-    getStore().setFrontCamera(media.cameraTrack.position !== "back");
-  }, [media.cameraTrack.position, getStore]);
+    getStore().setFrontCamera(media.isFrontCamera);
+  }, [media.isFrontCamera, getStore]);
 
   // ── Connection state sync ───────────────────────────────────────────
   // Deps: one primitive transport state. Store bails out if unchanged.
@@ -319,7 +360,10 @@ export function useVideoRoom({
     setRosterState({ key, ready: false, error: false });
 
     try {
-      const result = await videoApi.joinRoom(roomId, anonymousRef.current, attempt);
+      const result = await videoApi.joinRoom(roomId, anonymousRef.current, {
+        isCurrent: attempt?.isCurrent,
+        mediaTransportVersion: 1,
+      });
       if (epoch !== joinEpoch.current || key !== admissionKeyRef.current) return false;
       // Stop/background can invalidate a full-room retry without unmounting.
       // Never publish a late admission. Cleanup remains inside the caller's
@@ -343,6 +387,17 @@ export function useVideoRoom({
       // The server's session deadline. Stored, not interpreted — the client
       // timer counts down to it and video_join_room enforces it.
       getStore().setServerEndsAt(room.endsAt ?? null);
+
+      if (room.mediaTransport === "fishjam-webrtc") {
+        if (!room.fishjamAppId || !result.data!.token) {
+          getStore().setConnectionStatus("error", "Video is not ready");
+          onErrorRef.current?.("Video is not ready. Try joining again.");
+          return false;
+        }
+        getStore().setLynkConference({ appId: room.fishjamAppId, token: result.data!.token, peerId: peer.id });
+      } else {
+        getStore().setLynkConference(null);
+      }
 
       // Update store with room + localUser
       const s = getStore();
@@ -487,13 +542,11 @@ export function useVideoRoom({
     }
     cameraSwitchInFlightRef.current = true;
     try {
-      // `flip()` is the whole camera-switch API on this transport: it swaps the
-      // capture position in native code and the published track follows. The
-      // old Fishjam path had to enumerate devices and call selectCamera(id)
-      // because its deprecated _switchCamera() read an unset facingMode — none
-      // of that applies here. Note the camera is a device SINGLETON: flipping
-      // affects every consumer in the process.
-      mediaRef.current.cameraTrack.flip();
+      // MoQ: `flip()` swaps the capture position in native code and the
+      // published track follows; the camera is a device singleton. Conference:
+      // selectCamera on the other-facing device, and the SDK replaces the
+      // published track (react-client useTrackManager.selectDevice).
+      await mediaRef.current.flip();
       // Optimistic; the position effect above reconciles from the track itself.
       getStore().setFrontCamera(!getStore().isFrontCamera);
     } catch (error) {
@@ -554,20 +607,22 @@ export function useVideoRoom({
   // ── Participants sync ──────────────────────────────────────────────
   // Roster (identity, role, hand) × live MoQ publishers (media), joined on the
   // peer id both sides derive from the user. See `lynk-participants.ts`.
+  const conferenceRemote = onConference ? conference.remote : undefined;
   useEffect(() => {
     getStore().setParticipants(
       mergeParticipants({
         members,
-        publishers: media.coPublishers.map((p) => ({
+        publishers: moq.coPublishers.map((p) => ({
           peerId: p.peerId,
           broadcast: p.broadcast,
           hasVideo: p.broadcast.videoTracks.length > 0,
           hasAudio: p.broadcast.audioTracks.length > 0,
         })),
         localUserId: getStore().localUser?.id,
+        conference: conferenceRemote,
       }),
     );
-  }, [members, media.coPublishers, getStore]);
+  }, [members, moq.coPublishers, conferenceRemote, getStore]);
 
   // ── App state listener ─────────────────────────────────────────────
   // One-time subscription. Reads connection status from store.
@@ -639,8 +694,11 @@ export function useVideoRoom({
     // `screenShare` (raw Fishjam hook objects) are gone: capture state is in
     // the store, and MoQ screen share is a separate out-of-process broadcast
     // that nothing publishes yet.
-    /** Bind to `<PublisherView camera={...} />` for the local preview. */
-    cameraTrack: media.cameraTrack,
+    /** MoQ rooms: bind to `<PublisherView camera={...} />` for the local preview. */
+    cameraTrack: onConference ? null : moq.cameraTrack,
+    /** Conference rooms: own camera stream for `<RTCView>`. */
+    localStream: onConference ? conference.localStream : null,
+    onConference,
     /** Humane transport state — drives "Connecting…" / "Reconnecting…" copy. */
     mediaState: media.state,
     mediaError: media.error,

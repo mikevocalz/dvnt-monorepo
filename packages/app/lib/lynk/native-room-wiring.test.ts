@@ -36,12 +36,15 @@ test("native room and account switches own separate component lifetimes", () => 
 test("native media cannot mint before this account and room receive admission", () => {
   assert.match(hook, /const admitted = admittedKey === admissionKey && !!owner/);
   assert.match(hook, /const canPublish = admitted && isPublisherRole\(localRole\)/);
-  assert.match(hook, /useLynkBroadcast\(admitted \? roomId : undefined, canPublish\)/);
+  // MoQ rooms: no room id and no publish until admitted to a room without a conference grant.
+  assert.match(hook, /useLynkBroadcast\(admitted && !conferenceGrant \? roomId : undefined, canPublish && !conferenceGrant\)/);
+  // Conference rooms: no grant reaches the provider before admission.
+  assert.match(hook, /const onConference = admitted && !!conferenceGrant/);
+  assert.match(hook, /grant: onConference \? conferenceGrant : null,\s+canPublish: canPublish && onConference/);
 });
 
 test("native MoQ room never schedules an unused legacy Fishjam token rotation", () => {
   assert.doesNotMatch(hook, /videoApi\.refreshToken|scheduleTokenRefresh|currentJtiRef/);
-  assert.match(hook, /useLynkBroadcast\(admitted \? roomId : undefined, canPublish\)/);
   const leave = hook.slice(hook.indexOf("const leave = useCallback("), hook.indexOf("// ── Media toggles"));
   assert.match(leave, /\+\+joinEpoch.current/);
   assert.match(leave, /setAdmittedKey\(null\)/);

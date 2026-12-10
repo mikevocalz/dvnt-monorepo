@@ -52,6 +52,7 @@ import { useCamera, useMicrophone } from "react-native-moq";
 import { RoomConnectionNotice } from "@dvnt/app/features/sneaky-lynk/ui/RoomConnectionNotice";
 import { CaptureErrorBanner } from "@dvnt/app/features/sneaky-lynk/ui/CaptureErrorBanner";
 import { RoomVideo } from "@dvnt/app/features/sneaky-lynk/ui/RoomVideo";
+import { LynkConferenceProvider } from "@dvnt/app/lib/lynk/LynkConferenceProvider.native";
 import { useVideoRoom } from "@dvnt/app/features/video";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -662,10 +663,12 @@ function SneakyLynkRoomScreenContent({
       onJoin={handleJoin} onBack={handleBack} />;
   }
   if (isServerRoom && reviewedJoin) {
-    return <ServerRoom key={entryKey} id={id} paramTitle={paramTitle}
-      roomHasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo} anonymous={reviewedJoin.anonymous}
-      initialCameraOn={reviewedJoin.cameraOn} initialMicOn={reviewedJoin.micOn}
-      initialRoom={currentLookup?.room ?? null} billing={billing} />;
+    return <LynkConferenceProvider key={entryKey}>
+      <ServerRoom key={entryKey} id={id} paramTitle={paramTitle}
+        roomHasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo} anonymous={reviewedJoin.anonymous}
+        initialCameraOn={reviewedJoin.cameraOn} initialMicOn={reviewedJoin.micOn}
+        initialRoom={currentLookup?.room ?? null} billing={billing} />
+    </LynkConferenceProvider>;
   }
   return <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />;
 }
@@ -2301,9 +2304,10 @@ function ServerRoom({
 
   // ── Build flat VideoParticipant[] for VideoGrid ──────────────────
   const remotePeers = videoRoom.participants || [];
-  // MoQ has no local MediaStream — the preview is the capture track itself,
-  // rendered by `<PublisherView>` inside RoomVideo.
+  // Conference rooms preview our own camera stream through RTCView. MoQ rooms
+  // preview the capture track itself, through `<PublisherView>`.
   const localCamera = videoRoom.cameraTrack;
+  const localStream = videoRoom.localStream;
 
   const allParticipants: VideoParticipant[] = [];
 
@@ -2316,6 +2320,7 @@ function ServerRoom({
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
     localCamera,
+    stream: localStream ?? undefined,
     isHandRaised,
     isFrontCamera: videoRoom.isFrontCamera,
   });
@@ -2334,6 +2339,7 @@ function ServerRoom({
       isCameraOn: p.isCameraOn || false,
       isMicOn: p.isMicOn || false,
       broadcast: p.broadcast,
+      stream: p.videoStream,
       isHandRaised: !!raisedHands[peerId],
     });
   });

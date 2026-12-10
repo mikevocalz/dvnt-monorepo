@@ -63,6 +63,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
       const useMicrophonePermission=()=>({hasPermission:f.micPermission,requestPermission:async()=>{const result=f.micPending?await f.micPending:true;f.micPermission=result;return result}});
       const useCamera=({enabled})=>{useEffect(()=>{f.preview=enabled;if(enabled)f.cameraStarts++;return()=>{f.preview=false}},[enabled]);return {track:true}};
       const RoomVideo=()=> <div data-camera-preview/>;
+      const LynkConferenceProvider=({children})=>children;
       const Linking={openSettings:async()=>{}};
       const getLynkDisplayName=()=> 'Lynk',normalizeSneakyAnonLabel=label=>label;
       const sneakyLynkApi={getRoomById:f.lookup},getRoomEntryIdentity=f.readIdentity;

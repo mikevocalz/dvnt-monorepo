@@ -1,0 +1,110 @@
+// Runs the real video_join_room handler for a fishjam-webrtc room with a
+// synthetic database. The provider call is replaced; nothing leaves the process.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const transpile = file => ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const load = (file, extra = {}) => {
+  const exports = {};
+  vm.runInNewContext(transpile(path.join(__dirname, file)), { exports, Error, Number, String, console: { error() {} }, ...extra });
+  return exports;
+};
+const host = load('../_shared/event-lynk-host.ts');
+const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
+const rtcMedia = require('../_shared/lynk-rtc-media.ts');
+
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {} } = {}) {
+  const calls = { provision: 0, start: 0, admit: 0 };
+  let handler;
+  const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
+    room_kind: 'lynk', is_public: false, has_video: false, app_only: true, max_participants: 50,
+    media_transport: 'fishjam-webrtc', title: 'Late show' };
+  const event = { id: 9, host_id: 'event-owner', lynk_room_id: room.uuid };
+  const db = {
+    rpc: async name => {
+      if (name === 'check_rate_limit') return { data: true };
+      if (name === 'is_user_banned_from_room') return { data: false };
+      if (name === 'lynk_admit_member_atomic') { calls.admit++; return { data: { ok: true, memberRole: admittedRole, isAnonymous: false } }; }
+      return { data: null };
+    },
+    from: table => {
+      const filters = [];
+      const rows = table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : [];
+      const result = async () => ({ data: rows.find(row => filters.every(f => f(row))) ?? null, error: null });
+      const q = { select: () => q, limit: () => q,
+        eq: (k, value) => { filters.push(row => !(k in row) || row[k] === value); return q; },
+        in: (k, values) => { filters.push(row => !(k in row) || values.includes(row[k])); return q; },
+        single: result, maybeSingle: result };
+      return q;
+    },
+  };
+  const chain = { uuid() { return this; }, optional() { return this; }, default() { return this; }, max() { return this; } };
+  vm.runInNewContext(transpile(path.join(__dirname, 'index.ts')), {
+    exports: {}, Date, Error, Response, AbortSignal, console: { log() {}, warn() {}, error() {} },
+    Deno: { env: { get: () => 'fixture' }, serve: fn => { handler = fn; } },
+    require: name => {
+      if (name.includes('supabase-js')) return { createClient: () => db };
+      if (name.includes('/zod@')) return { z: { string: () => chain, boolean: () => chain, literal: () => chain, object: () => ({ safeParse: data => ({ success: true, data }) }) } };
+      if (name.includes('verify-session')) return { verifySessionDetailed: async () => ({ ok: true, userId }) };
+      if (name === '../_shared/lynk-rtc-media.ts') return {
+        ...rtcMedia,
+        provisionLynkRtc: async params => {
+          calls.provision++;
+          assert.equal(params.maxParticipants, 50);
+          return { ok: true, roomId: 'provider-room', peerId: 'provider-peer', token: 'peer-token', role: admittedRole };
+        },
+      };
+      if (name.includes('verified-admission')) return { resolveVerifiedAdmission: async () => ({ state: 'allowed' }) };
+      if (name.includes('event-access')) return { resolveEventRoomAccess: async () => linked
+        ? { ok: true, linked: true, endsAt: null, event }
+        : { ok: true, linked: false, endsAt: null, event: null } };
+      if (name.includes('event-lynk-host')) return host;
+      if (name.includes('event-lynk-start')) return { startEventLynk: async () => { calls.start++; return { ok: true }; } };
+      if (name.includes('lynk-seat-recovery')) return seatRecovery;
+      if (name.includes('creator-standing')) return { resolveCreatorStanding: async () => ({ state: 'allowed' }), creatorStandingRefusal: () => ({}) };
+      return {};
+    },
+  });
+  return { calls, run: async () => (await handler(new Request('http://fixture', { method: 'POST',
+    headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: room.uuid, ...body }) }))).json() };
+}
+
+test('the app joins an event room on the conference and the host starts the event', async () => {
+  const h = fixture({ body: { platform: 'ios', mediaTransportVersion: 1 } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.token, 'peer-token');
+  assert.equal(result.data.peer.id, 'provider-peer');
+  assert.equal(result.data.room.mediaTransport, 'fishjam-webrtc');
+  assert.equal(result.data.room.fishjamAppId, 'fixture');
+  assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, 1]);
+});
+
+test('a guest on Android gets a conference grant and never starts the event', async () => {
+  const h = fixture({ userId: 'guest', admittedRole: 'participant', body: { platform: 'android', mediaTransportVersion: 1 } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.peer.role, 'participant');
+  assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
+});
+
+test('an audio-only, app-only room that no event links to still runs on the conference', async () => {
+  const h = fixture({ linked: false, userId: 'event-owner', body: { platform: 'ios', mediaTransportVersion: 1 } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
+});
+
+test('a build without the conference path is refused before it takes a seat or a token', async () => {
+  for (const body of [{ platform: 'ios' }, { platform: 'android' }, {}]) {
+    const h = fixture({ body });
+    const result = await h.run();
+    assert.equal(result.error.detail.reason, 'room_media_upgrade');
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [0, 0, 0]);
+  }
+});

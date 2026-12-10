@@ -19,6 +19,8 @@ export interface PublisherLike {
   peerId: string;
   /** Native only — the `BroadcastInfo` its tile renders. */
   broadcast?: unknown;
+  /** Conference only — the camera stream its tile renders. */
+  videoStream?: unknown;
   /** Track presence drives the camera/mic indicators. */
   hasVideo?: boolean;
   hasAudio?: boolean;
@@ -44,12 +46,35 @@ export function peerIdForMember(
  * The local user is excluded — the screen renders its own preview from the
  * capture track, not from a subscription to itself.
  */
+/** Conference media for one Fishjam peer (see useLynkConference). */
+export interface ConferencePeerLike {
+  video: unknown | null;
+  hasAudio: boolean;
+}
+
 export function mergeParticipants(input: {
   members: RoomMember[];
   publishers: PublisherLike[];
   localUserId?: string;
+  /**
+   * Conference rooms: media by Fishjam peer id. A member is matched through
+   * the roster's `rtcPeerId`, which video_join_room commits for that member
+   * only. When set, MoQ publishers are ignored.
+   */
+  conference?: ReadonlyMap<string, ConferencePeerLike>;
 }): Participant[] {
-  const { members, publishers, localUserId } = input;
+  const { members, localUserId, conference } = input;
+  const publishers: PublisherLike[] = conference
+    ? members.flatMap((m) => {
+      const media = m.rtcPeerId ? conference.get(m.rtcPeerId) : undefined;
+      return media ? [{
+        peerId: peerIdForMember(m.userId, m.anonLabel),
+        hasVideo: !!media.video,
+        hasAudio: media.hasAudio,
+        videoStream: media.video ?? undefined,
+      }] : [];
+    })
+    : input.publishers;
   const byPeerId = new Map(publishers.map((p) => [p.peerId, p]));
 
   return members
@@ -74,6 +99,7 @@ export function mergeParticipants(input: {
         // is constant-false until that lands rather than faked from the camera.
         isScreenSharing: false,
         broadcast: pub?.broadcast,
+        videoStream: pub?.videoStream,
         isAnonymous: m.isAnonymous ?? false,
         anonLabel: m.anonLabel ?? null,
         isHandRaised: !!m.handRaised,

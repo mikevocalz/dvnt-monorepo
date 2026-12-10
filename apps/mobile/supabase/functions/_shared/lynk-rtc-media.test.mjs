@@ -12,14 +12,12 @@ const providerPeer = (n) => (`region-org-app-room-peer-${n}-`).padEnd(165, "P");
 const idWidth = readFileSync(new URL("../../migrations/20261209035723_lynk_rtc_provider_id_width.sql", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../../migrations/20261208211832_lynk_rtc_conference.sql", import.meta.url), "utf8");
 
-test("public and private standard browser video Lynks can opt in", () => {
-  const eligible = { roomKind: "lynk", isPublic: false, hasVideo: true, appOnly: false };
-  assert.ok(canCreateLynkRtc(eligible));
-  assert.ok(canCreateLynkRtc({ ...eligible, isPublic: true }));
-  for (const change of [{ roomKind: "call" }, { hasVideo: false }, { appOnly: true }])
-    assert.equal(canCreateLynkRtc({ ...eligible, ...change }), false);
+test("every Lynk is created on the conference and a call never is", () => {
+  assert.equal(canCreateLynkRtc({ roomKind: "lynk" }), true);
+  assert.equal(canCreateLynkRtc({ roomKind: "call" }), false);
 });
 
+const everyRoomMigration = readFileSync(new URL("../../migrations/20261210032816_lynk_rtc_every_room.sql", import.meta.url), "utf8");
 const publicMigration = readFileSync(new URL("../../migrations/20261209033441_lynk_rtc_public_web.sql", import.meta.url), "utf8");
 
 for (const isPublic of [false, true]) test(`Postgres ${isPublic ? "public" : "private"} admission, concurrency, no room reset and protected roster`, {
@@ -194,6 +192,59 @@ for (const isPublic of [false, true]) test(`Postgres ${isPublic ? "public" : "pr
     assert.equal((await pg.query("select * from claim_lynk_rtc_provider_cleanup()")).rows.length,0);
     await pg.exec("set role authenticated");
     await assert.rejects(pg.query("select * from claim_lynk_rtc_provider_cleanup()"));
+  } finally {
+    await pg.close();
+  }
+});
+
+test("Postgres every Lynk kind takes the conference, calls cannot, MoQ rooms keep MoQ, event rooms get media", {
+  skip: !process.env.LYNK_PGLITE_MODULE && "Set LYNK_PGLITE_MODULE to the installed @electric-sql/pglite entrypoint",
+}, async () => {
+  const { PGlite } = await import(process.env.LYNK_PGLITE_MODULE);
+  const pg = new PGlite();
+  try {
+    await pg.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create schema auth;
+      create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+      create table video_rooms (id int primary key, uuid uuid, room_kind text, has_video boolean,
+        is_public boolean, app_only boolean, status text, ends_at timestamptz, fishjam_room_id text);
+      create table video_room_members (id int primary key,room_id int, user_id text,role text,
+        status text,hand_raised boolean,joined_at timestamptz,left_at timestamptz,is_anonymous boolean,anon_label text);
+      create table events (lynk_room_id uuid);
+      create function public.is_user_banned_from_room(p_user text,p_room int) returns boolean language sql as $$select false$$;
+      create function public.viewer_in_lynk_room(p_room int) returns boolean language sql as $$select false$$;
+      create function public.viewer_hosts_lynk_room(p_room int) returns boolean language sql as $$select false$$;
+      create function public.lynk_room_roster(int,int) returns int language sql as $$select 0$$;
+      grant all on all tables in schema public to service_role;
+      insert into video_rooms values (2,'${oldKey}','lynk',true,false,false,'open',null,'legacy-room');
+    `);
+    for (const sql of [migration, publicMigration, idWidth, everyRoomMigration]) await pg.exec(sql);
+    // [room_kind, has_video, is_public, app_only]: audio-only, app-only, public, private and event rooms.
+    const kinds = [["lynk",false,true,false],["lynk",true,false,true],["lynk",false,false,true],["lynk",true,true,false]];
+    for (const [i, [kind, video, isPublic, appOnly]] of kinds.entries()) {
+      await pg.query("insert into video_rooms values ($1,gen_random_uuid(),$2,$3,$4,$5,'open',null,null,'fishjam-webrtc')",
+        [10 + i, kind, video, isPublic, appOnly]);
+    }
+    await assert.rejects(pg.query("insert into video_rooms values (20,gen_random_uuid(),'call',true,false,false,'open',null,null,'fishjam-webrtc')"));
+    assert.equal((await pg.query("select media_transport from video_rooms where id=2")).rows[0].media_transport, "moq");
+    await assert.rejects(pg.query("update video_rooms set media_transport='fishjam-webrtc' where id=2"));
+    await assert.rejects(pg.query("update video_rooms set media_transport='moq' where id=10"));
+    // A room an event links to now issues media to its admitted members.
+    await pg.query("insert into video_rooms values (1,$1,'lynk',true,false,false,'open',null,null,'fishjam-webrtc')", [key]);
+    await pg.query("insert into events values ($1)", [key]);
+    await pg.exec(`insert into video_room_members values
+      (1,1,'owner','host','active',false,now(),null,false,null),
+      (2,1,'listener','listener','active',false,now(),null,false,null)`);
+    await pg.exec("set role service_role");
+    const claim = async (user) => (await pg.query("select public.claim_lynk_rtc_media($1,$2,$3) as r", [key, user, lease])).rows[0].r;
+    assert.equal((await claim("owner")).ok, true);
+    await pg.query("select public.release_lynk_rtc_media($1,'owner',$2)", [key, lease]);
+    assert.equal((await claim("listener")).reason, "forbidden", "a role that does not publish still gets no media");
+    assert.equal((await claim("stranger")).reason, "forbidden");
+    await pg.exec("reset role");
+    await pg.exec("update video_rooms set status='ended' where id=1; set role service_role");
+    assert.equal((await claim("owner")).reason, "forbidden", "an ended event room issues nothing");
   } finally {
     await pg.close();
   }

@@ -69,6 +69,7 @@ on:
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
       - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
+      - 'infra/lynk-rtc-ingress/**'
       - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
       - 'pnpm-patches/@moq__net@0.4.3.patch'
       - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
@@ -161,6 +162,7 @@ on:
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
       - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
+      - 'infra/lynk-rtc-ingress/**'
       - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
       - 'pnpm-patches/@moq__net@0.4.3.patch'
       - 'scripts/test-lynk-web-relay-recovery-socket.cjs'
@@ -227,7 +229,7 @@ jobs:
           node scripts/test-lynk-native-auth-callbacks.cjs
           node scripts/test-lynk-web-routes.cjs
           node scripts/test-lynk-room-auth-return-dom.cjs
-          node --test scripts/test-event-lynk-terminal-start.cjs scripts/test-event-lynk-admission-window.cjs apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/video_join_room/event-host.test.cjs apps/mobile/supabase/functions/lynk-cohost-invite/event-access.test.cjs
+          node --test scripts/test-event-lynk-terminal-start.cjs scripts/test-event-lynk-admission-window.cjs apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/video_join_room/event-host.test.cjs apps/mobile/supabase/functions/video_join_room/conference.test.cjs apps/mobile/supabase/functions/lynk-cohost-invite/event-access.test.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
           node scripts/test-event-lynk-lobby-presentation.cjs
@@ -254,5 +256,6 @@ jobs:
           node scripts/test-lynk-fishjam-handshake.cjs
           node scripts/test-lynk-fishjam-handshake.cjs --wire
           LYNK_PGLITE_MODULE="$NODE_PATH/@electric-sql/pglite/dist/index.js" node --test apps/mobile/supabase/functions/_shared/lynk-rtc-media.test.mjs
+          node --test infra/lynk-rtc-ingress/worker.test.mjs
           node --test apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node scripts/verify-lynk.mjs
