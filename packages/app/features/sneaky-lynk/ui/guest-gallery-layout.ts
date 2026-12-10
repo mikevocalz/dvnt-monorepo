@@ -56,7 +56,12 @@ function guestGrid(width: number, guestHeight: number, gap: number, count: numbe
   return best;
 }
 
-/** Height is the measured stage space, after the room header and control dock. */
+/**
+ * Height is the measured stage space, after the room header and control dock.
+ *
+ * @deprecated Use `layoutRoom` from room-layout.ts. Kept until the web room
+ * screen moves onto it.
+ */
 export function roomGalleryLayout(
   availableWidth: number,
   availableHeight: number,

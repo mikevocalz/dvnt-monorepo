@@ -154,6 +154,7 @@ export interface BootstrapEventsResponse {
     event_type?: string | null;
     lynkRoomId?: string | null;
     showAttendees?: boolean | null;
+    hideAttendees?: boolean;
     description: string;
     date: string;
     month: string;

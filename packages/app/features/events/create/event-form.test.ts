@@ -103,6 +103,16 @@ test("adult categories default to Spicy even in restored Sweet drafts", () => {
   assert.equal(buildEventInsert(draft({ eventType: "party", isNsfw: false })).nsfw, undefined);
 });
 
+test("age limits and the organizer’s Spicy choice are independent", () => {
+  const ageLimitedParty = draft({ eventType: "party", ageRestriction: "21+", isNsfw: false });
+  const sweet = buildEventInsert(ageLimitedParty);
+  assert.equal(sweet.ageRestriction, "21+");
+  assert.equal(sweet.nsfw, undefined);
+  const spicy = buildEventInsert({ ...ageLimitedParty, isNsfw: true });
+  assert.equal(spicy.ageRestriction, "21+");
+  assert.equal(spicy.nsfw, true);
+});
+
 const lynkEvent = (over: Partial<EventFormDraft> = {}) =>
   draft({ isOnline: true, attachLynkRoom: true, ticketingEnabled: true, ...over });
 const tier = (quantity: number, category = "admission") => ({ priceCents: 1500, quantity, category });
