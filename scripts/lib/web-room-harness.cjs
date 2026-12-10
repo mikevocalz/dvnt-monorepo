@@ -138,7 +138,10 @@ async function buildRoomBundle({ extraBoundaries = {}, forbidden = [] } = {}) {
   const key = JSON.stringify({ extraBoundaries, forbidden });
   if (cached?.key === key) return cached.js;
   const esbuild = require(resolve('esbuild'));
-  const map = new Map([...boundaries, ...Object.entries(extraBoundaries)]);
+  // The stage's view store persists through MMKV, whose react-native
+  // internals esbuild cannot parse here; storage that keeps nothing is enough.
+  const storage = { '@dvnt/app/lib/mmkv-zustand': 'export const mmkv = { getString() {}, set() {}, remove() {} };\nexport const mmkvStorage = { getItem: () => null, setItem() {}, removeItem() {} };\n' };
+  const map = new Map([...boundaries, ...Object.entries(storage), ...Object.entries(extraBoundaries)]);
   const result = await esbuild.build({
     stdin: { resolveDir: ROOT, loader: 'tsx', contents: entry },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
