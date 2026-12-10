@@ -1,6 +1,7 @@
 name: Web comment composer
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/app/features/comments/**'
       - 'packages/app/features/post/post-detail.web.tsx'
@@ -24,8 +25,12 @@ on:
       - '.github/workflows/comment-composer.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   comment-composer:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -71,6 +76,7 @@ jobs:
             ${{ runner.temp }}/comment-evidence/*.png
             ${{ runner.temp }}/comment-evidence/*.json
   comment-gif-migration:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     services:

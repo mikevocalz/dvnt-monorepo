@@ -1,6 +1,7 @@
 name: Spicy post feedback regression
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/mobile/supabase/functions/**"
       - "packages/app/features/post/**"
@@ -11,8 +12,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   feedback-and-adult-gate:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +37,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/spicy-feedback/node_modules
         run: node --test apps/mobile/supabase/functions/_shared/adult-gate-personas.test.cjs apps/mobile/supabase/functions/_shared/first-post-gate.test.cjs
   anonymous-runtime-smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     name: Anonymous posting boot smoke (no user session or content writes)
     runs-on: ubuntu-latest
     steps:

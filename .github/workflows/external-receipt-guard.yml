@@ -1,6 +1,7 @@
 name: External receipt guard
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'docs/payments/drafts/external-receipt-guard.sql'
       - 'apps/mobile/supabase/migrations/*external*guard*'
@@ -19,8 +20,12 @@ on:
       - '.github/workflows/external-receipt-guard.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   offline-and-native:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
