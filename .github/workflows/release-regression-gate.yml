@@ -133,15 +133,14 @@ jobs:
       - run: pnpm verify:identifiers
       - run: pnpm verify:parity
 
-      # Typecheck had no CI coverage: CLAUDE.md relies on a local Stop hook,
-      # which is a developer-machine gate, not a release one. `pnpm lint` is left
-      # out on purpose. @dvnt/auth, @dvnt/utils, @dvnt/supabase and web-vite run
-      # eslint with no config file, so turbo lint has never passed; add it here
-      # once those packages have configs.
+      # Lint fails on errors only. Rules with existing violations are warnings
+      # per workspace; each workspace's eslint.config.mjs lists what it owes.
+      - run: pnpm lint
       - run: pnpm typecheck
 
-      # Suites. test:node is the broad one (700+ cases) and ran nowhere before.
-      - run: pnpm test:node
+      # `pnpm test` is test:node (every *.test.ts under packages/app and
+      # packages/ui) followed by the observability suite.
+      - run: pnpm test
       - run: pnpm test:community
       - run: pnpm test:tickets
       - run: pnpm test:ticket-release

@@ -33,6 +33,8 @@
     "@sentry/react": { "optional": true }
   },
   "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },

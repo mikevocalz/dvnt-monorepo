@@ -15,6 +15,7 @@
     "build": "turbo build",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test",
     "sync-legal": "node scripts/sync-legal-content.mjs",
     "verify-migration": "node scripts/verify-migration.mjs",
     "postinstall": "(patch-package --patch-dir apps/mobile/patches || true) && for f in apps/mobile/scripts/patch-callkeep.sh apps/mobile/scripts/patch-expo-dev-launcher.sh apps/mobile/scripts/patch-insta-story.sh apps/mobile/scripts/patch-react-native-gradle-plugin.sh apps/mobile/scripts/patch-screen-transitions.sh apps/mobile/scripts/patch-vision-camera.sh; do [ -f \"$f\" ] && bash \"$f\" || true; done",
@@ -27,7 +28,7 @@
     "test:node": "node --test \"packages/app/**/*.test.ts\" \"packages/ui/**/*.test.ts\"",
     "test:observability": "pnpm --filter @dvnt/observability test",
     "test:calls": "node --test packages/app/features/call/group-call-layout.test.ts packages/app/features/call/join-effect-deps.test.ts packages/app/features/call/outgoing-signal.test.ts packages/app/lib/api/call-error-message.test.ts packages/app/components/feed/feed-media-mode.test.ts packages/app/components/feed/feed-sections.test.ts packages/app/components/feed/masonry-layout.test.ts",
-    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/session/moq-transport.test.ts packages/app/features/sneaky-lynk/ui/grid-layout.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts",
+    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/session/moq-transport.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts",
     "verify:functions": "node scripts/verify-edge-functions.mjs",
     "test:deno": "deno test --no-lock --allow-net --allow-env --allow-read apps/mobile/supabase/functions/_shared/",
     "verify:calls": "node scripts/verify-call-capacity.mjs",
@@ -87,6 +88,10 @@
   "author": "",
   "license": "MIT",
   "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.18.0",
+    "pnpm": ">=10.32.1 <11"
+  },
   "devDependencies": {
     "eslint-plugin-no-barrel-files": "^2.2.0",
     "ts-morph": "^28.0.0",

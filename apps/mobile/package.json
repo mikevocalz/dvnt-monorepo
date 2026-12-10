@@ -23,7 +23,7 @@
     "update:production": "EAS_SKIP_AUTO_FINGERPRINT=1 eas update --channel production --environment production",
     "update:preview": "EAS_SKIP_AUTO_FINGERPRINT=1 eas update --channel preview --environment preview",
     "typecheck": "tsc --noEmit --pretty",
-    "lint": "expo lint",
+    "lint": "eslint .",
     "check:secrets": "npx ts-node scripts/check-secrets.ts",
     "check:guardrails": "npx ts-node scripts/check-secrets.ts",
     "check:migrations": "node scripts/check-migrations.js",

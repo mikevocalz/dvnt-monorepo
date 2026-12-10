@@ -216,6 +216,17 @@ async function main() {
     }
   }
 
+  // node --test skips a listed file that does not exist as long as another one
+  // does, so a renamed test silently leaves its suite. Every file a script
+  // names outright has to be there; globs are allowed to match nothing new.
+  for (const [name, command] of Object.entries(scripts)) {
+    const named = command.match(/[\w@()[\]./-]+\.(?:test\.(?:ts|tsx|cjs|mjs)|cjs|mjs)\b/g) ?? [];
+    for (const target of new Set(named)) {
+      if (!target.includes("/") || (await exists(target))) continue;
+      fail("script-target-missing", `package.json#${name}`, `Names ${target}, which does not exist.`);
+    }
+  }
+
   if (!(await exists(CONTRACT))) {
     warn("contract-missing", CONTRACT, "The written contract is gone. Not a code failure, but the scenarios lose their prose.");
   }

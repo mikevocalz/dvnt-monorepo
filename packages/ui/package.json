@@ -41,8 +41,8 @@
     }
   },
   "scripts": {
-    "lint": "eslint",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",

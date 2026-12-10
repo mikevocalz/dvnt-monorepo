@@ -13,8 +13,8 @@
     }
   },
   "scripts": {
-    "lint": "eslint",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "better-auth": "^1.6.26",

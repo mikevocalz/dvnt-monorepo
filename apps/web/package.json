@@ -6,7 +6,7 @@
     "dev": "next dev --webpack",
     "build": "node ../../scripts/lynk-orientation-build.cjs && tsc --noEmit && next build --webpack && node ../../scripts/lynk-orientation-build.cjs --bundle",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
