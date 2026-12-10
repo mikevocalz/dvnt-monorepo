@@ -1481,7 +1481,7 @@ async function groupTileAction(page,card,name) {
 
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
-  const c={...viewport,name:'large-room-'+viewport.name};
+  const c={...viewport,name:'large-room-'+viewport.name,touch:viewport.name==='notched-phone'};
   const {page,context,errors}=await createPage(browser,url,c,'host');
   try {
     // 30 people, two of them hosts: the local host and Participant 01.
@@ -1520,6 +1520,32 @@ async function groupStageCase(browser,url) {
     await assertFullyVisibleCard(page.locator('[data-stage-card="publisher-01"]'),c.name+' co-host');
     const hostsBand=page.locator('[data-stage-page-band] [aria-live="polite"]');
     if(await hostsBand.count())assert.match(await hostsBand.textContent(),/^Guests 1 to \d+ of 28$/,c.name+': the Hosts view pages guests');
+    }
+    if(c.touch&&!hostsFallback) {
+      // Physical touch input through Chromium, not manually dispatched pointer
+      // events. The browser used to cancel the gesture instead of paging.
+      const host=page.locator('[data-stage-card="local"]');
+      const stationary=await host.boundingBox();
+      const box=await stage.boundingBox();
+      const guest=await page.locator('[data-stage-card][data-on-page="true"]:not([data-stage-card="local"]):not([data-stage-card="publisher-01"])').first().boundingBox();
+      assert.ok(stationary&&box&&guest,'mobile host and guest tiles render');
+      const y=Math.round(guest.y+guest.height/2);
+      const cdp=await context.newCDPSession(page);
+      try {
+        const drag=async forward=>{
+          const start=Math.round(forward?box.x+box.width-20:box.x+20);
+          const end=Math.round(forward?box.x+20:box.x+box.width-20);
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
+          for(let step=1;step<=8;step++) {
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round(start+(end-start)*step/8),y}]});
+          }
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          await page.waitForFunction(pageIndex=>document.querySelector('[data-stage-view]')?.getAttribute('data-stage-page')===pageIndex,forward?'1':'0');
+          assert.deepEqual(await host.boundingBox(),stationary,'host remains stationary while guests page');
+        };
+        await drag(true);
+        await drag(false);
+      } finally {await cdp.detach();}
     }
     await assertMediaFollowsDecode(page,c.name+' Hosts view');
     await evidence(page,'web-'+c.name+'-hosts');

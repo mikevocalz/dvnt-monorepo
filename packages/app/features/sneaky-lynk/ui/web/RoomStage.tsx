@@ -199,7 +199,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
     if (event.key === "Home") { event.preventDefault(); goToPage(0); }
     if (event.key === "End") { event.preventDefault(); goToPage(pageCount - 1); }
   };
-  const swipeFrom = useRef<number | null>(null);
+  const swipeFrom = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
   const offPage = layout.offPageSpeaker;
   const chip = offPage ? byKey.get(offPage.id) : undefined;
@@ -248,13 +248,28 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
         aria-describedby={group ? helpId : undefined}
         aria-keyshortcuts={pages ? "ArrowLeft ArrowRight PageUp PageDown Home End" : undefined}
         onKeyDown={onKeyDown}
-        onPointerDown={(event) => { swipeFrom.current = event.pointerType === "mouse" ? null : event.clientX; }}
+        // Leave vertical pan and pinch zoom to the browser. On a paged stage,
+        // claiming horizontal drags prevents mobile browsers from cancelling
+        // the pointer before the app can turn the page.
+        style={pages ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        onPointerDown={(event) => {
+          if (!pages || !event.isPrimary || event.pointerType === "mouse") return;
+          if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
+          swipeFrom.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+        }}
+        onPointerCancel={(event) => {
+          if (swipeFrom.current?.pointerId === event.pointerId) swipeFrom.current = null;
+        }}
         onPointerUp={(event) => {
           const from = swipeFrom.current;
+          if (!from || from.pointerId !== event.pointerId) return;
           swipeFrom.current = null;
-          if (from === null || !pages) return;
-          const dx = event.clientX - from;
-          if (Math.abs(dx) >= SWIPE_PX) goToPage(currentPage + (dx < 0 ? 1 : -1));
+          if (!pages) return;
+          const dx = event.clientX - from.x;
+          const dy = event.clientY - from.y;
+          if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+            goToPage(currentPage + (dx < 0 ? 1 : -1));
+          }
         }}
         className="relative min-h-0 flex-1 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
       >
