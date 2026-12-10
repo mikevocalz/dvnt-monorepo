@@ -52,8 +52,10 @@ export interface VideoParticipant {
   isMicOn: boolean;
   /** Remote participant's live MoQ `BroadcastInfo`. */
   broadcast?: unknown;
-  /** Local participant's own capture track (`CameraTrack`). */
+  /** Local participant's own capture track (`CameraTrack`, MoQ rooms). */
   localCamera?: any;
+  /** Conference rooms: the camera `MediaStream`, ours or the remote peer's. */
+  stream?: unknown;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
 }
@@ -133,14 +135,16 @@ export const VideoTile = memo(function VideoTile({
     isMicOn,
     broadcast,
     localCamera,
+    stream,
     isLocal,
     role,
     isHandRaised,
     isFrontCamera,
   } = participant;
-  // Local tile renders our own capture track; remote tiles render the
-  // participant's live MoQ broadcast. Camera-off falls through to the avatar.
-  const showVideo = isCameraOn && !!(isLocal ? localCamera : broadcast);
+  // Conference rooms render a camera stream (ours or theirs). MoQ rooms render
+  // our capture track locally and the live broadcast remotely. Camera-off
+  // falls through to the avatar.
+  const showVideo = isCameraOn && !!(stream || (isLocal ? localCamera : broadcast));
   const isAnon = user.isAnonymous;
   const label = getSneakyUserLabel(user);
   const showHostIdentityPill = role === "host";
@@ -238,6 +242,7 @@ export const VideoTile = memo(function VideoTile({
         >
           {showVideo ? (
             <RoomVideo
+              stream={stream}
               broadcast={broadcast}
               camera={isLocal ? localCamera : null}
               mirror={isLocal && isFrontCamera !== false}

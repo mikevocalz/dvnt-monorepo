@@ -14,6 +14,7 @@
 
 import { create } from "zustand";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
+import type { LynkConferenceGrant } from "@dvnt/app/lib/lynk/conference-grant";
 import type {
   VideoRoom,
   Participant,
@@ -111,6 +112,9 @@ interface VideoRoomStoreState {
   isFrontCamera: boolean;
   isSpeakerOn: boolean;
   localStream: MediaStream | null;
+  /** Sneaky Lynk only: set when video_join_room admits us to a fishjam-webrtc
+   *  room. Null means the room runs on MoQ (or we are not admitted). */
+  lynkConference: LynkConferenceGrant | null;
 
   // PiP
   isPiPActive: boolean;
@@ -166,6 +170,7 @@ interface VideoRoomStoreActions {
   toggleFrontCamera: () => void;
   setSpeakerOn: (on: boolean) => void;
   setLocalStream: (stream: MediaStream | null) => void;
+  setLynkConference: (grant: LynkConferenceGrant | null) => void;
 
   // PiP
   setIsPiPActive: (active: boolean) => void;
@@ -216,6 +221,7 @@ const initialState: VideoRoomStoreState = {
   isFrontCamera: true,
   isSpeakerOn: true,
   localStream: null,
+  lynkConference: null,
   isPiPActive: false,
   error: null,
   errorCode: null,
@@ -252,6 +258,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
         if (!curr) return false;
         if (PARTICIPANT_DISPLAY_KEYS.some((key) => p[key] !== curr[key])) return false;
         if (p.broadcast !== curr.broadcast) return false;
+        if (p.videoStream !== curr.videoStream) return false;
 
         // CRITICAL: Detect ANY change in video/audio stream identity.
         // This catches: null→stream, undefined→stream, streamA→streamB
@@ -357,6 +364,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
   toggleFrontCamera: () => set((s) => ({ isFrontCamera: !s.isFrontCamera })),
   setSpeakerOn: (isSpeakerOn) => set({ isSpeakerOn }),
   setLocalStream: (localStream) => set({ localStream }),
+  setLynkConference: (lynkConference) => set({ lynkConference }),
 
   // PiP
   setIsPiPActive: (isPiPActive) => set({ isPiPActive }),

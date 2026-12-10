@@ -165,13 +165,15 @@ export const videoApi = {
   async joinRoom(
     roomId: string,
     anonymous = false,
-    options?: { isCurrent?: () => boolean },
+    options?: { isCurrent?: () => boolean; mediaTransportVersion?: 1 },
   ): Promise<ApiResponse<JoinRoomResponse>> {
     return callEdgeFunction<JoinRoomResponse>("video_join_room", {
       roomId,
       anonymous,
       platform: Platform.OS,
-    }, options);
+      // Declares the conference path; without it a fishjam-webrtc room refuses.
+      ...(options?.mediaTransportVersion ? { mediaTransportVersion: options.mediaTransportVersion } : {}),
+    }, { isCurrent: options?.isCurrent });
   },
 
   /**

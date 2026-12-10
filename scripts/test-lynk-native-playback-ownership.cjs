@@ -39,7 +39,7 @@ const resolve = (name) => require.resolve(name, { paths });
           build.onResolve(
             {
               filter:
-                /^(react-native|react-native-safe-area-context|lucide-react-native|react-native-moq|\.\/VideoGrid)$/,
+                /^(react-native|react-native-safe-area-context|lucide-react-native|react-native-moq|@fishjam-cloud\/react-native-client|\.\/VideoGrid)$/,
             },
             ({ path: name }) => ({ path: name, namespace: "adapter" }),
           );
@@ -58,6 +58,8 @@ const resolve = (name) => require.resolve(name, { paths });
                     ? `export const useSafeAreaInsets=()=>({top:0,left:0,right:0,bottom:0});`
                     : name === "lucide-react-native"
                       ? `export const Users=()=>null;`
+                      : name === "@fishjam-cloud/react-native-client"
+                        ? `export const RTCView=()=>null;`
                       : name === "react-native-moq"
                         ? `import React,{useMemo} from 'react';
           export function useVideoPlayer(broadcast){const player=useMemo(()=>{const path='video:'+broadcast.sessionId+':'+broadcast.path;const c=globalThis.__playback;c.created[path]=(c.created[path]||0)+1;return {path,play(){c.played[path]=(c.played[path]||0)+1},stop(){c.stopped[path]=(c.stopped[path]||0)+1}}},[broadcast.sessionId,broadcast.path]);return {...player};}

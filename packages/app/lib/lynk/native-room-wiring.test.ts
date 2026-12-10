@@ -112,6 +112,31 @@ test("media is requested for the room only after admission, and publishing only 
   assert.deepEqual(h.f.broadcast, { room: h.f.roomId, canPublish: true }, "a participant publishes");
 }));
 
+test("a fishjam-webrtc room sends its grant to the provider only after admission, and never opens MoQ", () => withHarness(async (h) => {
+  // WS-1 (#350): the conference path replaces MoQ for fishjam-webrtc rooms.
+  const joins = () => (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "joinRoom");
+  const pending = h.deferred();
+  h.joinWith(() => pending.promise);
+  await h.enterRoom();
+  assert.deepEqual(joins(), [], "no provider join before admission");
+  const response = h.f.joinResponse(h.f.roomId, false, "participant");
+  Object.assign(response.data.room, { mediaTransport: "fishjam-webrtc", fishjamAppId: "fixture-app" });
+  response.data.token = "fixture-peer-token";
+  await h.act(() => pending.resolve(response));
+  await h.act(async () => { await Promise.resolve(); });
+  assert.deepEqual(joins(), [["joinRoom", { peerToken: "fixture-peer-token" }]], "one provider join with the granted token");
+  assert.equal(h.f.broadcast.room, undefined, "MoQ is never opened for a conference room");
+  assert.equal(h.f.broadcast.canPublish, false);
+
+  // Losing admission (another account signs in) leaves the provider room even
+  // though the grant is still stored, and the new account is not joined.
+  const leavesBefore = (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "leaveRoom").length;
+  await h.setAccount("account-b");
+  const leaves = (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "leaveRoom").length;
+  assert.ok(leaves > leavesBefore, "the provider session ends with admission");
+  assert.equal(joins().length, 1, "no provider join for the new account");
+}));
+
 test("the hook admits only the account and room that were joined", () => withHarness(async (h) => {
   const hook = await h.renderHook({ roomId: "room-1" });
   await h.act(() => hook.current().join());

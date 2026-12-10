@@ -117,3 +117,35 @@ test("a publisher with no matching member is dropped, not rendered nameless", ()
   });
   assert.equal(out.length, 1);
 });
+
+// ── conference rooms (fishjam-webrtc) ──────────────────────────────────
+test("on the conference a member's media is found by the roster's rtc peer id only", () => {
+  const camera = { id: "stream-1" };
+  const conference = new Map([
+    ["fj-peer-1", { video: camera, hasAudio: true }],
+    ["fj-peer-x", { video: { id: "intruder" }, hasAudio: true }],
+  ]);
+  const [dana, quiet] = mergeParticipants({
+    members: [member({ rtcPeerId: "fj-peer-1" }), member({ userId: "usr_quiet", rtcPeerId: "fj-peer-2" })],
+    publishers: [pub("usr_abc123")],
+    conference,
+  });
+  assert.equal(dana.videoStream, camera);
+  assert.equal(dana.isCameraOn, true);
+  assert.equal(dana.isMicOn, true);
+  assert.equal(dana.broadcast, undefined, "MoQ publishers are ignored in a conference room");
+  assert.equal(quiet.videoStream, undefined);
+  assert.equal(quiet.isCameraOn, false);
+  assert.equal(quiet.isMicOn, false);
+});
+
+test("a conference peer with audio and no camera shows as unmuted with no video", () => {
+  const [p] = mergeParticipants({
+    members: [member({ rtcPeerId: "fj-peer-1" })],
+    publishers: [],
+    conference: new Map([["fj-peer-1", { video: null, hasAudio: true }]]),
+  });
+  assert.equal(p.isCameraOn, false);
+  assert.equal(p.isMicOn, true);
+  assert.equal(p.videoStream, undefined);
+});

@@ -31,11 +31,12 @@ const resolve = name => require.resolve(name, { paths: deps });
     bundle: true, write: false, platform: 'node', format: 'cjs',
     plugins: [{ name: 'session-boundaries', setup(build) {
       build.onResolve({ filter: /^(react|zustand)$/ }, ({path:p}) => ({path: resolve(p), external: true}));
-      build.onResolve({ filter: /^(react-native|.*useLynkBroadcast\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({path:p}) => ({path:p, namespace:'session-fake'}));
+      build.onResolve({ filter: /^(react-native|.*useLynkBroadcast\.native|.*useLynkConference\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({path:p}) => ({path:p, namespace:'session-fake'}));
       build.onLoad({filter:/.*/,namespace:'session-fake'}, ({path:p}) => ({loader:'js', contents:
         p === 'react-native' ? `export const AppState={addEventListener(){return {remove(){}}}};` :
         p.endsWith('auth-store') ? `export const useAuthStore=s=>s({user:{id:'account',authId:'member'}});` :
         p.endsWith('audioSession') ? `export const audioSession={setMicMuted(){}};` :
+        p.endsWith('useLynkConference.native') ? `const idle={state:'idle',error:null,isLive:false,cameraEnabled:false,micEnabled:false,cameraError:null,microphoneError:null,captureError:null,retryCapture(){},setCameraEnabled(){},setMicEnabled(){},end(){},localStream:null,isFrontCamera:true,flip:async()=>{},remote:new Map()};export const useLynkConference=o=>{const probe=globalThis.__conferenceProbe;if(probe){probe.grant=o.grant;probe.canPublish=o.canPublish;}return idle;};` :
         p.endsWith('useLynkBroadcast.native') ? `export const useLynkBroadcast=(room,canPublish)=>{globalThis.__nativeSession.mediaRoom=room;globalThis.__nativeSession.canPublish=canPublish;return globalThis.__nativeSession.media};` :
         p === '../useRoomLifecycle' ? `export const useRoomLifecycle=options=>{const f=globalThis.__nativeSession;f.lifecycle=options;return {notifyEnded:options.onEnded}};` :
         `const f=globalThis.__nativeSession;export const videoApi={

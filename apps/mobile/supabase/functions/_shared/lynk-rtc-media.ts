@@ -4,9 +4,8 @@ export const LYNK_RTC_TRANSPORT = "fishjam-webrtc";
 const publisherRoles = new Set(["host", "co-host", "speaker", "participant"]);
 export const isLynkRtcPublisher = (role: unknown): role is string =>
   typeof role === "string" && publisherRoles.has(role);
-export const canCreateLynkRtc = (room: {
-  roomKind: string; appOnly: boolean; hasVideo: boolean;
-}) => room.roomKind === "lynk" && !room.appOnly && room.hasVideo;
+/** Every Sneaky Lynk runs on the conference; calls keep their own media path. */
+export const canCreateLynkRtc = (room: { roomKind: string }) => room.roomKind === "lynk";
 
 type RpcResponse = { data: unknown; error: unknown };
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<RpcResponse>;

@@ -207,6 +207,19 @@ function useCamera(options = {}) {
 module.exports = withFallback({ useCamera, useMicrophone: () => ({ kind: 'preview-microphone' }), useVideoPlayer: () => null,
   usePublisher: () => null, useSubscriber: () => null });`,
 
+  // Fishjam WebRTC (WS-1 conference path, useLynkConference.native.ts). The
+  // rooms these tests open carry no conference grant, so the SDK stays idle:
+  // disconnected, no peers, camera and microphone off. Calls are recorded.
+  '@fishjam-cloud/react-native-client': `${FALLBACK}
+const f = globalThis.__nativeRoomHarness;
+const record = (name) => (...args) => { (f.fishjamCalls ||= []).push(args.length ? [name, ...args] : [name]); return Promise.resolve(undefined); };
+const connection = { peerStatus: 'idle', reconnectionStatus: 'idle', joinRoom: record('joinRoom'), leaveRoom: record('leaveRoom') };
+const peers = { localPeer: null, remotePeers: [] };
+const camera = { isCameraOn: false, toggleCamera: record('toggleCamera'), stopCamera: record('stopCamera') };
+const microphone = { isMicrophoneOn: false, toggleMicrophone: record('toggleMicrophone'), stopMicrophone: record('stopMicrophone') };
+module.exports = withFallback({ useConnection: () => connection, usePeers: () => peers, useCamera: () => camera,
+  useMicrophone: () => microphone, RTCView: () => null });`,
+
   'react-native-reanimated': `${FALLBACK}
 const RN = require('react-native');
 // Layout-animation builders (FadeIn.delay(1).springify()) return one inert

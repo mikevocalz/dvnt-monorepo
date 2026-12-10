@@ -416,8 +416,10 @@ Deno.serve(async (req) => {
         });
       }
 
-      if (useRtc && (eventAccess.linked || !isWebClient || mediaTransportVersion !== 1)) {
-        return errorResponse("conflict", "Open this Lynk in the latest DVNT web app", { reason: "room_media_upgrade" });
+      // App and web both run the conference. A client that does not declare
+      // the conference path is an old build and would hold a token it cannot use.
+      if (useRtc && mediaTransportVersion !== 1) {
+        return errorResponse("conflict", "Update DVNT to join this Lynk", { reason: "room_media_upgrade" });
       }
 
       // Capacity, membership and anonymous identity are ONE database
@@ -495,6 +497,18 @@ Deno.serve(async (req) => {
         return errorResponse("conflict", "Video is not ready. Try joining again.", {
           reason: grant.reason === "pending" ? "room_media_pending" : "media_unavailable",
         });
+      }
+      // The host joining an event's room starts the event, as on the MoQ path
+      // below. Runs only after the grant exists; a failure never costs the seat.
+      if (eventAccess.event && isEventHost) {
+        try {
+          const started = await startEventLynk(supabase, eventAccess.event, userId);
+          if (!started.ok) {
+            console.warn(`[video_join_room] host join did not start event ${eventAccess.event.id}: ${started.reason}`);
+          }
+        } catch (startErr) {
+          console.error("[video_join_room] host join start failed:", (startErr as Error).message);
+        }
       }
       return jsonResponse({
         ok: true,
