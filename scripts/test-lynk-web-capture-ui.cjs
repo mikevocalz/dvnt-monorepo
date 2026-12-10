@@ -1,39 +1,130 @@
-// Actual web broadcaster/viewer, stable peer tile and shared capture banner; transport is a fixture.
-// No room admission, microphone, camera, relay or live user message is exercised.
+// Actual Sneaky Lynk room capture controls, Lynk Live broadcaster/viewer, stable peer tile and shared
+// capture banner; transport, server and account are fixtures. No real room admission, microphone, camera, relay or live user message is exercised.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {build} = require('esbuild');
 const {JSDOM} = require('jsdom');
 const root = path.resolve(__dirname, '..');
+const {openRoomWindow} = require('./lib/web-room-harness.cjs');
+const liveScreen = path.join(root, 'packages/app/features/screens/(protected)/lynk/[roomId]/web.tsx');
+
+// The Sneaky Lynk room mirrors the transport's capture into its mic and camera
+// controls and shows the shared capture banner. Rendered through the room's
+// public entry with a fake broadcast hook (scripts/lib/web-room-harness.cjs).
+async function sneakyLynkRoomFollowsCapture() {
+  // rosterRole: the role the roster reports after admission. Every grant is a
+  // publisher (docs/adr/005), so a listener exists only through a demotion.
+  const enter = async ({role='host', hasVideo=true, rosterRole=role}={}) => {
+    const h = await openRoomWindow();
+    h.f.role = role; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo};
+    h.f.renderScreen();
+    await h.waitFor(() => h.button('Join Lynk'));
+    await h.click('Join Lynk');
+    await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
+    await h.waitFor(() => h.f.membersSync);
+    h.f.deliverMembers([h.f.member('fixture-user', rosterRole)]);
+    await h.settle();
+    return h;
+  };
+  const main = h => h.window.document.querySelector('main');
+  // The dock's mic control draws the live microphone icon only while the room's isMicOn state is true.
+  const micOn = h => !!h.window.document.querySelector('footer[data-room-controls] button svg.lucide-mic');
+  const cameraOn = h => main(h).getAttribute('data-camera-on') === 'true';
+  {
+    const h = await enter();
+    try {
+      const live = {micEnabled:true, cameraEnabled:true};
+      h.f.setMedia({...live, microphoneActive:false, cameraActive:false}); await h.settle();
+      assert.equal(micOn(h), false, 'an enabled but inactive microphone is not shown as on');
+      assert.equal(cameraOn(h), false, 'an enabled but inactive camera is not shown as on');
+      h.f.setMedia({microphoneActive:true, cameraActive:true}); await h.settle();
+      assert.equal(micOn(h), true, 'an active microphone is shown as on');
+      assert.ok(h.button('Mic on. Mute'), 'the mic control reads on and offers Mute');
+      assert.equal(cameraOn(h), true, 'an active camera is shown as on');
+      h.f.setMedia({microphoneError:'Microphone permission denied'}); await h.settle();
+      assert.equal(micOn(h), false, 'a microphone error turns the mic display off');
+      assert.equal(cameraOn(h), true, 'a microphone error leaves the camera alone');
+      h.f.setMedia({microphoneError:null, cameraError:'Camera permission denied'}); await h.settle();
+      assert.equal(micOn(h), true);
+      assert.equal(cameraOn(h), false, 'a camera error turns the camera display off');
+      h.f.setMedia({cameraError:null}); await h.settle();
+      assert.equal(cameraOn(h), true);
+      h.f.setMedia({microphoneActive:false, cameraActive:false}); await h.settle();
+      assert.equal(micOn(h), false, 'capture stopping turns the mic display off while the mic stays enabled');
+      assert.equal(cameraOn(h), false, 'capture stopping turns the camera display off while the camera stays enabled');
+      h.f.setMedia({microphoneActive:true, cameraActive:true}); await h.settle();
+
+      // The shared banner gets the transport's capture error and its retry.
+      assert.equal(h.window.document.querySelector('[role=alert]'), null, 'no banner without a capture error');
+      h.f.setMedia({captureError:'Camera and microphone are blocked'}); await h.settle();
+      const alert = h.window.document.querySelector('[role=alert]');
+      assert.ok(alert, 'a capture error shows the banner');
+      const retry = h.window.document.querySelector('[aria-label="Retry camera and microphone"]');
+      assert.ok(retry, 'the banner offers a retry');
+      retry.click(); await h.settle();
+      assert.equal(h.f.callsOf('retryCapture').length, 1, 'the banner retry reaches the transport retryCapture');
+      h.f.setMedia({captureError:null}); await h.settle();
+      assert.equal(h.window.document.querySelector('[aria-label="Retry camera and microphone"]'), null, 'the banner goes once capture recovers');
+      assert.deepEqual(h.errors, []);
+    } finally { await h.close(); }
+  }
+  // A listener cannot publish, so active capture is never shown as sending.
+  {
+    const h = await enter({role:'participant', rosterRole:'listener'});
+    try {
+      assert.equal(main(h).getAttribute('data-can-publish'), 'false');
+      h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:true, cameraActive:true}); await h.settle();
+      assert.equal(micOn(h), false, 'a listener is never shown with the mic on');
+      assert.equal(cameraOn(h), false, 'a listener is never shown with the camera on');
+    } finally { await h.close(); }
+  }
+  // An audio-only room never shows the camera on, even if the transport reports it.
+  {
+    const h = await enter({hasVideo:false});
+    try {
+      h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:true, cameraActive:true}); await h.settle();
+      assert.equal(micOn(h), true);
+      assert.equal(cameraOn(h), false, 'an audio-only room never shows the camera on');
+    } finally { await h.close(); }
+  }
+}
+
 (async () => {
-  const screen = fs.readFileSync(path.join(root, 'packages/app/features/screens/(protected)/lynk/[roomId]/web.tsx'), 'utf8');
-  const stage = screen.slice(screen.indexOf('function RemotePublisherTile('), screen.indexOf('\nfunction AdmittedRoom('));
-  assert(stage.includes('<CaptureErrorBanner'));
-  const room = fs.readFileSync(path.join(root, 'packages/app/features/sneaky-lynk/screens/room.web.tsx'), 'utf8');
-  assert.match(room, /setMicOn\(lynk\.microphoneActive && !lynk\.microphoneError && canPublish\)/);
-  assert.match(room, /setCameraOn\(lynk\.cameraActive && !lynk\.cameraError && canPublish && roomHasVideo\)/);
-  assert.match(room, /<CaptureErrorBanner error=\{lynk\.captureError\} onRetry=\{lynk\.retryCapture\}/);
-  const contents = `import React,{useCallback,useEffect,useState} from 'react'; import {createRoot} from 'react-dom/client';
-    import {CaptureErrorBanner} from './packages/app/features/sneaky-lynk/ui/web/CaptureErrorBanner';
-    import {isPublisherRole} from './packages/app/features/sneaky-lynk/publish-roles';
-    import {VideoTile} from './packages/ui/src/video/VideoTile.web';
-    const f=window.fixture={retries:0,states:[],flags:[],canvasEvents:[],mode:'broadcaster',viewerRenders:0};
+  await sneakyLynkRoomFollowsCapture();
+  // Lynk Live: the real broadcaster and viewer stages, exported from the
+  // bundled copy of the screen; the broadcast and viewer hooks are fixtures.
+  const liveFixture = `
+    import {useState} from 'react';
+    export const f=window.fixture={retries:0,states:[],flags:[],canvasEvents:[],mode:'broadcaster',viewerRenders:0};
     const media={state:'live',error:null,isLive:true,viewerCount:1,cameraEnabled:true,micEnabled:true,
       captureError:null,cameraError:null,microphoneError:null,localStream:null,coPublishers:[{path:'lynk/fixture/peer'}],
       goLive:async()=>{},retryCapture:()=>f.retries++,setCameraEnabled:()=>{},setMicEnabled:()=>{},
       attachCanvas:(path,canvas)=>f.canvasEvents.push({path,attached:!!canvas})};
     f.media=media;
-    const useLynkBroadcast=(_id,canPublish)=>{f.flags.push(canPublish);return media};
-    const useLynkViewer=()=>{const[muted,setMuted]=useState(false);f.viewerRenders++;return {...media,publishers:media.coPublishers,muted,setMuted}};
-    const lynkStateLabel=(state)=>state;
-    const isTerminalLynkState=state=>state==='error'||state==='ended';
-    function StagePill({children}){return <span>{children}</span>}
-    ${stage}
+    export const useLynkBroadcast=(_id,canPublish)=>{f.flags.push(canPublish);return media};
+    export const useLynkViewer=()=>{const[muted,setMuted]=useState(false);f.viewerRenders++;return {...media,publishers:media.coPublishers,muted,setMuted}};`;
+  const liveBoundaries = {
+    'live-fixture': liveFixture,
+    '@dvnt/app/lib/lynk/useLynkBroadcast.web': `export {useLynkBroadcast} from 'live-fixture';`,
+    '@dvnt/app/lib/lynk/useLynkViewer.web': `export {useLynkViewer} from 'live-fixture';`,
+    '@dvnt/ui': `export {VideoTile} from '${path.join(root, 'packages/ui/src/video/VideoTile.web.tsx')}';`,
+    'solito/navigation': `export const useParams=()=>({});export const useRouter=()=>({push(){}});export const useSearchParams=()=>new URLSearchParams();`,
+    '@dvnt/app/lib/stores/auth-store': `export const useAuthStore=()=>null;`,
+    '@dvnt/app/features/sneaky-lynk/useGenesisRoomAdmission': `export const useGenesisRoomAdmission=()=>null;`,
+  };
+  const contents = `import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {BroadcasterStage,ViewerStage} from ${JSON.stringify(liveScreen)};
+    import {f} from 'live-fixture';
     const session={role:'host',leaving:false,leave:async()=>{},onTransportState:state=>{f.states.push(state)}};
     const r=createRoot(document.getElementById('root'));
     f.render=()=>r.render(f.mode==='viewer'?<ViewerStage roomId="fixture" session={{...session}}/>:<BroadcasterStage roomId="fixture" session={session}/>); f.unmount=()=>r.unmount(); f.render();`;
-  const bundle=await build({stdin:{contents,loader:'tsx',resolveDir:root},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'}});
+  const livePlugin = {name:'lynk-live-boundaries', setup(b) {
+    b.onResolve({filter:/.*/}, args => Object.hasOwn(liveBoundaries, args.path) ? {path:args.path, namespace:'live'} : args.path.startsWith('@dvnt/app/') ? b.resolve(path.join(root, 'packages/app', args.path.slice('@dvnt/app/'.length)), {resolveDir:root, kind:args.kind}) : undefined);
+    b.onLoad({filter:/.*/, namespace:'live'}, args => ({loader:'tsx', resolveDir:root, contents:liveBoundaries[args.path]}));
+    b.onLoad({filter:/lynk\/\[roomId\]\/web\.tsx$/}, args => ({loader:'tsx', resolveDir:path.dirname(args.path), contents:fs.readFileSync(args.path,'utf8')+'\nexport { BroadcasterStage, ViewerStage };\n'}));
+  }};
+  const bundle=await build({stdin:{contents,loader:'tsx',resolveDir:root},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'},plugins:[livePlugin]});
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'https://example.invalid',runScripts:'outside-only'});
   try {
     const {window}=dom, errors=[];window.addEventListener('error',e=>errors.push(e.message));window.eval(bundle.outputFiles[0].text);

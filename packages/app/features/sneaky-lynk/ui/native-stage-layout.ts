@@ -21,6 +21,9 @@ export interface NativeRoomStageLayout {
 }
 
 /**
+ * @deprecated Use `layoutRoom` from room-layout.ts. Kept until the app room
+ * screen moves onto it.
+ *
  * Work only with the stage space left AFTER the header and controls. A short
  * landscape stage puts the focus beside the crowd, preserving useful faces
  * instead of squeezing two rows underneath a screen-height-sized hero.

@@ -231,6 +231,7 @@ export interface SafeEvent {
   category?: string;
   lynkRoomId?: string | null;
   showAttendees?: boolean | null;
+  hideAttendees?: boolean;
   likes?: number;
   isLiked?: boolean;
   locationLat?: number;
@@ -289,6 +290,7 @@ export function normalizeEvent(event: any | null | undefined): SafeEvent {
     category: storedEventType(event),
     lynkRoomId: event.lynk_room_id !== undefined ? event.lynk_room_id : event.lynkRoomId ?? null,
     showAttendees: event.show_attendees !== undefined ? event.show_attendees : event.showAttendees ?? null,
+    hideAttendees: (event.hide_attendees !== undefined ? event.hide_attendees : event.hideAttendees) === true,
     likes: event.likes || 0,
     isLiked: event.isLiked || false,
     locationLat: event.locationLat,

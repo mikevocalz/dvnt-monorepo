@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { URL } from "node:url";
 import { lynkCreateSummary } from "./lynk-create-summary.ts";
 import { resolveEntitlementsForUser } from "./entitlements.ts";
 import { PLANS } from "./plans.ts";
@@ -26,8 +24,6 @@ test('expired grants fall back to free while paid Founders wins over VIP',()=>{
  assert.equal(present([vip({currentPeriodEnd:'2026-10-01T00:00:00Z'})]).title,'Free Lynk access');
  assert.match(present([vip(),vip({planKey:'dvnt_founders_circle',source:undefined,rail:'web_stripe'})]).title,/Founders/);
 });
-test('web and native create screens render the shared membership summary, never legacy prices',()=>{
- for(const rel of ['../../features/sneaky-lynk/screens/create.web.tsx','../../features/routes/screens/(protected)/sneaky-lynk/create.tsx']){
- const s=readFileSync(new URL(rel,import.meta.url),'utf8');assert.match(s,/const entitlementState = useEntitlements\(\)/);assert.match(s,/lynkCreateSummary\(entitlementState\)/);assert.match(s,/on(?:Click|Press)=\{entitlementState\.refetch\}/);assert.match(s,/membership\.title/);assert.match(s,/membership\.benefits\.map/);assert.doesNotMatch(s,/\$15 \/ mo|\$25 \/ mo|Unlimited screens|Up to 15 screens/);
- }
-});
+// The web and native create screens are rendered with a fake useEntitlements in
+// scripts/test-lynk-plan-screens-dom.cjs: they show this summary (with the real
+// and a changed plan catalogue), no legacy prices, and Retry calls refetch.
