@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { URL } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, URL } from "node:url";
 import { nativeRoomStageLayout } from "./native-stage-layout.ts";
 
 // Dimensions are the remaining stage rectangle, not the whole screen.
@@ -58,14 +58,101 @@ test("zero or invalid measurements never create negative or nonfinite boxes", ()
   }
 });
 
-test("crowd uses a stable unvirtualized tile list so scrolling never disconnects media", () => {
-  const source = readFileSync(new URL("./RoomStage.tsx", import.meta.url), "utf8");
-  assert.match(source, /removeClippedSubviews=\{false\}/);
-  assert.match(source, /attendees\.map\(\(participant\) => \(/);
-  assert.match(source, /key=\{participant\.id\}/);
-  assert.doesNotMatch(source, /pages\.map|<VideoGrid|totalCount >= 2/);
+// The real RoomStage, bundled with react-native and its media leaves replaced
+// at the import boundary and rendered into happy-dom. Dependencies resolve
+// from LYNK_PROBE_DEPS, then NODE_PATH or the repo, like the scripts/ harnesses.
+const load = createRequire(import.meta.url);
+const probeDeps = process.env.LYNK_PROBE_DEPS;
+const dep = (name: string) => load(probeDeps ? load.resolve(name, { paths: [probeDeps] }) : name);
+
+async function mountRoomStage() {
+  const { Window } = dep("happy-dom");
+  const window = new Window();
+  Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const React = dep("react");
+  const { createRoot } = dep("react-dom/client");
+  const scrollProps: Record<string, unknown>[] = [];
+  const pagerRenders: string[] = [];
+  (globalThis as any).__nativeStageProbe = { scrollProps, pagerRenders };
+  const reactPath = (name: string) => (probeDeps ? load.resolve(name, { paths: [probeDeps] }) : load.resolve(name));
+  const bundle = await dep("esbuild").build({
+    entryPoints: [fileURLToPath(new URL("./RoomStage.tsx", import.meta.url))],
+    bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic",
+    tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
+    plugins: [{ name: "native-stage-boundaries", setup(build: any) {
+      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path }: any) => ({ path: reactPath(path), external: true }));
+      build.onResolve({ filter: /^(react-native|react-native-safe-area-context|react-native-moq|lucide-react-native|\.\/VideoGrid)$/ }, ({ path }: any) => ({ path, namespace: "boundary" }));
+      build.onLoad({ filter: /.*/, namespace: "boundary" }, ({ path }: any) => ({ loader: "jsx", contents: {
+        "react-native": `
+          import React from 'react';
+          const probe = globalThis.__nativeStageProbe;
+          export const View = ({ children, testID }) => <div data-testid={testID}>{children}</div>;
+          export const Text = ({ children }) => <span>{children}</span>;
+          export const Pressable = ({ children, onPress, accessibilityRole }) => <div role={accessibilityRole} onClick={onPress}>{children}</div>;
+          export function ScrollView({ children, testID, ...props }) { probe.scrollProps.push({ testID, ...props }); return <div data-testid={testID}>{children}</div>; }
+          export const StyleSheet = { create: (styles) => styles };
+          export const useWindowDimensions = () => ({ width: 390, height: 844 });`,
+        "react-native-safe-area-context": "export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });",
+        "react-native-moq": "export const useVideoPlayer = () => { throw new Error('cameras are off in this fixture'); };",
+        "lucide-react-native": "export const Users = () => null;",
+        "./VideoGrid": `
+          import React from 'react';
+          export function VideoTile({ participant }) { return <div data-tile={participant.id}>{participant.user.username}</div>; }
+          export function VideoGrid() { globalThis.__nativeStageProbe.pagerRenders.push('VideoGrid'); return null; }`,
+      }[path as string] }));
+    } }],
+  });
+  const module = { exports: {} as any };
+  new Function("require", "module", "exports", bundle.outputFiles[0].text)(load, module, module.exports);
+  const { RoomStage } = module.exports;
+  const node = window.document.createElement("div");
+  window.document.body.append(node);
+  const root = createRoot(node);
+  const render = (participants: any[]) => React.act(async () => root.render(React.createElement(RoomStage, {
+    participants, activeSpeakers: new Set(), isHost: true, hostUserId: "host", stageHeight: 490,
+  })));
+  const close = async () => { await React.act(async () => root.unmount()); await window.happyDOM.close(); };
+  return { node, render, close, scrollProps, pagerRenders };
+}
+
+const person = (id: string, role = "participant") => ({
+  id, user: { id, username: id }, role, isLocal: id === "host", isCameraOn: false, isMicOn: true,
 });
 
+test("every attendee renders in one unvirtualized scroll list, and keyed rows survive reorders and joins", async () => {
+  const stage = await mountRoomStage();
+  try {
+    for (const count of [1, 2, 3, 10, 30]) {
+      const people = [person("host", "host"), ...Array.from({ length: count - 1 }, (_, i) => person(`guest-${i + 1}`))];
+      await stage.render(people);
+      const tiles = [...stage.node.querySelectorAll("[data-tile]")].map((tile: any) => tile.getAttribute("data-tile"));
+      assert.deepEqual(new Set(tiles), new Set(people.map((p) => p.id)), `${count} people: one tile each`);
+      assert.equal(tiles.length, count, `${count} people: no duplicates`);
+      const list = stage.node.querySelector('[data-testid="lynk-native-participants"]');
+      assert.equal(!!list, count > 1, `${count} people: attendees sit in the participant scroll list`);
+      if (list) assert.equal(list.querySelectorAll("[data-tile]").length, count - 1, `${count} people: every attendee is in that one list`);
+      assert.equal(stage.node.textContent.match(/Page \d|Next page|Previous page/), null, `${count} people: no page controls`);
+    }
+    assert.ok(stage.scrollProps.length > 0);
+    for (const props of stage.scrollProps) assert.equal(props.removeClippedSubviews, false, "offscreen tiles stay attached while scrolling");
+    assert.deepEqual(stage.pagerRenders, [], "the paginated VideoGrid is never used");
+
+    // Reorder and grow the roster: each attendee keeps its DOM node (and so its media tile).
+    const people = [person("host", "host"), ...Array.from({ length: 12 }, (_, i) => person(`guest-${i + 1}`))];
+    await stage.render(people);
+    const nodeFor = (id: string) => stage.node.querySelector(`[data-tile="${id}"]`);
+    const before = new Map(people.map((p) => [p.id, nodeFor(p.id)]));
+    await stage.render([people[0], ...people.slice(1).reverse(), person("late-joiner")]);
+    // Compare identity as a boolean: an assertion diff of two DOM nodes would inspect all of happy-dom.
+    for (const [id, node] of before) assert.ok(nodeFor(id) === node, `${id} keeps its tile across a reorder and a join`);
+    assert.ok(nodeFor("late-joiner"), "the new attendee is added");
+    await stage.render(people.filter((p) => p.id !== "guest-4"));
+    assert.ok(nodeFor("guest-4") === null, "a person who left is removed");
+    for (const [id, node] of before) if (id !== "guest-4") assert.ok(nodeFor(id) === node, `${id} stays put when someone else leaves`);
+  } finally {
+    await stage.close();
+  }
+});
 
 test("duo equal regions never round beyond odd-sized containers", () => {
   for (const [width, height] of [[321, 291], [375, 489], [667, 141]]) {

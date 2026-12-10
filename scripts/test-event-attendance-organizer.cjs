@@ -128,9 +128,18 @@ test('draft save includes opt-in; duplication resets it without breaking subsequ
   reply = { ok: true, draft: { id: 'draft', revision: 1, payload: { eventType: 'sex_party', showAttendees: true } } };
   await drafts.saveCurrent();
   assert.equal(requests.at(-1).payload.showAttendees, true);
+  create.getState().setEventType('party');
+  create.getState().setAttendeeListVisible(false);
+  await drafts.saveCurrent();
+  assert.equal(requests.at(-1).payload.hideAttendees, true);
+  reply.draft.payload.hideAttendees = true;
+  await drafts.open('draft');
+  assert.equal(create.getState().hideAttendees, true);
   await drafts.duplicateEvent(12);
+  assert.equal(create.getState().hideAttendees, true, 'a copy keeps a deliberate opt-out');
   assert.equal(create.getState().showAttendees, false, 'even an old duplicate response cannot carry consent');
   create.getState().setShowAttendees(true);
+  reply.draft.payload.hideAttendees = false;
   await drafts.open('draft');
   assert.equal(create.getState().showAttendees, true, 'saved draft reload preserves explicit consent');
 });
@@ -154,12 +163,12 @@ test('web autosave fingerprint changes when only attendee visibility changes', (
   assert.notEqual(mod.exports(create.getState()), before);
 });
 
-test('mounted web and native controls show only protected events and preserve explicit toggle choices', async () => {
+test('mobile-web switch is present for all categories, with protected defaults and ordinary opt-out', async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://fixture.invalid' });
   Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   try {
     for (const Field of [WebField, NativeField]) {
-      for (const [eventType, lynkRoomId, shown] of [
+      for (const [eventType, lynkRoomId, protectedEvent] of [
         ['sex_party', null, true], ['party', 'room', true], ['virtual_session', 'room', true],
         ['virtual_session', null, false], ['kink_fetish_party', null, false], ['bate_session', null, false], ['party', null, false],
       ]) {
@@ -170,22 +179,25 @@ test('mounted web and native controls show only protected events and preserve ex
         create.getState().setAttachLynkRoom(Boolean(lynkRoomId));
         function Connected() {
           const s = create();
-          return React.createElement(Field, { eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? 'room' : null, showAttendees: s.showAttendees, onChange: s.setShowAttendees });
+          return React.createElement(Field, { eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? 'room' : null, showAttendees: s.showAttendees, hideAttendees: s.hideAttendees, onChange: Field === WebField ? s.setAttendeeListVisible : s.setShowAttendees });
         }
         try {
           await React.act(async () => view.render(React.createElement(Connected)));
           const control = () => element.querySelector('[role="switch"]');
+          const shown = Field === WebField || protectedEvent;
           assert.equal(Boolean(control()), shown, `${Field === WebField ? 'web' : 'native'} ${eventType} ${lynkRoomId}`);
           if (!shown) continue;
           assert.equal(control().getAttribute('aria-label'), 'Who’s Going');
-          assert.equal(control().checked, false);
-          assert.match(element.textContent, /eligible viewers who can access this event/);
+          assert.equal(control().checked, !protectedEvent);
+          assert.match(element.textContent, protectedEvent ? /eligible viewers who can access this event/ : /hide the Who’s Going section/);
           await React.act(async () => control().click());
-          assert.equal(create.getState().showAttendees, true);
-          assert.equal(control().checked, true);
+          assert.equal(create.getState().showAttendees, protectedEvent);
+          assert.equal(create.getState().hideAttendees, !protectedEvent);
+          assert.equal(control().checked, protectedEvent);
           await React.act(async () => control().click());
           assert.equal(create.getState().showAttendees, false);
-          assert.equal(control().checked, false);
+          assert.equal(create.getState().hideAttendees, false);
+          assert.equal(control().checked, !protectedEvent);
         } finally {
           await React.act(async () => view.unmount()); element.remove();
         }
@@ -332,4 +344,90 @@ test('native stale-save failure never restores identities after a newer realtime
   assert.equal(invalidations, 1);
   assert.deepEqual(saving, [false]);
   assert.equal(notices[0][1], 'Save Failed');
+});
+
+test('web edit hydrates a standard opt-out and tracks only an explicit privacy edit', () => {
+  edit.getState().hydrate({ hydratedId:'standard', ...eventAttendanceEditFields({category:'party', hide_attendees:true}) });
+  assert.equal(edit.getState().hideAttendees,true);
+  assert.equal(edit.getState().hideAttendeesChanged,false);
+  edit.getState().setTitle('Unrelated edit');
+  assert.equal(edit.getState().hideAttendeesChanged,false);
+  edit.getState().setAttendeeListVisible(true);
+  assert.equal(edit.getState().hideAttendees,false);
+  assert.equal(edit.getState().hideAttendeesChanged,true);
+  edit.getState().setAttendeeListVisible(false);
+  assert.equal(edit.getState().hideAttendees,true);
+});
+
+test('changing from an adult type to Game Night does not carry an automatic Spicy flag through a saved draft', async () => {
+  create.getState().resetDraft();
+  create.getState().setEventType('sex_party');
+  reply = { ok: true, draft: { id: 'rating', revision: 1, payload: {} } };
+  await drafts.saveCurrent();
+  const payload = requests.at(-1).payload;
+  assert.equal(payload.isNsfw, false, 'server drafts save the manual choice, not the category requirement');
+  assert.equal(saved.get('create-event-draft').state.isNsfw, false);
+  create.getState().loadServerDraft(payload, { id: 'rating', revision: 1 });
+  create.getState().setEventType('game_night');
+  assert.equal(create.getState().isNsfw, false);
+});
+
+test('a deliberate Spicy choice survives category changes, server resume, and local resume', async () => {
+  create.getState().resetDraft();
+  create.getState().setEventType('party');
+  create.getState().setIsNsfw(true);
+  for (const type of ['sex_party', 'game_night']) create.getState().setEventType(type);
+  await drafts.saveCurrent();
+  const payload = requests.at(-1).payload;
+  assert.equal(payload.isNsfw, true);
+  create.getState().loadServerDraft(payload, { id: 'rating', revision: 2 });
+  await create.persist.rehydrate();
+  assert.equal(create.getState().isNsfw, true);
+  create.getState().setIsNsfw(false);
+  assert.equal(create.getState().isNsfw, false);
+  create.getState().resetDraft();
+  assert.equal(create.getState().isNsfw, false);
+});
+
+test('actual web rating control locks required types and previews the effective rating before publish', async () => {
+  const { EventContentRatingField, EventContentRatingSummary } =
+    load('packages/app/features/events/create/event-content-rating.web.tsx');
+  const dom = new JSDOM('<!doctype html><div id="rating"></div>', { url: 'https://fixture.invalid' });
+  Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const element = document.getElementById('rating');
+  const view = createRoot(element);
+  create.getState().resetDraft();
+  function Connected() {
+    const state = create();
+    const props = { eventType: state.eventType, organizerChoice: state.isNsfw };
+    return React.createElement(React.Fragment, null,
+      React.createElement(EventContentRatingField, { ...props, onChange: state.setIsNsfw }),
+      React.createElement(EventContentRatingSummary, props));
+  }
+  try {
+    await React.act(async () => view.render(React.createElement(Connected)));
+    const checkbox = element.querySelector('input');
+    const summary = element.querySelector('strong');
+    const hint = document.getElementById(checkbox.getAttribute('aria-describedby'));
+    await React.act(async () => create.getState().setEventType('sex_party'));
+    assert.equal(checkbox.checked, true);
+    assert.equal(checkbox.disabled, true);
+    assert.match(hint.textContent, /Required for this category/);
+    assert.equal(summary.textContent, 'Spicy');
+    assert.equal(create.getState().isNsfw, false);
+    await React.act(async () => create.getState().setEventType('game_night'));
+    assert.equal(checkbox.disabled, false);
+    assert.equal(checkbox.checked, false);
+    assert.equal(summary.textContent, 'Sweet');
+    await React.act(async () => create.getState().setAgeRestriction('21+'));
+    assert.equal(summary.textContent, 'Sweet');
+    await React.act(async () => checkbox.click());
+    assert.equal(create.getState().isNsfw, true);
+    assert.equal(summary.textContent, 'Spicy');
+    await React.act(async () => checkbox.click());
+    assert.equal(summary.textContent, 'Sweet');
+  } finally {
+    await React.act(async () => view.unmount());
+    dom.window.close();
+  }
 });

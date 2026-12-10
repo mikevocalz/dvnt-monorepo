@@ -108,11 +108,50 @@ test('native: the pre-admission Try again still shares the same single-flight re
   await view.unmount();
 });
 
-test('native room wires Rejoin to its existing join retry and leave', () => {
-  const route = read('packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx');
-  assert.match(route, /<RoomConnectionNotice status=\{connectionState\} admitted=\{admitted\} exhausted=\{recoveryExhausted\} onRetry=\{onRetryJoin\} onLeave=\{onLeave\} \/>/);
-  assert.match(route, /onRetryJoin=\{handleRetryJoin\}/);
-  assert.match(route, /const handleRetryJoin = useCallback\(async \(\) => \{[\s\S]*?return runReviewedRetry\(\);/);
+// The native route itself, rendered by scripts/lib/native-room-harness.cjs. The
+// transport drop is a store update; joins are scripted at the videoApi boundary.
+async function exhaustNativeRoom() {
+  const { createNativeRoomHarness } = require('./lib/native-room-harness.cjs');
+  const h = await createNativeRoomHarness();
+  await h.render();
+  await h.press('Join Lynk');
+  assert.equal(h.f.callsTo('videoApi.joinRoom').length, 1);
+  assert.equal(h.has('Rejoin this Lynk'), false, 'a connected room has no Rejoin');
+  h.joinWith(() => ({ ok: false, error: { code: 'unavailable', message: 'SECRET relay detail' } }));
+  await h.act(() => h.modules.useVideoRoomStore.getState().setConnectionStatus('disconnected'));
+  for (let i = 0; i < 12 && !h.has('Rejoin this Lynk'); i++) await h.advance(5000);
+  return h;
+}
+
+test('native room offers Rejoin after automatic reconnects give up, and Rejoin reruns the reviewed join', async () => {
+  const h = await exhaustNativeRoom();
+  try {
+    assert.ok(h.has('Rejoin this Lynk'), 'exhausted reconnects show the admitted, exhausted notice');
+    assert.match(h.text(), /Connection lost/);
+    assert.match(h.text(), /DISCONNECTED/);
+    assert.doesNotMatch(h.text(), /SECRET/);
+    const joinsBefore = h.f.callsTo('videoApi.joinRoom').length;
+    assert.ok(joinsBefore > 1, 'automatic reconnects ran before giving up');
+    let release;
+    h.joinWith(request => new Promise(resolve => { release = () => resolve(h.f.joinResponse(request.roomId, request.anonymous)); }));
+    await h.press('Rejoin this Lynk');
+    await h.act(() => h.query('Rejoin this Lynk')?.click());
+    assert.equal(h.f.callsTo('videoApi.joinRoom').length, joinsBefore + 1, 'Rejoin runs one join, even when pressed twice');
+    assert.equal(h.f.callsTo('videoApi.joinRoom').at(-1).args[0].anonymous, false, 'the reviewed identity is reused');
+    await h.act(() => release());
+    await h.act(() => h.modules.useVideoRoomStore.getState().setConnectionStatus('connected'));
+    assert.equal(h.has('Rejoin this Lynk'), false, 'a successful rejoin clears the notice');
+  } finally { await h.dispose(); }
+});
+
+test('native exhausted notice leaves through the room leave path', async () => {
+  const h = await exhaustNativeRoom();
+  try {
+    assert.ok(h.has('Back to Lynks'), h.text());
+    await h.press('Back to Lynks');
+    await h.flush();
+    assert.equal(h.f.callsTo('sneakyLynkApi.leaveRoom').length, 1, 'Back to Lynks leaves the room on the server');
+  } finally { await h.dispose(); }
 });
 
 test('web: Rejoin starts the room entry once and locks while it runs', async () => {
@@ -144,15 +183,123 @@ test('web: Rejoin starts the room entry once and locks while it runs', async () 
   await refused.unmount();
 });
 
-test('web room shows Rejoin only for a lost connection and reuses the entry lookup', () => {
-  const room = read('packages/app/features/sneaky-lynk/screens/room.web.tsx');
-  assert.match(room, /recoveryAction=\{connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject \? <RoomRejoinAction compact busy=\{phase === "looking-up"\} onRejoin=\{onRejoin\} \/> : undefined\}/);
-  const rejoin = room.match(/const handleRejoin = useCallback\(\(\) => \{([\s\S]*?)\}, \[/);
-  assert.ok(rejoin, 'the screen defines handleRejoin');
-  assert.match(rejoin[1], /if \(!isCurrentEntry\(\)\) return false;/);
-  assert.match(rejoin[1], /setLookupAttempt\(value => value \+ 1\)/, 'Rejoin reruns the same lookup as the lookup Try again');
-  assert.match(room, /setLookupFailed\(false\); setLookupAttempt\(value => value \+ 1\);/, 'the existing lookup retry is unchanged');
-  assert.match(room, /<RoomInner[\s\S]*?onRejoin=\{handleRejoin\}/);
-  const status = read('packages/app/features/sneaky-lynk/ui/web/room-status.ts');
-  assert.match(status, /Rejoin this Lynk to restore audio and video/);
+// The web room itself, rendered from its public entry with server, account and
+// media boundaries replaced (scripts/lib/web-room-harness.cjs).
+const { openRoomWindow } = require('./lib/web-room-harness.cjs');
+const rejoinButton = h => h.button('Rejoin this Lynk');
+async function enterRoom(h) {
+  h.f.renderScreen();
+  await h.waitFor(() => h.button('Join Lynk'), 'prejoin did not appear');
+  await h.click('Join Lynk');
+  await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
+  await h.waitFor(() => h.f.membersSync, 'roster was not requested');
+  h.f.deliverMembers([h.f.member('fixture-user', h.f.role), h.f.member('guest-b')]);
+  await h.settle();
+}
+
+test('web room offers Rejoin only for a failed connection of an admitted member who is staying', async () => {
+  const h = await openRoomWindow();
+  try {
+    h.f.role = 'participant';
+    await enterRoom(h);
+    assert.equal(h.window.document.querySelector('main').getAttribute('data-can-publish'), 'true', 'the guest is admitted as a publisher');
+    assert.equal(rejoinButton(h), undefined, 'a live connection has no Rejoin');
+    assert.ok(h.button('Leave Lynk'), 'the header keeps its Leave action while connected');
+    h.f.setMedia({ state: 'reconnecting', isLive: false }); await h.settle();
+    assert.equal(rejoinButton(h), undefined, 'reconnecting is still trying, so no Rejoin yet');
+    h.f.setMedia({ state: 'error', isLive: false }); await h.settle();
+    assert.ok(rejoinButton(h), 'a failed connection offers Rejoin');
+    assert.match(h.text(), /Rejoin this Lynk to restore audio and video/, 'the failed status explains what Rejoin restores');
+    h.f.setMedia({ state: 'live', isLive: true }); await h.settle();
+    assert.equal(rejoinButton(h), undefined, 'recovery removes Rejoin');
+    assert.doesNotMatch(h.text(), /Rejoin this Lynk to restore audio and video/);
+
+  } finally { await h.close(); }
+});
+
+test('web room hides Rejoin while a host is ending the room', async () => {
+  const h = await openRoomWindow();
+  try {
+    h.f.role = 'host';
+    await enterRoom(h);
+    h.f.setMedia({ state: 'error', isLive: false }); await h.settle();
+    assert.ok(rejoinButton(h));
+    h.f.deferEnd = true;
+    await h.click('Leave Lynk');
+    await h.click('End for everyone');
+    await h.waitFor(() => h.button('Leaving Lynk'), 'the host leave did not start');
+    assert.equal(h.f.callsOf('endRoom').length, 1);
+    assert.equal(rejoinButton(h), undefined, 'a member who is leaving is not offered Rejoin');
+    h.f.finishEnd();
+    await h.waitFor(() => h.f.routes.includes('/feed/messages?tab=lynk'), 'the host leave did not finish');
+  } finally { await h.close(); }
+});
+
+test('web room hides Rejoin before admission and after an ejection', async () => {
+  const h = await openRoomWindow();
+  try {
+    h.f.role = 'participant';
+    h.f.setMedia({ state: 'error', isLive: false });
+    h.f.deferJoin = true;
+    h.f.renderScreen();
+    await h.waitFor(() => h.button('Join Lynk'));
+    await h.click('Join Lynk');
+    await h.waitFor(() => h.f.pendingJoins.length === 1, 'join was not requested');
+    assert.equal(rejoinButton(h), undefined, 'not admitted yet, so no Rejoin');
+    h.f.pendingJoins[0](h.f.admitted());
+    await h.waitFor(() => rejoinButton(h), 'admitted member with a failed connection gets Rejoin');
+    h.f.roomEvent({ type: 'eject', targetId: 'fixture-user', payload: { action: 'kick' } });
+    await h.settle();
+    assert.equal(rejoinButton(h), undefined, 'an ejected member is not offered Rejoin');
+  } finally { await h.close(); }
+});
+
+test('web Rejoin reruns the room lookup and prejoin, the same path as the lookup Try again', async () => {
+  const h = await openRoomWindow();
+  try {
+    await enterRoom(h);
+    const lookupsBefore = h.f.lookups.length;
+    assert.deepEqual(h.plain(h.f.lookups.map(l => l.id)), ['fixture-room']);
+    h.f.setMedia({ state: 'error', isLive: false }); await h.settle();
+    h.f.deferLookup = true;
+    await h.click('Rejoin this Lynk');
+    await h.waitFor(() => h.f.lookups.length === lookupsBefore + 1, 'Rejoin did not look the room up again');
+    assert.deepEqual(h.plain(h.f.lookups.at(-1)), { id: 'fixture-room', options: { throwOnError: true } });
+    assert.match(h.text(), /Getting your Lynk ready/, 'Rejoin shows the lookup screen');
+    assert.equal(h.window.document.querySelector('main[data-room-phase]'), null, 'the failed room is replaced');
+
+    // The lookup fails; its own Try again runs the same lookup again.
+    h.f.pendingLookups.shift().reject(new Error('SECRET lookup failure'));
+    await h.waitFor(() => h.button('Try again'), 'a failed lookup offers Try again');
+    assert.match(h.text(), /Couldn't load this Lynk/);
+    assert.doesNotMatch(h.text(), /SECRET/);
+    await h.click('Try again');
+    await h.waitFor(() => h.f.lookups.length === lookupsBefore + 2, 'Try again did not look the room up again');
+    assert.deepEqual(h.plain(h.f.lookups.at(-1)), h.plain(h.f.lookups.at(-2)), 'Rejoin and Try again issue the same lookup');
+    assert.equal(h.button('Try again'), undefined, 'Try again clears the failed state while it retries');
+    assert.match(h.text(), /Getting your Lynk ready/);
+    h.f.pendingLookups.shift().resolve(h.f.lookupRoom);
+    await h.waitFor(() => h.button('Join Lynk'), 'the retried lookup returns to prejoin review');
+    const joins = h.f.joins.length;
+    await h.click('Join Lynk');
+    await h.waitFor(() => h.f.joins.length === joins + 1, 'prejoin after Rejoin admits again');
+  } finally { await h.close(); }
+});
+
+test('a Rejoin from an entry that is no longer current is refused', async () => {
+  const h = await openRoomWindow();
+  try {
+    await enterRoom(h);
+    h.f.setMedia({ state: 'error', isLive: false }); await h.settle();
+    assert.ok(rejoinButton(h));
+    const staleRejoin = h.f.rejoinProps.at(-1).onRejoin;
+    // A different account signs in and back: the old entry belongs to a past session.
+    h.f.setAuth({ user: { ...h.f.localUserForSwitch, id: 'other-user', authId: 'other-auth' } });
+    h.f.setAuth({ user: h.f.originalUser });
+    await h.settle();
+    const lookups = h.f.lookups.length;
+    assert.equal(staleRejoin(), false, 'the stale Rejoin reports that it did not start');
+    await h.settle();
+    assert.equal(h.f.lookups.length, lookups, 'a stale Rejoin issues no lookup');
+  } finally { await h.close(); }
 });

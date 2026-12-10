@@ -1,14 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath, URL } from "node:url";
+import { basename, join } from "node:path";
+import vm from "node:vm";
 import {
   EVENT_LYNK_WAIT_POLL_MS,
   canHostEventLynk,
   roomInviteActivityText,
   waitingSinceLabel,
 } from "./event-lynk.ts";
+import {
+  HOST_NO_SHOW_REASON,
+  isHostNoShow,
+  isHostNoShowRefundResumable,
+} from "../../../../apps/mobile/supabase/functions/_shared/event-lynk-no-show.ts";
+import { isSneakyLynkEvent as serverIsSneakyLynkEvent } from "../../../../apps/mobile/supabase/functions/_shared/event-access.ts";
+
+// Edge functions are Deno modules: transpile one with the repo's TypeScript and
+// run it in a VM with Deno.serve captured, a fake database and stubbed
+// imports, then call the real handler with a Request.
+const FUNCTIONS = fileURLToPath(new URL("../../../../apps/mobile/supabase/functions/", import.meta.url));
+const ts = createRequire(import.meta.url)("typescript");
+type Handler = (req: Request) => Promise<Response>;
+// Stands in for any import a test does not care about: every property, call
+// and construction returns itself, and it is never awaited as a promise.
+const anything: any = new Proxy(function () {}, {
+  get: (_t, key) => (key === "then" ? undefined : key === "safeParse" ? (data: unknown) => ({ success: true, data }) : anything),
+  apply: () => anything,
+  construct: () => anything,
+});
+function loadHandler(fn: string, db: unknown, modules: Record<string, unknown>, fetches: string[] = []): Handler {
+  let handler: Handler | undefined;
+  const source = ts.transpileModule(readFileSync(join(FUNCTIONS, fn, "index.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(source, {
+    exports: {}, console: { log() {}, warn() {}, error() {} },
+    Response, Request, URL, Date, crypto, AbortSignal, AbortController, setTimeout, clearTimeout, TextEncoder,
+    Deno: { env: { get: () => "fixture" }, serve: (fnc: Handler) => { handler = fnc; } },
+    fetch: async (url: string) => { fetches.push(String(url)); throw new Error("no network in this test"); },
+    require: (name: string) => name.includes("supabase-js") ? { createClient: () => db } : modules[basename(name)] ?? anything,
+  });
+  assert.ok(handler, `${fn} did not call Deno.serve`);
+  return handler;
+}
+const post = (body: unknown) => new Request("http://fixture", {
+  method: "POST", headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
 
 test("a Lynk invite tied to an event names the event", () => {
   assert.equal(roomInviteActivityText("Basement Set"), " invited you to Basement Set's Sneaky Lynk.");
@@ -23,14 +63,32 @@ test("owners and accepted admin/editor co-organizers host; scanners and guests d
     [true, true, true, false, false],
   );
 });
-test("the client poll matches the server's heartbeat constant", () => {
-  const src = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "apps", "mobile", "supabase", "functions", "event-lynk-room", "index.ts"),
-    "utf8",
-  );
-  const m = src.match(/WAIT_HEARTBEAT_MS = ([\d_]+);/);
-  assert.ok(m, "WAIT_HEARTBEAT_MS moved");
-  assert.equal(Number(m[1].replace(/_/g, "")), EVENT_LYNK_WAIT_POLL_MS);
+test("the client polls the waiting room at the rate the server's wait answer asks for", async () => {
+  const event = { id: 9, host_id: "host-auth", start_date: "2030-01-01T20:00:00Z", lynk_room_id: "room-uuid" };
+  const db = {
+    from: (table: string) => {
+      const q: any = {
+        select: () => q, eq: () => q, limit: () => q,
+        upsert: async () => ({ error: null }),
+        maybeSingle: async () => ({ data: table === "video_rooms" ? { status: "open" } : null, error: null }),
+        then: (ok: any, fail: any) => Promise.resolve({ data: table === "events" ? [event] : [], error: null }).then(ok, fail),
+      };
+      return q;
+    },
+  };
+  const handler = loadHandler("event-lynk-room", db, {
+    "verify-session.ts": { verifySession: async () => "ann-auth", corsHeaders: () => ({}), optionsResponse: () => new Response(null) },
+    "verified-admission.ts": { resolveVerifiedAdmission: async () => ({ state: "allowed" }) },
+    "event-access.ts": {
+      eventRelationships: async () => ({ organizer: false, ticket: true, invited: false }),
+      decideEventRoomAccess: () => ({ ok: false, code: "conflict", message: "Waiting", detail: { reason: "waiting_for_host" } }),
+      isSneakyLynkEvent: () => true,
+    },
+  });
+  const res = await handler(post({ action: "wait", room_id: "room-uuid" }));
+  const body = await res.json();
+  assert.equal(body.admitted, false, JSON.stringify(body));
+  assert.equal(body.pollMs, EVENT_LYNK_WAIT_POLL_MS);
 });
 test("waiting time reads in minutes, then hours", () => {
   const now = Date.parse("2026-10-03T20:00:00Z");
@@ -40,13 +98,41 @@ test("waiting time reads in minutes, then hours", () => {
   assert.equal(waitingSinceLabel("not a date", now), "Just arrived");
 });
 
-test("every Lynk path that hosts, joins or re-mints a token runs verified admission", () => {
-  const fnDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "apps", "mobile", "supabase", "functions");
+test("every Lynk path that hosts, joins or re-mints a token refuses a blocked verified-admission verdict", async () => {
   for (const fn of ["video_create_room", "video_join_room", "video_refresh_token", "lynk-moq-token", "lynk-livestream-token"]) {
-    const src = readFileSync(join(fnDir, fn, "index.ts"), "utf8");
-    const call = src.indexOf("resolveVerifiedAdmission(supabase, userId)");
-    assert.ok(call > 0, `${fn} never calls resolveVerifiedAdmission`);
-    assert.match(src.slice(call, call + 400), /admission\.state === "blocked"[\s\S]*?admissionRefusal\(admission\)/, `${fn} does not refuse a blocked verdict`);
+    for (const verdict of ["blocked", "allowed"] as const) {
+      const asked: string[] = [];
+      const touched: string[] = [];
+      const fetches: string[] = [];
+      // Records any database use. A blocked caller must get none at all.
+      const db = new Proxy({}, { get: (_t, key) => key === "then" ? undefined : (...args: unknown[]) => {
+        touched.push(`${String(key)}:${String(args[0])}`);
+        return anything;
+      } });
+      const handler = loadHandler(fn, db, {
+        "verify-session.ts": { verifySessionDetailed: async () => ({ ok: true, userId: "auth-fixture" }) },
+        "verified-admission.ts": {
+          resolveVerifiedAdmission: async (_db: unknown, userId: string) => {
+            asked.push(userId);
+            return verdict === "blocked" ? { state: "blocked", reason: "verification_required" } : { state: "allowed" };
+          },
+          admissionRefusal: (v: { reason: string }) => ({ code: "verification_required", reason: v.reason, message: "Verify your account first" }),
+        },
+      }, fetches);
+      const res = await handler(post({ roomId: "00000000-0000-4000-8000-000000000009", intent: "subscribe", title: "Fixture", roomKind: "lynk" }));
+      const body = await res.json().catch(() => ({}));
+      const refusal = body?.error?.detail?.reason ?? body?.reason;
+      assert.equal(asked[0], "auth-fixture", `${fn} asks about the signed-in user`);
+      if (verdict === "blocked") {
+        assert.equal(asked.length, 1, fn);
+        assert.equal(refusal, "verification_required", `${fn} answered ${JSON.stringify(body)}`);
+        assert.equal(body?.error?.code ?? "forbidden", "forbidden", fn);
+        assert.deepEqual(touched, [], `${fn} used the database for a blocked caller`);
+        assert.deepEqual(fetches, [], `${fn} called a provider for a blocked caller`);
+      } else {
+        assert.notEqual(refusal, "verification_required", `${fn} refused an allowed caller`);
+      }
+    }
   }
 });
 
@@ -68,19 +154,30 @@ test('waiting refusals use HTTP status, not English server wording', async () =>
 
 test("the client's Sneaky Lynk event rule and host no-show terms match the server's", async () => {
   const { isSneakyLynkEvent, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, EVENT_LYNK_HOST_NO_SHOW_REASON } = await import("./event-lynk.ts");
-  const shared = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "apps", "mobile", "supabase", "functions", "_shared");
-  const noShow = readFileSync(join(shared, "event-lynk-no-show.ts"), "utf8");
-  const grace = noShow.match(/HOST_NO_SHOW_GRACE_MS = (\d+) \* 60 \* 1000;/);
-  assert.ok(grace, "HOST_NO_SHOW_GRACE_MS moved");
-  assert.equal(Number(grace[1]), EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN);
-  const reason = noShow.match(/HOST_NO_SHOW_REASON =\s*"([^"]+)";/);
-  assert.ok(reason, "HOST_NO_SHOW_REASON moved");
-  assert.equal(reason[1], EVENT_LYNK_HOST_NO_SHOW_REASON);
-  assert.match(readFileSync(join(shared, "event-access.ts"), "utf8"),
-    /return event\.location_type === "virtual" && !!event\.lynk_room_id;/);
-  assert.equal(isSneakyLynkEvent({ locationType: "virtual", lynkRoomId: "room" }), true);
-  for (const event of [{ locationType: "physical", lynkRoomId: "room" }, { locationType: "virtual", lynkRoomId: null },
-    { lynkRoomId: "room" }, {}, null, undefined]) assert.equal(isSneakyLynkEvent(event), false);
+  // The server's no-show verdict flips exactly at the grace the client shows.
+  const start = Date.parse("2026-12-05T01:00:00Z");
+  const sneaky = { status: "active", ticketing_enabled: true, location_type: "virtual", lynk_room_id: "room", start_date: new Date(start).toISOString() };
+  const graceEnd = start + EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN * 60 * 1000;
+  assert.equal(isHostNoShow(sneaky, "scheduled", graceEnd - 1), false);
+  assert.equal(isHostNoShow(sneaky, "scheduled", graceEnd), true);
+  // The reason the server stores is the one the client recognises.
+  assert.equal(HOST_NO_SHOW_REASON, EVENT_LYNK_HOST_NO_SHOW_REASON);
+  const cancelledAt = "2026-12-05T01:20:00Z";
+  assert.equal(isHostNoShowRefundResumable(
+    { status: "cancelled", cancel_reason: EVENT_LYNK_HOST_NO_SHOW_REASON, cancelled_at: cancelledAt }, Date.parse(cancelledAt) + 1000), true);
+  // Both sides call the same events Sneaky Lynk events.
+  const cases: [Record<string, unknown> | null | undefined, boolean][] = [
+    [{ locationType: "virtual", lynkRoomId: "room" }, true],
+    [{ locationType: "physical", lynkRoomId: "room" }, false],
+    [{ locationType: "virtual", lynkRoomId: null }, false],
+    [{ locationType: "virtual", lynkRoomId: "" }, false],
+    [{ lynkRoomId: "room" }, false],
+    [{}, false], [null, false], [undefined, false],
+  ];
+  for (const [event, expected] of cases) {
+    assert.equal(isSneakyLynkEvent(event as never), expected, JSON.stringify(event));
+    if (event) assert.equal(serverIsSneakyLynkEvent({ location_type: event.locationType as string, lynk_room_id: event.lynkRoomId as string }), expected, JSON.stringify(event));
+  }
 });
 
 test("the event page asks whether the room is live at the list's pace near the start, slowly before", async () => {
