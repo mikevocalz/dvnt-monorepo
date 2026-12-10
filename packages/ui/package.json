@@ -62,9 +62,9 @@
   "dependencies": {
     "@expo/ui": "~59.0.0",
     "@fishjam-cloud/react-native-client": "0.29.0",
-    "@nyc-tron/core": "file:/tmp/tron-rc3-local/nyc-tron-core-1.0.0-rc.3.tgz",
-    "@nyc-tron/expo-controls": "file:/tmp/tron-rc3-local/nyc-tron-expo-controls-1.0.0-rc.3.tgz",
-    "@nyc-tron/ui": "file:/tmp/tron-rc3-local/nyc-tron-ui-1.0.0-rc.3.tgz",
+    "@nyc-tron/core": "https://github.com/mikevocalz/NYC-Tron-UI/releases/download/v1.0.0-rc.3/nyc-tron-core-1.0.0-rc.3.tgz",
+    "@nyc-tron/expo-controls": "https://github.com/mikevocalz/NYC-Tron-UI/releases/download/v1.0.0-rc.3/nyc-tron-expo-controls-1.0.0-rc.3.tgz",
+    "@nyc-tron/ui": "https://github.com/mikevocalz/NYC-Tron-UI/releases/download/v1.0.0-rc.3/nyc-tron-ui-1.0.0-rc.3.tgz",
     "@vis.gl/react-google-maps": "^1.8.3",
     "barcode-detector": "^3.2.0",
     "clsx": "^2.1.1",
