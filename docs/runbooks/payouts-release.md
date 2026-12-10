@@ -42,9 +42,9 @@ payouts do not prove a particular promoter commission was settled.
 has no database/provider access and always returns `executionAllowed: false`.
 Explicit event/promoter scope, fresh evidence, holds, prior receipts, uncertain
 provider outcomes and malformed economics are checked. Unknowns remain blockers.
-It is a review aid, not a dry-run of the execution worker. In draft PR #286,
+It is a review aid, not a dry-run of the execution worker. In the integrated worker,
 `execute:false` still writes reconciliation state; do not run it on production for
-a read-only check. PR #288 is stacked test work, not a production payout patch.
+a read-only check. Recipient compatibility tests run with synthetic provider responses.
 
 Run offline tests: `node --test scripts/test-promoter-preflight.mjs`.
 
@@ -106,3 +106,58 @@ complete, reconciled ledger and no promoter balance does not get a new
 promoter hold. The read-only `assessOrganizerPayoutOrder` checks this contract;
 enforce the same ordering with an atomic event-wide check in the actual worker
 before allowing an organizer transfer.
+
+## Platform-owner dispute policy (not a payment enablement)
+
+`DVNT_PLATFORM_OWNER_AUTH_ID` is a server-owned edge-function setting containing
+one exact, verified canonical `users.auth_id`. It defaults to empty, which keeps
+normal whole-event dispute holds. Provisioning or changing it is a separate
+reviewed operation; this change contains no live identity or configuration.
+Never derive it from a username, display name, admin role, request field, or
+user-editable metadata. The policy reads the event host from the database.
+
+For a configured owner-hosted event, `charge.dispute.created` first persists the
+order's disputed status, then skips only the new blanket event hold. It does not
+clear existing holds or remove the order's dispute/timeline. Identity read
+failures retain the normal hold. No money moves through this policy helper.
+
+**This is not yet a working owner payout path.** The release job still refuses
+an owner event with disputed orders, reporting
+`owner_dispute_requires_order_settlement`. This is a settlement implementation
+prerequisite, not the normal owner-wide dispute-risk rule. The current SQL
+summary includes ticket/add-on revenue without excluding disputed orders, so
+bypassing the release gate would transfer disputed money. It must not happen.
+The separate draft order-allocation ledger has no production transfer adapter.
+Unrelated promoter allocations can only be released after that adapter safely
+isolates their funding and excludes disputed/refunded allocations. This patch
+intentionally does not calculate an unsafe prorated event amount.
+
+Before enabling any actual owner settlement, reconcile legacy NULL/destination
+charge models, prior transfers and uncertain intents; verify per-order refund
+and dispute debits, fees, reserves, available platform funds (including negative
+balances), and Stripe account capabilities. Existing durable claim/intent and
+prior settlement guards remain intact. Do not requeue an existing generic hold
+or configure this exception as a workaround for those checks. Deployment,
+configuration, migration, reconciliation and fund movement are outside this PR.
+
+### Promoter scheduling in the integrated draft (not live)
+
+A reviewed event can opt in to promoter eligibility at local midnight on the
+second business date after its explicit, reviewed end. Count weekdays, excluding
+reviewed observed holidays and other closed dates; the calendar must cover the
+full span. The organizer keeps its existing release window and cannot claim
+while any promoter obligation for the event remains unresolved. The transfer
+worker still requires verified source, funding, fulfillment, recipient capability
+and no applicable hold. Eligibility is not a bank deposit guarantee.
+
+An opt-in applies only where the event starts and the original checkout is
+created on or after the reviewed effective timestamp. No policies are seeded.
+A changed end time, revoked review or incomplete calendar does not open the
+promoter window. A later reviewed date can delay a frozen window; an earlier
+one cannot accelerate it. An explicit later payout floor remains respected.
+A replacement does not opt an older checkout in or remove its frozen floor.
+
+Do not populate legacy `events.payout_release_at` to backfill promoter dates.
+Historical reconciliation is separate: dry-run exact unpaid obligations,
+exclude verified external payments, and keep held events out. Neither this
+draft nor its tests enable production payouts or migrate historical rows.
