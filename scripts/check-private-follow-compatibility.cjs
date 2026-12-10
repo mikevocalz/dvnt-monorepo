@@ -58,7 +58,7 @@ function validate(m,{declarationOnly=false}={}) {
 module.exports={validate,CASES};
 if(require.main===module){
  try{
-  const file=process.argv.find(v=>v.endsWith('.json'))||'docs/release/private-follow-compatibility.example.json';
+  const file=process.argv.find(v=>v.endsWith('.json'))||'scripts/fixtures/release-evidence/private-follow-compatibility.example.json';
   console.log(validate(JSON.parse(fs.readFileSync(file,'utf8')),{declarationOnly:process.argv.includes('--declaration-only')}));
  }catch(e){console.error('HELD: '+e.message);process.exitCode=1;}
 }

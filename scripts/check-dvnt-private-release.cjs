@@ -18,7 +18,7 @@ const required=[
   "stripe-test-purchase-issue-wallet-refund"
 ];
 const schemaOnly=process.argv.includes('--schema-only');
-const file=process.argv.find(x=>x.endsWith('.json'))||'docs/release/dvnt-private-events-acceptance.example.json';
+const file=process.argv.find(x=>x.endsWith('.json'))||'scripts/fixtures/release-evidence/dvnt-private-events-acceptance.example.json';
 const doc=JSON.parse(fs.readFileSync(file,'utf8'));
 assert.equal(doc.schemaVersion,1);
 const seen=new Set();

@@ -2,8 +2,7 @@ name: Ticket embed preview checks
 on:
   pull_request:
     paths:
-      - "docs/ticketing/previews/**"
-      - "docs/ticketing/responsive-embed.test.cjs"
+      - "scripts/fixtures/ticket-embed/**"
       - ".github/workflows/ticket-embed-preview.yml"
   workflow_dispatch:
 jobs:
@@ -15,4 +14,4 @@ jobs:
         with:
           node-version: "22"
       - name: Validate isolated responsive preview
-        run: node --test docs/ticketing/responsive-embed.test.cjs
+        run: node --test scripts/fixtures/ticket-embed/responsive-embed.test.cjs

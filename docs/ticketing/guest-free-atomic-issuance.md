@@ -78,8 +78,8 @@ was paused/sold out or whose sale ended while the request was waiting. Completed
 same-key orders remain no-write replays. This does not change already-reserved
 paid fulfillment, door/Terminal or staff-comp policies.
 
-The eligibility follow-on depends on the source in PRs #161 and #162. Its SQL
-delta updates the still-unreleased migration from #161; apply only the reviewed
+The eligibility follow-on depends on the source in the paid-issuance and guest-issuance changes. Its SQL
+delta updates the still-unreleased migration from the paid-issuance change; apply only the reviewed
 final migration through the separately authorized release process. If that
 migration has already been applied, prepare and review a new follow-on migration
 rather than assuming edits to an applied file will run again.

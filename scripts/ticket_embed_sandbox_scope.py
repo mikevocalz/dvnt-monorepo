@@ -38,7 +38,7 @@ def needs_sandbox_purchase(path):
         'packages/app/features/routes/screens/(public)/tickets/',
         'packages/app/features/routes/screens/(protected)/checkout/',
         'packages/app/features/routes/screens/(protected)/events/',
-        'packages/ui/', 'packages/config/', 'docs/ticketing/',
+        'packages/ui/', 'packages/config/', 'docs/ticketing/', 'scripts/fixtures/ticket-embed/',
     )
     if path.startswith(prefixes):
         return True

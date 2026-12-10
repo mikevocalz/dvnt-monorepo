@@ -1,7 +1,7 @@
 # DVNT Code Standards
 
-Companion to [`docs/structure-target.md`](./structure-target.md) (the WS-6 structure
-target) and the engineering contract in [`docs/engineering-contract.md`](../docs/engineering-contract.md). This document
+Companion to the feature layout in [`docs/architecture/structure-target.md`](./architecture/structure-target.md)
+and the engineering contract in [`docs/engineering-contract.md`](./engineering-contract.md). This document
 codifies **how code is shaped** in this monorepo: the feature anatomy, the universal
 component pattern, naming, store rules, and the module boundaries that the lint config
 now enforces.
@@ -32,7 +32,7 @@ packages/app/features/<feature>/
 Where things live:
 
 - **`packages/app/features/`** — the one and only feature root. There is **no
-  `packages/app/src/`** (deleted in WS-6) and no `src/features/` nesting. A feature is
+  `packages/app/src/`** (deleted when the two feature roots were merged) and no `src/features/` nesting. A feature is
   never split across two roots.
 - **`packages/app/lib/`** — app-global, non-visual infrastructure only: `stores/`
   (global stores like `auth-store`/`ui-store`), `hooks/`, `api/`, `supabase/`,
@@ -75,14 +75,14 @@ Don't build the four-file shape for something that never forks.
 
 One `<ControlsBar>` that composes the buttons you hand it beats a `<ControlsBar>` with
 `showMuteButton?` / `showEndButton?` / `showRecordButton?`. Flags multiply the render
-paths and re-create the copy-paste drift WS-6 exists to kill.
+paths and re-create the copy-paste drift the single feature root exists to prevent.
 
 ### Promotion trigger
 
 A component graduates from a feature's private `ui/` to `packages/ui/src/` **when it is
 consumed by 2+ features OR needs a platform fork used on both web and native.** Promotion
 adopts the VideoTile shape and repoints call sites at `@dvnt/ui`. Until then it stays
-feature-private. (See `docs/structure-target.md` §5 for the current promotion backlog:
+feature-private. (See `docs/architecture/structure-target.md` §5 for the current promotion backlog:
 `ConnectionBanner`, `ControlsBar`, `EjectModal`, the Skeleton/Sheet/Banner families,
 `components/ui/*` → `@dvnt/ui`.)
 
@@ -142,25 +142,25 @@ feature-first tree from re-tangling.
 Implemented with `eslint-plugin-import` + core `no-restricted-imports`, resolving the
 `@dvnt/app/*` alias via `eslint-import-resolver-typescript`. (`dependency-cruiser` was
 **not** added — the installed `eslint-plugin-import` covers cycle detection without a new
-heavyweight dependency.) Wired into `turbo lint` through each package's existing `lint`
-script:
+heavyweight dependency.) Every workspace has an `eslint.config.mjs` that extends the shared
+[`eslint.config.base.mjs`](../eslint.config.base.mjs) at the repo root, and `turbo lint` runs each
+workspace's `lint` script:
 
 | Rule | Where | Tool |
 |------|-------|------|
 | No cycles (a) | `packages/app/eslint.config.mjs` | `import/no-cycle` |
 | Feature-barrel-only (b) | `packages/app/eslint.config.mjs` | `no-restricted-imports` patterns on `@dvnt/app/features/*/{api,hooks,stores,ui,components,screens,types}/**` |
-| `ui` never imports `app`/`apps` (c) | `packages/ui/eslint.config.js` | `no-restricted-imports` patterns on `@dvnt/app`, `@dvnt/app/**` |
+| `ui` never imports `app`/`apps` (c) | `packages/ui/eslint.config.mjs` | `no-restricted-imports` patterns on `@dvnt/app`, `@dvnt/app/**` |
 
-> **Severity is `warn`, not `error` — on purpose.** The deferred deep-import cleanup and
-> the `packages/ui` component-consolidation sweep (§2 promotion backlog) are not done,
-> so a hard error today would break CI on the pre-existing violations the migration still
-> has to work through. **Flip both configs to `error` after the consolidation sweep**,
-> once the violation count reaches zero (`pnpm --filter @dvnt/app lint`). Each config
-> carries a `>>> FLIP TO error <<<` marker at that spot.
+Lint fails on errors. `import/no-cycle` is an error in `packages/app`, and so is rule (c) in
+`packages/ui`. Rule (b) is a warning in `packages/app` while existing cross-feature deep
+imports remain, mostly from `features/routes`. Rules a workspace still has violations of are
+warnings in that workspace only, and each `eslint.config.mjs` lists them with the reason.
+Run `pnpm --filter @dvnt/app lint` to see the current count.
 
 ---
 
-## 6 · Docstring voice — STOP-THE-LINE
+## 6 · Docstring voice
 
 Non-trivial modules (hooks with platform-specific behavior, anything touching capture,
 payments, identity, or native surfaces) carry a **stop-the-line docstring**. The

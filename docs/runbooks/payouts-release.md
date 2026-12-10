@@ -42,9 +42,9 @@ payouts do not prove a particular promoter commission was settled.
 has no database/provider access and always returns `executionAllowed: false`.
 Explicit event/promoter scope, fresh evidence, holds, prior receipts, uncertain
 provider outcomes and malformed economics are checked. Unknowns remain blockers.
-It is a review aid, not a dry-run of the execution worker. In draft PR #286,
+It is a review aid, not a dry-run of the execution worker. In the draft payout-recovery branch,
 `execute:false` still writes reconciliation state; do not run it on production for
-a read-only check. PR #288 is stacked test work, not a production payout patch.
+a read-only check. Its stacked test branch is test work, not a production payout patch.
 
 Run offline tests: `node --test scripts/test-promoter-preflight.mjs`.
 
@@ -62,7 +62,7 @@ Run offline tests: `node --test scripts/test-promoter-preflight.mjs`.
    the previous outcome. Preserve receipts and claim history.
 4. Prove actual recipient capability/ownership, available funding, permissions,
    schema compatibility, and crash/concurrency recovery using isolated fixtures.
-   Review #286/#288 against the current base rather than merging their whole stack
+   Review the payout-recovery branches against the current base rather than merging their whole stack
    as an emergency shortcut. No live migration or execution is authorized here.
 5. Existing overdue amounts need separate exact payment review and approval, not
    retrospective auto-release. Preserve duplicate-payment controls throughout.

@@ -9,7 +9,7 @@
  * truncating all ten anchors to zero bytes and watching it print
  * "Release regression contract OK".
  *
- * It also ignored docs/workstreams/release-regression-manifest.json, the only
+ * It also ignored scripts/fixtures/release-regression/manifest.json, the only
  * machine-readable list of the critical scenarios, so those entries could rot
  * or point nowhere unnoticed.
  *
@@ -34,8 +34,8 @@ import { readFile, access } from "node:fs/promises";
 import path from "node:path";
 import { scriptReferencesTarget } from "./release-test-targets.mjs";
 
-const MANIFEST = "docs/workstreams/release-regression-manifest.json";
-const CONTRACT = "docs/workstreams/17-release-regression-gate.md";
+const MANIFEST = "scripts/fixtures/release-regression/manifest.json";
+const CONTRACT = "docs/release/release-regression-gate.md";
 const GATE_WORKFLOW = ".github/workflows/release-regression-gate.yml";
 const WORKFLOW_DIR = ".github/workflows";
 
@@ -207,7 +207,9 @@ async function main() {
           'but paths: does not include "apps/web/**". A web route change cannot trigger it.',
       );
     }
-    if (!/docs\/workstreams\/\*\*|release-regression-manifest\.json/.test(wf)) {
+    // The manifest lives under scripts/fixtures/, so either the broad scripts/**
+    // filter or an explicit path to it makes an edit trigger this gate.
+    if (!/["']scripts\/\*\*["']|scripts\/fixtures\/release-regression\//.test(wf)) {
       warn(
         "gate-paths-missing-manifest",
         GATE_WORKFLOW,

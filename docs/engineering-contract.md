@@ -1,6 +1,6 @@
 # DVNT Web-First Build-Out — Engineering Contract
 
-> Code structure & module boundaries: see [docs/code-standards.md](./docs/code-standards.md)
+> Code structure & module boundaries: see [docs/code-standards.md](./code-standards.md)
 > (feature anatomy, VideoTile component pattern, Zustand/MMKV store rules, the lint-enforced boundaries).
 
 ## Bar
@@ -54,7 +54,7 @@ Gated surface: **Lynk Private Rooms / Sneaky Lynk**.
 ## Constraints (gate the build)
 
 - **C1** — Stripe processor risk audit vs DVNT content (sexuality, harm reduction, UGC).
-  Written go/no-go in `doc/processor-risk.md`. If Stripe non-compliant: integrate
+  Written go/no-go in `docs/payments/processor-risk.md`. If Stripe non-compliant: integrate
   adult-friendly fallback (CCBill/Verotel/Segpay) behind a thin processor abstraction.
   Mobile IAP unaffected.
 - **C2** — iOS PWA: Web Push + camera + WebRTC require install-to-Home-Screen (iOS 16.4+).
@@ -67,9 +67,9 @@ Gated surface: **Lynk Private Rooms / Sneaky Lynk**.
   native, entitled — no second purchase. Verified before shipping either rail. #1 test.
 
 ## Deliverables (ordered, each gates the next)
-- **D0** Scaffold (this file, `docs/engineering-contract.md`, `TASKS.md`, `config/defaults.json`, `doc/`)
-- **D1** `doc/processor-risk.md` — Stripe go/no-go. BLOCKS web payment.
-- **D2** `doc/entitlement-model.md` — Supabase schema, both webhooks, identity bridge. BLOCKS both rails.
+- **D0** Scaffold (this file, `docs/engineering-contract.md`, `config/defaults.json`, `docs/payments/`)
+- **D1** `docs/payments/processor-risk.md` — Stripe go/no-go. BLOCKS web payment.
+- **D2** `docs/payments/entitlement-model.md` — Supabase schema, both webhooks, identity bridge. BLOCKS both rails.
 - **D3** apps/web Stripe rail (Checkout, webhook edge fn, Zustand+TanStack entitlement hook). **No RevenueCat imports on web.**
 - **D4** Mobile rail audit: RevenueCat webhook → same table, same shape. Native reads Supabase, not `getCustomerInfo`. Lock identity strategy.
 - **D5** PWA shell — manifest, SW, platform-branched install funnel.

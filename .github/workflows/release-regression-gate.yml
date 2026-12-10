@@ -1,7 +1,7 @@
 name: release regression gate
 
 # Runs the critical-scenario suites named in
-# docs/workstreams/release-regression-manifest.json, plus the static verifiers.
+# scripts/fixtures/release-regression/manifest.json, plus the static verifiers.
 # `pnpm verify:release` reads that manifest and fails when a scenario's
 # automation is missing, has no assertions, or is not executed by any workflow.
 #
@@ -10,7 +10,8 @@ name: release regression gate
 # job typechecks, and the CMS runner in apps/web-vite generates the types the
 # web app compiles against. Install inputs (.npmrc, the workspace file, patches)
 # are listed because they change what the job installs.
-# docs/workstreams/** is listed so editing the manifest triggers its validator.
+# The manifest sits under scripts/**, which is already listed. The contract
+# page is listed so editing it triggers the validator too.
 
 on:
   pull_request:
@@ -18,7 +19,7 @@ on:
       - "apps/**"
       - "packages/**"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
       - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -37,7 +38,7 @@ on:
       - "apps/**"
       - "packages/**"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
       - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"

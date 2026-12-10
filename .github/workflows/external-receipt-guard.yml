@@ -2,7 +2,7 @@ name: External receipt guard
 on:
   pull_request:
     paths:
-      - 'docs/payments/drafts/external-receipt-guard.sql'
+      - 'scripts/fixtures/external-receipt-guard/external-receipt-guard.sql'
       - 'apps/mobile/supabase/migrations/*external*guard*'
       - 'apps/mobile/supabase/functions/record-external-promoter-payment/**'
       - 'apps/mobile/supabase/functions/report-external-promoter-payment/**'

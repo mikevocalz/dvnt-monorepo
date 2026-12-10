@@ -168,10 +168,7 @@ blast radius. Numbers, reachability matrix, and adopt/hold calls live in
 
 ## Related
 
-- [MIGRATION.md](../../MIGRATION.md) — the solito v5 monorepo migration; §3 is
-  the platform-split package pattern `@dvnt/network` follows.
 - [packages/network/README.md](../../packages/network/README.md) — the package's
   own surface + usage.
 - [docs/spikes/rn-runtimes.md](../spikes/rn-runtimes.md) — the gated runtimes &
   nitro-fetch measurement report.
-- [docs/web-port-plan.md](../web-port-plan.md) — web target architecture.

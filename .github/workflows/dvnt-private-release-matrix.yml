@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/check-dvnt-private-release.cjs'
-      - 'docs/release/dvnt-private-*'
+      - 'docs/release/dvnt-private-event-release.md'
+      - 'scripts/fixtures/release-evidence/dvnt-private-events-acceptance.example.json'
       - '.github/workflows/dvnt-private-release-matrix.yml'
 permissions:
   contents: read

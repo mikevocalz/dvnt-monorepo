@@ -12,7 +12,7 @@ async function fixture({ beforeReport = "", beforeInstall = "" } = {}) {
   for (const file of ['schema.sql', 'ledger.sql']) await db.exec(fs.readFileSync(path.join(root, 'scripts/fixtures/external-receipt-guard', file), 'utf8'));
   if(beforeInstall) await db.exec(beforeInstall);
   await db.exec('ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO anon,authenticated,service_role; ALTER DEFAULT PRIVILEGES GRANT ALL ON FUNCTIONS TO anon,authenticated,service_role;');
-  await db.exec(fs.readFileSync(path.join(root, 'docs/payments/drafts/external-receipt-guard.sql'), 'utf8'));
+  await db.exec(fs.readFileSync(path.join(root, 'scripts/fixtures/external-receipt-guard/external-receipt-guard.sql'), 'utf8'));
   const seed=fs.readFileSync(path.join(root, 'scripts/fixtures/external-receipt-guard/seed.sql'), 'utf8');
   const invocation=seed.match(/SELECT public\.settlement_report_external_payment\([^;]+;/g);
   assert.equal(invocation?.length,1,'fixture must expose exactly one report invocation');
