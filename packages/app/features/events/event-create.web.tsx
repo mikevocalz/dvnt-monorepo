@@ -50,6 +50,7 @@ import {
 import { VenueSearchInput } from "@dvnt/ui";
 import { EventZonePickerWeb } from "@dvnt/app/features/events/ui/event-zone-picker.web";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.web";
+import { EventContentRatingField, EventContentRatingSummary } from "./create/event-content-rating.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
 import {
@@ -1320,14 +1321,7 @@ export function CreateEventScreen() {
                   ))}
                 </div>
               </Field>
-              <label className="flex items-center gap-2 text-sm text-white/75">
-                <input
-                  type="checkbox"
-                  checked={s.isNsfw}
-                  onChange={(e) => s.setIsNsfw(e.target.checked)}
-                />
-                😈 Spicy / 18+ content
-              </label>
+              <EventContentRatingField eventType={s.eventType} organizerChoice={s.isNsfw} onChange={s.setIsNsfw} />
             </Section>
 
             <Section
@@ -1507,6 +1501,7 @@ export function CreateEventScreen() {
           </div>
         </div>
         <div data-event-publish-footer="" className="mt-6 border-t border-white/10 pt-5">
+          <EventContentRatingSummary eventType={s.eventType} organizerChoice={s.isNsfw} />
           <button
             type="button"
             onClick={() => guardVerified("host_event", () => void publish())}
