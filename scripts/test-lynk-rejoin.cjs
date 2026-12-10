@@ -278,10 +278,12 @@ test('web Rejoin reruns the room lookup and prejoin, the same path as the lookup
     assert.deepEqual(h.plain(h.f.lookups.at(-1)), h.plain(h.f.lookups.at(-2)), 'Rejoin and Try again issue the same lookup');
     assert.equal(h.button('Try again'), undefined, 'Try again clears the failed state while it retries');
     assert.match(h.text(), /Getting your Lynk ready/);
-    h.f.pendingLookups.shift().resolve(h.f.lookupRoom);
-    await h.waitFor(() => h.button('Join Lynk'), 'the retried lookup returns to prejoin review');
     const joins = h.f.joins.length;
-    await h.click('Join Lynk');
+    h.f.pendingLookups.shift().resolve(h.f.lookupRoom);
+    await h.waitFor(() => h.button('Rejoin Lynk'), 'the retried lookup returns to prejoin review in recovery mode');
+    assert.equal(h.button('Join Lynk'), undefined, 'a real disconnect does not use the first-entry label');
+    assert.equal(h.f.joins.length, joins, 'the recovery lookup does not readmit before consent');
+    await h.click('Rejoin Lynk');
     await h.waitFor(() => h.f.joins.length === joins + 1, 'prejoin after Rejoin admits again');
   } finally { await h.close(); }
 });
