@@ -199,7 +199,7 @@ async function main() {
     }
     // verify:routes reads apps/web, so the filter has to include it or the
     // /feed-prefix regression class never triggers the gate that checks it.
-    if (/verify:routes/.test(wf) && !/apps\/web\/\*\*/.test(wf)) {
+    if (/verify:routes/.test(wf) && !/"apps\/(web\/)?\*\*"/.test(wf)) {
       fail(
         "gate-paths-missing-web",
         GATE_WORKFLOW,
