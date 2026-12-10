@@ -45,3 +45,8 @@ skills-lock.json
 
 # Editor-local settings, not shared config
 .vscode/
+
+# Local CLI link state (vercel link, supabase link). Per-machine, never shared.
+.vercel/
+supabase/.temp/
+apps/mobile/supabase/.temp/
