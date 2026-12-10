@@ -128,9 +128,18 @@ test('draft save includes opt-in; duplication resets it without breaking subsequ
   reply = { ok: true, draft: { id: 'draft', revision: 1, payload: { eventType: 'sex_party', showAttendees: true } } };
   await drafts.saveCurrent();
   assert.equal(requests.at(-1).payload.showAttendees, true);
+  create.getState().setEventType('party');
+  create.getState().setAttendeeListVisible(false);
+  await drafts.saveCurrent();
+  assert.equal(requests.at(-1).payload.hideAttendees, true);
+  reply.draft.payload.hideAttendees = true;
+  await drafts.open('draft');
+  assert.equal(create.getState().hideAttendees, true);
   await drafts.duplicateEvent(12);
+  assert.equal(create.getState().hideAttendees, true, 'a copy keeps a deliberate opt-out');
   assert.equal(create.getState().showAttendees, false, 'even an old duplicate response cannot carry consent');
   create.getState().setShowAttendees(true);
+  reply.draft.payload.hideAttendees = false;
   await drafts.open('draft');
   assert.equal(create.getState().showAttendees, true, 'saved draft reload preserves explicit consent');
 });
@@ -154,12 +163,12 @@ test('web autosave fingerprint changes when only attendee visibility changes', (
   assert.notEqual(mod.exports(create.getState()), before);
 });
 
-test('mounted web and native controls show only protected events and preserve explicit toggle choices', async () => {
+test('mobile-web switch is present for all categories, with protected defaults and ordinary opt-out', async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://fixture.invalid' });
   Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   try {
     for (const Field of [WebField, NativeField]) {
-      for (const [eventType, lynkRoomId, shown] of [
+      for (const [eventType, lynkRoomId, protectedEvent] of [
         ['sex_party', null, true], ['party', 'room', true], ['virtual_session', 'room', true],
         ['virtual_session', null, false], ['kink_fetish_party', null, false], ['bate_session', null, false], ['party', null, false],
       ]) {
@@ -170,22 +179,25 @@ test('mounted web and native controls show only protected events and preserve ex
         create.getState().setAttachLynkRoom(Boolean(lynkRoomId));
         function Connected() {
           const s = create();
-          return React.createElement(Field, { eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? 'room' : null, showAttendees: s.showAttendees, onChange: s.setShowAttendees });
+          return React.createElement(Field, { eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? 'room' : null, showAttendees: s.showAttendees, hideAttendees: s.hideAttendees, onChange: Field === WebField ? s.setAttendeeListVisible : s.setShowAttendees });
         }
         try {
           await React.act(async () => view.render(React.createElement(Connected)));
           const control = () => element.querySelector('[role="switch"]');
+          const shown = Field === WebField || protectedEvent;
           assert.equal(Boolean(control()), shown, `${Field === WebField ? 'web' : 'native'} ${eventType} ${lynkRoomId}`);
           if (!shown) continue;
           assert.equal(control().getAttribute('aria-label'), 'Who’s Going');
-          assert.equal(control().checked, false);
-          assert.match(element.textContent, /eligible viewers who can access this event/);
+          assert.equal(control().checked, !protectedEvent);
+          assert.match(element.textContent, protectedEvent ? /eligible viewers who can access this event/ : /hide the Who’s Going section/);
           await React.act(async () => control().click());
-          assert.equal(create.getState().showAttendees, true);
-          assert.equal(control().checked, true);
+          assert.equal(create.getState().showAttendees, protectedEvent);
+          assert.equal(create.getState().hideAttendees, !protectedEvent);
+          assert.equal(control().checked, protectedEvent);
           await React.act(async () => control().click());
           assert.equal(create.getState().showAttendees, false);
-          assert.equal(control().checked, false);
+          assert.equal(create.getState().hideAttendees, false);
+          assert.equal(control().checked, !protectedEvent);
         } finally {
           await React.act(async () => view.unmount()); element.remove();
         }
@@ -332,4 +344,17 @@ test('native stale-save failure never restores identities after a newer realtime
   assert.equal(invalidations, 1);
   assert.deepEqual(saving, [false]);
   assert.equal(notices[0][1], 'Save Failed');
+});
+
+test('web edit hydrates a standard opt-out and tracks only an explicit privacy edit', () => {
+  edit.getState().hydrate({ hydratedId:'standard', ...eventAttendanceEditFields({category:'party', hide_attendees:true}) });
+  assert.equal(edit.getState().hideAttendees,true);
+  assert.equal(edit.getState().hideAttendeesChanged,false);
+  edit.getState().setTitle('Unrelated edit');
+  assert.equal(edit.getState().hideAttendeesChanged,false);
+  edit.getState().setAttendeeListVisible(true);
+  assert.equal(edit.getState().hideAttendees,false);
+  assert.equal(edit.getState().hideAttendeesChanged,true);
+  edit.getState().setAttendeeListVisible(false);
+  assert.equal(edit.getState().hideAttendees,true);
 });
