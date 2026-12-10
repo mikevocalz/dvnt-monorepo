@@ -42,3 +42,10 @@ test("persistent relay outage gets recovery guidance without hiding a healthy ro
   assert.equal(webConnectionFeedback("connecting", "connecting", true).tone, "failed");
   assert.equal(webConnectionFeedback("live", "connected", true).tone, "ready");
 });
+
+test("on the web a transport refusal asks for a reload, never for a browser", () => {
+  const result = webJoinFeedback(classifySneakyLynkError("conflict", "x", { reason: "room_media_upgrade" }));
+  assert.equal(result.title, "Reload to join");
+  assert.doesNotMatch(result.body, /browser/i);
+  assert.equal(result.retry, false);
+});

@@ -3,6 +3,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { readAllRows } from "../_shared/read-all-rows.ts";
+import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { hasEventRoomAdmission, isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import {
   buildRoomPresence, HEARTBEAT_FRESHNESS_MS, resolveListAvailability, resolveListEventLink,
@@ -216,6 +217,8 @@ Deno.serve(async (req: Request) => {
         },
         speakers: [], listeners: room.status === "ended" ? stats?.historicalCount ?? 0 : stats?.activeCount ?? 0,
         maxParticipants: room.max_participants || 50, fishjamRoomId: room.fishjam_room_id || undefined,
+        // Lets a client that cannot join a transport say so before it tries.
+        mediaTransport: room.media_transport === LYNK_RTC_TRANSPORT ? LYNK_RTC_TRANSPORT : "moq",
         ...(link.kind === "linked" ? { eventId: link.event.id, scheduledStart: link.event.start_date, scheduledEnd: link.event.end_date } : {}),
         ...(sneakyLynkEvent ? { sneakyLynkEvent: true, ticketRequired } : {}),
       };

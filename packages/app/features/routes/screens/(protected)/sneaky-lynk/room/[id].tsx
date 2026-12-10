@@ -98,6 +98,7 @@ import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
 import { roomShareCopy } from "@dvnt/app/features/sneaky-lynk/room-sharing";
 import { lynkRoomShareUrl, normalizeLynkRoomId } from "@dvnt/app/features/sneaky-lynk/room-links";
+import * as WebBrowser from "expo-web-browser";
 import { authenticatedLynkAccount } from "@dvnt/app/features/sneaky-lynk/room-entry-auth";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
 import {
@@ -2525,6 +2526,15 @@ function ServerRoom({
           onSignIn={() => {
             setJoinError(null);
             router.replace("/(auth)/login" as any);
+          }}
+          onOpenInBrowser={() => {
+            const url = lynkRoomShareUrl(id);
+            setJoinError(null);
+            // An in-app browser, not Linking: the room URL is a universal
+            // link, and Linking would route it straight back to this screen.
+            if (url) void WebBrowser.openBrowserAsync(url).catch(() => {
+              showToast("error", "Couldn't open the browser", "Copy the Lynk link from the host and open it on the web.");
+            });
           }}
         />
 
