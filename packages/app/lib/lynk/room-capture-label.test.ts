@@ -23,8 +23,10 @@ test("removing the label preserves capture safeguards and notifications", () => 
 });
 
 test("room media and viewer rendering remain in place", () => {
-  assert.match(web, /useLynkBroadcast\(/);
+  assert.match(web, /<FishjamConference grant=\{conference\}/);
   assert.match(web, /<RoomStage tiles=\{stageTiles\}/);
   assert.match(native, /<RoomStage\b/);
-  assert.match(native, /<RemoteAudioLayer\b/);
+  // One transport for Sneaky Lynk (docs/adr/005): no MoQ in either room.
+  assert.doesNotMatch(web, /useLynkBroadcast|@moq\//);
+  assert.doesNotMatch(native, /react-native-moq|RemoteAudioLayer/);
 });

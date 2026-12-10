@@ -3,12 +3,10 @@ import type { EventWaitingStatus } from "@dvnt/app/features/sneaky-lynk/hooks/us
 /**
  * Private Video Room
  * Live audio/video room with speakers, listeners, and controls
- * Uses Fishjam for real audio/video — no mock data
- *
- * ARCHITECTURE: Two separate components to avoid useVideoRoom's internal
- * useCamera() from interfering with the shared Fishjam camera context.
- * - LocalRoom: uses useCamera/useMicrophone directly (no useVideoRoom)
- * - ServerRoom: uses useVideoRoom for full Fishjam room management
+ * Media runs on the Fishjam conference (docs/adr/005). Each screen below has
+ * its own LynkConferenceProvider, so devices never cross between them:
+ * - PreJoinScreen and LocalRoom: local camera/microphone only (useLocalMedia)
+ * - ServerRoom: useVideoRoom, which joins the conference
  */
 
 import { isRoomModerator, participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
@@ -48,7 +46,7 @@ import {
   useCameraPermission,
   useMicrophonePermission,
 } from "react-native-vision-camera";
-import { useCamera, useMicrophone } from "react-native-moq";
+import { useLocalCameraPreview, useLocalMicrophone } from "@dvnt/app/lib/lynk/useLocalMedia.native";
 import { RoomConnectionNotice } from "@dvnt/app/features/sneaky-lynk/ui/RoomConnectionNotice";
 import { CaptureErrorBanner } from "@dvnt/app/features/sneaky-lynk/ui/CaptureErrorBanner";
 import { RoomVideo } from "@dvnt/app/features/sneaky-lynk/ui/RoomVideo";
@@ -67,7 +65,6 @@ import {
   ChatSheet,
   RoomParticipantsSheet,
   HandQueueSheet,
-  RemoteAudioLayer,
 } from "@dvnt/app/features/sneaky-lynk/ui";
 import type { VideoParticipant } from "@dvnt/app/features/sneaky-lynk/ui";
 import type {
@@ -355,7 +352,7 @@ function PreJoinScreen({
   const { hasPermission: cameraPermission, requestPermission: requestCamera } = useCameraPermission();
   const { hasPermission: micPermission, requestPermission: requestMic } = useMicrophonePermission();
   const previewEnabled = hasVideo && cameraOn && cameraPermission && isCurrent();
-  const previewCamera = useCamera({ enabled: previewEnabled });
+  const previewCamera = useLocalCameraPreview(previewEnabled);
 
   const toggleDevice = async (device: "camera" | "microphone") => {
     if (permissionBusyRef.current || !isCurrent()) return;
@@ -403,7 +400,7 @@ function PreJoinScreen({
           </View>
           <View style={{ borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", backgroundColor: "#0D1019" }}>
             <View style={{ width: "100%", aspectRatio: 16 / 10 }}>
-              {previewEnabled && previewCamera ? <RoomVideo camera={previewCamera} mirror /> : (
+              {previewEnabled && previewCamera.stream ? <RoomVideo stream={previewCamera.stream} mirror={previewCamera.isFront} /> : (
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
                   <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.04)", alignItems: "center", justifyContent: "center" }}>
                     <VideoOff size={28} color="#B7B9C5" />
@@ -657,10 +654,12 @@ function SneakyLynkRoomScreenContent({
       message="This Lynk has ended and can't be reopened." onBack={handleBack} />;
   }
   if (isServerRoom && reviewedJoin?.key !== entryKey) {
-    return <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
-      roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
-      identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
-      onJoin={handleJoin} onBack={handleBack} />;
+    return <LynkConferenceProvider key={`${entryKey}:${reviewGeneration}`}>
+      <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
+        roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
+        identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
+        onJoin={handleJoin} onBack={handleBack} />
+    </LynkConferenceProvider>;
   }
   if (isServerRoom && reviewedJoin) {
     return <LynkConferenceProvider key={entryKey}>
@@ -670,10 +669,12 @@ function SneakyLynkRoomScreenContent({
         initialRoom={currentLookup?.room ?? null} billing={billing} />
     </LynkConferenceProvider>;
   }
-  return <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />;
+  return <LynkConferenceProvider>
+    <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />
+  </LynkConferenceProvider>;
 }
 
-// ── LocalRoom: direct MoQ capture, NO useVideoRoom ─────────────────
+// ── LocalRoom: local capture only, NO useVideoRoom ─────────────────
 
 function LocalRoom({
   id,
@@ -777,11 +778,8 @@ function LocalRoom({
   // — so these exist for the preview and to make mute mean something: with
   // `enabled: false` the hardware actually stops, which also releases the iOS
   // audio session rather than holding it in playAndRecord.
-  const camera = useCamera({
-    enabled: effectiveVideoOn,
-    videoCodec: "h264",
-  });
-  const mic = useMicrophone({ enabled: localMicEnabled && hasMicPermission });
+  const camera = useLocalCameraPreview(effectiveVideoOn);
+  useLocalMicrophone(localMicEnabled && hasMicPermission);
 
   // Audio session for the room (no CallKit for Lynk rooms — they are social
   // rooms, not private calls, so audio always routes to the speaker).
@@ -885,11 +883,14 @@ function LocalRoom({
     setLocalVideoOn((prev) => !prev);
   }, [localVideoOn, hasCamPermission, requestCamPermission, showToast]);
   const handleSwitchCamera = useCallback(async () => {
-    // `flip()` swaps capture position natively — no device enumeration, and no
-    // deprecated _switchCamera() facingMode trap. See useVideoRoom.switchCamera.
-    camera.flip();
+    try {
+      await camera.flip();
+    } catch {
+      showToast("error", "Couldn't reverse camera", "Try again in a moment.");
+      return;
+    }
     setIsFrontCamera((prev) => !prev);
-  }, [camera]);
+  }, [camera, showToast]);
 
   const handleToggleHand = useCallback(async () => {
     if (handToggleInFlightRef.current) return;
@@ -947,9 +948,7 @@ function LocalRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    // The practice space had no preview at all: its tile rendered from a
-    // Fishjam stream that was never wired to one. The capture track is.
-    localCamera: camera,
+    stream: camera.stream ?? undefined,
     isHandRaised,
     isFrontCamera,
   });
@@ -1683,9 +1682,8 @@ function ServerRoom({
     if (connectionState !== "connected") return;
     if (videoRoom.participants.length === 0) return;
     if (!desiredMicEnabledRef.current) return;
-    // Was `microphone.isMicrophoneOn` (Fishjam's hardware truth). On MoQ the
-    // equivalent "desired but not actually going out" signal is: the store says
-    // mic-on AND we are publishing.
+    // "Desired but not actually going out": the store says mic-on AND the
+    // conference is live.
     if (videoRoom.isMicOn && videoRoom.isLive) return;
 
     const timer = setTimeout(async () => {
@@ -2304,9 +2302,7 @@ function ServerRoom({
 
   // ── Build flat VideoParticipant[] for VideoGrid ──────────────────
   const remotePeers = videoRoom.participants || [];
-  // Conference rooms preview our own camera stream through RTCView. MoQ rooms
-  // preview the capture track itself, through `<PublisherView>`.
-  const localCamera = videoRoom.cameraTrack;
+  // Our own camera stream, rendered through RTCView like every other tile.
   const localStream = videoRoom.localStream;
 
   const allParticipants: VideoParticipant[] = [];
@@ -2319,7 +2315,6 @@ function ServerRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    localCamera,
     stream: localStream ?? undefined,
     isHandRaised,
     isFrontCamera: videoRoom.isFrontCamera,
@@ -2338,7 +2333,6 @@ function ServerRoom({
       isLocal: false,
       isCameraOn: p.isCameraOn || false,
       isMicOn: p.isMicOn || false,
-      broadcast: p.broadcast,
       stream: p.videoStream,
       isHandRaised: !!raisedHands[peerId],
     });
@@ -2770,7 +2764,6 @@ function RoomLayout({
           />
         </View>
 
-        <RemoteAudioLayer participants={allParticipants} />
 
 
         <ControlsBar

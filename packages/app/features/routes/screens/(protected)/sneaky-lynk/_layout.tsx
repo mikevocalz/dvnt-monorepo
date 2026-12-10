@@ -1,11 +1,9 @@
 /**
  * Sneaky Lynk Layout
  *
- * No media provider: the room's transport is MoQ (`useLynkBroadcast` →
- * `react-native-moq`), whose session is owned by the room screen and scoped to
- * a per-room token. The FishjamProvider that used to wrap this stack held a
- * process-wide WebRTC context for every Sneaky Lynk screen, including the ones
- * with no media at all (create, billing).
+ * No media provider here: the room screen mounts its own
+ * LynkConferenceProvider per entry, so screens with no media (create, billing)
+ * hold no WebRTC context.
  */
 
 import React from "react";

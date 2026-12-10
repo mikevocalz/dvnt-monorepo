@@ -2,7 +2,7 @@
  * Stable host focus and an independently scrolling participant area.
  * Geometry uses the measured space above the dock, never the device height.
  * Every camera tile remains mounted while scrolling, resizing, or new people
- * joining: moving tiles between paginated parent rows stops their MoQ audio.
+ * joining.
  */
 import { participantModeration } from "./moderation-permissions";
 import React, { memo, useMemo, useState } from "react";
@@ -10,7 +10,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import { Users } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoTile, type VideoParticipant } from "./VideoGrid";
-import { RoomVideoPlaybackProvider } from "./RoomVideoPlayback";
 import { nativeRoomStageLayout, NATIVE_CROWD_HEADER_HEIGHT } from "./native-stage-layout";
 
 interface RoomStageProps {
@@ -26,11 +25,7 @@ interface RoomStageProps {
 }
 
 export const RoomStage = memo(function RoomStage(props: RoomStageProps) {
-  return (
-    <RoomVideoPlaybackProvider participants={props.participants}>
-      <RoomStageLayout {...props} />
-    </RoomVideoPlaybackProvider>
-  );
+  return <RoomStageLayout {...props} />;
 });
 
 function RoomStageLayout({

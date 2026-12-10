@@ -115,7 +115,7 @@ test("both room screens show initial roster failure without altering publication
   // Require the notice conditional to close before that wrapper begins; ordering
   // alone could pass even if the notice were accidentally nested in the stage.
   assert.match(native, /\{rosterStatus \? \([\s\S]*?\) : null\}\s*<View\s+className="flex-1"\s+style=\{\{ minHeight: 0 \}\}\s+onLayout=\{\(e\) => \{[\s\S]*?setStageContentHeight[\s\S]*?<RoomStage[\s\S]*?stageHeight=\{stageContentHeight\}/);
-  assert.match(native, /<RoomStage[\s\S]*?\/>\s*<\/View>\s*<RemoteAudioLayer[^>]*\/>\s*<ControlsBar/);
+  assert.match(native, /<RoomStage[\s\S]*?\/>\s*<\/View>\s*<ControlsBar/);
   assert.match(native, /onToggleMic=\{handleToggleMic\}/);
   assert.match(web, /import \{ RoomStage \} from "\.\.\/ui\/web\/RoomStage"/);
   assert.match(web, /<RoomStage tiles=\{stageTiles\}(?:\s|\/)/);

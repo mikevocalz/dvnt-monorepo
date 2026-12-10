@@ -36,9 +36,8 @@ test("native room and account switches own separate component lifetimes", () => 
 test("native media cannot mint before this account and room receive admission", () => {
   assert.match(hook, /const admitted = admittedKey === admissionKey && !!owner/);
   assert.match(hook, /const canPublish = admitted && isPublisherRole\(localRole\)/);
-  // MoQ rooms: no room id and no publish until admitted to a room without a conference grant.
-  assert.match(hook, /useLynkBroadcast\(admitted && !conferenceGrant \? roomId : undefined, canPublish && !conferenceGrant\)/);
-  // Conference rooms: no grant reaches the provider before admission.
+  assert.doesNotMatch(hook, /useLynkBroadcast/);
+  // No grant reaches the conference before admission.
   assert.match(hook, /const onConference = admitted && !!conferenceGrant/);
   assert.match(hook, /grant: onConference \? conferenceGrant : null,\s+canPublish: canPublish && onConference/);
 });

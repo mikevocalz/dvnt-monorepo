@@ -222,8 +222,7 @@ assert.ok(
 
 // Both legs, not just one: a seam only one platform honours is a divergence.
 // A "leg" CALLS the hook. Importing a type from the module does not make a
-// file a room leg — moq-transport.ts imports RoomTransportStatus and is an
-// adapter, not a screen.
+// file a room leg.
 const sessionLegs = consumers("useRoomSession", /session\/useRoomSession\.ts$/).filter((f) =>
   /useRoomSession\s*\(/.test(strip(read(f))),
 );
@@ -240,10 +239,9 @@ assert.ok(hasWeb, "the web room does not drive the session machine");
 //   - supply `onReconnect` — the native leg does, because `useVideoRoom.join`
 //     re-mints the token and re-attaches;
 //   - or drive the session from a transport that reconnects ITSELF, which the
-//     web room does since it moved to MoQ: `Moq.Connection` owns
-//     recovery, so the leg observes `reconnecting → live` rather than driving
-//     it, and a hand-written rejoin would race the transport's own.
-const SELF_RECONNECTING = /useLynkBroadcast\s*\(/;
+//     web room does: its Fishjam conference client retries the socket, then
+//     reports an error that the room's "Reconnect" re-runs with a fresh grant.
+const SELF_RECONNECTING = /<FishjamConference\b/;
 for (const leg of sessionLegs) {
   const src = strip(read(leg));
   assert.ok(
@@ -251,19 +249,14 @@ for (const leg of sessionLegs) {
     `${leg} drives the session machine but neither supplies onReconnect nor uses a self-reconnecting transport — it would show "Reconnecting" forever without retrying`,
   );
 }
-// ...and "the transport reconnects itself" is CHECKED, not taken on trust. If
-// `Connection.connect` is one-shot; the Connection constructor owns the new
-// SDK reconnect loop, with an unlimited outage window for room recovery.
-assert.match(
-  strip(read("packages/app/lib/lynk/useLynkBroadcast.web.ts")),
-  /new Moq\.Connection\(\{/,
-  "useLynkBroadcast.web no longer builds a reconnecting connection, and the web room relies on that INSTEAD of onReconnect",
-);
-assert.match(
-  strip(read("packages/app/lib/lynk/useLynkBroadcast.web.ts")),
-  /delay:\s*\{\s*timeout:\s*Moq\.Time\.Milli\.zero\s*\}/,
-  "publisher must keep retrying recoverable relay outages until leave",
-);
+// ...and "the transport reconnects itself" is CHECKED, not taken on trust.
+const conferenceSrc = strip(read("packages/app/lib/lynk/FishjamConference.web.tsx"));
+assert.match(conferenceSrc, /const reconnect = \{ maxAttempts: \d+/,
+  "the web conference no longer configures client reconnection, and the web room relies on it INSTEAD of onReconnect");
+assert.match(conferenceSrc, /new FishjamClient\(\{ reconnect \}\)/,
+  "the web conference client is built without its reconnect config");
+assert.match(conferenceSrc, /refreshGrant\(\)/,
+  "the web conference has no path back from a failed reconnect");
 // The heartbeat is the same class of bug the session machine was: an API
 // written, exported, and never called. Without a caller every member reports
 // no last_seen_at, and video_list_rooms keeps a dead room "Live" for TWELVE
