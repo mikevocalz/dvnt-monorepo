@@ -174,7 +174,12 @@ test("web room publishes only when admitted with a publisher role", async () => 
     assert.equal(webMain(listener).getAttribute("data-can-publish"), "false", "a listener cannot publish");
     assert.equal(listener.f.broadcastArgs.canPublish, false);
     listener.f.deliverMembers([listener.f.member("fixture-user", "co-host")]);
-    await listener.settle();
+    // Wait on the promoted state rather than a fixed delay: under a loaded test run the
+    // roster update can land after the harness's default 20 ms settle.
+    await listener.waitFor(
+      () => webMain(listener).getAttribute("data-can-publish") === "true" && listener.f.broadcastArgs.canPublish === true,
+      "a roster promotion grants publishing",
+    );
     assert.equal(webMain(listener).getAttribute("data-can-publish"), "true", "a roster promotion grants publishing");
     assert.equal(listener.f.broadcastArgs.canPublish, true);
   } finally { await listener.close(); }
