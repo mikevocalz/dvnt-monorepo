@@ -131,7 +131,12 @@ closed.
 - Rooms filled under the old allocator can hold more guests than
   `guest_seats`. New guests are refused until enough leave; returning hosts
   are still admitted, so such a room can briefly exceed `max_participants`
-  by the excess.
+  by the excess. Fishjam caps the media room at the same number: on the
+  preview branch, peer 51 at `maxPeers = 50` got
+  `409 {"errors":"Reached peers limit in room …"}`. The RTC join maps that
+  to `media_unavailable` and leaves the room alone. The extra member stays
+  admitted with no media until someone leaves; a returning host still gets
+  media, because their old peer is revoked first.
 - An accepted event co-organizer who starts the room still joins as a
   participant (audit, "Sneaky Lynk Events", P1 flow defect). WS-5 admits them
   as co-host; under this model they then hold the co-host seat.
