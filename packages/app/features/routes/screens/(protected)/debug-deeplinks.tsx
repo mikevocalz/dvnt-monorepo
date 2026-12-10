@@ -19,6 +19,7 @@ import {
   ROUTE_REGISTRY,
 } from "@dvnt/app/lib/deep-linking";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
+import { color } from "@dvnt/app/lib/theme";
 
 const SAMPLE_URLS = [
   "https://dvntapp.live/u/mikevocalz",
@@ -90,7 +91,7 @@ function DeepLinkTesterScreenContent() {
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-background">
       <View className="flex-row items-center border-b border-border px-4 py-3">
-        <Pressable onPress={() => router.back()} className="mr-3" hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} className="mr-3" hitSlop={12}>
           <ChevronLeft size={24} color={colors.foreground} />
         </Pressable>
         <Text className="flex-1 text-lg font-semibold text-foreground">
@@ -129,7 +130,7 @@ function DeepLinkTesterScreenContent() {
             className="flex-1 flex-row items-center justify-center gap-2 rounded-xl py-3"
             style={{ backgroundColor: "#8A40CF" }}
           >
-            <Play size={16} color="#fff" />
+            <Play size={16} color={color.text} />
             <Text className="font-semibold text-white">Navigate</Text>
           </Pressable>
         </View>

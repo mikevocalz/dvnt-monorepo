@@ -2,7 +2,7 @@
 import { isAdmissionCategory, ticketCategoryLabel, ticketTierBadge } from "@dvnt/app/lib/tickets/ticket-category";
 
 import { Check } from "lucide-react";
-import { color } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Web port of `../deviant/src/events/ui/TicketTierCard.tsx` — the existing
@@ -66,13 +66,13 @@ export function TicketTierCard({ tier, isSelected, onSelect }: { tier: TierCardD
         <span style={{ borderRadius: 8, padding: "3px 8px", background: `${g}25` }}>
           <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.1em", color: g }}>{ticketTierBadge(tier.category, tier.tier)}</span>
         </span>
-        <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 10, fontWeight: 500, letterSpacing: "0.03em" }}>{categoryLabel}</span>
+        <span style={{ color: color.textFaint, fontSize: 10, fontWeight: 500, letterSpacing: "0.03em" }}>{categoryLabel}</span>
       </span>
 
-      <span style={{ display: "block", color: "#fff", fontSize: 17, fontWeight: 700, marginBottom: 6, fontFamily: "SpaceGrotesk, system-ui, sans-serif" }}>{tier.name}</span>
+      <span style={{ display: "block", color: semantic.text, fontSize: 17, fontWeight: 700, marginBottom: 6, fontFamily: "SpaceGrotesk, system-ui, sans-serif" }}>{tier.name}</span>
 
       <span style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 12 }}>
-        <span style={{ color: isVip ? g : "#fff", fontSize: 26, fontWeight: 800, fontFamily: "SpaceMono, ui-monospace, monospace" }}>
+        <span style={{ color: isVip ? g : semantic.text, fontSize: 26, fontWeight: 800, fontFamily: "SpaceMono, ui-monospace, monospace" }}>
           {tier.price === 0 ? "FREE" : `$${tier.price}`}
         </span>
         {tier.originalPrice != null && tier.originalPrice > tier.price ? (
@@ -84,7 +84,7 @@ export function TicketTierCard({ tier, isSelected, onSelect }: { tier: TierCardD
         <span style={{ display: "flex", flexDirection: "column", gap: 5, marginBottom: 12 }}>
           {tier.perks.slice(0, 3).map((perk, i) => (
             <span key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 11 }}>✓</span>
+              <span style={{ color: color.textFaint, fontSize: 11 }}>✓</span>
               <span style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{perk}</span>
             </span>
           ))}

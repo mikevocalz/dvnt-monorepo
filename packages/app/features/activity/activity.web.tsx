@@ -73,6 +73,7 @@ import {
   ticketActivityCopy,
   ticketActivityRoute,
 } from "@dvnt/app/lib/activity/ticket-activity";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const TABS = [
   "All",
@@ -263,7 +264,7 @@ function webRouteForLiked(item: LikedActivity): string {
 function ActivityIcon({ type }: { type: Activity["type"] }) {
   switch (type) {
     case "like":
-      return <Heart size={14} color="#FF5BFC" fill="#FF5BFC" />;
+      return <Heart size={14} color={color.magenta} fill={color.magenta} />;
     case "comment":
       return <MessageCircle size={14} color="#3EA4E5" />;
     case "follow":
@@ -273,7 +274,7 @@ function ActivityIcon({ type }: { type: Activity["type"] }) {
     case "mention":
       return <AtSign size={14} color="#34A2DF" />;
     case "tag":
-      return <UserPlus size={14} color="#FF5BFC" />;
+      return <UserPlus size={14} color={color.magenta} />;
     case "event_invite":
     case "event_update":
     case "event_co_organizer_invited":
@@ -306,7 +307,7 @@ function ActivityIcon({ type }: { type: Activity["type"] }) {
     case "event_promoter_added":
       return <Megaphone size={14} color="#8A40CF" />;
     case "system":
-      return <Megaphone size={14} color="#FF5BFC" />;
+      return <Megaphone size={14} color={color.magenta} />;
     default:
       return null;
   }
@@ -557,7 +558,7 @@ export function ActivityRow({
         }
       }}
       className={`flex items-center gap-3 border-b border-white/8 px-4 py-4 cursor-pointer active:bg-white/6 ${
-        !activity.isRead ? "bg-[#3FDCFF]/10" : ""
+        !activity.isRead ? "bg-info/10" : ""
       }`}
     >
       {activity.type === "system" ? (
@@ -585,7 +586,7 @@ export function ActivityRow({
             alt={activity.user.username}
             className="h-11 w-11 rounded-xl object-cover bg-white/10"
           />
-          <span className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full border-2 border-[#06070d] bg-[#18181b] p-1">
+          <span className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full border-2 border-ink bg-[#18181b] p-1">
             <ActivityIcon type={activity.type} />
           </span>
         </button>
@@ -649,7 +650,7 @@ export function ActivityRow({
           className={`ml-3 shrink-0 rounded-lg px-4 py-2 text-[13px] font-semibold ${
             isFollowed
               ? "border border-white/15 bg-transparent text-white/60"
-              : "bg-[#3FDCFF] text-[#06070d]"
+              : "bg-[#3FDCFF] text-ink"
           } ${isFollowPending ? "opacity-50" : ""}`}
         >
           {isFollowed ? "Following" : "Follow"}
@@ -679,7 +680,7 @@ function LikedRow({
   const isEvent = item.entityType === "event";
   const leasedPreview = usePostPreviewLease(isEvent ? undefined : item.entityId, item.previewImage);
   const preview = isEvent ? item.previewImage : leasedPreview;
-  const accent = isEvent ? "#10B981" : "#FF5BFC";
+  const accent = isEvent ? "#10B981" : color.magenta;
   const border = isEvent
     ? "border-emerald-500/20 bg-emerald-950/40"
     : "border-fuchsia-500/20 bg-fuchsia-950/30";
@@ -927,17 +928,17 @@ export function ActivityScreen() {
   const isEmpty = !isInitialLoading && rowCount === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/8 bg-background/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Bell size={22} color="#fff" />
+          <Bell size={22} color={color.text} />
           <h1 className="text-[17px] font-semibold">Notifications</h1>
           {!showLiked && unreadCount > 0 ? (
-            <span className="rounded-full bg-[#3FDCFF] px-2 py-0.5 text-xs font-semibold text-[#06070d]">
+            <span className="rounded-full bg-[#3FDCFF] px-2 py-0.5 text-xs font-semibold text-ink">
               {unreadCount}
             </span>
           ) : null}
@@ -948,9 +949,9 @@ export function ActivityScreen() {
             type="button"
             onClick={handleMarkAllAsRead}
             disabled={isMarkingAllRead}
-            className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-[#3FDCFF] disabled:opacity-45"
+            className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-info disabled:opacity-45"
           >
-            <CheckCheck size={14} color="#3FDCFF" />
+            <CheckCheck size={14} color={semantic.info} />
             {isMarkingAllRead ? "Marking..." : "Mark all read"}
           </button>
         ) : null}
@@ -1007,7 +1008,7 @@ export function ActivityScreen() {
         {showLiked ? (
           <div className="mb-4 flex items-start gap-3 rounded-2xl border border-fuchsia-500/18 bg-fuchsia-950/30 p-3.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fuchsia-500/16">
-              <Heart size={18} color="#FF5BFC" fill="#FF5BFC" />
+              <Heart size={18} color={color.magenta} fill={color.magenta} />
             </span>
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-white">

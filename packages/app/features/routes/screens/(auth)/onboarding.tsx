@@ -8,9 +8,11 @@ import { Motion } from "@legendapp/motion"
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store"
 import { useOnboardingStore } from "@dvnt/app/lib/stores/onboarding-store"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const BRAND_GRADIENT = ["rgba(52, 162, 223, 0.7)", "rgba(138, 64, 207, 0.4)", "rgba(255, 91, 252, 0.7)"] as const
-const BRAND_ACCENT = "#FF5BFC"
+const BRAND_ACCENT = color.magenta
 
 const SLIDES = [
   require("@dvnt/app/assets/images/onboarding/FEED.jpg"),
@@ -48,7 +50,7 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <Main style={styles.container}>
       <Motion.View
         key={currentIndex}
         initial={{ opacity: 0, scale: 1.05 }}
@@ -94,7 +96,7 @@ export default function OnboardingScreen() {
                 end={{ x: 1, y: 1 }}
                 style={styles.arrowGradient}
               >
-                <ChevronLeft size={28} color="#fff" />
+                <ChevronLeft size={28} color={semantic.text} />
               </LinearGradient>
             )}
           </Pressable>
@@ -120,12 +122,12 @@ export default function OnboardingScreen() {
               end={{ x: 1, y: 1 }}
               style={styles.arrowGradient}
             >
-              <ChevronRight size={28} color="#fff" />
+              <ChevronRight size={28} color={semantic.text} />
             </LinearGradient>
           </Pressable>
         </Motion.View>
       </View>
-    </View>
+    </Main>
   )
 }
 
@@ -147,7 +149,7 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
   skipText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600" as const,
   },

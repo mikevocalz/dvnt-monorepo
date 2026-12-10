@@ -38,7 +38,7 @@ import { compareDOBs } from "@dvnt/app/lib/dob-extractor";
 import { signUp } from "@dvnt/app/lib/auth-client";
 import { auth } from "@dvnt/app/lib/api/auth";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import {
   validateDateOfBirth,
   UNDERAGE_ERROR_MESSAGE,
@@ -629,9 +629,9 @@ export function SignUpStep2() {
 
         // P0-3: Immediately purge local ID/face state so the toast below
         // is truthful — the captures never persist beyond this point.
-        // Uses the real sonner-native toast path (not the useUIStore
-        // wrapper) so the message renders via the Toaster mounted in
-        // app/_layout.tsx instead of any legacy in-app alert UI.
+        // Uses the `toast` facade directly (not the useUIStore wrapper) so
+        // the message renders via the host mounted in the root layout
+        // instead of any legacy in-app alert UI.
         resetVerification();
         setIDImage("");
         setFaceImage("");

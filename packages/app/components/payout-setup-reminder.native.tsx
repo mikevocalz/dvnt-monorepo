@@ -6,6 +6,7 @@ import { checkPayoutSetupReminder,type PayoutSetupReminderResponse } from "@dvnt
 import { fetchNewMemberProgress } from "@dvnt/app/lib/profile/new-member-progress";
 import { payoutReminderAllowed,payoutPromptCopy } from "@dvnt/app/lib/payments/payout-reminder-policy";
 import { Button } from "@dvnt/app/components/ui/button";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const shown=new Set<string>();
 export function PayoutSetupReminderNative(){
@@ -57,8 +58,8 @@ export function PayoutSetupReminderNative(){
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
     <View style={{flex:1,backgroundColor:"rgba(0,0,0,.78)",justifyContent:"center",padding:24}}>
       <View style={{backgroundColor:"#100D18",borderRadius:22,borderWidth:1,borderColor:"#ffffff26",padding:22,gap:15}}>
-        <Text accessibilityRole="header" style={{color:"#3FDCFF",fontWeight:"700",letterSpacing:2,fontSize:12}}>DVNT · PAYOUTS</Text>
-        <Text style={{fontWeight:"800",color:"#FFFFFF",fontSize:24}}>{copy.title}</Text>
+        <Text accessibilityRole="header" style={{color:semantic.info,fontWeight:"700",letterSpacing:2,fontSize:12}}>DVNT · PAYOUTS</Text>
+        <Text style={{fontWeight:"800",color:semantic.text,fontSize:24}}>{copy.title}</Text>
         <Text style={{color:"#C5BECF",fontSize:15,lineHeight:23}}>{copy.message}</Text>
         <Button onPress={setup}>{copy.action}</Button>
         <Pressable accessibilityRole="button" accessibilityLabel="Remind me later" onPress={close} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}>

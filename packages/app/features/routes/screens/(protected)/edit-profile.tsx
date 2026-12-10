@@ -4,9 +4,11 @@ import {
   Text,
   TextInput,
   Pressable,
-  ActivityIndicator,
   type LayoutChangeEvent,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -41,6 +43,15 @@ import {
   AUDIENCE_OPTIONS,
   PRONOUN_OPTIONS,
 } from "@dvnt/app/lib/constants/identity";
+import { color, semantic } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 const GENDER_OPTIONS = [
   "Male",
@@ -446,10 +457,10 @@ function EditProfileScreenContent() {
           marginTop: 10, borderRadius: 16, borderWidth: 1,
           borderColor: "rgba(255,91,252,0.45)", backgroundColor: "rgba(255,91,252,0.12)",
         }}>
-          <Text style={{ color: "#FF5BFC", fontSize: 11, letterSpacing: 2, fontWeight: "900" }}>
+          <Text style={{ color: color.magenta, fontSize: 11, letterSpacing: 2, fontWeight: "900" }}>
             DVNT · STEP 1 OF 2
           </Text>
-          <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800", marginTop: 6 }}>
+          <Text style={{ color: color.text, fontSize: 17, fontWeight: "800", marginTop: 6 }}>
             First, upload your profile picture.
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.72)", fontSize: 13, marginTop: 4 }}>
@@ -490,8 +501,8 @@ function EditProfileScreenContent() {
                   justifyContent: "center",
                 }}
               >
-                <ActivityIndicator color="#fff" />
-                <Text style={{ color: "#fff", fontSize: 11, marginTop: 4 }}>
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Uploading profile photo" style={SPINNER_AS_INDICATOR} />
+                <Text style={{ color: color.text, fontSize: 11, marginTop: 4 }}>
                   {Math.round(progress)}%
                 </Text>
               </View>
@@ -511,7 +522,7 @@ function EditProfileScreenContent() {
                   borderColor: colors.background,
                 }}
               >
-                <Camera size={14} color="#fff" />
+                <Camera size={14} color={color.text} />
               </View>
             )}
           </Pressable>
@@ -583,7 +594,7 @@ function EditProfileScreenContent() {
               <Text
                 style={{
                   fontSize: 12,
-                  color: "#ef4444",
+                  color: semantic.danger,
                   textAlign: "right",
                   paddingBottom: 8,
                 }}
@@ -655,7 +666,7 @@ function EditProfileScreenContent() {
                           fontSize: 13,
                           fontWeight: "500",
                           color:
-                            pronouns === option ? "#fff" : colors.foreground,
+                            pronouns === option ? color.text : colors.foreground,
                         }}
                       >
                         {option}
@@ -743,7 +754,7 @@ function EditProfileScreenContent() {
                         style={{
                           fontSize: 13,
                           fontWeight: "500",
-                          color: gender === option ? "#fff" : colors.foreground,
+                          color: gender === option ? color.text : colors.foreground,
                         }}
                       >
                         {option}
@@ -805,8 +816,8 @@ function EditProfileScreenContent() {
                 >
                   {link}
                 </Text>
-                <Pressable onPress={() => removeLink(index)} hitSlop={12}>
-                  <Trash2 size={18} color="#ef4444" />
+                <Pressable accessibilityRole="button" accessibilityLabel="Remove link" onPress={() => removeLink(index)} hitSlop={12}>
+                  <Trash2 size={18} color={semantic.danger} />
                 </Pressable>
               </View>
             ))}
@@ -879,7 +890,7 @@ function EditProfileScreenContent() {
           <Text style={sectionLabelStyle}>Who you are</Text>
           {!identityReady ? (
             identityLoad.status === "loading" ? (
-              <ActivityIndicator color={colors.mutedForeground} />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.mutedForeground} label="Loading identity options" style={SPINNER_AS_INDICATOR} />
             ) : (
               <View style={{ gap: 8 }}>
                 <Text style={{ fontSize: 14, color: colors.foreground }}>

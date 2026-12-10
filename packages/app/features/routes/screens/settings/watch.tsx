@@ -4,7 +4,9 @@
  * AND clears what the wrist already cached (see `setWatchFeature`).
  */
 
-import { View, Text, ScrollView, ActivityIndicator, TextInput, Platform } from "react-native";
+import { View, Text, ScrollView, TextInput, Platform } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
 import { useQuery } from "@tanstack/react-query";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useNavigation } from "expo-router";
@@ -27,6 +29,7 @@ import {
   type WatchFeatureKey,
   type WatchStatus,
 } from "@dvnt/app/features/watch";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 type Row = {
   key: Exclude<WatchFeatureKey, "enabled">;
@@ -40,19 +43,19 @@ const ROWS: Row[] = [
     key: "tickets",
     label: "Tickets & Door Pass",
     detail: "Your tickets and scannable QR on the wrist, offline.",
-    icon: <Ticket size={20} color="#3FDCFF" />,
+    icon: <Ticket size={20} color={semantic.info} />,
   },
   {
     key: "broadcasts",
     label: "Host Broadcasts",
     detail: "Tap on the wrist when a host messages the room.",
-    icon: <Megaphone size={20} color="#8A40CF" />,
+    icon: <Megaphone size={20} color={semantic.accent} />,
   },
   {
     key: "calls",
     label: "Incoming Calls",
     detail: "Ring the wrist, and answer or decline from it.",
-    icon: <Phone size={20} color="#FF5BFC" />,
+    icon: <Phone size={20} color={color.magenta} />,
   },
   {
     key: "messages",
@@ -64,7 +67,7 @@ const ROWS: Row[] = [
     key: "door",
     label: "Door Counts",
     detail: "Running an event? Arrived, expected and the priority lane.",
-    icon: <DoorOpen size={20} color="#3FDCFF" />,
+    icon: <DoorOpen size={20} color={semantic.info} />,
   },
 ];
 
@@ -111,7 +114,7 @@ export default function WatchSettingsScreen() {
     return (
       <View className="flex-1 bg-background">
         <Main className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.primary} />
+          <Spinner size={spinnerSizeFor("large", Platform.OS)} color={colors.primary} label="Loading settings" style={SPINNER_FOLLOWS_PARENT} />
         </Main>
       </View>
     );

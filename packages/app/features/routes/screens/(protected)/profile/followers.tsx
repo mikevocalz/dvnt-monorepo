@@ -17,6 +17,7 @@ import { Motion } from "@legendapp/motion";
 import { memo, useCallback, useState, useMemo } from "react";
 import { Skeleton } from "@dvnt/app/components/ui/skeleton";
 import { resolveFollowControl, type FollowMutationAction } from "@dvnt/app/lib/profile/follow-relationship";
+import { color } from "@dvnt/app/lib/theme";
 
 interface FollowerUser {
   id: string;
@@ -157,7 +158,7 @@ const FollowerRow = memo(function FollowerRow({
               style={{
                 fontSize: 14,
                 fontWeight: "600",
-                color: "#fff",
+                color: color.text,
               }}
             >
               {followControl.buttonLabel}
@@ -346,7 +347,7 @@ function FollowersScreenContent() {
             autoCorrect={false}
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery("")} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery("")} hitSlop={12}>
               <X size={18} color={colors.mutedForeground} />
             </Pressable>
           )}

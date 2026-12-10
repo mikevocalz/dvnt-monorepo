@@ -38,6 +38,7 @@ import {
   resolveTextPostPresentation,
   TEXT_POST_THEMES,
 } from "@dvnt/app/lib/posts/text-post";
+import { color } from "@dvnt/app/lib/theme";
 
 const GAP = 6;
 const MAX_W = 1320;
@@ -303,9 +304,9 @@ function GridCell({
       {isVideo || isCarousel ? (
         <span className="absolute top-2 right-2 w-6 h-6 rounded-lg bg-black/50 flex items-center justify-center backdrop-blur-sm">
           {isVideo ? (
-            <Play size={12} color="#fff" fill="#fff" />
+            <Play size={12} color={color.text} fill={color.text} />
           ) : (
-            <Grid3x3 size={12} color="#fff" />
+            <Grid3x3 size={12} color={color.text} />
           )}
         </span>
       ) : null}

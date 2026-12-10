@@ -106,6 +106,7 @@ import { useTranslation } from "react-i18next";
 import { TranslateButton } from "@dvnt/app/components/ui/translate-button";
 import { useContentTranslation } from "@dvnt/app/lib/stores/translation-store";
 import { shouldShowTranslateButton } from "@dvnt/app/lib/utils/language-detection";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const CARD_HORIZONTAL_MARGIN = 4;
 const CARD_BORDER_WIDTH = 1;
@@ -379,25 +380,29 @@ function FeedPostVideo({
             </View>
             {/* Minimize — bottom right, above seek bar */}
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Exit fullscreen"
               onPress={onToggleFullscreen}
               style={{ position: "absolute", bottom: 56, right: 20 }}
               hitSlop={16}
             >
               <DVNTLiquidGlassIconButton size={42}>
-                <Minimize2 size={20} color="#fff" />
+                <Minimize2 size={20} color={semantic.text} />
               </DVNTLiquidGlassIconButton>
             </Pressable>
             {/* Mute */}
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isMuted ? "Unmute video" : "Mute video"}
               onPress={onToggleMute}
               style={{ position: "absolute", top: 52, left: 20 }}
               hitSlop={16}
             >
               <DVNTLiquidGlassIconButton size={42}>
                 {isMuted ? (
-                  <VolumeX size={16} color="#fff" />
+                  <VolumeX size={16} color={semantic.text} />
                 ) : (
-                  <Volume2 size={16} color="#fff" />
+                  <Volume2 size={16} color={semantic.text} />
                 )}
               </DVNTLiquidGlassIconButton>
             </Pressable>
@@ -816,7 +821,7 @@ function FeedPostComponent({
                   <Text
                     numberOfLines={1}
                     style={{
-                      color: "#fff",
+                      color: semantic.text,
                       fontSize: 15,
                       fontWeight: "800",
                     }}
@@ -863,12 +868,12 @@ function FeedPostComponent({
                     borderRadius: 12,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: "rgba(255,255,255,0.04)",
+                    backgroundColor: color.surface,
                     borderWidth: 1,
                     borderColor: "rgba(255,255,255,0.08)",
                   }}
                 >
-                  <MoreHorizontal size={20} color="#fff" />
+                  <MoreHorizontal size={20} color={semantic.text} />
                 </Pressable>
               </View>
             </View>
@@ -945,15 +950,15 @@ function FeedPostComponent({
                   iconSize={20}
                 />
 
-                <Pressable onPress={handleSharePress} hitSlop={8}>
-                  <Send size={20} color="#fff" />
+                <Pressable accessibilityRole="button" accessibilityLabel="Share post" onPress={handleSharePress} hitSlop={8}>
+                  <Send size={20} color={semantic.text} />
                 </Pressable>
 
-                <Pressable onPress={handleSave} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel={isBookmarked ? "Remove bookmark" : "Save post"} onPress={handleSave} hitSlop={8}>
                   <Bookmark
                     size={20}
-                    color={isBookmarked ? "#3FDCFF" : "#fff"}
-                    fill={isBookmarked ? "#3FDCFF" : "none"}
+                    color={isBookmarked ? semantic.info : semantic.text}
+                    fill={isBookmarked ? semantic.info : "none"}
                   />
                 </Pressable>
               </View>
@@ -988,7 +993,7 @@ function FeedPostComponent({
                     }}
                   >
                     <Text
-                      style={{ fontWeight: "700", color: "#fff" }}
+                      style={{ fontWeight: "700", color: semantic.text }}
                       onPress={handleProfilePress}
                     >
                       {author?.username || "Unknown User"}{" "}
@@ -1201,7 +1206,7 @@ function FeedPostComponent({
                   <Text
                     numberOfLines={1}
                     style={{
-                      color: "#fff",
+                      color: semantic.text,
                       fontSize: 13,
                       fontWeight: "700",
                       textShadowColor: "rgba(0,0,0,0.8)",
@@ -1255,7 +1260,7 @@ function FeedPostComponent({
               accessibilityLabel="More options"
             >
               <DVNTLiquidGlassIconButton size={44} style={{ borderRadius: 12 }}>
-                <MoreHorizontal size={26} color="#fff" />
+                <MoreHorizontal size={26} color={semantic.text} />
               </DVNTLiquidGlassIconButton>
             </Pressable>
 
@@ -1270,9 +1275,9 @@ function FeedPostComponent({
               >
                 <DVNTLiquidGlassIconButton size={34}>
                   {isMuted ? (
-                    <VolumeX size={15} color="#fff" />
+                    <VolumeX size={15} color={semantic.text} />
                   ) : (
-                    <Volume2 size={15} color="#fff" />
+                    <Volume2 size={15} color={semantic.text} />
                   )}
                 </DVNTLiquidGlassIconButton>
               </Pressable>
@@ -1314,7 +1319,7 @@ function FeedPostComponent({
                   accessibilityRole="button"
                   accessibilityLabel="Share post"
                 >
-                  <Send size={22} color="#fff" />
+                  <Send size={22} color={semantic.text} />
                 </Pressable>
 
                 {/* Divider */}
@@ -1336,8 +1341,8 @@ function FeedPostComponent({
                 >
                   <Bookmark
                     size={22}
-                    color={isBookmarked ? "#3FDCFF" : "#fff"}
-                    fill={isBookmarked ? "#3FDCFF" : "none"}
+                    color={isBookmarked ? semantic.info : semantic.text}
+                    fill={isBookmarked ? semantic.info : "none"}
                   />
                 </Pressable>
 
@@ -1352,7 +1357,7 @@ function FeedPostComponent({
                 <Text
                   style={{
                     fontSize: 12,
-                    color: "rgba(255,255,255,0.6)",
+                    color: color.textDim,
                     textTransform: "uppercase",
                     textShadowColor: "rgba(0,0,0,0.8)",
                     textShadowOffset: { width: 0, height: 1 },
@@ -1367,6 +1372,8 @@ function FeedPostComponent({
             {/* BOTTOM-RIGHT: Expand (video only) */}
             {hasPlayableVideo && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Enter fullscreen"
                 onPress={handleFullscreenToggle}
                 style={{
                   position: "absolute",
@@ -1377,7 +1384,7 @@ function FeedPostComponent({
                 hitSlop={12}
               >
                 <DVNTLiquidGlassIconButton size={36}>
-                  <Maximize2 size={17} color="#fff" />
+                  <Maximize2 size={17} color={semantic.text} />
                 </DVNTLiquidGlassIconButton>
               </Pressable>
             )}

@@ -2,6 +2,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button } from "@dvnt/app/components/ui/button";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 type PublicBrowseBannerVariant = "feed" | "events";
 
@@ -88,8 +89,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 26,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: color.hairline,
+    backgroundColor: color.surface,
   },
   content: {
     paddingHorizontal: 18,
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   pillText: {
     color: "rgba(255,255,255,0.78)",
@@ -113,13 +114,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   eyebrow: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1.1,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: "800",

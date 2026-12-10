@@ -27,6 +27,7 @@ import { ImageOff } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useCallback } from "react";
 import type { StoryReplyContext } from "@dvnt/app/lib/stores/chat-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface StoryReplyBubbleProps {
   storyReply: StoryReplyContext;
@@ -165,7 +166,7 @@ export function StoryReplyBubble({
 
       {/* The actual message. Largest text in the bubble, because it is the
           point of it — the quoted story above is supporting context. */}
-      <Text style={{ fontSize: 15, lineHeight: 20, color: "#fff" }}>
+      <Text style={{ fontSize: 15, lineHeight: 20, color: semantic.text }}>
         {replyText}
       </Text>
     </View>

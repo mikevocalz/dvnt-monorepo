@@ -28,6 +28,8 @@ import { purchasesApi } from "@dvnt/app/lib/api/payments";
 import { printHtml, shareHtmlAsPdf } from "@dvnt/app/lib/print/print-utils";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import type { Order } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -52,10 +54,10 @@ export default function ReceiptsScreen() {
       title: "Receipts & Invoices",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -92,7 +94,7 @@ export default function ReceiptsScreen() {
   );
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {purchasesLoading && paidOrders.length === 0 && (
         <PaymentsListSkeleton rows={4} />
       )}
@@ -128,7 +130,7 @@ export default function ReceiptsScreen() {
           refreshing={purchasesLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -220,7 +222,7 @@ function ReceiptCard({ order, index }: { order: Order; index: number }) {
             </Pressable>
             <View className="flex-1" />
             <View className="flex-row items-center gap-1">
-              <FileText size={14} color="#22C55E" />
+              <FileText size={14} color={semantic.success} />
               <Text className="text-xs text-green-400 font-sans-semibold">
                 Receipt
               </Text>

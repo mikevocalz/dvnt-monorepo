@@ -3,6 +3,7 @@
 import { useRouter } from "solito/navigation";
 import { CloudRain, Snowflake, Sun, X } from "lucide-react";
 import { useWeatherFXStore } from "@dvnt/app/features/weatherfx/WeatherFXStore";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Weather Ambiance settings — web (Phase 1 port of native
@@ -83,10 +84,10 @@ export function WeatherAmbianceScreen() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -96,7 +97,7 @@ export function WeatherAmbianceScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -117,7 +118,7 @@ export function WeatherAmbianceScreen() {
               className="h-8 w-8 flex items-center justify-center rounded-xl"
               style={{ backgroundColor: "rgba(63, 220, 255, 0.15)" }}
             >
-              <Snowflake size={16} color="#3FDCFF" />
+              <Snowflake size={16} color={semantic.info} />
             </div>
             <span className="mt-1 text-[10px] text-white/60">Snow</span>
           </div>
@@ -126,7 +127,7 @@ export function WeatherAmbianceScreen() {
               className="h-8 w-8 flex items-center justify-center rounded-xl"
               style={{ backgroundColor: "rgba(252, 37, 58, 0.15)" }}
             >
-              <Sun size={16} color="#FC253A" />
+              <Sun size={16} color={color.signal} />
             </div>
             <span className="mt-1 text-[10px] text-white/60">Sunny</span>
           </div>
@@ -165,7 +166,7 @@ export function WeatherAmbianceScreen() {
                       onClick={() => setEffectIntensityScale(preset.value)}
                       className={`flex-1 flex items-center justify-center rounded-2xl py-3 text-sm font-semibold transition-colors ${
                         isActive
-                          ? "bg-[#3FDCFF] text-[#06070d]"
+                          ? "bg-[#3FDCFF] text-ink"
                           : "border border-white/10 bg-white/4 text-white"
                       }`}
                     >

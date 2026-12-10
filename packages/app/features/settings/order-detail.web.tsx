@@ -45,8 +45,9 @@ import {
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import { getOrderStatusAppearance } from "@dvnt/app/lib/payments/order-status-appearance";
 import { canRequestOrderRefund } from "@dvnt/app/lib/payments/order-refund-eligibility";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
-const BG = "#06070d";
+const BG = color.ink;
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -78,7 +79,7 @@ function TimelineItem({
 }) {
   const isAlert =
     event.type.includes("refund") || event.type.includes("dispute");
-  const iconColor = isAlert ? "#F97316" : "#22C55E";
+  const iconColor = isAlert ? "#F97316" : semantic.success;
 
   return (
     <div className="flex">
@@ -176,7 +177,7 @@ export function OrderDetailScreen() {
 
   const header = (
     <div
-      className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+      className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
       style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
     >
       <span className="w-9" />
@@ -187,7 +188,7 @@ export function OrderDetailScreen() {
         aria-label="Back"
         className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
       >
-        <ChevronRight size={18} color="#fff" className="rotate-180" />
+        <ChevronRight size={18} color={semantic.text} className="rotate-180" />
       </button>
     </div>
   );
@@ -220,7 +221,7 @@ export function OrderDetailScreen() {
           <button
             type="button"
             onClick={() => loadOrder()}
-            className="mt-4 rounded-xl bg-[#3FDCFF]/10 px-5 py-2.5 font-semibold text-[#3FDCFF]"
+            className="mt-4 rounded-xl bg-info/10 px-5 py-2.5 font-semibold text-info"
           >
             Retry
           </button>
@@ -353,7 +354,7 @@ export function OrderDetailScreen() {
                 onClick={() => router.push("/feed/events/my-tickets")}
                 className="flex w-full items-center py-2 text-left active:opacity-70"
               >
-                <Ticket size={16} color="#8A40CF" />
+                <Ticket size={16} color={semantic.accent} />
                 <span className="ml-2 flex-1 text-sm text-white">
                   {ticket.ticketTypeName}
                 </span>
@@ -366,7 +367,7 @@ export function OrderDetailScreen() {
         {/* Actions */}
         <div className="mt-3 flex flex-col gap-2">
           <ActionButton
-            icon={<Receipt size={18} color="#fff" />}
+            icon={<Receipt size={18} color={semantic.text} />}
             label="View Receipt"
             onClick={() =>
               router.push(

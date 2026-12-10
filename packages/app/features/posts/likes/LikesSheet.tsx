@@ -30,6 +30,7 @@ import type { PostLiker } from "@dvnt/app/lib/api/likes";
 import { useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
 import { SHEET_SNAPS } from "@dvnt/app/lib/constants/sheets";
+import { color } from "@dvnt/app/lib/theme";
 
 interface LikesSheetProps {
   postId: string;
@@ -163,12 +164,12 @@ export function LikesSheet({ postId, isOpen, onClose }: LikesSheetProps) {
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <View style={styles.headerLeft}>
-          <Heart size={18} color="#FF5BFC" fill="#FF5BFC" />
+          <Heart size={18} color={color.magenta} fill={color.magenta} />
           <Text style={[styles.headerTitle, { color: colors.foreground }]}>
             Likes
           </Text>
         </View>
-        <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12} style={styles.closeButton}>
           <X size={20} color={colors.mutedForeground} />
         </Pressable>
       </View>
@@ -183,7 +184,7 @@ export function LikesSheet({ postId, isOpen, onClose }: LikesSheetProps) {
                   width: 44,
                   height: 44,
                   borderRadius: 10,
-                  backgroundColor: "rgba(255,255,255,0.08)",
+                  backgroundColor: color.surface2,
                 }}
               />
               <View style={[styles.likerInfo, { gap: 6 }]}>
@@ -192,7 +193,7 @@ export function LikesSheet({ postId, isOpen, onClose }: LikesSheetProps) {
                     width: 100,
                     height: 14,
                     borderRadius: 4,
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor: color.surface2,
                   }}
                 />
                 <View
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
   likerUsername: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#fff",
+    color: color.text,
   },
   likerDisplayName: {
     fontSize: 12,
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
   },
   likerTime: {
     fontSize: 11,
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
   },
   centered: {
     alignItems: "center",

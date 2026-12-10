@@ -27,6 +27,8 @@ import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { purchasesApi } from "@dvnt/app/lib/api/payments";
 import type { Order } from "@dvnt/app/lib/types/payments";
 import { getOrderStatusAppearance } from "@dvnt/app/lib/payments/order-status-appearance";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -51,10 +53,10 @@ export default function PurchasesScreen() {
       title: "Purchases",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -90,7 +92,7 @@ export default function PurchasesScreen() {
   }, [loadPurchases]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {/* Loading */}
       {purchasesLoading && purchases.length === 0 && (
         <PaymentsListSkeleton rows={5} />
@@ -156,7 +158,7 @@ export default function PurchasesScreen() {
           refreshing={purchasesLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -224,7 +226,7 @@ function PurchaseCard({ order, index }: { order: Order; index: number }) {
             </View>
 
             <View className="flex-row items-center gap-1">
-              {order.receiptAvailable && <Receipt size={14} color="#22C55E" />}
+              {order.receiptAvailable && <Receipt size={14} color={semantic.success} />}
               <ChevronRight size={16} color="#666" />
             </View>
           </View>

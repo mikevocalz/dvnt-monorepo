@@ -4,6 +4,7 @@ import type { TextInputInstance } from "react-native";
 import { Image } from "expo-image";
 import { Send, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { color } from "@dvnt/app/lib/theme";
 
 type MentionSuggestion = {
   username: string;
@@ -65,7 +66,7 @@ export function CommentComposerFooter({
           <Text style={{ color: "#7C8798", fontSize: 12 }}>
             Replying to @{replyTargetLabel}
           </Text>
-          <Pressable onPress={onCancelReply} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" onPress={onCancelReply} hitSlop={12}>
             <X size={16} color="#7C8798" />
           </Pressable>
         </View>
@@ -110,7 +111,7 @@ export function CommentComposerFooter({
                 source={{ uri: user.avatar || "" }}
                 style={{ width: 28, height: 28, borderRadius: 8 }}
               />
-              <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
+              <Text style={{ color: color.text, fontSize: 14, fontWeight: "600" }}>
                 {user.username}
               </Text>
             </Pressable>
@@ -145,7 +146,7 @@ export function CommentComposerFooter({
             borderColor: "rgba(255,255,255,0.07)",
             paddingHorizontal: 16,
             paddingVertical: 10,
-            color: "#FFFFFF",
+            color: color.text,
           }}
         />
         <Pressable
@@ -165,9 +166,9 @@ export function CommentComposerFooter({
           }}
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={color.text} />
           ) : (
-            <Send size={18} color={value.trim() ? "#FFFFFF" : "#7C8798"} />
+            <Send size={18} color={value.trim() ? color.text : "#7C8798"} />
           )}
         </Pressable>
       </View>

@@ -43,6 +43,7 @@ import { paymentMethodsApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usePaymentMethodsUIStore } from "@dvnt/app/lib/stores/payment-methods-ui-store";
 import type { PaymentMethod } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const BRAND_COLORS: Record<string, string> = {
   visa: "#1A1F71",
@@ -143,7 +144,7 @@ function PaymentMethodRow({
           title="Remove"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 transition-colors active:bg-rose-500/20"
         >
-          <Trash2 size={16} color="#EF4444" />
+          <Trash2 size={16} color={semantic.danger} />
         </button>
       </div>
     </div>
@@ -330,10 +331,10 @@ export function PaymentMethodsScreen() {
   const showLoading = isLoading && methods.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky; Add (+) + close X mirror native headerRight */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -348,7 +349,7 @@ export function PaymentMethodsScreen() {
             {isStartingSetup ? (
               <span className="inline-block h-5 w-5 rounded-full border-2 border-white/30 border-t-cyan-400 animate-spin" />
             ) : (
-              <Plus size={22} color="#3FDCFF" />
+              <Plus size={22} color={semantic.info} />
             )}
           </button>
           <button
@@ -356,7 +357,7 @@ export function PaymentMethodsScreen() {
             aria-label="Close"
             className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
           >
-            <X size={18} color="#fff" />
+            <X size={18} color={semantic.text} />
           </button>
         </div>
       </div>

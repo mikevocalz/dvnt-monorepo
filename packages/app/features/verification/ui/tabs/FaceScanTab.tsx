@@ -13,6 +13,7 @@ import { Button } from "@dvnt/app/components/ui";
 import { persistVerificationPhoto } from "@dvnt/app/lib/media";
 import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore";
 import { Canvas, Path, Line, Shadow } from "@shopify/react-native-skia";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 const PURPLE = "#8A40CF";
 const WHITE = "#FFFFFF";
@@ -438,10 +439,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.45)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
   },
   eyeGuideText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 11,
     fontWeight: "700",
   },

@@ -26,6 +26,7 @@ import { Fingerprint, AlertCircle } from "lucide-react-native";
 import { Motion } from "@legendapp/motion";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useVideoRoomStore } from "@dvnt/app/features/video";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const BIOMETRIC_ENABLED_KEY = "biometric_auth_enabled";
 const DEV_BIOMETRIC_BYPASS =
@@ -307,8 +308,8 @@ export function BiometricLock() {
               marginBottom: 24,
             }}
           >
-            <AlertCircle size={16} color="#ef4444" />
-            <Text style={{ color: "#ef4444", fontSize: 13 }}>{error}</Text>
+            <AlertCircle size={16} color={semantic.danger} />
+            <Text style={{ color: semantic.danger, fontSize: 13 }}>{error}</Text>
           </Motion.View>
         )}
 
@@ -329,7 +330,7 @@ export function BiometricLock() {
         >
           <Text
             style={{
-              color: "#fff",
+              color: semantic.text,
               fontSize: 16,
               fontWeight: "600",
             }}

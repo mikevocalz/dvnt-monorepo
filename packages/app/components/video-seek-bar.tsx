@@ -9,6 +9,7 @@ import Animated, {
   interpolate,
   Extrapolation
 } from "react-native-reanimated"
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window")
 
@@ -134,8 +135,8 @@ export function VideoSeekBar({
           width: 12,
           height: 12,
           borderRadius: 6,
-          backgroundColor: "#FF5BFC",
-          shadowColor: "#FF5BFC",
+          backgroundColor: color.magenta,
+          shadowColor: color.magenta,
           shadowOffset: { width: 0, height: 0 },
           shadowOpacity: 0.8,
           shadowRadius: 4,

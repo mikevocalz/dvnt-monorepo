@@ -6,13 +6,15 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   StyleSheet,
-  Alert,
   useWindowDimensions,
   type ViewStyle,
   type TextStyle,
+  Platform,
 } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import {
   LegendList,
   type LegendListRenderItemProps,
@@ -77,6 +79,15 @@ import { getCurrentUserIdSync } from "@dvnt/app/lib/api/auth-helper";
 import { useUnreadCountsStore } from "@dvnt/app/lib/stores/unread-counts-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color, semantic } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 interface ConversationItem {
   id: string;
@@ -106,7 +117,7 @@ function GroupAvatarStack({
   const inset = 5;
 
   return (
-    <Pressable onPress={onPress} style={conversationListStyles.groupAvatarWrap}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Open conversation" onPress={onPress} style={conversationListStyles.groupAvatarWrap}>
       <View style={conversationListStyles.groupAvatarStack}>
         {previewMembers.map((member, idx) => {
           const positions = [
@@ -152,7 +163,7 @@ function PresenceDot({ oderpantId }: { oderpantId: string }) {
         width: 14,
         height: 14,
         borderRadius: 7,
-        backgroundColor: "#22C55E",
+        backgroundColor: semantic.success,
         borderWidth: 2,
         borderColor: "#000",
       }}
@@ -229,20 +240,16 @@ function ConversationRow({
     swipeableRef.current?.close?.();
     if (!onDeleteConversation || isDeleting) return;
 
-    Alert.alert(
-      isGroup ? "Leave group?" : "Delete conversation?",
-      isGroup
+    void confirm({
+      title: isGroup ? "Leave group?" : "Delete conversation?",
+      message: isGroup
         ? "This removes the group from your messages list. Other members keep the conversation."
         : "This removes the conversation from your messages list.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: isGroup ? "Leave" : "Delete",
-          style: "destructive",
-          onPress: () => onDeleteConversation(item),
-        },
-      ],
-    );
+      confirmLabel: isGroup ? "Leave" : "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (confirmed) onDeleteConversation(item);
+    });
   }, [isDeleting, isGroup, item, onDeleteConversation]);
 
   return (
@@ -265,7 +272,7 @@ function ConversationRow({
                   : null,
               ]}
             >
-              <Trash2 size={18} color="#fff" />
+              <Trash2 size={18} color={color.text} />
               <Text style={conversationListStyles.deleteActionText}>
                 {isDeleting ? "Deleting" : "Delete"}
               </Text>
@@ -289,7 +296,7 @@ function ConversationRow({
               onPress={() => onChatPress(item.id, item)}
             />
           ) : (
-            <Pressable onPress={() => onProfilePress(item.user.username)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.user.username}'s profile`} onPress={() => onProfilePress(item.user.username)}>
               <View style={conversationListStyles.directAvatarWrap}>
                 <Avatar
                   uri={item.user.avatar}
@@ -562,10 +569,10 @@ function SneakyLynkContent({
           <Text style={lynkStyles.headerTitle}>Lynks</Text>
 
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start a Lynk" style={lynkStyles.createButton} onPress={handleCreateLynk}><Plus size={16} color="#fff" /><Text style={lynkStyles.createLynkText}>Start a Lynk</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start a Lynk" style={lynkStyles.createButton} onPress={handleCreateLynk}><Plus size={16} color={color.text} /><Text style={lynkStyles.createLynkText}>Start a Lynk</Text></TouchableOpacity>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={allRooms.length || search || format !== "All rooms" ? lynkStyles.liveList : lynkStyles.emptyStateContainer}
-        refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={handleRefresh} tintColor="#FC253A" colors={["#FC253A"]} />}>
+        refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={handleRefresh} tintColor={color.signal} colors={[color.signal]} />}>
         {(allRooms.length > 0 || !!search || format !== "All rooms") && (
           <View style={{ gap: 10 }}>
             <View style={lynkStyles.search}>
@@ -578,7 +585,7 @@ function SneakyLynkContent({
               {roomFormats.map((value) => (
                 <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: format === value }}
                   onPress={() => setFormat(value)} style={[lynkStyles.format, format === value && lynkStyles.selectedFormat]}>
-                  <Text style={{ color: format === value ? "#fff" : "#B0B2BE", fontWeight: "600" }}>{value}</Text>
+                  <Text style={{ color: format === value ? color.text : "#B0B2BE", fontWeight: "600" }}>{value}</Text>
                 </Pressable>
               ))}
             </View>
@@ -586,19 +593,19 @@ function SneakyLynkContent({
         )}
         {isError && <View accessibilityRole="alert" style={lynkStyles.errorCard}>
           <Text style={{ color: "#FDE68A", fontSize: 14, lineHeight: 21 }}>{allRooms.length ? "Couldn’t refresh Lynks. Showing the last available rooms." : "Couldn’t load Lynks. Check your connection and try again."}</Text>
-          <Pressable accessibilityRole="button" disabled={isFetching} onPress={handleRefresh} style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#fff", fontSize: 14, fontWeight: "600", textDecorationLine: "underline" }}>{isFetching ? "Trying again…" : "Try again"}</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={isFetching} onPress={handleRefresh} style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: color.text, fontSize: 14, fontWeight: "600", textDecorationLine: "underline" }}>{isFetching ? "Trying again…" : "Try again"}</Text></Pressable>
         </View>}
-        {isLoading && !allRooms.length ? <View style={lynkStyles.emptyState} accessibilityLiveRegion="polite"><ActivityIndicator color="#FC253A" /><Text style={lynkStyles.emptyText}>Finding Lynks…</Text></View> : (search.trim() || format !== "All rooms") && !visibleRooms.length && !isError ? (
+        {isLoading && !allRooms.length ? <View style={lynkStyles.emptyState} accessibilityLiveRegion="polite"><Spinner size={smallSpinnerSize(Platform.OS)} color={color.signal} label="Finding Lynks" style={SPINNER_AS_INDICATOR} /><Text style={lynkStyles.emptyText}>Finding Lynks…</Text></View> : (search.trim() || format !== "All rooms") && !visibleRooms.length && !isError ? (
           <Text accessibilityLiveRegion="polite" style={lynkStyles.emptyText}>{search.trim() ? "No Lynks match your search." : `No ${format.toLowerCase()} rooms to show.`}</Text>
         ) : visibleRooms.length ? <>
           {liveRooms.length > 0 ? <><Text style={lynkStyles.sectionTitle}>LIVE NOW · {liveRooms.length}</Text>{liveRooms.map((room, index) => <LiveRoomCard key={room.id} space={room} lead={index === 0} onPress={() => handleRoomPress(room)} />)}</> : !isError && <Text style={lynkStyles.emptyText}>No live conversations right now. Start a Lynk and invite your people.</Text>}
           {waitingRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>YOUR ROOMS &amp; INVITATIONS</Text>{waitingRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
           {endedRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>RECENTLY ENDED</Text>{endedRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
         </> : !isError ? <View style={lynkStyles.emptyState}>
-          <View style={lynkStyles.emptyIcon}><Radio size={28} color="#FC253A" /></View>
+          <View style={lynkStyles.emptyIcon}><Radio size={28} color={color.signal} /></View>
           <Text style={lynkStyles.emptyTitle}>Make the first connection.</Text>
           <Text style={lynkStyles.emptyText}>No Lynks to show yet. Start an audio or video room, public or just for your people.</Text>
-          <TouchableOpacity accessibilityRole="button" style={lynkStyles.createLynkButton} onPress={handleCreateLynk}><Plus size={18} color="#fff" /><Text style={lynkStyles.createLynkText}>Start a Lynk</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={lynkStyles.createLynkButton} onPress={handleCreateLynk}><Plus size={18} color={color.text} /><Text style={lynkStyles.createLynkText}>Start a Lynk</Text></TouchableOpacity>
         </View> : null}
       </ScrollView>
     </View>
@@ -608,7 +615,7 @@ function SneakyLynkContent({
 const lynkStyles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#06070D",
+    backgroundColor: color.ink,
   },
   header: {
     flexDirection: "row",
@@ -620,14 +627,14 @@ const lynkStyles = StyleSheet.create({
     borderBottomColor: "#262626",
   },
   search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#15171F" },
-  searchInput: { flex: 1, minHeight: 44, color: "#fff", fontSize: 15 },
+  searchInput: { flex: 1, minHeight: 44, color: color.text, fontSize: 15 },
   formats: { flexDirection: "row", flexWrap: "wrap", alignSelf: "flex-start", gap: 4, borderRadius: 12, padding: 4, backgroundColor: "#11131A" },
   format: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 8 },
   selectedFormat: { backgroundColor: "#30323B" },
   headerTitle: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#fff",
+    color: color.text,
     letterSpacing: -0.5,
   },
   createButton: { flexDirection: "row", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: "#37353E", alignItems: "center", justifyContent: "center" },
@@ -656,7 +663,7 @@ const lynkStyles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#fff",
+    color: color.text,
   },
   emptyText: {
     fontSize: 14,
@@ -668,7 +675,7 @@ const lynkStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FC253A",
+    backgroundColor: color.signal,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
@@ -678,7 +685,7 @@ const lynkStyles = StyleSheet.create({
   createLynkText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#fff",
+    color: color.text,
   },
 });
 
@@ -764,7 +771,7 @@ const conversationListStyles = StyleSheet.create<{
     width: 56,
     height: 56,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
   },
@@ -796,7 +803,7 @@ const conversationListStyles = StyleSheet.create<{
   },
   titleText: {
     flexShrink: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "600",
   },
@@ -859,7 +866,7 @@ const conversationListStyles = StyleSheet.create<{
     lineHeight: 20,
   },
   previewTextUnread: {
-    color: "#fff",
+    color: color.text,
   },
   deleteActionWrap: {
     width: 96,
@@ -878,7 +885,7 @@ const conversationListStyles = StyleSheet.create<{
     backgroundColor: "rgba(217,45,32,0.72)",
   },
   deleteActionText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.2,
@@ -1287,7 +1294,7 @@ function MessagesScreenContent() {
             accessibilityRole="button"
             accessibilityLabel="New group"
           >
-            <Users size={24} color="#fff" />
+            <Users size={24} color={color.text} />
           </Pressable>
           <Pressable
             onPress={() => setNewMessageOpen(true)}
@@ -1295,7 +1302,7 @@ function MessagesScreenContent() {
             accessibilityRole="button"
             accessibilityLabel="New message"
           >
-            <Edit size={24} color="#fff" />
+            <Edit size={24} color={color.text} />
           </Pressable>
         </View>
       </View>
@@ -1360,14 +1367,14 @@ function MessagesScreenContent() {
           className={`flex-1 flex-row items-center justify-center gap-1.5 py-3 ${
             activeTab === 2 ? "border-b-2" : ""
           }`}
-          style={activeTab === 2 ? { borderBottomColor: "#FC253A" } : undefined}
+          style={activeTab === 2 ? { borderBottomColor: color.signal } : undefined}
         >
-          <Radio size={16} color={activeTab === 2 ? "#FC253A" : "#6B7280"} />
+          <Radio size={16} color={activeTab === 2 ? color.signal : "#6B7280"} />
           <Text
             className={`font-semibold text-sm ${
               activeTab === 2 ? "" : "text-muted-foreground"
             }`}
-            style={activeTab === 2 ? { color: "#FC253A" } : undefined}
+            style={activeTab === 2 ? { color: color.signal } : undefined}
           >
             {getLynkDisplayName()}
           </Text>

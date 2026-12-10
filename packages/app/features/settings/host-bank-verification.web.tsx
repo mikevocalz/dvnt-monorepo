@@ -19,6 +19,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useHostBankVerificationUIStore } from "@dvnt/app/lib/stores/host-bank-verification-ui-store";
 import { connectApi } from "@dvnt/app/lib/api/payments";
 import type { ConnectAccountStatus } from "@dvnt/app/lib/types/payments";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Host Bank & Verification — web (Phase 1 port of native
@@ -52,14 +53,14 @@ const STATUS_CONFIG: Record<
 > = {
   active: {
     Icon: CheckCircle2,
-    color: "#22C55E",
+    color: semantic.success,
     bg: "bg-green-500/10",
     label: "Fully Connected",
     description: "Your account is verified and payouts are enabled.",
   },
   restricted: {
     Icon: ShieldAlert,
-    color: "#EF4444",
+    color: semantic.danger,
     bg: "bg-rose-500/10",
     label: "Restricted",
     description:
@@ -104,7 +105,7 @@ function StatusRow({ label, done }: { label: string; done: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       {done ? (
-        <CheckCircle2 size={15} color="#22C55E" className="shrink-0" />
+        <CheckCircle2 size={15} color={semantic.success} className="shrink-0" />
       ) : (
         <AlertCircle size={15} color="#6B7280" className="shrink-0" />
       )}
@@ -221,10 +222,10 @@ export function HostBankVerificationScreen() {
         : "Update Verification";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky top bar mirrors native headerRight close */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -234,7 +235,7 @@ export function HostBankVerificationScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -289,13 +290,13 @@ export function HostBankVerificationScreen() {
                 <button
                   onClick={handleOpenStripe}
                   disabled={onboardingLoading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-bold text-[#06070d] active:opacity-80 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-bold text-ink active:opacity-80 disabled:opacity-60"
                 >
                   {onboardingLoading ? (
                     <span className="text-sm font-bold">Opening Stripe…</span>
                   ) : (
                     <>
-                      <ExternalLink size={16} color="#06070d" />
+                      <ExternalLink size={16} color={palette.ink} />
                       <span className="text-sm font-bold">{ctaLabel}</span>
                     </>
                   )}
@@ -308,7 +309,7 @@ export function HostBankVerificationScreen() {
             connectAccount.pendingVerification.length > 0 ? (
               <section className="mt-3 rounded-2xl border border-rose-500/15 bg-rose-500/5 p-4">
                 <div className="mb-3 flex items-center gap-2">
-                  <AlertTriangle size={14} color="#EF4444" />
+                  <AlertTriangle size={14} color={semantic.danger} />
                   <p className="text-sm font-semibold text-white">
                     Pending Requirements
                   </p>
@@ -320,7 +321,7 @@ export function HostBankVerificationScreen() {
                       i > 0 ? "border-t border-white/10" : ""
                     }`}
                   >
-                    <AlertCircle size={13} color="#EF4444" className="shrink-0" />
+                    <AlertCircle size={13} color={semantic.danger} className="shrink-0" />
                     <span className="flex-1 text-xs text-white/50">
                       {formatVerificationItem(item)}
                     </span>
@@ -346,24 +347,24 @@ export function HostBankVerificationScreen() {
                     }
                   />
                   <DetailRow
-                    icon={<ShieldCheck size={16} color="#22C55E" />}
+                    icon={<ShieldCheck size={16} color={semantic.success} />}
                     label="Identity Verification"
                     value="Verified"
-                    valueColor="#22C55E"
+                    valueColor={semantic.success}
                     divider
                   />
                   <DetailRow
                     icon={<CreditCard size={16} color="#3B82F6" />}
                     label="Charges"
                     value="Enabled"
-                    valueColor="#22C55E"
+                    valueColor={semantic.success}
                     divider
                   />
                   <DetailRow
-                    icon={<Clock size={16} color="#8A40CF" />}
+                    icon={<Clock size={16} color={semantic.accent} />}
                     label="Payouts"
                     value="Enabled"
-                    valueColor="#22C55E"
+                    valueColor={semantic.success}
                     divider
                   />
                 </section>

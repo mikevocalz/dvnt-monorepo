@@ -24,6 +24,7 @@ import { ChevronRight, Clock, RotateCcw, X } from "lucide-react";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { refundsApi } from "@dvnt/app/lib/api/payments";
 import { type Refund } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -52,10 +53,10 @@ const REFUND_STATUS_CONFIG: Record<
   },
   succeeded: {
     bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
+    text: semantic.success,
     label: "Refunded",
   },
-  failed: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444", label: "Failed" },
+  failed: { bg: "rgba(239, 68, 68, 0.15)", text: semantic.danger, label: "Failed" },
   canceled: {
     bg: "rgba(107, 114, 128, 0.15)",
     text: "#6B7280",
@@ -149,10 +150,10 @@ export function RefundsScreen() {
   const showEmpty = !refundsLoading && refunds.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -162,7 +163,7 @@ export function RefundsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 

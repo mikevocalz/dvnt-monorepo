@@ -40,6 +40,7 @@ import { postsApi } from "@dvnt/app/lib/api/posts";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { useGridMeasureStore } from "@dvnt/app/lib/stores/grid-measure-store";
+import { color } from "@dvnt/app/lib/theme";
 
 /** Store key for this grid's measured container width. */
 const GRID_ID = "profile-masonry";
@@ -87,8 +88,8 @@ const VideoThumbnailCell = memo(function VideoThumbnailCell({
     <View style={[styles.videoPlaceholder, { width, height }]}>
       <Play
         size={24}
-        color="rgba(255,255,255,0.6)"
-        fill="rgba(255,255,255,0.6)"
+        color={color.textDim}
+        fill={color.textDim}
       />
     </View>
   );
@@ -293,12 +294,12 @@ const GridCell = memo(function GridCell({
         {/* Kind badge overlays */}
         {tile.kind === "video" && (
           <View style={styles.badgeTopRight}>
-            <Play size={14} color="#fff" fill="#fff" />
+            <Play size={14} color={color.text} fill={color.text} />
           </View>
         )}
         {tile.kind === "carousel" && (
           <View style={styles.badgeTopRight}>
-            <Grid3x3 size={14} color="#fff" />
+            <Grid3x3 size={14} color={color.text} />
           </View>
         )}
         {(tile.kind === "gif" || tile.kind === "livePhoto") && (

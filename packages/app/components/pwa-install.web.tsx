@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "solito/navigation";
 import { Share, MoreVertical, MonitorDown, Smartphone } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * PWA install prompt + instructions (web only).
@@ -100,20 +101,20 @@ export function PwaInstallContent({ onDone }: { onDone?: () => void }) {
 
       {ios ? (
         <ol className="flex flex-col gap-3">
-          <Step n={1} icon={<Share size={16} color="#3FDCFF" />}>
+          <Step n={1} icon={<Share size={16} color={semantic.info} />}>
             In Safari, tap the Share button
           </Step>
-          <Step n={2} icon={<Smartphone size={16} color="#3FDCFF" />}>
+          <Step n={2} icon={<Smartphone size={16} color={semantic.info} />}>
             Scroll down and tap “Add to Home Screen”
           </Step>
           <Step n={3}>Tap “Add” — DVNT appears with your apps</Step>
         </ol>
       ) : (
         <ol className="flex flex-col gap-3">
-          <Step n={1} icon={<MoreVertical size={16} color="#3FDCFF" />}>
+          <Step n={1} icon={<MoreVertical size={16} color={semantic.info} />}>
             In Chrome, tap the menu button
           </Step>
-          <Step n={2} icon={<MonitorDown size={16} color="#3FDCFF" />}>
+          <Step n={2} icon={<MonitorDown size={16} color={semantic.info} />}>
             Tap “Add to Home screen” (or “Install app”)
           </Step>
           <Step n={3}>Confirm — DVNT appears with your apps</Step>

@@ -11,6 +11,7 @@ import { Motion } from "@legendapp/motion";
 import { Crown, Gem, Star, Ticket as TicketIcon } from "lucide-react-native";
 import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";
 import { formatEventClock, formatEventDay } from "@dvnt/app/lib/events/event-time";
+import { color } from "@dvnt/app/lib/theme";
 
 interface TicketHeroCardProps {
   ticket: Ticket;
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   eventTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 28,
     fontWeight: "800",
     lineHeight: 34,

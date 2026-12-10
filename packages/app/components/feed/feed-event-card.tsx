@@ -22,6 +22,7 @@ import {
   CARD_HORIZONTAL_PADDING,
   CARD_VERTICAL_PADDING,
 } from "@dvnt/app/components/event/feed-event-card-shape";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export const FeedEventCard = memo(function FeedEventCard({
   event,
@@ -165,7 +166,7 @@ export const FeedEventCard = memo(function FeedEventCard({
                 >
                   <Text
                     style={{
-                      color: "#fff",
+                      color: semantic.text,
                       fontSize: 10,
                       lineHeight: 14,
                       fontWeight: "800",
@@ -187,7 +188,7 @@ export const FeedEventCard = memo(function FeedEventCard({
                 >
                   <Text
                     style={{
-                      color: "#fff",
+                      color: semantic.text,
                       fontSize: 10,
                       lineHeight: 14,
                       fontWeight: "800",
@@ -216,7 +217,7 @@ export const FeedEventCard = memo(function FeedEventCard({
                   {event.date ? (
                     <Text
                       style={{
-                        color: "#fff",
+                        color: semantic.text,
                         fontSize: 12,
                         lineHeight: 14,
                         fontWeight: "800",
@@ -284,7 +285,7 @@ export const FeedEventCard = memo(function FeedEventCard({
                 <Text
                   numberOfLines={2}
                   style={{
-                    color: "#fff",
+                    color: semantic.text,
                     fontSize: 18,
                     fontWeight: "800",
                     lineHeight: 22,
@@ -378,7 +379,7 @@ export const FeedEventCard = memo(function FeedEventCard({
                   >
                     <Text
                       style={{
-                        color: "#fff",
+                        color: semantic.text,
                         fontSize: 11,
                         fontWeight: "700",
                       }}

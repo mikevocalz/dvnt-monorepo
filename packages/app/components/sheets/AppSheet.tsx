@@ -19,6 +19,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Dimensions } from "react-native";
 import TrueSheetNavigator from "@dvnt/app/components/navigation/true-sheet-navigator";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const SCREEN_HEIGHT = Dimensions.get("window").height;
 
@@ -27,7 +28,7 @@ const GRABBER_OPTIONS = {
   width: 48,
   height: 6,
   topMargin: 10,
-  color: "#FFFFFF",
+  color: semantic.text,
 } as const;
 
 const DEFAULT_CORNER_RADIUS = 16;

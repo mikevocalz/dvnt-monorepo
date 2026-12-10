@@ -26,6 +26,7 @@ import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
 import { captureAuthContinuation } from "@dvnt/app/lib/auth/continuation-guard";
 import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
+import { color } from "@dvnt/app/lib/theme";
 
 function matchesSessionProfile(profile: { id: string; authId?: string } | null, user: { id: string }) {
   if (!profile) return false;
@@ -214,7 +215,7 @@ export function WebAppShell({
 // flush (~56px). Safe-area-aware for notched phones in standalone/PWA mode.
 const styles = StyleSheet.create({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  root: { minHeight: "100vh" as any, backgroundColor: "#02030A" },
+  root: { minHeight: "100vh" as any, backgroundColor: color.inkDeep },
   // The rail AppShell (site-chrome) is now the authed shell and renders NO fixed
   // top header, so the old WebAppHeader offset is a phantom gap above every app
   // screen — zero it out. Mobile keeps only notch clearance, applied above as a

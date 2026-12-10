@@ -9,6 +9,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAccountUIStore } from "@dvnt/app/lib/stores/account-ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Account Information — web (Phase 1 port of native `app/settings/account.tsx`).
@@ -100,10 +101,10 @@ export function AccountScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky top bar; Save/Pencil toggle + close X mirror native headerRight */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -123,7 +124,7 @@ export function AccountScreen() {
               aria-label="Edit"
               className="w-9 h-9 rounded-xl flex items-center justify-center active:scale-95"
             >
-              <Pencil size={20} color="#fff" />
+              <Pencil size={20} color={semantic.text} />
             </button>
           )}
           <button
@@ -131,7 +132,7 @@ export function AccountScreen() {
             aria-label="Close"
             className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
           >
-            <X size={18} color="#fff" />
+            <X size={18} color={semantic.text} />
           </button>
         </div>
       </div>
@@ -193,7 +194,7 @@ export function AccountScreen() {
           disabled={isDeleting}
           className="mt-6 w-full flex items-center justify-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 py-4 active:bg-rose-500/20 disabled:opacity-50"
         >
-          <Trash2 size={20} color="#ef4444" />
+          <Trash2 size={20} color={semantic.danger} />
           <span className="font-semibold text-rose-400">
             {isDeleting ? "Deleting..." : "Delete Account"}
           </span>

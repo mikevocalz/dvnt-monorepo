@@ -22,6 +22,7 @@ import {
   ShoppingBag,
   ChevronRight,
 } from "lucide-react";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -73,10 +74,10 @@ export function PaymentsScreen() {
   const router = useRouter();
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -86,7 +87,7 @@ export function PaymentsScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -95,8 +96,8 @@ export function PaymentsScreen() {
         <SectionLabel>Payment Methods</SectionLabel>
         <div className="rounded-2xl bg-white/4 border border-white/10 px-4">
           <SettingsRow
-            icon={<CreditCard size={20} color="#8A40CF" />}
-            iconColor="#8A40CF"
+            icon={<CreditCard size={20} color={semantic.accent} />}
+            iconColor={semantic.accent}
             label="Cards & Banks"
             subtitle="Manage your payment methods"
             onClick={() => router.push("/settings/payment-methods")}
@@ -114,8 +115,8 @@ export function PaymentsScreen() {
             onClick={() => router.push("/settings/purchases")}
           />
           <SettingsRow
-            icon={<Receipt size={20} color="#22C55E" />}
-            iconColor="#22C55E"
+            icon={<Receipt size={20} color={semantic.success} />}
+            iconColor={semantic.success}
             label="Receipts & Invoices"
             subtitle="View, print, and share receipts"
             onClick={() => router.push("/settings/receipts")}

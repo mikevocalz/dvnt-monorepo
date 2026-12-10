@@ -44,6 +44,8 @@ import { HostPaymentsDashboardSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import type { PayoutSummary, ConnectAccount } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -60,10 +62,10 @@ export default function HostPaymentsScreen() {
       title: "Organizer Payments",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -118,7 +120,7 @@ export default function HostPaymentsScreen() {
   const isNotStarted = accountStatus === "not_started";
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {isLoading && !payoutSummary && !connectAccount ? (
         <HostPaymentsDashboardSkeleton />
       ) : (
@@ -139,7 +141,7 @@ export default function HostPaymentsScreen() {
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
                 <View className="bg-primary/5 px-5 pt-5 pb-4">
                   <View className="w-14 h-14 rounded-2xl bg-primary/10 items-center justify-center mb-4">
-                    <CreditCard size={28} color="#8A40CF" />
+                    <CreditCard size={28} color={semantic.accent} />
                   </View>
                   <Text className="text-xl font-sans-bold text-foreground">
                     Start Receiving Payouts
@@ -151,7 +153,7 @@ export default function HostPaymentsScreen() {
                 </View>
                 <View className="px-5 pb-5 pt-4 gap-3">
                   <View className="flex-row items-center gap-2.5">
-                    <DollarSign size={14} color="#22C55E" />
+                    <DollarSign size={14} color={semantic.success} />
                     <Text className="text-xs text-muted-foreground">
                       Revenue minus 5% platform fee + Stripe processing
                     </Text>
@@ -163,7 +165,7 @@ export default function HostPaymentsScreen() {
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-2.5">
-                    <Banknote size={14} color="#8A40CF" />
+                    <Banknote size={14} color={semantic.accent} />
                     <Text className="text-xs text-muted-foreground">
                       Payouts released 5 business days after events end
                     </Text>
@@ -240,7 +242,7 @@ export default function HostPaymentsScreen() {
               >
                 <View className="flex-row items-start gap-3">
                   <View className="w-10 h-10 rounded-xl bg-destructive/10 items-center justify-center">
-                    <ShieldAlert size={20} color="#EF4444" />
+                    <ShieldAlert size={20} color={semantic.danger} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-[15px] font-sans-bold text-foreground">
@@ -261,7 +263,7 @@ export default function HostPaymentsScreen() {
                         </Text>
                       )}
                     <View className="flex-row items-center gap-1.5 mt-2.5">
-                      <ExternalLink size={13} color="#EF4444" />
+                      <ExternalLink size={13} color={semantic.danger} />
                       <Text className="text-xs font-sans-semibold text-destructive">
                         Update Verification
                       </Text>
@@ -289,7 +291,7 @@ export default function HostPaymentsScreen() {
                 <BalanceItem
                   label="Available"
                   amount={payoutSummary.availableBalanceCents}
-                  color="#22C55E"
+                  color={semantic.success}
                 />
                 <BalanceItem
                   label="Pending"
@@ -334,7 +336,7 @@ export default function HostPaymentsScreen() {
               className="mx-4 mt-3"
             >
               <View className="bg-green-500/5 rounded-xl border border-green-500/15 px-4 py-2.5 flex-row items-center">
-                <CheckCircle size={14} color="#22C55E" />
+                <CheckCircle size={14} color={semantic.success} />
                 <Text className="text-xs font-sans-semibold text-green-400 ml-2 flex-1">
                   Stripe Connected
                 </Text>
@@ -354,7 +356,7 @@ export default function HostPaymentsScreen() {
           >
             <SectionHeader title="Financial" />
             <NavRow
-              icon={<Banknote size={20} color="#22C55E" />}
+              icon={<Banknote size={20} color={semantic.success} />}
               label="Payout History"
               subtitle="View all payouts to your bank"
               onPress={() => router.push("/settings/host-payouts" as any)}
@@ -393,7 +395,7 @@ export default function HostPaymentsScreen() {
             />
             <Divider />
             <NavRow
-              icon={<Palette size={20} color="#8A40CF" />}
+              icon={<Palette size={20} color={semantic.accent} />}
               label="Receipt Branding"
               subtitle="Logo and branding for receipts & invoices"
               onPress={() => router.push("/settings/host-branding" as any)}
@@ -401,7 +403,7 @@ export default function HostPaymentsScreen() {
           </Animated.View>
         </ScrollView>
       )}
-    </View>
+    </Main>
   );
 }
 

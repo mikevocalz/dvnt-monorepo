@@ -3,6 +3,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SignUpStep1, SignUpStep2, SignUpStep3 } from "@dvnt/app/features/signup/ui";
 import { useSignupStore } from "@dvnt/app/lib/stores/signup-store";
 import { Check } from "lucide-react-native";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const STEPS = ["User Info", "Terms", "Verification"] as const;
 
@@ -31,7 +32,7 @@ function StepIndicator({ activeStep }: { activeStep: number }) {
                 }}
               >
                 {isCompleted ? (
-                  <Check size={14} color="#fff" />
+                  <Check size={14} color={semantic.text} />
                 ) : (
                   <Text
                     className="text-xs font-bold"

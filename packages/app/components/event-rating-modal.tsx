@@ -16,6 +16,7 @@ import BottomSheet, {
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface EventRatingModalProps {
   visible: boolean;
@@ -152,7 +153,7 @@ export function EventRatingModal({
         >
           Rate This Event
         </Text>
-        <Pressable onPress={handleClose} hitSlop={12} disabled={isSubmitting}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleClose} hitSlop={12} disabled={isSubmitting}>
           <X size={24} color={colors.mutedForeground} />
         </Pressable>
       </View>
@@ -252,7 +253,7 @@ export function EventRatingModal({
               fontSize: 16,
               fontWeight: "600",
               color:
-                rating === 0 || isSubmitting ? colors.mutedForeground : "#fff",
+                rating === 0 || isSubmitting ? colors.mutedForeground : semantic.text,
             }}
           >
             {isSubmitting ? "Submitting..." : "Submit Rating"}

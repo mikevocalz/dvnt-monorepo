@@ -14,6 +14,8 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import {
   RefreshCw,
   TicketX,
@@ -57,6 +59,15 @@ import { WeatherStrip } from "@dvnt/app/features/events";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color, semantic } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 const TIER_ACCENT: Record<TicketTierLevel, string> = {
   free: "#3FDCFF",
@@ -429,7 +440,7 @@ function ViewTicketScreenContent() {
             accessibilityLabel={isError ? "Try again" : "Go back"}
             style={styles.retryButton}
           >
-            <RefreshCw size={16} color="#fff" />
+            <RefreshCw size={16} color={color.text} />
             <Text style={styles.retryText}>
               {isError ? "Try again" : "Go back"}
             </Text>
@@ -493,7 +504,7 @@ function ViewTicketScreenContent() {
                   >
                     <Text
                       numberOfLines={1}
-                      style={[styles.passChipText, selected && { color: "#fff" }]}
+                      style={[styles.passChipText, selected && { color: color.text }]}
                     >
                       {pass.category === "coat_check"
                         ? "Coat check"
@@ -527,7 +538,7 @@ function ViewTicketScreenContent() {
           >
             <CalendarDays size={18} color="rgba(255,255,255,0.7)" />
             <Text style={styles.viewEventText}>View event</Text>
-            <ChevronRight size={18} color="rgba(255,255,255,0.4)" />
+            <ChevronRight size={18} color={color.textFaint} />
           </Pressable>
         ) : null}
 
@@ -556,7 +567,7 @@ function ViewTicketScreenContent() {
               </Text>
               {transferStatusError ? (
                 <Pressable onPress={() => retryTransferStatus()} accessibilityRole="button" hitSlop={10}>
-                  <Text style={{ color: "#C084FC", fontSize: 12, fontWeight: "700" }}>Retry transfer status</Text>
+                  <Text style={{ color: semantic.accent, fontSize: 12, fontWeight: "700" }}>Retry transfer status</Text>
                 </Pressable>
               ) : outgoingTransfer ? (
                 <Pressable
@@ -576,7 +587,7 @@ function ViewTicketScreenContent() {
                   ) : (
                     <Text
                       style={{
-                        color: "#C084FC",
+                        color: semantic.accent,
                         fontSize: 12,
                         fontWeight: "700",
                       }}
@@ -607,11 +618,11 @@ function ViewTicketScreenContent() {
                 },
               ]}
             >
-              <Shield size={16} color={isRevoked ? "#ef4444" : "#a3a3a3"} />
+              <Shield size={16} color={isRevoked ? semantic.danger : "#a3a3a3"} />
               <Text
                 style={[
                   styles.statusBannerText,
-                  { color: isRevoked ? "#ef4444" : "#a3a3a3" },
+                  { color: isRevoked ? semantic.danger : "#a3a3a3" },
                 ]}
               >
                 {isRevoked
@@ -655,7 +666,7 @@ function ViewTicketScreenContent() {
                   {
                     color:
                       (ticket.transferable ?? true)
-                        ? "#3FDCFF"
+                        ? semantic.info
                         : "rgba(255,255,255,0.25)",
                   },
                 ]}
@@ -682,7 +693,7 @@ function ViewTicketScreenContent() {
               <View style={styles.upgradeCard}>
                 <View style={styles.upgradeCardHeader}>
                   <View style={styles.upgradeCardEyebrowWrap}>
-                    <Sparkles size={12} color="#C084FC" />
+                    <Sparkles size={12} color={semantic.accent} />
                     <Text style={styles.upgradeCardEyebrow}>
                       UPGRADE AVAILABLE
                     </Text>
@@ -839,7 +850,7 @@ function ViewTicketScreenContent() {
                           <QRCodeSvg
                             value={addon.qr_token as string}
                             size={84}
-                            color="#FFFFFF"
+                            color={color.text}
                             backgroundColor="transparent"
                           />
                         </View>
@@ -879,7 +890,7 @@ function ViewTicketScreenContent() {
                     pressed && { opacity: 0.75 },
                   ]}
                 >
-                  <TicketX size={15} color="#ef4444" />
+                  <TicketX size={15} color={semantic.danger} />
                   <Text style={styles.refundButtonText}>{actionCopy.label}</Text>
                 </Pressable>
               )}
@@ -914,7 +925,7 @@ function ViewTicketScreenContent() {
               )}
               {refundStep === "loading" && (
                 <View style={styles.refundLoadingRow}>
-                  <ActivityIndicator size="small" color="#ef4444" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.danger} label={actionCopy.loading} style={SPINNER_AS_INDICATOR} />
                   <Text style={styles.refundLoadingText}>
                     {actionCopy.loading}
                   </Text>
@@ -966,14 +977,14 @@ function ViewTicketScreenContent() {
               {walletState === "loading" ? (
                 <ActivityIndicator size="small" color={accent} />
               ) : walletState === "success" ? (
-                <CheckCircle2 size={20} color="#3FDCFF" />
+                <CheckCircle2 size={20} color={semantic.info} />
               ) : (
                 <WalletCards size={20} color={accent} />
               )}
               <Text
                 style={[
                   styles.walletCtaTitle,
-                  walletState === "success" && { color: "#3FDCFF" },
+                  walletState === "success" && { color: semantic.info },
                 ]}
               >
                 {walletTitle}
@@ -995,7 +1006,7 @@ function ViewTicketScreenContent() {
             ]}
           >
             <View style={styles.walletRefreshInner}>
-              <Sparkles size={16} color="#C084FC" />
+              <Sparkles size={16} color={semantic.accent} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.walletRefreshTitle}>
                   Ticket upgraded — refresh wallet pass
@@ -1004,7 +1015,7 @@ function ViewTicketScreenContent() {
                   Tap to update your wallet with the new tier
                 </Text>
               </View>
-              <ChevronRight size={16} color="#C084FC" />
+              <ChevronRight size={16} color={semantic.accent} />
             </View>
           </Pressable>
         )}
@@ -1025,9 +1036,9 @@ const OWNED_ADDON_CHIP: Record<
   { bg: string; text: string; label: string }
 > = {
   unfulfilled: { bg: "rgba(63,220,255,0.14)", text: "#3FDCFF", label: "Ready" },
-  fulfilled: { bg: "rgba(34,197,94,0.14)", text: "#22C55E", label: "Fulfilled" },
-  redeemed: { bg: "rgba(138,64,207,0.16)", text: "#C084FC", label: "Redeemed" },
-  refunded: { bg: "rgba(239,68,68,0.14)", text: "#EF4444", label: "Refunded" },
+  fulfilled: { bg: "rgba(34,197,94,0.14)", text: semantic.success, label: "Fulfilled" },
+  redeemed: { bg: "rgba(138,64,207,0.16)", text: semantic.accent, label: "Redeemed" },
+  refunded: { bg: "rgba(239,68,68,0.14)", text: semantic.danger, label: "Refunded" },
 };
 
 const ownedAddonStyles = StyleSheet.create({
@@ -1047,7 +1058,7 @@ const ownedAddonStyles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.06)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     padding: 14,
     gap: 12,
   },
@@ -1066,7 +1077,7 @@ const ownedAddonStyles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
   },
   name: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 14,
     fontWeight: "800",
   },
@@ -1115,7 +1126,7 @@ const ownedAddonStyles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   qrToken: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 10,
     letterSpacing: 0.5,
     fontVariant: ["tabular-nums"],
@@ -1190,14 +1201,14 @@ const styles = StyleSheet.create({
     gap: 12,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: color.hairline,
+    backgroundColor: color.surface,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
   viewEventText: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -1287,8 +1298,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: color.hairline,
+    backgroundColor: color.surface,
   },
   groupRowTitle: {
     color: "#F8FAFC",
@@ -1325,7 +1336,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   passChipText: {
     color: "rgba(255,255,255,0.72)",
@@ -1333,13 +1344,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   emptyTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 20,
     fontWeight: "700",
     marginTop: 8,
   },
   emptySubtitle: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 14,
     fontWeight: "500",
     textAlign: "center",
@@ -1353,10 +1364,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   retryText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -1385,7 +1396,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   walletCtaTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -1418,20 +1429,20 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(192,132,252,0.18)",
   },
   upgradeCardEyebrow: {
-    color: "#C084FC",
+    color: semantic.accent,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1.2,
   },
   upgradeCardPrice: {
-    color: "#C084FC",
+    color: semantic.accent,
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],
   },
   upgradeCardTier: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
     marginTop: 2,
@@ -1446,7 +1457,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     height: 48,
     borderRadius: 14,
-    backgroundColor: "#C084FC",
+    backgroundColor: semantic.accent,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1489,7 +1500,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   addonsTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -1516,7 +1527,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(239,68,68,0.22)",
   },
   refundButtonText: {
-    color: "#ef4444",
+    color: semantic.danger,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -1530,7 +1541,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   refundConfirmTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -1564,7 +1575,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(239,68,68,0.18)",
   },
   refundConfirmText: {
-    color: "#ef4444",
+    color: semantic.danger,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -1596,7 +1607,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   walletRefreshTitle: {
-    color: "#C084FC",
+    color: semantic.accent,
     fontSize: 13,
     fontWeight: "600",
   },

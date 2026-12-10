@@ -18,6 +18,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import type { TextInputInstance } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTicketViewerId } from "@dvnt/app/lib/hooks/use-tickets";
@@ -32,6 +34,15 @@ import { ticketsApi } from "@dvnt/app/lib/api/tickets";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 interface TicketActionsBarProps {
   ticket: Ticket;
@@ -227,11 +238,11 @@ export const TicketActionsBar = memo(function TicketActionsBar({
         disabled={calendarState === "loading"}
       >
         {calendarState === "loading" ? (
-          <ActivityIndicator size="small" color="#fff" />
+          <ActivityIndicator size="small" color={color.text} />
         ) : calendarState === "success" ? (
-          <Check size={16} color="#3FDCFF" />
+          <Check size={16} color={semantic.info} />
         ) : (
-          <CalendarPlus size={16} color="#fff" />
+          <CalendarPlus size={16} color={color.text} />
         )}
         <Text
           style={[
@@ -268,11 +279,11 @@ export const TicketActionsBar = memo(function TicketActionsBar({
         ]}
       >
         {transferState === "loading" ? (
-          <ActivityIndicator size="small" color="#fff" />
+          <ActivityIndicator size="small" color={color.text} />
         ) : transferState === "success" ? (
-          <Check size={16} color="#3FDCFF" />
+          <Check size={16} color={semantic.info} />
         ) : (
-          <Send size={16} color="#fff" />
+          <Send size={16} color={color.text} />
         )}
         <Text
           style={[
@@ -324,7 +335,7 @@ export const TicketActionsBar = memo(function TicketActionsBar({
                     Type to find a friend
                   </Text>
                 ) : isSearchingUsers && transferResults.length === 0 ? (
-                  <ActivityIndicator color={accent} />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color={accent} label="Searching people" style={SPINNER_AS_INDICATOR} />
                 ) : transferResults.length === 0 ? (
                   <Text style={styles.resultsHint}>
                     No users matching “{transferQuery}”
@@ -402,12 +413,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(63,220,255,0.1)",
   },
   actionLabel: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "700",
   },
   successLabel: {
-    color: "#3FDCFF",
+    color: semantic.info,
   },
   modalOverlay: {
     flex: 1,
@@ -433,7 +444,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   modalTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 8,
@@ -449,10 +460,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
     marginBottom: 20,
   },
   modalButtons: {
@@ -467,7 +478,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
   },
   modalCancelText: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -478,7 +489,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalSubmitText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -503,12 +514,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   userRowName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "600",
   },
   userRowHandle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
     marginTop: 2,

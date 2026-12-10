@@ -78,6 +78,8 @@ export function MediaPickerNative({
           </View>
         )}
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove selected media"
           onPress={() => handleRemove(item.id)}
           className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full bg-black/70"
         >

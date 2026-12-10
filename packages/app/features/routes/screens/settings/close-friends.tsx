@@ -3,8 +3,10 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -17,8 +19,9 @@ import {
   useToggleCloseFriend,
 } from "@dvnt/app/lib/hooks/use-close-friends";
 import * as Haptics from "expo-haptics";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
-const CF_ACCENT = "#FC253A";
+const CF_ACCENT = color.signal;
 
 export default function CloseFriendsScreen() {
   const router = useRouter();
@@ -51,6 +54,8 @@ export default function CloseFriendsScreen() {
           <Pressable
             onPress={() => router.push("/(protected)/close-friends" as any)}
             hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Add close friends"
           >
             <UserPlus size={22} color={CF_ACCENT} />
           </Pressable>
@@ -85,7 +90,7 @@ export default function CloseFriendsScreen() {
               className="mb-4 flex-row items-center justify-center gap-2 rounded-xl py-3"
               style={{ backgroundColor: CF_ACCENT }}
             >
-              <UserPlus size={18} color="#fff" />
+              <UserPlus size={18} color={semantic.text} />
               <Text className="font-semibold text-white">
                 Manage Close Friends
               </Text>
@@ -94,7 +99,7 @@ export default function CloseFriendsScreen() {
 
           {isLoading ? (
             <View className="flex-1 items-center justify-center py-20">
-              <ActivityIndicator size="large" color={CF_ACCENT} />
+              <Spinner size={spinnerSizeFor("large", Platform.OS)} color={CF_ACCENT} label="Loading close friends" style={SPINNER_FOLLOWS_PARENT} />
             </View>
           ) : closeFriends.length === 0 ? (
             <View className="flex-1 items-center justify-center px-8 py-20">
@@ -148,6 +153,8 @@ export default function CloseFriendsScreen() {
                     }}
                     className="rounded-full p-2"
                     style={{ backgroundColor: "rgba(252, 37, 58, 0.15)" }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${friend.name} from close friends`}
                   >
                     <Star size={18} color={CF_ACCENT} fill={CF_ACCENT} />
                   </Pressable>

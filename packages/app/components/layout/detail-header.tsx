@@ -22,6 +22,7 @@ import { ArrowLeft } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { DVNTLiquidGlassIconButton } from "@dvnt/app/components/media/DVNTLiquidGlass";
+import { semantic } from "@dvnt/app/lib/theme";
 
 
 /**
@@ -53,7 +54,7 @@ export function DetailBackButton({
       accessibilityLabel={accessibilityLabel}
     >
       <DVNTLiquidGlassIconButton size={40}>
-        <ArrowLeft size={20} color="#fff" />
+        <ArrowLeft size={20} color={semantic.text} />
       </DVNTLiquidGlassIconButton>
     </Pressable>
   );

@@ -1,4 +1,5 @@
-import { View, Text, Pressable, Platform, Alert, Linking } from "react-native";
+import { View, Text, Pressable, Platform, Linking } from "react-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef } from "react";
 import Animated, {
@@ -98,17 +99,16 @@ export function SpicyToggleFAB({ accessoryPlacement }: SpicyToggleFABProps) {
           await Linking.openURL(result.url);
           return;
         }
-        Alert.alert(
-          "Verification required",
-          "Verify that you're 18 or older before turning on SPICY.",
-        );
+        toast.info("Verification required", {
+          description: "Verify that you're 18 or older before turning on SPICY.",
+        });
       } catch (error) {
-        Alert.alert(
-          "Verification unavailable",
-          error instanceof Error
-            ? error.message
-            : "Try verification again in a moment.",
-        );
+        toast.error("Verification unavailable", {
+          description:
+            error instanceof Error
+              ? error.message
+              : "Try verification again in a moment.",
+        });
       } finally {
         verificationInFlight.current = false;
       }

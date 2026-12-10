@@ -17,9 +17,10 @@ import {
   View,
   Text,
   Pressable,
-  ActivityIndicator,
   Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -45,6 +46,8 @@ import {
 } from "@dvnt/app/lib/print/print-utils";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import type { DocumentType } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 export default function ReceiptViewerScreen() {
   const { orderId, type = "receipt" } = useLocalSearchParams<{
@@ -177,10 +180,10 @@ export default function ReceiptViewerScreen() {
           {(hasPdfUrl || hasOrderForHtml) && (
             <>
               <Pressable onPress={handlePrint} hitSlop={8}>
-                <Printer size={20} color="#fff" />
+                <Printer size={20} color={semantic.text} />
               </Pressable>
               <Pressable onPress={handleShare} hitSlop={8}>
-                <Share2 size={20} color="#fff" />
+                <Share2 size={20} color={semantic.text} />
               </Pressable>
             </>
           )}
@@ -198,11 +201,11 @@ export default function ReceiptViewerScreen() {
   ]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {/* Loading */}
       {documentLoading && (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#8A40CF" size="large" />
+          <Spinner size={spinnerSizeFor("large", Platform.OS)} color={semantic.accent} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
           <Text className="text-muted-foreground mt-3 text-sm">
             Loading {docTitle.toLowerCase()}...
           </Text>
@@ -254,7 +257,7 @@ export default function ReceiptViewerScreen() {
             startInLoadingState
             renderLoading={() => (
               <View className="absolute inset-0 items-center justify-center bg-background">
-                <ActivityIndicator color="#8A40CF" size="large" />
+                <Spinner size={spinnerSizeFor("large", Platform.OS)} color={semantic.accent} label="Loading document" style={SPINNER_FOLLOWS_PARENT} />
               </View>
             )}
           />
@@ -272,6 +275,6 @@ export default function ReceiptViewerScreen() {
           />
         </Animated.View>
       )}
-    </View>
+    </Main>
   );
 }

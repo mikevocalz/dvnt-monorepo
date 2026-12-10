@@ -92,6 +92,7 @@ import type { Post } from "@dvnt/app/lib/types";
 import { useLikesSheet } from "@dvnt/app/lib/stores/post-detail-ui-store";
 import { useWebPostShareStore } from "@dvnt/app/lib/stores/web-post-share-store";
 import { sharedPostContext } from "@dvnt/app/lib/posts/share-post";
+import { color, semantic } from "@dvnt/app/lib/theme";
 const LikesSheet = lazy(() => import("@dvnt/app/features/posts/likes/LikesSheet.web").then((m) => ({ default: m.LikesSheet })));
 const ShareToInboxSheet = lazy(() => import("@dvnt/app/components/share-to-inbox-sheet.web").then((m) => ({ default: m.ShareToInboxSheet })));
 
@@ -348,7 +349,7 @@ export function HomeScreen() {
   return (
     <div
       ref={parentRef}
-      className="overflow-y-auto bg-[#02030A]"
+      className="overflow-y-auto bg-ink-deep"
       // The scroller is pulled UP by -headerOffset to slide under the glass
       // header, so it must be that much TALLER or its bottom ends headerOffset
       // above the viewport bottom — leaving a black strip on desktop.
@@ -539,7 +540,7 @@ function UnlockedMasonryCell({
       <CardLink
         href={`/feed/post/${post.id}`}
         ariaLabel={post.caption || "Open post"}
-        className="block cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3FDCFF]"
+        className="block cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-info"
       >
         {isText ? (
           // Real shared surface (gradient + DVNT badge + glow + subtitle) so web
@@ -600,9 +601,9 @@ function UnlockedMasonryCell({
         {isVideo || isCarousel ? (
           <span className="absolute top-2 right-2 w-6 h-6 rounded-lg bg-black/50 flex items-center justify-center backdrop-blur-sm">
             {isVideo ? (
-              <Play size={12} color="#fff" fill="#fff" />
+              <Play size={12} color={color.text} fill={color.text} />
             ) : (
-              <Grid3x3 size={12} color="#fff" />
+              <Grid3x3 size={12} color={color.text} />
             )}
           </span>
         ) : null}
@@ -645,7 +646,7 @@ function UnlockedMasonryCell({
             onPrefetchLikes={() => prefetchLikes(post.id)}
             onComments={() => router.push(`/feed/post/${post.id}#comments`)}
           />
-          <button type="button" onClick={() => openShare(sharedPostContext(post))} aria-label="Reshare post" className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg text-white focus-visible:outline-2 focus-visible:outline-[#3FDCFF]">
+          <button type="button" onClick={() => openShare(sharedPostContext(post))} aria-label="Reshare post" className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg text-white focus-visible:outline-2 focus-visible:outline-info">
             <Send size={14} />
           </button>
           <button
@@ -653,14 +654,14 @@ function UnlockedMasonryCell({
             onClick={() =>
               toggleBookmark.mutate({ postId: post.id, isBookmarked })
             }
-            className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-[#3FDCFF]"
+            className="pointer-events-auto flex min-h-11 min-w-6 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-info"
             aria-label="Bookmark"
             aria-pressed={isBookmarked}
           >
             <Bookmark
               size={14}
-              color={isBookmarked ? "#3FDCFF" : "#fff"}
-              fill={isBookmarked ? "#3FDCFF" : "transparent"}
+              color={isBookmarked ? semantic.info : color.text}
+              fill={isBookmarked ? semantic.info : "transparent"}
             />
           </button>
           <span className="absolute bottom-11 right-2 text-white/85 text-[11px]">

@@ -6,7 +6,7 @@ import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useForm } from '@tanstack/react-form';
 import { useRouter } from 'solito/navigation';
-import { toast } from 'sonner';
+import { toast } from '@dvnt/app/lib/toast';
 import { Button } from '../../../components/ui/button';
 import { FormInput } from '../../../components/form';
 import { signUp } from '../../../lib/auth-client';
@@ -22,6 +22,7 @@ import {
 import { AUTH_PRIMARY_COLOR as P } from './AuthScreens.shared';
 import { validateDateOfBirth } from '../../../lib/utils/age-verification';
 import { useStartVerification, useVerificationState } from '../../../lib/hooks/use-age-verification';
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /** Tiny markdown-to-DOM renderer for the legal popovers (headings/bullets/bold). */
 function LegalDocBody({ md }: { md: string }) {
@@ -133,11 +134,11 @@ export function SignupScreen() {
   });
 
   return (
-    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: '#02030A' }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
+    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: color.inkDeep }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
       <View style={{ position: 'absolute', width: 420, height: 420, borderRadius: 210, backgroundColor: 'rgba(62,164,229,0.18)', top: -140, right: -140, filter: 'blur(56px)' } as any} />
       <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)', padding: 28 }}>
         <Text style={{ color: 'rgba(255,255,255,0.50)', fontSize: 11, fontWeight: '900', letterSpacing: 3, textTransform: 'uppercase' }}>DVNT.APP</Text>
-        <Text style={{ marginTop: 14, color: '#fff', fontSize: 36, lineHeight: 40, fontWeight: '900' }}>Create your account</Text>
+        <Text style={{ marginTop: 14, color: semantic.text, fontSize: 36, lineHeight: 40, fontWeight: '900' }}>Create your account</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 22 }}>
           {STEPS.map((label, i) => {
             const isComplete = i < activeStep;
@@ -145,7 +146,7 @@ export function SignupScreen() {
             return (
               <View key={label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: isComplete || isActive ? P : 'rgba(255,255,255,0.25)', backgroundColor: isComplete ? P : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                  {isComplete ? <Check size={14} color="#fff" /> : <Text style={{ color: isActive ? P : 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '900' }}>{i + 1}</Text>}
+                  {isComplete ? <Check size={14} color={semantic.text} /> : <Text style={{ color: isActive ? P : 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '900' }}>{i + 1}</Text>}
                 </View>
                 <Text style={{ color: isActive || isComplete ? P : 'rgba(255,255,255,0.45)', fontSize: 11, fontWeight: '700', textAlign: 'center' }}>{label}</Text>
               </View>
@@ -184,23 +185,23 @@ export function SignupScreen() {
             </Text>
             <Pressable onPress={() => setAgreedToTerms(!agreedToTerms)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: agreedToTerms ? P : 'rgba(255,255,255,0.3)', backgroundColor: agreedToTerms ? P : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                {agreedToTerms && <Check size={12} color="#fff" />}
+                {agreedToTerms && <Check size={12} color={semantic.text} />}
               </View>
-              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600' }}>I agree to the Terms and Privacy Policy</Text>
+              <Text style={{ color: semantic.text, fontSize: 14, fontWeight: '600' }}>I agree to the Terms and Privacy Policy</Text>
             </Pressable>
           </View>
         )}
         {activeStep === 2 && (
           <View style={{ marginTop: 24, alignItems: 'center', gap: 12 }}>
             <ShieldCheck size={42} color={P} />
-            <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Verify you're an adult</Text>
+            <Text style={{ color: semantic.text, fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Verify you're an adult</Text>
             <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center', lineHeight: 21 }}>
               DVNT is 18+. Complete the secure ID check before your account can participate in the community.
             </Text>
             {verificationStartError && (
               <View accessibilityRole="alert" style={{ width: '100%', borderRadius: 12, padding: 14, backgroundColor: 'rgba(251,113,133,0.10)', borderWidth: 1, borderColor: 'rgba(251,113,133,0.35)', gap: 6 }}>
                 <Text style={{ color: '#fda4af', fontSize: 14, fontWeight: '800' }}>We couldn't start your ID check</Text>
-                <Text style={{ color: '#fff', fontSize: 13, lineHeight: 20 }}>{verificationStartError}</Text>
+                <Text style={{ color: semantic.text, fontSize: 13, lineHeight: 20 }}>{verificationStartError}</Text>
                 <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12, lineHeight: 18 }}>Your DVNT account has already been created. You do not need to sign up again. Return and sign in to retry verification later.</Text>
               </View>
             )}
@@ -229,7 +230,7 @@ export function SignupScreen() {
         {activeStep === 3 && (
           <View style={{ marginTop: 24, alignItems: 'center', gap: 12 }}>
             <Mail size={40} color={P} />
-            <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Check your email</Text>
+            <Text style={{ color: semantic.text, fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Check your email</Text>
             <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center' }}>We sent a verification link. Tap it to confirm your email and finish account setup.</Text>
           </View>
         )}

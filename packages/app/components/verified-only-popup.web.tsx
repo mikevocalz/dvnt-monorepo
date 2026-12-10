@@ -9,6 +9,7 @@ import {
 import { useVerifiedAdmission } from "@dvnt/app/lib/hooks/use-verified-admission";
 import { useVerifiedOnlyRefusalObserver } from "@dvnt/app/lib/hooks/use-verified-only-refusal-observer";
 import { useBeginVerification } from "@dvnt/app/lib/hooks/use-begin-verification";
+import { color } from "@dvnt/app/lib/theme";
 
 const TITLE_ID = "verified-only-popup-title";
 
@@ -33,7 +34,7 @@ export function VerifiedOnlyPopup() {
     <Dialog open={open} onClose={close} hideClose maxWidth={400} labelledBy={TITLE_ID}>
       <div className="flex flex-col gap-5 pt-2 text-white">
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[rgba(255,91,252,0.14)]">
-          <ShieldAlert size={22} color="#FF5BFC" aria-hidden />
+          <ShieldAlert size={22} color={color.magenta} aria-hidden />
         </span>
 
         <div className="flex flex-col gap-2.5">

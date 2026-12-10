@@ -211,17 +211,17 @@ export default function OtaDiagnosticsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
       {/* Header */}
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: "rgba(255,255,255,0.08)" }}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={{ marginRight: 12 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={{ marginRight: 12 }}>
           <ChevronLeft size={22} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: "700" }}>OTA Diagnostics</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>expo-updates 0.{safeGet(() => require("expo-updates/package.json").version, "?")}</Text>
         </View>
-        <Pressable onPress={copyAll} hitSlop={12} style={{ marginRight: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Copy all" onPress={copyAll} hitSlop={12} style={{ marginRight: 8 }}>
           <Copy size={18} color={colors.mutedForeground} />
         </Pressable>
-        <Pressable onPress={() => setSnapshot({ capturedAt: new Date().toISOString(), ...getStaticSnapshot(), checkResult: null, fetchResult: null, checkError: null, fetchError: null, isChecking: false, isFetching: false })} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Refresh snapshot" onPress={() => setSnapshot({ capturedAt: new Date().toISOString(), ...getStaticSnapshot(), checkResult: null, fetchResult: null, checkError: null, fetchError: null, isChecking: false, isFetching: false })} hitSlop={12}>
           <RefreshCw size={18} color={colors.mutedForeground} />
         </Pressable>
       </View>

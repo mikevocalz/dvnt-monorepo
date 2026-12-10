@@ -23,6 +23,7 @@ import { Motion, AnimatePresence } from "@legendapp/motion";
 import * as Haptics from "expo-haptics";
 import { Debouncer } from "@tanstack/react-pacer";
 import { postTagsApi, type PostTag } from "@dvnt/app/lib/api/post-tags";
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -305,8 +306,8 @@ export function ImageTagger({
 
       {/* Rotate button — rendered above the image tap area */}
       {onRotate && (
-        <Pressable onPress={onRotate} hitSlop={8} style={styles.rotateButton}>
-          <RotateCw size={18} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Rotate image" onPress={onRotate} hitSlop={8} style={styles.rotateButton}>
+          <RotateCw size={18} color={color.text} />
         </Pressable>
       )}
 
@@ -320,7 +321,7 @@ export function ImageTagger({
       {/* Tag count badge + toggle */}
       {tags.length > 0 && !pendingPosition && (
         <Pressable onPress={toggleTagVisibility} style={styles.tagCountBadge}>
-          <UserPlus size={14} color="#fff" />
+          <UserPlus size={14} color={color.text} />
           <Text style={styles.tagCountText}>{tags.length}</Text>
         </Pressable>
       )}
@@ -328,7 +329,7 @@ export function ImageTagger({
       {/* Tap hint */}
       {tags.length === 0 && !pendingPosition && (
         <View style={styles.tapHint} pointerEvents="none">
-          <UserPlus size={16} color="rgba(255,255,255,0.6)" />
+          <UserPlus size={16} color={color.textDim} />
           <Text style={styles.tapHintText}>Tap to tag people</Text>
         </View>
       )}
@@ -338,13 +339,13 @@ export function ImageTagger({
         <View style={styles.searchPanel}>
           <View style={styles.searchHeader}>
             <Text style={styles.searchTitle}>Tag People</Text>
-            <Pressable onPress={handleCancelPending} hitSlop={12}>
-              <X size={20} color="#fff" />
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel tagging" onPress={handleCancelPending} hitSlop={12}>
+              <X size={20} color={color.text} />
             </Pressable>
           </View>
 
           <View style={styles.searchInputContainer}>
-            <Search size={16} color="rgba(255,255,255,0.4)" />
+            <Search size={16} color={color.textFaint} />
             <TextInput
               ref={searchInputRef}
               value={searchQuery}
@@ -358,13 +359,15 @@ export function ImageTagger({
             />
             {searchQuery.length > 0 && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
                 onPress={() => {
                   setSearchQuery("");
                   setSearchResults([]);
                 }}
                 hitSlop={12}
               >
-                <X size={14} color="rgba(255,255,255,0.4)" />
+                <X size={14} color={color.textFaint} />
               </Pressable>
             )}
           </View>
@@ -431,13 +434,13 @@ const styles = StyleSheet.create({
   tagLabel: {
     backgroundColor: "rgba(0,0,0,0.72)",
     borderWidth: 1,
-    borderColor: "#FF5BFC",
+    borderColor: color.magenta,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 18,
   },
   tagText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -445,7 +448,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#FF5BFC",
+    backgroundColor: color.magenta,
     marginBottom: 4,
   },
   pendingMarker: {
@@ -458,7 +461,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#fff",
+    backgroundColor: color.text,
     position: "absolute",
   },
   pendingRing: {
@@ -466,7 +469,7 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: "#fff",
+    borderColor: color.text,
   },
   tagCountBadge: {
     position: "absolute",
@@ -481,7 +484,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   tagCountText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -498,7 +501,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   tapHintText: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 12,
     fontWeight: "500",
   },
@@ -525,7 +528,7 @@ const styles = StyleSheet.create({
   searchTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#fff",
+    color: color.text,
   },
   searchInputContainer: {
     flexDirection: "row",
@@ -540,7 +543,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
   },
   resultsList: {
@@ -562,7 +565,7 @@ const styles = StyleSheet.create({
   },
   resultUsername: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -578,7 +581,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   searchStatus: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 13,
     textAlign: "center",
     paddingVertical: 16,
@@ -606,7 +609,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   rotationBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 11,
     fontWeight: "600",
   },

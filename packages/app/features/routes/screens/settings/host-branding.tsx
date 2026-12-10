@@ -14,9 +14,11 @@ import {
   Text,
   Pressable,
   ScrollView,
-  ActivityIndicator,
   TextInput,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/features/settings/ui/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -39,6 +41,8 @@ import { ScreenSkeleton } from "@dvnt/app/components/ui/screen-skeleton";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { brandingApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 export default function HostBrandingScreen() {
   const router = useRouter();
@@ -173,7 +177,7 @@ export default function HostBrandingScreen() {
               }}
             >
               {brandingSaving ? (
-                <ActivityIndicator size="small" color="#000" />
+                <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#000" label="Saving branding" style={SPINNER_FOLLOWS_PARENT} />
               ) : (
                 <Text
                   style={{
@@ -194,7 +198,7 @@ export default function HostBrandingScreen() {
   }, [navigation, branding, brandingSaving, handleSave]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {brandingLoading ? (
         <ScreenSkeleton variant="form" rows={4} showHeader={false} />
       ) : (
@@ -212,7 +216,7 @@ export default function HostBrandingScreen() {
             className="bg-card rounded-2xl border border-border p-4 mt-2"
           >
             <View className="flex-row items-center gap-2 mb-3">
-              <ImageIcon size={16} color="#8A40CF" />
+              <ImageIcon size={16} color={semantic.accent} />
               <Text className="text-sm font-sans-semibold text-foreground">
                 Color Logo
               </Text>
@@ -336,7 +340,7 @@ export default function HostBrandingScreen() {
             className="bg-card rounded-2xl border border-border p-4 mt-3"
           >
             <View className="flex-row items-center gap-2 mb-3">
-              <Type size={16} color="#22C55E" />
+              <Type size={16} color={semantic.success} />
               <Text className="text-sm font-sans-semibold text-foreground">
                 Receipt Footer Text
               </Text>
@@ -373,6 +377,6 @@ export default function HostBrandingScreen() {
           </Animated.View>
         </ScrollView>
       )}
-    </View>
+    </Main>
   );
 }

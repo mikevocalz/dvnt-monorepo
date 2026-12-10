@@ -58,6 +58,7 @@ import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { DVNTMediaRenderer } from "./DVNTMediaRenderer";
 import { useFeedPlaybackEnabled } from "../feed/feed-inline-video";
 import type { MediaKind } from "@dvnt/app/lib/media/types";
+import { semantic } from "@dvnt/app/lib/theme";
 
 type LightboxMedia = {
   postId?: string;
@@ -211,7 +212,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
             accessibilityRole="button"
             accessibilityLabel="Close media viewer"
           >
-            <X size={26} color="#fff" />
+            <X size={26} color={semantic.text} />
           </Pressable>
           <ScrollView
             ref={scrollRef}

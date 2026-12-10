@@ -11,6 +11,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { CheckCircle, Clock, Lock, XCircle } from "lucide-react-native";
 import QRCode from "@dvnt/app/components/qr-code";
 import type { Ticket } from "@dvnt/app/lib/stores/ticket-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface TicketQRCodeProps {
   ticket: Ticket;
@@ -85,7 +86,7 @@ export const TicketQRCode = memo(function TicketQRCode({
             <QRCode
               value={ticket.qrToken}
               size={220}
-              backgroundColor="#FFFFFF"
+              backgroundColor={color.text}
               foregroundColor="#000000"
             />
           </View>
@@ -95,12 +96,12 @@ export const TicketQRCode = memo(function TicketQRCode({
             <View style={styles.blockedOverlay}>
               {ticket.status === "checked_in" ? (
                 <View style={styles.blockedBadge}>
-                  <CheckCircle size={28} color="#3FDCFF" />
+                  <CheckCircle size={28} color={semantic.info} />
                   <Text style={styles.blockedTextGreen}>Checked In</Text>
                 </View>
               ) : ticket.status === "revoked" ? (
                 <View style={styles.blockedBadge}>
-                  <XCircle size={28} color="#FC253A" />
+                  <XCircle size={28} color={color.signal} />
                   <Text style={styles.blockedTextRed}>Revoked</Text>
                 </View>
               ) : (
@@ -117,7 +118,7 @@ export const TicketQRCode = memo(function TicketQRCode({
       {/* Check-in status */}
       {ticket.status === "checked_in" && ticket.checkedInAt ? (
         <View style={styles.statusRow}>
-          <CheckCircle size={14} color="#3FDCFF" />
+          <CheckCircle size={14} color={semantic.info} />
           <Text style={styles.statusTextGreen}>
             Checked in at {formatCheckedInTime(ticket.checkedInAt)}
           </Text>
@@ -194,12 +195,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   blockedTextGreen: {
-    color: "#3FDCFF",
+    color: semantic.info,
     fontSize: 16,
     fontWeight: "700",
   },
   blockedTextRed: {
-    color: "#FC253A",
+    color: color.signal,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -214,7 +215,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusTextGreen: {
-    color: "#3FDCFF",
+    color: semantic.info,
     fontSize: 13,
     fontWeight: "600",
   },

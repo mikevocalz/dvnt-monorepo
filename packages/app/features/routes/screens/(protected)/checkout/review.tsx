@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -34,6 +34,7 @@ import {
   effectiveAddonUnitPriceCents,
   filterEligibleAddons,
 } from "@dvnt/app/lib/tickets/pricing";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 type ReviewListItem =
   | { type: "header"; key: string; category: LineItemCategory; title: string }
@@ -294,7 +295,7 @@ function AddonUpsellSection({
   return (
     <View style={upsellStyles.wrap}>
       <View style={upsellStyles.header}>
-        <Sparkles size={13} color="#FF5BFC" />
+        <Sparkles size={13} color={palette.magenta} />
         <Text style={upsellStyles.eyebrow}>Before you pay</Text>
       </View>
       {rows.map((row) => (
@@ -585,7 +586,7 @@ export default function CartReviewScreen() {
               styles.continueButtonDisabled,
           ]}
         >
-          <CreditCard size={18} color="#FFFFFF" />
+          <CreditCard size={18} color={palette.text} />
           <Text style={styles.continueText}>
             {isLoading ? "Opening Payment..." : "Continue to Payment"}
           </Text>
@@ -606,7 +607,7 @@ function CheckoutEventWhen({ eventId }: { eventId: string }) {
   if (!when) return null;
   return (
     <View style={whenStyles.card}>
-      <CalendarDays size={18} color="#3FDCFF" />
+      <CalendarDays size={18} color={semantic.info} />
       <View style={whenStyles.text}>
         {event?.title ? (
           <Text style={whenStyles.title} numberOfLines={1}>
@@ -629,14 +630,14 @@ const whenStyles = StyleSheet.create({
     borderRadius: 16,
     borderCurve: "continuous",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
+    borderColor: palette.hairline,
     backgroundColor: "rgba(255,255,255,0.03)",
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 16,
   },
   text: { flex: 1, minWidth: 0 },
-  title: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
+  title: { color: palette.text, fontSize: 14, fontWeight: "600" },
   when: { color: "rgba(255,255,255,0.70)", fontSize: 12, marginTop: 2 },
 });
 
@@ -701,7 +702,7 @@ const upsellStyles = StyleSheet.create({
     backgroundColor: "rgba(63,220,255,0.1)",
   },
   addButtonText: {
-    color: "#3FDCFF",
+    color: semantic.info,
     fontSize: 12,
     fontWeight: "800",
   },
@@ -719,7 +720,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.1)",
+    borderBottomColor: palette.hairline,
     // Full-bleed: this style carries the border, so a maxWidth here stops the
     // BAR short of the screen edge rather than only its contents.
   },
@@ -729,7 +730,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
   headerButtonDisabled: {
     opacity: 0.45,
@@ -822,7 +823,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.1)",
   },
   quantityButtonDisabled: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
   },
   quantityText: {
     color: "#F8FAFC",
@@ -939,7 +940,7 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   continueText: {
-    color: "#FFFFFF",
+    color: palette.text,
     fontSize: 15,
     fontWeight: "900",
   },

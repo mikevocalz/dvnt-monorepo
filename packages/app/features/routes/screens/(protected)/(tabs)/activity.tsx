@@ -57,6 +57,7 @@ import { roomInviteActivityText } from "@dvnt/app/lib/events/event-lynk";
 import { eventsApi } from "@dvnt/app/lib/api/events";
 import * as privileged from "@dvnt/app/lib/api/privileged";
 import { isTicketActivityType, ticketActivityCopy } from "@dvnt/app/lib/activity/ticket-activity";
+import { color } from "@dvnt/app/lib/theme";
 
 const TABS = [
   "All",
@@ -72,7 +73,7 @@ type TabType = (typeof TABS)[number];
 const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
   switch (type) {
     case "like":
-      return <Heart size={16} color="#FF5BFC" fill="#FF5BFC" />;
+      return <Heart size={16} color={color.magenta} fill={color.magenta} />;
     case "comment":
       return <MessageCircle size={16} color="#3EA4E5" />;
     case "follow":
@@ -82,7 +83,7 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     case "mention":
       return <AtSign size={16} color="#34A2DF" />;
     case "tag":
-      return <UserPlus size={16} color="#FF5BFC" />;
+      return <UserPlus size={16} color={color.magenta} />;
     case "event_invite":
     case "event_update":
     case "event_co_organizer_invited":
@@ -117,7 +118,7 @@ const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
     // App-wide announcement. It has no actor, so this icon is the whole
     // identity of the row rather than a badge on someone's avatar.
     case "system":
-      return <Megaphone size={16} color="#FF5BFC" />;
+      return <Megaphone size={16} color={color.magenta} />;
     default:
       return null;
   }
@@ -223,7 +224,7 @@ function getLikedAccent(entityType: LikedActivity["entityType"]) {
   }
 
   return {
-    accent: "#FF5BFC",
+    accent: color.magenta,
     border: "rgba(255, 91, 252, 0.22)",
     surface: "rgba(54, 9, 49, 0.36)",
     badgeSurface: "rgba(255, 91, 252, 0.16)",
@@ -385,6 +386,8 @@ export const ActivityItem = memo(
         </View>
       ) : (
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View ${activity.user.username}'s profile`}
         onPress={(e) => {
           e.stopPropagation();
           onUserPress(activity.user.username, activity.user.avatar);
@@ -624,7 +627,7 @@ const LikedItem = memo(({ item, onPress, onUserPress }: LikedItemProps) => {
             height: 104,
             borderRadius: 20,
             overflow: "hidden",
-            backgroundColor: "rgba(255,255,255,0.08)",
+            backgroundColor: color.surface2,
           }}
         >
           {preview ? (
@@ -1140,7 +1143,7 @@ function ActivityScreenContent() {
                   backgroundColor: "rgba(255, 91, 252, 0.16)",
                 }}
               >
-                <Heart size={18} color="#FF5BFC" fill="#FF5BFC" />
+                <Heart size={18} color={color.magenta} fill={color.magenta} />
               </View>
               <View className="flex-1 ml-3">
                 <Text className="text-[15px] font-semibold text-foreground">

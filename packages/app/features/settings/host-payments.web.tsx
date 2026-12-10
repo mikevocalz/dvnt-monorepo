@@ -44,6 +44,7 @@ import {
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -177,10 +178,10 @@ export function HostPaymentsScreen() {
   const isNotStarted = accountStatus === "not_started";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -190,7 +191,7 @@ export function HostPaymentsScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -204,9 +205,9 @@ export function HostPaymentsScreen() {
           {/* ── Not Started: Full onboarding CTA ── */}
           {isNotStarted ? (
             <div className="mt-4 overflow-hidden rounded-2xl border border-white/10 bg-white/4">
-              <div className="bg-[#8A40CF]/5 px-5 pt-5 pb-4">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#8A40CF]/10">
-                  <CreditCard size={28} color="#8A40CF" />
+              <div className="bg-accent/5 px-5 pt-5 pb-4">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10">
+                  <CreditCard size={28} color={semantic.accent} />
                 </div>
                 <p className="text-xl font-bold text-white">
                   Start Receiving Payouts
@@ -218,7 +219,7 @@ export function HostPaymentsScreen() {
               </div>
               <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
                 <div className="flex items-center gap-2.5">
-                  <DollarSign size={14} color="#22C55E" />
+                  <DollarSign size={14} color={semantic.success} />
                   <span className="text-xs text-white/60">
                     Revenue minus 5% platform fee + Stripe processing
                   </span>
@@ -230,7 +231,7 @@ export function HostPaymentsScreen() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <Banknote size={14} color="#8A40CF" />
+                  <Banknote size={14} color={semantic.accent} />
                   <span className="text-xs text-white/60">
                     Payouts released 5 business days after events end
                   </span>
@@ -297,7 +298,7 @@ export function HostPaymentsScreen() {
             >
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10">
-                  <ShieldAlert size={20} color="#EF4444" />
+                  <ShieldAlert size={20} color={semantic.danger} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-bold text-white">
@@ -318,7 +319,7 @@ export function HostPaymentsScreen() {
                     </span>
                   ) : null}
                   <span className="mt-2.5 flex items-center gap-1.5">
-                    <ExternalLink size={13} color="#EF4444" />
+                    <ExternalLink size={13} color={semantic.danger} />
                     <span className="text-xs font-semibold text-red-500">
                       Update Verification
                     </span>
@@ -339,7 +340,7 @@ export function HostPaymentsScreen() {
                 <BalanceItem
                   label="Available"
                   amount={payoutSummary.availableBalanceCents}
-                  color="#22C55E"
+                  color={semantic.success}
                 />
                 <BalanceItem
                   label="Pending"
@@ -377,7 +378,7 @@ export function HostPaymentsScreen() {
           {/* ── Active: Connected badge (compact) ── */}
           {isActive ? (
             <div className="mt-3 flex items-center rounded-xl border border-green-500/15 bg-green-500/5 px-4 py-2.5">
-              <CheckCircle size={14} color="#22C55E" />
+              <CheckCircle size={14} color={semantic.success} />
               <span className="ml-2 flex-1 text-xs font-semibold text-green-400">
                 Stripe Connected
               </span>
@@ -391,8 +392,8 @@ export function HostPaymentsScreen() {
           <SectionLabel>Financial</SectionLabel>
           <div className="rounded-2xl border border-white/10 bg-white/4 px-4">
             <NavRow
-              icon={<Banknote size={20} color="#22C55E" />}
-              iconColor="#22C55E"
+              icon={<Banknote size={20} color={semantic.success} />}
+              iconColor={semantic.success}
               label="Payout History"
               subtitle="View all payouts to your bank"
               onClick={() => router.push("/settings/host-payouts")}
@@ -424,8 +425,8 @@ export function HostPaymentsScreen() {
               onClick={() => router.push("/settings/host-bank-verification")}
             />
             <NavRow
-              icon={<Palette size={20} color="#8A40CF" />}
-              iconColor="#8A40CF"
+              icon={<Palette size={20} color={semantic.accent} />}
+              iconColor={semantic.accent}
               label="Receipt Branding"
               subtitle="Logo and branding for receipts & invoices"
               onClick={() => router.push("/settings/host-branding")}

@@ -6,7 +6,7 @@ import { webEventDetailRoute } from "@dvnt/app/lib/events/event-detail-route";
 import { CardLink } from "@dvnt/app/components/ui/card-link.web";
 import { MapPin, Clock, Users, Calendar, Zap } from "lucide-react";
 import { EventFlyer, type EventFlyerMedia } from "@dvnt/app/components/event/EventFlyer.web";
-import { color } from "@dvnt/app/lib/theme";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { CARD_ASPECT, CARD_MAX_WIDTH, CARD_HORIZONTAL_PADDING, CARD_VERTICAL_PADDING } from "./feed-event-card-shape";
 
 /** Square feed flyer with event details below the artwork. */
@@ -85,7 +85,7 @@ export function FeedEventCard({ data, onHeightChange }: {
             )}
             {data.dateDay || data.month ? (
               <span style={{ background: "rgba(0,0,0,0.6)", borderRadius: 10, padding: "4px 8px", display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", lineHeight: "14px" }}>
-                {data.dateDay ? <span style={{ color: "#fff", fontSize: 12, fontWeight: 800, fontFamily: "SpaceMono, ui-monospace, monospace" }}>{data.dateDay}</span> : null}
+                {data.dateDay ? <span style={{ color: semantic.text, fontSize: 12, fontWeight: 800, fontFamily: "SpaceMono, ui-monospace, monospace" }}>{data.dateDay}</span> : null}
                 {data.month ? <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>{data.month}</span> : null}
               </span>
             ) : null}
@@ -97,7 +97,7 @@ export function FeedEventCard({ data, onHeightChange }: {
               <Calendar size={10} color="rgba(63,220,255,0.9)" />
               <span style={{ color: "rgba(63,220,255,0.9)", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>Event</span>
             </div>
-            <h3 style={{ margin: "0 0 6px", color: "#fff", fontSize: 18, fontWeight: 800, lineHeight: "22px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            <h3 style={{ margin: "0 0 6px", color: semantic.text, fontSize: 18, fontWeight: 800, lineHeight: "22px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
               {data.title}
             </h3>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -115,7 +115,7 @@ export function FeedEventCard({ data, onHeightChange }: {
 }
 
 function pill(bg: string): React.CSSProperties {
-  return { background: bg, padding: "4px 10px", borderRadius: 10, color: "#fff", fontSize: 10, lineHeight: "14px", fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" };
+  return { background: bg, padding: "4px 10px", borderRadius: 10, color: semantic.text, fontSize: 10, lineHeight: "14px", fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" };
 }
 const meta: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 3, color: "rgba(255,255,255,0.7)", fontSize: 11, lineHeight: "14px" };
 

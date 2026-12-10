@@ -59,7 +59,7 @@ import { useReportSheetStore } from "@dvnt/app/lib/stores/report-sheet-store";
 import { ShareToInboxSheet } from "@dvnt/app/components/share-to-inbox-sheet";
 import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 import { useRouter } from "expo-router";
-import { Alert } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { useDeletePost } from "@dvnt/app/lib/hooks/use-posts";
 import { sharePost } from "@dvnt/app/lib/utils/sharing";
 import { useCreateStory } from "@dvnt/app/lib/hooks/use-stories";
@@ -655,27 +655,26 @@ export function Feed({
 
   const handleActionDelete = useCallback(() => {
     if (!actionSheetPostId) return;
-    Alert.alert("Delete Post", "Are you sure you want to delete this post?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          deletePostMutation.mutate(actionSheetPostId, {
-            // No success toast — the post disappears from the feed, which IS
-            // the confirmation. Keep the error toast so a failed delete is
-            // surfaced explicitly.
-            onError: () =>
-              showToast(
-                "error",
-                "Delete failed",
-                "Couldn't delete post. Try again.",
-              ),
-          });
-          setActionSheetPostId(null);
-        },
-      },
-    ]);
+    void confirm({
+      title: "Delete Post",
+      message: "Are you sure you want to delete this post?",
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) return;
+      deletePostMutation.mutate(actionSheetPostId, {
+        // No success toast — the post disappears from the feed, which IS
+        // the confirmation. Keep the error toast so a failed delete is
+        // surfaced explicitly.
+        onError: () =>
+          showToast(
+            "error",
+            "Delete failed",
+            "Couldn't delete post. Try again.",
+          ),
+      });
+      setActionSheetPostId(null);
+    });
   }, [actionSheetPostId, deletePostMutation, showToast, setActionSheetPostId]);
 
   const handleActionShare = useCallback(async () => {

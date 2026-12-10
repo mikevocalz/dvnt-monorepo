@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { View, Text, Pressable, Linking } from "react-native";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useForm } from "@tanstack/react-form";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FormInput } from "@dvnt/app/components/form";
@@ -15,6 +15,7 @@ import {
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { requestPasswordReset } from "@dvnt/app/lib/auth-client";
 import { AppTrace, getErrorMessage } from "@dvnt/app/lib/diagnostics/app-trace";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const SUPPORT_EMAIL = "DeviantEventsDC@gmail.com";
 
@@ -89,7 +90,7 @@ export default function ForgotPasswordScreen() {
 
   if (submittedEmail) {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -145,12 +146,12 @@ export default function ForgotPasswordScreen() {
             </View>
           </View>
         </KeyboardAwareScrollView>
-      </View>
+      </Main>
     );
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <KeyboardAwareScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -162,7 +163,7 @@ export default function ForgotPasswordScreen() {
       >
         <View className="gap-8">
           <View className="gap-4">
-            <Pressable onPress={() => router.back()} className="self-start">
+            <Pressable onPress={() => router.back()} className="self-start" accessibilityRole="button" accessibilityLabel="Go back">
               <ArrowLeft size={24} color={colors.foreground} />
             </Pressable>
 
@@ -221,6 +222,6 @@ export default function ForgotPasswordScreen() {
           </View>
         </View>
       </KeyboardAwareScrollView>
-    </View>
+    </Main>
   );
 }

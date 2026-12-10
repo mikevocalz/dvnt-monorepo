@@ -14,6 +14,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
 } from "react-native-reanimated";
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -145,8 +146,8 @@ export function DVNTSeekBar({
             width: 12,
             height: 12,
             borderRadius: 3,
-            backgroundColor: "#FF5BFC",
-            shadowColor: "#FF5BFC",
+            backgroundColor: color.magenta,
+            shadowColor: color.magenta,
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: 0.9,
             shadowRadius: 4,

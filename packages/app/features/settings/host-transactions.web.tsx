@@ -31,6 +31,7 @@ import type {
   BalanceTransaction,
   TransactionType,
 } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -52,12 +53,12 @@ const TYPE_ICON_MAP: Record<
   TransactionType,
   { Icon: typeof ArrowUpRight; color: string }
 > = {
-  charge: { Icon: ArrowDownLeft, color: "#22C55E" },
+  charge: { Icon: ArrowDownLeft, color: semantic.success },
   refund: { Icon: ArrowUpRight, color: "#F97316" },
   payout: { Icon: ArrowUpRight, color: "#3B82F6" },
-  fee: { Icon: Minus, color: "#EF4444" },
+  fee: { Icon: Minus, color: semantic.danger },
   adjustment: { Icon: Minus, color: "#6B7280" },
-  transfer: { Icon: ArrowUpRight, color: "#8A40CF" },
+  transfer: { Icon: ArrowUpRight, color: semantic.accent },
 };
 
 const FILTER_OPTIONS: { label: string; value: string | undefined }[] = [
@@ -156,10 +157,10 @@ export function HostTransactionsScreen() {
   const showEmpty = !transactionsLoading && transactions.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -169,7 +170,7 @@ export function HostTransactionsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -185,7 +186,7 @@ export function HostTransactionsScreen() {
                 onClick={() => setTransactionsFilter(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   isActive
-                    ? "border-[#3FDCFF]/40 bg-[#3FDCFF]/10 text-[#3FDCFF]"
+                    ? "border-info/40 bg-info/10 text-info"
                     : "border-white/10 bg-white/4 text-white/60 active:bg-white/6"
                 }`}
               >

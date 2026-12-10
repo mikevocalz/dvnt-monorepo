@@ -4,6 +4,7 @@ import { useRouter } from "solito/navigation";
 import { Moon, Check, X } from "lucide-react";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { mmkv } from "@dvnt/app/lib/mmkv-zustand";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Theme settings — web (port of native `app/settings/theme.tsx`). Law 1:
@@ -50,10 +51,10 @@ export function ThemeScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -63,7 +64,7 @@ export function ThemeScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -80,13 +81,13 @@ export function ThemeScreen() {
                 className="w-full flex items-center py-3.5 border-b border-white/8 last:border-0 text-left active:bg-white/5"
               >
                 <span className="mr-4 flex items-center justify-center rounded-xl bg-white/8 p-2">
-                  <Icon size={20} color="#fff" />
+                  <Icon size={20} color={semantic.text} />
                 </span>
                 <span className="flex flex-1 flex-col">
                   <span className="font-semibold text-white">{theme.label}</span>
                   <span className="text-sm text-white/60">{theme.description}</span>
                 </span>
-                {selected ? <Check size={20} color="#3FDCFF" /> : null}
+                {selected ? <Check size={20} color={semantic.info} /> : null}
               </button>
             );
           })}

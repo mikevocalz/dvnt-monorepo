@@ -318,6 +318,8 @@ function DvntMapInner({
           pointerEvents="box-none"
         >
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Recenter map"
             onPress={handleRecenter}
             style={{
               width: 40,

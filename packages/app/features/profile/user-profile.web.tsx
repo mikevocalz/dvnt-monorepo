@@ -59,6 +59,7 @@ import {
 import { ProfileMasonryGrid } from "./ProfileMasonryGrid.web";
 import { ProfilePronounsPill } from "./ProfilePronounsPill.web";
 import { useMemberProximity } from "@dvnt/app/lib/hooks/use-member-proximity";
+import { color } from "@dvnt/app/lib/theme";
 
 function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -257,11 +258,11 @@ export function UserProfileScreen() {
   // render a stale Public presentation when effective privacy is unavailable.
   if (isProfilePrivacyUnavailable(profileError)) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-background text-white">
         <Header onBack={() => router.back()} onMenu={() => {}} title="Profile" />
         <div role="alert" className="p-8 text-center">
           <p>Could not verify profile privacy.</p>
-          <button onClick={() => void retryProfile()} className="mt-4 text-[#3FDCFF]">Try Again</button>
+          <button onClick={() => void retryProfile()} className="mt-4 text-info">Try Again</button>
         </div>
       </div>
     );
@@ -269,11 +270,11 @@ export function UserProfileScreen() {
 
   if (!safeUsername) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-background text-white">
         <Header onBack={() => router.back()} onMenu={() => {}} title="Profile" />
         <div className="flex flex-1 flex-col items-center justify-center p-8">
           <p className="text-white/55">User not found</p>
-          <button onClick={() => router.back()} className="mt-4 text-[#3FDCFF]">
+          <button onClick={() => router.back()} className="mt-4 text-info">
             Go Back
           </button>
         </div>
@@ -282,7 +283,7 @@ export function UserProfileScreen() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       <Header
         onBack={() => router.back()}
         onMenu={() => setMenuOpen(true)}
@@ -409,7 +410,7 @@ export function UserProfileScreen() {
             aria-label="Share profile"
             className="w-11 rounded-lg bg-white/8 flex items-center justify-center active:bg-white/12"
           >
-            <Share2 size={20} color="#fff" />
+            <Share2 size={20} color={color.text} />
           </button>
         </div>
 
@@ -425,7 +426,7 @@ export function UserProfileScreen() {
               userProfileTab === "posts" ? "border-white" : "border-transparent"
             }`}
           >
-            <Grid size={22} color={userProfileTab === "posts" ? "#fff" : "#737373"} />
+            <Grid size={22} color={userProfileTab === "posts" ? color.text : "#737373"} />
           </button>
           <button
             onClick={() => setUserProfileTab("events")}
@@ -436,7 +437,7 @@ export function UserProfileScreen() {
           >
             <CalendarDays
               size={22}
-              color={userProfileTab === "events" ? "#fff" : "#737373"}
+              color={userProfileTab === "events" ? color.text : "#737373"}
             />
             {hostEvents.length > 0 ? (
               <span
@@ -569,7 +570,7 @@ function Header({
 }) {
   return (
     <div
-      className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-2 py-1 backdrop-blur"
+      className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-background/85 px-2 py-1 backdrop-blur"
       style={{ paddingTop: "calc(env(safe-area-inset-top) + 6px)" }}
     >
       <button
@@ -577,7 +578,7 @@ function Header({
         aria-label="Back"
         className="flex h-11 w-11 items-center justify-center"
       >
-        <ArrowLeft size={24} color="#fff" />
+        <ArrowLeft size={24} color={color.text} />
       </button>
       <h1 className="text-[17px] font-semibold truncate">{title}</h1>
       <button
@@ -585,7 +586,7 @@ function Header({
         aria-label="More"
         className="flex h-11 w-11 items-center justify-center"
       >
-        <MoreHorizontal size={24} color="#fff" />
+        <MoreHorizontal size={24} color={color.text} />
       </button>
     </div>
   );

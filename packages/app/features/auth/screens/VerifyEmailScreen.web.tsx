@@ -5,12 +5,13 @@ import { invalidateProfileCompletion } from "../../../lib/profile/profile-comple
 import { useState, useEffect } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { useRouter, useSearchParams } from 'solito/navigation';
-import { toast } from 'sonner';
+import { toast } from '@dvnt/app/lib/toast';
 import { Button } from '../../../components/ui/button';
 import { authClient, resendVerificationEmail, submitEmailVerification } from '../../../lib/auth-client';
 import { Check, Mail, AlertCircle } from 'lucide-react';
 import { AUTH_PRIMARY_COLOR as P, AUTH_DESTRUCTIVE_COLOR as D } from './AuthScreens.shared';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 type Status = 'checking' | 'success' | 'error' | 'waiting';
 
@@ -85,21 +86,21 @@ export function VerifyEmailScreen() {
     }
   };
 
-  if (status === 'checking') return <View style={{ flex: 1, backgroundColor: '#02030A', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 15 }}>Verifying your email...</Text></View>;
+  if (status === 'checking') return <View style={{ flex: 1, backgroundColor: color.inkDeep, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 15 }}>Verifying your email...</Text></View>;
 
   if (status === 'success') return (
-    <View style={{ flex: 1, backgroundColor: '#02030A', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32 }}>
+    <View style={{ flex: 1, backgroundColor: color.inkDeep, alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32 }}>
       <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(62,164,229,0.12)', alignItems: 'center', justifyContent: 'center' }}><Check size={40} color={P} /></View>
-      <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900', textAlign: 'center' }}>Email Verified!</Text>
+      <Text style={{ color: semantic.text, fontSize: 24, fontWeight: '900', textAlign: 'center' }}>Email Verified!</Text>
       <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center' }}>Your email has been confirmed. Redirecting...</Text>
     </View>
   );
 
   if (status === 'error') return (
-    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: '#02030A' }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
+    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: color.inkDeep }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
       <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center', gap: 24, alignItems: 'center' }}>
         <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(240,82,82,0.12)', alignItems: 'center', justifyContent: 'center' }}><AlertCircle size={40} color={D} /></View>
-        <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' }}>Verification Failed</Text>
+        <Text style={{ color: semantic.text, fontSize: 22, fontWeight: '900', textAlign: 'center' }}>Verification Failed</Text>
         <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center' }}>This verification link is invalid or expired.</Text>
         <View style={{ width: '100%', gap: 12 }}>
           <Button onPress={handleResend}>Resend Verification Email</Button>
@@ -110,10 +111,10 @@ export function VerifyEmailScreen() {
   );
 
   return (
-    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: '#02030A' }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
+    <ScrollView style={{ minHeight: '100%' as any, backgroundColor: color.inkDeep }} contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}>
       <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center', gap: 24, alignItems: 'center' }}>
         <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(62,164,229,0.12)', alignItems: 'center', justifyContent: 'center' }}><Mail size={40} color={P} /></View>
-        <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' }}>Check Your Email</Text>
+        <Text style={{ color: semantic.text, fontSize: 22, fontWeight: '900', textAlign: 'center' }}>Check Your Email</Text>
         <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center', lineHeight: 22 }}>We've sent a verification link to your email. Tap it to confirm your account.</Text>
         <View style={{ width: '100%', gap: 12 }}>
           <Button onPress={handleResend}>Resend Verification Email</Button>
