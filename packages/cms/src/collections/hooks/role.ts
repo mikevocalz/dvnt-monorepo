@@ -5,6 +5,8 @@
 // app user by `appUserId` = public.users.id (the integer PK, as text).
 import type { CollectionAfterChangeHook } from 'payload'
 import { forceSuperAdminByEmail } from '../../access/roles'
+import { seatNeedsReconcile } from '../../access/policy'
+import { randomSeatPassword } from '../../utilities/secrets'
 
 // App role (public.enum_users_role / Members.role) → CMS role (admin_users).
 // Basic / anything else → null = not staff (revoke console access).
@@ -13,8 +15,6 @@ const CMS_ROLE_BY_MEMBER: Record<string, 'super_admin' | 'admin' | 'moderator'> 
   Admin: 'admin',
   Moderator: 'moderator',
 }
-const randomSecret = () =>
-  Array.from({ length: 48 }, () => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 62)]).join('')
 
 // Lazily-created write pool to the app DB (public schema). Separate from the
 // read-only appData pool by design.
@@ -166,13 +166,12 @@ export const onMemberRoleChange: CollectionAfterChangeHook = async ({
     }
   }
 
-  // 2) Reconcile the admin_users seat on EVERY save (idempotent), NOT only when
-  //    the role changed. This is the fix for "I granted them but they don't show
-  //    in Admin Users": a member appointed BEFORE this hook existed (or whose
-  //    seat was never created) gets it created simply by re-saving them — no role
-  //    change required. The seat shows in the Admin Users list immediately
-  //    (instead of waiting for the SSO strategy to lazily provision it on first
-  //    /admin login). A member at Basic (cmsRole null) has any seat removed.
+  // 2) Reconcile the admin_users seat only when the role changed. Doing it on
+  //    every save let any edit of the row (a moderator can edit profile and
+  //    status fields) create or re-role a seat for whatever email the row held.
+  //    A staff member whose seat is missing still gets one on their first
+  //    /admin visit: the SSO strategy provisions it from public.users.role.
+  if (!seatNeedsReconcile(doc?.role, previousDoc?.role)) return doc
   try {
     const email = String(doc.email || '').toLowerCase()
     if (email) {
@@ -187,7 +186,7 @@ export const onMemberRoleChange: CollectionAfterChangeHook = async ({
         } else {
           await req.payload.create({
             collection: 'admin-users',
-            data: { email, ...data, password: randomSecret() } as any,
+            data: { email, ...data, password: randomSeatPassword() } as any,
             overrideAccess: true,
           })
         }
