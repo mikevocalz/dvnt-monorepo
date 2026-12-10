@@ -102,7 +102,7 @@ export function DuelRound({
         </p>
       ) : null}
       {locked ? (
-        <p className="mt-3 rounded-xl border border-[#8A40CF]/40 bg-[#8A40CF]/10 p-4 text-sm font-medium text-[#C9A2F0]">
+        <p className="mt-3 rounded-xl border border-violet/40 bg-violet/10 p-4 text-sm font-medium text-[#C9A2F0]">
           Locked in:{" "}
           {options.find((o) => o.card_id === myPick)?.text ?? "your pick"}
         </p>

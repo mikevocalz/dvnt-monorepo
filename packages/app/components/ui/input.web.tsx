@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { TextInput, View, Text, Pressable, StyleSheet } from 'react-native'
+import type { TextInputInstance } from 'react-native'
 import { Eye, EyeOff } from 'lucide-react'
 
 export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextInput> {
@@ -17,7 +18,7 @@ export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextIn
  * stacks under the input and heights break). StyleSheet `style` IS honored by
  * RNW (it compiles to atomic CSS), giving a real row-layout field.
  */
-export const Input = React.forwardRef<TextInput, InputProps>(
+export const Input = React.forwardRef<TextInputInstance, InputProps>(
   (
     { label, labelClassName, error, leftIcon, rightIcon, secureTextEntry, className, style, ...props },
     ref,

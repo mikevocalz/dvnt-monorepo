@@ -19,23 +19,23 @@
     }
   },
   "scripts": {
-    "lint": "node ../../node_modules/typescript/bin/tsc --noEmit",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@dvnt/core": "workspace:*",
     "@dvnt/functions": "workspace:*",
     "@dvnt/types": "workspace:*",
-    "@tanstack/query-sync-storage-persister": "^5.101.0",
-    "@tanstack/react-query": "^5.101.0",
-    "@tanstack/react-query-persist-client": "^5.101.0"
+    "@tanstack/query-sync-storage-persister": "^5.108.7",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query-persist-client": "^5.108.7"
   },
   "devDependencies": {
     "@types/node": "26.2.0",
-    "@types/react": "~19.2.14",
+    "@types/react": "~19.3.0",
     "typescript": "~5.9.2"
   },
   "peerDependencies": {
-    "react": "19.2.3"
+    "react": "19.3.0"
   }
 }

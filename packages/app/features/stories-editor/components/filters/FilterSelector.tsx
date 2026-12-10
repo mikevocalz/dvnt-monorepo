@@ -33,6 +33,7 @@ import {
 } from "../../constants";
 import { useEditorStore } from "../../stores/editor-store";
 import { RoundedSlider } from "../ui/RoundedSlider";
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const THUMB_SIZE = 72;
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
   },
   mainTabActive: {
-    borderBottomColor: "#fff",
+    borderBottomColor: color.text,
   },
   mainTabText: {
     color: EDITOR_COLORS.textSecondary,
@@ -457,7 +458,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   mainTabTextActive: {
-    color: "#fff",
+    color: color.text,
   },
   // ---- Effect sub-category pills ----
   subCatRow: {
@@ -481,7 +482,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   subCatTextActive: {
-    color: "#fff",
+    color: color.text,
   },
   // ---- Rounded-square thumbnail row ----
   thumbRow: {
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   thumbRingActive: {
-    borderColor: "#fff",
+    borderColor: color.text,
     borderWidth: 2.5,
   },
   thumbCanvas: {
@@ -521,7 +522,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   thumbLabelActive: {
-    color: "#fff",
+    color: color.text,
   },
   // ---- LUT overlay initials ----
   lutOverlay: {
@@ -530,7 +531,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   lutInitials: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "800",
     letterSpacing: 1,
@@ -556,12 +557,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   closeBtnText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
   selectedName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
     flex: 1,
@@ -574,7 +575,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   confirmBtnText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -618,7 +619,7 @@ const adjustStyles = StyleSheet.create({
     borderRadius: 16,
   },
   doneText: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },

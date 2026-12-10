@@ -15,7 +15,7 @@ Inventory supported iOS/Android build and runtime cohorts first. Match each
 tested device launch to its native build plus embedded source, or OTA update ID
 and source commit. The hardcoded version label alone is not evidence.
 Fingerprinted runtimes mean one OTA does not cover all installed binaries. See
-[native launch identification](native-live-photo-acceptance.md).
+[native launch identification](./native-live-photo-acceptance.md).
 
 Copy the example to a separate evidence document, replace inventory placeholders
 and set the exact candidateSourceCommit. Each device record requires:

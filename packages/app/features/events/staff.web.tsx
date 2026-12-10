@@ -22,6 +22,7 @@
  * and the remove confirmation.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { useParams, useRouter } from "solito/navigation";
@@ -35,7 +36,7 @@ import {
   ScanLine,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import {
   addCoOrganizer,
   getEventStaff,
@@ -360,10 +361,10 @@ export function EventStaffScreen() {
     (callerRole === "owner" || s.role !== "admin");
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky "Staff", back arrow + invite action (mirror native). */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -371,7 +372,7 @@ export function EventStaffScreen() {
           aria-label="Back"
           className="w-9 h-9 rounded-xl flex items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <DoorModeTabs
           eventId={String(eventId)}
@@ -384,7 +385,7 @@ export function EventStaffScreen() {
             aria-label="Invite staff"
             className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
           >
-            <UserPlus size={20} color="#fff" />
+            <UserPlus size={20} color={semantic.text} />
           </button>
         ) : (
           <span className="w-9" />
@@ -393,7 +394,7 @@ export function EventStaffScreen() {
 
       {!authenticated ? <p className="p-6 text-white">Sign in to manage event staff.</p> : (staffQuery.isLoading || staffQuery.isPending) && staffQuery.fetchStatus !== "paused" ? (
         <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-info animate-spin" />
           <p className="mt-4 text-sm text-white/60">Loading staff…</p>
         </div>
       ) : staffQuery.isError || staffQuery.fetchStatus === "paused" ? (
@@ -414,7 +415,7 @@ export function EventStaffScreen() {
             <button
               type="button"
               onClick={openInvite}
-              className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#3FDCFF] py-3 text-[15px] font-bold text-black active:scale-[0.99]"
+              className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-info py-3 text-[15px] font-bold text-black active:scale-[0.99]"
             >
               <UserPlus size={18} color="#000" aria-hidden />
               Add staff member
@@ -506,7 +507,7 @@ export function EventStaffScreen() {
             <button
               disabled={addMutation.isPending || !selectedUser}
               onClick={onAddSubmit}
-              className="flex-1 rounded-xl bg-[#3FDCFF] py-3 font-semibold text-black disabled:opacity-60"
+              className="flex-1 rounded-xl bg-info py-3 font-semibold text-black disabled:opacity-60"
             >
               {addMutation.isPending ? "Adding…" : "Add to staff"}
             </button>
@@ -541,12 +542,12 @@ export function EventStaffScreen() {
                 style={
                   selected
                     ? { borderColor: accent, backgroundColor: `${accent}22` }
-                    : { borderColor: "rgba(255,255,255,0.08)" }
+                    : { borderColor: palette.surface2 }
                 }
               >
                 <p
                   className="text-[15px] font-semibold"
-                  style={{ color: selected ? accent : "#fff" }}
+                  style={{ color: selected ? accent : semantic.text }}
                 >
                   {opt.label}
                 </p>

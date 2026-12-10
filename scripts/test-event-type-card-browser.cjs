@@ -3,16 +3,18 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const esbuild = require('esbuild');
+const tron = require('./lib/tron-harness.cjs');
 const { chromium } = require('playwright');
 const source = fs.readFileSync('packages/app/features/events/events-list.web.tsx', 'utf8');
 const card = source.slice(source.indexOf('function LargeEventCard('), source.indexOf('\nfunction EventCard('));
 const editor = fs.readFileSync('packages/app/features/events/event-edit.web.tsx', 'utf8');
 const selector = editor.slice(editor.indexOf('          <FormField label="Event Type">'), editor.indexOf('          <FormField label="Visibility">'));
 (async () => {
-  const { outputFiles } = await esbuild.build({ bundle: true, write: false, format: 'iife', jsx: 'automatic', nodePaths: (process.env.NODE_PATH || '').split(require('node:path').delimiter).filter(Boolean),
+  const { outputFiles } = await esbuild.build({ plugins: [tron.esbuildPlugin({ platform: 'web' })], bundle: true, write: false, format: 'iife', jsx: 'automatic', nodePaths: (process.env.NODE_PATH || '').split(require('node:path').delimiter).filter(Boolean),
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import React, {useState} from 'react'; import {createRoot} from 'react-dom/client';
       import {eventTypeLabel,eventCardActionLabel,eventTypeOptions} from './packages/app/lib/events/event-type';
+      import {color as palette, semantic} from '@dvnt/app/lib/theme';
       const Heart=()=>null, Calendar=()=>null, MapPin=()=>null, Zap=()=>null;
       const flyerFor=()=>({}), cardDate=()=> 'Friday, Oct 30', formatLikes=String, eventEnded=e=>e.ended, EVENT_CARD_ASPECT=1.5;
       ${card}

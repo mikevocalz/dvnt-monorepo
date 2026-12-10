@@ -1,3 +1,7 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, {
   useState,
   useEffect,
@@ -11,7 +15,6 @@ import {
   Pressable,
   TextInput,
   ScrollView,
-  ActivityIndicator,
   Platform,
   StyleSheet,
 } from "react-native";
@@ -457,20 +460,20 @@ export function EventEditSheet({
       android_keyboardInputMode="adjustResize"
     >
       <BottomSheetView style={styles.headerRow}>
-        <Pressable onPress={onClose} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
           <X size={22} color="#71717a" />
         </Pressable>
         <Text style={styles.headerTitle}>Edit Event</Text>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Save event"
           onPress={handleSave}
           disabled={isSaving || isUploading}
           hitSlop={12}
           style={{ opacity: isSaving || isUploading ? 0.5 : 1 }}
         >
           {isSaving || isUploading ? (
-            <ActivityIndicator size="small" color="#3FDCFF" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.info} label="Saving event" style={SPINNER_AS_INDICATOR} />
           ) : (
-            <Check size={22} color="#3FDCFF" />
+            <Check size={22} color={semantic.info} />
           )}
         </Pressable>
       </BottomSheetView>
@@ -492,11 +495,11 @@ export function EventEditSheet({
                     style={styles.imageThumbImg}
                     contentFit="cover"
                   />
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Remove image"
                     onPress={() => removeImage(index)}
                     style={styles.imageRemove}
                   >
-                    <X size={12} color="#fff" />
+                    <X size={12} color={semantic.text} />
                   </Pressable>
                   {index === 0 && (
                     <View style={styles.coverBadge}>
@@ -506,7 +509,7 @@ export function EventEditSheet({
                 </View>
               ))}
               {eventImages.length < 5 && (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Add images"
                   onPress={handlePickImages}
                   style={styles.addImageBtn}
                 >
@@ -567,14 +570,14 @@ export function EventEditSheet({
               onPress={() => setShowDatePicker(true)}
               style={styles.dateBtn}
             >
-              <Calendar size={18} color="#3FDCFF" />
+              <Calendar size={18} color={semantic.info} />
               <Text style={styles.dateBtnText}>{formatDate(eventDate)}</Text>
             </Pressable>
             <Pressable
               onPress={() => setShowTimePicker(true)}
               style={styles.dateBtn}
             >
-              <Clock size={18} color="#3FDCFF" />
+              <Clock size={18} color={semantic.info} />
               <Text style={styles.dateBtnText}>{formatTime(eventDate)}</Text>
             </Pressable>
           </View>
@@ -588,7 +591,7 @@ export function EventEditSheet({
               onPress={() => setShowEndDatePicker(true)}
               style={styles.dateBtn}
             >
-              <Calendar size={18} color="#8A40CF" />
+              <Calendar size={18} color={palette.violet} />
               <Text style={styles.dateBtnText}>
                 {endDate ? formatDate(endDate) : "Set end date"}
               </Text>
@@ -597,7 +600,7 @@ export function EventEditSheet({
               onPress={() => setShowEndTimePicker(true)}
               style={styles.dateBtn}
             >
-              <Clock size={18} color="#8A40CF" />
+              <Clock size={18} color={palette.violet} />
               <Text style={styles.dateBtnText}>
                 {endDate ? formatTime(endDate) : "Set end time"}
               </Text>
@@ -709,7 +712,7 @@ export function EventEditSheet({
               style={styles.inputInner}
             />
             {youtubeVideoUrl.trim() !== "" && (
-              <Pressable onPress={() => setYoutubeVideoUrl("")} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear YouTube link" onPress={() => setYoutubeVideoUrl("")} hitSlop={8}>
                 <X size={16} color="#71717a" />
               </Pressable>
             )}
@@ -778,7 +781,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#fff",
+    color: semantic.text,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -789,7 +792,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     fontSize: 13,
     fontWeight: "600",
     marginBottom: 8,
@@ -800,10 +803,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
     borderRadius: 12,
     padding: 14,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   inputMultiline: {
     minHeight: 90,
@@ -816,13 +819,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     gap: 10,
   },
   inputInner: {
     flex: 1,
     paddingVertical: 14,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
   },
   dateRow: {
@@ -838,10 +841,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   dateBtnText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
   },
   inlineRow: {
@@ -885,7 +888,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   coverBadgeText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 9,
     fontWeight: "700",
   },

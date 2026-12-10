@@ -5,11 +5,20 @@
  * scrim tap, the ✕, Escape, or selecting a link. Body scroll locks while open.
  * Respects prefers-reduced-motion (transitions collapse to instant).
  * Native fallback: HeaderDrawer.tsx.
+ *
+ * The panel stays mounted while closed so it can animate out, which means its
+ * controls are still in the document. `inert` takes them out of the tab order
+ * and the accessibility tree; without it, Tab from the page walks into links
+ * nobody can see.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import Logo from "@dvnt/app/components/logo";
 import { clientNav } from "./client-nav";
+import { isNavItemCurrent, wrapFocus } from "./focus-wrap";
+import { HEADER_DRAWER_ID } from "./header-drawer-id";
+
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 interface NavItem {
   label: string;
@@ -24,12 +33,14 @@ interface NavItem {
 function DrawerLink({
   href,
   onClose,
+  current,
   className,
   style,
   children,
 }: {
   href: string;
   onClose: () => void;
+  current?: boolean;
   className?: string;
   style?: React.CSSProperties;
   children: React.ReactNode;
@@ -39,6 +50,7 @@ function DrawerLink({
     <a
       href={href}
       onClick={clientNav(router, href, onClose)}
+      aria-current={current ? "page" : undefined}
       className={className}
       style={style}
     >
@@ -58,15 +70,42 @@ export function HeaderDrawer({
   items: NavItem[];
   pathname: string;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    closeRef.current?.focus();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const target = wrapFocus(
+        Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)),
+        document.activeElement as HTMLElement | null,
+        e.shiftKey,
+      );
+      if (target) {
+        e.preventDefault();
+        target.focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      // Selecting a link navigates away; only hand focus back if the opener
+      // is still on the page.
+      if (opener?.isConnected) opener.focus();
     };
   }, [open, onClose]);
 
@@ -75,13 +114,15 @@ export function HeaderDrawer({
   return (
     <div
       className={`dvnt-drawer-root${open ? " is-open" : ""}`}
-      aria-hidden={!open}
+      inert={!open}
       style={rootStyle}
     >
       <style>{CSS}</style>
       <div className="dvnt-drawer-scrim" onClick={onClose} style={scrimStyle} />
 
       <aside
+        ref={panelRef}
+        id={HEADER_DRAWER_ID}
         className="dvnt-drawer-panel"
         role="dialog"
         aria-modal="true"
@@ -91,6 +132,7 @@ export function HeaderDrawer({
         <div style={panelHead}>
           <Logo width={104} height={40} />
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Close menu"
@@ -102,17 +144,15 @@ export function HeaderDrawer({
           </button>
         </div>
 
-        <nav style={navWrap}>
+        <nav aria-label="Main" style={navWrap}>
           {items.map((item, i) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+            const active = isNavItemCurrent(pathname, item.href);
             return (
               <DrawerLink
                 key={item.label}
                 href={item.href}
                 onClose={onClose}
+                current={active}
                 className="dvnt-drawer-link"
                 style={{
                   ...linkStyle,

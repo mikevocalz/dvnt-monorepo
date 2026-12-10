@@ -1,27 +1,32 @@
 name: release regression gate
 
 # Runs the critical-scenario suites named in
-# docs/workstreams/release-regression-manifest.json, plus the static verifiers.
+# scripts/fixtures/release-regression/manifest.json, plus the static verifiers.
 # `pnpm verify:release` reads that manifest and fails when a scenario's
 # automation is missing, has no assertions, or is not executed by any workflow.
 #
-# paths: has to stay wider than it looks. The job runs `pnpm verify:routes`,
-# whose APP_DIR is apps/web/src/app/(frontend), so apps/web/** belongs here or
-# the /feed-prefix regression class never triggers the gate that checks it.
-# docs/workstreams/** is listed so editing the manifest triggers its validator.
-# package.json is listed because rewriting a test script body changes what this
-# job actually runs.
+# paths: covers every app, not only web. The mobile routes, app config, Metro
+# config and native projects re-export or build the same shared screens this
+# job typechecks, and the CMS runner in apps/web-vite generates the types the
+# web app compiles against. Install inputs (.npmrc, the workspace file, patches)
+# are listed because they change what the job installs.
+# The manifest sits under scripts/**, which is already listed. The contract
+# page is listed so editing it triggers the validator too.
 
 on:
   pull_request:
     paths:
-      - "apps/web/**"
+      - "apps/**"
       - "packages/**"
-      - "apps/mobile/supabase/**"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
+      - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
+      - "turbo.json"
+      - "eslint.config.base.mjs"
       - ".github/workflows/release-regression-gate.yml"
   push:
     # Both branch names: `master` is the repo default, `main` is what release
@@ -30,13 +35,17 @@ on:
     # verify-edge-functions.yml both carry a comment about.
     branches: [master, main]
     paths:
-      - "apps/web/**"
+      - "apps/**"
       - "packages/**"
-      - "apps/mobile/supabase/**"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
+      - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
+      - "turbo.json"
+      - "eslint.config.base.mjs"
   workflow_dispatch:
 
 permissions:
@@ -47,6 +56,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The release-contract job installs with --ignore-scripts, so it never runs
+  # the postinstall that patches native packages. This job runs a clean install
+  # the way a developer or EAS does, then asserts each patch took effect.
+  native-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Clean install with lifecycle scripts
+        run: pnpm install --frozen-lockfile
+        env:
+          STRICT_PATCHES: "1"
+      - run: node scripts/verify-patches.mjs
+      - name: Dependency holds are still needed
+        run: node scripts/audit-dependencies.mjs --check
+
   release-contract:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
@@ -105,15 +134,14 @@ jobs:
       - run: pnpm verify:identifiers
       - run: pnpm verify:parity
 
-      # Typecheck had no CI coverage: CLAUDE.md relies on a local Stop hook,
-      # which is a developer-machine gate, not a release one. `pnpm lint` is left
-      # out on purpose. @dvnt/auth, @dvnt/utils, @dvnt/supabase and web-vite run
-      # eslint with no config file, so turbo lint has never passed; add it here
-      # once those packages have configs.
+      # Lint fails on errors only. Rules with existing violations are warnings
+      # per workspace; each workspace's eslint.config.mjs lists what it owes.
+      - run: pnpm lint
       - run: pnpm typecheck
 
-      # Suites. test:node is the broad one (700+ cases) and ran nowhere before.
-      - run: pnpm test:node
+      # `pnpm test` is test:node (every *.test.ts under packages/app and
+      # packages/ui) followed by the observability suite.
+      - run: pnpm test
       - run: pnpm test:community
       - run: pnpm test:tickets
       - run: pnpm test:ticket-release

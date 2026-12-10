@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
+const tron = require('./lib/tron-harness.cjs');
 const path = require('node:path');
 const http = require('node:http');
 const assert = require('node:assert/strict');
@@ -36,7 +37,7 @@ async function main(){
  assert.match(fs.readFileSync(path.join(root,'packages/app/features/messages/messages.web.tsx'),'utf8'), /<MessageFilterTabs activeTab=/);
  const bundle=await load('esbuild').build({stdin:{contents:entry,resolveDir:root,sourcefile:'fixture.tsx',loader:'tsx'},bundle:true,write:false,format:'iife',jsx:'automatic',nodePaths:paths,define:{'process.env.NODE_ENV':'"test"'}});
  const tw=path.dirname(resolve('tailwindcss/package.json'));
- const css=await load('postcss')([load('@tailwindcss/postcss')({base:root})]).process(`@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;@source "${root}/packages/app/features/messages";@source "${root}/packages/app/features/profile";`,{from:path.join(root,'fixture.css')});
+ const css=await load('postcss')([load('@tailwindcss/postcss')({base:root})]).process(`@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;${tron.tokensCssImport()}@source "${root}/packages/app/features/messages";@source "${root}/packages/app/features/profile";`,{from:path.join(root,'fixture.css')});
  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end(`<html><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${css.css} body{background:#06070d;color:white}</style><div id="root"></div><script>${bundle.outputFiles[0].text}</script></html>`)});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const engine=process.env.UI_BROWSER || 'chromium';const browser=await load('@playwright/test')[engine].launch({headless:true});

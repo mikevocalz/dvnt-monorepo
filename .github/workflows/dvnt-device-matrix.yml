@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/check-dvnt-device-evidence.cjs'
-      - 'docs/release/dvnt-media-device-acceptance*'
+      - 'docs/release/dvnt-media-device-acceptance.md'
+      - 'scripts/fixtures/release-evidence/dvnt-media-device-acceptance.example.json'
       - '.github/workflows/dvnt-device-matrix.yml'
 permissions:
   contents: read

@@ -397,7 +397,7 @@ export function HandQueueSheet({
                 {HAND_QUEUE_COPY.lowerAll}
               </Text>
             </Pressable>
-          ) : null
+          ) : undefined
         }
       />
     </BottomSheet>

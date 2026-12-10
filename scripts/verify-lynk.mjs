@@ -55,7 +55,7 @@ for (const rel of CALL_STACK) {
 console.log(`1. OK — ${CALL_STACK.length} call-stack files are free of the Lynk room model`);
 
 // --- 2. Calls stay on Fishjam ------------------------------------------------
-// MoQ is the Sneaky Lynk room transport (docs/lynk-moq-fit.md §6.1-R). Personal
+// MoQ is the Sneaky Lynk room transport (docs/lynk/moq-transport.md §6.1-R). Personal
 // calls stay on the Fishjam SFU: a 1:1 or 1-to-4 call is interactive and
 // mediated, not a broadcast fan-out.
 for (const rel of CALL_STACK) {
@@ -186,7 +186,7 @@ for (const stem of forked) {
 }
 console.log(
   `6. OK — ${adopted} components hold the four-file shape` +
-    ` (${legacy} older two-file forks not yet converted; see docs/structure-target.md §5)`,
+    ` (${legacy} older two-file forks not yet converted; see docs/architecture/structure-target.md §5)`,
 );
 
 // --- 7. The session machine and the observability seam are actually used -----

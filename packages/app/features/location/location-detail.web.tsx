@@ -1,4 +1,5 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
 /**
  * Location detail — WEB variant of native
@@ -259,12 +260,12 @@ export function LocationDetailScreen() {
   return (
     <div
       ref={parentRef}
-      className="overflow-y-auto bg-[#06070d] text-white"
+      className="overflow-y-auto bg-ink text-white"
       style={{ height: "100dvh" }}
     >
       {/* Sticky header */}
       <header
-        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -272,7 +273,7 @@ export function LocationDetailScreen() {
           aria-label="Back"
           className="w-9 h-9 -ml-1 rounded-xl flex items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="flex-1 truncate text-[17px] font-semibold">Location</h1>
         {location && hasCoords ? (
@@ -281,7 +282,7 @@ export function LocationDetailScreen() {
             aria-label="Get directions"
             className="w-9 h-9 rounded-xl flex items-center justify-center active:scale-95"
           >
-            <Navigation size={20} color="#3FDCFF" />
+            <Navigation size={20} color={semantic.info} />
           </button>
         ) : null}
       </header>
@@ -302,7 +303,7 @@ export function LocationDetailScreen() {
               />
             ) : (
               <div className="h-32 w-full flex items-center justify-center bg-white/5">
-                <MapPin size={40} color="rgba(255,255,255,0.4)" />
+                <MapPin size={40} color={palette.textFaint} />
               </div>
             )}
             {/* Info overlay */}
@@ -327,7 +328,7 @@ export function LocationDetailScreen() {
         {/* Posts grid */}
         {isLoading ? (
           <div className="flex items-center justify-center py-24">
-            <span className="w-10 h-10 rounded-full border-2 border-[#3FDCFF] border-t-transparent animate-spin" />
+            <span className="w-10 h-10 rounded-full border-2 border-info border-t-transparent animate-spin" />
           </div>
         ) : isError ? (
           <div className="flex items-center justify-center px-8 py-24">
@@ -337,7 +338,7 @@ export function LocationDetailScreen() {
           </div>
         ) : posts.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-8 py-24">
-            <MapPin size={48} color="rgba(255,255,255,0.4)" />
+            <MapPin size={48} color={palette.textFaint} />
             <p className="mt-4 text-center text-white/60">
               No posts at this location yet
             </p>
@@ -395,15 +396,15 @@ export function LocationDetailScreen() {
                         style={{ height: cellHeight(post) }}
                         className="flex items-center justify-center bg-white/6"
                       >
-                        <MapPin size={24} color="rgba(255,255,255,0.4)" />
+                        <MapPin size={24} color={palette.textFaint} />
                       </div>
                     )}
                     {isVideo || isCarousel ? (
                       <span className="absolute top-2 right-2 w-6 h-6 rounded-lg bg-black/50 flex items-center justify-center backdrop-blur-sm">
                         {isVideo ? (
-                          <Play size={12} color="#fff" fill="#fff" />
+                          <Play size={12} color={semantic.text} fill={semantic.text} />
                         ) : (
-                          <Grid3x3 size={12} color="#fff" />
+                          <Grid3x3 size={12} color={semantic.text} />
                         )}
                       </span>
                     ) : null}

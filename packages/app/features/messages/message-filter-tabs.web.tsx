@@ -12,9 +12,9 @@ export function MessageFilterTabs({ activeTab, onChange, inboxUnreadCount, spamU
   spamUnreadCount: number;
 }) {
   const tabs = [
-    { id: "primary", label: "Inbox", Icon: Inbox, count: inboxUnreadCount, active: "border-[#3FDCFF]/30 bg-[#3FDCFF]/14 text-[#3FDCFF]" },
+    { id: "primary", label: "Inbox", Icon: Inbox, count: inboxUnreadCount, active: "border-info/30 bg-info/14 text-info" },
     { id: "requests", label: "Requests", Icon: ShieldAlert, count: spamUnreadCount, active: "border-white/8 bg-white/10 text-white" },
-    { id: "lynk", label: "Sneaky Lynk", Icon: Radio, count: 0, active: "border-[#FF5BFC]/30 bg-[#FF5BFC]/14 text-[#FF8BFD]" },
+    { id: "lynk", label: "Sneaky Lynk", Icon: Radio, count: 0, active: "border-magenta/30 bg-magenta/14 text-[#FF8BFD]" },
   ] as const;
   return (
     <nav aria-label="Message filters" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-white/15 bg-[#18181b]/85 p-1.5 sm:gap-2 sm:p-2">

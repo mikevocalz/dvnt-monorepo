@@ -1,3 +1,8 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 /**
  * Event Attendees Screen — host roster with filter chips + search +
@@ -23,7 +28,7 @@ import {
   Pressable,
   TextInput,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -76,13 +81,13 @@ function statusBadge(status: string, category?: string | null): {
 } {
   switch (status) {
     case "scanned":
-      return { Icon: CheckCircle2, color: "#22C55E", label: hasAdmissionPurpose(category) ? "Scanned" : "Redeemed" };
+      return { Icon: CheckCircle2, color: semantic.success, label: hasAdmissionPurpose(category) ? "Scanned" : "Redeemed" };
     case "refunded":
-      return { Icon: XCircle, color: "#FC253A", label: "Refunded" };
+      return { Icon: XCircle, color: palette.signal, label: "Refunded" };
     case "transfer_pending":
       return { Icon: ArrowLeftRight, color: "#F59E0B", label: "Transferring" };
     case "void":
-      return { Icon: Ban, color: "rgba(255,255,255,0.4)", label: "Void" };
+      return { Icon: Ban, color: palette.textFaint, label: "Void" };
     case "active":
     default:
       return {
@@ -270,9 +275,9 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
               ]}
             >
               {isSelected ? (
-                <CheckCircle2 size={20} color="#fff" />
+                <CheckCircle2 size={20} color={semantic.text} />
               ) : (
-                <Circle size={20} color="rgba(255,255,255,0.4)" />
+                <Circle size={20} color={palette.textFaint} />
               )}
             </View>
           ) : (
@@ -362,7 +367,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
               style={styles.exportBtn}
               accessibilityLabel="Exit selection"
             >
-              <XIcon size={18} color="#fff" />
+              <XIcon size={18} color={semantic.text} />
             </Pressable>
           ) : (
             <>
@@ -373,13 +378,13 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
                   style={[
                     styles.exportBtn,
                     {
-                      borderColor: "rgba(63,220,255,0.32)",
-                      backgroundColor: "rgba(63,220,255,0.12)",
+                      borderColor: tokenAlpha(semantic.info, 0.32),
+                      backgroundColor: tokenAlpha(semantic.info, 0.12),
                     },
                   ]}
                   accessibilityLabel="Comp tickets"
                 >
-                  <Gift size={18} color="#3FDCFF" />
+                  <Gift size={18} color={semantic.info} />
                 </Pressable>
               )}
               {canBroadcast && (
@@ -389,7 +394,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
                   style={styles.exportBtn}
                   accessibilityLabel="Message attendees"
                 >
-                  <MessageSquare size={18} color="#C084FC" />
+                  <MessageSquare size={18} color={semantic.accent} />
                 </Pressable>
               )}
               {canExport && (
@@ -401,9 +406,9 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
                   accessibilityLabel="Export attendees as CSV"
                 >
                   {exporting ? (
-                    <ActivityIndicator size="small" color="#C084FC" />
+                    <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.accent} label="Exporting attendees" style={SPINNER_AS_INDICATOR} />
                   ) : (
-                    <Download size={18} color="#C084FC" />
+                    <Download size={18} color={semantic.accent} />
                   )}
                 </Pressable>
               )}
@@ -458,7 +463,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
           autoCorrect={false}
           style={styles.searchInput}
         />
-        {searchInput ? <Pressable accessibilityLabel="Clear attendee search" onPress={() => setSearchInput("")}><XIcon size={16} color="#fff" /></Pressable> : null}
+        {searchInput ? <Pressable accessibilityLabel="Clear attendee search" onPress={() => setSearchInput("")}><XIcon size={16} color={semantic.text} /></Pressable> : null}
       </View>
 
       <View style={styles.chipsWrap}>
@@ -483,7 +488,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
 
       {pendingSearch || query.isLoading || !accountKey ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color="rgba(255,255,255,0.4)" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading attendees" style={SPINNER_AS_INDICATOR} />
         </View>
       ) : query.isError ? (
         <View style={styles.loadingWrap}>
@@ -517,7 +522,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
           ListFooterComponent={
             query.isFetchingNextPage ? (
               <View style={styles.footerLoading}>
-                <ActivityIndicator color="rgba(255,255,255,0.3)" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="rgba(255,255,255,0.3)" label="Loading more attendees" style={SPINNER_AS_INDICATOR} />
               </View>
             ) : null
           }
@@ -549,7 +554,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
               selectedIds.length === 0 && { opacity: 0.4 },
             ]}
           >
-            <RotateCcw size={14} color="#fff" />
+            <RotateCcw size={14} color={semantic.text} />
             <Text style={styles.selectionRefundText}>Refund</Text>
           </Pressable>
         </View>
@@ -572,7 +577,7 @@ const styles = StyleSheet.create({
   },
   headerBody: { flex: 1 },
   headerTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     letterSpacing: -0.2,
@@ -588,9 +593,9 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(138,64,207,0.12)",
+    backgroundColor: tokenAlpha(palette.violet, 0.12),
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.32)",
+    borderColor: tokenAlpha(palette.violet, 0.32),
   },
   searchWrap: {
     flexDirection: "row",
@@ -604,7 +609,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     paddingVertical: 0,
   },
@@ -623,8 +628,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
   },
   chipSelected: {
-    borderColor: "#fff",
-    backgroundColor: "#fff",
+    borderColor: semantic.text,
+    backgroundColor: semantic.text,
   },
   chipText: {
     color: "rgba(255,255,255,0.7)",
@@ -640,7 +645,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dim: { color: "rgba(255,255,255,0.4)", fontSize: 13 },
+  dim: { color: palette.textFaint, fontSize: 13 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -662,7 +667,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   body: { flex: 1, minWidth: 0 },
-  name: { color: "#fff", fontSize: 15, fontWeight: "600" },
+  name: { color: semantic.text, fontSize: 15, fontWeight: "600" },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -693,7 +698,7 @@ const styles = StyleSheet.create({
   },
   footerLoading: { padding: 16, alignItems: "center" },
   avatarSelected: {
-    backgroundColor: "#FC253A",
+    backgroundColor: palette.signal,
   },
   selectionBar: {
     position: "absolute",
@@ -708,7 +713,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "#181818",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.45,
@@ -716,7 +721,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   selectionCount: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -742,10 +747,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 999,
-    backgroundColor: "#FC253A",
+    backgroundColor: palette.signal,
   },
   selectionRefundText: {
-    color: "#fff",
+    color: semantic.text,
     fontWeight: "700",
     fontSize: 13,
   },

@@ -4,7 +4,7 @@ import {
   buildDrawerSections,
   drawerAvailableOn,
   drawerGestureEnabled,
-  isDrawerRowActive,
+  selectedDrawerRowId,
 } from "./drawer-destinations.ts";
 
 const NONE = { upcomingEvents: 0, upcomingPasses: 0, needsAttention: 0 };
@@ -76,15 +76,44 @@ test("the drawer belongs to top-level surfaces, not to pushed screens", () => {
   assert.equal(drawerAvailableOn("/(protected)/ticket/abc"), false);
 });
 
-test("the selected row matches the current screen, group segments and all", () => {
-  const tickets = "/(protected)/events/my-tickets";
-  // expo-router reports the pathname without groups; the href carries them.
-  assert.equal(isDrawerRowActive("/events/my-tickets", tickets), true);
-  assert.equal(isDrawerRowActive("/(protected)/events/my-tickets", tickets), true);
-  // A child screen keeps its parent row selected, as on web.
-  assert.equal(isDrawerRowActive("/settings/membership", "/settings"), true);
-  // A sibling does not.
-  assert.equal(isDrawerRowActive("/events/host", tickets), false);
-  assert.equal(isDrawerRowActive("/settings-other", "/settings"), false);
-  assert.equal(isDrawerRowActive("/", tickets), false);
+test("an editor owns the horizontal swipe wherever its id sits in the path", () => {
+  for (const path of [
+    "/events/42/edit",
+    "/(protected)/events/42/edit",
+    "/events/edit/42",
+    "/profile/edit",
+    "/(protected)/edit-event/42",
+  ]) {
+    assert.equal(drawerGestureEnabled(path), false, path);
+  }
+  // "edit" must be a whole segment, not a substring of someone's handle.
+  assert.equal(drawerGestureEnabled("/profile/editorial"), true);
+});
+
+const ALL_ROWS = buildDrawerSections({ canHost: true }, NONE).flatMap((section) => section.rows);
+
+test("exactly one row is selected, and it is the deepest match", () => {
+  const cases: [string, string | null][] = [
+    // expo-router reports the pathname without groups; the href carries them.
+    ["/events/my-tickets", "my-tickets"],
+    ["/(protected)/events/my-tickets", "my-tickets"],
+    ["/settings/membership", "membership"],
+    ["/settings/purchases", "orders"],
+    ["/settings/faq", "help"],
+    ["/settings", "settings"],
+    // A child screen with no row of its own keeps its parent selected.
+    ["/settings/privacy", "settings"],
+    ["/events/host", "host-dashboard"],
+    ["/settings-other", null],
+    ["/", null],
+  ];
+  for (const [pathname, expected] of cases) {
+    assert.equal(selectedDrawerRowId(pathname, ALL_ROWS), expected, pathname);
+  }
+});
+
+test("every row selects itself and nothing else", () => {
+  for (const row of ALL_ROWS) {
+    assert.equal(selectedDrawerRowId(row.href, ALL_ROWS), row.id, row.href);
+  }
 });

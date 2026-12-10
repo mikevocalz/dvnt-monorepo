@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { useOnboardingV2Store } from "@dvnt/app/lib/stores/onboarding-v2-store";
 import { useProfileCompletion } from "@dvnt/app/lib/hooks/use-profile-completion";
 import type { CompletionProfile } from "@dvnt/app/lib/profile/completion-sources";
+import { color } from "@dvnt/app/lib/theme";
 
 /**
  * B2 completion mechanism: weighted ring + the 3 highest-value missing items
@@ -48,7 +49,7 @@ export function ProfileCompletionCard({
               fill="none"
               strokeWidth="4"
               strokeLinecap="round"
-              stroke={percent >= 80 ? "#FF5BFC" : "rgb(62,164,229)"}
+              stroke={percent >= 80 ? color.magenta : "rgb(62,164,229)"}
               strokeDasharray={C}
               strokeDashoffset={C * (1 - percent / 100)}
             />

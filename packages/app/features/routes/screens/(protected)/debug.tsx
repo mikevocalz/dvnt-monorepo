@@ -32,6 +32,7 @@ const SUPABASE_URL =
     : "https://npfjanxturvmjyevoyfo.supabase.co";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { Platform } from "react-native";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface TestResult {
   name: string;
@@ -272,9 +273,9 @@ function DebugScreenContent() {
   const StatusIcon = ({ status }: { status: TestResult["status"] }) => {
     switch (status) {
       case "pass":
-        return <CheckCircle size={20} color="#22c55e" />;
+        return <CheckCircle size={20} color={semantic.success} />;
       case "fail":
-        return <XCircle size={20} color="#ef4444" />;
+        return <XCircle size={20} color={semantic.danger} />;
       case "running":
         return <ActivityIndicator size="small" color={colors.primary} />;
       default:
@@ -317,13 +318,13 @@ function DebugScreenContent() {
     >
       {/* Header */}
       <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={12} className="mr-4">
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} className="mr-4">
           <ChevronLeft size={24} color={colors.foreground} />
         </Pressable>
         <Text className="text-lg font-bold text-foreground flex-1">
           Network Debug
         </Text>
-        <Pressable onPress={runTests} disabled={isRunning} className="p-2">
+        <Pressable accessibilityRole="button" accessibilityLabel="Run tests" onPress={runTests} disabled={isRunning} className="p-2">
           <RefreshCw
             size={20}
             color={isRunning ? colors.mutedForeground : colors.primary}

@@ -8,6 +8,7 @@ import type { CompletionProfile } from "@dvnt/app/lib/profile/completion-sources
 import {
   useOnboardingV2Store,
 } from "@dvnt/app/lib/stores/onboarding-v2-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const P = "rgb(62, 164, 229)";
 
@@ -49,8 +50,8 @@ export function ProfileCompletionCard({
         marginHorizontal: 16,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.1)",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        borderColor: color.hairline,
+        backgroundColor: color.surface,
         padding: 16,
       }}
     >
@@ -65,7 +66,7 @@ export function ProfileCompletionCard({
               fill="none"
               strokeWidth={4}
               strokeLinecap="round"
-              stroke={percent >= 80 ? "#FF5BFC" : P}
+              stroke={percent >= 80 ? color.magenta : P}
               strokeDasharray={`${C}`}
               strokeDashoffset={C * (1 - percent / 100)}
             />
@@ -81,11 +82,11 @@ export function ProfileCompletionCard({
               justifyContent: "center",
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>{percent}%</Text>
+            <Text style={{ color: semantic.text, fontSize: 12, fontWeight: "700" }}>{percent}%</Text>
           </View>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>
+          <Text style={{ color: semantic.text, fontSize: 15, fontWeight: "600" }}>
             Finish your profile
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 13, marginTop: 2 }}>
@@ -129,7 +130,7 @@ export function ProfileCompletionCard({
             >
               {item.label}
             </Text>
-            <ChevronRight size={16} color="rgba(255,255,255,0.4)" />
+            <ChevronRight size={16} color={color.textFaint} />
           </Pressable>
         ))}
       </View>

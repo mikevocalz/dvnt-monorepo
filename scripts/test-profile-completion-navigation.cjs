@@ -24,7 +24,7 @@ const desktopRoutes = [
 ];
 const mobileRoutes = [
   ['Events', '/events'], ['Activity', '/notifications'],
-  ['Profile', '/profile/fixture_member'], ['Home', '/feed'],
+  ['Profile', '/feed/profile'], ['Home', '/feed'],
   ['Search', '/feed/search'], ['Blog', '/blog'],
   ['Messages', '/feed/messages'], ['Create', '/feed/create'], ['Home', '/feed'],
 ];

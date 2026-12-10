@@ -58,6 +58,8 @@ on:
       - 'apps/mobile/supabase/functions/_shared/live-photo-handoff*'
       - 'apps/mobile/supabase/migrations/*live_photo_handoff*'
       - 'scripts/test-web-live-photo-carousel*'
+      # The encoder version under test is read from the lockfile.
+      - 'pnpm-lock.yaml'
       - '.github/workflows/feed-motion.yml'
 permissions:
   contents: read
@@ -77,7 +79,11 @@ jobs:
         timeout-minutes: 30
         run: |
           npm install --prefix "$RUNNER_TEMP/feed-motion" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 playwright@1.58.2 typescript@6.0.3 react@19.2.3 react-dom@19.2.3 @tanstack/react-query@5.101.0 zustand@5.0.8 happy-dom@20.0.11 fake-indexeddb@6.2.6 zod@4.6.5 lucide-react@1.30.0 tailwindcss@4.3.3 postcss@8.5.26 @tailwindcss/postcss@4.3.0 @electric-sql/pglite@0.3.15 @supabase/supabase-js@2.112.2
-          npm install --prefix "$RUNNER_TEMP/image-manipulator" --legacy-peer-deps --ignore-scripts --no-audit --no-fund --no-save expo-image-manipulator@57.0.18
+          # The encoder under test is the one the lockfile resolves; a number
+          # written here went stale on every Expo SDK upgrade.
+          encoder_version="$(sed -nE 's/^  expo-image-manipulator@([0-9][^:(]*):$/\1/p' pnpm-lock.yaml | head -n 1)"
+          test -n "$encoder_version"
+          npm install --prefix "$RUNNER_TEMP/image-manipulator" --legacy-peer-deps --ignore-scripts --no-audit --no-fund --no-save "expo-image-manipulator@$encoder_version"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=2 -o Acquire::http::Timeout=30 ffmpeg
           node "$RUNNER_TEMP/feed-motion/node_modules/playwright/cli.js" install --with-deps chrome

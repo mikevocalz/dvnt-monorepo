@@ -26,6 +26,7 @@ import {
   SHEET_BOTTOM_INSET,
 } from "@dvnt/app/lib/ui/sheet-metrics";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface PostActionSheetProps {
   visible: boolean;
@@ -133,6 +134,8 @@ export function PostActionSheet({
               Post Options
             </Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
               onPress={() => bottomSheetRef.current?.close()}
               hitSlop={12}
             >
@@ -163,8 +166,8 @@ export function PostActionSheet({
                 }}
                 style={styles.row}
               >
-                <Trash2 size={22} color="#ef4444" />
-                <Text style={[styles.rowText, { color: "#ef4444" }]}>
+                <Trash2 size={22} color={semantic.danger} />
+                <Text style={[styles.rowText, { color: semantic.danger }]}>
                   Delete Post
                 </Text>
               </Pressable>
@@ -233,8 +236,8 @@ export function PostActionSheet({
               }}
               style={styles.row}
             >
-              <Flag size={22} color="#ef4444" />
-              <Text style={[styles.rowText, { color: "#ef4444" }]}>
+              <Flag size={22} color={semantic.danger} />
+              <Text style={[styles.rowText, { color: semantic.danger }]}>
                 Report Post
               </Text>
             </Pressable>

@@ -15,9 +15,10 @@
     "build": "turbo build",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test",
     "sync-legal": "node scripts/sync-legal-content.mjs",
     "verify-migration": "node scripts/verify-migration.mjs",
-    "postinstall": "(patch-package --patch-dir apps/mobile/patches || true) && for f in apps/mobile/scripts/patch-callkeep.sh apps/mobile/scripts/patch-expo-dev-launcher.sh apps/mobile/scripts/patch-insta-story.sh apps/mobile/scripts/patch-react-native-gradle-plugin.sh apps/mobile/scripts/patch-screen-transitions.sh apps/mobile/scripts/patch-vision-camera.sh; do [ -f \"$f\" ] && bash \"$f\" || true; done",
+    "postinstall": "(patch-package --patch-dir apps/mobile/patches || true) && for f in apps/mobile/scripts/patch-callkeep.sh apps/mobile/scripts/patch-insta-story.sh apps/mobile/scripts/patch-react-native-gradle-plugin.sh apps/mobile/scripts/patch-vision-camera.sh; do [ -f \"$f\" ] && bash \"$f\" || true; done",
     "verify:parity": "node scripts/verify-port-parity.mjs",
     "verify:routes": "node scripts/verify-web-routes.mjs",
     "verify:watch": "node scripts/verify-watch.mjs",
@@ -27,7 +28,7 @@
     "test:node": "node --test \"packages/app/**/*.test.ts\" \"packages/ui/**/*.test.ts\"",
     "test:observability": "pnpm --filter @dvnt/observability test",
     "test:calls": "node --test packages/app/features/call/group-call-layout.test.ts packages/app/features/call/join-effect-deps.test.ts packages/app/features/call/outgoing-signal.test.ts packages/app/lib/api/call-error-message.test.ts packages/app/components/feed/feed-media-mode.test.ts packages/app/components/feed/feed-sections.test.ts packages/app/components/feed/masonry-layout.test.ts",
-    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/session/moq-transport.test.ts packages/app/features/sneaky-lynk/ui/grid-layout.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts",
+    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/session/moq-transport.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts",
     "verify:functions": "node scripts/verify-edge-functions.mjs",
     "test:deno": "deno test --no-lock --allow-net --allow-env --allow-read apps/mobile/supabase/functions/_shared/",
     "verify:calls": "node scripts/verify-call-capacity.mjs",
@@ -87,10 +88,21 @@
   "author": "",
   "license": "MIT",
   "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.18.0",
+    "pnpm": ">=10.32.1 <11"
+  },
   "devDependencies": {
-    "eslint-plugin-no-barrel-files": "^2.2.0",
+    "@eslint/js": "^9.39.5",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-no-barrel-files": "^3.0.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "ts-morph": "^28.0.0",
-    "turbo": "^2.9.17"
+    "turbo": "^2.11.14",
+    "yaml": "^2.9.1"
   },
   "pnpm": {
     "patchedDependencies": {
@@ -98,28 +110,20 @@
       "@moq/watch@0.6.2": "pnpm-patches/@moq__watch@0.6.2.patch",
       "@moq/net@0.4.3": "pnpm-patches/@moq__net@0.4.3.patch",
       "@moq/publish@0.5.2": "pnpm-patches/@moq__publish@0.5.2.patch",
-      "@fishjam-cloud/react-client@0.31.0": "pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch"
+      "@fishjam-cloud/react-client@0.31.0": "pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch",
+      "@react-native-masked-view/masked-view@0.3.2": "pnpm-patches/@react-native-masked-view__masked-view@0.3.2.patch"
     },
     "overrides": {
-      "react": "19.2.3",
-      "react-dom": "19.2.3",
-      "react-native": "0.86.0",
-      "react-native-reanimated": "4.5.3",
-      "react-native-worklets": "0.11.3",
-      "react-native-web": "0.21.2",
-      "@expo/dom-webview": "56.0.5",
-      "hermes-compiler": "250829098.0.14",
-      "react-native-nitro-modules": "0.35.6",
+      "react": "19.3.0",
+      "react-dom": "19.3.0",
+      "react-native": "0.89.0",
+      "react-native-reanimated": "4.8.0",
+      "react-native-worklets": "0.14.0",
+      "react-native-web": "0.22.0-rc.0",
+      "hermes-compiler": "260318099.0.9",
+      "react-native-nitro-modules": "1.0.0-nightly.141.gd8c0fd3b1c0d",
       "lightningcss": "1.30.1"
-    },
-    "onlyBuiltDependencies": [
-      "@fishjam-cloud/react-native-webrtc",
-      "@shopify/react-native-skia",
-      "@swc/core",
-      "esbuild",
-      "sharp",
-      "unrs-resolver"
-    ]
+    }
   },
   "workspaces": [
     "apps/*",

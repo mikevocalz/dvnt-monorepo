@@ -1,4 +1,5 @@
 "use client";
+import { color as tokenColor, semantic } from "@dvnt/app/lib/theme";
 import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
@@ -110,13 +111,13 @@ function statusBadge(status: string, category?: string | null): {
 } {
   switch (status) {
     case "scanned":
-      return { Icon: CheckCircle2, color: "#22C55E", label: hasAdmissionPurpose(category) ? "Scanned" : "Redeemed" };
+      return { Icon: CheckCircle2, color: semantic.success, label: hasAdmissionPurpose(category) ? "Scanned" : "Redeemed" };
     case "refunded":
-      return { Icon: XCircle, color: "#FC253A", label: "Refunded" };
+      return { Icon: XCircle, color: tokenColor.signal, label: "Refunded" };
     case "transfer_pending":
       return { Icon: ArrowLeftRight, color: "#F59E0B", label: "Transferring" };
     case "void":
-      return { Icon: Ban, color: "rgba(255,255,255,0.4)", label: "Void" };
+      return { Icon: Ban, color: tokenColor.textFaint, label: "Void" };
     case "active":
     default:
       return {
@@ -300,10 +301,10 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
   }, [items, flat.length, query]);
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky glass header — title + capacity / role subtitle. */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <div className="min-w-0">
@@ -331,7 +332,7 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
             aria-label="Close"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <X size={18} color="#fff" />
+            <X size={18} color={semantic.text} />
           </button>
         </div>
       </div>

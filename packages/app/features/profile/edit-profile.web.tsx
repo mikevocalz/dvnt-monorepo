@@ -14,6 +14,7 @@ import { useEditProfileUIStore } from "@dvnt/app/lib/stores/edit-profile-ui-stor
 import { IDENTITY_OPTIONS, AUDIENCE_OPTIONS, PRONOUN_OPTIONS } from "@dvnt/app/lib/constants/identity";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { fetchOwnIdentity, identityPatch } from "@dvnt/app/lib/profile/own-identity";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const GENDER_OPTIONS = ["Male", "Female", "Trans Male", "Trans Female", "Non-binary", "Prefer not to say", "Custom"];
 
@@ -226,10 +227,10 @@ export function EditProfileScreen() {
   const avatarSrc = s.newAvatarUri || user?.avatar || "";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-background/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button onClick={() => router.back()} className="text-[16px] text-white/80 active:opacity-60">
@@ -262,8 +263,8 @@ export function EditProfileScreen() {
                 <span className="text-white text-xs">{Math.round(progress)}%</span>
               </div>
             ) : (
-              <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-xl bg-cyan-500 border-[3px] border-[#06070d] flex items-center justify-center">
-                <Camera size={14} color="#fff" />
+              <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-xl bg-cyan-500 border-[3px] border-ink flex items-center justify-center">
+                <Camera size={14} color={color.text} />
               </div>
             )}
           </button>
@@ -444,7 +445,7 @@ export function EditProfileScreen() {
               <LinkIcon size={18} className="text-white/40 shrink-0" />
               <span className="flex-1 text-[15px] text-white truncate">{link}</span>
               <button onClick={() => removeLink(index)} className="shrink-0">
-                <Trash2 size={18} color="#ef4444" />
+                <Trash2 size={18} color={semantic.danger} />
               </button>
             </div>
           ))}

@@ -24,6 +24,8 @@ import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostTransactionsApi } from "@dvnt/app/lib/api/payments";
 import type { BalanceTransaction, TransactionType } from "@dvnt/app/lib/types/payments";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -43,12 +45,12 @@ const TYPE_ICON_MAP: Record<
   TransactionType,
   { icon: typeof ArrowUpRight; color: string }
 > = {
-  charge: { icon: ArrowDownLeft, color: "#22C55E" },
+  charge: { icon: ArrowDownLeft, color: semantic.success },
   refund: { icon: ArrowUpRight, color: "#F97316" },
   payout: { icon: ArrowUpRight, color: "#3B82F6" },
-  fee: { icon: Minus, color: "#EF4444" },
+  fee: { icon: Minus, color: semantic.danger },
   adjustment: { icon: Minus, color: "#6B7280" },
-  transfer: { icon: ArrowUpRight, color: "#8A40CF" },
+  transfer: { icon: ArrowUpRight, color: color.violet },
 };
 
 const FILTER_OPTIONS: { label: string; value: string | undefined }[] = [
@@ -70,10 +72,10 @@ export default function HostTransactionsScreen() {
       title: "Transactions",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -111,7 +113,7 @@ export default function HostTransactionsScreen() {
   }, [loadTransactions]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {/* Filter chips */}
       <View className="flex-row px-4 pb-3 gap-2">
         {FILTER_OPTIONS.map((opt) => {
@@ -177,7 +179,7 @@ export default function HostTransactionsScreen() {
           refreshing={transactionsLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 

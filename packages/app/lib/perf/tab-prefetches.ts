@@ -33,6 +33,7 @@ registerPrefetch("index", (qc, userId) => {
     queryFn: ({ pageParam = 0 }: { pageParam: number }) =>
       postsApi.getFeedPostsPaginated(pageParam, nsfwEnabled),
     initialPageParam: 0,
+    getNextPageParam: (lastPage) => lastPage?.nextCursor ?? undefined,
     staleTime: STALE_TIMES.feed,
   });
 });

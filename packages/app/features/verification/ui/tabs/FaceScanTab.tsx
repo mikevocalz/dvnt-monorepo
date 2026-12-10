@@ -13,6 +13,7 @@ import { Button } from "@dvnt/app/components/ui";
 import { persistVerificationPhoto } from "@dvnt/app/lib/media";
 import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore";
 import { Canvas, Path, Line, Shadow } from "@shopify/react-native-skia";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 const PURPLE = "#8A40CF";
 const WHITE = "#FFFFFF";
@@ -419,7 +420,7 @@ export default function FaceScanTab() {
           className="flex-row items-center justify-center"
         >
           <View className="flex-row mr-3 items-center">
-            <CameraIcon size={20} color="white" style={{ marginRight: 2 }} />
+            <CameraIcon size={20} color={semantic.onPrimary} style={{ marginRight: 2 }} />
           </View>
           <Text className="text-primary-foreground text-center tracking-wider font-extrabold">
             {isScanning ? "Scanning..." : busy ? "Capturing..." : "Take Selfie"}
@@ -438,10 +439,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.45)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
   },
   eyeGuideText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 11,
     fontWeight: "700",
   },

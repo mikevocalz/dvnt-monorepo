@@ -38,7 +38,7 @@ on:
       - "scripts/test-free-rsvp-financials.cjs"
       - "scripts/test-free-units-always-zero.cjs"
       - "scripts/test-free-units-cache-repair.cjs"
-      - "docs/ticketing/free-units-*.sql"
+      - "scripts/fixtures/free-units/**"
       - "scripts/verify-call-capacity.mjs"
       - ".github/workflows/verify-edge-functions.yml"
   push:
@@ -70,7 +70,7 @@ on:
       - "scripts/test-free-rsvp-financials.cjs"
       - "scripts/test-free-units-always-zero.cjs"
       - "scripts/test-free-units-cache-repair.cjs"
-      - "docs/ticketing/free-units-*.sql"
+      - "scripts/fixtures/free-units/**"
       - "scripts/verify-call-capacity.mjs"
 
 jobs:

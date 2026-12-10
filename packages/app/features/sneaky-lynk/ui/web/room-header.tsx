@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, Flag, Hand, MoreHorizontal, Settings2, Share2, Users, Volume2, VolumeX } from "lucide-react";
 
 import type { ConnectionFeedback } from "./room-status";
+import { semantic } from "../../../../lib/theme/tokens";
 
 type RoomHeaderProps = {
   title: string;
@@ -30,7 +31,7 @@ type RoomHeaderProps = {
   onEvent: () => void;
 };
 
-const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]";
+const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
 
 /** Keep title and controls in one row at every width. Only the title may shrink.
  * The room countdown has its own full-width row so no role can lose it to clipping.
@@ -117,7 +118,7 @@ export function RoomHeader(props: RoomHeaderProps) {
       {props.recoveryAction ?? <button type="button" onClick={props.onBack} aria-label="Leave Lynk" aria-describedby={failure ? statusId : undefined} title={failure ? connection.detail : "Leave Lynk"} className={buttonStyle}><ArrowLeft size={20} /></button>}
       <div data-room-header-title className="relative flex min-w-0 flex-col items-start gap-0.5">
         <span className="flex w-full min-w-0 items-center gap-1.5">
-          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: failure ? "#fb7185" : connection.tone === "pending" ? "#facc15" : "#379ED8" }} />
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: failure ? "#fb7185" : connection.tone === "pending" ? "#facc15" : semantic.primary }} />
           <span data-room-title title={title} className="min-w-0 truncate text-[15px] font-semibold">{title}</span>
           {isHost ? <span className="hidden shrink-0 rounded-md bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-200 sm:inline">HOST</span> : null}
         </span>
@@ -129,7 +130,7 @@ export function RoomHeader(props: RoomHeaderProps) {
           </span>
           {isHost ? <span className="shrink-0 text-[9px] font-extrabold text-blue-200 sm:hidden">HOST</span> : null}
           {event ? <button type="button" data-lynk-event={event.id} onClick={props.onEvent} title={`Go to ${event.title}`}
-            className="relative z-10 min-w-0 max-w-[32vw] truncate rounded-md bg-[#8A40CF]/25 px-1 py-0.5 text-[10px] font-semibold text-[#D9B8FF] hover:bg-[#8A40CF]/40">{event.title}</button> : null}
+            className="relative z-10 min-w-0 max-w-[32vw] truncate rounded-md bg-violet/25 px-1 py-0.5 text-[10px] font-semibold text-[#D9B8FF] hover:bg-violet/40">{event.title}</button> : null}
         </span>
         {props.onRetryMedia ? <button type="button" onClick={props.onRetryMedia} aria-label="Retry audio and video" aria-describedby={statusId}
           title="Retry audio and video. If it still fails, try another network." className="absolute inset-x-0 -inset-y-1 min-h-11 w-full rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200" /> : null}
@@ -137,7 +138,7 @@ export function RoomHeader(props: RoomHeaderProps) {
       <div data-room-header-actions className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
         {isHost && <button type="button" onClick={props.onHandQueue}
           aria-label={queueLabel} title={queueLabel} aria-expanded={expanded("hands")}
-          className={`${buttonStyle} gap-1 sm:hidden ${raisedHandCount ? "text-[#F5C518]" : ""}`}><Hand size={17} />{raisedHandCount > 0 && <span className="text-xs font-bold">{raisedHandCount}</span>}</button>}
+          className={`${buttonStyle} gap-1 sm:hidden ${raisedHandCount ? "text-gold" : ""}`}><Hand size={17} />{raisedHandCount > 0 && <span className="text-xs font-bold">{raisedHandCount}</span>}</button>}
         <button type="button" onClick={props.onShare} aria-label="Share invite link" title="Share invite link"
           className={isHost ? `${buttonStyle} max-sm:hidden` : buttonStyle}><Share2 size={16} /></button>
         <button type="button" onClick={props.onParticipants} aria-label="Participants" aria-expanded={expanded("participants")} title={`${participantCount} participants`} className={`${buttonStyle} relative`}>
@@ -147,8 +148,8 @@ export function RoomHeader(props: RoomHeaderProps) {
           <div className="hidden items-center gap-1.5 sm:flex">
             <button type="button" onClick={props.onDevices} aria-label="Audio and camera settings" aria-expanded={expanded("devices")} title="Audio and camera settings" className={buttonStyle}><Settings2 size={18} /></button>
             {isHost ? <>
-            {raisedHandCount > 0 ? <button type="button" onClick={props.onHandQueue} aria-label={`${raisedHandCount} raised hands`} aria-expanded={expanded("hands")} className={`${buttonStyle} gap-0.5 text-[#FF5BFC]`}><Hand size={14} /><span className="text-xs font-bold">{raisedHandCount}</span></button> : null}
-            <button type="button" onClick={props.onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${buttonStyle} text-[#FC253A]`}><VolumeX size={16} /></button>
+            {raisedHandCount > 0 ? <button type="button" onClick={props.onHandQueue} aria-label={`${raisedHandCount} raised hands`} aria-expanded={expanded("hands")} className={`${buttonStyle} gap-0.5 text-magenta`}><Hand size={14} /><span className="text-xs font-bold">{raisedHandCount}</span></button> : null}
+            <button type="button" onClick={props.onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${buttonStyle} text-signal`}><VolumeX size={16} /></button>
             <button type="button" onClick={props.onUnmuteAll} aria-label="Let everyone unmute" title="Lift the mute — participants choose when to speak" className={buttonStyle}><Volume2 size={16} /></button>
             </> : null}
             <button type="button" onClick={props.onReport} aria-label="Report this Lynk" title="Report this Lynk" className={buttonStyle}><Flag size={16} /></button>

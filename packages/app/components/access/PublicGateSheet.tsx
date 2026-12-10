@@ -12,6 +12,7 @@ import { GlassSheetBackground } from "@dvnt/app/components/sheets/glass-sheet-ba
 import { getPublicGateConfig } from "@dvnt/app/lib/access/public-gates";
 import { usePublicGateStore } from "@dvnt/app/lib/stores/public-gate-store";
 import { AppTrace } from "@dvnt/app/lib/diagnostics/app-trace";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 export function PublicGateSheet() {
   const router = useRouter();
@@ -84,10 +85,10 @@ export function PublicGateSheet() {
       <BottomSheetView style={styles.content}>
         <View style={styles.header}>
           <View style={styles.headerBadge}>
-            <Lock size={16} color="#fff" />
+            <Lock size={16} color={semantic.text} />
             <Text style={styles.headerBadgeText}>{config.eyebrow}</Text>
           </View>
-          <Pressable onPress={handleDismiss} hitSlop={12} style={styles.close}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleDismiss} hitSlop={12} style={styles.close}>
             <X size={18} color="#d4d4d8" />
           </Pressable>
         </View>
@@ -140,12 +141,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   headerBadgeText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.9,
@@ -159,7 +160,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 24,
     lineHeight: 30,
     fontWeight: "800",
@@ -211,10 +212,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   secondaryButtonText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "700",
   },

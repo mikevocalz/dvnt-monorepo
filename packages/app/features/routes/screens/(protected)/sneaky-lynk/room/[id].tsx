@@ -93,6 +93,7 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { getRoomEntryStatus } from "@dvnt/app/features/sneaky-lynk/room-entry-status";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "@dvnt/app/features/sneaky-lynk/api/room-entry-identity";
+import { isResumableEntry } from "@dvnt/app/features/sneaky-lynk/api/room-entry-resume";
 import { getCurrentUserAuthId } from "@dvnt/app/lib/api/auth-helper";
 import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
@@ -269,7 +270,7 @@ function ClosedRoomScreen({
       <View className="w-full py-3 border-b border-border">
         {/* Bar is full-bleed; only its CONTENTS cap to the content column. */}
         <View className="flex-row items-center px-4" style={DETAIL_HEADER_ROW}>
-        <Pressable onPress={onBack} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} hitSlop={12}>
           <ArrowLeft size={24} color="#fff" />
         </Pressable>
         <View className="flex-1 mx-4">
@@ -339,6 +340,7 @@ function PreJoinScreen({
   // promise that the room can already see or hear this device.
   const [anonymousChoice, setAnonymous] = useState(false);
   const identityLocked = identity.kind === "active";
+  const resuming = isResumableEntry(identity);
   const anonymous = identity.kind === "active" ? identity.anonymous : anonymousChoice;
   const [cameraOn, setCameraOn] = useState(false);
   const [micOn, setMicOn] = useState(false);
@@ -436,7 +438,7 @@ function PreJoinScreen({
                 <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>{identityLocked ? "Your room identity" : "Hide my profile"}</Text>
                 <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 18 }}>{identity.kind === "active"
                   ? identity.anonymous
-                    ? `Rejoining as ${normalizeSneakyAnonLabel(identity.anonLabel) || "your anonymous label"}. Your existing room identity is kept.`
+                    ? `${resuming ? "Rejoining" : "Joining"} as ${normalizeSneakyAnonLabel(identity.anonLabel) || "your anonymous label"}. Your existing room identity is kept.`
                     : "Your profile remains visible in this room. Your existing room identity is kept."
                   : "Use an anonymous label in the room."}</Text>
               </View>
@@ -449,8 +451,8 @@ function PreJoinScreen({
             <Text style={{ color: "#D3D5DE", fontSize: 13, fontWeight: "600" }}>Be present. Respect privacy.</Text>
             <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 20 }}>Recording is prohibited. Screenshots may notify the room. Capture protection varies by device and cannot prevent someone recording with another device.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={identityLocked ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
-            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{identityLocked ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={resuming ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{resuming ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
           </Pressable>
           <Text style={{ color: "#AEB3C2", fontSize: 12, textAlign: "center", lineHeight: 18 }}>By joining, you agree to DVNT community guidelines.</Text>
         </View>

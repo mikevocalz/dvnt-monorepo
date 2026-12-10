@@ -70,7 +70,7 @@ export function KlipyGifPicker({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search KLIPY"
           aria-label="Search KLIPY gifs"
-          className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-[#8A40CF] focus:outline-none"
+          className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-violet focus:outline-none"
         />
       </div>
       <div
@@ -99,7 +99,7 @@ export function KlipyGifPicker({
                   provider: "klipy",
                 });
               }}
-              className="overflow-hidden rounded-lg border border-transparent transition-colors hover:border-[#8A40CF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A2F0]"
+              className="overflow-hidden rounded-lg border border-transparent transition-colors hover:border-violet focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A2F0]"
             >
               <img
                 src={preview}

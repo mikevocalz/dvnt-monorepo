@@ -60,6 +60,7 @@ import {
   STORY_CANVAS_BOX,
 } from "./story-editor.web";
 import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
+import { color } from "@dvnt/app/lib/theme";
 
 const MAX_STORY_ITEMS = 4;
 
@@ -199,7 +200,7 @@ function CameraCapture({
         onClick={onClose}
         aria-label="Close camera"
         className="absolute top-4 left-4 w-10 h-10 rounded-xl flex items-center justify-center text-white/80"
-        style={{ background: "rgba(255,255,255,0.1)" }}
+        style={{ background: color.hairline }}
       >
         <X size={20} />
       </button>
@@ -291,7 +292,7 @@ function TagPeople({
           onClick={onClose}
           aria-label="Close"
           className="w-10 h-10 rounded-xl flex items-center justify-center text-white/80"
-          style={{ background: "rgba(255,255,255,0.1)" }}
+          style={{ background: color.hairline }}
         >
           <X size={20} />
         </button>
@@ -899,24 +900,24 @@ export function StoryCreateScreen() {
               backgroundColor:
                 visibility === "close_friends"
                   ? "rgba(252,37,58,0.15)"
-                  : "rgba(255,255,255,0.08)",
+                  : color.surface2,
               borderColor:
                 visibility === "close_friends"
                   ? "rgba(252,37,58,0.4)"
-                  : "rgba(255,255,255,0.1)",
+                  : color.hairline,
             }}
           >
             {visibility === "public" ? (
               <Globe size={14} color="rgba(255,255,255,0.7)" />
             ) : (
-              <Star size={14} color="#FC253A" fill="#FC253A" />
+              <Star size={14} color={color.signal} fill={color.signal} />
             )}
             <span
               className="text-[13px] font-bold"
               style={{
                 color:
                   visibility === "close_friends"
-                    ? "#FC253A"
+                    ? color.signal
                     : "rgba(255,255,255,0.7)",
               }}
             >
@@ -933,7 +934,7 @@ export function StoryCreateScreen() {
             className={`flex flex-col items-center gap-1 ${mediaAssets.length >= MAX_STORY_ITEMS || busy ? "opacity-40" : ""}`}
           >
             <span className="w-14 h-14 rounded-xl bg-white/8 flex items-center justify-center">
-              <ImageIcon size={24} color="#fff" />
+              <ImageIcon size={24} color={color.text} />
             </span>
             <span className="text-white/55 text-xs">
               Gallery
@@ -949,7 +950,7 @@ export function StoryCreateScreen() {
             className={`flex flex-col items-center gap-1 ${mediaAssets.length >= MAX_STORY_ITEMS || busy ? "opacity-40" : ""}`}
           >
             <span className="w-14 h-14 rounded-xl bg-white/8 flex items-center justify-center">
-              <Camera size={24} color="#fff" />
+              <Camera size={24} color={color.text} />
             </span>
             <span className="text-white/55 text-xs">Camera</span>
           </button>
@@ -960,7 +961,7 @@ export function StoryCreateScreen() {
             className={`flex flex-col items-center gap-1 ${busy || hasMedia ? "opacity-40" : ""}`}
           >
             <span className="w-14 h-14 rounded-xl bg-white/8 flex items-center justify-center">
-              <Type size={24} color="#fff" />
+              <Type size={24} color={color.text} />
             </span>
             <span className="text-white/55 text-xs">Text</span>
           </button>
@@ -976,12 +977,12 @@ export function StoryCreateScreen() {
                 background:
                   taggedUsers.length > 0
                     ? "rgba(62,164,229,0.2)"
-                    : "rgba(255,255,255,0.08)",
+                    : color.surface2,
               }}
             >
               <UserPlus
                 size={24}
-                color={taggedUsers.length > 0 ? "#3EA4E5" : "#fff"}
+                color={taggedUsers.length > 0 ? "#3EA4E5" : color.text}
               />
             </span>
             <span

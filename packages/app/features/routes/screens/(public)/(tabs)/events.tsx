@@ -11,6 +11,7 @@ import { useEvents } from "@dvnt/app/lib/hooks/use-events";
 import { usePromotedEventIds } from "@dvnt/app/lib/hooks/use-promotions";
 import { usePublicGateStore } from "@dvnt/app/lib/stores/public-gate-store";
 import { useMemo } from "react";
+import { color } from "@dvnt/app/lib/theme";
 
 function formatLikes(likes: number) {
   if (likes >= 1000) return `${(likes / 1000).toFixed(1)}k`;
@@ -74,7 +75,7 @@ export default function PublicEventsScreen() {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={() => void refetch()}
-            tintColor="#fff"
+            tintColor={color.text}
           />
         }
         contentContainerStyle={{ paddingBottom: 120 }}

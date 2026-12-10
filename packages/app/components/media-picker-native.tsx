@@ -2,6 +2,7 @@ import { View, Text, Pressable, Dimensions } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { Image } from "expo-image";
 import { Camera, Image as ImageIcon, Video, X } from "lucide-react-native";
+import { semantic } from "@dvnt/app/lib/theme/tokens";
 import { useMediaPicker, type MediaAsset } from "@dvnt/app/lib/hooks/use-media-picker";
 import { useEffect } from "react";
 
@@ -78,6 +79,8 @@ export function MediaPickerNative({
           </View>
         )}
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove selected media"
           onPress={() => handleRemove(item.id)}
           className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full bg-black/70"
         >
@@ -100,7 +103,7 @@ export function MediaPickerNative({
           onPress={handlePickLibrary}
           className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3"
         >
-          <ImageIcon size={20} color="white" />
+          <ImageIcon size={20} color={semantic.onPrimary} />
           <Text className="font-semibold text-primary-foreground">Library</Text>
         </Pressable>
         <Pressable

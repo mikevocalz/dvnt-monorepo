@@ -42,6 +42,7 @@ import Animated, {
   withTiming,
   cancelAnimation,
 } from "react-native-reanimated";
+import { color, semantic } from "../../../lib/theme/tokens";
 
 export interface VideoParticipant {
   id: string;
@@ -274,7 +275,7 @@ export const VideoTile = memo(function VideoTile({
               a version of this). Invisible at a glance, felt at
               every glance. */}
           <LinearGradient
-            colors={["rgba(255,255,255,0.04)", "rgba(255,255,255,0)"]}
+            colors={[color.surface, "rgba(255,255,255,0)"]}
             style={styles.topGloss}
             pointerEvents="none"
           />
@@ -314,7 +315,7 @@ export const VideoTile = memo(function VideoTile({
               {showHostIdentityPill ? (
                 <View style={styles.hostIdentityPill}>
                   <View style={styles.hostBadge}>
-                    <Crown size={8} color="#fff" />
+                    <Crown size={8} color={color.text} />
                   </View>
                   <Text style={styles.nameText} numberOfLines={1}>
                     {label}
@@ -524,7 +525,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#10151D",
     position: "relative",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   avatarContainer: {
     flex: 1,
@@ -544,7 +545,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -602,7 +603,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "rgba(4,8,16,0.58)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   stateBadgeText: {
     color: "#E5E7EB",
@@ -636,7 +637,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(62,164,229,0.42)",
   },
   selfBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.3,
@@ -668,10 +669,10 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     backgroundColor: "rgba(4,8,16,0.62)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   nameText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 12,
     fontWeight: "700",
     flexShrink: 1,
@@ -699,7 +700,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   roleBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 8,
     fontWeight: "700",
   },
@@ -714,7 +715,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   emptyContainer: {
     flex: 1,
@@ -728,7 +729,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
   },
   emptyText: {
     color: "#E2E8F0",
@@ -749,6 +750,6 @@ const styles = StyleSheet.create({
   speakingBar: {
     width: 3,
     borderRadius: 1.5,
-    backgroundColor: "#379ED8",
+    backgroundColor: semantic.primary,
   },
 });

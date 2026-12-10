@@ -255,7 +255,7 @@ export function IncomingCallOverlay() {
             className="flex h-16 w-16 items-center justify-center rounded-full transition-opacity hover:opacity-90"
             style={{ backgroundColor: "#FF3B30" }}
           >
-            <PhoneOff size={28} color="#fff" />
+            <PhoneOff size={28} color={color.text} />
           </button>
           <span
             className="text-xs"
@@ -278,7 +278,7 @@ export function IncomingCallOverlay() {
               className="flex h-16 w-16 items-center justify-center rounded-full transition-opacity hover:opacity-90"
               style={{ backgroundColor: "#1b1f2b" }}
             >
-              <Phone size={28} color="#fff" />
+              <Phone size={28} color={color.text} />
             </button>
             <span
               className="text-xs"
@@ -298,9 +298,9 @@ export function IncomingCallOverlay() {
             style={{ backgroundColor: "#34C759" }}
           >
             {incomingCall.call_type === "audio" ? (
-              <Phone size={28} color="#fff" />
+              <Phone size={28} color={color.text} />
             ) : (
-              <Video size={28} color="#fff" />
+              <Video size={28} color={color.text} />
             )}
           </button>
           <span

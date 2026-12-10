@@ -29,6 +29,7 @@
  * Navigation via Solito; id via useParams.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { DismissOverlayButton } from "@dvnt/app/components/ui/card-link.web";
 import { useParams, useRouter } from "solito/navigation";
@@ -164,7 +165,7 @@ function DuplicateFlash({
       // the most COMMON rejection is the one path nothing can assert on.
       data-verdict="rejected"
       className="dvnt-dup-flash fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 px-8 text-center"
-      style={{ backgroundColor: "#FC253A" }}
+      style={{ backgroundColor: palette.signal }}
     >
       {/* The panel is a live region announcing a door result, not a control.
           It used to be `role="button"`, which made a screen reader read the
@@ -186,7 +187,7 @@ function DuplicateFlash({
           .dvnt-dup-flash { animation: none; }
         }
       `}</style>
-      <AlertTriangle size={64} color="#fff" strokeWidth={2.5} />
+      <AlertTriangle size={64} color={semantic.text} strokeWidth={2.5} />
       <p className="text-[28px] font-bold uppercase tracking-[0.08em] text-white">
         Already scanned
       </p>
@@ -266,7 +267,7 @@ function ScanResultOverlay({
     : noVerdict
       ? "#FEF3C7"
       : "rgba(244,63,94,0.95)";
-  const fg = noVerdict ? "#78350F" : "#FFFFFF";
+  const fg = noVerdict ? "#78350F" : semantic.text;
   // A third glyph, not a reused one. Colour + word + icon must each carry the
   // verdict alone, and ✕ on both a rejection and a no-verdict left the icon
   // saying nothing.
@@ -322,8 +323,8 @@ function ScanResultOverlay({
           <span
             className="rounded-xl px-4 py-1.5 text-[17px] font-extrabold uppercase tracking-wide"
             style={{
-              backgroundColor: `${result.planColor ?? "#fff"}26`,
-              color: result.planColor ?? "#fff",
+              backgroundColor: `${result.planColor ?? semantic.text}26`,
+              color: result.planColor ?? semantic.text,
             }}
           >
             {result.planLabel}
@@ -376,7 +377,7 @@ function RecentScans({ history }: { history: ScanHistoryEntry[] }) {
           if (!entry) return null;
           const isOk = entry.type === "success";
           const isDup = entry.type === "already_scanned";
-          const color = isOk ? "#22C55E" : isDup ? "#FBBF24" : "#F43F5E";
+          const color = isOk ? semantic.success : isDup ? "#FBBF24" : "#F43F5E";
           const label = isOk
             ? entry.name || "Checked In"
             : isDup
@@ -724,7 +725,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
             className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10"
           >
             <div
-              className="h-full rounded-full bg-[#22C55E]"
+              className="h-full rounded-full bg-success"
               style={{ width: `${Math.round((roster.checkedIn / roster.total) * 100)}%` }}
             />
           </div>
@@ -862,7 +863,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
         <button
           onClick={submitManual}
           disabled={!manualToken.trim() || scanMutation.isPending}
-          className="shrink-0 rounded-lg bg-[#3FDCFF] px-3 py-1.5 text-[13px] font-semibold text-black disabled:opacity-40"
+          className="shrink-0 rounded-lg bg-info px-3 py-1.5 text-[13px] font-semibold text-black disabled:opacity-40"
         >
           Check / redeem
         </button>
@@ -872,7 +873,7 @@ function ScannerActive({ eventId }: { eventId: string }) {
       <div className="mt-4 rounded-xl border border-white/8 bg-white/4 p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle2 size={16} color="#22C55E" />
+            <CheckCircle2 size={16} color={semantic.success} />
             <span className="text-sm font-semibold text-white">
               {scanCount} scanned
             </span>
@@ -1001,13 +1002,13 @@ function DoorSyncRow({ phase, queued, listUpdatedAt }: {
               : "Offline — scans will queue until signal returns",
         }
       : phase === "syncing"
-        ? { dot: "bg-[#3FDCFF]", text: "Syncing…" }
+        ? { dot: "bg-info", text: "Syncing…" }
         : queued > 0
           ? { dot: "bg-[#F59E0B]", text: `${queued} ${queued === 1 ? "scan needs" : "scans need"} sync or staff review — not confirmed` }
           : phase === "synced"
-            ? { dot: "bg-[#22C55E]", text: "Synced" }
+            ? { dot: "bg-success", text: "Synced" }
             : {
-              dot: "bg-[#22C55E]",
+              dot: "bg-success",
               text:
                 minutesAgo === null
                   ? "Online"
@@ -1083,14 +1084,14 @@ export function EventScannerScreen() {
   });
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky glass header. */}
       <div
         // Clearance as a class, not an inline style: an inline paddingTop beats
         // every Tailwind variant, so the notch inset was also pinning desktop
         // to 12px and the title sat flush against the viewport edge. The
         // safe-area term still carries the notch on a phone; md+ just gets room.
-        className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] backdrop-blur md:pt-[calc(env(safe-area-inset-top)+28px)] md:pb-5"
+        className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/8 bg-ink/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] backdrop-blur md:pt-[calc(env(safe-area-inset-top)+28px)] md:pb-5"
       >
         <span className="w-9" />
         <DoorModeTabs eventId={eventId} role={role ?? null} active="scan" />
@@ -1099,7 +1100,7 @@ export function EventScannerScreen() {
           aria-label="Close"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 

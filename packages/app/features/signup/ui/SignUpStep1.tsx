@@ -4,9 +4,10 @@ import {
   View,
   Text,
   Pressable,
-  ActivityIndicator,
   Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useForm } from "@tanstack/react-form";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Button, Input } from "@dvnt/app/components/ui";
@@ -18,6 +19,7 @@ import { CheckCircle2, XCircle, ShieldAlert } from "lucide-react-native";
 import { AppTrace } from "@dvnt/app/lib/diagnostics/app-trace";
 
 import { validateDateOfBirth, UNDERAGE_ERROR_MESSAGE } from "@dvnt/app/lib/utils/age-verification";
+import { semantic } from "@dvnt/app/lib/theme";
 
 // Parse date string (YYYY-MM-DD) to Date object, avoiding timezone issues
 function parseDateString(dateStr: string | undefined): Date {
@@ -153,7 +155,7 @@ function DateOfBirthField({
       {/* CRITICAL: Age restriction warning - hard block for underage users */}
       {isUnderage && (
         <View className="bg-destructive/10 rounded-lg p-3 mt-2 flex-row items-start gap-2">
-          <ShieldAlert size={16} color="#ef4444" />
+          <ShieldAlert size={16} color={semantic.danger} />
           <View className="flex-1">
             <Text className="text-sm font-semibold text-destructive">
               Age Restriction
@@ -196,7 +198,7 @@ function DateOfBirthField({
                     }
                   }
                 }}
-                textColor="#fff"
+                textColor={semantic.text}
                 themeVariant="dark"
                 style={{ height: 220, width: "100%" }}
               />
@@ -245,7 +247,7 @@ function getPasswordStrength(password: string) {
   if (/[^a-zA-Z0-9]/.test(password)) score++;
 
   if (score <= 1)
-    return { level: "Weak", color: "#ef4444", width: "25%" as const };
+    return { level: "Weak", color: semantic.danger, width: "25%" as const };
   if (score <= 2)
     return { level: "Fair", color: "#f97316", width: "50%" as const };
   if (score <= 3)
@@ -485,13 +487,13 @@ export function SignUpStep1() {
               />
               <View className="absolute right-3 top-3">
                 {usernameStatus === "checking" && (
-                  <ActivityIndicator size="small" color="#34A2DF" />
+                  <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#34A2DF" label="Checking username" style={SPINNER_FOLLOWS_PARENT} />
                 )}
                 {usernameStatus === "available" && (
-                  <CheckCircle2 size={20} color="#22c55e" />
+                  <CheckCircle2 size={20} color={semantic.success} />
                 )}
                 {usernameStatus === "taken" && (
-                  <XCircle size={20} color="#ef4444" />
+                  <XCircle size={20} color={semantic.danger} />
                 )}
               </View>
             </View>
@@ -644,7 +646,7 @@ export function SignUpStep1() {
       {/* CRITICAL: Block underage users from proceeding */}
       {isUserUnderage && (
         <View className="bg-destructive/10 rounded-lg p-4 flex-row items-start gap-3">
-          <ShieldAlert size={20} color="#ef4444" />
+          <ShieldAlert size={20} color={semantic.danger} />
           <View className="flex-1">
             <Text className="text-base font-semibold text-destructive">
               Access Denied

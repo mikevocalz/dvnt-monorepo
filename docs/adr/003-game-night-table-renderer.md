@@ -5,7 +5,7 @@ Date: 2026-09-17
 
 ## Context
 
-`docs/game-night/00-versions.md` settles the NATIVE table: Skia + Reanimated,
+The GPU stack audit settles the NATIVE table: Skia + Reanimated,
 "the guaranteed path (native has no WebGL fallback, and `@typegpu/three`
 materials are WebGPU-only), so it ships first." It does not settle web, and the
 question is a real fork rather than a preference, because the assumption behind

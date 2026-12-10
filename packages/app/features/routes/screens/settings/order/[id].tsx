@@ -47,6 +47,8 @@ import {
 import { printHtml, shareHtmlAsPdf } from "@dvnt/app/lib/print/print-utils";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import { normalizeArray } from "@dvnt/app/lib/normalization/safe-entity";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -74,10 +76,10 @@ export default function OrderDetailScreen() {
       title: "Order Details",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -138,16 +140,16 @@ export default function OrderDetailScreen() {
   // Loading
   if (orderLoading && !activeOrder) {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <OrderDetailSkeleton />
-      </View>
+      </Main>
     );
   }
 
   // Error
   if (orderError && !activeOrder) {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <Animated.View
           entering={FadeIn.duration(300)}
           className="flex-1 items-center justify-center px-8"
@@ -163,7 +165,7 @@ export default function OrderDetailScreen() {
             <Text className="text-primary font-sans-semibold">Retry</Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </Main>
     );
   }
 
@@ -176,7 +178,7 @@ export default function OrderDetailScreen() {
   const statusConfig = getOrderStatusAppearance(activeOrder);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -328,7 +330,7 @@ export default function OrderDetailScreen() {
                 }
                 className="flex-row items-center py-2"
               >
-                <Ticket size={16} color="#8A40CF" />
+                <Ticket size={16} color={color.violet} />
                 <Text className="flex-1 text-sm text-foreground ml-2">
                   {ticket.ticketTypeName}
                 </Text>
@@ -346,19 +348,19 @@ export default function OrderDetailScreen() {
           {/* Receipt / Print / Share */}
           <View className="flex-row gap-2">
             <ActionButton
-              icon={<Printer size={18} color="#fff" />}
+              icon={<Printer size={18} color={semantic.text} />}
               label="Print"
               onPress={handlePrintReceipt}
               className="flex-1"
             />
             <ActionButton
-              icon={<Share2 size={18} color="#fff" />}
+              icon={<Share2 size={18} color={semantic.text} />}
               label="Share"
               onPress={handleShareReceipt}
               className="flex-1"
             />
             <ActionButton
-              icon={<Receipt size={18} color="#fff" />}
+              icon={<Receipt size={18} color={semantic.text} />}
               label="Receipt"
               onPress={() =>
                 router.push(
@@ -391,7 +393,7 @@ export default function OrderDetailScreen() {
           />
         </Animated.View>
       </ScrollView>
-    </View>
+    </Main>
   );
 }
 
@@ -414,7 +416,7 @@ function TimelineItem({
   const iconColor =
     event.type === "refund_processed" || event.type === "dispute_opened"
       ? "#F97316"
-      : "#22C55E";
+      : semantic.success;
 
   return (
     <View className="flex-row">

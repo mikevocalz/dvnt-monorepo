@@ -1,6 +1,7 @@
 // Executes the actual notification DTO/transform and both Activity row components.
 // Only persistence, platform primitives, and unrelated screen dependencies are fixtures.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -118,7 +119,7 @@ const boundaries = {
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic',
     nodePaths: (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),
     define: { 'process.env.NODE_ENV': '"test"', 'process.env.NEXT_PUBLIC_BUNNY_CDN_URL': '""', 'process.env.EXPO_PUBLIC_BUNNY_CDN_URL': '""' },
-    plugins: [{ name: 'explicit-fixtures', setup(build) {
+    plugins: [tron.esbuildPlugin({ platform: 'web' }), { name: 'explicit-fixtures', setup(build) {
       build.onResolve({ filter: /.*/ }, args => {
         if (Object.hasOwn(boundaries, args.path)) return { path: args.path, namespace: 'fixture' };
         if (args.path.startsWith('@dvnt/app/')) return { path: path.join(ROOT, 'packages/app', args.path.slice('@dvnt/app/'.length)) + '.ts' };

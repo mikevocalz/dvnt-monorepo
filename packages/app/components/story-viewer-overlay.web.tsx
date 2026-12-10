@@ -30,6 +30,7 @@ import { storyProfilePath } from "@dvnt/app/lib/profile/story-profile-path";
 import { StorySharedSourceActions, StorySharedSourceContent } from "./story-shared-source.web";
 import { useSharedStoryPlayback } from "../lib/hooks/use-shared-story-playback";
 import { SHARED_STORY_BACKDROP } from "../lib/stories/shared-source";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Full-screen story viewer overlay (web) — pops over the ENTIRE app at the top
@@ -340,7 +341,7 @@ export function StoryViewerOverlay() {
       className="flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-black/45 px-3 text-white backdrop-blur-md focus-visible:outline-2 focus-visible:outline-white"
       aria-label="See who viewed this story"
     >
-      <Eye size={16} color="#fff" />
+      <Eye size={16} color={semantic.text} />
       <span className="text-[13px] font-semibold">Viewers</span>
     </button>
   );
@@ -361,7 +362,7 @@ export function StoryViewerOverlay() {
           WebkitBackdropFilter: "saturate(160%) blur(18px)",
         }}
       >
-        <X size={18} color="#fff" />
+        <X size={18} color={semantic.text} />
       </button>
 
       {/* Owner-only delete. Two taps, not a browser confirm() — a modal dialog
@@ -381,7 +382,7 @@ export function StoryViewerOverlay() {
             WebkitBackdropFilter: "saturate(160%) blur(18px)",
           }}
         >
-          <Trash2 size={18} color="#fff" />
+          <Trash2 size={18} color={semantic.text} />
           {confirmingDelete || deleteStory.isPending ? (
             <span className="text-[13px] font-semibold text-white">
               {deleteStory.isPending ? "Deleting…" : "Delete story"}
@@ -512,7 +513,7 @@ export function StoryViewerOverlay() {
                     aria-expanded={showTags}
                     className="flex min-h-11 items-center gap-2 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2 backdrop-blur-md"
                   >
-                    <Users size={14} color="#fff" />
+                    <Users size={14} color={semantic.text} />
                     <span className="text-[13px] font-semibold text-white">
                       {storyTags.length === 1
                         ? `@${storyTags[0].username}`
@@ -593,7 +594,7 @@ export function StoryViewerOverlay() {
                       aria-label="Send reply"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 disabled:opacity-40"
                     >
-                      <SendHorizontal size={17} color="#fff" />
+                      <SendHorizontal size={17} color={semantic.text} />
                     </button>
                   </form>
                 </div>
@@ -638,9 +639,9 @@ export function StoryViewerOverlay() {
           className="absolute right-4 flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-black/45 backdrop-blur-md"
         >
           {muted ? (
-            <VolumeX size={17} color="#fff" />
+            <VolumeX size={17} color={semantic.text} />
           ) : (
-            <Volume2 size={17} color="#fff" />
+            <Volume2 size={17} color={semantic.text} />
           )}
         </button>
       ) : null}

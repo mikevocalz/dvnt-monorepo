@@ -131,15 +131,16 @@ import type {
   StoryOverlay,
   StoryAnimatedGifOverlay,
 } from "@dvnt/app/lib/types";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 // ── Brand tokens (docs/dvnt-design-system.md) ───────────────────────────
-export const INK = "#06070d";
-export const ACCENT = "#3FDCFF"; // cyan — primary accent
-export const DANGER = "#FC253A";
+export const INK = palette.ink;
+export const ACCENT = semantic.info; // cyan — primary accent
+export const DANGER = palette.signal;
 export const DEVIANT_GRADIENT =
   "linear-gradient(100deg, #3FDCFF 0%, #8A40CF 52%, #FF5BFC 100%)";
 export const SURFACE = "rgba(255,255,255,0.06)";
-export const HAIRLINE = "rgba(255,255,255,0.10)";
+export const HAIRLINE = palette.hairline;
 
 /** The five tool modes the RightIslandMenu rail toggles. */
 export type EditorToolMode =
@@ -309,7 +310,7 @@ function ws4StickerToOverlay(el: StickerElement): StoryOverlay {
     scale: el.transform.scale,
     rotation: el.transform.rotation,
     opacity: el.opacity,
-    color: "#FFFFFF",
+    color: palette.text,
     backgroundColor: "rgba(0,0,0,0.55)",
     fontSizeRatio: (el.size * 0.22) / CANVAS_WIDTH,
     maxWidthRatio: 0.9,
@@ -1001,13 +1002,13 @@ const RAIL = {
   indicatorW: 26,
   indicatorH: 100,
   optionH: 72,
-  indicator: "#FF5BFC",
+  indicator: palette.magenta,
   bg: "#000",
   border: "#555",
   text: "#B3AFAF",
   activeBg: "rgba(59,130,246,0.25)",
   activeBar: "#3B82F6",
-  activeIcon: "#fff",
+  activeIcon: palette.text,
   spring: "cubic-bezier(0.22,1,0.36,1)",
 };
 
@@ -1025,7 +1026,7 @@ function RailArrow({ open }: { open: boolean }) {
     >
       <path
         d="M10 2L2 10L10 18"
-        stroke="#fff"
+        stroke={palette.text}
         strokeWidth={2.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -1111,7 +1112,7 @@ export function RightIslandMenu({
               disabled={!canUndo}
               aria-label="Undo"
               className="w-10 h-10 rounded-xl flex items-center justify-center active:scale-95"
-              style={{ background: "rgba(255,255,255,0.08)", opacity: canUndo ? 1 : 0.25 }}
+              style={{ background: palette.surface2, opacity: canUndo ? 1 : 0.25 }}
             >
               <Undo2 size={18} color={RAIL.activeIcon} strokeWidth={2} />
             </button>
@@ -1120,7 +1121,7 @@ export function RightIslandMenu({
               disabled={!canRedo}
               aria-label="Redo"
               className="w-10 h-10 rounded-xl flex items-center justify-center active:scale-95"
-              style={{ background: "rgba(255,255,255,0.08)", opacity: canRedo ? 1 : 0.25 }}
+              style={{ background: palette.surface2, opacity: canRedo ? 1 : 0.25 }}
             >
               <Redo2 size={18} color={RAIL.activeIcon} strokeWidth={2} />
             </button>
@@ -1183,13 +1184,13 @@ export function SelectionBar() {
       style={{ background: SURFACE, border: `1px solid ${HAIRLINE}` }}
     >
       <IconBtn label="Shrink" onClick={() => set({ scale: Math.max(0.3, t.scale - 0.1) })}>
-        <Minus size={16} color="#fff" />
+        <Minus size={16} color={palette.text} />
       </IconBtn>
       <IconBtn label="Grow" onClick={() => set({ scale: Math.min(4, t.scale + 0.1) })}>
-        <Plus size={16} color="#fff" />
+        <Plus size={16} color={palette.text} />
       </IconBtn>
       <IconBtn label="Rotate" onClick={() => set({ rotation: (t.rotation + 15) % 360 })}>
-        <RotateCw size={16} color="#fff" />
+        <RotateCw size={16} color={palette.text} />
       </IconBtn>
       <IconBtn
         label="Delete"
@@ -1304,7 +1305,7 @@ export function TextPanel() {
         rows={2}
         placeholder="Type something…"
         style={{ direction: "ltr", unicodeBidi: "plaintext" }}
-        className="w-full resize-none rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-white text-sm outline-none focus:border-[#3FDCFF] mb-3"
+        className="w-full resize-none rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-white text-sm outline-none focus:border-info mb-3"
       />
 
       {/* Colours */}
@@ -1340,7 +1341,7 @@ export function TextPanel() {
               style={{
                 background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                 border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                color: active ? ACCENT : "#fff",
+                color: active ? ACCENT : palette.text,
                 fontFamily: `"${f.fontFamily}", system-ui, sans-serif`,
               }}
             >
@@ -1370,7 +1371,7 @@ export function TextPanel() {
               style={{
                 background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                 border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                color: active ? ACCENT : "#fff",
+                color: active ? ACCENT : palette.text,
               }}
             >
               {p.name}
@@ -1392,7 +1393,7 @@ export function TextPanel() {
               style={{
                 background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                 border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                color: active ? ACCENT : "#fff",
+                color: active ? ACCENT : palette.text,
               }}
             >
               {align}
@@ -1458,10 +1459,10 @@ export function DrawingPanel() {
               style={{
                 background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                 border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                color: active ? ACCENT : "#fff",
+                color: active ? ACCENT : palette.text,
               }}
             >
-              <t.Icon size={15} color={active ? ACCENT : "#fff"} />
+              <t.Icon size={15} color={active ? ACCENT : palette.text} />
               {t.label}
             </button>
           );
@@ -1675,7 +1676,7 @@ export function StickerPanel() {
                   style={{
                     background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                     border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                    color: active ? ACCENT : "#fff",
+                    color: active ? ACCENT : palette.text,
                   }}
                 >
                   {t.label}
@@ -2076,7 +2077,7 @@ function Ws4ValuePanel({
           className="w-8 h-8 rounded-lg flex items-center justify-center active:scale-95"
           style={{ background: SURFACE }}
         >
-          <ArrowLeft size={16} color="#fff" />
+          <ArrowLeft size={16} color={palette.text} />
         </button>
         <span className="text-sm font-semibold text-white flex items-center gap-1.5">
           <tag.Icon size={15} color={ACCENT} /> {tag.label}
@@ -2150,7 +2151,7 @@ export function FilterPanel({ mediaUri }: { mediaUri: string }) {
               style={{
                 background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                 border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                color: active ? ACCENT : "#fff",
+                color: active ? ACCENT : palette.text,
               }}
             >
               {t}
@@ -2171,7 +2172,7 @@ export function FilterPanel({ mediaUri }: { mediaUri: string }) {
                 style={{
                   background: active ? "rgba(63,220,255,0.15)" : SURFACE,
                   border: `1px solid ${active ? ACCENT : HAIRLINE}`,
-                  color: active ? ACCENT : "#fff",
+                  color: active ? ACCENT : palette.text,
                 }}
               >
                 {c}
@@ -2378,7 +2379,7 @@ function Slider({
         max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[#3FDCFF]"
+        className="w-full accent-info"
       />
     </div>
   );

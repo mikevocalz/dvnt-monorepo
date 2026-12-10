@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { isAdmissionCategory, ticketCategoryLabel, ticketTierBadge } from "@dvnt/app/lib/tickets/ticket-category";
 import React, { memo, useCallback, useEffect, useRef } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
@@ -37,10 +38,10 @@ export const TicketTierCard = memo(function TicketTierCard({
   // Hex glow color + alpha pair to keep selected state visually
   // bold even on dark cards. `${color}40` ≈ 25% alpha, `${color}80`
   // ≈ 50% alpha — high enough to read.
-  const borderColor = isSelected ? tier.glowColor : "rgba(255,255,255,0.10)";
+  const borderColor = isSelected ? tier.glowColor : palette.hairline;
   const bgColor = isSelected
     ? `${tier.glowColor}26`
-    : "rgba(255,255,255,0.04)";
+    : palette.surface;
   const borderWidth = isSelected ? 2.5 : 1;
 
   // Animated selected lift — runs every time `isSelected` flips so
@@ -188,7 +189,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   categoryLabel: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 10,
     fontWeight: "500",
     letterSpacing: 0.3,
@@ -199,7 +200,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   name: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "700",
     marginBottom: 6,
@@ -211,7 +212,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   price: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 26,
     fontWeight: "800",
   },
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   perkCheck: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 11,
   },
   perkText: {
@@ -242,13 +243,13 @@ const styles = StyleSheet.create({
     marginTop: "auto",
   },
   soldOut: {
-    color: "#FC253A",
+    color: palette.signal,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
   urgency: {
-    color: "#FF5BFC",
+    color: palette.magenta,
     fontSize: 12,
     fontWeight: "600",
   },

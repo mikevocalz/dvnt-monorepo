@@ -16,6 +16,7 @@ import { View, Text, Pressable } from "react-native";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { RefreshCw, WifiOff } from "lucide-react-native";
 import { ProfileSkeleton } from "@dvnt/app/components/skeletons";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface ProfileScreenGuardProps {
   children: ReactNode;
@@ -60,7 +61,7 @@ export function ProfileScreenGuard({
     return (
       <View className="flex-1 bg-background items-center justify-center px-6">
         <View className="bg-destructive/10 rounded-full p-4 mb-4">
-          <WifiOff size={32} color="#ef4444" />
+          <WifiOff size={32} color={semantic.danger} />
         </View>
         <Text className="text-lg font-semibold text-foreground">
           Failed to Load Profile
@@ -73,7 +74,7 @@ export function ProfileScreenGuard({
             onPress={onRetry}
             className="mt-6 flex-row items-center gap-2 bg-primary px-6 py-3 rounded-lg"
           >
-            <RefreshCw size={18} color="#fff" />
+            <RefreshCw size={18} color={color.text} />
             <Text className="text-white font-semibold">Try Again</Text>
           </Pressable>
         )}

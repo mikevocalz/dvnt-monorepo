@@ -12,6 +12,11 @@
  * for each, one person at a time.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
@@ -19,7 +24,6 @@ import {
   TextInput,
   Pressable,
   Modal,
-  ActivityIndicator,
   Alert,
   Platform,
   ScrollView,
@@ -220,8 +224,8 @@ export function CompTicketsModal({
         style={styles.container}
       >
         <View style={styles.header}>
-          <Pressable onPress={handleClose} hitSlop={12} disabled={sending}>
-            <X size={22} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleClose} hitSlop={12} disabled={sending}>
+            <X size={22} color={semantic.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Comp tickets</Text>
           <View style={{ width: 22 }} />
@@ -235,7 +239,7 @@ export function CompTicketsModal({
           {eventTitle && (
             <View style={styles.contextRow}>
               <View style={styles.contextIcon}>
-                <Gift size={16} color="#3FDCFF" />
+                <Gift size={16} color={semantic.info} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.contextLabel}>For</Text>
@@ -251,7 +255,7 @@ export function CompTicketsModal({
               <Text style={styles.sectionLabel}>RESULT</Text>
               <View style={styles.resultBox}>
                 <Text style={styles.resultLine}>
-                  <Text style={{ color: "#22C55E", fontWeight: "700" }}>
+                  <Text style={{ color: semantic.success, fontWeight: "700" }}>
                     {result.issued}
                   </Text>{" "}
                   issued to accounts
@@ -259,7 +263,7 @@ export function CompTicketsModal({
                 </Text>
                 {(result.guest_issued ?? 0) > 0 && (
                   <Text style={[styles.resultLine, { marginTop: 4 }]}>
-                    <Text style={{ color: "#3FDCFF", fontWeight: "700" }}>
+                    <Text style={{ color: semantic.info, fontWeight: "700" }}>
                       {result.guest_issued}
                     </Text>{" "}
                     guest ticket
@@ -334,7 +338,7 @@ export function CompTicketsModal({
               <Text style={styles.sectionLabel}>TIER</Text>
               {tiers == null ? (
                 <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-                  <ActivityIndicator color="rgba(255,255,255,0.4)" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading ticket tiers" style={SPINNER_AS_INDICATOR} />
                 </View>
               ) : noTiers ? (
                 <Text style={styles.dim}>
@@ -428,7 +432,7 @@ export function CompTicketsModal({
                   style={styles.contactBtn}
                   accessibilityRole="button"
                 >
-                  <UserPlus size={16} color="#3FDCFF" />
+                  <UserPlus size={16} color={semantic.info} />
                   <Text style={styles.contactBtnText}>Add from contacts</Text>
                 </Pressable>
               )}
@@ -473,7 +477,7 @@ export function CompTicketsModal({
               ]}
             >
               {sending ? (
-                <ActivityIndicator color="#000" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Sending comp tickets" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <>
                   <Gift size={16} color="#000" />
@@ -502,7 +506,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
-  headerTitle: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  headerTitle: { color: semantic.text, fontSize: 16, fontWeight: "600" },
   contextRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -515,7 +519,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(63,220,255,0.16)",
+    backgroundColor: tokenAlpha(semantic.info, 0.16),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -526,7 +530,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     fontWeight: "600",
   },
-  contextTitle: { color: "#fff", fontSize: 15, fontWeight: "600", marginTop: 1 },
+  contextTitle: { color: semantic.text, fontSize: 15, fontWeight: "600", marginTop: 1 },
   sectionLabel: {
     paddingHorizontal: 16,
     paddingTop: 24,
@@ -546,8 +550,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
-  tierRowSelected: { backgroundColor: "rgba(63,220,255,0.06)" },
-  tierName: { color: "#fff", fontSize: 15, fontWeight: "500" },
+  tierRowSelected: { backgroundColor: tokenAlpha(semantic.info, 0.06) },
+  tierName: { color: semantic.text, fontSize: 15, fontWeight: "500" },
   tierMeta: {
     color: "rgba(255,255,255,0.45)",
     fontSize: 12,
@@ -562,18 +566,18 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 12,
   },
-  quantityBtnSelected: { borderColor: "#3FDCFF", backgroundColor: "rgba(63,220,255,0.10)" },
+  quantityBtnSelected: { borderColor: semantic.info, backgroundColor: tokenAlpha(semantic.info, 0.10) },
   inputWrap: {
     marginHorizontal: 16,
     padding: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 12,
     minHeight: 100,
   },
   input: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     lineHeight: 20,
     minHeight: 76,
@@ -585,31 +589,31 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   preview: {
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     fontSize: 12,
     fontWeight: "600",
     paddingHorizontal: 16,
     paddingTop: 8,
   },
   helper: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 12,
     paddingHorizontal: 16,
     paddingTop: 8,
   },
   dim: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 13,
     paddingHorizontal: 16,
   },
   resultBox: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
-  resultLine: { color: "#fff", fontSize: 15 },
+  resultLine: { color: semantic.text, fontSize: 15 },
   skipLine: {
     color: "rgba(255,255,255,0.5)",
     fontSize: 12,
@@ -625,18 +629,18 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: "rgba(63,220,255,0.10)",
+    backgroundColor: tokenAlpha(semantic.info, 0.10),
   },
-  contactBtnText: { color: "#3FDCFF", fontSize: 13, fontWeight: "600" },
+  contactBtnText: { color: semantic.info, fontSize: 13, fontWeight: "600" },
   linkRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.08)",
+    borderTopColor: palette.surface2,
   },
-  linkWho: { color: "#fff", fontSize: 14, fontWeight: "500" },
+  linkWho: { color: semantic.text, fontSize: 14, fontWeight: "500" },
   linkState: { color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 2 },
   linkBtn: {
     flexDirection: "row",
@@ -645,13 +649,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
   },
   linkBtnText: { color: "#000", fontSize: 13, fontWeight: "700" },
   linkIconBtn: {
     padding: 8,
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
   textAllBtn: {
     flexDirection: "row",
@@ -661,16 +665,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingVertical: 12,
     borderRadius: 999,
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
   },
   doneBtn: {
     marginTop: 16,
     paddingVertical: 14,
     borderRadius: 999,
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
-  doneBtnText: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  doneBtnText: { color: semantic.text, fontWeight: "600", fontSize: 15 },
   footer: {
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -686,7 +690,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
   },
   sendBtnText: {
     color: "#000",
@@ -743,7 +747,7 @@ function ClaimLinksSection() {
                 style={[
                   styles.linkState,
                   status === "failed" && { color: "#F87171" },
-                  (status === "sent" || status === "shared") && { color: "#22C55E" },
+                  (status === "sent" || status === "shared") && { color: semantic.success },
                 ]}
               >
                 {link.reissued ? "New link · " : ""}
@@ -758,7 +762,7 @@ function ClaimLinksSection() {
               accessibilityLabel={`Share link for ${label}`}
               hitSlop={6}
             >
-              <Share2 size={16} color="#fff" />
+              <Share2 size={16} color={semantic.text} />
             </Pressable>
             <Pressable
               onPress={() => void text(link.ticket_id)}
@@ -768,7 +772,7 @@ function ClaimLinksSection() {
               accessibilityLabel={`Text link to ${label}`}
             >
               {busy ? (
-                <ActivityIndicator color="#000" size="small" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Preparing text message" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <MessageSquare size={14} color="#000" />
               )}

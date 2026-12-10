@@ -1,4 +1,6 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { defaultTicketTypeName, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
@@ -99,19 +101,19 @@ function resolveImageUrl(src: string | null | undefined): string | null {
 }
 
 const TIER_ACCENT: Record<TicketTierLevel, string> = {
-  free: "#3FDCFF",
+  free: semantic.info,
   ga: "#34A2DF",
-  vip: "#8A40CF",
-  table: "#FF5BFC",
+  vip: palette.violet,
+  table: palette.magenta,
 };
 
 const TIER_CONFIG: Record<
   TicketTierLevel,
   { label: string; badgeBg: string; Icon: typeof Crown }
 > = {
-  free: { label: "FREE", badgeBg: "rgba(63,220,255,0.15)", Icon: TicketIcon },
+  free: { label: "FREE", badgeBg: tokenAlpha(semantic.info, 0.15), Icon: TicketIcon },
   ga: { label: "GENERAL", badgeBg: "rgba(52,162,223,0.15)", Icon: Star },
-  vip: { label: "VIP", badgeBg: "rgba(138,64,207,0.18)", Icon: Crown },
+  vip: { label: "VIP", badgeBg: tokenAlpha(palette.violet, 0.18), Icon: Crown },
   table: { label: "TABLE", badgeBg: "rgba(255,91,252,0.18)", Icon: Gem },
 };
 
@@ -560,7 +562,7 @@ export function TicketDetailScreen() {
 
   if (isLoading && !ticket) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         <div className="mx-auto w-full max-w-xl px-4 py-6">
           <div className="h-64 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
           <div className="mt-6 h-72 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
@@ -575,10 +577,10 @@ export function TicketDetailScreen() {
   if (route.resolution.kind === "group") {
     const passes = route.resolution.group;
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
-        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur">
+      <div className="min-h-[100dvh] bg-ink text-white">
+        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur">
           <button onClick={() => router.back()} aria-label="Back" className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95">
-            <ArrowLeft size={18} color="#fff" />
+            <ArrowLeft size={18} color={semantic.text} />
           </button>
           <h1 className="flex-1 text-[17px] font-semibold">Your tickets</h1>
         </div>
@@ -619,14 +621,14 @@ export function TicketDetailScreen() {
   // ── Not found ──
   if (!ticket) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
-        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur">
+      <div className="min-h-[100dvh] bg-ink text-white">
+        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur">
           <button
             onClick={() => router.back()}
             aria-label="Back"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <ArrowLeft size={18} color="#fff" />
+            <ArrowLeft size={18} color={semantic.text} />
           </button>
           <h1 className="flex-1 text-[17px] font-semibold">Ticket</h1>
         </div>
@@ -728,10 +730,10 @@ export function TicketDetailScreen() {
     accessRows.length > 0 || (ticket.perks && ticket.perks.length > 0);
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <header
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -739,7 +741,7 @@ export function TicketDetailScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 truncate text-[17px] font-semibold">
           {ticket.eventTitle || "Ticket"}
@@ -831,7 +833,7 @@ export function TicketDetailScreen() {
               <CalendarDays size={18} color="rgba(255,255,255,0.7)" />
               <span className="text-sm font-bold text-white">View event</span>
             </span>
-            <ChevronRight size={18} color="rgba(255,255,255,0.4)" />
+            <ChevronRight size={18} color={palette.textFaint} />
           </button>
         ) : null}
 
@@ -840,22 +842,22 @@ export function TicketDetailScreen() {
           <div
             className="mt-4 flex items-center gap-2 rounded-2xl border px-4 py-3"
             style={{
-              backgroundColor: "rgba(138,64,207,0.12)",
-              borderColor: "rgba(138,64,207,0.2)",
+              backgroundColor: tokenAlpha(palette.violet, 0.12),
+              borderColor: tokenAlpha(palette.violet, 0.2),
             }}
           >
-            <Shield size={16} color="#8A40CF" />
-            <span className="flex-1 text-[13px] font-semibold text-[#C084FC]">
+            <Shield size={16} color={palette.violet} />
+            <span className="flex-1 text-[13px] font-semibold text-accent">
               {transferStatusError ? "Could not refresh transfer status" : "Transfer pending — waiting for recipient to accept"}
             </span>
             {transferStatusError ? (
-              <button onClick={() => retryTransferStatus()} className="text-xs font-semibold text-[#C084FC]">Retry transfer status</button>
+              <button onClick={() => retryTransferStatus()} className="text-xs font-semibold text-accent">Retry transfer status</button>
             ) : outgoingTransfer ? (
               <button
                 onClick={handleCancelTransfer}
                 disabled={cancelingTransfer}
-                className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#C084FC] disabled:opacity-50"
-                style={{ backgroundColor: "rgba(138,64,207,0.25)" }}
+                className="rounded-lg px-3 py-1.5 text-xs font-bold text-accent disabled:opacity-50"
+                style={{ backgroundColor: tokenAlpha(palette.violet, 0.25) }}
               >
                 {cancelingTransfer ? "..." : "Cancel"}
               </button>
@@ -905,10 +907,10 @@ export function TicketDetailScreen() {
                 : "rgba(163,163,163,0.15)",
             }}
           >
-            <Shield size={16} color={isRevoked ? "#ef4444" : "#a3a3a3"} />
+            <Shield size={16} color={isRevoked ? semantic.danger : "#a3a3a3"} />
             <span
               className="text-[13px] font-semibold"
-              style={{ color: isRevoked ? "#ef4444" : "#a3a3a3" }}
+              style={{ color: isRevoked ? semantic.danger : "#a3a3a3" }}
             >
               {isRevoked
                 ? "This ticket has been revoked"
@@ -951,8 +953,8 @@ export function TicketDetailScreen() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-3xl bg-black/85">
                 {isCheckedIn ? (
                   <>
-                    <CheckCircle2 size={28} color="#3FDCFF" />
-                    <span className="text-base font-bold text-[#3FDCFF]">
+                    <CheckCircle2 size={28} color={semantic.info} />
+                    <span className="text-base font-bold text-info">
                       Checked In
                     </span>
                   </>
@@ -965,8 +967,8 @@ export function TicketDetailScreen() {
                   </>
                 ) : isRevoked ? (
                   <>
-                    <XCircle size={28} color="#FC253A" />
-                    <span className="text-base font-bold text-[#FC253A]">
+                    <XCircle size={28} color={palette.signal} />
+                    <span className="text-base font-bold text-signal">
                       Revoked
                     </span>
                   </>
@@ -982,8 +984,8 @@ export function TicketDetailScreen() {
             ) : null}
           </div>
           {isCheckedIn && ticket.checkedInAt ? (
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#3FDCFF]">
-              <CheckCircle2 size={14} color="#3FDCFF" />
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
+              <CheckCircle2 size={14} color={semantic.info} />
               Checked in at {formatTime(ticket.checkedInAt)}
             </span>
           ) : isActive ? (
@@ -1002,10 +1004,10 @@ export function TicketDetailScreen() {
             className="rounded-full border px-3.5 py-1 text-[11px] font-bold tracking-wide"
             style={{
               borderColor: (ticket.transferable ?? true)
-                ? "rgba(63,220,255,0.2)"
-                : "rgba(255,255,255,0.08)",
+                ? tokenAlpha(semantic.info, 0.2)
+                : palette.surface2,
               color: (ticket.transferable ?? true)
-                ? "#3FDCFF"
+                ? semantic.info
                 : "rgba(255,255,255,0.25)",
             }}
           >
@@ -1028,19 +1030,19 @@ export function TicketDetailScreen() {
                 <div
                   className="mb-5 flex flex-col gap-2 rounded-3xl border p-4"
                   style={{
-                    backgroundColor: "rgba(138,64,207,0.12)",
+                    backgroundColor: tokenAlpha(palette.violet, 0.12),
                     borderColor: "rgba(192,132,252,0.30)",
                   }}
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[1.2px] text-[#C084FC]"
+                      className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[1.2px] text-accent"
                       style={{ backgroundColor: "rgba(192,132,252,0.18)" }}
                     >
-                      <Sparkles size={12} color="#C084FC" />
+                      <Sparkles size={12} color={semantic.accent} />
                       UPGRADE AVAILABLE
                     </span>
-                    <span className="text-[22px] font-extrabold tracking-tight text-[#C084FC] tabular-nums">
+                    <span className="text-[22px] font-extrabold tracking-tight text-accent tabular-nums">
                       +${diffDollars.toFixed(diffDollars % 1 === 0 ? 0 : 2)}
                     </span>
                   </div>
@@ -1054,7 +1056,7 @@ export function TicketDetailScreen() {
                     }
                     aria-label={`Upgrade to ${cheapest.name}`}
                     className="mt-1 flex h-12 items-center justify-center gap-1.5 rounded-2xl text-[15px] font-extrabold text-black active:opacity-85"
-                    style={{ backgroundColor: "#C084FC" }}
+                    style={{ backgroundColor: semantic.accent }}
                   >
                     Upgrade to {cheapest.name}
                     <ChevronRight size={18} color="#000" strokeWidth={2.5} />
@@ -1064,7 +1066,7 @@ export function TicketDetailScreen() {
                       onClick={() =>
                         router.push(`/feed/ticket/upgrade/${eventId}`)
                       }
-                      className="py-1 text-center text-xs font-semibold text-[#C084FC]/85 active:opacity-70"
+                      className="py-1 text-center text-xs font-semibold text-accent/85 active:opacity-70"
                     >
                       +{extraCount} more {extraCount === 1 ? "tier" : "tiers"}{" "}
                       available
@@ -1139,7 +1141,7 @@ export function TicketDetailScreen() {
             it. Names the sender when the handle resolves and stays truthful
             when it does not. */}
         {dbTicket?.transferred_from && isAdmissibleTicket ? (
-          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-[#8A40CF]/25 bg-[#8A40CF]/10 px-4 py-3">
+          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-violet/25 bg-violet/10 px-4 py-3">
             <Send size={16} color="#B98CE8" aria-hidden />
             <span className="text-[13px] font-semibold text-[#B98CE8]">
               {transferSender.data
@@ -1208,7 +1210,7 @@ export function TicketDetailScreen() {
                     </button>
                   </div>
                   {setAttendeeName.data && !setAttendeeName.data.ok ? (
-                    <p role="alert" className="text-[12px] text-[#FC253A]">
+                    <p role="alert" className="text-[12px] text-signal">
                       {setAttendeeName.data.error === "not_allowed"
                         ? "Only the ticket holder or the person who bought it can change this name."
                         : setAttendeeName.data.error === "name_too_long"
@@ -1311,10 +1313,10 @@ export function TicketDetailScreen() {
             {refundStep === "idle" ? (
               <button
                 onClick={() => setRefundStep("confirm")}
-                className="flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-[13px] font-semibold text-[#ef4444] active:opacity-75"
+                className="flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-[13px] font-semibold text-danger active:opacity-75"
                 style={{ borderColor: "rgba(239,68,68,0.22)" }}
               >
-                <TicketX size={15} color="#ef4444" />
+                <TicketX size={15} color={semantic.danger} />
                 {actionCopy.label}
               </button>
             ) : refundStep === "confirm" ? (
@@ -1340,7 +1342,7 @@ export function TicketDetailScreen() {
                   </button>
                   <button
                     onClick={handleRefund}
-                    className="flex-1 rounded-xl py-2.5 text-sm font-bold text-[#ef4444]"
+                    className="flex-1 rounded-xl py-2.5 text-sm font-bold text-danger"
                     style={{ backgroundColor: "rgba(239,68,68,0.18)" }}
                   >
                     Yes, Cancel
@@ -1349,7 +1351,7 @@ export function TicketDetailScreen() {
               </div>
             ) : (
               <div className="flex items-center gap-2 py-3">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ef4444] border-t-transparent" />
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-danger border-t-transparent" />
                 <span className="text-[13px] text-white/50">
                   {actionCopy.loading}
                 </span>
@@ -1362,7 +1364,7 @@ export function TicketDetailScreen() {
       {/* ── Sticky bottom actions (only for active tickets) ── */}
       {isActive ? (
         <div
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-white/8 bg-[#06070d]/96 backdrop-blur"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-white/8 bg-ink/96 backdrop-blur"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px + var(--dvnt-tabbar-clearance))" }}
         >
           <div className="mx-auto flex w-full max-w-xl gap-2.5 px-4 pt-3">
@@ -1371,7 +1373,7 @@ export function TicketDetailScreen() {
               onClick={handleCalendar}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-white/6 py-3.5 text-[13px] font-bold text-white active:opacity-85"
             >
-              <CalendarPlus size={16} color="#fff" />
+              <CalendarPlus size={16} color={semantic.text} />
               Calendar
             </button>
             {/* Share */}
@@ -1396,9 +1398,9 @@ export function TicketDetailScreen() {
               }`}
             >
               {transferState === "success" ? (
-                <CheckCircle2 size={16} color="#3FDCFF" />
+                <CheckCircle2 size={16} color={semantic.info} />
               ) : (
-                <Send size={16} color="#fff" />
+                <Send size={16} color={semantic.text} />
               )}
               {transferState === "loading"
                 ? "..."
@@ -1487,23 +1489,23 @@ const ADDON_STATUS_CHIP: Record<
   { bg: string; text: string; label: string }
 > = {
   unfulfilled: {
-    bg: "rgba(63,220,255,0.14)",
-    text: "#3FDCFF",
+    bg: tokenAlpha(semantic.info, 0.14),
+    text: semantic.info,
     label: "Ready",
   },
   fulfilled: {
     bg: "rgba(34,197,94,0.14)",
-    text: "#22C55E",
+    text: semantic.success,
     label: "Fulfilled",
   },
   redeemed: {
-    bg: "rgba(138,64,207,0.16)",
-    text: "#C084FC",
+    bg: tokenAlpha(palette.violet, 0.16),
+    text: semantic.accent,
     label: "Redeemed",
   },
   refunded: {
     bg: "rgba(239,68,68,0.14)",
-    text: "#EF4444",
+    text: semantic.danger,
     label: "Refunded",
   },
 };

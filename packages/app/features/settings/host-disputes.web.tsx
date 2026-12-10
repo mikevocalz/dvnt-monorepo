@@ -31,6 +31,7 @@ import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
 import { useHostDisputesUIStore } from "./host-disputes-ui-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -53,7 +54,7 @@ const DISPUTE_STATUS_CONFIG: Record<
 > = {
   needs_response: {
     bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
+    text: semantic.danger,
     label: "Needs Response",
   },
   warning_needs_response: {
@@ -73,12 +74,12 @@ const DISPUTE_STATUS_CONFIG: Record<
   },
   won: {
     bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
+    text: semantic.success,
     label: "Won",
   },
   lost: {
     bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
+    text: semantic.danger,
     label: "Lost",
   },
   charge_refunded: {
@@ -133,7 +134,7 @@ function DisputeCard({
       {/* Action-required callout */}
       {dispute.actionRequired ? (
         <div className="mt-1 flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
-          <AlertTriangle size={14} color="#EF4444" />
+          <AlertTriangle size={14} color={semantic.danger} />
           <span className="flex-1 text-xs font-semibold text-red-400">
             {dispute.actionDescription || "Response required"}
           </span>
@@ -211,10 +212,10 @@ export function HostDisputesScreen() {
   const showEmpty = !hostDisputesLoading && hostDisputes.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -224,7 +225,7 @@ export function HostDisputesScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -337,7 +338,7 @@ export function HostDisputesScreen() {
 
             {selected.actionRequired ? (
               <div className="flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
-                <AlertTriangle size={14} color="#EF4444" />
+                <AlertTriangle size={14} color={semantic.danger} />
                 <span className="flex-1 text-xs font-semibold text-red-400">
                   {selected.actionDescription || "Response required"}
                 </span>

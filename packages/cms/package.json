@@ -5,6 +5,10 @@
   "description": "DVNT Payload v4 CMS core — buildConfig, collections, access, fields, endpoints, generated types, and admin UI components. Single source of truth shared by apps/web (runtime admin/REST/console) and web-vite (CLI/migrations).",
   "type": "module",
   "main": "src/payload.config.ts",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
   "types": "src/payload-types.ts",
   "exports": {
     ".": "./src/payload.config.ts",
@@ -21,5 +25,8 @@
     "@payloadcms/richtext-lexical": "4.0.0-canary.26",
     "payload": "4.0.0-canary.26",
     "sharp": "0.35.3"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2"
   }
 }

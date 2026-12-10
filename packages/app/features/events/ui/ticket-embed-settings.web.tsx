@@ -15,7 +15,7 @@ export function TicketEmbedOrganizerEntry({ eventId }: { eventId: string }) {
   return (
     <nav className="mx-auto w-full max-w-2xl px-4 py-3" aria-label="Event embed tools">
       <a href={`/feed/events/${encodeURIComponent(eventId)}/embed/checkout`}
-        className="block rounded-xl border border-white/10 bg-[#06070d] px-4 py-3 text-sm font-semibold text-[#3FDCFF]">
+        className="block rounded-xl border border-white/10 bg-ink px-4 py-3 text-sm font-semibold text-info">
         Embedded checkout (test) <span className="ml-2 text-xs font-normal text-white/50">Configure and preview</span>
       </a>
     </nav>
@@ -63,7 +63,7 @@ function Builder({ eventId, userId, authenticated }: { eventId: number; userId: 
   const preview = useMemo(() => query.data && logo.data
     ? renderOrganizerEmbedPreview(query.data.event, logo.data) : '', [query.data, logo.data]);
   const busy = save.isPending || revoke.isPending || generate.isPending;
-  const inputClass = 'mt-2 block w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#379ED8]';
+  const inputClass = 'mt-2 block w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary';
   const buttonClass = 'rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold disabled:opacity-40';
 
   if (!authenticated) return <div className="p-8 text-white">Sign in to manage your event embed.</div>;
@@ -77,12 +77,12 @@ function Builder({ eventId, userId, authenticated }: { eventId: number; userId: 
   const data: TicketEmbedBuilderData = query.data;
   const mutationError = save.error || revoke.error || generate.error;
   return (
-    <main className="min-h-[100dvh] bg-[#06070d] px-4 py-6 text-white">
+    <main className="min-h-[100dvh] bg-ink px-4 py-6 text-white">
       <div className="mx-auto max-w-6xl">
-        <a className="text-sm text-[#3FDCFF]" href={`/feed/events/${eventId}/organizer`}>← Event dashboard</a>
+        <a className="text-sm text-info" href={`/feed/events/${eventId}/organizer`}>← Event dashboard</a>
         <h1 className="mt-4 text-2xl font-bold">Embed tickets</h1>
         <p className="mt-1 text-sm text-white/60">{data.event.title}</p>
-        <p id="embed-release-note" className="mt-5 rounded-xl border border-[#379ED8]/30 bg-[#379ED8]/5 p-4 text-sm text-white/75">
+        <p id="embed-release-note" className="mt-5 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm text-white/75">
           {data.canGenerate
             ? 'Save your website origin, generate the widget, then paste its code into that website. Card payments stay on the page. Existing ticket purchases on DVNT are unchanged.'
             : 'You can prepare and preview your widget here. Publishing requires an eligible public event, organizer payment setup, and an enabled embedded-checkout environment.'}
@@ -97,7 +97,7 @@ function Builder({ eventId, userId, authenticated }: { eventId: number; userId: 
             not domain-ownership verification. The published widget permits purchases only from this exact origin.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="submit" disabled={busy} className={`${buttonClass} bg-linear-to-r from-[#379ED8] to-[#874E9F]`}>
+            <button type="submit" disabled={busy} className={`${buttonClass} bg-linear-to-r from-primary to-violet`}>
               {save.isPending ? 'Saving…' : 'Save embed settings'}
             </button>
             <button type="button" disabled={busy} className={buttonClass} onClick={() => { draft.setOrigin(null); save.reset(); revoke.reset(); query.refetch(); }}>Reload settings</button>

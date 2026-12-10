@@ -1,119 +1,273 @@
+"use client";
+
 /**
- * NativeWind v5 / react-native-css wrappers for `@expo/html-elements`
- * (nativewind.dev/v5/guides/third-party-components).
+ * Semantic elements for DVNT, rendered by NYC-Tron UI
+ * (`@nyc-tron/ui/components/html`): real `<main>`, `<section>`, `<h1>`, `<a>`
+ * on web; View and Text with the matching ARIA role on iOS and Android.
  *
- * NativeWind auto-wires the core React Native components only. A third-party
- * component is just a function receiving props, so `className` arrives as an
- * unknown prop and is dropped — no error, no warning, the utility simply never
- * applies. That is why `<Main className="flex-1">` had no flex, collapsed to
- * zero height, and took the whole Settings body with it.
+ * The 15 names this file has always exported keep their call sites working:
+ * `Main`, `Section`, `Article`, `Aside`, `Nav`, `Header`, `Footer`, `H1`-`H3`,
+ * `P`, `A`, plus the three `useCssElement` wrappers at the bottom. New code
+ * should use Tron's `Page`, `Text`, `Heading`, `Paragraph` and `Link`,
+ * re-exported here, with DVNT's type-scale classes (`text-display`,
+ * `text-title`, `text-heading`, `text-body`).
  *
- * This is the ONLY place `useCssElement` is called. Import these instead of
- * `@expo/html-elements` directly; the semantic element (and its web landmark /
- * native a11y role) is preserved, it just also understands `className` now.
+ * PLATFORM BEHAVIOR:
+ * - Landmarks (`main`, `navigation`, `banner`, ...) are real elements on web.
+ *   iOS and Android have no landmark traits, so they are silent to VoiceOver
+ *   and TalkBack there.
+ * - `Section` is `<section>` / role `region`; it used to carry the invalid
+ *   role `summary`. `Header` is `<header>` / role `banner`; on native it used
+ *   to be announced as a heading.
+ * - `A` on web is an anchor with the real href. On native a press runs the
+ *   caller's `onPress`, then sends an app path to the router and an http(s),
+ *   mailto or tel href to the OS, unless the handler prevented default.
  *
- * Wrappers are written per-component rather than through a generic helper:
- * `useCssElement`'s prop-mapping type collapses when abstracted generically.
+ * NOT in this file (honest scope):
+ * - `H1`-`H3` and `P` keep the font size and vertical margin
+ *   @expo/html-elements gave them, because the call sites were laid out
+ *   against those. They do NOT take DVNT's type scale by default.
+ * - A React Native `<Text>` nested inside `P`, `H1`-`H3` or `A` no longer
+ *   inherits the parent's font on web: the parent is a plain DOM element now,
+ *   not a React Native Web `Text`, so the child renders with its own base
+ *   style. Give the child its own style, as the landing sections do. For the
+ *   same reason a `<View>` inside `A` is a full-width block on web, where it
+ *   used to shrink to its content like an inline box.
+ * - `onLayout` on a block element is forwarded on native. On web the DOM
+ *   element cannot report layout, so the element is wrapped in a View that
+ *   does; the wrapper is unstyled, so measure a block whose box matches its
+ *   parent's, or measure a View directly.
  */
 
-import React from "react";
+import type { ComponentProps, ComponentType, ReactElement } from "react";
+import {
+  Linking,
+  PixelRatio,
+  Platform,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type TextStyle,
+} from "react-native";
+import { router } from "expo-router";
 import { useCssElement } from "react-native-css";
 import { SafeAreaView as RNSafeAreaView } from "react-native-safe-area-context";
 import { BottomSheetView as GBottomSheetView } from "@gorhom/bottom-sheet";
 import { LinearGradient as EXLinearGradient } from "expo-linear-gradient";
 import {
-  A as EA,
-  Article as EArticle,
-  Aside as EAside,
-  Footer as EFooter,
-  H1 as EH1,
-  H2 as EH2,
-  H3 as EH3,
-  Header as EHeader,
-  Main as EMain,
-  Nav as ENav,
-  P as EP,
-  Section as ESection,
-} from "@expo/html-elements";
+  Article as TronArticle,
+  Aside as TronAside,
+  Footer as TronFooter,
+  Header as TronHeader,
+  Heading,
+  Link,
+  Main as TronMain,
+  Nav as TronNav,
+  Page,
+  Paragraph,
+  Section as TronSection,
+  Text,
+  type HeadingProps,
+  type LinkProps,
+  type SemanticBlockProps,
+  type SemanticTextProps,
+} from "@nyc-tron/ui/components/html";
+
+import {
+  legacyTextStyle,
+  linkAction,
+  semanticIdentity,
+  type LegacySemanticProps,
+  type LegacyTextTag,
+} from "./html-props";
+
+export { Heading, Link, Page, Paragraph, Text };
+export type { HeadingProps, LinkProps, SemanticBlockProps, SemanticTextProps };
 
 type CN = { className?: string };
 
-export const Main = (props: React.ComponentProps<typeof EMain> & CN) =>
-  useCssElement(EMain, props, { className: "style" });
-Main.displayName = "CSS(Main)";
+/** React Native spellings the old elements accepted and call sites still pass. */
+type LegacyProps = Pick<LegacySemanticProps, "nativeID" | "accessibilityLiveRegion">;
 
-export const Section = (props: React.ComponentProps<typeof ESection> & CN) =>
-  useCssElement(ESection, props, { className: "style" });
-Section.displayName = "CSS(Section)";
+export type BlockProps = SemanticBlockProps &
+  LegacyProps & {
+    onLayout?: (event: LayoutChangeEvent) => void;
+  };
 
-export const Article = (props: React.ComponentProps<typeof EArticle> & CN) =>
-  useCssElement(EArticle, props, { className: "style" });
-Article.displayName = "CSS(Article)";
+export type TextElementProps = SemanticTextProps & LegacyProps;
 
+export type AnchorProps = LinkProps & LegacyProps;
+
+type TronBlock = (props: SemanticBlockProps) => ReactElement;
+
+function block(Element: TronBlock, displayName: string) {
+  function Block({
+    nativeID,
+    accessibilityLiveRegion,
+    onLayout,
+    ...props
+  }: BlockProps): ReactElement {
+    const identity = semanticIdentity({ nativeID, accessibilityLiveRegion, id: props.id });
+    if (onLayout === undefined) return <Element {...props} {...identity} />;
+    if (Platform.OS !== "web") {
+      // Tron's native block spreads unknown props onto its View, so the
+      // handler reaches the element itself and no wrapper is needed.
+      const measured = { onLayout };
+      return <Element {...props} {...identity} {...measured} />;
+    }
+    return (
+      <View onLayout={onLayout}>
+        <Element {...props} {...identity} />
+      </View>
+    );
+  }
+  Block.displayName = displayName;
+  return Block;
+}
+
+export const Main = block(TronMain, "Main");
+export const Section = block(TronSection, "Section");
+export const Article = block(TronArticle, "Article");
 /**
  * The `complementary` landmark. Its first use is the web feed's right rail, so
  * an advertising unit sits inside a labelled region a screen-reader user can
- * skip by landmark instead of scrolling past — the Google-generated
- * `<ins class="adsbygoogle">` being the only non-semantic element in the tree.
+ * skip by landmark instead of scrolling past.
  */
-export const Aside = (props: React.ComponentProps<typeof EAside> & CN) =>
-  useCssElement(EAside, props, { className: "style" });
-Aside.displayName = "CSS(Aside)";
+export const Aside = block(TronAside, "Aside");
+export const Nav = block(TronNav, "Nav");
+export const Header = block(TronHeader, "Header");
+export const Footer = block(TronFooter, "Footer");
 
-export const Nav = (props: React.ComponentProps<typeof ENav> & CN) =>
-  useCssElement(ENav, props, { className: "style" });
-Nav.displayName = "CSS(Nav)";
+/**
+ * Each tag's pre-Tron default metrics, placed under the caller's style.
+ *
+ * Built once with StyleSheet.create, as @expo/html-elements built its own:
+ * on web a registered style compiles to class names, which lose to anything
+ * the caller passes, so `margin: 0` at a call site still clears the default
+ * `marginVertical`. An inline object here would win that contest instead.
+ *
+ * The web entries (em lengths, white-space) are CSS values React Native's
+ * TextStyle does not model; Tron's web elements hand them to the DOM as is.
+ */
+const legacy = (tag: LegacyTextTag) =>
+  legacyTextStyle(tag, Platform.OS, PixelRatio.getFontScale()) as TextStyle;
 
-export const Header = (props: React.ComponentProps<typeof EHeader> & CN) =>
-  useCssElement(EHeader, props, { className: "style" });
-Header.displayName = "CSS(Header)";
+const LEGACY_STYLES = StyleSheet.create({
+  h1: legacy("h1"),
+  h2: legacy("h2"),
+  h3: legacy("h3"),
+  p: legacy("p"),
+  a: legacy("a"),
+});
 
-export const Footer = (props: React.ComponentProps<typeof EFooter> & CN) =>
-  useCssElement(EFooter, props, { className: "style" });
-Footer.displayName = "CSS(Footer)";
+function withLegacyStyle(tag: LegacyTextTag, style: SemanticTextProps["style"]) {
+  return [LEGACY_STYLES[tag], style];
+}
 
-export const A = (props: React.ComponentProps<typeof EA> & CN) =>
-  useCssElement(EA, props, { className: "style" });
-A.displayName = "CSS(A)";
+function heading(level: 1 | 2 | 3, tag: "h1" | "h2" | "h3") {
+  function LegacyHeading({
+    nativeID,
+    accessibilityLiveRegion,
+    style,
+    ...props
+  }: TextElementProps): ReactElement {
+    return (
+      <Heading
+        {...props}
+        {...semanticIdentity({ nativeID, accessibilityLiveRegion, id: props.id })}
+        level={level}
+        style={withLegacyStyle(tag, style)}
+      />
+    );
+  }
+  LegacyHeading.displayName = tag.toUpperCase();
+  return LegacyHeading;
+}
 
-export const H1 = (props: React.ComponentProps<typeof EH1> & CN) =>
-  useCssElement(EH1, props, { className: "style" });
-H1.displayName = "CSS(H1)";
+export const H1 = heading(1, "h1");
+export const H2 = heading(2, "h2");
+export const H3 = heading(3, "h3");
 
-export const H2 = (props: React.ComponentProps<typeof EH2> & CN) =>
-  useCssElement(EH2, props, { className: "style" });
-H2.displayName = "CSS(H2)";
+export function P({
+  nativeID,
+  accessibilityLiveRegion,
+  style,
+  ...props
+}: TextElementProps): ReactElement {
+  return (
+    <Paragraph
+      {...props}
+      {...semanticIdentity({ nativeID, accessibilityLiveRegion, id: props.id })}
+      style={withLegacyStyle("p", style)}
+    />
+  );
+}
 
-export const H3 = (props: React.ComponentProps<typeof EH3> & CN) =>
-  useCssElement(EH3, props, { className: "style" });
-H3.displayName = "CSS(H3)";
+export function A({
+  nativeID,
+  accessibilityLiveRegion,
+  style,
+  href,
+  onPress,
+  ...props
+}: AnchorProps): ReactElement {
+  const identity = semanticIdentity({ nativeID, accessibilityLiveRegion, id: props.id });
+  const legacyStyle = withLegacyStyle("a", style);
 
-export const P = (props: React.ComponentProps<typeof EP> & CN) =>
-  useCssElement(EP, props, { className: "style" });
-P.displayName = "CSS(P)";
+  if (Platform.OS === "web") {
+    // The browser follows the href; the caller's handler may prevent that.
+    return <Link {...props} {...identity} href={href} onPress={onPress} style={legacyStyle} />;
+  }
 
-// ---- other third-party components this app styles with className ------------
-// Same rule as above: NativeWind only auto-wires core React Native components.
-// `SafeAreaView` is the one that hurt — 32 screens open with
-// `<SafeAreaView className="flex-1 …">`, and with the class dropped every one of
-// them collapsed to zero height.
+  const press = (event: GestureResponderEvent) => {
+    onPress?.(event);
+    const action = linkAction(href, event.isDefaultPrevented());
+    if (action === "route" && href !== undefined) {
+      router.push(href as Parameters<typeof router.push>[0]);
+    } else if (action === "open" && href !== undefined) {
+      // A device with no handler for the scheme rejects; a dead link must not
+      // surface as an unhandled rejection.
+      Linking.openURL(href).catch(() => {});
+    }
+  };
+  // Without an href and a handler there is nowhere to go: Tron renders plain
+  // text rather than a control that does nothing.
+  const interactive = onPress !== undefined || linkAction(href, false) !== "none";
+  return (
+    <Link
+      {...props}
+      {...identity}
+      href={href}
+      onPress={interactive ? press : undefined}
+      style={legacyStyle}
+    />
+  );
+}
+
+// ---- third-party components this app styles with className ----------------
+// NativeWind wires `className` for core React Native components only. A
+// third-party component receives it as an unknown prop and drops it, silently:
+// 32 screens open with `<SafeAreaView className="flex-1 ...">`, and with the
+// class dropped every one collapses to zero height. `useCssElement` is called
+// here and nowhere else.
 
 export const SafeAreaView = (
-  props: React.ComponentProps<typeof RNSafeAreaView> & CN,
+  props: ComponentProps<typeof RNSafeAreaView> & CN,
 ) => useCssElement(RNSafeAreaView, props, { className: "style" });
 SafeAreaView.displayName = "CSS(SafeAreaView)";
 
 export const BottomSheetView = (
-  props: React.ComponentProps<typeof GBottomSheetView> & CN,
+  props: ComponentProps<typeof GBottomSheetView> & CN,
 ) =>
   useCssElement(
-    GBottomSheetView as React.ComponentType<object>,
+    GBottomSheetView as ComponentType<object>,
     props,
     { className: "style" } as never,
   );
 BottomSheetView.displayName = "CSS(BottomSheetView)";
 
 export const LinearGradient = (
-  props: React.ComponentProps<typeof EXLinearGradient> & CN,
+  props: ComponentProps<typeof EXLinearGradient> & CN,
 ) => useCssElement(EXLinearGradient, props, { className: "style" });
 LinearGradient.displayName = "CSS(LinearGradient)";

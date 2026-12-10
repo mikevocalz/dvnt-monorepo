@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,9 @@ import { getAuthToken } from '@dvnt/app/lib/auth-client';
 import { uploadToServer } from '@dvnt/app/lib/server-upload';
 import { scheduleWebUpload } from '@dvnt/app/lib/media/web-upload-rate';
 import { uploadNativePairs } from './upload-native-pairs';
+import { color } from "@dvnt/app/lib/theme";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export default function LivePhotoHandoffScreen() {
@@ -116,14 +119,14 @@ export default function LivePhotoHandoffScreen() {
     } finally { if (mounted.current && generation.current === run) { lock.current = false; setBusy(false); } }
   }
   return <ScrollView style={{ flex: 1, backgroundColor: '#111' }} contentContainerStyle={{ padding: 24, paddingTop: insets.top + 24, gap: 20 }}>
-    <Text accessibilityRole="header" style={{ color: '#fff', fontSize: 26, fontWeight: '700' }}>Live Photos for your browser draft</Text>
+    <Text accessibilityRole="header" style={{ color: color.text, fontSize: 26, fontWeight: '700' }}>Live Photos for your browser draft</Text>
     <Text style={{ color: '#eee', fontSize: 16 }}>{message}</Text>
-    {busy && <ActivityIndicator accessibilityLabel="Uploading Live Photos" />}
-    {Platform.OS !== 'ios' && <Text style={{ color: '#fff' }}>Open this handoff in DVNT on your iPhone to select Apple Live Photos.</Text>}
+    {busy && <Spinner size={smallSpinnerSize(Platform.OS)} label="Uploading Live Photos" style={SPINNER_FOLLOWS_PARENT} />}
+    {Platform.OS !== 'ios' && <Text style={{ color: color.text }}>Open this handoff in DVNT on your iPhone to select Apple Live Photos.</Text>}
     {state === 'pending' && Platform.OS === 'ios' && <View style={{ gap: 16 }}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send(false)} style={{ padding: 16, backgroundColor: '#c7f66b', borderRadius: 12, opacity: busy ? 0.5 : 1 }}><Text>Select Live Photos</Text></Pressable>
       {!!selected.current.length && <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send(true)}><Text style={{ color: '#c7f66b' }}>Retry selected Live Photos</Text></Pressable>}
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void cancel()}><Text style={{ color: '#fff' }}>Cancel handoff</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void cancel()}><Text style={{ color: color.text }}>Cancel handoff</Text></Pressable>
     </View>}
     <Text style={{ color: '#bbb' }}>Return to the original browser tab to continue your draft and choose when to post. Opening another browser window may not return you to that tab.</Text>
   </ScrollView>;

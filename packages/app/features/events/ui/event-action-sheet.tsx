@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import BottomSheet, {
@@ -163,7 +165,7 @@ export function EventActionSheet({
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Event Options</Text>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Close"
             onPress={() => bottomSheetRef.current?.close()}
             hitSlop={12}
           >
@@ -177,8 +179,8 @@ export function EventActionSheet({
               onPress={() => runAfterClose(onEdit)}
               style={styles.row}
             >
-              <View style={[styles.iconCircle, { backgroundColor: "rgba(63,220,255,0.12)" }]}>
-                <Pencil size={20} color="#3FDCFF" />
+              <View style={[styles.iconCircle, { backgroundColor: tokenAlpha(semantic.info, 0.12) }]}>
+                <Pencil size={20} color={semantic.info} />
               </View>
               <View style={styles.rowTextWrap}>
                 <Text style={styles.rowText}>Edit Event</Text>
@@ -196,7 +198,7 @@ export function EventActionSheet({
                 style={styles.row}
               >
                 <View style={[styles.iconCircle, { backgroundColor: "rgba(255,255,255,0.06)" }]}>
-                  <Copy size={20} color="#fff" />
+                  <Copy size={20} color={semantic.text} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Duplicate Event</Text>
@@ -210,8 +212,8 @@ export function EventActionSheet({
                 onPress={() => runAfterClose(onDashboard)}
                 style={styles.row}
               >
-                <View style={[styles.iconCircle, { backgroundColor: "rgba(138,64,207,0.12)" }]}>
-                  <LayoutDashboard size={20} color="#8A40CF" />
+                <View style={[styles.iconCircle, { backgroundColor: tokenAlpha(palette.violet, 0.12) }]}>
+                  <LayoutDashboard size={20} color={palette.violet} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Dashboard</Text>
@@ -226,7 +228,7 @@ export function EventActionSheet({
                 style={styles.row}
               >
                 <View style={[styles.iconCircle, { backgroundColor: "rgba(34,197,94,0.14)" }]}>
-                  <Radio size={20} color="#22C55E" />
+                  <Radio size={20} color={semantic.success} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>War Room (Live)</Text>
@@ -241,7 +243,7 @@ export function EventActionSheet({
                 style={styles.row}
               >
                 <View style={[styles.iconCircle, { backgroundColor: "rgba(34,197,94,0.12)" }]}>
-                  <ScanLine size={20} color="#22C55E" />
+                  <ScanLine size={20} color={semantic.success} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Ticket Scanner</Text>
@@ -255,8 +257,8 @@ export function EventActionSheet({
                 onPress={() => runAfterClose(onAttendees)}
                 style={styles.row}
               >
-                <View style={[styles.iconCircle, { backgroundColor: "rgba(63,220,255,0.12)" }]}>
-                  <Users size={20} color="#3FDCFF" />
+                <View style={[styles.iconCircle, { backgroundColor: tokenAlpha(semantic.info, 0.12) }]}>
+                  <Users size={20} color={semantic.info} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Attendees</Text>
@@ -270,8 +272,8 @@ export function EventActionSheet({
                 onPress={() => runAfterClose(onStaff)}
                 style={styles.row}
               >
-                <View style={[styles.iconCircle, { backgroundColor: "rgba(138,64,207,0.12)" }]}>
-                  <UserPlus size={20} color="#C084FC" />
+                <View style={[styles.iconCircle, { backgroundColor: tokenAlpha(palette.violet, 0.12) }]}>
+                  <UserPlus size={20} color={semantic.accent} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Staff & Scanners</Text>
@@ -324,7 +326,7 @@ export function EventActionSheet({
           style={styles.row}
         >
           <View style={[styles.iconCircle, { backgroundColor: "rgba(255,255,255,0.06)" }]}>
-            <Share2 size={20} color="#fff" />
+            <Share2 size={20} color={semantic.text} />
           </View>
           <View style={styles.rowTextWrap}>
             <Text style={styles.rowText}>{shareLabel ?? "Share Event"}</Text>
@@ -338,8 +340,8 @@ export function EventActionSheet({
           <View style={[styles.iconCircle, { backgroundColor: isLiked ? "rgba(255,91,252,0.12)" : "rgba(255,255,255,0.06)" }]}>
             <Heart
               size={20}
-              color={isLiked ? "#FF5BFC" : "#fff"}
-              fill={isLiked ? "#FF5BFC" : "transparent"}
+              color={isLiked ? palette.magenta : semantic.text}
+              fill={isLiked ? palette.magenta : "transparent"}
             />
           </View>
           <View style={styles.rowTextWrap}>
@@ -354,7 +356,7 @@ export function EventActionSheet({
           style={styles.row}
         >
           <View style={[styles.iconCircle, { backgroundColor: "rgba(255,255,255,0.06)" }]}>
-            <CalendarPlus size={20} color="#fff" />
+            <CalendarPlus size={20} color={semantic.text} />
           </View>
           <View style={styles.rowTextWrap}>
             <Text style={styles.rowText}>Add to Calendar</Text>
@@ -374,7 +376,7 @@ export function EventActionSheet({
                 style={styles.row}
               >
                 <View style={[styles.iconCircle, { backgroundColor: "rgba(34,197,94,0.12)" }]}>
-                  <CalendarClock size={20} color="#22C55E" />
+                  <CalendarClock size={20} color={semantic.success} />
                 </View>
                 <View style={styles.rowTextWrap}>
                   <Text style={styles.rowText}>Resume Event</Text>
@@ -404,10 +406,10 @@ export function EventActionSheet({
                 style={styles.row}
               >
                 <View style={[styles.iconCircle, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-                  <Ban size={20} color="#ef4444" />
+                  <Ban size={20} color={semantic.danger} />
                 </View>
                 <View style={styles.rowTextWrap}>
-                  <Text style={[styles.rowText, { color: "#ef4444" }]}>
+                  <Text style={[styles.rowText, { color: semantic.danger }]}>
                     Cancel Event…
                   </Text>
                   <Text style={styles.rowSubtext}>
@@ -422,10 +424,10 @@ export function EventActionSheet({
               style={styles.row}
             >
               <View style={[styles.iconCircle, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-                <Trash2 size={20} color="#ef4444" />
+                <Trash2 size={20} color={semantic.danger} />
               </View>
               <View style={styles.rowTextWrap}>
-                <Text style={[styles.rowText, { color: "#ef4444" }]}>
+                <Text style={[styles.rowText, { color: semantic.danger }]}>
                   Delete Event
                 </Text>
                 <Text style={styles.rowSubtext}>
@@ -439,10 +441,10 @@ export function EventActionSheet({
         {!isHost && (
           <Pressable onPress={onClose} style={styles.row}>
             <View style={[styles.iconCircle, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-              <Flag size={20} color="#ef4444" />
+              <Flag size={20} color={semantic.danger} />
             </View>
             <View style={styles.rowTextWrap}>
-              <Text style={[styles.rowText, { color: "#ef4444" }]}>
+              <Text style={[styles.rowText, { color: semantic.danger }]}>
                 Report Event
               </Text>
             </View>
@@ -479,7 +481,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#fff",
+    color: semantic.text,
   },
   row: {
     flexDirection: "row",
@@ -500,7 +502,7 @@ const styles = StyleSheet.create({
   rowText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#fff",
+    color: semantic.text,
   },
   rowSubtext: {
     fontSize: 12,

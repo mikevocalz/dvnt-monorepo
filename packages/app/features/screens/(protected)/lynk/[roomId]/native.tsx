@@ -49,7 +49,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
   useEffect(() => session.onTransportState(lynk.state), [lynk.state, session.onTransportState]);
 
   return (
-    <View className="flex-1 bg-[#06070d]">
+    <View className="flex-1 bg-ink">
       <ScrollView contentContainerStyle={{ padding: 12, gap: 12, paddingTop: insets.top + 8 }}>
         <View className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
           <PublisherView camera={lynk.cameraTrack} style={{ flex: 1 }} />
@@ -68,13 +68,13 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
         style={{ top: insets.top + 8 }}
       >
         <Pill>
-          <Text className="text-[#FC253A]">● </Text>
+          <Text className="text-signal">● </Text>
           {lynkStateLabel(lynk.state, "broadcaster")}
         </Pill>
         <Pressable
           disabled={session.leaving}
           onPress={() => void session.leave()}
-          className="rounded-full bg-[#FC253A] px-4 py-1.5"
+          className="rounded-full bg-signal px-4 py-1.5"
         >
           <Text className="text-xs font-semibold text-white">{session.leaving ? "Ending…" : session.role === "host" ? "End" : "Leave"}</Text>
         </Pressable>
@@ -85,7 +85,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
         style={{ bottom: insets.bottom + 16 }}
       >
         {!captureOptIn || !lynk.isLive ? (
-          <Pressable disabled={captureOptIn} onPress={() => { setCaptureError(null); setCaptureOptIn(true); }} className="rounded-full bg-[#379ED8] px-6 py-3">
+          <Pressable disabled={captureOptIn} onPress={() => { setCaptureError(null); setCaptureOptIn(true); }} className="rounded-full bg-primary px-6 py-3">
             <Text className="text-sm font-bold text-black">{captureOptIn ? "Connecting…" : "Go Live"}</Text>
           </Pressable>
         ) : (
@@ -112,7 +112,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
 
       {captureError || lynk.error ? (
         <View className="absolute left-0 right-0 items-center px-4" style={{ bottom: insets.bottom + 72 }}>
-          <Text className="text-center text-sm text-[#FC253A]">{captureError || lynk.error}</Text>
+          <Text className="text-center text-sm text-signal">{captureError || lynk.error}</Text>
         </View>
       ) : null}
     </View>
@@ -126,7 +126,7 @@ function ViewerStage({ roomId, session }: { roomId: string; session: GenesisRoom
   const empty = lynk.publishers.length === 0;
 
   return (
-    <View className="flex-1 bg-[#06070d]">
+    <View className="flex-1 bg-ink">
       {empty ? (
         <View className="flex-1 items-center justify-center">
           <Text className="text-white/60">{lynkStateLabel(lynk.state, "viewer")}</Text>
@@ -148,7 +148,7 @@ function ViewerStage({ roomId, session }: { roomId: string; session: GenesisRoom
         style={{ top: insets.top + 8 }}
       >
         <Pill>
-          <Text className="text-[#FC253A]">● </Text>
+          <Text className="text-signal">● </Text>
           {lynkStateLabel(lynk.state, "viewer")}
         </Pill>
         <View className="flex-row gap-2">
@@ -172,7 +172,7 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
   const router = useRouter();
   const session = useGenesisRoomAdmission(roomId, () => router.back());
   return (
-    <View className="flex-1 bg-[#06070d]">
+    <View className="flex-1 bg-ink">
       {session.admitted ? (
         requestedBroadcast && isPublisherRole(session.role)
           ? <BroadcasterStage key={session.mediaKey} roomId={roomId} session={session} />
@@ -181,11 +181,11 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
         <View className="flex-1 items-center justify-center gap-4 p-6">
           <Text accessibilityRole="text" className="text-center text-white">{session.message || (session.phase === "joining" ? "Joining Lynk…" : "Lynk paused")}</Text>
           {session.phase === "error" && <Pressable onPress={() => void session.join()}
-            className="rounded-full bg-[#379ED8] px-6 py-3"><Text className="font-bold text-black">Try again</Text></Pressable>}
+            className="rounded-full bg-primary px-6 py-3"><Text className="font-bold text-black">Try again</Text></Pressable>}
           <Pressable onPress={() => void session.leave()} className="rounded-full bg-white/10 px-6 py-3"><Text className="text-white">Leave</Text></Pressable>
         </View>
       )}
-      {session.admitted && session.message && <Text accessibilityRole="alert" className="p-4 text-center text-[#FC253A]">{session.message}</Text>}
+      {session.admitted && session.message && <Text accessibilityRole="alert" className="p-4 text-center text-signal">{session.message}</Text>}
     </View>
   );
 }
@@ -194,6 +194,6 @@ export default function LynkRoomNative() {
   const params = useLocalSearchParams<{ roomId?: string; isHost?: string }>();
   const account = useAuthStore((state) => state.user?.authId || state.user?.id || "");
   const roomId = String(params.roomId ?? "");
-  if (!roomId) return <View className="flex-1 items-center justify-center bg-[#06070d]"><Text className="text-white/60">Missing room</Text></View>;
+  if (!roomId) return <View className="flex-1 items-center justify-center bg-ink"><Text className="text-white/60">Missing room</Text></View>;
   return <AdmittedRoom key={JSON.stringify([roomId, account])} roomId={roomId} requestedBroadcast={params.isHost === "1"} />;
 }

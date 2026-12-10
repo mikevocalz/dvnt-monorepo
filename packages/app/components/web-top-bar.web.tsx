@@ -13,6 +13,7 @@ import Logo from "@dvnt/app/components/logo";
 import { UnreadBadge } from "./unread-badge";
 import { useUnreadMessageCount } from "@dvnt/app/lib/hooks/use-messages";
 import { unreadAccessibilityLabel } from "@dvnt/app/lib/badges/unread-badge";
+import { color, glass, semantic } from "@dvnt/app/lib/theme";
 
 // Web-only style props (position:sticky, backdrop-filter, env()) cast via `any`.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,7 +39,7 @@ export function WebTopBar() {
           accessibilityLabel="Search"
           style={styles.iconBtn}
         >
-          <Search size={23} strokeWidth={2} color="#FFFFFF" />
+          <Search size={23} strokeWidth={2} color={semantic.text} />
         </Pressable>
         <Pressable
           onPress={() => router.push("/blog")}
@@ -46,7 +47,7 @@ export function WebTopBar() {
           accessibilityLabel="Blog"
           style={styles.iconBtn}
         >
-          <BookOpen size={23} strokeWidth={2} color="#FFFFFF" />
+          <BookOpen size={23} strokeWidth={2} color={semantic.text} />
         </Pressable>
         <Pressable
           onPress={() => router.push("/feed/messages")}
@@ -55,7 +56,7 @@ export function WebTopBar() {
           style={styles.iconBtn}
         >
           <View style={{ position: "relative" }}>
-            <MessageCircle size={23} strokeWidth={2} color="#FFFFFF" />
+            <MessageCircle size={23} strokeWidth={2} color={semantic.text} />
             <UnreadBadge count={unreadCount} />
           </View>
         </Pressable>
@@ -76,8 +77,8 @@ const styles = StyleSheet.create({
     paddingTop: "calc(env(safe-area-inset-top) + 10px)",
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(8,10,18,0.72)",
+    borderBottomColor: color.hairline,
+    backgroundColor: glass.bg,
     backdropFilter: "saturate(170%) blur(18px)",
     WebkitBackdropFilter: "saturate(170%) blur(18px)",
   }),

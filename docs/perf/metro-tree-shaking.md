@@ -1,4 +1,4 @@
-# WS-A — Metro tree shaking: REVERTED, it produces an app that cannot boot
+# Metro tree shaking: reverted, it produces an app that cannot boot
 
 **Status 2026-08-15: tree shaking is off, the `react-native-css` patch is
 deleted, and the EAS profiles are disarmed.** An earlier revision of this
@@ -6,7 +6,7 @@ document claimed −17.48% iOS / −17.01% Android. Those numbers were measured
 against a bundle that crashes on launch. They were never real and are struck
 from the record.
 
-## What A5 found
+## What the boot test found
 
 The tree-shaken build installed on a physical iPad (iPad Pro 12.9, iOS 26.5.2)
 and died immediately:

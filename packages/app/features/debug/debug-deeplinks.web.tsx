@@ -29,6 +29,7 @@ import {
   ROUTE_REGISTRY,
 } from "@dvnt/app/lib/deep-linking";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
+import { color } from "@dvnt/app/lib/theme";
 
 const SAMPLE_URLS = [
   "https://dvntapp.live/u/mikevocalz",
@@ -135,14 +136,14 @@ export function DebugDeeplinksScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button onClick={() => router.back()} aria-label="Back" className="active:scale-95">
-          <ChevronLeft size={24} color="#fff" />
+          <ChevronLeft size={24} color={color.text} />
         </button>
         <h1 className="flex-1 text-lg font-semibold">Deep Link Tester</h1>
       </div>
@@ -165,7 +166,7 @@ export function DebugDeeplinksScreen() {
         <div className="mb-4 flex gap-3">
           <button
             onClick={handleTest}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#3FDCFF] py-3 font-semibold text-black active:scale-[0.99]"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-info py-3 font-semibold text-black active:scale-[0.99]"
           >
             <Copy size={16} color="#000" />
             Parse
@@ -173,9 +174,9 @@ export function DebugDeeplinksScreen() {
           <button
             onClick={handleNavigate}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 font-semibold text-white active:scale-[0.99]"
-            style={{ backgroundColor: "#8A40CF" }}
+            style={{ backgroundColor: color.violet }}
           >
-            <Play size={16} color="#fff" />
+            <Play size={16} color={color.text} />
             Navigate
           </button>
         </div>
@@ -188,7 +189,7 @@ export function DebugDeeplinksScreen() {
             {webPath && (
               <p className="mt-3 text-xs text-white/60">
                 Resolved web path:{" "}
-                <span className="font-mono text-[#3FDCFF]">{webPath}</span>
+                <span className="font-mono text-info">{webPath}</span>
               </p>
             )}
           </div>
@@ -236,8 +237,8 @@ export function DebugDeeplinksScreen() {
                 backgroundColor:
                   entry.auth === "public"
                     ? "rgba(74, 222, 128, 0.15)"
-                    : "rgba(138, 64, 207, 0.15)",
-                color: entry.auth === "public" ? "#4ADE80" : "#8A40CF",
+                    : `color-mix(in srgb, ${color.violet} 15%, transparent)`,
+                color: entry.auth === "public" ? "#4ADE80" : color.violet,
               }}
             >
               {entry.auth}

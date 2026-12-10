@@ -20,6 +20,7 @@ import {
   type PlanKey,
 } from "@dvnt/app/lib/subscription";
 import type { MembershipBilling } from "./billing";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /** Shared signature with the native fork. `billing` is the native IAP seam —
  *  meaningless on the web (Stripe checkout lives on /pricing), so it is
@@ -34,14 +35,14 @@ const WEB_BASE =
   "https://dvntapp.live";
 
 const C = {
-  bg: "#02030A",
+  bg: color.inkDeep,
   card: "rgba(18,20,30,0.92)",
   border: "rgba(255,255,255,0.12)",
   text: "#FAFAF9",
   muted: "rgba(231,229,228,0.66)",
-  cyan: "#3FDCFF",
-  magenta: "#FF5BFC",
-  purple: "#8A40CF",
+  cyan: semantic.info,
+  magenta: color.magenta,
+  purple: color.violet,
 };
 
 function price(cents: number) {

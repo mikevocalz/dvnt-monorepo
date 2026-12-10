@@ -173,7 +173,7 @@ export function InviteGuestsSheet({
             type="button"
             onClick={invite}
             disabled={inviting || selected.size === 0}
-            className="w-full rounded-xl bg-[#3FDCFF] py-3.5 text-sm font-bold text-[#0b0d16] transition-opacity disabled:opacity-40"
+            className="w-full rounded-xl bg-info py-3.5 text-sm font-bold text-[#0b0d16] transition-opacity disabled:opacity-40"
           >
             {inviting
               ? "Inviting…"
@@ -245,7 +245,7 @@ export function InviteGuestsSheet({
                 <span
                   className={`flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] ${
                     isSelected
-                      ? "border-[#3FDCFF] bg-[#3FDCFF]"
+                      ? "border-info bg-info"
                       : "border-white/25"
                   }`}
                 >

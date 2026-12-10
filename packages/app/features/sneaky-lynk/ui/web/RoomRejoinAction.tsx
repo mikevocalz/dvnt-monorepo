@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { RotateCcw } from "lucide-react";
 
-const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]";
+const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /**
  * Recovery for a media connection that has stopped trying. Rejoin runs the
@@ -36,7 +36,7 @@ export function RoomRejoinAction({
           startedRef.current = true;
           if (!onRejoin()) startedRef.current = false;
         }}
-        className={compact ? `flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white ${focusRing}` : `flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8] px-4 text-sm font-semibold text-[#06070d] disabled:opacity-60 ${focusRing}`}
+        className={compact ? `flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white ${focusRing}` : `flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-ink disabled:opacity-60 ${focusRing}`}
       >
         <RotateCcw size={16} aria-hidden="true" />
         {!compact && (busy ? "Rejoining…" : "Rejoin")}

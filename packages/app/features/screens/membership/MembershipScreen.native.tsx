@@ -24,7 +24,6 @@
  *                            link into the store.
  */
 import {
-  ActivityIndicator,
   Linking,
   Platform,
   Pressable,
@@ -57,16 +56,19 @@ import type {
 } from "./billing";
 import { offeringsUnavailableCopy } from "./billing";
 import { useMembershipPurchaseStore } from "./membership-purchase-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 const C = {
-  bg: "#02030A",
+  bg: color.inkDeep,
   card: "rgba(18,20,30,0.92)",
   border: "rgba(255,255,255,0.12)",
   text: "#FAFAF9",
   muted: "rgba(231,229,228,0.66)",
-  cyan: "#3FDCFF",
-  magenta: "#FF5BFC",
-  purple: "#8A40CF",
+  cyan: semantic.info,
+  magenta: color.magenta,
+  purple: color.violet,
 };
 
 const WEB_BASE =
@@ -293,7 +295,7 @@ export function MembershipScreen({ billing = null }: MembershipScreenProps) {
       {/* Activating: purchase done on the store, webhook row in flight */}
       {activatingPlanKey ? (
         <View style={styles.activatingBanner}>
-          <ActivityIndicator size="small" color={C.cyan} />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={C.cyan} label="Activating membership" style={SPINNER_FOLLOWS_PARENT} />
           <Animated.Text style={styles.activatingText}>
             Activating {PLANS[activatingPlanKey].name}… this usually takes a few
             seconds.
@@ -460,7 +462,7 @@ export function MembershipScreen({ billing = null }: MembershipScreenProps) {
                 accessibilityRole="button"
               >
                 {isPurchasing ? (
-                  <ActivityIndicator size="small" color="#0A0118" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color="#0A0118" label="Purchasing" style={SPINNER_FOLLOWS_PARENT} />
                 ) : (
                   <Animated.Text style={styles.ctaText}>
                     {ownStoreActive
@@ -499,7 +501,7 @@ export function MembershipScreen({ billing = null }: MembershipScreenProps) {
           accessibilityRole="button"
         >
           {restoring ? (
-            <ActivityIndicator size="small" color={C.cyan} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={C.cyan} label="Restoring purchases" style={SPINNER_FOLLOWS_PARENT} />
           ) : (
             <Animated.Text style={styles.restoreText}>
               Restore Purchases

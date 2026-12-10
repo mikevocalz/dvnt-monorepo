@@ -3,7 +3,9 @@
  * Form to create a new Sneaky Lynk room
  */
 
-import { View, Text, Pressable, TextInput, Switch, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, TextInput, Switch, Platform } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRouter } from "expo-router";
@@ -32,6 +34,7 @@ import { useLynkCreateScope, useLynkInviteSearch, resolveCreatedRoomId, roomInvi
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 type Invitee = {
   id: string;
@@ -89,12 +92,12 @@ function CreateLynkScreenContent() {
       creatingRef.current = false;
       setIsCreating(false);
     };
-    const removeBeforeRemove = navigation.addListener("beforeRemove", revoke);
+    // expo-router 58 dropped the `beforeRemove` event. A popped screen is
+    // still revoked: useLynkCreateScope ends its scope when it unmounts.
     const removeBlur = navigation.addListener("blur", revoke);
     const removeFocus = navigation.addListener("focus", focus);
     if (!navigation.isFocused()) revoke();
     return () => {
-      removeBeforeRemove();
       removeBlur();
       removeFocus();
     };
@@ -258,7 +261,7 @@ function CreateLynkScreenContent() {
         <View className="flex-row items-center justify-between px-4" style={DETAIL_HEADER_ROW}>
         <DetailBackButton onPress={handleBack} />
         <View className="flex-row items-center gap-2">
-          <Radio size={20} color="#FC253A" />
+          <Radio size={20} color={color.signal} />
           <Text className="text-lg font-bold text-foreground">Create Lynk</Text>
         </View>
         <View className="w-6" />
@@ -272,7 +275,7 @@ function CreateLynkScreenContent() {
         bottomOffset={40}
       >
         <View className="mb-6">
-          <Text className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#FC253A" }}>Your room, your conversation</Text>
+          <Text className="text-xs font-semibold uppercase tracking-wider" style={{ color: color.signal }}>Your room, your conversation</Text>
           <Text className="mt-2 text-2xl font-bold text-foreground">Set the tone.</Text>
           <Text className="mt-2 text-sm leading-6 text-muted-foreground">Choose who can join and how you want to connect. Your room goes live when you start.</Text>
         </View>
@@ -341,7 +344,7 @@ function CreateLynkScreenContent() {
         <View className="flex-row items-center justify-between bg-secondary rounded-xl px-4 py-4 mb-4">
           <View className="min-w-0 flex-1 flex-row items-center gap-3 pr-3">
             <View className="w-10 h-10 rounded-lg bg-primary/20 items-center justify-center">
-              <Video size={20} color="#FC253A" />
+              <Video size={20} color={color.signal} />
             </View>
             <View className="min-w-0 flex-1">
               <Text className="text-foreground font-semibold">
@@ -357,8 +360,8 @@ function CreateLynkScreenContent() {
             accessibilityLabel="Enable video"
             value={hasVideo}
             onValueChange={(value) => { draftRevisionRef.current += 1; setHasVideo(value); }}
-            trackColor={{ false: "#374151", true: "#FC253A" }}
-            thumbColor="#fff"
+            trackColor={{ false: "#374151", true: color.signal }}
+            thumbColor={color.text}
           />
         </View>
 
@@ -367,9 +370,9 @@ function CreateLynkScreenContent() {
           <View className="min-w-0 flex-1 flex-row items-center gap-3 pr-3">
             <View className="w-10 h-10 rounded-lg bg-primary/20 items-center justify-center">
               {isPublic ? (
-                <Globe size={20} color="#FC253A" />
+                <Globe size={20} color={color.signal} />
               ) : (
-                <Lock size={20} color="#FC253A" />
+                <Lock size={20} color={color.signal} />
               )}
             </View>
             <View className="min-w-0 flex-1">
@@ -388,8 +391,8 @@ function CreateLynkScreenContent() {
             accessibilityLabel="Public Lynk"
             value={isPublic}
             onValueChange={(value) => { draftRevisionRef.current += 1; setIsPublic(value); }}
-            trackColor={{ false: "#374151", true: "#FC253A" }}
-            thumbColor="#fff"
+            trackColor={{ false: "#374151", true: color.signal }}
+            thumbColor={color.text}
           />
         </View>
 
@@ -400,7 +403,7 @@ function CreateLynkScreenContent() {
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-3 flex-1">
               <View className="w-10 h-10 rounded-lg bg-primary/20 items-center justify-center">
-                <Smartphone size={20} color="#FC253A" />
+                <Smartphone size={20} color={color.signal} />
               </View>
               <View className="flex-1">
                 <Text className="text-foreground font-semibold">
@@ -416,8 +419,8 @@ function CreateLynkScreenContent() {
               accessibilityLabel="App-only room"
               value={appOnly}
               onValueChange={(value) => { draftRevisionRef.current += 1; setAppOnly(value); }}
-              trackColor={{ false: "#374151", true: "#FC253A" }}
-              thumbColor="#fff"
+              trackColor={{ false: "#374151", true: color.signal }}
+              thumbColor={color.text}
             />
           </View>
           {appOnly ? (
@@ -506,7 +509,7 @@ function CreateLynkScreenContent() {
                         @{user.username}
                       </Text>
                     </View>
-                    <Plus size={16} color="#FC253A" />
+                    <Plus size={16} color={color.signal} />
                   </Pressable>
                 ))}
               </View>
@@ -534,7 +537,7 @@ function CreateLynkScreenContent() {
             isCreating || !title.trim() ? "bg-primary/50" : "bg-primary"
           }`}
         >
-          {isCreating && <ActivityIndicator color="#fff" size="small" />}
+          {isCreating && <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Starting your Lynk" style={SPINNER_FOLLOWS_PARENT} />}
           <Text className="text-white font-bold text-base">
             {isCreating ? "Starting your Lynk…" : "Start Lynk"}
           </Text>

@@ -34,11 +34,12 @@ import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 import type { Post } from "@dvnt/app/lib/types";
 import { useEditPostStore } from "./edit-post-store";
 import { ownsContent } from "@dvnt/app/lib/profile/same-user";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const MAX_CAPTION = MAX_CAPTION_LENGTH;
 
 const inputCls =
-  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/60";
+  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-info/60";
 
 export function EditPostScreen() {
   const params = useParams();
@@ -180,7 +181,7 @@ export function EditPostScreen() {
   // ── Loading ──
   if (isLoading || isPlaceholderData || (post && !hydrated)) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-background text-white flex items-center justify-center">
         <span className="text-sm text-white/50">Loading post…</span>
       </div>
     );
@@ -189,7 +190,7 @@ export function EditPostScreen() {
   // ── Error / not found ──
   if (isError || !post) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col items-center justify-center gap-3 px-6">
+      <div className="min-h-[100dvh] bg-background text-white flex flex-col items-center justify-center gap-3 px-6">
         <AlertCircle size={32} className="text-red-400" />
         <span className="text-sm text-white/60 text-center">
           This post may have been deleted or is unavailable.
@@ -207,7 +208,7 @@ export function EditPostScreen() {
   // ── Author-only guard ──
   if (!isOwner) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col items-center justify-center gap-3 px-6">
+      <div className="min-h-[100dvh] bg-background text-white flex flex-col items-center justify-center gap-3 px-6">
         <AlertCircle size={32} className="text-red-400" />
         <span className="text-sm text-white/60 text-center">
           You can only edit your own posts.
@@ -229,10 +230,10 @@ export function EditPostScreen() {
   const activeSlide = s.textSlides[s.activeSlideIndex] ?? s.textSlides[0] ?? "";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-background/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -246,7 +247,7 @@ export function EditPostScreen() {
         <button
           onClick={handleSave}
           disabled={!isDirty || captionOverLimit || updateMutation.isPending}
-          className="text-[16px] font-semibold text-[#3FDCFF] disabled:text-white/40"
+          className="text-[16px] font-semibold text-info disabled:text-white/40"
         >
           {updateMutation.isPending ? "Saving…" : "Save"}
         </button>
@@ -276,7 +277,7 @@ export function EditPostScreen() {
                       />
                       <span className="absolute inset-0 flex items-center justify-center bg-black/30">
                         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20">
-                          <Play size={24} color="#fff" fill="#fff" />
+                          <Play size={24} color={color.text} fill={color.text} />
                         </span>
                       </span>
                     </>
@@ -332,7 +333,7 @@ export function EditPostScreen() {
                     onClick={() => s.setActiveSlideIndex(index)}
                     className={`w-[76px] shrink-0 rounded-2xl border px-2.5 py-2.5 text-left ${
                       isActive
-                        ? "border-[#3FDCFF]/40 bg-[#3FDCFF]/18"
+                        ? "border-info/40 bg-info/18"
                         : "border-white/8 bg-white/4"
                     }`}
                   >
@@ -379,7 +380,7 @@ export function EditPostScreen() {
                 {MAX_CAPTION.toLocaleString()}
               </span>
               {captionMetrics.hashtags.length > 0 ? (
-                <span className="text-xs text-[#3FDCFF]/60">
+                <span className="text-xs text-info/60">
                   {captionMetrics.hashtags.length} hashtags
                 </span>
               ) : null}
@@ -446,7 +447,7 @@ export function EditPostScreen() {
                 >
                   <Flame
                     size={18}
-                    color={s.isNSFW ? "#ef4444" : "rgba(255,255,255,0.4)"}
+                    color={s.isNSFW ? semantic.danger : color.textFaint}
                   />
                 </span>
                 <span className="flex flex-col">

@@ -25,7 +25,7 @@ export default function GameNightRoomsListScreen() {
     </View>
     {error ? <Text className="mb-3 text-red-500">{error}</Text> : null}
     <FlatList data={rooms} keyExtractor={(r) => r.roomCode} refreshing={refreshing} onRefresh={load}
-      ListEmptyComponent={!refreshing ? <Text className="py-12 text-center text-muted-foreground">No open tables yet.</Text> : null}
+      ListEmptyComponent={!refreshing ? <Text className="py-12 text-center text-muted-foreground">No open tables yet.</Text> : undefined}
       renderItem={({item}) => <Pressable className="mb-3 rounded-2xl border border-border bg-secondary p-4" onPress={() => router.push(`/(protected)/game-night/join?code=${item.roomCode}` as never)}>
         <View className="flex-row justify-between"><Text className="text-lg font-bold text-foreground">{item.hostName ?? "A player"}'s table</Text><Text className="font-bold text-primary">{item.status === "playing" ? "Watch" : "Join"}</Text></View>
         <Text className="mt-2 text-muted-foreground">{item.playerCount}/4 players · {item.watcherCount} watching · {item.roomCode}</Text>

@@ -83,7 +83,7 @@ import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
-import { Alert } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { TagOverlayViewer } from "@dvnt/app/features/tags";
 // Galeria's native gestureRecognizer doesn't fire on iOS 26 — the
 // MediaLightbox drop-in matches Galeria's API (urls + .Image namespace)
@@ -117,6 +117,7 @@ import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { useMediaFrameStore } from "@dvnt/app/lib/stores/media-frame-store";
 import { ownsContent } from "@dvnt/app/lib/profile/same-user";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Fallbacks only. Read at module scope, `Dimensions.get` freezes at the width
@@ -243,7 +244,7 @@ function PostDetailActionBar({
         fontSize: variant === "glass" ? 12 : 11,
         color:
           variant === "glass"
-            ? "rgba(255,255,255,0.6)"
+            ? color.textDim
             : "rgba(226,232,240,0.62)",
         fontWeight: "700",
         textTransform: "uppercase",
@@ -282,8 +283,8 @@ function PostDetailActionBar({
         />
       )}
 
-      <Pressable hitSlop={8} onPress={onShare}>
-        <Send size={variant === "glass" ? 22 : 20} color="#fff" />
+      <Pressable accessibilityRole="button" accessibilityLabel="Share post" hitSlop={8} onPress={onShare}>
+        <Send size={variant === "glass" ? 22 : 20} color={color.text} />
       </Pressable>
 
       {variant === "glass" && (
@@ -296,11 +297,11 @@ function PostDetailActionBar({
         />
       )}
 
-      <Pressable hitSlop={8} onPress={onBookmark}>
+      <Pressable accessibilityRole="button" accessibilityLabel={isBookmarked ? "Remove bookmark" : "Bookmark post"} hitSlop={8} onPress={onBookmark}>
         <Bookmark
           size={variant === "glass" ? 22 : 20}
-          color={isBookmarked ? "#3FDCFF" : "#fff"}
-          fill={isBookmarked ? "#3FDCFF" : "none"}
+          color={isBookmarked ? semantic.info : color.text}
+          fill={isBookmarked ? semantic.info : "none"}
         />
       </Pressable>
     </>
@@ -478,7 +479,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
           <Text className="text-muted-foreground">Video unavailable</Text>
         </View>
       ) : (
-        <Pressable onPress={togglePlayPause} style={{ flex: 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={isPlaying ? "Pause video" : "Play video"} onPress={togglePlayPause} style={{ flex: 1 }}>
           <VideoView
             player={player}
             style={{ width: "100%", height: "100%" }}
@@ -508,7 +509,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
                   justifyContent: "center",
                 }}
               >
-                <Play size={28} color="#fff" fill="#fff" />
+                <Play size={28} color={color.text} fill={color.text} />
               </View>
             </View>
           )}
@@ -517,6 +518,8 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
 
       {/* Mute toggle - only show for videos */}
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isMuted ? "Unmute video" : "Mute video"}
         onPress={toggleMute}
         style={{
           display: hasVideo ? "flex" : "none",
@@ -538,9 +541,9 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
           }}
         >
           {isMuted ? (
-            <VolumeX size={16} color="#fff" />
+            <VolumeX size={16} color={color.text} />
           ) : (
-            <Volume2 size={16} color="#fff" />
+            <Volume2 size={16} color={color.text} />
           )}
         </View>
       </Pressable>
@@ -558,7 +561,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
         hitSlop={12}
       >
         <DVNTLiquidGlassIconButton size={36}>
-          <Maximize2 size={17} color="#fff" />
+          <Maximize2 size={17} color={color.text} />
         </DVNTLiquidGlassIconButton>
       </Pressable>
 
@@ -585,7 +588,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
       >
         <StatusBar hidden />
         <View style={{ flex: 1, backgroundColor: "#000" }}>
-          <Pressable onPress={togglePlayPause} style={{ flex: 1 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={isPlaying ? "Pause video" : "Play video"} onPress={togglePlayPause} style={{ flex: 1 }}>
             <VideoView
               player={player}
               style={{ flex: 1 }}
@@ -614,7 +617,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
                     justifyContent: "center",
                   }}
                 >
-                  <Play size={28} color="#fff" fill="#fff" />
+                  <Play size={28} color={color.text} fill={color.text} />
                 </View>
               </View>
             )}
@@ -645,7 +648,7 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
             hitSlop={16}
           >
             <DVNTLiquidGlassIconButton size={42}>
-              <Minimize2 size={20} color="#fff" />
+              <Minimize2 size={20} color={color.text} />
             </DVNTLiquidGlassIconButton>
           </Pressable>
           {/* Mute */}
@@ -656,9 +659,9 @@ function PostVideoPlayer({ postId, url, playbackEnabled }: {
           >
             <DVNTLiquidGlassIconButton size={42}>
               {isMuted ? (
-                <VolumeX size={20} color="#fff" />
+                <VolumeX size={20} color={color.text} />
               ) : (
-                <Volume2 size={20} color="#fff" />
+                <Volume2 size={20} color={color.text} />
               )}
             </DVNTLiquidGlassIconButton>
           </Pressable>
@@ -1057,23 +1060,22 @@ function PostDetailScreenContent() {
 
   const handleActionDelete = useCallback(() => {
     if (!postId) return;
-    Alert.alert("Delete Post", "Are you sure you want to delete this post?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          deletePostMutation.mutate(postId, {
-            onSuccess: () => {
-              showToast("success", "Deleted", "Post deleted");
-              router.back();
-            },
-            onError: () => showToast("error", "Error", "Failed to delete post"),
-          });
-          setShowActionSheet(false);
+    void confirm({
+      title: "Delete Post",
+      message: "Are you sure you want to delete this post?",
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) return;
+      deletePostMutation.mutate(postId, {
+        onSuccess: () => {
+          showToast("success", "Deleted", "Post deleted");
+          router.back();
         },
-      },
-    ]);
+        onError: () => showToast("error", "Error", "Failed to delete post"),
+      });
+      setShowActionSheet(false);
+    });
   }, [postId, deletePostMutation, showToast, router]);
 
   // CRITICAL: Compute all derived values and useMemo BEFORE early returns
@@ -1437,7 +1439,7 @@ function PostDetailScreenContent() {
           accessibilityLabel="More options"
         >
           <DVNTLiquidGlassIconButton size={40}>
-            <MoreHorizontal size={20} color="#fff" />
+            <MoreHorizontal size={20} color={color.text} />
           </DVNTLiquidGlassIconButton>
         </Pressable>
       </View>
@@ -1468,7 +1470,7 @@ function PostDetailScreenContent() {
           {/* Header */}
           <View className="flex-row items-center justify-between p-4 bg-card">
             <View className="flex-row items-center gap-3">
-              <Pressable onPress={handleProfilePress}>
+              <Pressable accessibilityRole="button" accessibilityLabel="View author's profile" onPress={handleProfilePress}>
                 <Avatar
                   uri={safePost.author?.avatar}
                   username={safePost.author?.username || "User"}
@@ -1818,6 +1820,8 @@ function PostDetailScreenContent() {
                   {/* Main comment */}
                   <View className="flex-row gap-3">
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={comment.username ? `View ${comment.username}'s profile` : "View profile"}
                       onPress={() => {
                         if (!comment.username) return;
                         router.push(`/(protected)/profile/${comment.username}`);
@@ -1891,6 +1895,8 @@ function PostDetailScreenContent() {
                               className="mb-2 flex-row gap-2"
                             >
                               <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={reply.username ? `View ${reply.username}'s profile` : "View profile"}
                                 onPress={() => {
                                   if (!reply.username) return;
                                   router.push(

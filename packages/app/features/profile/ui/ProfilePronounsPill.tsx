@@ -1,4 +1,5 @@
 import { View, Text } from "react-native";
+import { color } from "@dvnt/app/lib/theme";
 
 interface ProfilePronounsPillProps {
   pronouns?: string | null;
@@ -21,7 +22,7 @@ export function ProfilePronounsPill({
         paddingVertical: 5,
         borderRadius: 10,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.1)",
+        borderColor: color.hairline,
         backgroundColor: "rgba(255,255,255,0.05)",
       }}
     >

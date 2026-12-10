@@ -3,12 +3,14 @@ import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
+  Platform,
   Pressable,
-  ActivityIndicator,
   StyleSheet,
   TextInput,
   useWindowDimensions,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import BottomSheet, {
   BottomSheetView,
   BottomSheetFlatList,
@@ -28,6 +30,7 @@ import {
   SHEET_BOTTOM_INSET,
 } from "@dvnt/app/lib/ui/sheet-metrics";
 import type { Conversation } from "@dvnt/app/lib/api/messages";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface ShareToInboxSheetProps {
   visible: boolean;
@@ -178,12 +181,17 @@ export function ShareToInboxSheet({
           </Text>
         </View>
         {sendingTo === item.id ? (
-          <ActivityIndicator size="small" color={colors.primary} />
+          <Spinner
+            size={smallSpinnerSize(Platform.OS)}
+            color={colors.primary}
+            label="Sending"
+            style={styles.spinner}
+          />
         ) : (
           <View
             style={[styles.sendButton, { backgroundColor: colors.primary }]}
           >
-            <Send size={16} color="#fff" />
+            <Send size={16} color={semantic.text} />
           </View>
         )}
       </Pressable>
@@ -233,6 +241,8 @@ export function ShareToInboxSheet({
             Share to...
           </Text>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
             onPress={() => bottomSheetRef.current?.close()}
             hitSlop={12}
             style={styles.closeButton}
@@ -258,7 +268,12 @@ export function ShareToInboxSheet({
         {/* Content */}
         {isLoading ? (
           <BottomSheetView style={styles.centered}>
-            <ActivityIndicator size="small" color={colors.primary} />
+            <Spinner
+              size={smallSpinnerSize(Platform.OS)}
+              color={colors.primary}
+              label="Loading conversations"
+              style={styles.spinner}
+            />
           </BottomSheetView>
         ) : filtered.length === 0 ? (
           <BottomSheetView style={styles.centered}>
@@ -345,6 +360,11 @@ const styles = StyleSheet.create({
   sheetContainer: {
     overflow: "hidden",
     borderRadius: 24,
+  },
+  // Tron's native Spinner pins itself to the start of the cross axis; this
+  // hands alignment back to the parent, as ActivityIndicator left it.
+  spinner: {
+    alignSelf: "auto",
   },
   centered: {
     alignItems: "center",

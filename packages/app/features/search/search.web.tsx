@@ -64,6 +64,7 @@ import {
   TEXT_POST_THEMES,
 } from "@dvnt/app/lib/posts/text-post";
 import type { Post } from "@dvnt/app/lib/types";
+import { color } from "@dvnt/app/lib/theme";
 
 const CYAN = "#3FDCFF";
 
@@ -183,9 +184,9 @@ function UnlockedPostTile({ post, big = false }: { post: Post; big?: boolean }) 
       {showVideoBadge || isCarousel ? (
         <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-lg bg-black/50 backdrop-blur-sm">
           {showVideoBadge ? (
-            <Play size={12} color="#fff" fill="#fff" />
+            <Play size={12} color={color.text} fill={color.text} />
           ) : (
-            <Grid3x3 size={12} color="#fff" />
+            <Grid3x3 size={12} color={color.text} />
           )}
         </span>
       ) : null}
@@ -440,10 +441,10 @@ export function SearchScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       {/* Sticky header with search input */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-background/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -451,7 +452,7 @@ export function SearchScreen() {
           aria-label="Back"
           className="shrink-0 active:scale-95"
         >
-          <ArrowLeft size={24} color="#fff" />
+          <ArrowLeft size={24} color={color.text} />
         </button>
         <div className="flex flex-1 items-center gap-2 rounded-xl bg-white/8 px-3 focus-within:ring-2 focus-within:ring-cyan-400">
           <Search size={20} color="#999" />
@@ -485,7 +486,7 @@ export function SearchScreen() {
             <div>
               <div className="mb-3 border-b border-white/8 pb-4">
                 <div className="flex items-center gap-2">
-                  <Hash size={20} color="#fff" />
+                  <Hash size={20} color={color.text} />
                   <h2 className="text-lg font-semibold text-white">
                     {searchQuery}
                   </h2>
@@ -551,7 +552,7 @@ export function SearchScreen() {
             {trendingTags.length > 0 ? (
               <section className="mb-6">
                 <div className="mb-3 flex items-center gap-2.5 px-1">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5BFC]/14 text-[#FF8BE3]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-magenta/14 text-[#FF8BE3]">
                     <Hash size={18} />
                   </span>
                   <div className="min-w-0">

@@ -6,6 +6,9 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { URL } from "node:url";
 import { completeNativeTicketCheckout } from "./native-checkout-outcome.ts";
+import { color as palette, semantic } from "../theme/tokens.ts";
+import { smallSpinnerSize } from "../../components/spinner-size.ts";
+import { SPINNER_AS_INDICATOR } from "../../features/events/ui/spinner-layout.ts";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -316,7 +319,12 @@ test("actual native CTA replaces buying with read-only recovery, including exist
       View: "View",
       Pressable: "Pressable",
       Text: "Text",
-      ActivityIndicator: "ActivityIndicator",
+      Spinner: "Spinner",
+      smallSpinnerSize,
+      SPINNER_AS_INDICATOR,
+      Platform: { OS: "ios" },
+      palette,
+      semantic,
       Clock: "Clock",
     };
     vm.runInNewContext(ctaCode, context);
@@ -335,6 +343,13 @@ test("actual native CTA replaces buying with read-only recovery, including exist
       assert.equal(children.type, "Pressable");
       assert.equal(children.props.onPress, onGetTickets);
       assert.equal(children.props.disabled, isCheckingOut);
+      const mark = children.props.children[0];
+      assert.equal(mark.type, isCheckingOut ? "Spinner" : "Clock");
+      // The busy mark is announced in words, and sized to the indicator it replaced.
+      if (isCheckingOut) {
+        assert.equal(mark.props.label, "Confirming tickets");
+        assert.equal(mark.props.size, "md");
+      }
       assert.equal(
         children.props.children[1].props.children,
         isCheckingOut ? "Confirming tickets..." : "Check ticket status",

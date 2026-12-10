@@ -22,6 +22,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { SheetHeader } from "@dvnt/app/components/ui/sheet-header";
 import { CommentComposerFooter } from "@dvnt/app/features/comments";
@@ -48,17 +49,18 @@ import {
 } from "../api/comments";
 
 import { useRoomChat } from "../hooks/useRoomChat";
+import { color, semantic } from "../../../lib/theme/tokens";
 
 // ── Constants ────────────────────────────────────────────────────────
 
 const REACTION_EMOJIS = ["😂", "😢", "😊", "😈", "🥵", "💝"];
 const BUBBLE_BG = "rgba(255,255,255,0.06)";
 const BUBBLE_OWN_BG = "rgba(55,158,216,0.10)";
-const BORDER = "rgba(255,255,255,0.08)";
+const BORDER = color.surface2;
 const TEXT_PRIMARY = "#F9FAFB";
 const TEXT_SECONDARY = "#9CA3AF";
 const TEXT_TERTIARY = "#9BA1B2";
-const ACCENT = "#379ED8";
+const ACCENT = semantic.primary;
 const PANEL_BG = "#1D1D21";
 const SHEET_BG = "#0D1019";
 
@@ -453,7 +455,7 @@ export function ChatSheet({
   enabled = true,
 }: ChatSheetProps) {
   const sheetRef = useRef<React.ComponentRef<typeof TrueSheetComponent>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<any>(null);
 
   const [inputText, setInputText] = useState("");
@@ -692,7 +694,7 @@ export function ChatSheet({
       detents={[0.72, 0.92]}
       cornerRadius={24}
       grabber
-      grabberOptions={{ width: 44, height: 6, topMargin: 10, color: "#FFFFFF" }}
+      grabberOptions={{ width: 44, height: 6, topMargin: 10, color: color.text }}
       scrollable
       scrollableOptions={
         {
@@ -704,7 +706,7 @@ export function ChatSheet({
       onDismiss={onClose}
       header={
         <View>
-        {chatError ? <Text accessibilityRole="alert" style={{ color: "#FC253A", padding: 12 }}>{chatError}</Text> : null}
+        {chatError ? <Text accessibilityRole="alert" style={{ color: color.signal, padding: 12 }}>{chatError}</Text> : null}
       <SheetHeader
           title={`Room chat${comments.length > 0 ? ` (${comments.length})` : ""}`}
           onClose={handleRequestClose}

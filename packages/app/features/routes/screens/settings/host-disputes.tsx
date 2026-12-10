@@ -24,6 +24,8 @@ import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -43,7 +45,7 @@ const DISPUTE_STATUS_CONFIG: Record<
 > = {
   needs_response: {
     bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
+    text: semantic.danger,
     label: "Needs Response",
   },
   warning_needs_response: {
@@ -63,12 +65,12 @@ const DISPUTE_STATUS_CONFIG: Record<
   },
   won: {
     bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
+    text: semantic.success,
     label: "Won",
   },
   lost: {
     bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
+    text: semantic.danger,
     label: "Lost",
   },
   charge_refunded: {
@@ -94,10 +96,10 @@ export default function HostDisputesScreen() {
       title: "Disputes",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -130,7 +132,7 @@ export default function HostDisputesScreen() {
   }, [loadDisputes]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {hostDisputesLoading && hostDisputes.length === 0 && (
         <PaymentsListSkeleton rows={4} />
       )}
@@ -166,7 +168,7 @@ export default function HostDisputesScreen() {
           refreshing={hostDisputesLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -206,7 +208,7 @@ function DisputeCard({ dispute, index }: { dispute: Dispute; index: number }) {
 
         {dispute.actionRequired && (
           <View className="flex-row items-center gap-2 bg-destructive/10 rounded-xl p-3 mt-1">
-            <AlertTriangle size={14} color="#EF4444" />
+            <AlertTriangle size={14} color={semantic.danger} />
             <Text className="text-xs text-destructive font-sans-semibold flex-1">
               {dispute.actionDescription || "Response required"}
             </Text>

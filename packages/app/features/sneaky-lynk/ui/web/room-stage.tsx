@@ -155,7 +155,7 @@ export function VideoTile({
       />
       {playbackBlocked ? (
         <div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center p-2 pb-8">
-          <button type="button" aria-label="Show my video" onClick={() => retryPlayback.current?.()} className="pointer-events-auto min-h-11 rounded-lg bg-[#06070D]/90 px-3 py-2 text-center text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">
+          <button type="button" aria-label="Show my video" onClick={() => retryPlayback.current?.()} className="pointer-events-auto min-h-11 rounded-lg bg-ink/90 px-3 py-2 text-center text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             Show my video
           </button>
         </div>
@@ -164,7 +164,7 @@ export function VideoTile({
   );
 }
 
-const DOCK_KEY = "flex h-12 w-11 min-[360px]:w-12 sm:w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] leading-3 font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8] [&>svg]:size-[19px]";
+const DOCK_KEY = "flex h-12 w-11 min-[360px]:w-12 sm:w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] leading-3 font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>svg]:size-[19px]";
 
 export function ControlButton({
   onClick,
@@ -191,7 +191,7 @@ export function ControlButton({
     : off
       ? "bg-white/8 text-white/75 hover:bg-white/15"
       : active
-        ? "bg-[#379ED8]/20 text-white ring-1 ring-inset ring-[#379ED8]/45 hover:bg-[#379ED8]/25"
+        ? "bg-primary/20 text-white ring-1 ring-inset ring-primary/45 hover:bg-primary/25"
         : "bg-white/10 hover:bg-white/20";
   return (
     <button
@@ -276,7 +276,7 @@ export function ReactionBar({ onSend }: { onSend: (emoji: string) => void }) {
           type="button"
           onClick={() => onSend(emoji)}
           aria-label={`React ${emoji}`}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-transform hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
           {emoji}
         </button>
@@ -326,7 +326,7 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
         aria-controls={open ? paletteId : undefined}
         title="Reactions"
         onClick={() => setOpen((value) => !value)}
-        className={`${DOCK_KEY} ${open ? "bg-[#379ED8]/20" : "bg-white/10 hover:bg-white/20"}`}
+        className={`${DOCK_KEY} ${open ? "bg-primary/20" : "bg-white/10 hover:bg-white/20"}`}
       ><Smile aria-hidden="true" /><span aria-hidden="true">React</span></button>
       {open ? (
         <div ref={paletteRef} id={paletteId} role="group" aria-label="Choose a reaction" className="absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[calc(100%-16px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#090b15] p-1">
@@ -388,7 +388,7 @@ export function TimeUpDialog({
         <button
           type="button"
           onClick={onUpgrade}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           style={{ backgroundColor: PURPLE }}
         >
           <Zap size={16} aria-hidden="true" /> Upgrade plan
@@ -396,7 +396,7 @@ export function TimeUpDialog({
         <button
           type="button"
           onClick={onLeave}
-          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]"
+          className="mt-3 w-full rounded-lg bg-white/8 py-3.5 font-semibold text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           Leave Lynk
         </button>
@@ -504,7 +504,7 @@ export function StageTile({
             aria-pressed={fitVideo}
             title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
             onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-primary/50 bg-ink/90 text-primary" : "border-white/15 bg-ink/80 text-white hover:bg-ink"}`}
           >
             {fitVideo ? "Fill" : "Fit"}
           </button>
@@ -515,7 +515,7 @@ export function StageTile({
             aria-label={`Rotate ${tile.name}'s video clockwise`}
             title="Video sideways? Rotate 90°"
             onClick={() => setRotation((angle) => (angle + 90) % 360)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-ink/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-ink focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${TILE_CONTROL_REVEAL}`}
           >
             <RotateCw size={16} aria-hidden="true" />
           </button>
@@ -538,7 +538,7 @@ export function StageTile({
       // Cyan rather than signal — someone talking is not an alert.
       className={`group/tile relative h-full min-h-0 w-full overflow-hidden rounded-2xl border bg-[#0b0d14] text-white transition-[box-shadow,border-color] duration-200 motion-reduce:transition-none ${
         tile.isSpeaking
-          ? "border-[#379ED8]/70 shadow-[0_0_0_2px_rgba(55,158,216,0.45)]"
+          ? "border-primary/70 shadow-[0_0_0_2px_rgba(55,158,216,0.45)]"
           : "border-white/8"
       }`}
     >
@@ -580,9 +580,9 @@ export function StageTile({
               if (controlsOpen) event.currentTarget.blur();
               onToggleControls(compactControls);
             }}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
+            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-primary/50 bg-ink/90 text-primary" : "border-white/15 bg-ink/80 text-white"}`}>
               <Ellipsis size={16} aria-hidden="true" />
             </span>
           </button>
@@ -602,7 +602,7 @@ export function StageTile({
             and a host mute is delivered only to the member it locks. */}
         {tile.isLocal && !tile.isMicOn ? (
           <span
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#06070D]/90"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-ink/90"
             role="img"
             aria-label={`${tile.name} is muted`}
           >
@@ -611,7 +611,7 @@ export function StageTile({
         ) : null}
         {!tile.isLocal && tile.isHandRaised ? (
           <span
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#FF5BFC]/50 bg-[#06070D]/90 text-[#FF5BFC]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-magenta/50 bg-ink/90 text-magenta"
             role="img"
             aria-label={`${tile.name} raised their hand`}
           >
@@ -619,9 +619,9 @@ export function StageTile({
           </span>
         ) : null}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#02030A] via-[#02030A]/85 to-transparent px-2 pb-2 pt-6">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-deep via-ink-deep/85 to-transparent px-2 pb-2 pt-6">
         <div className="flex min-w-0 items-center gap-1.5">
-          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-[#379ED8]"><Mic size={13} aria-hidden="true" /></span> : null}
+          {tile.isSpeaking ? <span role="img" aria-label={`${tile.name} is speaking`} className="shrink-0 text-primary"><Mic size={13} aria-hidden="true" /></span> : null}
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-4" title={tile.name}>{tile.name}</span>
           {tile.isLocal && tile.name !== "You" ? <span className="shrink-0 text-[11px] text-white/70">You</span> : null}
           {tile.isHost || tile.isCoHost ? (

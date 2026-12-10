@@ -1,52 +1,61 @@
-import { View, Text } from "react-native";
+import type { ReactNode } from "react";
+import { View } from "react-native";
 import { type LucideIcon } from "lucide-react-native";
+import { EmptyState as TronEmptyState } from "@nyc-tron/ui/components/feedback/EmptyState";
+
+import { semantic } from "@dvnt/app/lib/theme/tokens";
+
+import { EMPTY_STATE_CLASSES, emptyStatePadding, glowColor } from "./empty-state-model";
 
 interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
   description?: string;
-  action?: React.ReactNode;
-  /** Optional accent color for the icon glow (defaults to primary-ish blue) */
+  action?: ReactNode;
+  /** Icon and glow colour. Defaults to the primary token. */
   accent?: string;
   /** Compact variant for inline usage (less padding) */
   compact?: boolean;
 }
 
+/**
+ * DVNT's EmptyState on NYC-Tron UI's. Tron supplies the structure and the
+ * title's heading role; the glowing icon badge stays DVNT's.
+ *
+ * PLATFORM BEHAVIOR: iOS and Android only. Web resolves ./empty-state.web.tsx.
+ */
 export function EmptyState({
   icon: Icon,
   title,
   description,
   action,
-  accent = "#3b82f6",
+  accent = semantic.primary,
   compact = false,
 }: EmptyStateProps) {
   return (
-    <View
-      className="flex-1 items-center justify-center px-8"
-      style={{ paddingVertical: compact ? 32 : 64 }}
-    >
-      {/* Icon with subtle glow ring */}
-      <View className="items-center justify-center mb-6">
-        <View
-          className="absolute w-28 h-28 rounded-full"
-          style={{ backgroundColor: `${accent}08` }}
-        />
-        <View
-          className="w-20 h-20 rounded-full items-center justify-center"
-          style={{ backgroundColor: `${accent}12` }}
-        >
-          <Icon size={36} color={accent} strokeWidth={1.5} />
+    <TronEmptyState
+      unstyled
+      title={title}
+      description={description}
+      className={EMPTY_STATE_CLASSES.root}
+      titleClassName={EMPTY_STATE_CLASSES.title}
+      descriptionClassName={EMPTY_STATE_CLASSES.description}
+      style={{ paddingVertical: emptyStatePadding(compact) }}
+      icon={
+        <View className="mb-6 items-center justify-center">
+          <View
+            className="absolute h-28 w-28 rounded-full"
+            style={{ backgroundColor: glowColor(accent, "08") }}
+          />
+          <View
+            className="h-20 w-20 items-center justify-center rounded-full"
+            style={{ backgroundColor: glowColor(accent, "12") }}
+          >
+            <Icon size={36} color={accent} strokeWidth={1.5} />
+          </View>
         </View>
-      </View>
-      <Text className="text-xl font-semibold text-foreground text-center mb-2">
-        {title}
-      </Text>
-      {description && (
-        <Text className="text-muted-foreground text-center text-base leading-6 max-w-[280px]">
-          {description}
-        </Text>
-      )}
-      {action && <View className="mt-6">{action}</View>}
-    </View>
+      }
+      action={action ? <View className={EMPTY_STATE_CLASSES.action}>{action}</View> : undefined}
+    />
   );
 }

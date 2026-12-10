@@ -11,6 +11,14 @@
 @source "../../packages/app/lib/**/*.{ts,tsx,js,jsx}";
 @source "../../packages/app/src/**/*.{ts,tsx,js,jsx}";
 @source "../../packages/ui/src/**/*.{ts,tsx,js,jsx}";
+/* NYC-Tron ships compiled JS only; its class names live in dist. node-linker is
+   hoisted, so the packages sit in the repo-root node_modules. */
+@source "../../node_modules/@nyc-tron/ui/dist/components";
+@source "../../node_modules/@nyc-tron/expo-controls/dist";
+@source "../../node_modules/@nyc-tron/panes/dist";
+
+/* Colour and radius tokens, shared with apps/web. */
+@import "../../packages/app/theme/tron-tokens.css";
 
 @theme {
   /* Fonts */
@@ -45,30 +53,6 @@
   --text-micro--letter-spacing: 0.3px;
   --text-micro--font-weight: 600;
 
-  /* Semantic colors (resolved from CSS vars set in :root) */
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-accent-cyan: hsl(var(--accent-cyan));
-  --color-accent-vip-soft: hsl(var(--accent-vip-soft));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-purple: hsl(var(--purple));
-
   /* Border radius */
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
@@ -80,51 +64,7 @@
 
 @layer base {
   :root {
-    /* Brand Colors */
-    --primary: 199 88% 54%;
-    --accent: 304 100% 68%;
-    --purple: 267 55% 53%;
-
-    /* Tier-Accent Semantic Aliases — see lib/theme/tier-colors.ts */
-    --accent-cyan: 191 100% 62%;     /* #3FDCFF — free tier */
-    --accent-vip-soft: 270 89% 75%;  /* #C084FC — VIP highlight variant */
-
-    /* Base Colors */
-    --background: 0 0% 0%;
-    --foreground: 0 0% 100%;
-
-    /* Muted Colors */
-    --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 64%;
-
-    /* Border & Input */
-    --border: 0 0% 15%;
-    --input: 0 0% 15%;
-    --ring: 199 88% 54%;
-
-    /* Card */
-    --card: 0 0% 0%;
-    --card-foreground: 0 0% 100%;
-
-    /* Popover */
-    --popover: 0 0% 0%;
-    --popover-foreground: 0 0% 100%;
-
-    /* Primary */
-    --primary-foreground: 0 0% 100%;
-
-    /* Secondary */
-    --secondary: 0 0% 10%;
-    --secondary-foreground: 0 0% 100%;
-
-    /* Accent */
-    --accent-foreground: 0 0% 100%;
-
-    /* Destructive */
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-
-    /* Radius */
+    /* Radius base for rounded-lg / -md / -sm above. */
     --radius: 0.5rem;
   }
 }

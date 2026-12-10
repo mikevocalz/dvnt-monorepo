@@ -9,6 +9,12 @@
  * Route: /(protected)/events/[id]/promo-codes
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import {
@@ -17,9 +23,9 @@ import {
   Pressable,
   TextInput,
   ActivityIndicator,
-  Alert,
   ScrollView,
   RefreshControl,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -184,37 +190,31 @@ function PromoCodesScreenContent() {
     }
   };
 
-  const handleDelete = (promoId: string, code: string) => {
+  const handleDelete = async (promoId: string, code: string) => {
     if (!mayRevoke) return;
-    Alert.alert(
-      "Delete Promo Code",
-      `Delete "${code}"? This cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await assertPermission(true);
-              const { data, error } = await invokeEdge<{ ok: boolean; error?: string }>(
-                "manage-promo-code",
-                { action: "delete", promo_id: promoId },
-              );
-              if (error) throw new Error(error.message);
-              if (!data?.ok) {
-                throw new Error(data?.error || "Failed to delete promo code");
-              }
-              setPromoCodes((prev) => prev.filter((p) => p.id !== promoId));
-              showToast("success", "Deleted", `Promo code "${code}" deleted`);
-            } catch (err: any) {
-              console.error("[PromoCodes] Delete error:", err);
-              showToast("error", "Error", err?.message || "Failed to delete promo code");
-            }
-          },
-        },
-      ],
-    );
+    const confirmed = await confirm({
+      title: "Delete Promo Code",
+      message: `Delete "${code}"? This cannot be undone.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    try {
+      await assertPermission(true);
+      const { data, error } = await invokeEdge<{ ok: boolean; error?: string }>(
+        "manage-promo-code",
+        { action: "delete", promo_id: promoId },
+      );
+      if (error) throw new Error(error.message);
+      if (!data?.ok) {
+        throw new Error(data?.error || "Failed to delete promo code");
+      }
+      setPromoCodes((prev) => prev.filter((p) => p.id !== promoId));
+      showToast("success", "Deleted", `Promo code "${code}" deleted`);
+    } catch (err: any) {
+      console.error("[PromoCodes] Delete error:", err);
+      showToast("error", "Error", err?.message || "Failed to delete promo code");
+    }
   };
 
   const handleCopy = (code: string) => {
@@ -280,10 +280,10 @@ function PromoCodesScreenContent() {
             gap: 4,
           }}
         >
-          <Plus size={16} color={showCreateForm ? colors.foreground : "#fff"} />
+          <Plus size={16} color={showCreateForm ? colors.foreground : semantic.text} />
           <Text
             style={{
-              color: showCreateForm ? colors.foreground : "#fff",
+              color: showCreateForm ? colors.foreground : semantic.text,
               fontSize: 13,
               fontWeight: "600",
             }}
@@ -338,20 +338,20 @@ function PromoCodesScreenContent() {
                 borderRadius: 10,
                 backgroundColor:
                   discountType === "percent"
-                    ? "rgba(138,64,207,0.15)"
+                    ? tokenAlpha(palette.violet, 0.15)
                     : "rgba(255,255,255,0.06)",
                 borderWidth: 1,
                 borderColor:
                   discountType === "percent"
-                    ? "#8A40CF60"
-                    : "rgba(255,255,255,0.08)",
+                    ? `${palette.violet}60`
+                    : palette.surface2,
               }}
             >
               <Percent
                 size={14}
                 color={
                   discountType === "percent"
-                    ? "#8A40CF"
+                    ? palette.violet
                     : colors.mutedForeground
                 }
               />
@@ -359,7 +359,7 @@ function PromoCodesScreenContent() {
                 style={{
                   color:
                     discountType === "percent"
-                      ? "#8A40CF"
+                      ? palette.violet
                       : colors.mutedForeground,
                   fontSize: 13,
                   fontWeight: "600",
@@ -380,20 +380,20 @@ function PromoCodesScreenContent() {
                 borderRadius: 10,
                 backgroundColor:
                   discountType === "fixed_cents"
-                    ? "rgba(138,64,207,0.15)"
+                    ? tokenAlpha(palette.violet, 0.15)
                     : "rgba(255,255,255,0.06)",
                 borderWidth: 1,
                 borderColor:
                   discountType === "fixed_cents"
-                    ? "#8A40CF60"
-                    : "rgba(255,255,255,0.08)",
+                    ? `${palette.violet}60`
+                    : palette.surface2,
               }}
             >
               <DollarSign
                 size={14}
                 color={
                   discountType === "fixed_cents"
-                    ? "#8A40CF"
+                    ? palette.violet
                     : colors.mutedForeground
                 }
               />
@@ -401,7 +401,7 @@ function PromoCodesScreenContent() {
                 style={{
                   color:
                     discountType === "fixed_cents"
-                      ? "#8A40CF"
+                      ? palette.violet
                       : colors.mutedForeground,
                   fontSize: 13,
                   fontWeight: "600",
@@ -461,9 +461,9 @@ function PromoCodesScreenContent() {
             }}
           >
             {isCreating ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Creating promo code" style={SPINNER_AS_INDICATOR} />
             ) : (
-              <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>
+              <Text style={{ color: semantic.text, fontSize: 15, fontWeight: "600" }}>
                 Create Promo Code
               </Text>
             )}
@@ -525,10 +525,10 @@ function PromoCodesScreenContent() {
               <View
                 key={promo.id}
                 style={{
-                  backgroundColor: "rgba(255,255,255,0.04)",
+                  backgroundColor: palette.surface,
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.08)",
+                  borderColor: palette.surface2,
                   padding: 14,
                 }}
               >
@@ -566,7 +566,7 @@ function PromoCodesScreenContent() {
                     onPress={() => handleDelete(promo.id, promo.code)}
                     hitSlop={12}
                   >
-                    <Trash2 size={16} color="#ef4444" />
+                    <Trash2 size={16} color={semantic.danger} />
                   </Pressable>}
                 </View>
 
@@ -580,7 +580,7 @@ function PromoCodesScreenContent() {
                 >
                   <View
                     style={{
-                      backgroundColor: "rgba(138,64,207,0.12)",
+                      backgroundColor: tokenAlpha(palette.violet, 0.12),
                       paddingHorizontal: 8,
                       paddingVertical: 3,
                       borderRadius: 6,
@@ -588,7 +588,7 @@ function PromoCodesScreenContent() {
                   >
                     <Text
                       style={{
-                        color: "#8A40CF",
+                        color: palette.violet,
                         fontSize: 12,
                         fontWeight: "600",
                       }}
@@ -621,7 +621,7 @@ function PromoCodesScreenContent() {
                     >
                       <Text
                         style={{
-                          color: "#ef4444",
+                          color: semantic.danger,
                           fontSize: 11,
                           fontWeight: "600",
                         }}

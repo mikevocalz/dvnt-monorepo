@@ -16,6 +16,7 @@ import { Image } from "expo-image";
 import Animated from "react-native-reanimated";
 import { avatarTransition } from "@dvnt/app/lib/shared-transitions";
 import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface SharedAvatarProps {
   /** Shared transition tag — must match exactly on destination screen */
@@ -92,7 +93,7 @@ function SharedAvatarComponent({
           >
             <Text
               style={{
-                color: "#fff",
+                color: semantic.text,
                 fontWeight: "700",
                 fontSize: Math.round(size / 2),
               }}
@@ -147,7 +148,7 @@ function SharedAvatarComponent({
         >
           <Text
             style={{
-              color: "#fff",
+              color: semantic.text,
               fontWeight: "700",
               fontSize: Math.round(size / 2),
             }}

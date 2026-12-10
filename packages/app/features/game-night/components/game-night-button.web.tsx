@@ -11,7 +11,7 @@ const variants: Record<GameNightRiveButtonKind, string> = {
   primary:
     "border-white/10 bg-white text-black shadow-[0_12px_34px_rgba(255,255,255,.12)] hover:bg-[#F3E8FF]",
   secondary:
-    "border-[#8A40CF]/45 bg-[#8A40CF]/18 text-white hover:bg-[#8A40CF]/28",
+    "border-violet/45 bg-violet/18 text-white hover:bg-violet/28",
   danger:
     "border-[#F0A2A2]/35 bg-[#F0A2A2]/10 text-[#FFD1D1] hover:bg-[#F0A2A2]/16",
   ghost:

@@ -7,6 +7,7 @@ const ts = require('typescript');
 const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { JSDOM } = require('jsdom');
+const tron = require('./lib/tron-harness.cjs');
 const ROOT = path.resolve(__dirname, '..');
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://fixture.invalid/' });
 Object.assign(global, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage });
@@ -27,6 +28,8 @@ const box = ({children}) => React.createElement('div', null, children);
 const button = ({children, onPress, onClick, ...props}) => React.createElement('button', { onClick: onPress || onClick, disabled: props.disabled }, children);
 const real = ['lib/auth/signup-continuation', 'lib/auth/return-to', 'lib/auth/review-return', 'lib/auth/guest-event-route', 'lib/auth/room-return', 'lib/auth/continuation-guard', 'lib/auth/session-lifecycle'];
 const caches = new Map();
+// Theme tokens, the toast facade and Tron load for real: the screens read token values and call toast methods.
+const shipped = tron.createLoader({ platform: 'web' });
 function load(relative) {
   const file = path.resolve(ROOT, relative);
   if (caches.has(file)) return caches.get(file);
@@ -42,6 +45,7 @@ function load(relative) {
   }
   const requireModule = name => {
     if (name === 'react' || name === 'react/jsx-runtime' || name === 'zustand') return require(name);
+    if (shipped.handles(name)) return shipped.require(name);
     const match = real.find(s => name.includes(s));
     if (match) return load(`packages/app/${match}.ts`);
     if (name.startsWith('.') && /(?:return-to|room-return|room-links|session-lifecycle|continuation-guard)(?:\.ts)?$/.test(name)) return load(path.relative(ROOT, path.resolve(path.dirname(file), name.replace(/\.ts$/, '')+'.ts')));

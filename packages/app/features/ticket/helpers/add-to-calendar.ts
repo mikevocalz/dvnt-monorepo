@@ -4,7 +4,8 @@
  */
 
 import { SafeCalendar as Calendar } from "@dvnt/app/lib/safe-native-modules";
-import { Platform, Alert, Linking } from "react-native";
+import { Platform, Linking } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { mmkv } from "@dvnt/app/lib/mmkv-zustand";
 import type { Ticket } from "@dvnt/app/lib/stores/ticket-store";
 
@@ -74,19 +75,13 @@ async function getDefaultCalendarId(): Promise<string | null> {
 }
 
 function openSettings() {
-  Alert.alert(
-    "Calendar Access Required",
-    "Please enable calendar access in Settings to add this event.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Open Settings",
-        onPress: () => {
-          void Linking.openSettings().catch(() => {});
-        },
-      },
-    ],
-  );
+  void confirm({
+    title: "Calendar Access Required",
+    message: "Please enable calendar access in Settings to add this event.",
+    confirmLabel: "Open Settings",
+  }).then((confirmed) => {
+    if (confirmed) void Linking.openSettings().catch(() => {});
+  });
 }
 
 function buildCalendarWindow(startValue?: string | null, endValue?: string | null) {

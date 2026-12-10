@@ -21,7 +21,7 @@ export function Avatar({
   return (
     <span
       aria-hidden
-      className={`grid ${dims} place-items-center rounded-lg bg-[#8A40CF]/25 font-semibold text-[#C9A2F0]`}
+      className={`grid ${dims} place-items-center rounded-lg bg-violet/25 font-semibold text-[#C9A2F0]`}
     >
       {(name ?? "?").charAt(0).toUpperCase()}
     </span>

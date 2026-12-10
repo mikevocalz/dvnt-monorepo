@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { memo, useCallback, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ChevronDown } from "lucide-react-native";
@@ -67,10 +69,10 @@ export const CollapsibleRow = memo(function CollapsibleRow({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: "rgba(138,64,207,0.06)",
+    backgroundColor: tokenAlpha(palette.violet, 0.06),
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.12)",
+    borderColor: tokenAlpha(palette.violet, 0.12),
     overflow: "hidden",
   },
   header: {
@@ -84,7 +86,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -98,7 +100,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   contentText: {
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     fontSize: 14,
     lineHeight: 20,
   },

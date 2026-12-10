@@ -7,6 +7,7 @@ const http = require('node:http');
 const vm = require('node:vm');
 const ts = require('typescript');
 const esbuild = require('esbuild');
+const tron = require('./lib/tron-harness.cjs');
 const ROOT = path.resolve(__dirname, '..');
 const semanticExports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../packages/app/lib/activity/notification-semantic-type.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:semanticExports});
 const selections = [];
@@ -109,7 +110,7 @@ const boundaries = {
  import {notificationToActivity,getRouteForActivity} from './packages/app/lib/hooks/use-activities-query';
  window.routes=[];window.profiles=[];const root=createRoot(document.getElementById('root'));
  window.renderActivity=(activity)=>{const props={activity,isFollowed:false,isFollowPending:false,onUserPress:u=>window.profiles.push(u),onPostPress:()=>{},onFollowBack:()=>{}};
- flushSync(()=>root.render(<><section id="web"><ActivityRow {...props} onActivityPress={a=>window.routes.push(webRouteForActivity(a))}/></section><section id="native"><ActivityItem {...props} onActivityPress={a=>window.routes.push(getRouteForActivity(a))}/></section></>))};window.renderTicket=index=>window.renderActivity(notificationToActivity(${JSON.stringify(dtos)}[index]));window.renderFollow=index=>window.renderActivity(notificationToActivity(${JSON.stringify(followDtos)}[index]));`,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"','process.env.NEXT_PUBLIC_BUNNY_CDN_URL':'""','process.env.EXPO_PUBLIC_BUNNY_CDN_URL':'""'},plugins:[{name:'fixtures',setup(build){
+ flushSync(()=>root.render(<><section id="web"><ActivityRow {...props} onActivityPress={a=>window.routes.push(webRouteForActivity(a))}/></section><section id="native"><ActivityItem {...props} onActivityPress={a=>window.routes.push(getRouteForActivity(a))}/></section></>))};window.renderTicket=index=>window.renderActivity(notificationToActivity(${JSON.stringify(dtos)}[index]));window.renderFollow=index=>window.renderActivity(notificationToActivity(${JSON.stringify(followDtos)}[index]));`,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"','process.env.NEXT_PUBLIC_BUNNY_CDN_URL':'""','process.env.EXPO_PUBLIC_BUNNY_CDN_URL':'""'},plugins:[tron.esbuildPlugin({platform:'web'}),{name:'fixtures',setup(build){
   build.onResolve({filter:/.*/},args=>{if(Object.hasOwn(boundaries,args.path))return {path:args.path,namespace:'fixture'};if(args.path.startsWith('@dvnt/app/'))return {path:path.join(ROOT,'packages/app',args.path.slice('@dvnt/app/'.length))+'.ts'};});
   build.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:boundaries[args.path],loader:'tsx',resolveDir:ROOT}));
  }}]});

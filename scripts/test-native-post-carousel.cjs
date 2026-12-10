@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
+const tron = require('./lib/tron-harness.cjs');
 
 (async () => {
   const { Window } = await import(require.resolve('happy-dom'));
@@ -140,12 +141,15 @@ const ts = require('typescript');
       nativeLivePhotoResources: { acquire() { throw new Error('Unexpected resource preparation in playback-only test'); } },
     },
   };
+  // Theme tokens and Tron components load for real, over this harness's react-native.
+  const shipped = tron.createLoader({ platform: 'web', reactNative: native });
   function load(filename) {
     if (cache.has(filename)) return cache.get(filename).exports;
     const mod = new Module(filename, module);
     cache.set(filename, mod);
     mod.require = (name) => {
       if (name in adapters) return adapters[name];
+      if (shipped.handles(name)) return shipped.require(name);
       if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), `${name}.tsx`));
       throw new Error(`Unexpected import ${name}`);
     };

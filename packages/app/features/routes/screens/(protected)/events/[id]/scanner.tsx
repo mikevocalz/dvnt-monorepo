@@ -1,3 +1,7 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import type { ScanCredentialKind } from "@dvnt/app/lib/tickets/scan-verdict";
 /**
  * Ticket Scanner Screen — VisionCamera QR Code Scanner
@@ -13,9 +17,13 @@ import {
   Pressable,
   ActivityIndicator,
   ScrollView,
+  AppState,
+  Platform,
 } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
+import { shouldRunScannerCamera } from "@dvnt/app/features/events/scanner-camera-activity";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -152,21 +160,21 @@ function AddonRows({ addons }: { addons: ScanAddonSummary[] }) {
               paddingHorizontal: 4,
               paddingVertical: 6,
               borderTopWidth: i === 0 ? 0 : 1,
-              borderTopColor: "rgba(255,255,255,0.1)",
+              borderTopColor: palette.hairline,
             }}
           >
             <Text
               numberOfLines={1}
               style={{
                 flex: 1,
-                color: "#fff",
+                color: semantic.text,
                 fontSize: 13,
                 fontWeight: "500",
               }}
             >
               {a.name}
               {a.variant_name ? (
-                <Text style={{ color: "rgba(255,255,255,0.6)" }}>
+                <Text style={{ color: palette.textDim }}>
                   {" "}
                   · {a.variant_name}
                 </Text>
@@ -187,7 +195,7 @@ function AddonRows({ addons }: { addons: ScanAddonSummary[] }) {
                 paddingHorizontal: 6,
                 paddingVertical: 2,
                 backgroundColor:
-                  redeemed || refunded ? "rgba(0,0,0,0.4)" : "#fff",
+                  redeemed || refunded ? "rgba(0,0,0,0.4)" : semantic.text,
               }}
             >
               <Text
@@ -197,7 +205,7 @@ function AddonRows({ addons }: { addons: ScanAddonSummary[] }) {
                   textTransform: "uppercase",
                   letterSpacing: 0.6,
                   color:
-                    redeemed || refunded ? "rgba(255,255,255,0.6)" : "#000",
+                    redeemed || refunded ? palette.textDim : "#000",
                   textDecorationLine: refunded ? "line-through" : "none",
                 }}
               >
@@ -258,7 +266,7 @@ function DuplicateFlash({
         {
           position: "absolute",
           inset: 0,
-          backgroundColor: "#FC253A",
+          backgroundColor: palette.signal,
           zIndex: 110,
         },
         flashStyle,
@@ -274,10 +282,10 @@ function DuplicateFlash({
           paddingHorizontal: 32,
         }}
       >
-        <AlertTriangle size={64} color="#fff" strokeWidth={2.5} />
+        <AlertTriangle size={64} color={semantic.text} strokeWidth={2.5} />
         <Text
           style={{
-            color: "#fff",
+            color: semantic.text,
             fontSize: 28,
             fontWeight: "700",
             textTransform: "uppercase",
@@ -296,7 +304,7 @@ function DuplicateFlash({
           <Text
             selectable
             style={{
-              color: "#fff",
+              color: semantic.text,
               fontSize: 40,
               fontWeight: "800",
               fontVariant: ["tabular-nums"],
@@ -405,10 +413,10 @@ function ScanResultOverlay({
             animatedStyle,
           ]}
         >
-          <Icon size={56} color="#fff" strokeWidth={2} />
+          <Icon size={56} color={semantic.text} strokeWidth={2} />
           <Text
             style={{
-              color: "#fff",
+              color: semantic.text,
               fontSize: 22,
               fontWeight: "700",
               textAlign: "center",
@@ -470,6 +478,14 @@ function ScanResultOverlay({
   );
 }
 
+function subscribeAppState(onChange: () => void): () => void {
+  const subscription = AppState.addEventListener("change", onChange);
+  return () => subscription.remove();
+}
+// React Native 0.88 types `currentState` as absent until the native module
+// reports; "unknown" is its own name for that state and keeps the camera off.
+const readAppState = (): string => AppState.currentState ?? "unknown";
+
 // ── LiveCamera ────────────────────────────────────────────────────────────────
 // Separate component so useBarcodeScannerOutput + useCameraDevice are
 // always called unconditionally (Rules of Hooks).
@@ -490,13 +506,17 @@ function LiveCamera({
     },
   });
 
+  // A covered or backgrounded scanner must not keep the camera capturing.
+  const appState = useSyncExternalStore(subscribeAppState, readAppState, readAppState);
+  const cameraActive = shouldRunScannerCamera({ screenFocused: useIsFocused(), appState });
+
   if (!device) return null;
 
   return (
     <Camera
       style={{ flex: 1 }}
       device={device}
-      isActive={true}
+      isActive={cameraActive}
       outputs={[barcodeScannerOutput]}
       torchMode={torchOn ? "on" : "off"}
       enableZoomGesture
@@ -535,14 +555,6 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
 
   const handleCodeScanned = useCallback(
     (codes: any[]) => {
-      console.log(
-        "[Scanner] handleCodeScanned fired — codes.length=",
-        codes?.length,
-        "cooldown=",
-        cooldownRef.current,
-        "hasResult=",
-        !!scanResult,
-      );
       if (cooldownRef.current || scanResult) return;
       const code = codes[0];
       const qrValue = code?.rawValue ?? code?.value;
@@ -829,7 +841,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
             width: 260,
             height: 260,
             borderWidth: 2,
-            borderColor: "rgba(255,255,255,0.4)",
+            borderColor: palette.textFaint,
             borderRadius: 24,
           }}
         />
@@ -859,14 +871,14 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
           </Text>
         </Animated.View>
 
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
           onPress={() => setTorchOn((t) => !t)}
           className="w-10 h-10 items-center justify-center rounded-full bg-white/10"
         >
           {torchOn ? (
             <ZapOff size={18} color="#FCD34D" />
           ) : (
-            <Zap size={18} color="#fff" />
+            <Zap size={18} color={semantic.text} />
           )}
         </Pressable>
       </View>
@@ -895,7 +907,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
         >
           <View className="flex-row items-center gap-3">
             <View className="flex-row items-center gap-2">
-              <CheckCircle2 size={16} color="#22C55E" />
+              <CheckCircle2 size={16} color={semantic.success} />
               <Text className="text-white font-sans-semibold text-sm">
                 {scanCount} scanned
               </Text>
@@ -904,7 +916,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
               onPress={() =>
                 router.push(`/(protected)/events/${eventId}/sell` as any)
               }
-              className="rounded-xl bg-[#379ED8]/20 px-3 py-2"
+              className="rounded-xl bg-primary/20 px-3 py-2"
             >
               <Text className="text-[#7fd4ff] text-xs font-sans-bold">
                 Sell · Tap to Pay
@@ -933,7 +945,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
             {scanHistory.map((entry) => {
               const isOk = entry.type === "success";
               const isDup = entry.type === "already_scanned";
-              const color = isOk ? "#22C55E" : isDup ? "#FBBF24" : "#EF4444";
+              const color = isOk ? semantic.success : isDup ? "#FBBF24" : semantic.danger;
               const label = isOk
                 ? entry.name || "Checked In"
                 : isDup
@@ -953,7 +965,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
                   className="flex-row items-center justify-between py-2"
                   style={{
                     borderTopWidth: 1,
-                    borderTopColor: "rgba(255,255,255,0.08)",
+                    borderTopColor: palette.surface2,
                   }}
                 >
                   <View className="flex-row items-center gap-2 flex-1">
@@ -999,7 +1011,7 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
             backgroundColor: "rgba(0,0,0,0.5)",
           }}
         >
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color={semantic.text} />
           <Text className="text-white mt-2">Validating...</Text>
         </View>
       )}
@@ -1038,7 +1050,7 @@ function ScannerContent({ eventId }: { eventId: string }) {
   if (gate === "loading") {
     return (
       <View className="flex-1 bg-black items-center justify-center">
-        <ActivityIndicator color="#fff" />
+        <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Loading" style={SPINNER_AS_INDICATOR} />
       </View>
     );
   }
@@ -1072,7 +1084,7 @@ function ScannerContent({ eventId }: { eventId: string }) {
   if (gate === "not_staff") {
     return (
       <View className="flex-1 bg-black items-center justify-center px-8">
-        <XCircle size={64} color="#ef4444" />
+        <XCircle size={64} color={semantic.danger} />
         <Text className="text-white text-lg font-sans-semibold mt-4 text-center">
           Not authorized
         </Text>

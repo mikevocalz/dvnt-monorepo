@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import {
@@ -62,7 +63,7 @@ const QUICK_FILTERS: {
     id: "invite_only",
     label: EVENT_VISIBILITY_COPY.private.label,
     icon: Lock,
-    activeColor: "#EF4444",
+    activeColor: semantic.danger,
   },
 ];
 
@@ -226,7 +227,7 @@ export const EventFilterSheet: React.FC<EventFilterSheetProps> = ({
                     borderWidth: 1,
                     borderColor: isActive
                       ? `${filter.activeColor}50`
-                      : "rgba(255,255,255,0.1)",
+                      : palette.hairline,
                   }}
                 >
                   <Icon
@@ -271,15 +272,15 @@ export const EventFilterSheet: React.FC<EventFilterSheetProps> = ({
                     borderWidth: 1,
                     borderColor: isActive
                       ? "rgba(255,255,255,0.3)"
-                      : "rgba(255,255,255,0.1)",
+                      : palette.hairline,
                   }}
                 >
                   {isActive && (
-                    <Check size={13} color="#fff" strokeWidth={2.5} />
+                    <Check size={13} color={semantic.text} strokeWidth={2.5} />
                   )}
                   <Text
                     className="text-[13px] font-semibold"
-                    style={{ color: isActive ? "#fff" : "#999" }}
+                    style={{ color: isActive ? semantic.text : "#999" }}
                   >
                     {option.label}
                   </Text>
@@ -309,12 +310,12 @@ export const EventFilterSheet: React.FC<EventFilterSheetProps> = ({
                     borderWidth: 1,
                     borderColor: isActive
                       ? "rgba(255,255,255,0.3)"
-                      : "rgba(255,255,255,0.1)",
+                      : palette.hairline,
                   }}
                 >
                   <Text
                     className="text-[13px] font-semibold"
-                    style={{ color: isActive ? "#fff" : "#999" }}
+                    style={{ color: isActive ? semantic.text : "#999" }}
                   >
                     {cat.label}
                   </Text>
@@ -335,7 +336,7 @@ export const EventFilterSheet: React.FC<EventFilterSheetProps> = ({
             style={{
               backgroundColor: "rgba(255,255,255,0.06)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.1)",
+              borderColor: palette.hairline,
             }}
           >
             <MapPin size={16} color="#3EA4E5" strokeWidth={2} />
@@ -367,7 +368,7 @@ export const EventFilterSheet: React.FC<EventFilterSheetProps> = ({
         <Pressable
           onPress={handleApply}
           className="flex-1 py-3.5 rounded-2xl items-center"
-          style={{ backgroundColor: "#fff" }}
+          style={{ backgroundColor: semantic.text }}
         >
           <Text className="text-sm font-bold text-black">
             Apply{totalActive > 0 ? ` (${totalActive})` : ""}

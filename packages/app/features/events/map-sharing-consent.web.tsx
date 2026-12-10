@@ -31,7 +31,7 @@ function OwnedConsent({ owner, active, promptOnly, controlsVisible }: { owner: s
       {flow.location.settings?.consentVersion !== "events-map-account-v3" ? <button type="button" disabled={!flow.available || busy} onClick={flow.show} className="min-h-11 underline">Use across devices</button> : null}
     </> : <>
       <p className="text-sm text-white/70">Show your avatar across devices and future sign-ins until you turn sharing off. Each device still needs location permission.</p>
-      <button type="button" disabled={!flow.available || busy} onClick={flow.show} className="min-h-11 rounded-xl bg-[#379ED8] px-4 font-semibold text-black disabled:opacity-40">Show my avatar</button>
+      <button type="button" disabled={!flow.available || busy} onClick={flow.show} className="min-h-11 rounded-xl bg-primary px-4 font-semibold text-black disabled:opacity-40">Show my avatar</button>
     </>}
     {flow.success && flow.location.sharing ? <p role="status">Your approximate location was shared. Your avatar will appear as the map refreshes.</p> : null}
       {!flow.open && flow.consent.error ? <p role="alert">{flow.consent.error}</p> : null}
@@ -44,7 +44,7 @@ function OwnedConsent({ owner, active, promptOnly, controlsVisible }: { owner: s
       <p className="mt-3 text-sm text-white/70">Choose Share my location, then Allow if your device asks. Not now keeps you hidden.</p>
       {flow.consent.error ? <p role="alert" className="mt-3 text-sm text-amber-300">{flow.consent.error}</p> : null}
       <div className="mt-5 flex flex-wrap gap-3">
-        <button type="button" disabled={busy} onClick={() => void shareAndOpenMap()} className="min-h-11 rounded-xl bg-[#379ED8] px-4 font-semibold text-black disabled:opacity-40">{busy ? "Waiting for location…" : "Share my location"}</button>
+        <button type="button" disabled={busy} onClick={() => void shareAndOpenMap()} className="min-h-11 rounded-xl bg-primary px-4 font-semibold text-black disabled:opacity-40">{busy ? "Waiting for location…" : "Share my location"}</button>
         <button ref={cancelButton} type="button" onClick={flow.dismiss} className="min-h-11 rounded-xl border border-white/30 px-4">Not now</button>
       </div>
     </dialog>

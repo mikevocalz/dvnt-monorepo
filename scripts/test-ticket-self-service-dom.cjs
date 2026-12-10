@@ -6,6 +6,7 @@
  * The real shared eligibility helper and web UI store stay in the bundle.
  */
 const fs = require("node:fs");
+const tron = require("./lib/tron-harness.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -197,7 +198,7 @@ function record(overrides = {}) {
       ),
       define: { __DEV__: "false" },
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
-      plugins: [
+      plugins: [tron.esbuildPlugin({ platform: 'web' }), 
         {
           name: "offline-ticket-actions",
           setup(b) {

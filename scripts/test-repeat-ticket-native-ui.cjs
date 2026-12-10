@@ -18,13 +18,15 @@ const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { fileName:
 const mocks = {
   react: React,
   'react/jsx-runtime': require('react/jsx-runtime'),
-  'react-native': { View, Text, Pressable, ActivityIndicator: () => React.createElement('span', { role: 'progressbar' }), StyleSheet: { create: (v) => v } },
+  'react-native': { View, Text, Pressable, ActivityIndicator: () => React.createElement('span', { role: 'progressbar' }), StyleSheet: { create: (v) => v }, Platform: { OS: 'ios' } },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'lucide-react-native': { Ticket: Empty, Check: Empty, Clock: Empty, BellRing: Empty, BellOff: Empty },
   'react-native-reanimated': { __esModule: true, default: { View }, useSharedValue: (value) => React.useRef({ value }).current, useAnimatedStyle: (run) => run(), withRepeat: () => 0, withTiming: (v) => v, withSequence: () => 0, interpolate: () => 0 },
 };
+// Theme tokens, spinner sizing and Tron's Spinner load for real, over this harness's react-native.
+const shipped = require('./lib/tron-harness.cjs').createLoader({ platform: 'web', reactNative: mocks['react-native'] });
 const exportsObject = {};
-vm.runInNewContext(output, { exports: exportsObject, require: (name) => { assert.ok(mocks[name], `unmocked ${name}`); return mocks[name]; }, Date, console, setInterval, clearInterval });
+vm.runInNewContext(output, { exports: exportsObject, require: (name) => { if (shipped.handles(name)) return shipped.require(name); assert.ok(mocks[name], `unmocked ${name}`); return mocks[name]; }, Date, console, setInterval, clearInterval });
 const CTA = exportsObject.StickyCTA;
 const paidTier = { id: 'synthetic-admission', name: 'General Admission', price: 25, category: 'admission', isSoldOut: false, glowColor: '#379ED8' };
 const serviceTier = { ...paidTier, id: 'synthetic-service', name: 'Coat Check', category: 'service', price: 10 };
@@ -148,6 +150,7 @@ function loadNative(file) {
     fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText, { exports, require: name => {
     if (mocks[name]) return mocks[name];
+    if (shipped.handles(name)) return shipped.require(name);
     if (name.startsWith('@dvnt/app/')) return loadNative(path.join(appRoot, name.slice(10)));
     if (name.startsWith('.')) return loadNative(path.resolve(path.dirname(file), name));
     return require(name);
@@ -176,6 +179,8 @@ const destinationContext = {
   exports: {}, require, ...React, StickyCTA: CTA, TicketTierCard: NativeTierCard,
   LegendList: ({ data, renderItem }) => React.createElement('div', null, data.map(item => React.createElement(React.Fragment, { key: item.id }, renderItem({ item })))),
   useEventDetailScreenStore: nativeStore, s: {},
+  // The screen's own theme import, under the names it binds them to.
+  palette: shipped.require('@dvnt/app/lib/theme').color, semantic: shipped.require('@dvnt/app/lib/theme').semantic,
   ...loadNative(path.join(appRoot, 'lib/hooks/use-ticket-sale-clock.ts')),
   ...loadNative(path.join(appRoot, 'lib/tickets/pricing.ts')),
   ...loadNative(path.join(appRoot, 'lib/tickets/purchase-quantity.ts')),

@@ -24,6 +24,7 @@ import type {
   EditState,
   OutputFormat,
 } from "./edit-state";
+import { color } from "@dvnt/app/lib/theme";
 
 // ── Aspect Chips ─────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
         >
           <Undo2
             size={22}
-            color={state.history.undo.length > 0 ? "#fff" : "#555"}
+            color={state.history.undo.length > 0 ? color.text : "#555"}
           />
           <Text
             style={[
@@ -118,7 +119,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
           onPress={() => dispatch({ type: "ROTATE_CW" })}
           hitSlop={8}
         >
-          <RotateCw size={22} color="#fff" />
+          <RotateCw size={22} color={color.text} />
           <Text style={styles.toolLabel}>Rotate</Text>
         </Pressable>
 
@@ -133,7 +134,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
         >
           <RotateCcw
             size={22}
-            color={toolMode === "straighten" ? "#3EA4E5" : "#fff"}
+            color={toolMode === "straighten" ? "#3EA4E5" : color.text}
           />
           <Text
             style={[
@@ -153,7 +154,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
         >
           <FlipHorizontal2
             size={22}
-            color={state.flipX ? "#3EA4E5" : "#fff"}
+            color={state.flipX ? "#3EA4E5" : color.text}
           />
           <Text
             style={[
@@ -176,7 +177,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
         >
           <Maximize
             size={22}
-            color={toolMode === "resize" ? "#3EA4E5" : "#fff"}
+            color={toolMode === "resize" ? "#3EA4E5" : color.text}
           />
           <Text
             style={[
@@ -197,7 +198,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
         >
           <Redo2
             size={22}
-            color={state.history.redo.length > 0 ? "#fff" : "#555"}
+            color={state.history.redo.length > 0 ? color.text : "#555"}
           />
           <Text
             style={[
@@ -228,7 +229,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
             }
             minimumTrackTintColor="#3EA4E5"
             maximumTrackTintColor="#444"
-            thumbTintColor="#fff"
+            thumbTintColor={color.text}
           />
           <Pressable
             onPress={() =>
@@ -318,7 +319,7 @@ export function EditToolbar({ state, dispatch }: EditToolbarProps) {
             }
             minimumTrackTintColor="#3EA4E5"
             maximumTrackTintColor="#444"
-            thumbTintColor="#fff"
+            thumbTintColor={color.text}
           />
         </View>
       )}
@@ -392,7 +393,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sliderLabel: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "600",
     width: 48,

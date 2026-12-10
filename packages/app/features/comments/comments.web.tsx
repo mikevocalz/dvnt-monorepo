@@ -22,6 +22,7 @@ import { useComments } from "@dvnt/app/lib/hooks/use-comments";
 import { useCommentDraftStore } from "@dvnt/app/lib/stores/comment-draft-store";
 import { WebCommentComposer } from "./ui/comment-composer.web";
 import { ThreadedComment } from "./ui/threaded-comment";
+import { color } from "@dvnt/app/lib/theme";
 
 const ESTIMATED_ROW = 140;
 
@@ -106,10 +107,10 @@ export function CommentsScreen() {
   const { isLoading } = useComments(postId, 50);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#06070d] text-white">
+    <div className="flex min-h-[100dvh] flex-col bg-background text-white">
       {/* Sticky top bar: "Comments" + close X. */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-background/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -119,7 +120,7 @@ export function CommentsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={color.text} />
         </button>
       </div>
 

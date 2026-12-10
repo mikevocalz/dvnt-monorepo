@@ -7,17 +7,18 @@
  * Native fallback: IdentityStrip.tsx.
  */
 import { useGsapScope } from "../hooks/useGsap";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const HEAD = ["Your", "scene.", "Your", "people.", "Your", "night."];
 const BADGES = [
-  { label: "Stories", x: "6%", y: "14%", depth: 70, accent: "#3FDCFF" },
-  { label: "Video Chat", x: "84%", y: "10%", depth: 120, accent: "#FF5BFC" },
+  { label: "Stories", x: "6%", y: "14%", depth: 70, accent: semantic.info },
+  { label: "Video Chat", x: "84%", y: "10%", depth: 120, accent: color.magenta },
   { label: "Tickets", x: "16%", y: "74%", depth: 90, accent: "#8A40CF" },
-  { label: "Sneaky Link", x: "78%", y: "70%", depth: 150, accent: "#FF5BFC" },
-  { label: "Events", x: "2%", y: "44%", depth: 50, accent: "#3FDCFF" },
+  { label: "Sneaky Link", x: "78%", y: "70%", depth: 150, accent: color.magenta },
+  { label: "Events", x: "2%", y: "44%", depth: 50, accent: semantic.info },
   { label: "Posts", x: "90%", y: "42%", depth: 60, accent: "#8A40CF" },
   { label: "Apple Pay", x: "30%", y: "8%", depth: 110, accent: "#FAFAF9" },
-  { label: "QR Entry", x: "66%", y: "86%", depth: 80, accent: "#3FDCFF" },
+  { label: "QR Entry", x: "66%", y: "86%", depth: 80, accent: semantic.info },
 ];
 
 export function IdentityStrip() {
@@ -148,7 +149,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     letterSpacing: 4,
     textTransform: "uppercase",
-    color: "#FF5BFC",
+    color: color.magenta,
     marginBottom: 22,
   },
   head: {

@@ -3,10 +3,10 @@ import {
   View,
   Text,
   Pressable,
-  Alert,
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import BottomSheet, {
   BottomSheetView,
   BottomSheetBackdrop,
@@ -18,6 +18,7 @@ import {
   SHEET_BOTTOM_INSET,
 } from "@dvnt/app/lib/ui/sheet-metrics";
 import { GlassSheetBackground } from "@dvnt/app/components/sheets/glass-sheet-background";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface ProfileActionSheetProps {
   visible: boolean;
@@ -73,21 +74,16 @@ export function ProfileActionSheet({
   );
 
   const handleBlock = useCallback(() => {
-    Alert.alert(
-      "Block User",
-      `Are you sure you want to block @${username}? They won't be able to see your profile or message you.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Block",
-          style: "destructive",
-          onPress: () => {
-            onBlock();
-            onClose();
-          },
-        },
-      ],
-    );
+    void confirm({
+      title: "Block User",
+      message: `Are you sure you want to block @${username}? They won't be able to see your profile or message you.`,
+      confirmLabel: "Block",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) return;
+      onBlock();
+      onClose();
+    });
   }, [username, onBlock, onClose]);
 
   if (!visible) return null;
@@ -123,6 +119,8 @@ export function ProfileActionSheet({
           <View style={styles.header}>
             <Text style={styles.headerTitle}>@{username}</Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
               onPress={() => bottomSheetRef.current?.close()}
               hitSlop={12}
             >
@@ -138,7 +136,7 @@ export function ProfileActionSheet({
             }}
             style={styles.row}
           >
-            <Share2 size={22} color="#fff" />
+            <Share2 size={22} color={semantic.text} />
             <Text style={styles.rowText}>Share Profile</Text>
           </Pressable>
 
@@ -149,7 +147,7 @@ export function ProfileActionSheet({
             }}
             style={styles.row}
           >
-            <Users size={22} color="#22C55E" />
+            <Users size={22} color={semantic.success} />
             <Text style={styles.rowText}>Add to Close Friends</Text>
           </Pressable>
 
@@ -162,12 +160,12 @@ export function ProfileActionSheet({
             }}
             style={styles.row}
           >
-            <Flag size={22} color="#ef4444" />
+            <Flag size={22} color={semantic.danger} />
             <Text style={styles.rowTextDanger}>Report</Text>
           </Pressable>
 
           <Pressable onPress={handleBlock} style={styles.row}>
-            <ShieldBan size={22} color="#ef4444" />
+            <ShieldBan size={22} color={semantic.danger} />
             <Text style={styles.rowTextDanger}>Block User</Text>
           </Pressable>
         </BottomSheetView>
@@ -202,7 +200,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#fff",
+    color: semantic.text,
   },
   row: {
     flexDirection: "row",
@@ -212,17 +210,17 @@ const styles = StyleSheet.create({
   },
   rowText: {
     fontSize: 16,
-    color: "#fff",
+    color: semantic.text,
     marginLeft: 16,
   },
   rowTextDanger: {
     fontSize: 16,
-    color: "#ef4444",
+    color: semantic.danger,
     marginLeft: 16,
   },
   separator: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     marginHorizontal: 20,
     marginVertical: 4,
   },

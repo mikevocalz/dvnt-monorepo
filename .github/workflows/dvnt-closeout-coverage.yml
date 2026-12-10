@@ -2,8 +2,8 @@ name: DVNT 65-item closeout coverage
 on:
   pull_request:
     paths:
-      - 'docs/release/dvnt-65-closeout-2026-10-15.md'
-      - 'docs/release/dvnt-65-closeout-2026-10-16.md'
+      - 'scripts/fixtures/dvnt-closeout/dvnt-65-closeout-2026-10-15.md'
+      - 'scripts/fixtures/dvnt-closeout/dvnt-65-closeout-2026-10-16.md'
       - 'scripts/test-dvnt-closeout-2026-10-16.cjs'
       - '.agents/closeout/**'
       - 'scripts/test-dvnt-closeout-matrix.cjs'

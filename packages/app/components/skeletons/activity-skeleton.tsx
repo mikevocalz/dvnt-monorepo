@@ -4,6 +4,7 @@ import {
   SkeletonCircle,
   SkeletonText,
 } from "@dvnt/app/components/ui/skeleton";
+import { color } from "@dvnt/app/lib/theme";
 
 function ActivityItemSkeleton() {
   return (
@@ -53,7 +54,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.1)",
+    borderBottomColor: color.hairline,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.1)",
+    borderBottomColor: color.hairline,
   },
   avatarContainer: {
     position: "relative",

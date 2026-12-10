@@ -65,17 +65,39 @@ function loadPolicy(relative = "packages/app/features/sneaky-lynk/create-room-po
   lifetime.active=true;scope.creatingRef.current=false;const pendingBack=create();back();finish({ok:true,data:{room:{id:200}}});await pendingBack;assert.equal(routes.length,1,'native delayed API cannot navigate after Back while stack remains mounted');
   const nativeFile='packages/app/features/routes/screens/(protected)/sneaky-lynk/create.tsx';
   const source=ts.createSourceFile(nativeFile,fs.readFileSync(path.join(root,nativeFile),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-  let navigationEffect;function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(source)==='useEffect'&&node.arguments[0]?.getText(source).includes('beforeRemove'))navigationEffect=node.arguments[0].getText(source);ts.forEachChild(node,visit);}visit(source);assert.ok(navigationEffect);
+  let navigationEffect;function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(source)==='useEffect'&&node.arguments[0]?.getText(source).includes('navigation.addListener("blur"'))navigationEffect=node.arguments[0].getText(source);ts.forEachChild(node,visit);}visit(source);assert.ok(navigationEffect);
   const effectJS=ts.transpileModule('('+navigationEffect+')',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText.trim().replace(/;$/,'');
   const navigationListeners={};const navigation={addListener:(name,fn)=>{navigationListeners[name]=fn;return()=>delete navigationListeners[name];},isFocused:()=>true};
   const effect=new Function('navigation','captureOwner','creatingRef','setIsCreating',`return ${effectJS}`)(navigation,scope.captureOwner,scope.creatingRef,()=>{});
-  scope.captureOwner.resume();const oldFocusGuard=scope.captureOwner();const clean=effect();navigationListeners.beforeRemove();assert.equal(oldFocusGuard(),false);
+  scope.captureOwner.resume();const oldFocusGuard=scope.captureOwner();const clean=effect();
+  // The router no longer emits `beforeRemove`: leaving is observed as blur, and
+  // a pop that never blurs is revoked by the scope's own unmount (below).
+  assert.deepEqual(Object.keys(navigationListeners).sort(),['blur','focus'],'only events the router still emits are relied on');
+  navigationListeners.blur();assert.equal(oldFocusGuard(),false);
   navigationListeners.focus();assert.equal(oldFocusGuard(),false,'native focus starts a new lifetime and never revives old work');const newFocusGuard=scope.captureOwner();assert.equal(newFocusGuard(),true);navigationListeners.blur();assert.equal(newFocusGuard(),false);clean();assert.deepEqual(navigationListeners,{});
   const cleanNavigation=effect();navigationListeners.focus();
-  scope.router.replace=route=>{routes.push(route);navigationListeners.beforeRemove();navigationListeners.blur();};
+  scope.router.replace=route=>{routes.push(route);navigationListeners.blur();};
   const errorsBeforeSuccess=errors.filter(Boolean).length;
   const intentionalNavigation=create();finish({ok:true,data:{room:{id:201}}});await intentionalNavigation;
   assert.equal(routes.length,2,'intentional successful room navigation remains successful when native removal/blur fire');assert.equal(errors.filter(Boolean).length,errorsBeforeSuccess);cleanNavigation();
+  {
+    // The production scope hook itself, with only React and the auth store as
+    // boundaries: removing the screen ends every guard taken while mounted.
+    const hookJS=ts.transpileModule(fs.readFileSync(path.join(root,'packages/app/features/sneaky-lynk/hooks/useLynkCreateScope.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+    const hookModule={exports:{}};const mountEffects=[];let authSubscribers=0;
+    const account={isAuthenticated:true,user:{id:'owner',authId:'owner-auth'}};
+    const hookRequire=name=>name==='react'?{useCallback:fn=>fn,useRef:current=>({current}),useEffect:fn=>mountEffects.push(fn)}
+      :name.endsWith('/stores/auth-store')?{useAuthStore:{getState:()=>account,subscribe:()=>{authSubscribers++;return()=>{authSubscribers--;};}}}
+      :assert.fail('Unexpected scope dependency '+name);
+    new Function('require','module','exports',hookJS)(hookRequire,hookModule,hookModule.exports);
+    const mountedScope=hookModule.exports.useLynkCreateScope(()=>{});
+    assert.equal(mountEffects.length,1);const unmount=mountEffects[0]();
+    const whileMounted=mountedScope(account.user);assert.equal(whileMounted(),true);assert.equal(authSubscribers,1);
+    unmount();
+    assert.equal(whileMounted(),false,'a popped native screen revokes pending work without any navigation event');
+    assert.equal(mountedScope(account.user)(),false,'nothing captured after removal is honoured either');
+    assert.equal(authSubscribers,0);
+  }
   const getRoomsExpression=expression('packages/app/features/sneaky-lynk/api/supabase.ts',(node,source)=>ts.isMethodDeclaration(node)&&node.name.getText(source)==='getLiveRooms');
   let response={ok:false,error:{message:'edge unavailable'}},fallbackCalls=0,lastBody;
   const getRooms=new Function('callEdgeFunction','supabase','console',`return ${getRoomsExpression}`)(async(name,body)=>{lastBody=body;return response;},{from:()=>{fallbackCalls++;throw Error('No SQL fallback allowed');}},{warn(){},error(){}});

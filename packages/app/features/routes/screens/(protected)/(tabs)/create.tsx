@@ -5,9 +5,9 @@ import {
   Text,
   Pressable,
   TextInput,
-  Alert,
   Dimensions,
 } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Image } from "expo-image";
 import { DVNTGifView } from "@dvnt/app/components/media/DVNTGifView";
@@ -61,6 +61,7 @@ import {
 } from "@dvnt/app/lib/posts/text-post";
 import { AppTrace } from "@dvnt/app/lib/diagnostics/app-trace";
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 /**
@@ -339,21 +340,17 @@ function CreateScreenContent() {
 
   const handleClose = () => {
     if (selectedMedia.length > 0 || caption.length > 0 || hasTextDraft) {
-      Alert.alert(
-        "Discard Post?",
-        "You have unsaved changes. Are you sure you want to discard this post?",
-        [
-          { text: "Keep Editing", style: "cancel" },
-          {
-            text: "Discard",
-            style: "destructive",
-            onPress: () => {
-              reset();
-              router.back();
-            },
-          },
-        ],
-      );
+      void confirm({
+        title: "Discard Post?",
+        message: "You have unsaved changes. Are you sure you want to discard this post?",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep Editing",
+        destructive: true,
+      }).then((confirmed) => {
+        if (!confirmed) return;
+        reset();
+        router.back();
+      });
     } else {
       router.back();
     }
@@ -461,7 +458,7 @@ function CreateScreenContent() {
                     <Icon size={18} color={isActive ? "#6BC5FF" : "#8B95A7"} />
                     <Text
                       style={{
-                        color: isActive ? "#fff" : "#C2CAD7",
+                        color: isActive ? color.text : "#C2CAD7",
                         fontSize: 15,
                         fontWeight: "700",
                         flex: 1,
@@ -519,7 +516,7 @@ function CreateScreenContent() {
                 placeholderTextColor="#666"
                 style={{
                   flex: 1,
-                  color: "#fff",
+                  color: color.text,
                   fontSize: 15,
                   marginLeft: 6,
                 }}
@@ -550,7 +547,7 @@ function CreateScreenContent() {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "600", fontSize: 14 }}>
+              <Text style={{ color: color.text, fontWeight: "600", fontSize: 14 }}>
                 Add
               </Text>
             </Pressable>
@@ -613,8 +610,8 @@ function CreateScreenContent() {
                 borderRadius: 12,
               }}
             >
-              <ImageIcon size={20} color="#fff" />
-              <Text style={{ color: "#fff", fontWeight: "600" }}>
+              <ImageIcon size={20} color={color.text} />
+              <Text style={{ color: color.text, fontWeight: "600" }}>
                 Add Photos
               </Text>
             </Pressable>
@@ -683,16 +680,16 @@ function CreateScreenContent() {
               backgroundColor: "#111",
               borderRadius: 12,
               borderWidth: 1,
-              borderColor: placedTags.length > 0 ? "#FF5BFC" : "#333",
+              borderColor: placedTags.length > 0 ? color.magenta : "#333",
             }}
           >
             <UserPlus
               size={18}
-              color={placedTags.length > 0 ? "#FF5BFC" : "#999"}
+              color={placedTags.length > 0 ? color.magenta : "#999"}
             />
             <Text
               style={{
-                color: "#fff",
+                color: color.text,
                 fontSize: 15,
                 fontWeight: "500",
                 flex: 1,
@@ -704,6 +701,8 @@ function CreateScreenContent() {
             </Text>
             {placedTags.length > 0 && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove all tags"
                 onPress={() => {
                   setPlacedTags([]);
                   setSelectedTagUsers([]);
@@ -744,7 +743,7 @@ function CreateScreenContent() {
               <View>
                 <Text
                   style={{
-                    color: isNSFW ? "#ef4444" : "#fff",
+                    color: isNSFW ? semantic.danger : color.text,
                     fontWeight: "600",
                     fontSize: 15,
                   }}
@@ -759,8 +758,8 @@ function CreateScreenContent() {
             <Switch
               value={isNSFW}
               onValueChange={setIsNSFW}
-              trackColor={{ false: "#333", true: "#ef4444" }}
-              thumbColor={isNSFW ? "#fff" : "#888"}
+              trackColor={{ false: "#333", true: semantic.danger }}
+              thumbColor={isNSFW ? color.text : "#888"}
             />
           </View>
         )}
@@ -821,13 +820,15 @@ function CreateScreenContent() {
                     }}
                   >
                     <Text
-                      style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}
+                      style={{ color: color.text, fontSize: 12, fontWeight: "600" }}
                     >
                       {index + 1}
                     </Text>
                   </View>
 
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove media"
                     onPress={() => handleRemoveMedia(media.id)}
                     style={{
                       position: "absolute",
@@ -842,12 +843,14 @@ function CreateScreenContent() {
                     }}
                     hitSlop={12}
                   >
-                    <Trash2 size={14} color="#fff" />
+                    <Trash2 size={14} color={color.text} />
                   </Pressable>
 
                   {/* Re-crop button for images */}
                   {canCropMedia(media) && (
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Crop image"
                       onPress={() => {
                         setPendingCrop([media], 0);
                         router.push("/(protected)/crop-preview" as any);
@@ -865,7 +868,7 @@ function CreateScreenContent() {
                       }}
                       hitSlop={12}
                     >
-                      <Scissors size={14} color="#fff" />
+                      <Scissors size={14} color={color.text} />
                     </Pressable>
                   )}
                 </View>

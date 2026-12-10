@@ -5,6 +5,7 @@ import {
   getPublicGateConfig,
   type PublicGateReason,
 } from "@dvnt/app/lib/access/public-gates";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 export function PublicLockedScreen({
   reason,
@@ -20,7 +21,7 @@ export function PublicLockedScreen({
     <View style={styles.container}>
       <View style={styles.card}>
         <View style={styles.badge}>
-          <Lock size={16} color="#fff" />
+          <Lock size={16} color={semantic.text} />
           <Text style={styles.badgeText}>{kicker || config.eyebrow}</Text>
         </View>
 
@@ -81,18 +82,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   badgeText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.8,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 28,
     lineHeight: 34,
     fontWeight: "800",
@@ -141,10 +142,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   secondaryButtonText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "700",
   },

@@ -2,6 +2,7 @@
 // shared hook/stores/pricing/cart API. Auth, transport, unrelated UI and Stripe
 // are explicit test boundaries. No live member session or card is used.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const ts=require('typescript'),esbuild=require('esbuild'),{chromium,webkit}=require('playwright');
 const {fixture,promo,promoter,TIER}=require('../apps/mobile/supabase/functions/guest-checkout/discounts-fixture.cjs');
 const ROOT=path.resolve(__dirname,'..');
@@ -24,6 +25,7 @@ import {useEventDetailUiStore} from '@dvnt/app/lib/stores/event-detail-ui-store'
 import {computeCheckoutSheetTotals} from '@dvnt/app/lib/payments/checkout-sheet-totals';
 import {promoLabel} from '@dvnt/app/lib/payments/promo-discount';
 import {BottomSheet} from '@dvnt/app/components/bottom-sheet.web';
+import {color as palette,semantic} from '@dvnt/app/lib/theme';
 const addonSelectionsTotalCents=()=>0;const AddonUpsellStrip=()=>null;const CheckoutPhoneField=()=>null;
 export ${sheet.getText(ast)};`;
 const boundaries={
@@ -63,7 +65,7 @@ function App(){const s=useEventDetailUiStore();const routePath=route(st=>st.path
  const onCheckout=${handoff};
  return routePath.includes('/checkout/review')?<CheckoutReviewScreen/>:<CheckoutSheet open={s.checkoutOpen} onClose={()=>s.setCheckoutOpen(false)} eventId={eventId} eventTitle={e.title} tier={tier} addons={[]} maxQuantity={selectedAllowance} qty={ticketQty} setQty={s.setTicketQty} promoCode={promoCode} setPromoCode={s.setPromoCode} isCheckingOut={false} onCheckout={onCheckout}/>;
 }createRoot(document.getElementById('root')).render(<App/>);`;
- const result=await esbuild.build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'boundaries',setup(build){
+ const result=await esbuild.build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'boundaries',setup(build){
  build.onResolve({filter:/.*/},args=>{
  if(args.path==='extracted-sheet')return{path:args.path,namespace:'extracted'};
  if(Object.hasOwn(boundaries,args.path))return{path:args.path,namespace:'boundary'};

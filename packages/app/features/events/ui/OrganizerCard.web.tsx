@@ -147,7 +147,7 @@ export function OrganizerCard({ eventId }: OrganizerCardProps) {
                     <span className="min-w-0 flex-1 truncate text-sm text-white">
                       {host.name}
                     </span>
-                    <span className="shrink-0 rounded-md border border-[#3FDCFF]/25 bg-[#3FDCFF]/10 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-[#3FDCFF]">
+                    <span className="shrink-0 rounded-md border border-info/25 bg-info/10 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-info">
                       {host.role}
                     </span>
                   </button>
@@ -231,7 +231,7 @@ export function OrganizerCard({ eventId }: OrganizerCardProps) {
             className={
               following
                 ? "flex-1 h-11 rounded-xl border border-white/25 bg-white/[0.06] text-white text-[15px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
-                : "flex-1 h-11 rounded-xl bg-[#3FDCFF] text-black text-[15px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                : "flex-1 h-11 rounded-xl bg-info text-black text-[15px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
             }
           >
             {following ? <Check size={16} /> : <Plus size={16} />}

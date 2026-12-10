@@ -190,7 +190,7 @@ export function GameNightRoomScreen() {
 
   if (!valid) {
     return (
-      <main className="grid min-h-dvh place-items-center bg-[#06070d] px-6 text-center text-white">
+      <main className="grid min-h-dvh place-items-center bg-ink px-6 text-center text-white">
         <div className="max-w-sm">
           <h1 className="text-2xl font-semibold">That room code is not valid</h1>
           <p className="mt-2 text-white/60">
@@ -198,7 +198,7 @@ export function GameNightRoomScreen() {
           </p>
           <Link
             href="/game-night"
-            className="mt-6 inline-block rounded-xl bg-[#8A40CF] px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
+            className="mt-6 inline-block rounded-xl bg-violet px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
           >
             Back to Game Night
           </Link>
@@ -209,7 +209,7 @@ export function GameNightRoomScreen() {
 
   if (status === "not_found") {
     return (
-      <main className="grid min-h-dvh place-items-center bg-[#06070d] px-6 text-center text-white">
+      <main className="grid min-h-dvh place-items-center bg-ink px-6 text-center text-white">
         <div className="max-w-sm">
           <h1 className="text-2xl font-semibold">No room with that code</h1>
           <p className="mt-2 text-white/60">
@@ -217,7 +217,7 @@ export function GameNightRoomScreen() {
           </p>
           <Link
             href="/game-night"
-            className="mt-6 inline-block rounded-xl bg-[#8A40CF] px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
+            className="mt-6 inline-block rounded-xl bg-violet px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
           >
             Back to Game Night
           </Link>
@@ -234,10 +234,10 @@ export function GameNightRoomScreen() {
   const watcherMode = state?.me.role === "watcher";
 
   return (
-    <main className="min-h-dvh overflow-x-clip bg-[#06070d] px-3 pb-4 pt-4 text-white sm:px-6 sm:py-8">
+    <main className="min-h-dvh overflow-x-clip bg-ink px-3 pb-4 pt-4 text-white sm:px-6 sm:py-8">
       <div className="mx-auto w-full max-w-7xl">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.035] p-3 shadow-[0_18px_50px_rgba(0,0,0,.24)] backdrop-blur-xl sm:gap-x-4 sm:gap-y-3 sm:p-4">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#8A40CF]/40 bg-[#8A40CF]/10 px-3 py-1 text-xs font-medium tracking-wide text-[#C9A2F0]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet/40 bg-violet/10 px-3 py-1 text-xs font-medium tracking-wide text-[#C9A2F0]">
             <Gamepad2 aria-hidden className="h-3.5 w-3.5" />
             Game Night
           </span>
@@ -521,7 +521,7 @@ function LivePrompt({
   return (
     <section
       aria-label="Prompt"
-      className="rounded-2xl border border-[#8A40CF]/25 bg-[linear-gradient(135deg,rgba(138,64,207,.14),rgba(255,255,255,.035))] px-4 py-3 shadow-[0_12px_34px_rgba(0,0,0,.18)]"
+      className="rounded-2xl border border-violet/25 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-violet)_14%,transparent),rgba(255,255,255,.035))] px-4 py-3 shadow-[0_12px_34px_rgba(0,0,0,.18)]"
     >
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -551,7 +551,7 @@ function EndedRoom() {
       </p>
       <Link
         href="/game-night"
-        className="mt-4 inline-block rounded-xl bg-[#8A40CF] px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
+        className="mt-4 inline-block rounded-xl bg-violet px-5 py-3 font-semibold text-white hover:bg-[#7A35BC]"
       >
         Back to Game Night
       </Link>

@@ -9,6 +9,7 @@ import { useLightboxStore } from "@dvnt/app/lib/stores/lightbox-store";
 import { LivePhotoBadge, LivePhotoMedia, useLivePhoto } from "./feed/live-photo-player.web";
 import { useFeedVideo } from "./feed/use-feed-video.web";
 import { isWebLivePhoto, resolveWebPostMedia } from "./feed/web-post-media";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const subscribeToMount = () => () => {};
 const clientMounted = () => true;
@@ -86,7 +87,7 @@ export function Lightbox() {
           WebkitBackdropFilter: "saturate(160%) blur(18px)",
         }}
       >
-        <X size={20} color="#fff" />
+        <X size={20} color={semantic.text} />
       </button>
       {multi ? (
         <span
@@ -122,7 +123,7 @@ export function Lightbox() {
             aria-label="Previous"
             className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center disabled:opacity-30"
           >
-            <ChevronLeft size={24} color="#fff" />
+            <ChevronLeft size={24} color={semantic.text} />
           </button>
           <button
             onClick={(e) => {
@@ -133,7 +134,7 @@ export function Lightbox() {
             aria-label="Next"
             className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center disabled:opacity-30"
           >
-            <ChevronRight size={24} color="#fff" />
+            <ChevronRight size={24} color={semantic.text} />
           </button>
         </>
       ) : null}
@@ -157,7 +158,7 @@ function LightboxVideo({ source, poster, loop }: { source: string; poster?: stri
         className="absolute right-[72px] z-10 w-11 h-11 rounded-xl border border-white/20 bg-white/10 flex items-center justify-center"
         style={{ top: "calc(env(safe-area-inset-top) + 14px)" }}
       >
-        {muted ? <VolumeX size={20} color="#fff" /> : <Volume2 size={20} color="#fff" />}
+        {muted ? <VolumeX size={20} color={semantic.text} /> : <Volume2 size={20} color={semantic.text} />}
       </button>
       <div className="w-screen h-dvh flex items-center justify-center" style={{
         paddingTop: "calc(env(safe-area-inset-top) + 72px)",

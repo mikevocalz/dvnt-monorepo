@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ArrowUp, Lock } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
@@ -25,17 +26,17 @@ export function UpgradeTierCard({ option, onPress }: UpgradeTierCardProps) {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: soldOut ? colors.border : "#8A40CF40",
+          borderColor: soldOut ? colors.border : `${palette.violet}40`,
           opacity: soldOut ? 0.55 : 1,
         },
       ]}
     >
       <View style={styles.left}>
-        <View style={[styles.iconBg, { backgroundColor: "#8A40CF20" }]}>
+        <View style={[styles.iconBg, { backgroundColor: `${palette.violet}20` }]}>
           {soldOut ? (
-            <Lock size={14} color="#8A40CF" />
+            <Lock size={14} color={palette.violet} />
           ) : (
-            <ArrowUp size={14} color="#8A40CF" />
+            <ArrowUp size={14} color={palette.violet} />
           )}
         </View>
         <View style={styles.info}>
@@ -48,12 +49,12 @@ export function UpgradeTierCard({ option, onPress }: UpgradeTierCardProps) {
             </Text>
           ) : null}
           {soldOut && (
-            <Text style={[styles.desc, { color: "#ef4444" }]}>Sold out</Text>
+            <Text style={[styles.desc, { color: semantic.danger }]}>Sold out</Text>
           )}
         </View>
       </View>
       <View style={styles.right}>
-        <Text style={[styles.diff, { color: "#8A40CF" }]}>
+        <Text style={[styles.diff, { color: palette.violet }]}>
           +{formatCents(diffCents)}
         </Text>
         <Text style={[styles.total, { color: colors.mutedForeground }]}>

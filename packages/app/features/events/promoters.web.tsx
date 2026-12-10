@@ -21,6 +21,8 @@
  * bps; past orders keep their locked bps.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { useParams, useRouter } from "solito/navigation";
@@ -59,11 +61,11 @@ import {
 } from "@dvnt/app/lib/events/promoter-code";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import { UserPicker } from "./ui/user-picker.web";
 import { Dialog } from "@dvnt/ui";
 
-const ACCENT = "#8A40CF"; // promoter violet — cyan is staff, purple tag is promo codes
+const ACCENT = palette.violet; // promoter violet — cyan is staff, purple tag is promo codes
 
 function bpsLabel(bps: number): string {
   const pct = bps / 100;
@@ -209,9 +211,9 @@ function PromoterRow({
         <div className="flex flex-col items-end gap-1">
           <span
             className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold tracking-wide"
-            style={{ borderColor: ACCENT, color: "#C084FC" }}
+            style={{ borderColor: ACCENT, color: semantic.accent }}
           >
-            <Megaphone size={11} color="#C084FC" />
+            <Megaphone size={11} color={semantic.accent} />
             {promoter.code}
           </span>
           <span className="font-mono text-[11px] text-white/50">
@@ -236,7 +238,7 @@ function PromoterRow({
           <span className="mx-1.5 text-white/25">·</span>
           <span
             className="font-mono font-semibold"
-            style={{ color: promoter.earnedCents >= 0 ? "#22c55e" : "#ef4444" }}
+            style={{ color: promoter.earnedCents >= 0 ? semantic.success : semantic.danger }}
           >
             {formatCents(promoter.earnedCents)}
           </span>{" "}
@@ -250,7 +252,7 @@ function PromoterRow({
             title="Copy tracked link"
             className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/6 active:bg-white/10"
           >
-            <Link2 size={14} color="#3FDCFF" />
+            <Link2 size={14} color={semantic.info} />
           </button>
           <button
             type="button"
@@ -259,7 +261,7 @@ function PromoterRow({
             title="Share code"
             className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/6 active:bg-white/10"
           >
-            <Share2 size={14} color="#C084FC" />
+            <Share2 size={14} color={semantic.accent} />
           </button>
           <a
             href={smsHref}
@@ -288,7 +290,7 @@ function PromoterRow({
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/6 active:bg-white/10"
               >
                 {paused ? (
-                  <Play size={14} color="#22c55e" />
+                  <Play size={14} color={semantic.success} />
                 ) : (
                   <Pause size={14} color="#f59e0b" />
                 )}
@@ -586,7 +588,7 @@ export function EventPromotersScreen() {
   };
 
   if (!canManage) return (
-    <div className="min-h-[100dvh] bg-[#06070d] p-6 text-white">
+    <div className="min-h-[100dvh] bg-ink p-6 text-white">
       <button onClick={() => router.back()}>Back</button>
       <p role="status">{authenticated && promotersQuery.isPending && promotersQuery.fetchStatus !== "paused"
         ? "Checking promoter access…" : promotersQuery.isError || promotersQuery.fetchStatus === "paused"
@@ -596,10 +598,10 @@ export function EventPromotersScreen() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header — mirrors staff.web. */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -607,7 +609,7 @@ export function EventPromotersScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="text-[17px] font-semibold">Promoters</h1>
         {canManage ? (
@@ -616,7 +618,7 @@ export function EventPromotersScreen() {
             aria-label="Add promoter"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <UserPlus size={20} color="#fff" />
+            <UserPlus size={20} color={semantic.text} />
           </button>
         ) : (
           <span className="w-9" />
@@ -625,7 +627,7 @@ export function EventPromotersScreen() {
 
       {promotersQuery.isLoading ? (
         <div className="flex flex-col items-center justify-center py-24">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-[#8A40CF]" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-violet" />
           <p className="mt-4 text-sm text-white/60">Loading promoters…</p>
         </div>
       ) : promotersQuery.isError ? (
@@ -636,7 +638,7 @@ export function EventPromotersScreen() {
         </main>
       ) : items.length === 0 ? (
         <main className="mx-auto flex w-full max-w-2xl flex-col items-center gap-2 px-8 py-24 text-center">
-          <Megaphone size={36} color="rgba(138,64,207,0.6)" />
+          <Megaphone size={36} color={tokenAlpha(palette.violet, 0.6)} />
           <p className="text-[17px] font-semibold text-white">
             No promoters yet
           </p>

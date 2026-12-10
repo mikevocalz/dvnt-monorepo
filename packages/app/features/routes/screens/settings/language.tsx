@@ -5,7 +5,7 @@ import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
 import { Check } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useEffect, useState, useLayoutEffect } from "react";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useTranslation } from "react-i18next";
 import {
   supportedLanguages,

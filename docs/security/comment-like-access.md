@@ -27,4 +27,4 @@ browser or live backend. No private user content was accessed.
 This patch is not a transaction-level lock against a relationship changing between
 an authorization read and an insert; database restrictive policies are reviewed
 separately. No deployment or migration has been applied. Combine with cache epoch
-PR #272 to retire already-running unmanaged readers during resets.
+the reset change to retire already-running unmanaged readers during resets.

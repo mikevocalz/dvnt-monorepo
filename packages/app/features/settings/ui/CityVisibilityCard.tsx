@@ -73,6 +73,7 @@ export function CityVisibilityCard() {
           </Text>
         </View>
         <Switch
+          accessibilityLabel={COPY.toggleLabel}
           checked={grant != null}
           disabled={grant == null && (!activeCity || proximity.withdrawalPending)}
           onCheckedChange={onToggle}
@@ -151,6 +152,7 @@ export function CityVisibilityCard() {
           ) : null}
         </View>
         <Switch
+          accessibilityLabel={PROXIMITY_COPY.toggleLabel}
           checked={Boolean(grant && preciseOptIn && preciseOwner === authId)}
           disabled={proximity.withdrawalPending || ((!grant || !hasDeviceLocation) && preciseOwner !== authId)}
           onCheckedChange={proximity.setDistanceSharing}

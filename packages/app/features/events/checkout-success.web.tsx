@@ -22,6 +22,7 @@
  * expo-calendar (native-only) and has no web equivalent, so it is omitted here.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "solito/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +40,7 @@ import {
   type CartStatus,
 } from "@dvnt/app/lib/tickets/checkout-outcome";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 const FirstPostOfferCard = lazy(() => import("./first-post-offer-card.web"));
 
 function ticketLabel(ticket: MixedTicket): string {
@@ -184,7 +185,7 @@ export function CheckoutSuccessScreen() {
 
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       <main className="mx-auto flex w-full max-w-xl flex-col px-4 pb-10">
         {/* Centered success hero */}
         <div

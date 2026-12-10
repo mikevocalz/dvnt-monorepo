@@ -9,6 +9,7 @@
  * (300ms) — typing never fires a query per keystroke.
  */
 
+import { color as palette } from "@dvnt/app/lib/theme";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Search, X } from "lucide-react";
@@ -84,7 +85,7 @@ export function UserPicker({
   return (
     <div>
       <div className="flex items-center gap-2 rounded-xl bg-white/6 px-3 py-2">
-        <Search size={16} color="rgba(255,255,255,0.4)" aria-hidden />
+        <Search size={16} color={palette.textFaint} aria-hidden />
         <input
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Real shared web controls + Tailwind in Chromium. No live API writes.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -35,7 +36,7 @@ const ROOT = path.resolve(__dirname, '..');
   const component=fs.readFileSync(path.join(ROOT,'packages/ui/src/social/PostEngagementCounts.web.tsx'),'utf8');
   const candidates=[...new Set((source+component).match(/[A-Za-z0-9_:[\]#./%-]+/g))];
   const twRoot=path.dirname(require.resolve('tailwindcss/package.json'));
-  const compiled=await compile(fs.readFileSync(path.join(twRoot,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(twRoot,'preflight.css'),'utf8')+'\n@tailwind utilities;');
+  const compiled=await compile(fs.readFileSync(path.join(twRoot,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(twRoot,'preflight.css'),'utf8')+'\n'+tron.tokensCss()+'\n@tailwind utilities;');
   const css=compiled.build(candidates);
   const server=http.createServer((req,res)=>{if(req.url==='/bundle.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(bundled.outputFiles[0].contents);}else{res.end('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>');}});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));

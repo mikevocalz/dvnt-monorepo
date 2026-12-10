@@ -61,11 +61,9 @@ import { PayoutSetupReminderNative } from "@dvnt/app/components/payout-setup-rem
 import { fetchNewMemberProgress } from "@dvnt/app/lib/profile/new-member-progress";
 import { parseIncomingUrl, isLynkRoomLink, deepLinkAccountKey } from "@dvnt/app/lib/deep-linking/link-engine";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
-import { useMyTickets } from "@dvnt/app/lib/hooks/use-tickets";
-import {
-  buildTicketLibrary,
-  libraryCounts,
-} from "@dvnt/app/lib/tickets/ticket-library";
+import { useMenuAttentionCount } from "@dvnt/app/lib/hooks/use-menu-attention-count";
+import { menuButtons } from "@dvnt/app/lib/navigation/shell-model";
+import { useShellSurfaces } from "@dvnt/app/lib/navigation/use-shell-surfaces";
 
 const screenTransitionConfig = Platform.select({
   ios: {
@@ -140,10 +138,11 @@ function TabsHeader() {
 
   // The drawer's dot reflects the one thing in there that is genuinely waiting
   // on the member: a transfer to accept, or issuance that has not landed.
-  const tickets = useMyTickets();
-  const attentionCount = libraryCounts(
-    buildTicketLibrary(tickets.data ?? []),
-  ).needsAttention;
+  const attentionCount = useMenuAttentionCount();
+  // On a tablet the rail carries Menu (with the same dot); a second trigger
+  // here opened the same drawer from two places on one screen.
+  const { surfaces } = useShellSurfaces({ hasDrawer: true });
+  const menuInHeader = menuButtons(surfaces).header;
 
   // Create's actions are screen state, so the screen publishes them here and
   // this slot draws them. It used to draw its own bar inside the screen, which
@@ -254,9 +253,11 @@ function TabsHeader() {
             mark's visual line; the old 14pt read as sunken below the row. The
             negative bottom margin cancels the drop in layout so the row
             doesn't grow. */}
-        <View style={{ marginTop: 6, marginBottom: -6 }}>
-          <DrawerTrigger badge={attentionCount} />
-        </View>
+        {menuInHeader ? (
+          <View style={{ marginTop: 6, marginBottom: -6 }}>
+            <DrawerTrigger badge={attentionCount} />
+          </View>
+        ) : null}
         {isProfile ? null : <TabHeaderLogo />}
       </View>
       {/* Your own profile names itself in the title slot, the same way another

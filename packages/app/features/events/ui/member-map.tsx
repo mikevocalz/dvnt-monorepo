@@ -1,6 +1,10 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { nearbyEventPins } from "./nearby-event-pins";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useImage } from "expo-image";
 import { MAP_MARKER_RADIUS, roundedNativeMapIcon, roundedNativeMapPlaceholder } from "./native-map-icon";
 import { useQuery } from "@tanstack/react-query";
@@ -95,9 +99,9 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
     else if (group) setSelectedIds(group.members.map(member => member.id));
   };
   const visualPins = [
-    ...eventPins.map(pin => ({ id: `event:${pin.id}`, latitude: pin.latitude, longitude: pin.longitude, title: pin.title, image: pin.flyerUrl, monogram: 'E', tint: '#379ED8' })),
+    ...eventPins.map(pin => ({ id: `event:${pin.id}`, latitude: pin.latitude, longitude: pin.longitude, title: pin.title, image: pin.flyerUrl, monogram: 'E', tint: semantic.primary })),
     ...groups.filter(group => group.members.length === 1).map(group => group.members[0]).map(member => ({ id: `member:${member.id}`, latitude: member.latitude, longitude: member.longitude,
-      title: `${nearby.data?.self?.id === member.id ? 'You' : member.displayName || member.username} · approximate area`, image: mapAvatarUrl(member.avatarUrl), monogram: mapMemberInitials(member), tint: '#8A40CF' })),
+      title: `${nearby.data?.self?.id === member.id ? 'You' : member.displayName || member.username} · approximate area`, image: mapAvatarUrl(member.avatarUrl), monogram: mapMemberInitials(member), tint: palette.violet })),
   ];
   const clusterPins = groups.filter(group => group.members.length > 1).map(group => ({ ...group, title: clusterTitle(group.members) }));
   const allPins = [...visualPins, ...clusterPins];
@@ -116,9 +120,9 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
       {!NativeMap ? <LocationControls allowSharing={false} /> : null}
       {!NativeMap ? <Text accessibilityRole="alert" style={{ color: '#ddd' }}>This map requires a build with native maps. No location is collected here. You can still turn sharing off.</Text> : null}
       {presence.error ? <Text accessibilityRole="alert" style={{ color: '#ffb4b4' }}>{presence.error}</Text> : null}
-      {NativeMap && enabled ? <Pressable accessibilityRole="button" disabled={presence.isUpdating} onPress={() => void presence.requestLocation()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: '#3FDCFF' }}>{presence.isUpdating ? 'Updating location…' : 'Update my location'}</Text></Pressable> : null}
-      {nearby.isError ? <View><Text accessibilityRole="alert" style={{ color: '#ddd' }}>Nearby people could not be refreshed. Member locations have been hidden.</Text><Pressable accessibilityRole="button" onPress={() => void nearby.refetch()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: '#3FDCFF' }}>Retry nearby people</Text></Pressable></View> : null}
-      {NativeMap && sharing && !center && !nearby.isError && !presence.error ? <View style={{ gap: 8 }}>{presence.isUpdating || nearby.isPending ? <ActivityIndicator /> : null}<Text style={{ color: '#bbb' }}>A fresh location is needed to show nearby people.</Text></View> : null}
+      {NativeMap && enabled ? <Pressable accessibilityRole="button" disabled={presence.isUpdating} onPress={() => void presence.requestLocation()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: semantic.info }}>{presence.isUpdating ? 'Updating location…' : 'Update my location'}</Text></Pressable> : null}
+      {nearby.isError ? <View><Text accessibilityRole="alert" style={{ color: '#ddd' }}>Nearby people could not be refreshed. Member locations have been hidden.</Text><Pressable accessibilityRole="button" onPress={() => void nearby.refetch()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: semantic.info }}>Retry nearby people</Text></Pressable></View> : null}
+      {NativeMap && sharing && !center && !nearby.isError && !presence.error ? <View style={{ gap: 8 }}>{presence.isUpdating || nearby.isPending ? <Spinner size={smallSpinnerSize(Platform.OS)} label="Loading nearby people" style={SPINNER_AS_INDICATOR} /> : null}<Text style={{ color: '#bbb' }}>A fresh location is needed to show nearby people.</Text></View> : null}
       {NativeMap ? (
         <>
           {visualPins.map(pin => <MapIcon key={`${pin.id}:${pin.image}:${pin.monogram}`} id={pin.id} source={pin.image || null} label={pin.monogram} color={pin.tint} height={pin.id.startsWith("event:") ? 58 : 44} register={registerIcon} />)}
@@ -126,9 +130,9 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
           <Modal visible={selectedMembers.length > 0} transparent animationType="fade" onRequestClose={() => setSelectedIds([])}>
             <View style={{ flex: 1, backgroundColor: '#0009', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
               <View accessibilityViewIsModal style={{ width: '100%', maxWidth: 480, maxHeight: '80%', backgroundColor: '#18151e', borderRadius: 16, padding: 16, gap: 12 }}>
-                <Text accessibilityRole="header" style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>{clusterTitle(selectedMembers)}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Close people cluster" onPress={() => setSelectedIds([])} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: '#3FDCFF' }}>Close</Text></Pressable>
-                <ScrollView style={{ flexShrink: 1 }}>{selectedMembers.map(member => <Pressable key={member.id} accessibilityRole="button" accessibilityLabel={`View ${member.displayName || member.username}${member.id === nearby.data?.self?.id ? ' (You)' : ''} profile`} onPress={() => { setSelectedIds([]); open(member); }} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }}><Avatar member={member} /><Text style={{ color: '#fff', flex: 1 }}>{member.displayName || member.username}{member.id === nearby.data?.self?.id ? ' (You)' : ''}</Text></Pressable>)}</ScrollView>
+                <Text accessibilityRole="header" style={{ color: semantic.text, fontSize: 18, fontWeight: '700' }}>{clusterTitle(selectedMembers)}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close people cluster" onPress={() => setSelectedIds([])} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: semantic.info }}>Close</Text></Pressable>
+                <ScrollView style={{ flexShrink: 1 }}>{selectedMembers.map(member => <Pressable key={member.id} accessibilityRole="button" accessibilityLabel={`View ${member.displayName || member.username}${member.id === nearby.data?.self?.id ? ' (You)' : ''} profile`} onPress={() => { setSelectedIds([]); open(member); }} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }}><Avatar member={member} /><Text style={{ color: semantic.text, flex: 1 }}>{member.displayName || member.username}{member.id === nearby.data?.self?.id ? ' (You)' : ''}</Text></Pressable>)}</ScrollView>
               </View>
             </View>
           </Modal>
@@ -147,17 +151,17 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
           <Text style={{ color: '#bbb', fontSize: 13 }}>Party flyers and member avatars share this map. Avatars show an approximate area, not an exact location or event attendance. Only members who choose to share appear.</Text>
           <MapSharingConsent active={Boolean(NativeMap)} />
           <Text style={{ color: '#bbb' }}>{`${eventPins.length} public event locations · ${members.length} sharing avatars`}</Text>
-          {locations.isError ? <View><Text accessibilityRole="alert" style={{ color: '#ddd' }}>Event locations could not be refreshed. Event pins have been hidden.</Text><Pressable accessibilityRole="button" onPress={() => void locations.refetch()}><Text style={{ color: '#3FDCFF', paddingVertical: 12 }}>Retry event locations</Text></Pressable></View> : null}
+          {locations.isError ? <View><Text accessibilityRole="alert" style={{ color: '#ddd' }}>Event locations could not be refreshed. Event pins have been hidden.</Text><Pressable accessibilityRole="button" onPress={() => void locations.refetch()}><Text style={{ color: semantic.info, paddingVertical: 12 }}>Retry event locations</Text></Pressable></View> : null}
           {eventPins.map(pin => <Pressable key={pin.id} accessibilityRole="button" accessibilityLabel={`Open event ${pin.title}`} onPress={() => openEvent(pin.id)} style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            {pin.flyerUrl ? <Image source={{ uri: pin.flyerUrl }} style={{ width: 44, height: 58, borderRadius: MAP_MARKER_RADIUS }} /> : null}<Text style={{ color: '#fff', flex: 1 }}>{pin.title}</Text>
+            {pin.flyerUrl ? <Image source={{ uri: pin.flyerUrl }} style={{ width: 44, height: 58, borderRadius: MAP_MARKER_RADIUS }} /> : null}<Text style={{ color: semantic.text, flex: 1 }}>{pin.title}</Text>
           </Pressable>)}
-          <Text accessibilityRole="header" style={{ color: '#fff', fontSize: 20, fontWeight: '600' }}>Near You</Text>
+          <Text accessibilityRole="header" style={{ color: semantic.text, fontSize: 20, fontWeight: '600' }}>Near You</Text>
           <Text style={{ color: '#bbb' }}>{freshArea ? 'Public events within about 25 miles of your approximate area.' : 'Allow device location to find events near you. A saved city is not your current location.'}</Text>
           {freshArea && nearEvents.length === 0 ? <Text style={{ color: '#bbb' }}>No public events within about 25 miles in the current event list.</Text> : null}
-          {nearEvents.map(pin => <Pressable key={`near:${pin.id}`} accessibilityRole="button" onPress={() => openEvent(pin.id)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: '#3FDCFF' }}>{pin.title}</Text></Pressable>)}
-          <Text accessibilityRole="header" style={{ color: '#fff', fontWeight: '600' }}>People near you</Text>
+          {nearEvents.map(pin => <Pressable key={`near:${pin.id}`} accessibilityRole="button" onPress={() => openEvent(pin.id)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: semantic.info }}>{pin.title}</Text></Pressable>)}
+          <Text accessibilityRole="header" style={{ color: semantic.text, fontWeight: '600' }}>People near you</Text>
           {sharing && nearMembers.length === 0 ? <Text style={{ color: '#bbb' }}>No other members are sharing a fresh approximate location nearby.</Text> : null}
-          {nearMembers.map((member) => <Pressable key={member.id} accessibilityRole="button" accessibilityLabel={`Open ${member.displayName || member.username}'s profile`} onPress={() => open(member)} style={{ minHeight: 60, padding: 8, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: '#ffffff22', borderRadius: 12 }}><Avatar member={member} /><View style={{ flex: 1 }}><Text style={{ color: '#fff', fontWeight: '600' }}>{member.displayName || member.username}</Text><Text style={{ color: '#aaa' }}>@{member.username} · approximate area</Text></View></Pressable>)}
+          {nearMembers.map((member) => <Pressable key={member.id} accessibilityRole="button" accessibilityLabel={`Open ${member.displayName || member.username}'s profile`} onPress={() => open(member)} style={{ minHeight: 60, padding: 8, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: '#ffffff22', borderRadius: 12 }}><Avatar member={member} /><View style={{ flex: 1 }}><Text style={{ color: semantic.text, fontWeight: '600' }}>{member.displayName || member.username}</Text><Text style={{ color: '#aaa' }}>@{member.username} · approximate area</Text></View></Pressable>)}
         </>
       ) : null}
     </ScrollView>
@@ -194,7 +198,7 @@ function LoadedMapIcon({ id, source, height, register }: { id: string; source: s
 function Avatar({ member }: { member: MapMember }) {
   const [failed, setFailed] = useState(false);
   const source = mapAvatarUrl(member.avatarUrl);
-  return source && !failed ? <Image source={{ uri: source }} onError={() => setFailed(true)} style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS }} /> : <View style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS, backgroundColor: '#8A40CF', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '700' }}>{mapMemberInitials(member)}</Text></View>;
+  return source && !failed ? <Image source={{ uri: source }} onError={() => setFailed(true)} style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS }} /> : <View style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS, backgroundColor: palette.violet, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: semantic.text, fontWeight: '700' }}>{mapMemberInitials(member)}</Text></View>;
 }
 
 function ClusterIcon({ id, members, selfId, register }: { id: string; members: MapMember[]; selfId?: string; register: (id: string, icon: LoadedIcon | null) => void }) {

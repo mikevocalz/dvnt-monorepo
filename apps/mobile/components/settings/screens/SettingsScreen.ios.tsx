@@ -358,6 +358,7 @@ export default function SettingsScreenIOS() {
                     </Text>
                   ) : (
                     <Switch
+                      accessibilityLabel={getBiometricName()}
                       checked={biometricEnabled}
                       onCheckedChange={handleToggleBiometric}
                     />
@@ -475,7 +476,7 @@ export default function SettingsScreenIOS() {
                   </Text>
                 </View>
               </View>
-              <Switch checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
+              <Switch accessibilityLabel="Show Spicy Content" checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
             </View>
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem

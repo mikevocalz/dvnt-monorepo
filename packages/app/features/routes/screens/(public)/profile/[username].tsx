@@ -23,6 +23,7 @@ import { Skeleton } from "@dvnt/app/components/ui/skeleton";
 import { PublicLockedScreen } from "@dvnt/app/components/access/PublicLockedScreen";
 import { shareProfile } from "@dvnt/app/lib/utils/sharing";
 import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
+import { color } from "@dvnt/app/lib/theme";
 
 function formatCount(value: number | undefined) {
   if (typeof value !== "number") return "-";
@@ -92,7 +93,7 @@ export default function PublicUserProfileScreen() {
     return (
       <SafeAreaView edges={["top"]} style={styles.safeArea}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}>
             <ArrowLeft size={24} color={colors.foreground} />
           </Pressable>
           <Text style={styles.headerTitle}>Profile</Text>
@@ -108,11 +109,11 @@ export default function PublicUserProfileScreen() {
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}>
           <ArrowLeft size={24} color={colors.foreground} />
         </Pressable>
         <Text style={styles.headerTitle}>{displayUser.username}</Text>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Share profile"
           onPress={() => shareProfile(displayUser.username, displayUser.name)}
           hitSlop={12}
           style={styles.iconButton}
@@ -124,7 +125,7 @@ export default function PublicUserProfileScreen() {
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.heroCard}>
           <View style={styles.lockBadge}>
-            <Lock size={14} color="#fff" />
+            <Lock size={14} color={color.text} />
             <Text style={styles.lockBadgeText}>View-only profile</Text>
           </View>
 
@@ -239,12 +240,12 @@ export default function PublicUserProfileScreen() {
               />
             ) : null}
           </View>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Close photo"
             onPress={() => setIsAvatarViewerOpen(false)}
             hitSlop={12}
             style={styles.avatarViewerClose}
           >
-            <X size={20} color="#fff" />
+            <X size={20} color={color.text} />
           </Pressable>
         </View>
       </Modal>
@@ -262,7 +263,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: color.surface2,
     paddingHorizontal: 16,
     paddingVertical: 6,
   },
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
     height: 44,
   },
   headerTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -288,7 +289,7 @@ const styles = StyleSheet.create({
     padding: 18,
     backgroundColor: "rgba(20,20,24,0.92)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     gap: 16,
   },
   lockBadge: {
@@ -299,12 +300,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   lockBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.8,
@@ -326,7 +327,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   countValue: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "800",
   },
@@ -345,7 +346,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   nameText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },

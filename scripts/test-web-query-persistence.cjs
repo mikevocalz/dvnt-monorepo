@@ -26,6 +26,7 @@ function load(relative, cache = new Map()) {
     if (name === '@dvnt/core') return { DVNT_QUERY_CACHE_KEY: KEY };
     if (name === './persistence') return load('persistence.web.ts', cache);
     if (name === './queryClient') return load('queryClient.ts', cache);
+    if (name === './activeQueryClient') return load('activeQueryClient.ts', cache);
     return require(name);
   };
   const context = { exports, require: localRequire, process, console, setTimeout, clearTimeout };
@@ -34,7 +35,11 @@ function load(relative, cache = new Map()) {
   return exports;
 }
 const { createPlatformPersister, shouldDehydrateQuery } = load('persistence.web.ts');
-const { ApiProvider } = load('ApiProvider.tsx');
+// One module cache for the provider and the reader, so both see the slot the
+// sign-out path reads.
+const providerModules = new Map();
+const { ApiProvider } = load('ApiProvider.tsx', providerModules);
+const { getActiveQueryClient } = load('activeQueryClient.ts', providerModules);
 const denied = () => { throw new DOMException('Storage disabled', 'SecurityError'); };
 let client;
 function Child() {
@@ -53,6 +58,7 @@ async function mount(storageDescriptor) {
   await React.act(async () => { root.render(React.createElement(ApiProvider, null, React.createElement(Child))); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   assert.equal(document.querySelector('[data-testid="child"]').textContent, 'network-ready');
+  assert.equal(getActiveQueryClient(), client, 'sign-out must reach the client the provider is serving');
   await React.act(async () => root.unmount());
   client.clear();
   dom.window.close();
@@ -61,6 +67,7 @@ async function mount(storageDescriptor) {
   delete global.window;
   assert.equal(createPlatformPersister(), undefined);
   assert.match(renderToString(React.createElement(ApiProvider, null, React.createElement('div', null, 'server-ready'))), /server-ready/);
+  assert.equal(getActiveQueryClient(), null, 'a server render must not publish its client');
   global.window = {};
   assert.equal(createPlatformPersister(), undefined);
   Object.defineProperty(window, 'localStorage', { get: denied });

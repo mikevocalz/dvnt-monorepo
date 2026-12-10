@@ -57,7 +57,7 @@ export function Hand({
   if (submitted) {
     return (
       <section aria-label="Your hand" className="w-full">
-        <p className="rounded-xl border border-[#8A40CF]/40 bg-[#8A40CF]/10 p-4 text-center text-sm font-medium text-[#C9A2F0]">
+        <p className="rounded-xl border border-violet/40 bg-violet/10 p-4 text-center text-sm font-medium text-[#C9A2F0]">
           Cards in. Waiting on the table.
         </p>
       </section>

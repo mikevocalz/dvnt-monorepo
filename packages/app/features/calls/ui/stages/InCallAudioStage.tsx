@@ -10,6 +10,7 @@
 import { useEffect, useRef } from "react";
 import { View, Text, StyleSheet, Animated } from "react-native";
 import { Image } from "expo-image";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface InCallAudioStageProps {
   recipientName: string;
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
     backgroundColor: "rgba(12,12,16,0.72)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     minWidth: 250,
   },
   pulseRing: {
@@ -124,12 +125,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarInitial: {
-    color: "#fff",
+    color: color.text,
     fontSize: 44,
     fontWeight: "700",
   },
   name: {
-    color: "#fff",
+    color: color.text,
     fontSize: 22,
     fontWeight: "600",
   },

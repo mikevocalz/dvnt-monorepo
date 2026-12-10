@@ -21,8 +21,9 @@
  * tab row. No revenue, roster, or order data is rendered here.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import { useParams, useRouter } from "solito/navigation";
 import { create } from "zustand";
 import { useQuery } from "@tanstack/react-query";
@@ -170,7 +171,7 @@ function Stepper({
   name: string;
 }) {
   const btn =
-    "flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 active:scale-95 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#379ED8]";
+    "flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 active:scale-95 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-primary";
   return (
     <div className="flex items-center gap-2">
       <button
@@ -250,7 +251,7 @@ function DoorPayForm({
         type="button"
         disabled={busy || !stripe || !elements}
         onClick={handlePay}
-        className="mt-4 h-14 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff] disabled:opacity-50"
+        className="mt-4 h-14 w-full rounded-xl bg-linear-to-r from-primary to-violet text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff] disabled:opacity-50"
       >
         {busy
           ? "Confirming with the bank…"
@@ -519,9 +520,9 @@ export function DoorSellScreen() {
   const gateLoading = !hasHydrated || eventLoading || roleLoading;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header + mode tabs */}
-      <div className="sticky top-0 z-20 border-b border-white/8 bg-[#06070d]/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] backdrop-blur">
+      <div className="sticky top-0 z-20 border-b border-white/8 bg-ink/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -529,7 +530,7 @@ export function DoorSellScreen() {
             aria-label="Back"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <ArrowLeft size={18} color="#fff" />
+            <ArrowLeft size={18} color={semantic.text} />
           </button>
           <DoorModeTabs eventId={eventId} role={role ?? null} active="sell" />
           <span className="w-9" />
@@ -574,7 +575,7 @@ export function DoorSellScreen() {
       ) : fulfilled ? (
         <main className="mx-auto w-full max-w-lg px-4 py-10">
           <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-center">
-            <CheckCircle2 size={40} className="text-[#379ED8]" />
+            <CheckCircle2 size={40} className="text-primary" />
             <h2 className="mt-3 text-xl font-bold">
               {fulfilled.confirmed
                 ? fulfilled.totalCents > 0
@@ -590,7 +591,7 @@ export function DoorSellScreen() {
             <button
               type="button"
               onClick={reset}
-              className="mt-6 h-14 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
+              className="mt-6 h-14 w-full rounded-xl bg-linear-to-r from-primary to-violet text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
             >
               Next customer
             </button>
@@ -619,7 +620,7 @@ export function DoorSellScreen() {
         <main className="mx-auto w-full max-w-3xl px-4 pb-40 pt-5 md:pb-10">
           <h1 className="text-lg font-bold">Sell tickets</h1>
 
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#379ED8]/30 bg-[#379ED8]/10 p-3">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 p-3">
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-sm font-bold text-white">
                 <Nfc size={17} className="text-[#7fd4ff]" />
@@ -631,7 +632,7 @@ export function DoorSellScreen() {
             </div>
             <a
               href={`dvnt://events/${eventId}/sell?tap=1`}
-              className="shrink-0 rounded-xl bg-[#379ED8] px-3 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
+              className="shrink-0 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
             >
               Open app
             </a>
@@ -677,7 +678,7 @@ export function DoorSellScreen() {
                     key={t.id}
                     className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${
                       qty > 0
-                        ? "border-[#379ED8]/50 bg-[#379ED8]/10"
+                        ? "border-primary/50 bg-primary/10"
                         : "border-white/10 bg-white/[0.04]"
                     }`}
                   >
@@ -731,7 +732,7 @@ export function DoorSellScreen() {
               onChange={(e) => setEmail(e.target.value)}
               onBlur={touchEmail}
               placeholder="name@mail.com"
-              className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-white/[0.05] px-4 text-base text-white placeholder:text-white/35 focus:border-[#379ED8] focus:outline-none"
+              className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-white/[0.05] px-4 text-base text-white placeholder:text-white/35 focus:border-primary focus:outline-none"
             />
             {emailTouched && !emailValid ? (
               <p className="mt-1.5 text-sm text-rose-300" role="alert">
@@ -763,7 +764,7 @@ export function DoorSellScreen() {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="CODE"
-                className="h-12 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/[0.05] px-4 font-mono text-base uppercase tracking-wide text-white placeholder:text-white/35 focus:border-[#379ED8] focus:outline-none"
+                className="h-12 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/[0.05] px-4 font-mono text-base uppercase tracking-wide text-white placeholder:text-white/35 focus:border-primary focus:outline-none"
               />
               <button
                 type="button"
@@ -847,7 +848,7 @@ export function DoorSellScreen() {
       canScanTickets(role) &&
       !fulfilled &&
       !pendingPayment ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#06070d]/90 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ink/90 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 backdrop-blur">
           <div className="mx-auto w-full max-w-3xl">
             {quote && quote.discount_cents > 0 ? (
               <div className="mb-2 flex items-baseline justify-between text-sm">
@@ -869,7 +870,7 @@ export function DoorSellScreen() {
                 !primary || !quote || !emailValid || phase === "quoting" || !online
               }
               onClick={startSale}
-              className="h-14 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff] active:scale-[0.99] disabled:opacity-50"
+              className="h-14 w-full rounded-xl bg-linear-to-r from-primary to-violet text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff] active:scale-[0.99] disabled:opacity-50"
             >
               {phase === "quoting"
                 ? "Getting total…"
@@ -910,7 +911,7 @@ function GatePanel({
       <button
         type="button"
         onClick={onAction}
-        className="mt-6 h-14 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
+        className="mt-6 h-14 w-full rounded-xl bg-linear-to-r from-primary to-violet text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fd4ff]"
       >
         {actionLabel}
       </button>

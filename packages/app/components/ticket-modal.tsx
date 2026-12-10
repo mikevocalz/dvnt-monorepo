@@ -21,6 +21,7 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface TicketModalProps {
   visible: boolean;
@@ -95,19 +96,19 @@ export function TicketModal({
       case "checked_in":
         return {
           label: "Checked In",
-          color: "#22c55e",
+          color: semantic.success,
           icon: CheckCircle,
         };
       case "revoked":
         return {
           label: "Revoked",
-          color: "#ef4444",
+          color: semantic.danger,
           icon: AlertCircle,
         };
       default:
         return {
           label: "Valid",
-          color: "#22c55e",
+          color: semantic.success,
           icon: CheckCircle,
         };
     }
@@ -157,6 +158,8 @@ export function TicketModal({
       <View className="flex-row items-center justify-between px-5 py-3">
         <Text className="text-xl font-bold text-foreground">Your Ticket</Text>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close ticket"
           onPress={onClose}
           className="w-10 h-10 bg-card rounded-full items-center justify-center"
         >
@@ -270,7 +273,7 @@ export function TicketModal({
 
         {ticket.status === "checked_in" && ticket.checkedInAt && (
           <View className="flex-row items-center gap-2.5 mt-4 p-3.5 bg-success/15 rounded-2xl">
-            <CheckCircle size={18} color="#22c55e" />
+            <CheckCircle size={18} color={semantic.success} />
             <Text className="flex-1 text-sm text-success font-medium">
               Checked in on {formatDate(ticket.checkedInAt)} at{" "}
               {formatTime(ticket.checkedInAt)}

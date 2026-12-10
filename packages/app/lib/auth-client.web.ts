@@ -47,12 +47,14 @@ if (typeof window !== "undefined") {
     void tokenCache.getToken(true).then((token) => {
       if (!token && getSessionLifecycle().epoch === lifecycle.epoch) {
         publishSessionBoundary({ ready: true });
+        void reconcileCacheOwner();
       }
     });
   },
   invalidate: () => {
     tokenCache.invalidate();
     publishSessionBoundary({ ready: getSessionLifecycle().ready });
+    void reconcileCacheOwner();
   },
   });
 }
@@ -124,13 +126,73 @@ let globalQueryClient: QueryClient | null = null;
 export function setQueryClient(client: QueryClient) { globalQueryClient = client; }
 export function getQueryClient(): QueryClient | null { return globalQueryClient; }
 
+// The Next app's client is created inside its provider and never passes
+// through setQueryClient, so sign-out must also reach the one the provider
+// published. Same slot as @dvnt/api's activeQueryClient; read here by key
+// because this adapter is also loaded standalone, without package resolution.
+const PROVIDER_QUERY_CLIENT_SLOT = Symbol.for("dvnt.activeQueryClient");
+function isQueryClient(value: unknown): value is QueryClient {
+  return typeof value === "object" && value !== null
+    && typeof Reflect.get(value, "clear") === "function"
+    && typeof Reflect.get(value, "cancelQueries") === "function";
+}
+function providerQueryClient(): QueryClient | null {
+  const value: unknown = Reflect.get(globalThis, PROVIDER_QUERY_CLIENT_SLOT);
+  return isQueryClient(value) ? value : null;
+}
+
 export function clearAllCachedData() {
-  if (globalQueryClient) {
-    globalQueryClient.cancelQueries();
-    globalQueryClient.removeQueries();
-    globalQueryClient.clear();
+  const clients = new Set<QueryClient>();
+  for (const client of [globalQueryClient, providerQueryClient()]) if (client) clients.add(client);
+  for (const client of clients) {
+    // Cancel first so a response already in flight for the previous account
+    // cannot land in the cache after it has been emptied.
+    void client.cancelQueries();
+    client.clear();
   }
+  // Last: removing the snapshot while the previous account's queries were
+  // still in memory let the persister write them back on its next save.
   try { localStorage.removeItem('dvnt-query-cache'); } catch {}
+}
+
+// A different account can arrive without a sign-out in between (another tab
+// signed in, or a sign-in over a live session). Its first screens must not be
+// served the previous account's cache.
+//
+// `undefined` means the account is not known right now (a sign-in in flight,
+// a token refresh, another tab's signal): nothing changes. `null` means the
+// server confirmed there is no session: the account this tab cached for has
+// signed out somewhere else, and its queries must not stay in memory for the
+// persister to write back under the key the next account hydrates from.
+let lastSignedInAuthId: string | undefined;
+export function observeAccountForCache(authId: string | null | undefined): void {
+  if (authId === undefined || authId === "") return;
+  const previous = lastSignedInAuthId;
+  lastSignedInAuthId = authId ?? undefined;
+  if (previous !== undefined && previous !== authId) clearAllCachedData();
+}
+subscribeSessionLifecycle(() => observeAccountForCache(getSessionLifecycle().authId));
+
+/**
+ * Asks the server whose session this tab's cookie is now. Another tab's
+ * signal carries no identity, so it cannot say whether that tab signed out,
+ * signed in as someone else or only refreshed a token. A failed request
+ * proves nothing and leaves the cache alone.
+ */
+export async function reconcileCacheOwner(): Promise<void> {
+  const cachedFor = lastSignedInAuthId;
+  if (cachedFor === undefined) return;
+  let authId: string | null;
+  try {
+    const result = await baseAuthClient.getSession();
+    if (result.error) return;
+    authId = result.data?.user?.id ?? null;
+  } catch {
+    return;
+  }
+  // A sign-in in this tab while the request was out already settled the owner.
+  if (lastSignedInAuthId !== cachedFor) return;
+  observeAccountForCache(authId);
 }
 
 export async function handleSignOut(reason: SignOutReason = "USER_REQUESTED") {

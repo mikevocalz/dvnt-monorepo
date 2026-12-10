@@ -5,6 +5,7 @@
  * --build-only compiles without starting Chromium. CI runs the browser mode.
  */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { build } = require('esbuild');
@@ -99,7 +100,7 @@ async function buildFixture() {
   const sources=Object.keys(result.metafile.inputs).filter(p=>!p.startsWith('fixture:')&&/\.(?:tsx?|jsx?)$/.test(p)&&!p.includes('node_modules'));
   const tokens=sources.flatMap(p=>fs.readFileSync(path.resolve(root,p),'utf8').match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[]);
   const tw=path.dirname(require.resolve('tailwindcss/package.json'));
-  const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities;');
+  const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n'+tron.tokensCss()+'\n@tailwind utilities;');
   return {js:result.outputFiles[0].text,css:compiler.build(tokens)};
 }
 

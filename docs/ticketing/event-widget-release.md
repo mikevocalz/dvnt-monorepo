@@ -12,4 +12,4 @@ Tests: actual handler/renderer/route with explicit database/network fixtures; ac
 
 Rollout: apply only `20261011204000_event_ticket_widgets.sql`; deploy only `event-ticket-widget` with its custom Better Auth authorization (gateway JWT false); deploy web. No existing payment function or payment environment changes. Then verify the public frame and organizer code generator on the actual production domain. Rollback: revoke widget records or revert the isolated web change; existing purchases remain untouched.
 
-PR #68 is a separate future upgrade for payment inside the host document. Its genuine sandbox purchase/QR/email/refund requirement is not skipped or replaced by these tests. Do not describe this link-through widget as completed embedded payment.
+Embedded checkout is a separate future upgrade for payment inside the host document. Its genuine sandbox purchase/QR/email/refund requirement is not skipped or replaced by these tests. Do not describe this link-through widget as completed embedded payment.

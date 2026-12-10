@@ -2,17 +2,35 @@
 
 /**
  * Web tab bar (shared). Native uses NativeTabs; web renders this. Liquid-glass
- * bar — Home · Events · [+] · Activity · Profile — using the shared CenterButton
- * and Solito navigation. The viewport layer uses a real <nav> portalled to
+ * bar — Home · Events · [+] · Activity · Profile, read from the destination
+ * registry — using the shared CenterButton and Solito navigation. The viewport layer uses a real <nav> portalled to
  * body; native never imports this .web file.
  */
 import { useEffect, useState, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Pressable, Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import { useRouter, usePathname } from "solito/navigation";
-import { Home, Calendar, Plus, Heart, User } from "lucide-react";
+import {
+  BookOpen,
+  Calendar,
+  Gamepad2,
+  Heart,
+  Home,
+  MessageCircle,
+  Plus,
+  Search,
+  User,
+  type LucideIcon,
+} from "lucide-react";
 import { useFeedScrollStore } from "@dvnt/app/lib/stores/feed-scroll-store";
-import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import {
+  entriesFor,
+  selectablePaths,
+  type NavDestination,
+  type NavLucideIcon,
+} from "@dvnt/app/lib/navigation/registry";
+import { selectedEntryId } from "@dvnt/app/lib/navigation/shell-model";
+import { color } from "@dvnt/app/lib/theme";
 import { useVisualViewportBottom } from "./use-visual-viewport-bottom.web";
 import { routeUsesVisualViewportBottom } from "@dvnt/app/lib/web-chrome";
 import { CenterButton } from "./center-button.web";
@@ -20,34 +38,51 @@ import { UnreadBadge } from "./unread-badge";
 import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { unreadAccessibilityLabel } from "@dvnt/app/lib/badges/unread-badge";
 
-const CYAN = "#3FDCFF";
+// The brand accent, from the theme. This bar and the side rail each carried
+// their own hex for it and the two had drifted apart.
+const ACTIVE = color.cyan;
 const MUTED = "rgba(255,255,255,0.55)";
 
-type Tab = { href: string; Icon: typeof Home; label: string };
-const LEFT: Tab[] = [
-  { href: "/feed", Icon: Home, label: "Home" },
-  { href: "/events", Icon: Calendar, label: "Events" },
-];
+/** Registry icon names to web icons. Shared with the side rail in app-shell. */
+export const WEB_NAV_ICONS: Record<NavLucideIcon, LucideIcon> = {
+  Home,
+  Calendar,
+  Plus,
+  BookOpen,
+  Search,
+  Heart,
+  MessageCircle,
+  Gamepad2,
+  User,
+};
 
-function TabItem({ Icon, label, active, activityUnread, onPress }: Tab & {
-  active: boolean; activityUnread: number; onPress: () => void;
+const ENTRIES = entriesFor("web-tab");
+const PATHS = selectablePaths(
+  ENTRIES.filter((entry) => entry.kind === "destination"),
+  "web",
+);
+
+function TabItem({ entry, active, activityUnread, onPress }: {
+  entry: NavDestination; active: boolean; activityUnread: number; onPress: () => void;
 }) {
+  const Icon = WEB_NAV_ICONS[entry.icon.lucide];
+  const isActivity = entry.badge === "activity";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label === "Activity" ? unreadAccessibilityLabel("Activity", activityUnread) : label}
+      accessibilityLabel={isActivity ? unreadAccessibilityLabel("Activity", activityUnread) : entry.label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={styles.item}
     >
       <View style={{ position: "relative" }}>
-        <Icon size={24} strokeWidth={active ? 2.4 : 2} color={active ? CYAN : MUTED} />
-        {label === "Activity" && <UnreadBadge count={activityUnread} />}
+        <Icon size={24} strokeWidth={active ? 2.4 : 2} color={active ? ACTIVE : MUTED} />
+        {isActivity && <UnreadBadge count={activityUnread} />}
       </View>
       <Text
-        style={{ fontSize: 11, fontWeight: active ? "700" : "500", color: active ? CYAN : MUTED }}
+        style={{ fontSize: 11, fontWeight: active ? "700" : "500", color: active ? ACTIVE : MUTED }}
       >
-        {label}
+        {entry.label}
       </Text>
     </Pressable>
   );
@@ -58,16 +93,9 @@ export function WebTabBar() {
   const { data: badges } = useBadges();
   const activityUnread = badges?.unread ?? 0;
   const pathname = usePathname();
-  // Top-level resource routes: /feed · /events · /notifications · /profile/{me}.
-  const username = useAuthStore((s) => s.user?.username);
-  const RIGHT: Tab[] = [
-    { href: "/notifications", Icon: Heart, label: "Activity" },
-    {
-      href: username ? `/profile/${username}` : "/profile",
-      Icon: User,
-      label: "Profile",
-    },
-  ];
+  // Deepest match, so a detail page keeps its section lit: an exact compare
+  // left /events/42 with no tab selected at all.
+  const selectedId = selectedEntryId(pathname ?? "", PATHS);
   // On phones the bar sits flush at the viewport bottom (edge-to-edge, safe-area
   // aware); on larger screens it floats as a centered liquid-glass pill.
   const { width } = useWindowDimensions();
@@ -94,21 +122,20 @@ export function WebTabBar() {
       aria-label="Primary"
     >
       <View style={[styles.bar, isMobile && styles.barMobile]}>
-        {LEFT.map((t) => (
-          <TabItem key={t.href} {...t} active={pathname === t.href} activityUnread={activityUnread} onPress={() => {
-            if (t.href === "/feed" && pathname === "/feed") {
-              useFeedScrollStore.getState().triggerScrollToTop();
-            } else if (pathname !== t.href) router.push(t.href);
-          }} />
-        ))}
-        <CenterButton Icon={Plus} onPress={() => router.push("/feed/create")} />
-        {RIGHT.map((t) => (
-          <TabItem key={t.href} {...t} active={pathname === t.href} activityUnread={activityUnread} onPress={() => {
-            if (t.href === "/feed" && pathname === "/feed") {
-              useFeedScrollStore.getState().triggerScrollToTop();
-            } else if (pathname !== t.href) router.push(t.href);
-          }} />
-        ))}
+        {ENTRIES.map((entry) => {
+          const href = entry.paths.web;
+          if (href === null) return null;
+          if (entry.kind === "create") {
+            return <CenterButton key={entry.id} Icon={Plus} onPress={() => router.push(href)} />;
+          }
+          return (
+            <TabItem key={entry.id} entry={entry} active={selectedId === entry.id} activityUnread={activityUnread} onPress={() => {
+              if (entry.id === "home" && pathname === href) {
+                useFeedScrollStore.getState().triggerScrollToTop();
+              } else if (pathname !== href) router.push(href);
+            }} />
+          );
+        })}
       </View>
     </nav>,
     document.body,

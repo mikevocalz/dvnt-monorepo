@@ -76,6 +76,7 @@ import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { EVENT_CARD_ASPECT } from "@dvnt/app/components/event/feed-event-card-shape";
+import { color } from "@dvnt/app/lib/theme";
 
 /**
  * Entrance stagger is capped at this many cards. Beyond it every card shares
@@ -133,7 +134,7 @@ function EventCard({
       <View
         className="rounded-3xl overflow-hidden mb-5"
         style={{
-          shadowColor: "#fff",
+          shadowColor: color.text,
           shadowOpacity: 0.2,
           shadowRadius: 2,
           shadowOffset: { width: 0, height: 0 },
@@ -251,7 +252,7 @@ function EventCard({
                 ) : null}
                 {event.isPromoted && (event as any).status !== "cancelled" && (
                   <View className="bg-amber-500/90 px-2.5 py-1.5 rounded-xl flex-row items-center gap-1">
-                    <Zap size={10} color="#fff" fill="#fff" />
+                    <Zap size={10} color={color.text} fill={color.text} />
                     <Text className="text-white text-[10px] font-bold uppercase tracking-wider">
                       Promoted
                     </Text>
@@ -347,10 +348,10 @@ function EventCard({
             >
               <Heart
                 size={16}
-                color={event.isLiked ? "#FF5BFC" : "#fff"}
-                fill={event.isLiked ? "#FF5BFC" : "transparent"}
+                color={event.isLiked ? color.magenta : color.text}
+                fill={event.isLiked ? color.magenta : "transparent"}
               />
-              <Text style={{ color: "#fff", fontSize: 14, fontWeight: "500" }}>
+              <Text style={{ color: color.text, fontSize: 14, fontWeight: "500" }}>
                 {formatLikes(event.likes ?? 0)}
               </Text>
             </Pressable>
@@ -722,7 +723,7 @@ function EventsScreenContent() {
                 >
                   <Map
                     size={18}
-                    color={showMapView ? "#fff" : colors.foreground}
+                    color={showMapView ? color.text : colors.foreground}
                   />
                 </Motion.View>
               </Motion.Pressable>
@@ -779,6 +780,8 @@ function EventsScreenContent() {
             />
             {searchQuery.length > 0 && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
                 onPress={handleClearSearch}
                 hitSlop={8}
                 className="mr-2"
@@ -976,7 +979,7 @@ function EventsScreenContent() {
                         <EmptyState
                           icon={PartyPopper}
                           title="Nothing upcoming"
-                          accent="#FF5BFC"
+                          accent={color.magenta}
                           description="Be the first to create an event in your area!"
                           action={
                             <Pressable
@@ -985,7 +988,7 @@ function EventsScreenContent() {
                               }
                               className="bg-primary px-6 py-3 rounded-full flex-row items-center gap-2"
                             >
-                              <Plus size={16} color="#fff" />
+                              <Plus size={16} color={color.text} />
                               <Text className="text-primary-foreground font-semibold text-sm">
                                 Create Event
                               </Text>
@@ -1022,7 +1025,7 @@ function EventsScreenContent() {
                               }
                               className="bg-primary px-6 py-3 rounded-full flex-row items-center gap-2"
                             >
-                              <Plus size={16} color="#fff" />
+                              <Plus size={16} color={color.text} />
                               <Text className="text-primary-foreground font-semibold text-sm">
                                 Create Event
                               </Text>

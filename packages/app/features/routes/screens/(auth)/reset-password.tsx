@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { View, Text, Pressable, Linking } from "react-native";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useForm } from "@tanstack/react-form";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FormInput } from "@dvnt/app/components/form";
@@ -18,6 +18,7 @@ import {
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { getSession, submitPasswordReset } from "@dvnt/app/lib/auth-client";
 import { AppTrace, getErrorMessage } from "@dvnt/app/lib/diagnostics/app-trace";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const SUPPORT_EMAIL = "DeviantEventsDC@gmail.com";
 
@@ -150,17 +151,17 @@ export default function ResetPasswordScreen() {
 
   if (status === "checking") {
     return (
-      <View className="flex-1 bg-background items-center justify-center px-8">
+      <Main className="flex-1 bg-background items-center justify-center px-8">
         <Text className="text-base text-muted-foreground text-center">
           Validating your recovery link…
         </Text>
-      </View>
+      </Main>
     );
   }
 
   if (status === "success") {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -184,13 +185,13 @@ export default function ResetPasswordScreen() {
             </View>
           </View>
         </KeyboardAwareScrollView>
-      </View>
+      </Main>
     );
   }
 
   if (status === "invalid") {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -246,12 +247,12 @@ export default function ResetPasswordScreen() {
             </View>
           </View>
         </KeyboardAwareScrollView>
-      </View>
+      </Main>
     );
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <KeyboardAwareScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -263,7 +264,7 @@ export default function ResetPasswordScreen() {
       >
         <View className="gap-8">
           <View className="gap-4">
-            <Pressable onPress={() => router.replace("/(auth)/login")} className="self-start">
+            <Pressable onPress={() => router.replace("/(auth)/login")} className="self-start" accessibilityRole="button" accessibilityLabel="Back to log in">
               <ArrowLeft size={24} color={colors.foreground} />
             </Pressable>
 
@@ -331,6 +332,6 @@ export default function ResetPasswordScreen() {
           </View>
         </View>
       </KeyboardAwareScrollView>
-    </View>
+    </Main>
   );
 }

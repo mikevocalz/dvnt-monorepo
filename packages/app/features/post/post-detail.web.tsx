@@ -57,6 +57,7 @@ import { LikesSheet } from "@dvnt/app/features/posts/likes/LikesSheet.web";
 import { useWebPostShareStore } from "@dvnt/app/lib/stores/web-post-share-store";
 import { sharedPostContext } from "@dvnt/app/lib/posts/share-post";
 import { useSharePostToStory } from "@dvnt/app/lib/hooks/use-share-post-to-story";
+import { color, semantic } from "@dvnt/app/lib/theme";
 const ShareToInboxSheet = lazy(() => import("@dvnt/app/components/share-to-inbox-sheet.web").then((m) => ({ default: m.ShareToInboxSheet })));
 
 
@@ -65,7 +66,7 @@ export function PostDetailScreen() {
   const router = useRouter();
   const { data: post } = usePost(String((params as any)?.id ?? ""));
   const locked = useSpicyPostLocked(post ?? {});
-  if (post && locked) return <main className="min-h-screen bg-[#06070d] p-4 text-white"><button type="button" onClick={() => router.back()}>Back</button><SpicyFollowGate author={post.author} /></main>;
+  if (post && locked) return <main className="min-h-screen bg-background p-4 text-white"><button type="button" onClick={() => router.back()}>Back</button><SpicyFollowGate author={post.author} /></main>;
   return <UnlockedPostDetailScreen />;
 }
 function UnlockedPostDetailScreen() {
@@ -178,14 +179,14 @@ function UnlockedPostDetailScreen() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[100dvh] bg-[#02030A] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-ink-deep flex items-center justify-center">
         <span className="text-white/50">Loading…</span>
       </div>
     );
   }
   if (!post) {
     return (
-      <div className="min-h-[100dvh] bg-[#02030A] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-ink-deep flex items-center justify-center">
         <span className="text-white/50">Post not found</span>
       </div>
     );
@@ -203,12 +204,12 @@ function UnlockedPostDetailScreen() {
     (post.timeAgo ?? "") + (post.location ? ` · ${post.location}` : "");
 
   return (
-    <main className="min-h-[100dvh] bg-[#02030A] text-white">
+    <main className="min-h-[100dvh] bg-ink-deep text-white">
       <div className="mx-auto max-w-[600px]">
         {/* Header: avatar + username, with time · location underneath. */}
         <header className="flex items-center gap-3 px-4 h-16">
           <button onClick={() => router.back()} aria-label="Back">
-            <ArrowLeft size={22} color="#fff" />
+            <ArrowLeft size={22} color={color.text} />
           </button>
           <button
             onClick={() => router.push(`/feed/${post.author.username}`)}
@@ -237,7 +238,7 @@ function UnlockedPostDetailScreen() {
             className="ml-auto p-2 -mr-2"
             aria-label="More options"
           >
-            <MoreHorizontal size={22} color="#fff" />
+            <MoreHorizontal size={22} color={color.text} />
           </button>
         </header>
 
@@ -267,7 +268,7 @@ function UnlockedPostDetailScreen() {
             onComments={() => openComposer()}
           />
           <button type="button" onClick={() => openShare(sharedPostContext(post))} aria-label="Reshare post">
-            <Send size={22} color="#fff" />
+            <Send size={22} color={color.text} />
           </button>
           <button
             onClick={() => toggleBookmark.mutate({ postId: id, isBookmarked })}
@@ -276,8 +277,8 @@ function UnlockedPostDetailScreen() {
           >
             <Bookmark
               size={22}
-              color={isBookmarked ? "#3FDCFF" : "#fff"}
-              fill={isBookmarked ? "#3FDCFF" : "transparent"}
+              color={isBookmarked ? semantic.info : color.text}
+              fill={isBookmarked ? semantic.info : "transparent"}
             />
           </button>
         </div>
@@ -299,12 +300,12 @@ function UnlockedPostDetailScreen() {
             {captionText && shouldShowTranslateButton(captionText, "en") ? (
               <button
                 onClick={handleTranslateCaption}
-                className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-[#3FDCFF]"
+                className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-info"
                 aria-label={
                   isCaptionTranslated ? "Show original" : "Translate caption"
                 }
               >
-                <Languages size={14} color="#3FDCFF" />
+                <Languages size={14} color={semantic.info} />
                 {isCaptionTranslated ? "Show original" : "Translate"}
               </button>
             ) : null}
@@ -386,7 +387,7 @@ function UnlockedPostDetailScreen() {
             }}
             className="flex items-center gap-3 py-3 text-left text-[15px] text-white"
           >
-            <Send size={18} color="#fff" /> Share
+            <Send size={18} color={color.text} /> Share
           </button>
           <button type="button" disabled={shareToStory.isPending} onClick={() => shareToStory.share(post, () => setShowMenu(false))} className="flex items-center gap-3 py-3 text-left text-[15px] text-white disabled:opacity-50">
             <ImagePlus size={18} /> {shareToStory.isPending ? "Sharing…" : "Share to Story"}
@@ -400,7 +401,7 @@ function UnlockedPostDetailScreen() {
               }}
               className="flex items-center gap-3 py-3 text-left text-[15px] text-white"
             >
-              <Pencil size={18} color="#fff" /> Edit
+              <Pencil size={18} color={color.text} /> Edit
             </button>
           ) : null}
           {isOwner ? (

@@ -17,7 +17,7 @@ const bounds = {
   __EXPECTED_NET_INCREASE_CENTS__: 1100,
   __EXPECTED_NET_EVENT_COUNT__: 2,
 };
-let artifact = read('docs/ticketing/free-units-accounting-release.sql');
+let artifact = read('scripts/fixtures/free-units/free-units-accounting-release.sql');
 for (const [token, value] of Object.entries(bounds)) {
   assert.ok(artifact.includes(token), `required release-template token missing: ${token}`);
   artifact = artifact.replaceAll(token, String(value));
@@ -92,7 +92,7 @@ async function main() {
     await setup();
     const unboundBefore = await snapshot();
     const unboundFunctions = await functionSnapshot();
-    await assert.rejects(() => query(read('docs/ticketing/free-units-accounting-release.sql')), /__expected_|does not exist|syntax error/i);
+    await assert.rejects(() => query(read('scripts/fixtures/free-units/free-units-accounting-release.sql')), /__expected_|does not exist|syntax error/i);
     await query('ROLLBACK');
     assert.deepEqual(await snapshot(), unboundBefore);
     assert.deepEqual(await functionSnapshot(), unboundFunctions);

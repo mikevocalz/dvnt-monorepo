@@ -57,6 +57,7 @@ import {
 import { EditToolbar } from "@dvnt/app/features/crop/EditToolbar";
 import { exportImage } from "@dvnt/app/features/crop/export-pipeline";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const THUMB_SIZE = 64;
 
@@ -388,7 +389,7 @@ function CropPreviewScreenContent() {
     headerTitleAlign: "center" as const,
     headerStyle: { backgroundColor: "#000" },
     headerTitleStyle: {
-      color: "#fff",
+      color: color.text,
       fontWeight: "600" as const,
       fontSize: 17,
     },
@@ -399,6 +400,8 @@ function CropPreviewScreenContent() {
     headerRight: () => (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reset crop"
           onPress={handleReset}
           hitSlop={12}
           style={{
@@ -447,7 +450,7 @@ function CropPreviewScreenContent() {
             },
           ]}
         >
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color={color.text} />
           <Text style={styles.loadingText}>Preparing images...</Text>
         </View>
       </View>
@@ -525,7 +528,7 @@ function CropPreviewScreenContent() {
                 </View>
                 {cropStates.current.has(img.id) && (
                   <View style={styles.thumbCheck}>
-                    <Check size={10} color="#fff" />
+                    <Check size={10} color={color.text} />
                   </View>
                 )}
               </Pressable>
@@ -611,7 +614,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   thumbBadgeText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 10,
     fontWeight: "600",
   },
@@ -622,7 +625,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: "#22c55e",
+    backgroundColor: semantic.success,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -637,7 +640,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   errorText: {
-    color: "#ef4444",
+    color: semantic.danger,
     fontSize: 13,
     flex: 1,
   },
@@ -661,7 +664,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   processingText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "500",
   },

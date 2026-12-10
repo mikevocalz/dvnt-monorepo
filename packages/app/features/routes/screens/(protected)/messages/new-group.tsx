@@ -14,7 +14,10 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import { useRouter } from "expo-router";
@@ -30,6 +33,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { messagesApi } from "@dvnt/app/lib/api/messages-impl";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 interface SelectedUser {
   id: string;
@@ -134,7 +138,7 @@ function NewGroupScreenContent() {
             className="bg-primary px-4 py-2 rounded-full"
           >
             {isCreating ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Creating group" style={SPINNER_FOLLOWS_PARENT} />
             ) : (
               <Text className="text-white font-semibold text-sm">Create</Text>
             )}
@@ -209,7 +213,7 @@ function NewGroupScreenContent() {
             className="flex-1 h-11 ml-2 text-foreground text-base"
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery("")} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery("")} hitSlop={12}>
               <X size={20} color="#666" />
             </Pressable>
           )}
@@ -227,7 +231,7 @@ function NewGroupScreenContent() {
         </Text>
         {isLoading ? (
           <View className="p-8 items-center">
-            <ActivityIndicator size="large" color="#fff" />
+            <ActivityIndicator size="large" color={color.text} />
           </View>
         ) : (
           <>
@@ -258,7 +262,7 @@ function NewGroupScreenContent() {
                         : "border-muted-foreground"
                     }`}
                   >
-                    {selected && <Check size={14} color="#fff" />}
+                    {selected && <Check size={14} color={color.text} />}
                   </View>
                 </Pressable>
               );

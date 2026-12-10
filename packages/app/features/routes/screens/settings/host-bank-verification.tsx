@@ -12,8 +12,10 @@ import {
   Text,
   Pressable,
   ScrollView,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -37,6 +39,8 @@ import type {
   ConnectAccount,
   ConnectAccountStatus,
 } from "@dvnt/app/lib/types/payments";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const STATUS_CONFIG: Record<
   ConnectAccountStatus,
@@ -50,14 +54,14 @@ const STATUS_CONFIG: Record<
 > = {
   active: {
     icon: CheckCircle,
-    color: "#22C55E",
+    color: semantic.success,
     bg: "bg-green-500/10",
     label: "Fully Connected",
     description: "Your account is verified and payouts are enabled.",
   },
   restricted: {
     icon: ShieldAlert,
-    color: "#EF4444",
+    color: semantic.danger,
     bg: "bg-destructive/10",
     label: "Restricted",
     description:
@@ -92,10 +96,10 @@ export default function HostBankVerificationScreen() {
       title: "Bank & Verification",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -147,7 +151,7 @@ export default function HostBankVerificationScreen() {
   const isActive = status === "active";
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {connectLoading && !connectAccount ? (
         <ScreenSkeleton variant="detail" rows={4} showHeader={false} />
       ) : (
@@ -210,7 +214,7 @@ export default function HostBankVerificationScreen() {
                   style={{ opacity: onboardingLoading ? 0.6 : 1 }}
                 >
                   {onboardingLoading ? (
-                    <ActivityIndicator color="#000" size="small" />
+                    <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#000" label="Opening Stripe" style={SPINNER_FOLLOWS_PARENT} />
                   ) : (
                     <>
                       <ExternalLink size={16} color="#000" />
@@ -240,7 +244,7 @@ export default function HostBankVerificationScreen() {
               >
                 <View className="bg-destructive/5 rounded-2xl border border-destructive/15 p-4">
                   <View className="flex-row items-center gap-2 mb-3">
-                    <AlertTriangle size={14} color="#EF4444" />
+                    <AlertTriangle size={14} color={semantic.danger} />
                     <Text className="text-sm font-sans-semibold text-foreground">
                       Pending Requirements
                     </Text>
@@ -252,7 +256,7 @@ export default function HostBankVerificationScreen() {
                         i > 0 ? "border-t border-border/30" : ""
                       }`}
                     >
-                      <AlertCircle size={13} color="#EF4444" />
+                      <AlertCircle size={13} color={semantic.danger} />
                       <Text className="text-xs text-muted-foreground flex-1">
                         {formatVerificationItem(item)}
                       </Text>
@@ -288,24 +292,24 @@ export default function HostBankVerificationScreen() {
                 />
                 <View className="ml-14 h-px bg-border" />
                 <DetailRow
-                  icon={<ShieldCheck size={16} color="#22C55E" />}
+                  icon={<ShieldCheck size={16} color={semantic.success} />}
                   label="Identity Verification"
                   value="Verified"
-                  valueColor="#22C55E"
+                  valueColor={semantic.success}
                 />
                 <View className="ml-14 h-px bg-border" />
                 <DetailRow
                   icon={<CreditCard size={16} color="#3B82F6" />}
                   label="Charges"
                   value="Enabled"
-                  valueColor="#22C55E"
+                  valueColor={semantic.success}
                 />
                 <View className="ml-14 h-px bg-border" />
                 <DetailRow
-                  icon={<Clock size={16} color="#8A40CF" />}
+                  icon={<Clock size={16} color={color.violet} />}
                   label="Payouts"
                   value="Enabled"
-                  valueColor="#22C55E"
+                  valueColor={semantic.success}
                 />
               </View>
             </Animated.View>
@@ -357,7 +361,7 @@ export default function HostBankVerificationScreen() {
           </Animated.View>
         </ScrollView>
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -365,7 +369,7 @@ function StatusRow({ label, done }: { label: string; done: boolean }) {
   return (
     <View className="flex-row items-center gap-2.5">
       {done ? (
-        <CheckCircle size={15} color="#22C55E" />
+        <CheckCircle size={15} color={semantic.success} />
       ) : (
         <AlertCircle size={15} color="#6B7280" />
       )}

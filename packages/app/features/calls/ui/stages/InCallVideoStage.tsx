@@ -14,6 +14,7 @@ import { RTCView, RTCPIPView } from "@fishjam-cloud/react-native-client";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
 import { Image } from "expo-image";
 import { LocalPreviewBubble } from "../LocalPreviewBubble";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface InCallVideoStageProps {
   remoteVideoStream: MediaStream | null;
@@ -145,12 +146,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarInitial: {
-    color: "#fff",
+    color: color.text,
     fontSize: 40,
     fontWeight: "700",
   },
   avatarName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 20,
     fontWeight: "600",
     marginTop: 12,
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
     fontFamily: "monospace",
     backgroundColor: "rgba(12,12,16,0.76)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 16,

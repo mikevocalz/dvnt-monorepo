@@ -22,6 +22,9 @@ interface SneakyPurchaseState {
   purchasingPlanKey: PlanKey | null;
   /** Tier bought on the store; waiting for the webhook-written DB row. */
   activatingPlanKey: PlanKey | null;
+  /** The activation wait ran past its limit. The purchase is still pending
+   *  confirmation: the plan key stays so a late entitlement completes it. */
+  activationOverdue: boolean;
   restoring: boolean;
   error: string | null;
   /** Neutral outcome copy — a restore that found nothing is an answer, not
@@ -37,6 +40,7 @@ interface SneakyPurchaseState {
   purchaseFailed: (message: string) => void;
   /** Entitlements now show the purchased plan — activation complete. */
   activationConfirmed: () => void;
+  markActivationOverdue: () => void;
   setRestoring: (restoring: boolean) => void;
   setNotice: (notice: string | null) => void;
   setRestoreSettling: (settling: boolean) => void;
@@ -46,6 +50,7 @@ interface SneakyPurchaseState {
 export const useSneakyPurchaseStore = create<SneakyPurchaseState>()((set) => ({
   purchasingPlanKey: null,
   activatingPlanKey: null,
+  activationOverdue: false,
   restoring: false,
   error: null,
   notice: null,
@@ -54,11 +59,12 @@ export const useSneakyPurchaseStore = create<SneakyPurchaseState>()((set) => ({
   startPurchase: (planKey) =>
     set({ purchasingPlanKey: planKey, error: null, notice: null }),
   purchaseSucceeded: (planKey) =>
-    set({ purchasingPlanKey: null, activatingPlanKey: planKey, error: null }),
+    set({ purchasingPlanKey: null, activatingPlanKey: planKey, activationOverdue: false, error: null }),
   purchaseCancelled: () => set({ purchasingPlanKey: null }),
   purchaseFailed: (message) =>
     set({ purchasingPlanKey: null, error: message }),
-  activationConfirmed: () => set({ activatingPlanKey: null }),
+  activationConfirmed: () => set({ activatingPlanKey: null, activationOverdue: false }),
+  markActivationOverdue: () => set({ activationOverdue: true }),
   setRestoring: (restoring) => set({ restoring }),
   setNotice: (notice) => set({ notice }),
   setRestoreSettling: (restoreSettling) => set({ restoreSettling }),

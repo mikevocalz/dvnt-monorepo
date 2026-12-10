@@ -12,13 +12,17 @@
  * The invite is what makes the shared link open.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   Pressable,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import BottomSheet, {
   BottomSheetView,
@@ -276,7 +280,7 @@ export function ShareEventSheet({
           <Text style={styles.title}>
             {isPrivate ? "Invite guests" : "Send Event"}
           </Text>
-          <Pressable onPress={onClose} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
             <X size={20} color="rgba(255,255,255,0.5)" />
           </Pressable>
         </View>
@@ -294,7 +298,7 @@ export function ShareEventSheet({
             autoCorrect={false}
           />
           {searching && (
-            <ActivityIndicator size="small" color="rgba(255,255,255,0.4)" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Searching" style={SPINNER_AS_INDICATOR} />
           )}
         </View>
 
@@ -336,9 +340,9 @@ export function ShareEventSheet({
                     {isSelected && <Check size={14} color="#0b0d16" />}
                   </View>
                 ) : sendingTo === item.id ? (
-                  <ActivityIndicator size="small" color="#3FDCFF" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.info} label="Sending" style={SPINNER_AS_INDICATOR} />
                 ) : (
-                  <Send size={16} color="rgba(255,255,255,0.4)" />
+                  <Send size={16} color={palette.textFaint} />
                 )}
               </Pressable>
             );
@@ -364,7 +368,7 @@ export function ShareEventSheet({
               ]}
             >
               {inviting ? (
-                <ActivityIndicator size="small" color="#0b0d16" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="#0b0d16" label="Sending invites" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <Text style={styles.inviteButtonText}>
                   {selected.size === 0
@@ -424,7 +428,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -438,11 +442,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   searchInput: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     paddingVertical: 0,
   },
@@ -462,13 +466,13 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
   userInfo: {
     flex: 1,
   },
   username: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -493,11 +497,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   checkActive: {
-    backgroundColor: "#3FDCFF",
-    borderColor: "#3FDCFF",
+    backgroundColor: semantic.info,
+    borderColor: semantic.info,
   },
   inviteButton: {
-    backgroundColor: "#3FDCFF",
+    backgroundColor: semantic.info,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",

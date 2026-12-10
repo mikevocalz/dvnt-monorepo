@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import {
   CalendarPlus,
   CheckCircle2,
@@ -36,6 +36,7 @@ import {
 } from "@dvnt/app/lib/tickets/checkout-outcome";
 import { ticketPath } from "@dvnt/app/lib/tickets/ticket-identity";
 import { useFirstPostOffer } from "@dvnt/app/lib/hooks/use-first-post-offer";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 function ticketLabel(ticket: MixedTicket): string {
   if (ticket.category === "coat_check") return "Coat Check";
@@ -316,7 +317,7 @@ export default function CheckoutSuccessScreen() {
           ]}
         >
           {copy.tone === "success" ? (
-            <CheckCircle2 size={42} color="#22C55E" />
+            <CheckCircle2 size={42} color={semantic.success} />
           ) : copy.tone === "working" ? (
             <Clock size={38} color="#93C5FD" />
           ) : (
@@ -592,7 +593,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#8A40CF",
   },
   primaryButtonText: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 15,
     fontWeight: "900",
   },
@@ -603,7 +604,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
   secondaryButtonText: {
     color: "#F8FAFC",

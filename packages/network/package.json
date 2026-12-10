@@ -17,13 +17,13 @@
     }
   },
   "scripts": {
-    "lint": "eslint",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@tanstack/react-query": ">=5",
-    "expo-image": "*",
-    "react-native-nitro-fetch": "*"
+    "@tanstack/react-query": "^5.108.7",
+    "expo-image": "~59.0.0",
+    "react-native-nitro-fetch": ">=1.11.0"
   },
   "peerDependenciesMeta": {
     "expo-image": {

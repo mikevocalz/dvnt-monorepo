@@ -12,6 +12,10 @@
  * which tier the user picked.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Modal,
@@ -19,10 +23,10 @@ import {
   Text,
   Pressable,
   TextInput,
-  ActivityIndicator,
   Platform,
   StyleSheet,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { X, Mail, Ticket, AtSign, User, Phone, Check } from "lucide-react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -69,9 +73,9 @@ export function GuestCheckoutSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const profile = useCheckoutProfileStore();
   const resetProfile = profile.reset;
-  const fullNameRef = useRef<TextInput>(null);
-  const phoneRef = useRef<TextInput>(null);
-  const usernameRef = useRef<TextInput>(null);
+  const fullNameRef = useRef<TextInputInstance>(null);
+  const phoneRef = useRef<TextInputInstance>(null);
+  const usernameRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     if (visible) resetProfile();
   }, [visible, resetProfile]);
@@ -200,12 +204,12 @@ export function GuestCheckoutSheet({
           >
             <View style={styles.headerRow}>
               <View style={styles.headerIcon}>
-                <Ticket size={18} color="#fff" />
+                <Ticket size={18} color={semantic.text} />
               </View>
               <Text style={[styles.headerTitle, { color: colors.foreground }]}>
                 Continue as guest
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Close"
                 onPress={handleClose}
                 hitSlop={12}
                 disabled={submitting}
@@ -222,7 +226,7 @@ export function GuestCheckoutSheet({
             <View
               style={[
                 styles.summary,
-                { backgroundColor: "rgba(255,255,255,0.04)" },
+                { backgroundColor: palette.surface },
               ]}
             >
               <Text style={[styles.summaryEvent, { color: colors.foreground }]}>
@@ -302,11 +306,11 @@ export function GuestCheckoutSheet({
                 />
                 {profile.usernameCheck.status === "available" ? (
                   <View style={styles.inputBadge} pointerEvents="none">
-                    <Check size={16} color="#3FDCFF" />
+                    <Check size={16} color={semantic.info} />
                   </View>
                 ) : profile.usernameCheck.status === "checking" ? (
                   <View style={styles.inputBadge} pointerEvents="none">
-                    <ActivityIndicator size="small" color={colors.mutedForeground} />
+                    <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.mutedForeground} label="Checking username" style={SPINNER_AS_INDICATOR} />
                   </View>
                 ) : null}
               </View>
@@ -318,7 +322,7 @@ export function GuestCheckoutSheet({
                     color:
                       profile.usernameCheck.status === "taken" ||
                       profile.usernameCheck.status === "invalid"
-                        ? "#FC253A"
+                        ? palette.signal
                         : colors.mutedForeground,
                   },
                 ]}
@@ -383,7 +387,7 @@ export function GuestCheckoutSheet({
             </View>
 
             {formError ? (
-              <Text accessibilityLiveRegion="assertive" style={[styles.hint, { color: "#FC253A" }]}>
+              <Text accessibilityLiveRegion="assertive" style={[styles.hint, { color: palette.signal }]}>
                 {formError}
               </Text>
             ) : null}
@@ -395,14 +399,14 @@ export function GuestCheckoutSheet({
                 styles.cta,
                 {
                   backgroundColor: !isValid
-                    ? "rgba(255,255,255,0.10)"
-                    : "#fff",
+                    ? palette.hairline
+                    : semantic.text,
                   opacity: pressed && isValid ? 0.88 : 1,
                 },
               ]}
             >
               {submitting ? (
-                <ActivityIndicator size="small" color="#000" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Submitting" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <Text
                   style={[

@@ -17,6 +17,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { browserFileMime } from "@dvnt/app/lib/media/browser-file-mime";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const THUMB = 80;
 // Matches the media-upload edge fn's MAX_VIDEO_DURATION_SEC — keep in sync.
@@ -171,7 +172,7 @@ function MomentThumb({ moment, onPress }: { moment: Moment; onPress: () => void 
       )}
       {isVideo ? (
         <span className="absolute inset-0 flex items-center justify-center">
-          <Play size={20} color="#fff" fill="#fff" />
+          <Play size={20} color={semantic.text} fill="#fff" />
         </span>
       ) : null}
       {dur ? (
@@ -211,7 +212,7 @@ function MomentViewer({
         aria-label="Close"
         className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white"
       >
-        <X size={20} color="#fff" />
+        <X size={20} color={semantic.text} />
       </button>
       <div onClick={(e) => e.stopPropagation()} className="max-h-[86vh] max-w-[92vw]">
         {m.media_type === "video" ? (
@@ -241,14 +242,14 @@ function MomentViewer({
             aria-label="Previous"
             className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white"
           >
-            <ChevronLeft size={22} color="#fff" />
+            <ChevronLeft size={22} color={semantic.text} />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); next(); }}
             aria-label="Next"
             className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white"
           >
-            <ChevronRight size={22} color="#fff" />
+            <ChevronRight size={22} color={semantic.text} />
           </button>
         </>
       ) : null}
@@ -256,7 +257,7 @@ function MomentViewer({
         onClick={(e) => { e.stopPropagation(); setReported(true); }}
         className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white/80"
       >
-        <Flag size={15} color="#fff" />
+        <Flag size={15} color={semantic.text} />
         {reported ? "Reported — thanks" : "Report"}
       </button>
     </div>

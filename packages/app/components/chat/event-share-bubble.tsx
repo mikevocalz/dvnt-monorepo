@@ -10,6 +10,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { CalendarDays, MapPin, Ticket } from "lucide-react-native";
 import type { EventShareContext } from "@dvnt/app/lib/stores/chat-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface EventShareBubbleProps {
   eventShare: EventShareContext;
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "700",
     lineHeight: 18,
@@ -147,7 +148,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   ctaText: {
-    color: "#3FDCFF",
+    color: semantic.info,
     fontSize: 12,
     fontWeight: "600",
   },

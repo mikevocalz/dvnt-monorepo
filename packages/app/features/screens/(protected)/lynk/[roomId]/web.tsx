@@ -66,7 +66,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <StagePill>
-            <span className="text-[#FC253A]">● </span>
+            <span className="text-signal">● </span>
             {lynkStateLabel(lynk.state, "broadcaster")}
           </StagePill>
           <StagePill>{lynk.viewerCount} watching</StagePill>
@@ -74,7 +74,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
         <button
           disabled={session.leaving}
           onClick={() => void session.leave()}
-          className="rounded-full bg-[#FC253A] px-4 py-2 text-sm font-semibold text-white"
+          className="rounded-full bg-signal px-4 py-2 text-sm font-semibold text-white"
         >
           {session.leaving ? "Ending…" : session.role === "host" ? "End Lynk" : "Leave"}
         </button>
@@ -107,7 +107,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
           <button
             onClick={() => { setCaptureError(null); setCaptureOptIn(true); }}
             disabled={captureOptIn}
-            className="rounded-full bg-[#379ED8] px-6 py-3 text-sm font-bold text-black"
+            className="rounded-full bg-primary px-6 py-3 text-sm font-bold text-black"
           >
             {captureOptIn ? "Connecting…" : "Go Live"}
           </button>
@@ -130,7 +130,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
       </div>
 
       {captureError || lynk.error ? (
-        <p className="text-center text-sm text-[#FC253A]">{captureError || lynk.error}</p>
+        <p className="text-center text-sm text-signal">{captureError || lynk.error}</p>
       ) : null}
     </div>
   );
@@ -145,7 +145,7 @@ function ViewerStage({ roomId, session }: { roomId: string; session: GenesisRoom
     <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4">
       <div className="flex items-center justify-between">
         <StagePill>
-          <span className="text-[#FC253A]">● </span>
+          <span className="text-signal">● </span>
           {lynkStateLabel(lynk.state, "viewer")}
         </StagePill>
         <div className="flex items-center gap-2">
@@ -186,7 +186,7 @@ function ViewerStage({ roomId, session }: { roomId: string; session: GenesisRoom
       )}
 
       {lynk.error ? (
-        <p className="text-center text-sm text-[#FC253A]">{lynk.error}</p>
+        <p className="text-center text-sm text-signal">{lynk.error}</p>
       ) : null}
     </div>
   );
@@ -204,7 +204,7 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
   }, [session.leave]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#06070d]">
+    <div className="flex min-h-screen flex-col bg-ink">
       {session.admitted ? (
         requestedBroadcast && isPublisherRole(session.role)
           ? <BroadcasterStage key={session.mediaKey} roomId={roomId} session={session} />
@@ -213,11 +213,11 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-white">
           <p role="status">{session.message || (session.phase === "joining" ? "Joining Lynk…" : "Lynk paused")}</p>
           {session.phase === "error" && <button onClick={() => void session.join()}
-            className="rounded-full bg-[#379ED8] px-6 py-3 font-bold text-black">Try again</button>}
+            className="rounded-full bg-primary px-6 py-3 font-bold text-black">Try again</button>}
           <button onClick={() => void session.leave()} className="rounded-full bg-white/10 px-6 py-3">Leave</button>
         </div>
       )}
-      {session.admitted && session.message && <p role="alert" className="p-4 text-center text-[#FC253A]">{session.message}</p>}
+      {session.admitted && session.message && <p role="alert" className="p-4 text-center text-signal">{session.message}</p>}
     </div>
   );
 }
@@ -227,6 +227,6 @@ export default function LynkRoomWeb() {
   const search = useSearchParams();
   const account = useAuthStore((state) => state.user?.authId || state.user?.id || "");
   const roomId = String((params as Record<string, unknown>)?.roomId ?? "");
-  if (!roomId) return <div className="flex min-h-screen items-center justify-center bg-[#06070d] text-white/60">Missing room</div>;
+  if (!roomId) return <div className="flex min-h-screen items-center justify-center bg-ink text-white/60">Missing room</div>;
   return <AdmittedRoom key={JSON.stringify([roomId, account])} roomId={roomId} requestedBroadcast={search?.get("isHost") === "1"} />;
 }

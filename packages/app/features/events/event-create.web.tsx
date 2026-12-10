@@ -130,7 +130,7 @@ function Section({
 }
 
 const inputCls =
-  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/60";
+  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-info/60";
 const labelCls = "text-xs text-white/55";
 const errCls = "text-xs text-[#FF6B81] mt-1";
 
@@ -165,7 +165,7 @@ function Field({
     <div className="flex flex-col gap-1">
       <label className={labelCls} htmlFor={id}>
         {label}
-        {required ? <span className="text-[#3FDCFF]"> *</span> : null}
+        {required ? <span className="text-info"> *</span> : null}
       </label>
       {bound}
       {error ? (
@@ -765,7 +765,7 @@ export function CreateEventScreen() {
   const publishing = busy || createEvent.isPending;
 
   return (
-    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
+    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-ink-deep text-white">
       <div className="mx-auto max-w-5xl px-4 pt-4 pb-28">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold">{s.serverDraftId ? "Edit event draft" : "Create event"}</h1>
@@ -825,7 +825,7 @@ export function CreateEventScreen() {
         {publishing && (
           <div role="status" className="mt-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70">
             {s.uploadProgress > 0 && s.uploadProgress < 100 ? "Uploading event media…" : "Publishing event…"}
-            <progress aria-label="Event media upload" value={s.uploadProgress || undefined} max={100} className="mt-2 block h-1 w-full accent-[#3FDCFF]" />
+            <progress aria-label="Event media upload" value={s.uploadProgress || undefined} max={100} className="mt-2 block h-1 w-full accent-info" />
           </div>
         )}
         <p className="text-sm text-white/40 mt-1">
@@ -858,7 +858,7 @@ export function CreateEventScreen() {
                       Choose a type…
                     </option>
                     {EVENT_TYPE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value} className="bg-[#02030A]">
+                      <option key={o.value} value={o.value} className="bg-ink-deep">
                         {o.label}
                       </option>
                     ))}
@@ -1352,7 +1352,7 @@ export function CreateEventScreen() {
                         onClick={() => s.toggleTag(t)}
                         className={`h-8 px-3 rounded-lg text-sm capitalize ${
                           s.tags.includes(t)
-                            ? "bg-[#3FDCFF] text-black font-semibold"
+                            ? "bg-info text-black font-semibold"
                             : "bg-white/8 text-white/70"
                         }`}
                       >
@@ -1364,7 +1364,7 @@ export function CreateEventScreen() {
                       .map((t) => (
                         <span
                           key={`custom-${t}`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#3FDCFF] px-3 text-sm font-semibold text-black"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-info px-3 text-sm font-semibold text-black"
                         >
                           #{t}
                           <button
@@ -1475,7 +1475,7 @@ export function CreateEventScreen() {
               ) : null}
               <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/25 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-4">
-                <div className="flex items-center gap-1.5 text-[#3FDCFF] text-xs font-semibold">
+                <div className="flex items-center gap-1.5 text-info text-xs font-semibold">
                   <Calendar size={13} />
                   {s.eventDate ? niceDate(s.eventDate) : "Date TBA"}
                 </div>
@@ -1507,7 +1507,7 @@ export function CreateEventScreen() {
             onClick={() => guardVerified("host_event", () => void publish())}
             disabled={publishing || flyerPreparation.isPreparing}
             aria-busy={publishing}
-            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] text-white disabled:opacity-40"
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-linear-to-r from-info to-violet text-white disabled:opacity-40"
           >
             {publishing ? "Publishing…" : "Publish"}
           </button>
@@ -1677,7 +1677,7 @@ function TicketTiersEditor() {
               return (
                 <button key={option.value} type="button" aria-pressed={selected}
                   onClick={() => update(idx, { category: option.value })}
-                  className={`flex-1 h-8 rounded-lg text-[11px] font-semibold border ${selected ? "bg-[#3FDCFF] text-black border-transparent" : "text-white/50 border-white/12"}`}>
+                  className={`flex-1 h-8 rounded-lg text-[11px] font-semibold border ${selected ? "bg-info text-black border-transparent" : "text-white/50 border-white/12"}`}>
                   {option.label}
                 </button>
               );
@@ -1797,7 +1797,7 @@ function TicketTiersEditor() {
                     onClick={() => update(idx, { visibility: o.value })}
                     className={`flex-1 h-8 rounded-lg text-[11px] font-semibold border ${
                       selected
-                        ? "bg-[#3FDCFF] text-black border-transparent"
+                        ? "bg-info text-black border-transparent"
                         : "bg-transparent text-white/50 border-white/12 hover:text-white/80"
                     }`}
                   >
@@ -1828,7 +1828,7 @@ function TicketTiersEditor() {
           {/* Early-bird pricing — writes ticket_types.price_schedule +
               sub_allocations exactly as the SQL resolver reads them. */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F5C518]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gold">
               Early-bird pricing (optional)
             </span>
             {(tier.priceSchedule ?? []).map((row, ri) => (

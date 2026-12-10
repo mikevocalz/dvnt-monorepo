@@ -6,6 +6,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createDvntQueryClient } from './queryClient';
 import { createPlatformPersister, shouldDehydrateQuery } from './persistence';
+import { registerActiveQueryClient } from './activeQueryClient';
 
 interface ApiProviderProps {
   children: ReactNode;
@@ -23,6 +24,9 @@ const MAX_AGE = 30 * 60 * 1000;
 export function ApiProvider({ children }: ApiProviderProps) {
   const [queryClient] = useState(() => createDvntQueryClient());
   const [persister] = useState(() => createPlatformPersister());
+  // During render, not in an effect: a child's mount effect can sign out before
+  // a parent effect has run. Re-registering the same client is a no-op.
+  registerActiveQueryClient(queryClient);
 
   if (persister) {
     return (

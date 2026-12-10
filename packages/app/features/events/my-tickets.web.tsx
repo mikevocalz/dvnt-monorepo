@@ -1,4 +1,6 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 
 /**
@@ -52,7 +54,7 @@ import {
   useTicketViewerAuthId,
   useTicketViewerId,
 } from "@dvnt/app/lib/hooks/use-tickets";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import { qk } from "@dvnt/app/lib/query/keys";
 import { isAdmissible } from "@dvnt/app/lib/tickets/ticket-access";
 import { useMotionTier } from "@dvnt/app/lib/navigation/use-motion-tier";
@@ -82,7 +84,7 @@ const STATUS_COLORS: Record<
   string,
   { bg: string; text: string; label: string }
 > = {
-  active: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E", label: "Active" },
+  active: { bg: "rgba(34, 197, 94, 0.15)", text: semantic.success, label: "Active" },
   scanned: { bg: "rgba(59, 130, 246, 0.15)", text: "#3B82F6", label: "Used" },
   // Amber, not red. Red is this app's alarm colour and a refund is not an
   // alarm — the money came back. It also matches the door's "Not valid" chip
@@ -91,8 +93,8 @@ const STATUS_COLORS: Record<
   refunded: { bg: "rgba(245, 158, 11, 0.15)", text: "#F59E0B", label: "Refunded" },
   void: { bg: "rgba(107, 114, 128, 0.15)", text: "#6B7280", label: "Void" },
   transfer_pending: {
-    bg: "rgba(138, 64, 207, 0.15)",
-    text: "#8A40CF",
+    bg: tokenAlpha(palette.violet, 0.15),
+    text: palette.violet,
     label: "Transfer Pending",
   },
   payment_pending: {
@@ -200,8 +202,8 @@ function TicketCard({
               : ticket.ticket_type_name}
           </p>
           {addonCount > 0 ? (
-            <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#FF5BFC]">
-              <Sparkles size={9} color="#FF5BFC" />
+            <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-magenta">
+              <Sparkles size={9} color={palette.magenta} />
               +{addonCount} add-on{addonCount === 1 ? "" : "s"}
             </span>
           ) : null}
@@ -239,7 +241,7 @@ function TicketCard({
             <Shirt size={18} color="#A78BFA" />
           ) : (
             <div className="flex flex-col items-center gap-0.5">
-              <QrCode size={20} color="#8A40CF" />
+              <QrCode size={20} color={palette.violet} />
               {ticket.qr_token ? (
                 <span className="font-mono text-[9px] tracking-wide text-white/40">
                   {ticket.qr_token.slice(0, 8).toUpperCase()}
@@ -312,7 +314,7 @@ function PendingTransferCard({
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/4 p-3">
       <div className="mb-2 flex items-center gap-2">
-        <Send size={14} color="#8A40CF" />
+        <Send size={14} color={palette.violet} />
         <span className="text-xs font-semibold text-purple-400">
           Incoming Transfer
         </span>
@@ -443,10 +445,10 @@ export function MyTicketsScreen() {
     !isLoading && !isError && rows.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -454,7 +456,7 @@ export function MyTicketsScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">My Tickets</h1>
       </div>
@@ -518,7 +520,7 @@ export function MyTicketsScreen() {
           </div>
         ) : showEmpty ? (
           <div className="flex flex-col items-center justify-center px-8 py-24 text-center">
-            <Ticket size={56} color="rgba(255,255,255,0.1)" />
+            <Ticket size={56} color={palette.hairline} />
             <p className="mt-4 text-lg font-semibold text-white">
               {activeTab === "past" ? "No past tickets" : "No tickets yet"}
             </p>

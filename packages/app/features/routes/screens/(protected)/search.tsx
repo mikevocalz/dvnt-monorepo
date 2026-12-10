@@ -50,6 +50,7 @@ import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 import { prefetchImagesBlocking } from "@dvnt/app/lib/perf/image-prefetch";
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Explore's grid used to be computed HERE, at module scope, from
@@ -150,7 +151,7 @@ function PostGridTile({
             />
             {isVideo ? (
               <View className="absolute top-2 right-2">
-                <Play size={20} color="#fff" fill="#fff" />
+                <Play size={20} color={color.text} fill={color.text} />
               </View>
             ) : null}
             {post.hasMultipleImages ? (
@@ -166,7 +167,7 @@ function PostGridTile({
                 }}
               >
                 <Text
-                  style={{ color: "#fff", fontSize: 10, fontWeight: "600" }}
+                  style={{ color: color.text, fontSize: 10, fontWeight: "600" }}
                 >
                   +
                 </Text>
@@ -177,7 +178,7 @@ function PostGridTile({
           <>
             <VideoThumbnailImage videoUrl={videoUrl} transition={0} />
             <View className="absolute top-2 right-2">
-              <Play size={20} color="#fff" fill="#fff" />
+              <Play size={20} color={color.text} fill={color.text} />
             </View>
           </>
         ) : (
@@ -198,7 +199,7 @@ function DiscoverSection({
   return (
     <View className="py-4">
       <View className="flex-row items-center gap-2 px-4 mb-4">
-        <UserPlus size={20} color="#3FDCFF" />
+        <UserPlus size={20} color={semantic.info} />
         <Text className="text-lg font-bold text-foreground">
           Discover New Profiles
         </Text>
@@ -334,12 +335,12 @@ function DiscoverGrid({
           marginBottom: 12,
         }}
       >
-        <Compass size={20} color="#3FDCFF" />
+        <Compass size={20} color={semantic.info} />
         <Text
           style={{
             fontSize: 18,
             fontWeight: "700",
-            color: "#fff",
+            color: color.text,
           }}
         >
           Explore
@@ -617,7 +618,7 @@ function SearchScreenContent() {
                 className="flex-1 h-10 ml-2 text-foreground"
               />
               {searchQuery.length > 0 && (
-                <Pressable onPress={handleClear}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={handleClear}>
                   <X size={20} color="#999" />
                 </Pressable>
               )}
@@ -627,14 +628,16 @@ function SearchScreenContent() {
           )}
         </View>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={searchMode === "content" ? "Search by location" : "Search posts and people"}
           onPress={toggleSearchMode}
           className="bg-secondary rounded-lg p-2"
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           {searchMode === "content" ? (
-            <MapPin size={18} color="#3FDCFF" />
+            <MapPin size={18} color={semantic.info} />
           ) : (
-            <Search size={18} color="#3FDCFF" />
+            <Search size={18} color={semantic.info} />
           )}
         </Pressable>
       </View>
@@ -672,7 +675,7 @@ function SearchScreenContent() {
                   <>
                     <View className="p-4 border-b border-border">
                       <View className="flex-row items-center gap-2">
-                        <Hash size={20} color="#fff" />
+                        <Hash size={20} color={color.text} />
                         <Text className="text-lg font-semibold text-foreground">
                           {searchQuery}
                         </Text>

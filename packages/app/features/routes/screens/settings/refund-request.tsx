@@ -12,8 +12,10 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -25,6 +27,8 @@ import { create } from "zustand";
 import { purchasesApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import type { RefundRequest } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 // ── Screen-local Zustand store ────────────────────────────────
 
@@ -93,10 +97,10 @@ export default function RefundRequestScreen() {
       title: "Request Refund",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -143,13 +147,13 @@ export default function RefundRequestScreen() {
   // Success state
   if (submitted) {
     return (
-      <View className="flex-1 bg-background items-center justify-center px-8">
+      <Main className="flex-1 bg-background items-center justify-center px-8">
         <Animated.View
           entering={FadeInDown.duration(400).springify().damping(18)}
           className="items-center"
         >
           <View className="w-16 h-16 rounded-full bg-green-500/10 items-center justify-center mb-4">
-            <RotateCcw size={28} color="#22C55E" />
+            <RotateCcw size={28} color={semantic.success} />
           </View>
           <Text className="text-xl font-sans-bold text-foreground">
             Request Submitted
@@ -170,12 +174,12 @@ export default function RefundRequestScreen() {
             </Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </Main>
     );
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <ScrollView
         className="flex-1 px-4"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -272,7 +276,7 @@ export default function RefundRequestScreen() {
             style={{ opacity: !reason || isSubmitting ? 0.5 : 1 }}
           >
             {isSubmitting ? (
-              <ActivityIndicator color="#000" />
+              <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#000" label="Submitting refund request" style={SPINNER_FOLLOWS_PARENT} />
             ) : (
               <Text className="text-base font-sans-bold text-primary-foreground">
                 Submit Refund Request
@@ -281,6 +285,6 @@ export default function RefundRequestScreen() {
           </Pressable>
         </Animated.View>
       </ScrollView>
-    </View>
+    </Main>
   );
 }

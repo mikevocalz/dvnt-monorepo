@@ -2,6 +2,7 @@
 // Real post-detail media carousel -> fullscreen lightbox, generated production
 // CSS and decoded local video. No account/network/backend writes.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -25,7 +26,7 @@ const load = name => require(resolve(name));
     const tw = path.dirname(resolve('tailwindcss/package.json'));
     const sources = ['packages/app/components/lightbox.web.tsx','packages/app/components/feed/post-media-carousel.web.tsx'];
     const css = (await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(
-      `@import "${tw}/theme.css" layer(theme);\n@import "${tw}/preflight.css" layer(base);\n@import "${tw}/utilities.css" important;\n` + sources.map(s=>`@source "${path.join(ROOT,s)}";`).join('\n'), {from:path.join(ROOT,'lightbox-fixture.css')}
+      `@import "${tw}/theme.css" layer(theme);\n@import "${tw}/preflight.css" layer(base);\n@import "${tw}/utilities.css" important;${tron.tokensCssImport()}\n` + sources.map(s=>`@source "${path.join(ROOT,s)}";`).join('\n'), {from:path.join(ROOT,'lightbox-fixture.css')}
     )).css;
     if (process.argv.includes('--build-only')) { console.log('PASS actual lightbox controls browser fixture and CSS bundle (playback not executed).'); return; }
     const browserChoice = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH} : process.env.FEED_BROWSER_CHANNEL ? {channel:process.env.FEED_BROWSER_CHANNEL} : {};

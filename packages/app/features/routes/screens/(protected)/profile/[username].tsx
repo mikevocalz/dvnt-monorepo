@@ -59,6 +59,7 @@ import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { TierBadge } from "@dvnt/app/components/membership/TierBadge";
 import { useBadgeTier } from "@dvnt/app/lib/subscription/use-badge-tier";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color } from "@dvnt/app/lib/theme";
 
 const GRID_GAP = 2;
 
@@ -588,6 +589,7 @@ function UserProfileScreenComponent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
     queryClient.prefetchInfiniteQuery({
       queryKey: ["users", "following", userId],
@@ -599,6 +601,7 @@ function UserProfileScreenComponent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   }, [userId, queryClient, privateProfile.locked]);
 
@@ -832,6 +835,8 @@ function UserProfileScreenComponent() {
           {user.username || safeUsername || "Profile"}
         </Text>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="More options"
           onPress={() => setMenuVisible(true)}
           hitSlop={8}
           style={{
@@ -892,6 +897,8 @@ function UserProfileScreenComponent() {
             <View className="flex-row items-center justify-center gap-8 mb-6">
               {profileAvatarUrl ? (
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View profile photo"
                   onPress={() => setIsAvatarViewerOpen(true)}
                   hitSlop={10}
                 >
@@ -942,6 +949,7 @@ function UserProfileScreenComponent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/followers?userId=${userId}&username=${user.username}`,
@@ -983,6 +991,7 @@ function UserProfileScreenComponent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/following?userId=${userId}&username=${user.username}`,
@@ -1054,6 +1063,8 @@ function UserProfileScreenComponent() {
                   </Motion.View>
                 </Motion.Pressable>
                 <Motion.Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Share profile"
                   onPress={() =>
                     shareProfile(user.username, user.name || user.username)
                   }
@@ -1063,7 +1074,7 @@ function UserProfileScreenComponent() {
                     whileTap={{ scale: 0.95 }}
                     transition={{ type: "spring", damping: 15, stiffness: 400 }}
                   >
-                    <Share2 size={20} color="#fff" />
+                    <Share2 size={20} color={color.text} />
                   </Motion.View>
                 </Motion.Pressable>
               </>
@@ -1167,7 +1178,7 @@ function UserProfileScreenComponent() {
               >
                 <Icon
                   size={24}
-                  color={selected ? colors.foreground : "rgba(255,255,255,0.4)"}
+                  color={selected ? colors.foreground : color.textFaint}
                 />
               </Pressable>
             );
@@ -1178,7 +1189,7 @@ function UserProfileScreenComponent() {
         {activeTab === "events" && hostEvents.length > 0 ? (
           <View className="px-4 mt-4 mb-2">
             <View className="flex-row items-center mb-3" style={{ gap: 8 }}>
-              <CalendarDays size={18} color="#fff" />
+              <CalendarDays size={18} color={color.text} />
               <Text className="text-white text-base font-bold">
                 Events{" "}
                 <Text className="text-white/40 font-medium">
@@ -1281,6 +1292,8 @@ function UserProfileScreenComponent() {
             ) : null}
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
             onPress={() => setIsAvatarViewerOpen(false)}
             hitSlop={12}
             style={{
@@ -1297,7 +1310,7 @@ function UserProfileScreenComponent() {
               borderColor: "rgba(255,255,255,0.18)",
             }}
           >
-            <X size={20} color="#fff" />
+            <X size={20} color={color.text} />
           </Pressable>
         </View>
       </Modal>

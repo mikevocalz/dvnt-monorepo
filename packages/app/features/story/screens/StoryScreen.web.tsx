@@ -520,7 +520,7 @@ export function StoryScreen() {
   }, []);
 
   return (
-    <div className="relative bg-[#02030A] text-white">
+    <div className="relative bg-ink-deep text-white">
       <div className="fixed left-0 top-0 z-10 hidden h-screen w-1 bg-white/10 lg:block">
         <div
           className="w-full transition-transform duration-300"
@@ -559,7 +559,7 @@ export function StoryScreen() {
               </div>
             ) : null}
             {index === 0 ? (
-              <div className="absolute inset-0 z-[1] bg-gradient-to-r from-[#02030A]/80 via-[#02030A]/45 to-[#02030A]/10" />
+              <div className="absolute inset-0 z-[1] bg-gradient-to-r from-ink-deep/80 via-ink-deep/45 to-ink-deep/10" />
             ) : null}
             <div
               className="absolute right-[-12rem] top-20 z-[2] h-[34rem] w-[34rem] rounded-full blur-3xl"
@@ -713,9 +713,9 @@ export function StoryScreen() {
 
       <StoryDeckPreview />
 
-      <section className="relative isolate overflow-hidden bg-[#02030A] px-6 py-28 text-center">
+      <section className="relative isolate overflow-hidden bg-ink-deep px-6 py-28 text-center">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-        <div className="absolute left-1/2 top-10 h-96 w-96 -translate-x-1/2 rounded-full bg-[#8A40CF]/25 blur-3xl" />
+        <div className="absolute left-1/2 top-10 h-96 w-96 -translate-x-1/2 rounded-full bg-violet/25 blur-3xl" />
         <div className="relative mx-auto max-w-4xl">
           <p className="text-xs font-black uppercase tracking-[0.32em] text-white/52">
             DVNT.APP

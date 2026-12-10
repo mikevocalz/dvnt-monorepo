@@ -9,6 +9,7 @@ import React from "react";
 import { View, Text, Pressable, Linking } from "react-native";
 import { MapPin, ExternalLink } from "lucide-react";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export interface DvntMapMarker {
   id: string;
@@ -70,7 +71,7 @@ function DvntMapWeb({
         onPress={openInBrowser}
         className="flex-row items-center gap-2 bg-primary px-5 py-2.5 rounded-full"
       >
-        <ExternalLink size={14} color="#fff" />
+        <ExternalLink size={14} color={semantic.onPrimary} />
         <Text className="text-sm font-semibold text-primary-foreground">
           Open in Google Maps
         </Text>

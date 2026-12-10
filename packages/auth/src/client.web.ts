@@ -1,12 +1,11 @@
 /**
  * Better Auth client — web (Vite). Extracted verbatim from the app's
  * lib/auth-client.web.ts (PROMPT 0 §3): cookie client (credentials: include) +
- * username + passkey, identical origin/basePath derivation. No expo-secure-store,
+ * username, identical origin/basePath derivation. No expo-secure-store,
  * no @better-auth/expo.
  */
 import { createAuthClient } from "better-auth/react";
 import { usernameClient, magicLinkClient } from "better-auth/client/plugins";
-import { passkeyClient } from "@better-auth/passkey/client";
 
 // Same-origin proxy (Next): when EXPO_PUBLIC_AUTH_SAME_ORIGIN is set, point the
 // client at this app's own origin (+ basePath /api/auth). Next rewrites
@@ -43,7 +42,7 @@ export const authClient = createAuthClient({
   // magicLinkClient: B4 — signIn.magicLink({ email, callbackURL }) where
   // callbackURL carries the exact resume step (server plugin registered in
   // the auth edge fn; BetterAuth owns mint/expiry/verify, Resend delivers).
-  plugins: [usernameClient(), magicLinkClient(), passkeyClient()],
+  plugins: [usernameClient(), magicLinkClient()],
 });
 
 export const { signIn, signUp, signOut, useSession, getSession } = authClient;

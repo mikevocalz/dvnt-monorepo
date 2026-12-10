@@ -7,6 +7,7 @@
  * Hiding wins over the schedule: a hidden event stays hidden after that time.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { memo, useState } from "react";
 import { Platform, Pressable, Switch, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -63,7 +64,7 @@ export const EventPublicationField = memo(function EventPublicationField({
           value={isHidden}
           onValueChange={onHiddenChange}
           trackColor={{ false: "#333", true: accent }}
-          thumbColor="#fff"
+          thumbColor={semantic.text}
           accessibilityLabel="Hide event"
         />
       </View>

@@ -11,9 +11,10 @@ import {
   Text,
   Pressable,
   ScrollView,
-  ActivityIndicator,
-  Alert,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
@@ -27,12 +28,15 @@ import {
   AlertCircle,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { paymentMethodsApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useStripeSafe as useStripe } from "@dvnt/app/lib/safe-native-modules";
 import type { PaymentMethod } from "@dvnt/app/lib/types/payments";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const BRAND_COLORS: Record<string, string> = {
   visa: "#1A1F71",
@@ -162,29 +166,23 @@ export default function PaymentMethodsScreen() {
   );
 
   const handleRemove = useCallback(
-    (method: PaymentMethod) => {
-      Alert.alert(
-        "Remove Payment Method",
-        `Remove ${BRAND_LABELS[method.card?.brand || ""] || "this card"} ending in ${method.card?.last4 || "****"}?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Remove",
-            style: "destructive",
-            onPress: async () => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              removeMethod(method.id);
-              const result = await paymentMethodsApi.remove(method.id);
-              if (!result.success) {
-                showToast("error", "Error", result.error || "Failed to remove");
-                loadMethods();
-              } else {
-                showToast("success", "Removed", "Payment method removed");
-              }
-            },
-          },
-        ],
-      );
+    async (method: PaymentMethod) => {
+      const remove = await confirm({
+        title: "Remove Payment Method",
+        message: `Remove ${BRAND_LABELS[method.card?.brand || ""] || "this card"} ending in ${method.card?.last4 || "****"}?`,
+        confirmLabel: "Remove",
+        destructive: true,
+      });
+      if (!remove) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      removeMethod(method.id);
+      const result = await paymentMethodsApi.remove(method.id);
+      if (!result.success) {
+        showToast("error", "Error", result.error || "Failed to remove");
+        loadMethods();
+      } else {
+        showToast("success", "Removed", "Payment method removed");
+      }
     },
     [removeMethod, showToast, loadMethods],
   );
@@ -199,11 +197,13 @@ export default function PaymentMethodsScreen() {
             onPress={handleAddPaymentMethod}
             disabled={isAdding}
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Add payment method"
           >
             {isAdding ? (
-              <ActivityIndicator size="small" color="#8A40CF" />
+              <Spinner size={spinnerSizeFor("small", Platform.OS)} color={color.violet} label="Adding payment method" style={SPINNER_FOLLOWS_PARENT} />
             ) : (
-              <Plus size={22} color="#8A40CF" />
+              <Plus size={22} color={color.violet} />
             )}
           </Pressable>
           <SettingsCloseButton />
@@ -213,7 +213,7 @@ export default function PaymentMethodsScreen() {
   }, [navigation, isAdding, handleAddPaymentMethod]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {/* Loading */}
       {isLoading && methods.length === 0 && <PaymentsListSkeleton rows={4} />}
 
@@ -282,7 +282,7 @@ export default function PaymentMethodsScreen() {
           ))}
         </ScrollView>
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -337,6 +337,8 @@ function PaymentMethodCard({
               onPress={onSetDefault}
               className="w-9 h-9 rounded-xl bg-muted/50 items-center justify-center"
               hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Set as default payment method"
             >
               <Star size={16} color="#EAB308" />
             </Pressable>
@@ -345,8 +347,10 @@ function PaymentMethodCard({
             onPress={onRemove}
             className="w-9 h-9 rounded-xl bg-destructive/10 items-center justify-center"
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Remove payment method"
           >
-            <Trash2 size={16} color="#EF4444" />
+            <Trash2 size={16} color={semantic.danger} />
           </Pressable>
         </View>
       </View>

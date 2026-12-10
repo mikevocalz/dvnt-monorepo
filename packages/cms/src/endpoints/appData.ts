@@ -7,6 +7,7 @@
 import type { Endpoint } from 'payload'
 import type { AdminUser } from '../payload-types'
 import { forceSuperAdminByEmail } from '../access/roles'
+import { randomSeatPassword, secretsMatch } from '../utilities/secrets'
 
 // Separate, lazily-created read-only pool to the app DB (direct connection).
 // `pg` is CommonJS; importing it dynamically (with interop) avoids Vite's SSR
@@ -21,21 +22,6 @@ async function appPool(): Promise<any> {
     pool = new Pool({ connectionString: url, max: 3, ssl: { rejectUnauthorized: false } })
   }
   return pool
-}
-
-// Pool to Payload's OWN database (admin_users live here) — used to copy an app
-// user's hash/salt across so they sign into the console with their existing app
-// password. Writes only to payload.admin_users; never to the app's `public`.
-let adminPoolRef: any = null
-async function adminPool(): Promise<any> {
-  const url = process.env.DATABASE_URI
-  if (!url) return null
-  if (!adminPoolRef) {
-    const pg: any = await import('pg')
-    const Pool = pg.default?.Pool ?? pg.Pool
-    adminPoolRef = new Pool({ connectionString: url, max: 2 })
-  }
-  return adminPoolRef
 }
 
 const num = (v: string | null, d: number) => {
@@ -242,14 +228,12 @@ export const appEventUpdateEndpoint: Endpoint = {
 // This drives the path the whole RBAC is built around (see betterAuthStrategy):
 //   1) set public.users.role to the matching app role — this is the source of
 //      truth the SSO strategy reads, and it takes effect app-side immediately.
-//   2) provision the payload.admin_users row so they appear on the Team list
-//      and can log in. If the app user has a Payload-format password (legacy
-//      email+password accounts), copy its hash/salt so email+password login
-//      works too; otherwise provision via the Local API with a random secret —
-//      they sign into /admin through their existing app (Better Auth) session,
-//      exactly like the SSO strategy's auto-provision. Critically this means a
-//      SOCIAL-login user (Google/Apple, no stored password — the majority) can
-//      now be granted a console role, which the old password-copy path rejected.
+//   2) provision the payload.admin_users row so they appear on the Team list.
+//      The seat is created through the Local API with a random password nobody
+//      knows; the person signs into /admin through their existing app (Better
+//      Auth) session, or sets a console password through password reset. The
+//      app user's legacy public.users hash/salt is never copied: that would
+//      keep a pre-Better-Auth password valid for the local login indefinitely.
 const ROLES = ['super_admin', 'admin', 'moderator'] as const
 // CMS role → public.enum_users_role (must match Members.MEMBER_ROLES exactly).
 const APP_ROLE_BY_CMS: Record<string, string> = {
@@ -257,9 +241,6 @@ const APP_ROLE_BY_CMS: Record<string, string> = {
   admin: 'Admin',
   moderator: 'Moderator',
 }
-const randomSecret = () =>
-  Array.from({ length: 48 }, () => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 62)]).join('')
-
 export const appPromoteEndpoint: Endpoint = {
   path: '/app/promote',
   method: 'post',
@@ -278,7 +259,7 @@ export const appPromoteEndpoint: Endpoint = {
 
     const avatarSel = 'coalesce(am.sizes_thumbnail_url, am.thumbnail_u_r_l, am.url) as avatar_url'
     const r = await app.query(
-      `select u.email, u.username, u.first_name, u.last_name, u.hash, u.salt, ${avatarSel}
+      `select u.email, u.username, u.first_name, u.last_name, ${avatarSel}
          from public.users u
          left join public.media am on am.id = u.avatar_id
         where u.id = $1 limit 1`,
@@ -294,7 +275,6 @@ export const appPromoteEndpoint: Endpoint = {
     const appRole = APP_ROLE_BY_CMS[role]
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email
     const avatarUrl = u.avatar_url || null
-    const hasPassword = Boolean(u.hash && u.salt)
 
     try {
       // 1) Source of truth: the app role. Drives SSO access + app-side role.
@@ -303,45 +283,26 @@ export const appPromoteEndpoint: Endpoint = {
         [appRole, userId],
       )
 
-      // 2) Provision the console account.
-      if (hasPassword) {
-        // Legacy password account — copy hash/salt so email+password login works.
-        const adm = await adminPool()
-        if (!adm) return Response.json({ errors: [{ message: 'Console DB unavailable' }] }, { status: 503 })
-        const existing = await adm.query(`select id from payload.admin_users where lower(email) = $1 limit 1`, [email])
-        if (existing.rows[0]) {
-          await adm.query(
-            `update payload.admin_users set role=$1, name=$2, avatar_url=$3, hash=$4, salt=$5, updated_at=now() where id=$6`,
-            [role, name, avatarUrl, u.hash, u.salt, existing.rows[0].id],
-          )
-        } else {
-          await adm.query(
-            `insert into payload.admin_users (email, role, name, avatar_url, hash, salt, created_at, updated_at)
-             values ($1, $2, $3, $4, $5, $6, now(), now())`,
-            [email, role, name, avatarUrl, u.hash, u.salt],
-          )
-        }
-      } else {
-        // Social-login account (no stored password) — provision via the Local
-        // API (Payload hashes a random secret); they sign in via their app
-        // session through the SSO strategy. Idempotent on email.
-        const found = await req.payload.find({
-          collection: 'admin-users', where: { email: { equals: email } }, limit: 1, overrideAccess: true,
+      // 2) Provision the console account. Idempotent on email. An existing
+      //    seat keeps its password, so re-promoting never locks out someone who
+      //    already set one.
+      const found = await req.payload.find({
+        collection: 'admin-users', where: { email: { equals: email } }, limit: 1, overrideAccess: true,
+      })
+      if (found.docs[0]) {
+        await req.payload.update({
+          collection: 'admin-users', id: found.docs[0].id,
+          data: { role: role as AdminUser['role'], name, avatarUrl }, overrideAccess: true,
         })
-        if (found.docs[0]) {
-          await req.payload.update({
-            collection: 'admin-users', id: found.docs[0].id,
-            data: { role: role as AdminUser['role'], name, avatarUrl }, overrideAccess: true,
-          })
-        } else {
-          await req.payload.create({
-            collection: 'admin-users',
-            data: { email, name, role, avatarUrl, password: randomSecret() } as any,
-            overrideAccess: true,
-          })
-        }
+      } else {
+        await req.payload.create({
+          collection: 'admin-users',
+          data: { email, name, role: role as AdminUser['role'], avatarUrl, password: randomSeatPassword() },
+          overrideAccess: true,
+        })
       }
-      return Response.json({ ok: true, email, role, name, avatarUrl, loginMethod: hasPassword ? 'password' : 'app-session' })
+      // `loginMethod` is kept for the Team screen, which words its notice by it.
+      return Response.json({ ok: true, email, role, name, avatarUrl, loginMethod: 'app-session' })
     } catch (e: any) {
       return Response.json({ errors: [{ message: e?.message ?? 'promote failed' }] }, { status: 500 })
     }
@@ -386,7 +347,7 @@ export const appSyncEndpoint: Endpoint = {
     // pg_cron schedule (every 10 min) presenting the shared APP_SYNC_KEY —
     // the sync is automatic; the button is just an on-demand override.
     const cronKey = process.env.APP_SYNC_KEY
-    const isCron = Boolean(cronKey && req.headers.get('x-sync-key') === cronKey)
+    const isCron = secretsMatch(req.headers.get('x-sync-key'), cronKey)
     if (!isCron && (req.user as any)?.role !== 'super_admin') {
       return Response.json({ errors: [{ message: 'Forbidden' }] }, { status: 403 })
     }

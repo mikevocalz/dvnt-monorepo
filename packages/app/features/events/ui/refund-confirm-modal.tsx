@@ -5,6 +5,10 @@
  * caller level; we just take the list + reason and fire.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useState } from "react";
 import {
   View,
@@ -12,7 +16,6 @@ import {
   TextInput,
   Pressable,
   Modal,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -131,8 +134,8 @@ export function RefundConfirmModal({
         style={styles.container}
       >
         <View style={styles.header}>
-          <Pressable onPress={handleClose} hitSlop={12} disabled={sending}>
-            <X size={22} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleClose} hitSlop={12} disabled={sending}>
+            <X size={22} color={semantic.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Refund tickets</Text>
           <View style={{ width: 22 }} />
@@ -144,7 +147,7 @@ export function RefundConfirmModal({
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.warningBox}>
-            <AlertTriangle size={18} color="#FC253A" />
+            <AlertTriangle size={18} color={palette.signal} />
             <Text style={styles.warningText}>
               Refunds can&apos;t be undone. Paid tickets go back to the
               cardholder in 5-10 business days. Free tickets are voided
@@ -170,11 +173,11 @@ export function RefundConfirmModal({
               <Text style={styles.sectionLabel}>RESULT</Text>
               <View style={styles.resultBox}>
                 <Text style={styles.resultLine}>
-                  <Text style={{ color: "#22C55E", fontWeight: "700" }}>
+                  <Text style={{ color: semantic.success, fontWeight: "700" }}>
                     {result.refunded}
                   </Text>{" "}
                   paid refunded ·{" "}
-                  <Text style={{ color: "#22C55E", fontWeight: "700" }}>
+                  <Text style={{ color: semantic.success, fontWeight: "700" }}>
                     {result.voided}
                   </Text>{" "}
                   voided
@@ -182,7 +185,7 @@ export function RefundConfirmModal({
                 {result.failures.length > 0 && (
                   <>
                     <Text
-                      style={[styles.resultLine, { color: "#FC253A", marginTop: 6 }]}
+                      style={[styles.resultLine, { color: palette.signal, marginTop: 6 }]}
                     >
                       {result.failures.length} failed
                     </Text>
@@ -230,10 +233,10 @@ export function RefundConfirmModal({
               ]}
             >
               {sending ? (
-                <ActivityIndicator color="#fff" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Sending refund" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <>
-                  <RotateCcw size={16} color="#fff" />
+                  <RotateCcw size={16} color={semantic.text} />
                   <Text style={styles.refundBtnText}>
                     Refund {ticketIds.length} ticket
                     {ticketIds.length === 1 ? "" : "s"}
@@ -259,7 +262,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
-  headerTitle: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  headerTitle: { color: semantic.text, fontSize: 16, fontWeight: "600" },
   warningBox: {
     flexDirection: "row",
     gap: 10,
@@ -279,9 +282,9 @@ const styles = StyleSheet.create({
   summary: {
     marginHorizontal: 16,
     padding: 14,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 12,
     gap: 8,
   },
@@ -290,7 +293,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   summaryLabel: { color: "rgba(255,255,255,0.5)", fontSize: 13 },
-  summaryValue: { color: "#fff", fontSize: 14, fontWeight: "600" },
+  summaryValue: { color: semantic.text, fontSize: 14, fontWeight: "600" },
   sectionLabel: {
     paddingHorizontal: 16,
     paddingTop: 24,
@@ -304,33 +307,33 @@ const styles = StyleSheet.create({
   inputWrap: {
     marginHorizontal: 16,
     padding: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 12,
     minHeight: 100,
   },
   input: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     lineHeight: 20,
     minHeight: 76,
     textAlignVertical: "top",
   },
   helper: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 12,
     paddingHorizontal: 16,
     paddingTop: 8,
   },
   resultBox: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
-  resultLine: { color: "#fff", fontSize: 15 },
+  resultLine: { color: semantic.text, fontSize: 15 },
   skipLine: {
     color: "rgba(255,255,255,0.5)",
     fontSize: 12,
@@ -341,9 +344,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 999,
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
-  doneBtnText: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  doneBtnText: { color: semantic.text, fontWeight: "600", fontSize: 15 },
   footer: {
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -359,10 +362,10 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
-    backgroundColor: "#FC253A",
+    backgroundColor: palette.signal,
   },
   refundBtnText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "700",
     letterSpacing: -0.1,

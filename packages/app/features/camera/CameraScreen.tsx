@@ -16,6 +16,7 @@ import {
   Text,
   Pressable,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -53,6 +54,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useStoryCaptureStore } from "./stores/useStoryCaptureStore";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 // ---- Types (re-exported from index.ts) ----
 
@@ -122,7 +126,7 @@ const RecordingHUD: React.FC<{ maxDuration: number }> = React.memo(
         >
           {fmtDur(elapsed)}
         </Text>
-        <Text className="text-[#3FDCFF]/70 text-sm">
+        <Text className="text-info/70 text-sm">
           / {fmtDur(maxDuration)}
         </Text>
       </Animated.View>
@@ -187,12 +191,12 @@ const CaptureReview: React.FC<{
         }}
         className="flex-row justify-between items-center"
       >
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Retake"
           onPress={onRetake}
           hitSlop={16}
           className="w-9 h-9 rounded-xl bg-black/50 items-center justify-center"
         >
-          <RefreshCw size={20} color="#fff" strokeWidth={2.5} />
+          <RefreshCw size={20} color={color.text} strokeWidth={2.5} />
         </Pressable>
       </View>
 
@@ -219,10 +223,10 @@ const CaptureReview: React.FC<{
             borderRadius: 16,
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
+          <Text style={{ color: color.text, fontSize: 17, fontWeight: "700" }}>
             {lastCapture.type === "video" ? "Use Video" : "Use Photo"}
           </Text>
-          <ArrowRight size={20} color="#fff" strokeWidth={2.5} />
+          <ArrowRight size={20} color={color.text} strokeWidth={2.5} />
         </Pressable>
       </View>
     </Animated.View>
@@ -601,7 +605,7 @@ export function CameraScreen({
         className="flex-1 bg-black items-center justify-center gap-4"
         style={{ paddingTop: insets.top }}
       >
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color={color.text} />
         <Text className="text-white/60 text-base">Loading camera...</Text>
       </View>
     );
@@ -658,7 +662,7 @@ export function CameraScreen({
               alignItems: "center",
             }}
           >
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Close camera"
               onPress={onClose}
               hitSlop={16}
               style={{
@@ -670,7 +674,7 @@ export function CameraScreen({
                 justifyContent: "center",
               }}
             >
-              <X size={26} color="#fff" strokeWidth={2.5} />
+              <X size={26} color={color.text} strokeWidth={2.5} />
             </Pressable>
 
             <Pressable
@@ -686,13 +690,13 @@ export function CameraScreen({
               }}
             >
               {flash === "off" ? (
-                <ZapOff size={24} color="#fff" />
+                <ZapOff size={24} color={color.text} />
               ) : (
                 <View>
                   <Zap
                     size={24}
-                    color={flash === "auto" ? "#FFD700" : "#fff"}
-                    fill={flash === "on" ? "#fff" : "none"}
+                    color={flash === "auto" ? "#FFD700" : color.text}
+                    fill={flash === "on" ? color.text : "none"}
                   />
                   {flash === "auto" && (
                     <Text
@@ -742,7 +746,7 @@ export function CameraScreen({
                     fontSize: 16,
                     fontWeight: "700",
                     letterSpacing: 2,
-                    color: mode === m ? "#FFFFFF" : "#3FDCFF",
+                    color: mode === m ? color.text : semantic.info,
                   }}
                 >
                   {m === "photo" ? "PHOTO" : "VIDEO"}
@@ -771,7 +775,7 @@ export function CameraScreen({
             {/* Gallery */}
             <View style={{ width: 56, alignItems: "center" }}>
               {showGallery && (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Open gallery"
                   onPress={onGalleryPress}
                   style={{
                     width: 56,
@@ -779,7 +783,7 @@ export function CameraScreen({
                     borderRadius: 16,
                     overflow: "hidden",
                     borderWidth: 2,
-                    borderColor: "rgba(255,255,255,0.4)",
+                    borderColor: color.textFaint,
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: "rgba(0,0,0,0.3)",
@@ -793,14 +797,14 @@ export function CameraScreen({
                       pointerEvents="none"
                     />
                   ) : (
-                    <ImageIcon size={28} color="#fff" />
+                    <ImageIcon size={28} color={color.text} />
                   )}
                 </Pressable>
               )}
             </View>
 
             {/* Capture Button */}
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={mode === "photo" ? "Take photo" : isRecording ? "Stop recording" : "Start recording"}
               onPress={handleCapture}
               disabled={isTakingPhoto}
               style={{
@@ -812,7 +816,7 @@ export function CameraScreen({
             >
               {/* Gradient ring (outer) */}
               <LinearGradient
-                colors={["#34A2DF", "#8A40CF", "#FF5BFC"]}
+                colors={["#34A2DF", color.violet, color.magenta]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -843,13 +847,13 @@ export function CameraScreen({
                     width: 68,
                     height: 68,
                     borderRadius: 18,
-                    backgroundColor: "#FFFFFF",
+                    backgroundColor: color.text,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   {isTakingPhoto && (
-                    <ActivityIndicator size="small" color="#000" />
+                    <Spinner size={smallSpinnerSize(Platform.OS)} color="#000" label="Taking photo" style={SPINNER_FOLLOWS_PARENT} />
                   )}
                 </View>
               ) : isRecording ? (
@@ -868,7 +872,7 @@ export function CameraScreen({
                       width: 28,
                       height: 28,
                       borderRadius: 6,
-                      backgroundColor: "#EF4444",
+                      backgroundColor: semantic.danger,
                     }}
                   />
                 </View>
@@ -878,7 +882,7 @@ export function CameraScreen({
                     width: 68,
                     height: 68,
                     borderRadius: 18,
-                    backgroundColor: "#EF4444",
+                    backgroundColor: semantic.danger,
                   }}
                 />
               )}
@@ -886,7 +890,7 @@ export function CameraScreen({
 
             {/* Flip camera */}
             <View style={{ width: 56, alignItems: "center" }}>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Flip camera"
                 onPress={handleFlip}
                 style={{
                   width: 48,
@@ -897,7 +901,7 @@ export function CameraScreen({
                   justifyContent: "center",
                 }}
               >
-                <RotateCcw size={24} color="#fff" />
+                <RotateCcw size={24} color={color.text} />
               </Pressable>
             </View>
           </View>

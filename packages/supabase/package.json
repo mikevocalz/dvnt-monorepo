@@ -13,14 +13,14 @@
     }
   },
   "scripts": {
-    "lint": "eslint",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.2"
   },
   "peerDependencies": {
-    "expo-secure-store": "*",
+    "expo-secure-store": "~59.0.0",
     "react-native": "*"
   },
   "peerDependenciesMeta": {

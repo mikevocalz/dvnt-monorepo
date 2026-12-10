@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { Modal, View, Pressable } from "react-native";
 import { X } from "lucide-react-native";
 import { Text } from "react-native";
+import { Sheet } from "@nyc-tron/ui/components/overlays/Sheet";
+
+import { drawerPresentation } from "../overlay-model";
 
 export interface DrawerProps {
   open: boolean;
@@ -15,11 +18,39 @@ export interface DrawerProps {
 }
 
 /**
- * Native drawer — RN Modal sliding from an edge. Mirror of `Drawer.web.tsx`;
- * native screens typically prefer @gorhom BottomSheet, but this keeps the
- * universal kit import resolvable.
+ * Native drawer. Mirror of `Drawer.web.tsx`.
+ *
+ * A bottom drawer with a title is NYC-Tron UI's Sheet: a SwiftUI sheet on
+ * iOS, a Material 3 bottom sheet on Android, with the OS owning the scrim,
+ * drag and focus. Tron's Sheet always shows its title and a close button, so
+ * `hideClose` does not apply there, and the footer is laid out under the
+ * content inside the sheet's scrolling body rather than pinned.
+ *
+ * A side drawer, or one without a title, has no Tron counterpart and keeps
+ * the RN Modal panel below.
  */
 export function Drawer({ open, onClose, title, children, footer, side = "right", hideClose }: DrawerProps) {
+  if (drawerPresentation(side, title) === "tron-sheet" && title) {
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) onClose();
+        }}
+        title={title}
+        closeLabel="Close"
+        colorScheme="dark"
+      >
+        {children}
+        {footer ? (
+          <View className="flex-row items-center justify-end gap-3 border-t border-border pt-4">
+            {footer}
+          </View>
+        ) : null}
+      </Sheet>
+    );
+  }
+
   const isBottom = side === "bottom";
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>

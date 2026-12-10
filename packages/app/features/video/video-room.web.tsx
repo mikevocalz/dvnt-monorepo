@@ -53,8 +53,9 @@ import { resolveFishjamAppId } from "@dvnt/app/lib/video/fishjam-config";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useVideoRoomStore } from "@dvnt/app/features/video";
 import type { Participant } from "@dvnt/app/features/video/types";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 // ── UI-only Zustand store (no useState — HARD CONVENTION) ─────────────────────
 interface VideoRoomUIStore {
@@ -151,7 +152,7 @@ function ParticipantTile({
       )}
       <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur">
         {micOn ? (
-          <Mic size={12} color="#fff" />
+          <Mic size={12} color={color.text} />
         ) : (
           <MicOff size={12} color="#fb7185" />
         )}
@@ -439,7 +440,7 @@ function Room({ roomId }: { roomId: string }) {
   const participantCount = participants.length + 1; // remotes + local
 
   return (
-    <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#06070d] text-white">
+    <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-ink text-white">
       {/* Top status bar */}
       <header className="relative z-10 flex items-center justify-between px-5 pt-5">
         <div className="flex items-center gap-2 rounded-full bg-black/40 px-3 py-1.5 backdrop-blur">
@@ -457,7 +458,7 @@ function Room({ roomId }: { roomId: string }) {
           <span className="text-sm font-medium text-white">{statusLabel}</span>
         </div>
         <div className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 backdrop-blur">
-          <Users size={14} color="#fff" />
+          <Users size={14} color={color.text} />
           <span className="text-sm font-medium text-white">
             {participantCount}
           </span>

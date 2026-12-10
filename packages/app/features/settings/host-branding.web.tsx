@@ -10,6 +10,7 @@ import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { brandingApi } from "@dvnt/app/lib/api/payments";
 import { useMediaUpload } from "@dvnt/app/lib/hooks/use-media-upload";
 import { useHostBrandingUIStore } from "@dvnt/app/lib/stores/host-branding-ui-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const inputCls =
   "w-full h-11 px-3 rounded-xl bg-white/6 border border-white/10 text-[15px] text-white placeholder:text-white/35 outline-none focus:border-cyan-500/60";
@@ -145,10 +146,10 @@ export function HostBrandingScreen() {
   const monoSrc = newMonochromeUri || branding?.logoMonochromeUrl || "";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -158,7 +159,7 @@ export function HostBrandingScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -174,7 +175,7 @@ export function HostBrandingScreen() {
             {/* Color Logo */}
             <section className="rounded-2xl bg-white/4 border border-white/10 p-4">
               <div className="flex items-center gap-2 mb-3">
-                <ImageIcon size={16} className="text-[#8A40CF]" />
+                <ImageIcon size={16} className="text-violet" />
                 <h2 className="text-sm font-semibold text-white">Color Logo</h2>
               </div>
               <p className="text-xs text-white/40 mb-3">
@@ -256,7 +257,7 @@ export function HostBrandingScreen() {
             {/* Receipt Footer Text */}
             <section className="rounded-2xl bg-white/4 border border-white/10 p-4">
               <div className="flex items-center gap-2 mb-3">
-                <Type size={16} className="text-[#22C55E]" />
+                <Type size={16} className="text-success" />
                 <h2 className="text-sm font-semibold text-white">Receipt Footer Text</h2>
               </div>
               <FormField htmlFor="hb-fallback-text">

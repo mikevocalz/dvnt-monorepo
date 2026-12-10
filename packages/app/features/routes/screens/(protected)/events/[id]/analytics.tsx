@@ -5,6 +5,7 @@
  * Host-only (server enforces via event-analytics edge function).
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback } from "react";
 import {
   View,
@@ -332,8 +333,8 @@ function EventAnalyticsContent() {
         {/* ── Top-line stats ── */}
         <View style={styles.statGrid}>
           <StatCard
-            icon={<DollarSign size={16} color="#22c55e" />}
-            iconColor="#22c55e"
+            icon={<DollarSign size={16} color={semantic.success} />}
+            iconColor={semantic.success}
             label="Net revenue"
             value={formatMoney(revenue.netCents)}
             sublabel={`Gross ${formatMoney(revenue.grossCents)}`}
@@ -352,8 +353,8 @@ function EventAnalyticsContent() {
         </View>
         <View style={styles.statGrid}>
           <StatCard
-            icon={<CheckCircle2 size={16} color="#8A40CF" />}
-            iconColor="#8A40CF"
+            icon={<CheckCircle2 size={16} color={palette.violet} />}
+            iconColor={palette.violet}
             label="Checked in"
             value={`${ticketStats.checkedIn} / ${ticketStats.total}`}
             sublabel={formatPercent(checkInPercent)}
@@ -397,7 +398,7 @@ function EventAnalyticsContent() {
               ))}
               <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, marginTop: 4 }}>
                 <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Provisional fees after Stripe</Text>
-                <Text style={{ color: "#3FDCFF", fontSize: 25, fontWeight: "800" }}>
+                <Text style={{ color: semantic.info, fontSize: 25, fontWeight: "800" }}>
                   {formatCents(monthlyPlatformFees.afterStripeFeeCents)}
                 </Text>
                 <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 8 }}>
@@ -473,10 +474,10 @@ function EventAnalyticsContent() {
             tiers.map((tier) => {
               const accent =
                 tier.percentSold >= 100
-                  ? "#ef4444"
+                  ? semantic.danger
                   : tier.percentSold >= 75
                     ? "#f59e0b"
-                    : "#22c55e";
+                    : semantic.success;
               return (
                 <View key={tier.id} style={styles.tierRow}>
                   <View style={styles.tierTop}>
@@ -514,7 +515,7 @@ function EventAnalyticsContent() {
                         {
                           color:
                             tier.percentSold >= 100
-                              ? "#ef4444"
+                              ? semantic.danger
                               : colors.mutedForeground,
                           fontWeight: "600",
                         },
@@ -549,17 +550,17 @@ function EventAnalyticsContent() {
             <StatusPill
               label="Active"
               value={ticketStats.active}
-              color="#22c55e"
+              color={semantic.success}
             />
             <StatusPill
               label="Checked in"
               value={ticketStats.checkedIn}
-              color="#8A40CF"
+              color={palette.violet}
             />
             <StatusPill
               label="Refunded"
               value={ticketStats.refunded}
-              color="#ef4444"
+              color={semantic.danger}
             />
             <StatusPill
               label="Pending transfer"
@@ -637,7 +638,7 @@ function EventAnalyticsContent() {
                       styles.promoUses,
                       {
                         color:
-                          i === 0 ? "#F5C518" : colors.mutedForeground,
+                          i === 0 ? palette.gold : colors.mutedForeground,
                         width: 20,
                         textAlign: "center",
                       },
@@ -652,7 +653,7 @@ function EventAnalyticsContent() {
                     {row.displayName}
                   </Text>
                   <Text
-                    style={[styles.promoDiscount, { color: "#C084FC" }]}
+                    style={[styles.promoDiscount, { color: semantic.accent }]}
                   >
                     {row.code}
                     {row.status === "paused" ? " · paused" : ""}
@@ -661,7 +662,7 @@ function EventAnalyticsContent() {
                 <Text
                   style={[
                     styles.promoUses,
-                    { color: row.earnedCents >= 0 ? "#22c55e" : "#ef4444" },
+                    { color: row.earnedCents >= 0 ? semantic.success : semantic.danger },
                   ]}
                 >
                   {formatMoney(row.earnedCents)}

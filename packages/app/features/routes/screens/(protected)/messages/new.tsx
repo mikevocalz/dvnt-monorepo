@@ -24,6 +24,7 @@ import { getOrCreateConversationCached } from "@dvnt/app/lib/hooks/use-conversat
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 function NewMessageScreenContent() {
   const router = useRouter();
@@ -140,7 +141,7 @@ function NewMessageScreenContent() {
             className="flex-1 h-11 ml-2 text-foreground text-base"
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery("")} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery("")} hitSlop={12}>
               <X size={20} color="#666" />
             </Pressable>
           )}
@@ -157,7 +158,7 @@ function NewMessageScreenContent() {
         </Text>
         {isLoading ? (
           <View className="p-8 items-center">
-            <ActivityIndicator size="large" color="#fff" />
+            <ActivityIndicator size="large" color={color.text} />
           </View>
         ) : (
           <>
@@ -166,7 +167,7 @@ function NewMessageScreenContent() {
                 key={user.id}
                 className="flex-row items-center gap-3 px-4 py-3"
               >
-                <Pressable onPress={() => handleProfilePress(user.username)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`View ${user.username}'s profile`} onPress={() => handleProfilePress(user.username)}>
                   <Image
                     source={{ uri: user.avatar }}
                     className="w-[50px] h-[50px] rounded-full"

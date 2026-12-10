@@ -21,6 +21,7 @@
  * accent cyan #3FDCFF, content max-w-2xl. No pill shapes.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useCallback } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -310,7 +311,7 @@ export function EventAnalyticsScreen() {
 
   const Header = (
     <div
-      className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+      className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
       style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
     >
       <button
@@ -318,7 +319,7 @@ export function EventAnalyticsScreen() {
         aria-label="Back"
         className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
       >
-        <ArrowLeft size={18} color="#fff" />
+        <ArrowLeft size={18} color={semantic.text} />
       </button>
       <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">
         {canShowData ? data?.title || "Analytics" : "Analytics"}
@@ -329,14 +330,14 @@ export function EventAnalyticsScreen() {
         aria-label="Export attendees as CSV"
         className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95 disabled:opacity-40"
       >
-        <Download size={18} color="#fff" />
+        <Download size={18} color={semantic.text} />
       </button>
     </div>
   );
 
   if (authenticated && !roleQuery.isPaused && (roleQuery.isPending || (canView && isLoading && !data))) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         {Header}
         <div className="flex flex-col items-center justify-center py-24">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-cyan-500" />
@@ -348,10 +349,10 @@ export function EventAnalyticsScreen() {
 
   if (!canShowData || !data) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         {Header}
         <div className="flex flex-col items-center justify-center gap-2.5 px-10 py-24 text-center">
-          <AlertCircle size={40} color="rgba(255,255,255,0.4)" />
+          <AlertCircle size={40} color={palette.textFaint} />
           <p className="mt-1.5 text-lg font-bold text-white">
             Analytics unavailable
           </p>
@@ -379,15 +380,15 @@ export function EventAnalyticsScreen() {
   const totalCapacity = tiers.reduce((sum, t) => sum + t.quantityTotal, 0);
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {Header}
 
       <main className="mx-auto w-full max-w-2xl px-4 pb-12">
         {/* ── Top-line stats ── */}
         <div className="mt-4 flex gap-3">
           <StatCard
-            icon={<DollarSign size={16} color="#22c55e" />}
-            iconColor="#22c55e"
+            icon={<DollarSign size={16} color={semantic.success} />}
+            iconColor={semantic.success}
             label="Net revenue"
             value={formatCents(revenue.netCents)}
             sublabel={`Gross ${formatCents(revenue.grossCents)}`}
@@ -404,8 +405,8 @@ export function EventAnalyticsScreen() {
         </div>
         <div className="mt-3 flex gap-3">
           <StatCard
-            icon={<CheckCircle2 size={16} color="#8A40CF" />}
-            iconColor="#8A40CF"
+            icon={<CheckCircle2 size={16} color={palette.violet} />}
+            iconColor={palette.violet}
             label="Checked in"
             value={`${ticketStats.checkedIn} / ${ticketStats.total}`}
             sublabel={formatPercent(checkInPercent)}
@@ -448,7 +449,7 @@ export function EventAnalyticsScreen() {
               </div>
               <div className="mt-4 border-t border-white/10 pt-3">
                 <p className="text-xs text-white/60">Provisional DVNT fees after Stripe</p>
-                <p className="text-2xl font-extrabold text-[#3FDCFF]">{formatCents(monthlyPlatformFees.afterStripeFeeCents)}</p>
+                <p className="text-2xl font-extrabold text-info">{formatCents(monthlyPlatformFees.afterStripeFeeCents)}</p>
                 <p className="mt-2 text-xs leading-5 text-white/50">
                   {monthlyPlatformFees.paidOrders} paid-status orders · {monthlyPlatformFees.chargedOrders} charged checkouts.
                   {monthlyPlatformFees.excludedPartiallyRefundedOrders > 0
@@ -496,9 +497,9 @@ export function EventAnalyticsScreen() {
           </p>
           <RevenueDonut
             segments={[
-              { label: "Net", value: revenue.netCents, color: "#22C55E" },
+              { label: "Net", value: revenue.netCents, color: semantic.success },
               { label: "Organizer-side fee estimate", value: revenue.dvntFeeCents, color: "#f59e0b" },
-              { label: "Refunds", value: revenue.refundsCents, color: "#ef4444" },
+              { label: "Refunds", value: revenue.refundsCents, color: semantic.danger },
             ]}
           />
           <p className="mt-3 text-xs leading-5 text-white/50">
@@ -512,7 +513,7 @@ export function EventAnalyticsScreen() {
             onClick={() => setTab("overview")}
             className={`-mb-px border-b-2 px-1 pb-2 text-sm font-semibold ${
               tab === "overview"
-                ? "border-[#3FDCFF] text-white"
+                ? "border-info text-white"
                 : "border-transparent text-white/50"
             }`}
           >
@@ -522,7 +523,7 @@ export function EventAnalyticsScreen() {
             onClick={() => setTab("tiers")}
             className={`-mb-px border-b-2 px-1 pb-2 text-sm font-semibold ${
               tab === "tiers"
-                ? "border-[#3FDCFF] text-white"
+                ? "border-info text-white"
                 : "border-transparent text-white/50"
             }`}
           >
@@ -538,11 +539,11 @@ export function EventAnalyticsScreen() {
             </p>
             <StatusBar
               segments={[
-                { label: "Active", value: ticketStats.active, color: "#22c55e" },
-                { label: "Checked in", value: ticketStats.checkedIn, color: "#8A40CF" },
-                { label: "Refunded", value: ticketStats.refunded, color: "#ef4444" },
+                { label: "Active", value: ticketStats.active, color: semantic.success },
+                { label: "Checked in", value: ticketStats.checkedIn, color: palette.violet },
+                { label: "Refunded", value: ticketStats.refunded, color: semantic.danger },
                 { label: "Pending transfer", value: ticketStats.transferPending, color: "#f59e0b" },
-                { label: "Void", value: ticketStats.void, color: "rgba(255,255,255,0.4)" },
+                { label: "Void", value: ticketStats.void, color: palette.textFaint },
               ]}
             />
           </section>
@@ -561,10 +562,10 @@ export function EventAnalyticsScreen() {
                 {tiers.map((tier) => {
                   const accent =
                     tier.percentSold >= 100
-                      ? "#ef4444"
+                      ? semantic.danger
                       : tier.percentSold >= 75
                         ? "#f59e0b"
-                        : "#22c55e";
+                        : semantic.success;
                   return (
                     <div key={tier.id} className="flex flex-col gap-1.5 py-1.5">
                       <div className="flex items-center justify-between">
@@ -585,8 +586,8 @@ export function EventAnalyticsScreen() {
                           style={{
                             color:
                               tier.percentSold >= 100
-                                ? "#ef4444"
-                                : "rgba(255,255,255,0.6)",
+                                ? semantic.danger
+                                : palette.textDim,
                           }}
                         >
                           {formatPercent(tier.percentSold)}
@@ -614,7 +615,7 @@ export function EventAnalyticsScreen() {
                   className="flex items-center justify-between border-b border-white/8 py-2 last:border-0"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <Tag size={14} color="rgba(255,255,255,0.4)" />
+                    <Tag size={14} color={palette.textFaint} />
                     <span className="text-[13px] font-bold tracking-wide text-white">
                       {p.code}
                     </span>
@@ -650,7 +651,7 @@ export function EventAnalyticsScreen() {
                     <span
                       className="w-5 shrink-0 text-center font-mono text-[13px] font-bold"
                       style={{
-                        color: i === 0 ? "#F5C518" : "rgba(255,255,255,0.4)",
+                        color: i === 0 ? palette.gold : palette.textFaint,
                       }}
                     >
                       {i + 1}
@@ -658,7 +659,7 @@ export function EventAnalyticsScreen() {
                     <span className="truncate text-[13px] font-semibold text-white">
                       {row.displayName}
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] tracking-wide text-[#C084FC]">
+                    <span className="shrink-0 font-mono text-[11px] tracking-wide text-accent">
                       {row.code}
                     </span>
                     {row.status === "paused" ? (
@@ -670,7 +671,7 @@ export function EventAnalyticsScreen() {
                   <span
                     className="shrink-0 font-mono text-[13px] font-bold"
                     style={{
-                      color: row.earnedCents >= 0 ? "#22c55e" : "#ef4444",
+                      color: row.earnedCents >= 0 ? semantic.success : semantic.danger,
                     }}
                   >
                     {formatCents(row.earnedCents)}

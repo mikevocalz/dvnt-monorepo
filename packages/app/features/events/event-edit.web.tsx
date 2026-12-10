@@ -1,4 +1,5 @@
 "use client";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useQueryClient } from "@tanstack/react-query";
 import { EventLynkSetup } from "./ui/EventLynkSetup.web";
 import { EventFollowupSettings } from "./ui/followup-settings.web";
@@ -98,13 +99,13 @@ import {
 import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
 
 const inputCls =
-  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/60";
+  "w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-11 text-[15px] text-white placeholder:text-white/40 outline-none focus:border-info/60";
 
 const tierLevelColor: Record<string, string> = {
-  free: "#3FDCFF",
+  free: semantic.info,
   ga: "#34A2DF",
-  vip: "#8A40CF",
-  table: "#FF5BFC",
+  vip: palette.violet,
+  table: palette.magenta,
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -677,7 +678,7 @@ export function EventEditScreen() {
   if (isLoading || (isAuthenticated && editRole.isPending && !editRole.isPaused) ||
     (mayEdit && event && s.hydratedId !== id)) {
     return (
-      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white flex items-center justify-center">
+      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-ink text-white flex items-center justify-center">
         <span className="text-sm text-white/50">Loading event…</span>
       </div>
     );
@@ -685,7 +686,7 @@ export function EventEditScreen() {
 
   if (!mayEdit || !event) {
     return (
-      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white flex flex-col items-center justify-center gap-3 px-6">
+      <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-ink text-white flex flex-col items-center justify-center gap-3 px-6">
         <span className="text-sm text-white/60 text-center">
           {editRole.isPaused || (editRole.isError && editRole.errorStatus !== 403 && editRole.errorStatus !== 401)
             ? "We couldn't verify editing access. Check your connection and retry."
@@ -707,10 +708,10 @@ export function EventEditScreen() {
   }
 
   return (
-    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -725,7 +726,7 @@ export function EventEditScreen() {
           // Uploads run BEFORE the mutation starts, so isPending alone left
           // Done tappable for the whole upload — a second tap re-uploads.
           disabled={catalogPending || tierLoadFailed || addonLoadFailed || updateEventMutation.isPending || uploadPct != null || flyerPreparation.isPreparing}
-          className="text-[16px] font-semibold text-[#3FDCFF] disabled:text-white/40"
+          className="text-[16px] font-semibold text-info disabled:text-white/40"
         >
           {uploadPct != null || updateEventMutation.isPending ? "Saving…" : "Done"}
         </button>
@@ -736,7 +737,7 @@ export function EventEditScreen() {
         {uploadPct != null && (
           <div role="status" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70">
             Uploading event media…
-            <progress aria-label="Event media upload" value={uploadPct || undefined} max={100} className="mt-2 block h-1 w-full accent-[#3FDCFF]" />
+            <progress aria-label="Event media upload" value={uploadPct || undefined} max={100} className="mt-2 block h-1 w-full accent-info" />
           </div>
         )}
         {/* Cover / images — rounded square */}
@@ -756,7 +757,7 @@ export function EventEditScreen() {
                   }
                   className="absolute -top-2 -right-2 w-6 h-6 rounded-lg bg-red-500 flex items-center justify-center"
                 >
-                  <X size={12} color="#fff" />
+                  <X size={12} color={semantic.text} />
                 </button>
                 {index === 0 ? (
                   <span className="absolute bottom-1 left-1 bg-black/60 px-1.5 py-0.5 rounded text-[10px]">
@@ -834,7 +835,7 @@ export function EventEditScreen() {
                 }}
                 className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/60 flex items-center justify-center"
               >
-                <X size={16} color="#fff" />
+                <X size={16} color={semantic.text} />
               </button>
               <span className="absolute bottom-2 left-2 bg-amber-500/90 px-2 py-1 rounded-lg text-xs font-medium">
                 {s.flyerMediaType === "video" ? "Video Flyer" : "Flyer"}
@@ -977,7 +978,7 @@ export function EventEditScreen() {
                     onClick={() => s.setVisibility(o.value)}
                     className={`flex-1 h-9 rounded-xl text-sm font-medium ${
                       selected
-                        ? "bg-[#3FDCFF] text-black"
+                        ? "bg-info text-black"
                         : "bg-white/8 text-white/70"
                     }`}
                   >
@@ -1066,7 +1067,7 @@ export function EventEditScreen() {
                 <button
                   disabled={catalogPending || tierLoadFailed}
                   onClick={() => s.addTier()}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#8A40CF]/15 border border-[#8A40CF]/30 text-[#8A40CF] text-[13px] font-semibold"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet/15 border border-violet/30 text-violet text-[13px] font-semibold"
                 >
                   <Plus size={14} /> Add Tier
                 </button>
@@ -1212,7 +1213,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
               style={{
                 backgroundColor: selected ? tierLevelColor[lvl] : "transparent",
                 borderColor: selected ? "transparent" : "rgba(255,255,255,0.12)",
-                color: selected ? "#fff" : "rgba(255,255,255,0.5)",
+                color: selected ? semantic.text : "rgba(255,255,255,0.5)",
               }}
             >
               {lvl}
@@ -1233,7 +1234,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
               aria-pressed={selected}
               className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${
                 selected
-                  ? "bg-[#3FDCFF] text-black border-transparent"
+                  ? "bg-info text-black border-transparent"
                   : "text-white/50 border-white/12"
               }`}
             >
@@ -1245,7 +1246,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
       {activeCat ? (
         <p className="text-[11px] leading-[15px] text-white/50 mb-2.5">
           {activeCat.hint}{!isAdmissionCategory(tier.category) ? (
-            <> <a href="#ticket-addons" className="text-[#3FDCFF] underline">Open Ticket add-ons</a></>
+            <> <a href="#ticket-addons" className="text-info underline">Open Ticket add-ons</a></>
           ) : null}
         </p>
       ) : null}
@@ -1345,7 +1346,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
         {tier.saleStart ? (
           <button
             onClick={() => updateTier(idx, { saleStart: "" })}
-            className="text-[12px] font-bold text-[#8A40CF]"
+            className="text-[12px] font-bold text-violet"
           >
             Clear
           </button>
@@ -1386,7 +1387,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
               onClick={() => updateTier(idx, { visibility: o.value })}
               className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${
                 selected
-                  ? "bg-[#3FDCFF] text-black border-transparent"
+                  ? "bg-info text-black border-transparent"
                   : "text-white/50 border-white/12"
               }`}
             >
@@ -1415,7 +1416,7 @@ function TierCard({ tier, idx }: { tier: LocalTicketTier; idx: number }) {
 
       {/* Early-bird pricing — writes ticket_types.price_schedule +
           sub_allocations exactly as the SQL resolver reads them. */}
-      <span className="block text-[10px] font-bold tracking-[1.2px] text-[#F5C518] mb-1.5">
+      <span className="block text-[10px] font-bold tracking-[1.2px] text-gold mb-1.5">
         EARLY-BIRD PRICING
       </span>
       {tier.priceSchedule.map((row, ri) => (
@@ -1677,7 +1678,7 @@ function GuestListField({ eventId }: { eventId: number }) {
                   {pending === u.username ? (
                     <span className="text-xs text-white/50">Adding…</span>
                   ) : (
-                    <UserPlus size={14} className="text-[#3FDCFF]" />
+                    <UserPlus size={14} className="text-info" />
                   )}
                 </button>
               ))}

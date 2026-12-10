@@ -23,11 +23,12 @@ import {
   Text,
   Pressable,
   Platform,
-  ActivityIndicator,
   Linking,
   ScrollView,
   useWindowDimensions,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Animated, { FadeIn, FadeInUp, FadeOut } from "react-native-reanimated";
 import {
@@ -77,12 +78,19 @@ import {
   useSneakyBillingStore,
 } from "../stores/billing-store";
 import { useSneakyLynkCaptureProtection } from "../hooks/useSneakyLynkCaptureProtection";
+import { startBoundedPoll } from "../hooks/bounded-poll";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { color, semantic } from "../../../lib/theme/tokens";
 
 /** How long a restore waits for the RC webhook to land the row before it
  *  stops claiming to be working. Long enough for the usual case, short
  *  enough that it is not an infinite spinner. */
 const RESTORE_SETTLE_MS = 20000;
+
+/** How long a completed store purchase is polled for before the paywall stops
+ *  asking on a timer. Longer than a restore: the money has already moved, so
+ *  the webhook gets more room before the copy stops promising "a few seconds". */
+const ACTIVATION_SETTLE_MS = 60000;
 
 interface SneakySubscriptionModalProps {
   visible: boolean;
@@ -150,6 +158,7 @@ function NativeSneakySubscriptionModal({
 
   const purchasingPlanKey = useSneakyPurchaseStore((s) => s.purchasingPlanKey);
   const activatingPlanKey = useSneakyPurchaseStore((s) => s.activatingPlanKey);
+  const activationOverdue = useSneakyPurchaseStore((s) => s.activationOverdue);
   const purchaseNotice = useSneakyPurchaseStore((s) => s.notice);
   const restoreSettling = useSneakyPurchaseStore((st) => st.restoreSettling);
   const restoring = useSneakyPurchaseStore((s) => s.restoring);
@@ -230,13 +239,18 @@ function NativeSneakySubscriptionModal({
       onSubscribedRef.current?.(activatingPlanKey);
       return;
     }
-    const timer = setInterval(() => {
-      void queryClient.invalidateQueries({
-        queryKey: ENTITLEMENTS_QUERY_KEY,
-      });
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [activatingPlanKey, currentKey, queryClient]);
+    // Bounded like the restore below. Past the limit the plan key is kept, so
+    // an entitlement that lands late (a restore, a refocus) still completes.
+    if (activationOverdue) return;
+    return startBoundedPoll({
+      intervalMs: 4000,
+      limitMs: ACTIVATION_SETTLE_MS,
+      poll: () => {
+        void queryClient.invalidateQueries({ queryKey: ENTITLEMENTS_QUERY_KEY });
+      },
+      onExpired: () => useSneakyPurchaseStore.getState().markActivationOverdue(),
+    });
+  }, [activatingPlanKey, activationOverdue, currentKey, queryClient]);
 
   // Bounded: a restore that never resolves to a plan must not poll forever.
   useEffect(() => {
@@ -359,9 +373,9 @@ function NativeSneakySubscriptionModal({
         <View className="items-center mb-3">
           <View
             className="w-14 h-14 rounded-full items-center justify-center"
-            style={{ backgroundColor: "#8A40CF20" }}
+            style={{ backgroundColor: `${color.violet}20` }}
           >
-            <Crown size={26} color="#8A40CF" />
+            <Crown size={26} color={color.violet} />
           </View>
         </View>
 
@@ -389,10 +403,13 @@ function NativeSneakySubscriptionModal({
                 borderColor: "rgba(55,158,216,0.3)",
               }}
             >
-              <ActivityIndicator size="small" color="#379ED8" />
+              {activationOverdue ? null : (
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.primary} label="Activating subscription" style={SPINNER_FOLLOWS_PARENT} />
+              )}
               <Text className="text-sm text-foreground flex-1">
-                Activating {PLANS[activatingPlanKey].name}… this usually takes
-                a few seconds.
+                {activationOverdue
+                  ? `Your ${PLANS[activatingPlanKey].name} purchase went through on ${OWN_STORE_NAME}, but it hasn't been confirmed here yet. It will unlock as soon as it is. You can also tap Restore Purchases.`
+                  : `Activating ${PLANS[activatingPlanKey].name}… this usually takes a few seconds.`}
               </Text>
             </View>
           ) : null}
@@ -412,7 +429,7 @@ function NativeSneakySubscriptionModal({
               accessibilityLabel={purchaseNotice}
             >
               {restoreSettling ? (
-                <ActivityIndicator size="small" color="#379ED8" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.primary} label="Restoring purchases" style={SPINNER_FOLLOWS_PARENT} />
               ) : null}
               <Text className="text-sm text-foreground flex-1">
                 {purchaseNotice}
@@ -447,7 +464,7 @@ function NativeSneakySubscriptionModal({
                 borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Globe size={18} color="#379ED8" />
+              <Globe size={18} color={semantic.primary} />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Your subscription is managed on the web
@@ -468,7 +485,7 @@ function NativeSneakySubscriptionModal({
                   >
                     <Text
                       className="text-xs font-sans-bold"
-                      style={{ color: "#379ED8" }}
+                      style={{ color: semantic.primary }}
                     >
                       OPEN WEB BILLING
                     </Text>
@@ -487,7 +504,7 @@ function NativeSneakySubscriptionModal({
                 borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#379ED8" />
+              <Store size={18} color={semantic.primary} />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Already subscribed
@@ -511,7 +528,7 @@ function NativeSneakySubscriptionModal({
                 borderColor: "rgba(55,158,216,0.25)",
               }}
             >
-              <Store size={18} color="#379ED8" />
+              <Store size={18} color={semantic.primary} />
               <View className="flex-1 gap-1">
                 <Text className="text-sm font-sans-bold text-foreground">
                   Subscribed via {OWN_STORE_NAME}
@@ -554,20 +571,20 @@ function NativeSneakySubscriptionModal({
                 style={{
                   backgroundColor:
                     !isFree && isPurchasable
-                      ? "#8A40CF18"
-                      : "rgba(255,255,255,0.04)",
+                      ? `${color.violet}18`
+                      : color.surface,
                   borderWidth: 1.5,
                   borderColor:
                     !isFree && isPurchasable
-                      ? "#8A40CF"
+                      ? color.violet
                       : isCurrentPlan
-                        ? "#22c55e40"
-                        : "rgba(255,255,255,0.08)",
+                        ? `${semantic.success}40`
+                        : color.surface2,
                 }}
               >
                 <View className="flex-row items-start justify-between mb-2">
                   <View className="flex-row items-center gap-2">
-                    <Users size={16} color={!isFree ? "#8A40CF" : "#888"} />
+                    <Users size={16} color={!isFree ? color.violet : "#888"} />
                     <Text className="text-base font-sans-bold text-foreground">
                       {p.name}
                     </Text>
@@ -592,7 +609,7 @@ function NativeSneakySubscriptionModal({
                 <View className="gap-1">
                   {p.features.map((f) => (
                     <View key={f} className="flex-row items-center gap-2">
-                      <Check size={12} color="#22c55e" />
+                      <Check size={12} color={semantic.success} />
                       <Text className="text-xs text-muted-foreground">{f}</Text>
                     </View>
                   ))}
@@ -603,7 +620,7 @@ function NativeSneakySubscriptionModal({
                      button at all reads as half-built. */
                   <View
                     className="mt-3 rounded-xl py-3 flex-row items-center justify-center gap-2"
-                    style={{ backgroundColor: "#8A40CF", opacity: 0.45 }}
+                    style={{ backgroundColor: color.violet, opacity: 0.45 }}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: true }}
                     accessibilityLabel={`Unavailable: ${ctaUnavailableLabel}`}
@@ -619,23 +636,23 @@ function NativeSneakySubscriptionModal({
                     disabled={!!purchasingPlanKey || restoring}
                     className="mt-3 rounded-xl py-3 flex-row items-center justify-center gap-2"
                     style={{
-                      backgroundColor: "#8A40CF",
+                      backgroundColor: color.violet,
                       opacity: !!purchasingPlanKey || restoring ? 0.6 : 1,
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !!purchasingPlanKey || restoring, busy: isPurchasing }}
                   >
                     {isPurchasing ? (
-                      <ActivityIndicator color="#fff" size="small" />
+                      <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Purchasing plan" style={SPINNER_FOLLOWS_PARENT} />
                     ) : (
                       <>
-                        <Zap size={15} color="#fff" />
+                        <Zap size={15} color={color.text} />
                         <Text className="text-sm font-sans-bold text-white">
                           {currentSneakyKey
                             ? `Switch to ${p.name}`
                             : `Subscribe for ${priceLabel} a month`}
                         </Text>
-                        <ChevronRight size={14} color="#fff" />
+                        <ChevronRight size={14} color={color.text} />
                       </>
                     )}
                   </Pressable>
@@ -653,11 +670,11 @@ function NativeSneakySubscriptionModal({
               accessibilityRole="button"
             >
               {restoring ? (
-                <ActivityIndicator size="small" color="#379ED8" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.primary} label="Restoring purchases" style={SPINNER_FOLLOWS_PARENT} />
               ) : (
                 <Text
                   className="text-sm font-sans-bold"
-                  style={{ color: "#379ED8" }}
+                  style={{ color: semantic.primary }}
                 >
                   Restore Purchases
                 </Text>
@@ -891,9 +908,9 @@ function StripeSubscriptionModal({
         <View className="items-center mb-3">
           <View
             className="w-14 h-14 rounded-full items-center justify-center"
-            style={{ backgroundColor: "#8A40CF20" }}
+            style={{ backgroundColor: `${color.violet}20` }}
           >
-            <Crown size={26} color="#8A40CF" />
+            <Crown size={26} color={color.violet} />
           </View>
         </View>
 
@@ -938,22 +955,22 @@ function StripeSubscriptionModal({
                 style={{
                   backgroundColor:
                     isSelected && !isFree
-                      ? "#8A40CF18"
-                      : "rgba(255,255,255,0.04)",
+                      ? `${color.violet}18`
+                      : color.surface,
                   borderWidth: 1.5,
                   borderColor:
                     isSelected && !isFree
-                      ? "#8A40CF"
+                      ? color.violet
                       : isCurrentPlan
-                        ? "#22c55e40"
-                        : "rgba(255,255,255,0.08)",
+                        ? `${semantic.success}40`
+                        : color.surface2,
                 }}
               >
                 <View className="flex-row items-start justify-between mb-2">
                   <View className="flex-row items-center gap-2">
                     <Users
                       size={16}
-                      color={highlight ? "#8A40CF" : "#888"}
+                      color={highlight ? color.violet : "#888"}
                     />
                     <Text className="text-base font-sans-bold text-foreground">
                       {plan.name}
@@ -961,7 +978,7 @@ function StripeSubscriptionModal({
                     {highlight && (
                       <View
                         className="px-2 py-0.5 rounded-full"
-                        style={{ backgroundColor: "#8A40CF" }}
+                        style={{ backgroundColor: color.violet }}
                       >
                         <Text className="text-[10px] font-sans-bold text-white">
                           POPULAR
@@ -979,11 +996,11 @@ function StripeSubscriptionModal({
                   <View className="items-end gap-2">
                     <View className="flex-row items-center gap-2">
                       {isSelected && !isCurrentPlan && !isFree ? (
-                        <CircleDot size={20} color="#8A40CF" />
+                        <CircleDot size={20} color={color.violet} />
                       ) : (
                         <Circle
                           size={20}
-                          color={isCurrentPlan ? "#22c55e" : "#777"}
+                          color={isCurrentPlan ? semantic.success : "#777"}
                         />
                       )}
                       <View className="items-end">
@@ -1003,7 +1020,7 @@ function StripeSubscriptionModal({
                 <View className="gap-1">
                   {plan.features.map((f) => (
                     <View key={f} className="flex-row items-center gap-2">
-                      <Check size={12} color="#22c55e" />
+                      <Check size={12} color={semantic.success} />
                       <Text className="text-xs text-muted-foreground">{f}</Text>
                     </View>
                   ))}
@@ -1017,15 +1034,15 @@ function StripeSubscriptionModal({
                     accessibilityState={{ disabled: !!loadingPlanId || !canSell, busy: isLoading }}
                     className="mt-3 rounded-xl py-3 flex-row items-center justify-center gap-2"
                     style={{
-                      backgroundColor: "#8A40CF",
+                      backgroundColor: color.violet,
                       opacity: loadingPlanId ? 0.6 : 1,
                     }}
                   >
                     {isLoading ? (
-                      <ActivityIndicator color="#fff" size="small" />
+                      <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Opening checkout" style={SPINNER_FOLLOWS_PARENT} />
                     ) : (
                       <>
-                        <Zap size={15} color="#fff" />
+                        <Zap size={15} color={color.text} />
                         <Text className="text-sm font-sans-bold text-white">
                           {isChangingPaidPlan
                             ? plan.key === "sneaky_tier_2"
@@ -1033,7 +1050,7 @@ function StripeSubscriptionModal({
                               : "Downgrade plan"
                             : `Subscribe for ${plan.priceLabel}`}
                         </Text>
-                        <ChevronRight size={14} color="#fff" />
+                        <ChevronRight size={14} color={color.text} />
                       </>
                     )}
                   </Pressable>

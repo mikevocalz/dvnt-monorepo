@@ -6,18 +6,24 @@ import { useCameraPreview } from "../../hooks/useCameraPreview.web";
 import { DeviceSelectors } from "./DeviceSelectors";
 import { useMicrophoneTest } from "../../hooks/use-microphone-test.web";
 import { useRoomUIStore } from "../../stores/room-ui-store";
-import type { RoomEntryIdentity } from "../../api/room-entry-identity";
+import { isResumableEntry, type RoomEntryIdentity } from "../../api/room-entry-resume";
 
-export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
+export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = false, onJoin }: {
   roomTitle: string;
   roomHasVideo: boolean;
   identity?: RoomEntryIdentity;
+  /** This entry is the room's own connection recovery, in this page session. */
+  recovering?: boolean;
   /** Preparation runs only after the account gate allows this exact entry. */
   onJoin: (anonymous: boolean, prepareJoin: () => void) => void;
 }) {
   const anonymousChoice = useRoomUIStore(s => s.joinAnonymous);
   const anonymous = identity?.kind === "active" ? identity.anonymous : anonymousChoice;
-  const joinLabel = identity?.kind === "active" ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
+  // A room can create the host's membership before the host ever enters it.
+  // Membership locks identity; it is a rejoin only after a connection
+  // recovery here, or when presence shows this member was in the room before.
+  const resuming = isResumableEntry(identity, recovering);
+  const joinLabel = resuming ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
   const cameraOn = useRoomUIStore(s => s.joinCameraOn);
   const micOn = useRoomUIStore(s => s.joinMicOn);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
@@ -40,17 +46,17 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
       microphoneTest.stop();
     });
   };
-  const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8] focus-visible:outline-offset-2";
+  const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2";
   // Off is the default, not a fault, so it is drawn neutral with the action
   // as its label; on adds the accent. Same treatment as the native prejoin.
   const toggle = `flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors motion-reduce:transition-none ${focus}`;
-  const toggleOn = "bg-[#379ED8]/10 ring-1 ring-inset ring-[#379ED8]/50 hover:bg-[#379ED8]/15";
+  const toggleOn = "bg-primary/10 ring-1 ring-inset ring-primary/50 hover:bg-primary/15";
   const toggleOff = "bg-white/10 hover:bg-white/15";
   return (
     <section aria-label="Set up your Lynk" className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)] lg:items-center lg:gap-10"
       style={{ paddingBottom: "max(24px, env(safe-area-inset-bottom))" }}>
       <div className="min-w-0">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[#379ED8]">Before you join</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-primary">Before you join</p>
         <h1 className="break-words text-2xl font-bold sm:text-3xl">{roomTitle || "Sneaky Lynk"}</h1>
         <p className="mb-5 mt-2 text-sm text-white/60">{roomHasVideo ? "Check your camera and choose how you arrive." : "An audio-only room. Your camera stays off."}</p>
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0D1019]">
@@ -70,12 +76,12 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
             {roomHasVideo ? <button type="button" aria-pressed={cameraOn} onClick={() => useRoomUIStore.getState().setJoinCameraOn(!cameraOn)}
               className={`${toggle} ${cameraAccent ? toggleOn : toggleOff}`}
               aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}>
-              {cameraOn ? <Video size={18} aria-hidden="true" className={cameraAccent ? "text-[#379ED8]" : "text-white/60"} /> : <VideoOff size={18} aria-hidden="true" className="text-white/60" />}{cameraOn ? cameraReady ? "Camera on" : preview.state === "requesting" ? "Starting camera" : "Camera unavailable" : "Turn camera on"}
+              {cameraOn ? <Video size={18} aria-hidden="true" className={cameraAccent ? "text-primary" : "text-white/60"} /> : <VideoOff size={18} aria-hidden="true" className="text-white/60" />}{cameraOn ? cameraReady ? "Camera on" : preview.state === "requesting" ? "Starting camera" : "Camera unavailable" : "Turn camera on"}
             </button> : null}
             <button type="button" aria-pressed={micOn} onClick={() => useRoomUIStore.getState().setJoinMicOn(!micOn)}
               className={`${toggle} ${micOn ? toggleOn : toggleOff}`}
               aria-label={micOn ? "Mute microphone" : "Unmute microphone"}>
-              {micOn ? <Mic size={18} aria-hidden="true" className="text-[#379ED8]" /> : <MicOff size={18} aria-hidden="true" className="text-white/60" />}{micOn ? "Mic on" : "Unmute microphone"}
+              {micOn ? <Mic size={18} aria-hidden="true" className="text-primary" /> : <MicOff size={18} aria-hidden="true" className="text-white/60" />}{micOn ? "Mic on" : "Unmute microphone"}
             </button>
           </div>
         </div>
@@ -91,7 +97,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
               </button>
               <p className="mt-2 text-xs leading-5 text-white/60">The test stays on this device. Nothing is recorded or sent to the room.</p>
               {microphoneTest.testing ? <div className="mt-3">
-                <meter min={0} max={1} value={microphoneTest.level} aria-label="Microphone input level" className="h-3 w-full accent-[#379ED8]" />
+                <meter min={0} max={1} value={microphoneTest.level} aria-label="Microphone input level" className="h-3 w-full accent-primary" />
                 <p role="status" className="mt-1 text-xs text-white/70">{microphoneTest.state === "requesting" ? "Waiting for microphone access…" : microphoneTest.state === "ready" ? "Speak to check your microphone level." : "Microphone unavailable"}</p>
               </div> : null}
               {microphoneTest.message ? <p role="status" className="mt-2 text-xs text-amber-200">{microphoneTest.message}</p> : null}
@@ -105,16 +111,16 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {identity?.kind === "active" ? <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5" role="status">
-          <p className="font-semibold">{anonymous ? `Rejoining as ${identity.anonLabel || "Anon"}` : "Rejoining with your profile"}</p>
+          <p className="font-semibold">{anonymous ? `${resuming ? "Rejoining" : "Joining"} as ${identity.anonLabel || "Anon"}` : `${resuming ? "Rejoining" : "Joining"} with your profile`}</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Your identity stays the same while your room membership is active. Your camera and microphone choices are yours.</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Going back does not end this Lynk or remove your existing membership. This device shares media only after you join.</p>
         </div> : <>
         <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
           <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-3"><EyeOff size={20} className="shrink-0 text-[#FC253A]" aria-hidden="true" /><span><span className="block font-semibold">Join Anonymously</span><span className="mt-1 block text-xs leading-5 text-white/60">Your name and profile photo stay hidden in this room.</span></span></span>
+            <span className="flex items-center gap-3"><EyeOff size={20} className="shrink-0 text-signal" aria-hidden="true" /><span><span className="block font-semibold">Join Anonymously</span><span className="mt-1 block text-xs leading-5 text-white/60">Your name and profile photo stay hidden in this room.</span></span></span>
             <button type="button" role="switch" aria-label="Join anonymously" aria-checked={anonymous}
               onClick={() => useRoomUIStore.getState().setJoinAnonymous(!anonymous)} className={`flex h-11 w-12 shrink-0 items-center rounded-xl ${focus}`}>
-              <span aria-hidden="true" className={`relative h-7 w-12 rounded-full ${anonymous ? "bg-[#FC253A]" : "bg-white/20"}`}><span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${anonymous ? "translate-x-5" : "translate-x-0"}`} /></span>
+              <span aria-hidden="true" className={`relative h-7 w-12 rounded-full ${anonymous ? "bg-signal" : "bg-white/20"}`}><span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${anonymous ? "translate-x-5" : "translate-x-0"}`} /></span>
             </button>
           </div>
         </div>

@@ -57,9 +57,9 @@ export function EventZonePickerWeb({
               type="button"
               aria-pressed={on}
               onClick={() => pick(z.id)}
-              className={`h-8 rounded-full px-3 text-[13px] font-semibold border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3FDCFF] ${
+              className={`h-8 rounded-full px-3 text-[13px] font-semibold border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-info ${
                 on
-                  ? "bg-[#3FDCFF] text-[#02030A] border-[#3FDCFF]"
+                  ? "bg-info text-ink-deep border-info"
                   : "bg-white/[0.05] text-white/80 border-white/12 hover:border-white/30"
               }`}
             >
@@ -85,7 +85,7 @@ export function EventZonePickerWeb({
             }
             if (e.key === "Escape") setQuery("");
           }}
-          className="w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-10 text-[14px] text-white placeholder:text-white/40 outline-none focus:border-[#3FDCFF]/60"
+          className="w-full bg-white/[0.05] border border-white/12 rounded-xl px-3 h-10 text-[14px] text-white placeholder:text-white/40 outline-none focus:border-info/60"
         />
         {results.length > 0 ? (
           <ul

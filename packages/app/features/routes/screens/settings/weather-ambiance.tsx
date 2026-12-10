@@ -7,6 +7,7 @@ import { useLayoutEffect } from "react";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { Switch } from "@dvnt/app/components/ui/switch";
 import { useWeatherFXStore } from "@dvnt/app/features/weatherfx/WeatherFXStore";
+import { color, semantic } from "@dvnt/app/lib/theme";
 export default function WeatherAmbianceScreen() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -80,7 +81,7 @@ export default function WeatherAmbianceScreen() {
                 className="h-8 w-8 items-center justify-center rounded-xl"
                 style={{ backgroundColor: "rgba(63, 220, 255, 0.15)" }}
               >
-                <Snowflake size={16} color="#3FDCFF" />
+                <Snowflake size={16} color={semantic.info} />
               </View>
               <Text className="mt-1 text-[10px] text-muted-foreground">
                 Snow
@@ -91,7 +92,7 @@ export default function WeatherAmbianceScreen() {
                 className="h-8 w-8 items-center justify-center rounded-xl"
                 style={{ backgroundColor: "rgba(252, 37, 58, 0.15)" }}
               >
-                <Sun size={16} color="#FC253A" />
+                <Sun size={16} color={color.signal} />
               </View>
               <Text className="mt-1 text-[10px] text-muted-foreground">
                 Sunny
@@ -112,6 +113,7 @@ export default function WeatherAmbianceScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Weather Effects"
                 checked={weatherAmbianceEnabled}
                 onCheckedChange={setWeatherAmbianceEnabled}
               />

@@ -26,6 +26,7 @@ import {
   REPORT_REASON_OPTIONS,
   type ReportReason,
 } from "@dvnt/app/lib/api/reports";
+import { color } from "@dvnt/app/lib/theme";
 
 const SNAP_POINTS = ["75%"];
 
@@ -152,7 +153,7 @@ export function ReportSheet() {
               Report
             </Text>
           </View>
-          <Pressable onPress={closeReportSheet} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeReportSheet} hitSlop={12}>
             <X size={20} color={colors.mutedForeground} />
           </Pressable>
         </View>
@@ -213,7 +214,7 @@ export function ReportSheet() {
             accessibilityLabel="Submit report"
           >
             {submitting ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={color.text} />
             ) : (
               <Text style={styles.submitText}>Submit report</Text>
             )}
@@ -279,7 +280,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   submitText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "600",
   },

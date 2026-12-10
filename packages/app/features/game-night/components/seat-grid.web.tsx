@@ -151,7 +151,7 @@ export function SeatGrid({
                     onChanged();
                   })
                 }
-                className="rounded-xl bg-[#8A40CF] px-5 py-3 font-semibold text-white transition-colors hover:bg-[#7A35BC] disabled:opacity-40"
+                className="rounded-xl bg-violet px-5 py-3 font-semibold text-white transition-colors hover:bg-[#7A35BC] disabled:opacity-40"
               >
                 {seatCmd.pending ? "Taking a seat…" : "Take a seat"}
               </button>
@@ -174,7 +174,7 @@ export function SeatGrid({
                   onChanged();
                 })
               }
-              className="rounded-xl bg-[#8A40CF] px-5 py-3 font-semibold text-white transition-colors hover:bg-[#7A35BC] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-xl bg-violet px-5 py-3 font-semibold text-white transition-colors hover:bg-[#7A35BC] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {startCmd.pending ? "Starting…" : "Start game"}
             </button>
@@ -200,7 +200,7 @@ export function SeatGrid({
               className={`rounded-xl px-5 py-3 font-semibold transition-colors disabled:opacity-40 ${
                 me.ready
                   ? "border border-white/20 bg-white/5 text-white hover:bg-white/10"
-                  : "bg-[#8A40CF] text-white hover:bg-[#7A35BC]"
+                  : "bg-violet text-white hover:bg-[#7A35BC]"
               }`}
             >
               {readyCmd.pending

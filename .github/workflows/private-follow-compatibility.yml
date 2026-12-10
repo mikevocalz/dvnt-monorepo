@@ -3,13 +3,15 @@ on:
   pull_request:
     paths:
       - 'scripts/*private-follow-compatibility.cjs'
-      - 'docs/release/private-follow-compatibility*'
+      - 'docs/release/private-follow-compatibility.md'
+      - 'scripts/fixtures/release-evidence/private-follow-compatibility.example.json'
       - '.github/workflows/private-follow-compatibility.yml'
   push:
     branches: [master, main]
     paths:
       - 'scripts/*private-follow-compatibility.cjs'
-      - 'docs/release/private-follow-compatibility*'
+      - 'docs/release/private-follow-compatibility.md'
+      - 'scripts/fixtures/release-evidence/private-follow-compatibility.example.json'
       - '.github/workflows/private-follow-compatibility.yml'
 permissions:
   contents: read

@@ -37,6 +37,7 @@ import {
   type PayoutRecord,
   type FailedPayout,
 } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -144,7 +145,7 @@ function InstantPayoutCard({ onDone }: { onDone: () => void }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
-            <Zap size={14} color="#3FDCFF" />
+            <Zap size={14} color={semantic.info} />
             Instant payout available
           </p>
           <p className="mt-0.5 font-mono text-lg font-bold text-cyan-300">
@@ -154,7 +155,7 @@ function InstantPayoutCard({ onDone }: { onDone: () => void }) {
         <button
           onClick={handleInstant}
           disabled={loading}
-          className="shrink-0 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-[#06070d] active:opacity-80 disabled:opacity-60"
+          className="shrink-0 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-ink active:opacity-80 disabled:opacity-60"
         >
           {loading ? "Sending…" : "Pay out now"}
         </button>
@@ -202,7 +203,7 @@ function FailedPayoutBanner({
   return (
     <div className="mb-3 rounded-2xl border border-red-500/40 bg-red-500/8 p-4">
       <div className="flex items-start gap-2.5">
-        <AlertTriangle size={16} color="#EF4444" className="mt-0.5 shrink-0" />
+        <AlertTriangle size={16} color={semantic.danger} className="mt-0.5 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-white">
             Payout of {formatCents(failure.amountCents)} failed
@@ -216,7 +217,7 @@ function FailedPayoutBanner({
               onClick={() => router.push(ORGANIZER_SETUP_ROUTE)}
               className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white active:opacity-80"
             >
-              <ExternalLink size={13} color="#fff" />
+              <ExternalLink size={13} color={semantic.text} />
               Update bank details
             </button>
             {failure.reconcilable ? (
@@ -225,7 +226,7 @@ function FailedPayoutBanner({
                 disabled={loading}
                 className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-white active:opacity-80 disabled:opacity-60"
               >
-                <RefreshCw size={13} color="#fff" />
+                <RefreshCw size={13} color={semantic.text} />
                 {loading ? "Retrying…" : "Retry payout"}
               </button>
             ) : null}
@@ -281,10 +282,10 @@ export function HostPayoutsScreen() {
   const showEmpty = !payoutsLoading && payouts.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -294,7 +295,7 @@ export function HostPayoutsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 

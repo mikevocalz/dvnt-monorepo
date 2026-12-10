@@ -6,6 +6,7 @@
  * Synthetic records only. No network, credential issuance or payment is performed.
  */
 const { test, before, beforeEach, afterEach, after } = require('node:test');
+const tron = require('./lib/tron-harness.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -86,7 +87,7 @@ before(async () => {
     outfile: path.join(dir, 'test.cjs'), nodePaths: dependencyPaths,
     alias: Object.fromEntries(['react', 'react-dom', 'zustand'].map(name => [name, path.dirname(resolveDependency(name + '/package.json'))])),
     define: { __DEV__: 'false' }, tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } },
-    plugins: [{ name: 'offline-ticket-service-boundaries', setup(b) {
+    plugins: [tron.esbuildPlugin({ platform: 'web' }), { name: 'offline-ticket-service-boundaries', setup(b) {
       b.onResolve({ filter: /.*/ }, a => {
         if (Object.hasOwn(fixture, a.path)) return { path: a.path, namespace: 'fixture' };
         if (a.path.startsWith('.')) {

@@ -66,6 +66,7 @@ import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { TierBadge } from "@dvnt/app/components/membership/TierBadge";
 import { ProfileMasonryGrid } from "./ProfileMasonryGrid.web";
 import { ProfilePronounsPill } from "./ProfilePronounsPill.web";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 function safeText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -147,6 +148,7 @@ export function ProfileScreen() {
         return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
     queryClient.prefetchInfiniteQuery({
       queryKey: ["users", "following", userId],
@@ -155,6 +157,7 @@ export function ProfileScreen() {
         return { users: result.docs || [], nextPage: result.hasNextPage ? 2 : null };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   }, [userId, queryClient]);
 
@@ -300,7 +303,7 @@ export function ProfileScreen() {
 
   if (!user) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-background flex items-center justify-center">
         <p className="text-white/60">Loading profile...</p>
       </div>
     );
@@ -313,10 +316,10 @@ export function ProfileScreen() {
       : null;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-background text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-background/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <h1 className="text-[17px] font-semibold truncate">
@@ -365,9 +368,9 @@ export function ProfileScreen() {
                   e.stopPropagation();
                   fileRef.current?.click();
                 }}
-                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-7 h-7 rounded-lg bg-[#3FDCFF] border-2 border-[#06070d] flex items-center justify-center"
+                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-7 h-7 rounded-lg bg-[#3FDCFF] border-2 border-ink flex items-center justify-center"
               >
-                <Camera size={14} color="#06070d" />
+                <Camera size={14} color={color.ink} />
               </span>
             )}
           </button>
@@ -434,7 +437,7 @@ export function ProfileScreen() {
               href={displayWebsite.startsWith("http") ? displayWebsite : `https://${displayWebsite}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1.5 block text-sm font-medium text-[#3FDCFF]"
+              className="mt-1.5 block text-sm font-medium text-info"
             >
               {displayWebsite}
             </a>
@@ -447,7 +450,7 @@ export function ProfileScreen() {
                 href={link.startsWith("http") ? link : `https://${link}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1 block text-sm font-medium text-[#3FDCFF]"
+                className="mt-1 block text-sm font-medium text-info"
               >
                 {link}
               </a>
@@ -602,7 +605,7 @@ function EventsTab({
             className="flex h-10 w-10 items-center justify-center rounded-full"
             style={{ backgroundColor: "rgba(138,64,207,0.18)" }}
           >
-            <LayoutDashboard size={20} color="#C084FC" />
+            <LayoutDashboard size={20} color={semantic.accent} />
           </span>
           <span className="flex-1 text-left">
             <span className="block text-sm font-semibold text-white">Host Dashboard</span>
@@ -636,7 +639,7 @@ function EventsTab({
       {likedEvents.length > 0 ? (
         <section className="mb-4">
           <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wide text-white/55">
-            <Heart size={13} color="#FF5BFC" fill="#FF5BFC" /> Liked Events
+            <Heart size={13} color={color.magenta} fill={color.magenta} /> Liked Events
           </p>
           <div className="flex flex-col gap-2.5">
             {likedEvents.map((event, i) => (
@@ -685,7 +688,7 @@ function EventRow({
       ) : (
         <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-[#1a1a1a]">
           {liked ? (
-            <Heart size={24} color="#FF5BFC" />
+            <Heart size={24} color={color.magenta} />
           ) : (
             <CalendarDays size={22} color="rgba(63,220,255,0.65)" />
           )}
@@ -697,7 +700,7 @@ function EventRow({
         </span>
         {date ? <span className="block text-xs text-white/55">{date}</span> : null}
         {!liked && event.isHost && publicationBadge(event) ? (
-          <span className="mt-0.5 block truncate text-xs font-semibold text-[#C084FC]">
+          <span className="mt-0.5 block truncate text-xs font-semibold text-accent">
             {publicationBadge(event)}
           </span>
         ) : null}
@@ -705,7 +708,7 @@ function EventRow({
           <span className="block truncate text-xs text-white/55">{event.location}</span>
         ) : null}
       </span>
-      {liked ? <Heart size={16} color="#FF5BFC" fill="#FF5BFC" /> : null}
+      {liked ? <Heart size={16} color={color.magenta} fill={color.magenta} /> : null}
     </button>
   );
 }

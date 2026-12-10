@@ -245,10 +245,10 @@ function VirtualUserList({
                 type="button"
                 disabled={busy}
                 onClick={() => onAdd(user)}
-                className="flex h-8 items-center gap-1 rounded-full bg-cyan-400 px-3 text-xs font-semibold text-[#06070d] disabled:opacity-50"
+                className="flex h-8 items-center gap-1 rounded-full bg-cyan-400 px-3 text-xs font-semibold text-ink disabled:opacity-50"
               >
                 {busy ? (
-                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#06070d]/30 border-t-[#06070d]" />
+                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-ink/30 border-t-ink" />
                 ) : (
                   <UserPlus size={14} />
                 )}

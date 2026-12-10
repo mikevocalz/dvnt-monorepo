@@ -34,6 +34,7 @@ import {
 import { entryMode, seatsFor, seatsLeft, MAX_PLAYERS } from "../seats";
 import { partitionRooms, roomMatchesHandle } from "../rooms-discovery";
 import { useRoomsListStore } from "../rooms-list-store";
+import { color } from "@dvnt/app/lib/theme";
 
 export function GameNightRoomsScreen() {
   const router = useRouter();
@@ -104,7 +105,7 @@ export function GameNightRoomsScreen() {
         className="pointer-events-none fixed inset-x-0 top-0 h-72 opacity-80"
         style={{
           background:
-            "radial-gradient(circle at 24% 0%, rgba(138,64,207,.46), transparent 52%), radial-gradient(circle at 72% 8%, rgba(236,104,156,.25), transparent 42%)",
+            `radial-gradient(circle at 24% 0%, color-mix(in srgb, ${color.violet} 46%, transparent), transparent 52%), radial-gradient(circle at 72% 8%, rgba(236,104,156,.25), transparent 42%)`,
         }}
       />
       <div className="relative mx-auto w-full max-w-6xl px-5 pb-14 pt-8 sm:px-8 sm:pt-12">
@@ -185,7 +186,7 @@ function Header({
       >
         ← Back
       </a>
-      <span className="inline-flex items-center gap-2 rounded-full border border-[#8A40CF]/40 bg-[#8A40CF]/15 px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[#D8BBF4]">
+      <span className="inline-flex items-center gap-2 rounded-full border border-violet/40 bg-violet/15 px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[#D8BBF4]">
         <Gamepad2 aria-hidden className="h-4 w-4" />
         Game Night
       </span>

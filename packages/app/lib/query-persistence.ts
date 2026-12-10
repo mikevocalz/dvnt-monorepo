@@ -16,7 +16,9 @@ import { protectedPostMediaEnabled } from "./media/post-media-delivery";
  * Architecture:
  * 1. On write: filter dehydrated cache to whitelisted keys, serialize to MMKV
  * 2. On read: deserialize from MMKV, return to TanStack Query hydration
- * 3. maxAge matches gcTime (30 min) — stale entries are discarded on restore
+ * 3. On restore, age is judged per query (query-persistence-ages.ts): the
+ *    holder's own passes survive for days so the door flow works cold and
+ *    offline; everything else is restored only from a snapshot under 30 min old
  *
  * See: .windsurf/workflows/no-waterfall-rules.md
  */
@@ -24,6 +26,7 @@ import { protectedPostMediaEnabled } from "./media/post-media-delivery";
 import { Platform } from "react-native";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { createMMKV } from "react-native-mmkv";
+import { HOLDER_TICKET_MAX_AGE_MS, dropExpiredQueries } from "./query-persistence-ages";
 
 // Dedicated MMKV instance for query cache (separate from Zustand stores)
 let queryMmkv: ReturnType<typeof createMMKV> | null = null;
@@ -121,13 +124,15 @@ const mmkvStorage = {
 
 /**
  * Sync persister — MMKV is synchronous so cache restoration is instant.
- * maxAge: 30 minutes (matches gcTime) — queries older than this are discarded.
+ * Restore drops whatever is past its own age limit; saving never does, since
+ * a snapshot being written is by definition current.
  */
 export const queryPersister = createSyncStoragePersister({
   storage: mmkvStorage,
   key: STORAGE_KEY,
   throttleTime: 2000, // Batch writes: persist at most once per 2s
-  deserialize: (raw) => filterPersistedClient(JSON.parse(raw)),
+  deserialize: (raw) =>
+    dropExpiredQueries(filterPersistedClient(JSON.parse(raw)), Date.now()),
   serialize: (data) => {
     const filtered = filterPersistedClient(data);
     return JSON.stringify(filtered);
@@ -136,11 +141,13 @@ export const queryPersister = createSyncStoragePersister({
 
 /**
  * persistOptions to pass to PersistQueryClientProvider.
- * maxAge matches gcTime so persisted entries are discarded at the same rate.
+ * maxAge is the longest any entry may live (the holder's passes). It only
+ * decides whether the snapshot is opened at all; the per-query rule in
+ * `deserialize` is what keeps private content on its 30-minute limit.
  */
 export const persistOptions = {
   persister: queryPersister,
-  maxAge: 30 * 60 * 1000, // 30 min — matches gcTime
+  maxAge: HOLDER_TICKET_MAX_AGE_MS,
   buster: "v13", // v13: evict post payloads predating per-viewer follow authorization
 };
 

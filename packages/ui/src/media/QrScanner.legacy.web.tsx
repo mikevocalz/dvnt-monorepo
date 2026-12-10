@@ -2,11 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { Html5Qrcode } from "html5-qrcode";
+import { startLegacyScan } from "./qr/legacy-scan";
 
 interface LegacyQrScannerProps {
   /** Fires with the decoded text on a successful scan. */
   onScan: (text: string) => void;
-  /** Optional error sink (per-frame decode misses are noisy — usually ignored). */
+  /** Fires only when the camera cannot start. A frame without a code is not an error. */
   onError?: (message: string) => void;
   /** Pause scanning after the first hit. Default true. */
   oneShot?: boolean;
@@ -41,25 +42,20 @@ export function LegacyQrScanner({ onScan, onError, oneShot = true }: LegacyQrSca
     scannerRef.current = scanner;
     let cancelled = false;
 
-    scanner
-      .start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 240, height: 240 } },
-        (decoded) => {
-          if (cancelled || (oneShot && doneRef.current)) return;
-          doneRef.current = true;
-          onScan(decoded);
-        },
-        (err) => onError?.(err),
-      )
-      .then(async () => {
-        // Permission may resolve after the user leaves camera mode.
-        if (cancelled) {
-          await scanner.stop();
-          scanner.clear();
-        }
-      })
-      .catch((e) => { if (!cancelled) onError?.(String(e?.message ?? e)); });
+    void startLegacyScan(scanner, {
+      onDecoded: (decoded) => {
+        if (cancelled || (oneShot && doneRef.current)) return;
+        doneRef.current = true;
+        onScan(decoded);
+      },
+      onStartFailed: (message) => { if (!cancelled) onError?.(message); },
+    }).then(async (started) => {
+      // Permission may resolve after the user leaves camera mode.
+      if (started && cancelled) {
+        await scanner.stop();
+        scanner.clear();
+      }
+    }).catch(() => {});
 
     return () => {
       cancelled = true;

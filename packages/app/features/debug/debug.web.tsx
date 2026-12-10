@@ -29,6 +29,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const _rawDebugUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.EXPO_PUBLIC_SUPABASE_URL;
 const SUPABASE_URL =
@@ -141,9 +142,9 @@ export function DebugScreen() {
   // Native __DEV__ gate → web NODE_ENV gate.
   if (process.env.NODE_ENV === "production") {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#06070d] text-white">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-ink text-white">
         <p className="text-lg">Debug screen is only available in development</p>
-        <button onClick={() => router.back()} className="mt-4 p-4 text-[#3FDCFF]">
+        <button onClick={() => router.back()} className="mt-4 p-4 text-info">
           Go Back
         </button>
       </div>
@@ -153,12 +154,12 @@ export function DebugScreen() {
   const StatusIcon = ({ status }: { status: TestResult["status"] }) => {
     switch (status) {
       case "pass":
-        return <CheckCircle size={20} color="#22c55e" />;
+        return <CheckCircle size={20} color={semantic.success} />;
       case "fail":
-        return <XCircle size={20} color="#ef4444" />;
+        return <XCircle size={20} color={semantic.danger} />;
       case "running":
         return (
-          <span className="inline-block h-5 w-5 rounded-full border-2 border-white/30 border-t-[#3FDCFF] animate-spin" />
+          <span className="inline-block h-5 w-5 rounded-full border-2 border-white/30 border-t-info animate-spin" />
         );
       default:
         return <AlertTriangle size={20} color="#71717a" />;
@@ -166,18 +167,18 @@ export function DebugScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button onClick={() => router.back()} aria-label="Back" className="active:scale-95">
-          <ChevronLeft size={24} color="#fff" />
+          <ChevronLeft size={24} color={color.text} />
         </button>
         <h1 className="flex-1 text-lg font-bold">Network Debug</h1>
         <button onClick={runTests} disabled={isRunning} aria-label="Re-run" className="p-2">
-          <RefreshCw size={20} color={isRunning ? "#71717a" : "#3FDCFF"} />
+          <RefreshCw size={20} color={isRunning ? "#71717a" : semantic.info} />
         </button>
       </div>
 

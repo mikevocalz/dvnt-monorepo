@@ -27,6 +27,7 @@
  * titled "Upgrade Ticket", content `max-w-xl`, bg #06070d, accent cyan #3FDCFF.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { useTicketSaleClock } from "@dvnt/app/lib/hooks/use-ticket-sale-clock";
 import {
   isAdmissionUpgradeCategory,
@@ -195,10 +196,10 @@ function PostPurchaseAddons({
         <button
           type="button"
           onClick={handleAddToOrder}
-          className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 font-bold text-[#3FDCFF] active:scale-[0.99]"
+          className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-info/40 bg-info/10 font-bold text-info active:scale-[0.99]"
         >
           Add to order · {formatPrice(totalCents)}
-          <ChevronRight size={18} color="#3FDCFF" strokeWidth={2.5} />
+          <ChevronRight size={18} color={semantic.info} strokeWidth={2.5} />
         </button>
       ) : null}
     </div>
@@ -418,9 +419,9 @@ export function TicketUpgradeScreen() {
   // ─── Loading ───
   if (isLoading || !dbTicket || !allTiers) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         <div
-          className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+          className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
           style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
         >
           <button
@@ -428,7 +429,7 @@ export function TicketUpgradeScreen() {
             aria-label="Back"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <ArrowLeft size={18} color="#fff" />
+            <ArrowLeft size={18} color={semantic.text} />
           </button>
           <h1 className="flex-1 text-[17px] font-semibold">Upgrade Ticket</h1>
         </div>
@@ -468,7 +469,7 @@ export function TicketUpgradeScreen() {
   // ─── Success state — after the upgrade completes ───
   if (upgradeState === "success") {
     const newTier = currentTier; // after refetch, current tier = upgraded-to tier
-    const accent = newTier?.accent ?? "#C084FC";
+    const accent = newTier?.accent ?? semantic.accent;
     return (
       <UpgradeShell onBack={() => router.back()}>
         <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
@@ -507,7 +508,7 @@ export function TicketUpgradeScreen() {
             onClick={() => router.push(`/feed/ticket/${eventId}`)}
             className="mt-6 flex w-full max-w-sm items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/8 py-3.5 font-semibold text-white active:scale-[0.99]"
           >
-            <WalletCards size={18} color="#fff" />
+            <WalletCards size={18} color={semantic.text} />
             View ticket
           </button>
           <button
@@ -555,10 +556,10 @@ export function TicketUpgradeScreen() {
     : 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] pb-64 text-white">
+    <div className="min-h-[100dvh] bg-ink pb-64 text-white">
       {/* ─── Sticky header ─── */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -566,7 +567,7 @@ export function TicketUpgradeScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">Upgrade Ticket</h1>
       </div>
@@ -705,7 +706,7 @@ export function TicketUpgradeScreen() {
                 {/* Footer row */}
                 <div className="mt-2 flex items-center justify-between">
                   {tier.soldOut ? (
-                    <span className="text-[11px] font-extrabold tracking-wide text-[#FC253A]">
+                    <span className="text-[11px] font-extrabold tracking-wide text-signal">
                       SOLD OUT
                     </span>
                   ) : remaining <= 10 ? (
@@ -750,7 +751,7 @@ export function TicketUpgradeScreen() {
 
       {/* ─── Sticky footer ─── */}
       <div
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-white/8 bg-[#06070d]/95 backdrop-blur"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-white/8 bg-ink/95 backdrop-blur"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px + var(--dvnt-tabbar-clearance))" }}
       >
         <div className="mx-auto w-full max-w-xl px-4 pt-3">
@@ -791,7 +792,7 @@ export function TicketUpgradeScreen() {
                 style={{ backgroundColor: "rgb(255, 109, 193)" }}
               >
                 <span>Confirm · Pay {formatPrice(totalDue)}</span>
-                <ChevronRight size={20} color="#fff" strokeWidth={2.5} />
+                <ChevronRight size={20} color={semantic.text} strokeWidth={2.5} />
               </button>
             </>
           ) : (
@@ -884,9 +885,9 @@ function UpgradeShell({
   onBack: () => void;
 }) {
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -894,7 +895,7 @@ function UpgradeShell({
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-[17px] font-semibold">Upgrade Ticket</h1>
       </div>

@@ -6,6 +6,8 @@
  * commission payouts.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useParams } from "next/navigation";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -15,7 +17,7 @@ import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 
-const ACCENT = "#8A40CF";
+const ACCENT = palette.violet;
 
 function bpsLabel(bps: number): string {
   return `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
@@ -81,7 +83,7 @@ export function PromoterSelfScreen() {
 
   if (!Number.isFinite(eventId) || eventId <= 0) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] px-4 py-24 text-center text-white">
+      <div className="min-h-[100dvh] bg-ink px-4 py-24 text-center text-white">
         <p className="text-white/50">Invalid event.</p>
       </div>
     );
@@ -89,8 +91,8 @@ export function PromoterSelfScreen() {
 
   if (meQuery.isLoading) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] px-4 py-24 text-center">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-[#8A40CF]" />
+      <div className="min-h-[100dvh] bg-ink px-4 py-24 text-center">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-violet" />
         <p className="mt-4 text-sm text-white/60">Loading…</p>
       </div>
     );
@@ -98,7 +100,7 @@ export function PromoterSelfScreen() {
 
   if (meQuery.isError) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] px-4 py-24 text-center text-white">
+      <div className="min-h-[100dvh] bg-ink px-4 py-24 text-center text-white">
         <p className="text-white/50">Couldn&apos;t load your promoter info.</p>
       </div>
     );
@@ -106,19 +108,19 @@ export function PromoterSelfScreen() {
 
   if (!meQuery.data?.isPromoter) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
-        <header className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur">
+      <div className="min-h-[100dvh] bg-ink text-white">
+        <header className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur">
           <button
             onClick={() => router.back()}
             aria-label="Back"
             className="flex h-9 w-9 items-center justify-center rounded-xl active:scale-95"
           >
-            <ArrowLeft size={22} color="#fff" />
+            <ArrowLeft size={22} color={semantic.text} />
           </button>
           <h1 className="ml-3 text-[17px] font-semibold">My promotion</h1>
         </header>
         <main className="mx-auto flex w-full max-w-2xl flex-col items-center gap-2 px-8 py-24 text-center">
-          <Megaphone size={36} color="rgba(138,64,207,0.6)" />
+          <Megaphone size={36} color={tokenAlpha(palette.violet, 0.6)} />
           <p className="text-[17px] font-semibold text-white">
             You&apos;re not a promoter for this event
           </p>
@@ -134,14 +136,14 @@ export function PromoterSelfScreen() {
   const connected = p.connect.detailsSubmitted && p.connect.payoutsEnabled;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
-      <header className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur">
+    <div className="min-h-[100dvh] bg-ink text-white">
+      <header className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur">
         <button
           onClick={() => router.back()}
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="ml-3 text-[17px] font-semibold">My promotion</h1>
       </header>
@@ -150,7 +152,7 @@ export function PromoterSelfScreen() {
         <div className="mb-6 rounded-2xl border border-white/8 bg-white/4 p-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
-              <Megaphone size={18} color="#C084FC" />
+              <Megaphone size={18} color={semantic.accent} />
             </div>
             <div>
               <p className="text-sm text-white/50">Your code</p>
@@ -189,7 +191,7 @@ export function PromoterSelfScreen() {
               <p className="text-[11px] font-semibold uppercase tracking-wide text-white/40">
                 Earnings
               </p>
-              <p className="mt-0.5 font-mono text-[17px] text-[#22c55e]">
+              <p className="mt-0.5 font-mono text-[17px] text-success">
                 {formatCents(p.earnedCents)}
               </p>
             </div>
@@ -199,7 +201,7 @@ export function PromoterSelfScreen() {
         <div className="rounded-2xl border border-white/8 bg-white/4 p-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
-              <Wallet size={18} color="#C084FC" />
+              <Wallet size={18} color={semantic.accent} />
             </div>
             <div>
               <p className="font-semibold text-white">Payout setup</p>

@@ -25,10 +25,10 @@ import {
   ActivityIndicator,
   Dimensions,
   useWindowDimensions,
-  Alert,
   ScrollView as RNScrollView,
   Switch,
 } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
@@ -66,6 +66,7 @@ import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { useAppStore } from "@dvnt/app/lib/stores/app-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Fallback only — see the live read inside the screen. A module-scope
@@ -359,18 +360,15 @@ function EditPostScreenContent() {
   // ─── Cancel with unsaved changes warning ───
   const handleCancel = useCallback(() => {
     if (isDirty) {
-      Alert.alert(
-        "Discard Changes?",
-        "You have unsaved changes that will be lost.",
-        [
-          { text: "Keep Editing", style: "cancel" },
-          {
-            text: "Discard",
-            style: "destructive",
-            onPress: () => router.back(),
-          },
-        ],
-      );
+      void confirm({
+        title: "Discard Changes?",
+        message: "You have unsaved changes that will be lost.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep Editing",
+        destructive: true,
+      }).then((confirmed) => {
+        if (confirmed) router.back();
+      });
     } else {
       router.back();
     }
@@ -434,7 +432,7 @@ function EditPostScreenContent() {
             className="items-center"
           >
             <View className="w-16 h-16 rounded-full bg-destructive/10 items-center justify-center mb-4">
-              <AlertCircle size={32} color="#ef4444" />
+              <AlertCircle size={32} color={semantic.danger} />
             </View>
             <Text className="text-foreground text-lg font-semibold mb-2">
               Post Not Found
@@ -474,7 +472,7 @@ function EditPostScreenContent() {
             className="items-center"
           >
             <View className="w-16 h-16 rounded-full bg-destructive/10 items-center justify-center mb-4">
-              <AlertCircle size={32} color="#ef4444" />
+              <AlertCircle size={32} color={semantic.danger} />
             </View>
             <Text className="text-foreground text-lg font-semibold mb-2">
               Not Authorized
@@ -537,7 +535,7 @@ function EditPostScreenContent() {
           }}
         >
           {updateMutation.isPending || isRotating ? (
-            <ActivityIndicator size="small" color="#fff" />
+            <ActivityIndicator size="small" color={color.text} />
           ) : (
             <Text
               className={`font-semibold text-sm ${
@@ -586,7 +584,7 @@ function EditPostScreenContent() {
                       />
                       <View className="absolute inset-0 items-center justify-center bg-black/30">
                         <View className="w-12 h-12 rounded-full bg-white/20 items-center justify-center">
-                          <Play size={24} color="#fff" fill="#fff" />
+                          <Play size={24} color={color.text} fill={color.text} />
                         </View>
                       </View>
                     </View>
@@ -625,7 +623,7 @@ function EditPostScreenContent() {
             {/* Media info bar */}
             <View className="flex-row items-center justify-between px-4 py-2 border-b border-white/5">
               <View className="flex-row items-center gap-2">
-                <ImageIcon size={14} color="rgba(255,255,255,0.4)" />
+                <ImageIcon size={14} color={color.textFaint} />
                 <Text className="text-muted-foreground text-xs">
                   {mediaItems.length}{" "}
                   {mediaItems.length === 1 ? "item" : "items"}
@@ -776,7 +774,7 @@ function EditPostScreenContent() {
               >
                 <Flame
                   size={18}
-                  color={isNSFW ? "#ef4444" : "rgba(255,255,255,0.4)"}
+                  color={isNSFW ? semantic.danger : color.textFaint}
                 />
               </View>
               <View className="flex-1">
@@ -792,7 +790,7 @@ function EditPostScreenContent() {
               value={isNSFW}
               onValueChange={setIsNSFW}
               trackColor={{ false: "#333", true: "rgba(239, 68, 68, 0.5)" }}
-              thumbColor={isNSFW ? "#ef4444" : "#666"}
+              thumbColor={isNSFW ? semantic.danger : "#666"}
             />
           </Pressable>
         </Motion.View>

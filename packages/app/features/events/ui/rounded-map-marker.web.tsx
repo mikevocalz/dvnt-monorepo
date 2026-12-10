@@ -38,7 +38,7 @@ export function RoundedMapMarker({ latitude, longitude, title, source, fallback,
   return createPortal(
     <button type="button" aria-label={title} title={unframed ? undefined : title} onClick={onClick}
       data-map-marker data-lat={latitude} data-lng={longitude}
-      className={`rounded-sm text-white font-bold text-xs flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${unframed ? 'overflow-visible bg-transparent border-0 p-0' : 'overflow-hidden bg-[#8A40CF] border-2 border-white shadow-md'}`}
+      className={`rounded-sm text-white font-bold text-xs flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${unframed ? 'overflow-visible bg-transparent border-0 p-0' : 'overflow-hidden bg-violet border-2 border-white shadow-md'}`}
       style={{ width, height }}>
       {children || (source && failedSource !== source
         ? <img key={source} src={source} alt="" referrerPolicy="no-referrer" draggable={false}

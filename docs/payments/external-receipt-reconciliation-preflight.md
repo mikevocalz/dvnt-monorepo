@@ -30,20 +30,20 @@ recipient identifiers or live ledger IDs to this repository.
 
 ## Why neither existing draft is a one-click receipt-only rollout
 
-The external slice in #285 is stacked on a paused checkpoint with an empty
+The external-receipt slice is stacked on a paused checkpoint with an empty
 aggregate migration. Its canonical `settlement-external.sql` depends on seven
 pre-existing settlement tables: `allocations`, `bank_proofs`, `checkouts`,
 `controls`, `deliveries`, `holds`, and `orders`, plus shared helpers and schema.
 It overrides summaries and obligation logic and installs recovery triggers.
 Copying only the receipt table or stubbing these dependencies loses the safety
-contract. #286 assembles them but also contains the full checkout/runtime work;
+contract. The payout-recovery branch assembles them but also contains the full checkout/runtime work;
 it is not an approved narrow production release.
 
 A standalone extraction is substantial engineering, not a migration edit. The
 current canonical SQL uses unconditional CREATE statements. Installing a subset
 first would collide with the future aggregate migration unless its forward
 adoption path is designed and tested. Do not introduce another paid-external
-flag or ledger that #286 cannot recognize.
+flag or ledger that the payout-recovery branch cannot recognize.
 
 ## Required narrow-release contract (not implemented by this PR)
 
@@ -68,14 +68,14 @@ It must retain these canonical invariants:
   their deduction from the old organizer calculation and can fund the host
   twice, especially for legacy destination charges.
 - Block later promoter reservation using the SAME canonical external rows that
-  #286 recognizes. Later refunds/disputes produce manual recovery review,
+  the payout-recovery branch recognizes. Later refunds/disputes produce manual recovery review,
   never fictitious provider reversals. Receipt recording cannot undo a payment
   that raced it before the record existed.
 
 Before rollout, test exact-head disposable PostgreSQL races in BOTH orderings
 (external vs Stripe reservation, external vs legacy claim), duplicate receipt
 and scope replay, ACLs/default grants, rollback, immutable row/source identity,
-hold clearing, host accounting and future #286 migration adoption. Tests against
+hold clearing, host accounting and future payout-recovery migration adoption. Tests against
 synthetic schemas alone do not prove compatibility with production triggers or
 migration history. Do not weaken risk checks merely to accept a historical
 receipt.

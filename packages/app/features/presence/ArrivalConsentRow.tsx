@@ -54,6 +54,7 @@ export function ArrivalConsentRow({
           </Text>
         </View>
         <Switch
+          accessibilityLabel="Let the host know you're close"
           checked={consented}
           disabled={busy}
           onCheckedChange={(v) => void onToggle(v)}

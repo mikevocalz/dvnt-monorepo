@@ -22,7 +22,7 @@ function load(relative) {
     if (name.startsWith('@dvnt/app/')) return load('packages/app/'+name.slice('@dvnt/app/'.length).replace(/\.ts$/,'')+'.ts');
     if (name.startsWith('.')) {
       const resolved = path.resolve(path.dirname(file),name);
-      return /\.cjs$/.test(resolved) ? require(resolved) : load(path.relative(ROOT,resolved.replace(/\.ts$/,'')+'.ts'));
+      return /\.c?js$/.test(resolved) ? require(resolved) : load(path.relative(ROOT,resolved.replace(/\.ts$/,'')+'.ts'));
     }
     return require(name);
   };

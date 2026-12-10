@@ -22,6 +22,9 @@ const { renderToStaticMarkup } = dependency("react-dom/server");
 const ts = dependency("typescript");
 const source = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 const moduleCache = new Map();
+const tron = require("./lib/tron-harness.cjs");
+// The theme the cards ship with, not a copy of three of its colours.
+const shipped = tron.createLoader({ platform: "web", fallback: dependency });
 const flattenStyle = (style) => Array.isArray(style)
   ? Object.assign({}, ...style.filter(Boolean).map(flattenStyle)) : style || {};
 
@@ -46,9 +49,6 @@ const adapters = {
   },
   "@dvnt/app/lib/color/useEventDominantColor": {
     useEventDominantColor: () => ({ color: "#111111" }),
-  },
-  "@dvnt/app/lib/theme": {
-    color: { inkDeep: "#080a12", violet: "#8a40cf", text: "#ffffff" },
   },
   "@dvnt/app/components/ui/hashtag-text": {
     HashtagText: ({ text }) => React.createElement("div", null, text),
@@ -82,6 +82,7 @@ function loadSource(relative, sourceOverride) {
   loaded.filename = filename;
   loaded.require = (name) => {
     if (Object.hasOwn(adapters, name)) return adapters[name];
+    if (shipped.handles(name)) return shipped.require(name);
     if (Object.hasOwn(sourceModules, name)) return loadSource(sourceModules[name]);
     throw new Error(`Unexpected dependency in flyer render test: ${name}`);
   };
@@ -279,13 +280,12 @@ if (process.env.FEED_FLYER_BROWSER === "1") {
         `, resolveDir: root, loader: "tsx" },
         bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic",
         nodePaths: [path.dirname(require.resolve("react/package.json", { paths: dependencyRoots })) + "/.."],
-        plugins: [{ name: "feed-test-adapters", setup(builder) {
-          builder.onResolve({ filter: /^(solito\/navigation|lucide-react|@dvnt\/app\/lib\/color\/useEventDominantColor|@dvnt\/app\/lib\/theme)$/ }, args => ({ path: args.path, namespace: "test-stub" }));
+        plugins: [tron.esbuildPlugin({ platform: "web" }), { name: "feed-test-adapters", setup(builder) {
+          builder.onResolve({ filter: /^(solito\/navigation|lucide-react|@dvnt\/app\/lib\/color\/useEventDominantColor)$/ }, args => ({ path: args.path, namespace: "test-stub" }));
           builder.onLoad({ filter: /.*/, namespace: "test-stub" }, args => ({ contents:
             args.path === "solito/navigation" ? "export const useRouter = () => ({push(path){ window.navigations.push(path); }});" :
             args.path === "lucide-react" ? 'import React from "react"; const Icon=()=>React.createElement("i",{style:{display:"inline-block",width:10,height:10}}); export const MapPin=Icon,Clock=Icon,Users=Icon,Calendar=Icon,Zap=Icon;' :
-            args.path.endsWith("useEventDominantColor") ? 'export const useEventDominantColor=()=>({color:"#111111"});' :
-            'export const color={inkDeep:"#080a12",violet:"#8a40cf",text:"#ffffff"};', loader: "js", resolveDir: root }));
+            'export const useEventDominantColor=()=>({color:"#111111"});', loader: "js", resolveDir: root }));
           builder.onResolve({ filter: /^@dvnt\/app\// }, args => ({ path: path.join(root, "packages/app", args.path.replace("@dvnt/app/", "")) + (args.path.endsWith(".web") ? ".tsx" : ".ts") }));
         } }],
       });

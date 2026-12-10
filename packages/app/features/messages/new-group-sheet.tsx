@@ -20,7 +20,10 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetFlatList,
@@ -41,6 +44,7 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { messagesApi } from "@dvnt/app/lib/api/messages-impl";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 interface NewGroupSheetProps {
   visible: boolean;
@@ -209,7 +213,7 @@ export const NewGroupSheet: React.FC<NewGroupSheetProps> = ({
               borderColor: selected ? colors.primary : colors.border,
             }}
           >
-            {selected ? <Check size={14} color="#fff" /> : null}
+            {selected ? <Check size={14} color={color.text} /> : null}
           </View>
         </Pressable>
       );
@@ -255,7 +259,7 @@ export const NewGroupSheet: React.FC<NewGroupSheetProps> = ({
             accessibilityLabel="Create group"
           >
             {isCreating ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Creating group" style={SPINNER_FOLLOWS_PARENT} />
             ) : (
               <Text className="text-white font-semibold text-sm">Create</Text>
             )}

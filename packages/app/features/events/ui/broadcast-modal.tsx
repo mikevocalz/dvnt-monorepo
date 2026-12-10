@@ -10,6 +10,11 @@
  * Send and producing duplicate alerts.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -18,7 +23,6 @@ import {
   Pressable,
   StyleSheet,
   Modal,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -135,8 +139,8 @@ export function BroadcastModal({
         style={styles.container}
       >
         <View style={styles.header}>
-          <Pressable onPress={handleClose} hitSlop={12} disabled={sending}>
-            <X size={22} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleClose} hitSlop={12} disabled={sending}>
+            <X size={22} color={semantic.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Message attendees</Text>
           <View style={{ width: 22 }} />
@@ -150,7 +154,7 @@ export function BroadcastModal({
           {eventTitle && (
             <View style={styles.contextRow}>
               <View style={styles.contextIcon}>
-                <Users size={16} color="#C084FC" />
+                <Users size={16} color={semantic.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.contextLabel}>For</Text>
@@ -179,7 +183,7 @@ export function BroadcastModal({
                 ]}
               >
                 {selected ? (
-                  <CheckCircle2 size={20} color="#C084FC" />
+                  <CheckCircle2 size={20} color={semantic.accent} />
                 ) : (
                   <Circle size={20} color="rgba(255,255,255,0.3)" />
                 )}
@@ -208,7 +212,7 @@ export function BroadcastModal({
               style={[
                 styles.charCount,
                 remaining < 40 && { color: "#F59E0B" },
-                remaining < 0 && { color: "#FC253A" },
+                remaining < 0 && { color: palette.signal },
               ]}
             >
               {remaining}
@@ -231,10 +235,10 @@ export function BroadcastModal({
             ]}
           >
             {sending ? (
-              <ActivityIndicator color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Sending broadcast" style={SPINNER_AS_INDICATOR} />
             ) : (
               <>
-                <Send size={16} color="#fff" />
+                <Send size={16} color={semantic.text} />
                 <Text style={styles.sendBtnText}>Send broadcast</Text>
               </>
             )}
@@ -256,7 +260,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
-  headerTitle: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  headerTitle: { color: semantic.text, fontSize: 16, fontWeight: "600" },
   contextRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -269,7 +273,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(138,64,207,0.16)",
+    backgroundColor: tokenAlpha(palette.violet, 0.16),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -281,7 +285,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   contextTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
     marginTop: 1,
@@ -310,9 +314,9 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
   audienceRowSelected: {
-    backgroundColor: "rgba(138,64,207,0.06)",
+    backgroundColor: tokenAlpha(palette.violet, 0.06),
   },
-  audienceLabel: { color: "#fff", fontSize: 15, fontWeight: "500" },
+  audienceLabel: { color: semantic.text, fontSize: 15, fontWeight: "500" },
   audienceHint: {
     color: "rgba(255,255,255,0.45)",
     fontSize: 12,
@@ -321,14 +325,14 @@ const styles = StyleSheet.create({
   inputWrap: {
     marginHorizontal: 16,
     padding: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 12,
     minHeight: 140,
   },
   input: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     lineHeight: 22,
     minHeight: 110,
@@ -340,7 +344,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   helper: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 12,
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -360,10 +364,10 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
-    backgroundColor: "#8A40CF",
+    backgroundColor: palette.violet,
   },
   sendBtnText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
     letterSpacing: -0.1,

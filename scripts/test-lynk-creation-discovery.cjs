@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Actual production web create UI + shared queries. Service/DOM boundaries adapted; no live mutations. */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
@@ -82,7 +83,7 @@ function extractFunction(file, name) {
   if (browserMode) {
     const http=require('node:http');
     const twRoot=path.dirname(resolve('tailwindcss/package.json'));
-    const cssInput=`@import "${twRoot}/theme.css" layer(theme);@import "${twRoot}/preflight.css" layer(base);@import "${twRoot}/utilities.css" important;@source "${ROOT}/packages/app/features/sneaky-lynk";@source "${ROOT}/packages/app/features/messages/messages.web.tsx";`;
+    const cssInput=`@import "${twRoot}/theme.css" layer(theme);@import "${twRoot}/preflight.css" layer(base);@import "${twRoot}/utilities.css" important;${tron.tokensCssImport()}@source "${ROOT}/packages/app/features/sneaky-lynk";@source "${ROOT}/packages/app/features/messages/messages.web.tsx";`;
     const css=await require(resolve('postcss'))([require(resolve('@tailwindcss/postcss'))({base:ROOT})]).process(cssInput,{from:path.join(ROOT,'lynk-discovery-fixture.css')});
     const server=http.createServer((req,res)=>{
       if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript');res.end(bundle.outputFiles[0].text);}

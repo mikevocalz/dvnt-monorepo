@@ -1,5 +1,6 @@
 // Offline boundaries for the story attribution DOM and real-browser suites.
 const fs = require("node:fs");
+const tron = require("./lib/tron-harness.cjs");
 const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..");
 const paths = [
@@ -156,7 +157,7 @@ async function buildStyles() {
     "packages/app/features/events/ui/share-event-to-story.web.tsx",
   ];
   const input =
-    `@import "${twRoot}/theme.css" layer(theme);\n@import "${twRoot}/preflight.css" layer(base);\n@import "${twRoot}/utilities.css" important;\n` +
+    `@import "${twRoot}/theme.css" layer(theme);\n@import "${twRoot}/preflight.css" layer(base);\n@import "${twRoot}/utilities.css" important;${tron.tokensCssImport()}\n` +
     sources.map((source) => `@source "${path.join(ROOT, source)}";`).join("\n");
   return (
     await load("postcss")([

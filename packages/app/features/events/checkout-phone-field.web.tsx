@@ -7,7 +7,7 @@
 import { useCheckoutPhoneStore } from "@dvnt/app/lib/stores/checkout-phone-store";
 
 const INPUT =
-  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]";
+  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info";
 const LABEL = "text-xs font-medium uppercase tracking-wide text-white/45";
 
 export function CheckoutPhoneField() {

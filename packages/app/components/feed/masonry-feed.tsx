@@ -21,6 +21,7 @@ import {
   RefreshControl,
   useWindowDimensions,
 } from "react-native";
+import type { HostInstance } from "react-native";
 import { Image } from "expo-image";
 import { useMemo, useCallback, memo, useEffect, useRef, useState, createContext, useContext } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -94,16 +95,17 @@ import { isFeedCellVisible } from "./native-feed-playback";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { PostEngagementCounts } from "@dvnt/ui/post-engagement-counts";
 import { getPostCommentCount } from "@dvnt/app/lib/posts/engagement-counts";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 // A section can be much taller than the viewport. Measure individual cells,
 // not section visibility, so recycled/offscreen rows never keep videos alive.
 const MasonryViewport = createContext<{
   revision: number;
   enabled: boolean;
-  container: React.RefObject<View | null>;
+  container: React.RefObject<HostInstance | null>;
 } | null>(null);
 
-function useCellVisibility(ref: React.RefObject<View | null>, animated: boolean) {
+function useCellVisibility(ref: React.RefObject<HostInstance | null>, animated: boolean) {
   const viewport = useContext(MasonryViewport);
   const [visible, setVisible] = useState(false);
   const enabled = viewport?.enabled ?? false;
@@ -280,7 +282,7 @@ function MasonryGridSkeleton({
                   width: columnWidth,
                   height: h,
                   borderRadius: CELL_RADIUS,
-                  backgroundColor: "rgba(255,255,255,0.04)",
+                  backgroundColor: color.surface,
                   marginBottom: COLUMN_GAP,
                 }}
               />
@@ -328,7 +330,7 @@ const VideoThumb = memo(function VideoThumb({
     <View style={[styles.videoPlaceholder, { width, height }]}>
       <Play
         size={24}
-        color="rgba(255,255,255,0.6)"
+        color={color.textDim}
         fill="rgba(255,255,255,0.6)"
       />
     </View>
@@ -401,7 +403,7 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
   const isGif = media?.type === "gif";
   const isAnimatedVideo = media?.type === "animated_video";
   const isLivePhoto = media?.type === "livePhoto";
-  const cellRef = useRef<View>(null);
+  const cellRef = useRef<HostInstance>(null);
   const isPlaying = useCellVisibility(cellRef, isVideo || isGif || isAnimatedVideo || isLivePhoto);
   const coverUrl = isVideo
     ? post.thumbnail || media?.thumbnail || null
@@ -484,12 +486,12 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
 
         {isVideo && (
           <View style={styles.badgeTopRight}>
-            <Play size={12} color="#fff" fill="#fff" />
+            <Play size={12} color={semantic.text} fill="#fff" />
           </View>
         )}
         {isCarousel && !isVideo && (
           <View style={styles.badgeTopRight}>
-            <Grid3x3 size={12} color="#fff" />
+            <Grid3x3 size={12} color={semantic.text} />
           </View>
         )}
         {(isGif || isLivePhoto) && (
@@ -516,14 +518,16 @@ const UnlockedMasonryCell = memo(function UnlockedMasonryCell({
             />
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isBookmarked ? "Remove bookmark" : "Save post"}
               onPress={handleBookmark}
               hitSlop={8}
               style={styles.overlayAction}
             >
               <Bookmark
                 size={iconSize}
-                color={isBookmarked ? "#3FDCFF" : "#fff"}
-                fill={isBookmarked ? "#3FDCFF" : "transparent"}
+                color={isBookmarked ? semantic.info : semantic.text}
+                fill={isBookmarked ? semantic.info : "transparent"}
               />
             </Pressable>
           </View>
@@ -759,7 +763,7 @@ export function MasonryFeed() {
     [filteredPosts, forYouEvents, sectionSize],
   );
   const playbackEnabled = useFeedPlaybackEnabled();
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<HostInstance>(null);
   const [viewportRevision, setViewportRevision] = useState(0);
   const viewportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshViewport = useCallback(() => {
@@ -898,7 +902,7 @@ export function MasonryFeed() {
         <RefreshControl
           refreshing={isRefetching}
           onRefresh={handleRefresh}
-          tintColor="#fff"
+          tintColor={semantic.text}
         />
       }
       ListHeaderComponent={
@@ -961,12 +965,12 @@ const styles = StyleSheet.create({
   },
   cell: {
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   emptyCell: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
   },
   emptyCellText: {
     color: "rgba(255,255,255,0.3)",
@@ -1008,7 +1012,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   overlayTime: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 10,
     position: "absolute",
     bottom: 44,

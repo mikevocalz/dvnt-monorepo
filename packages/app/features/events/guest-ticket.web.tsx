@@ -24,6 +24,7 @@
  * (`guest-ticket-ui-store`) — never useState.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useCallback, useEffect } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -221,7 +222,7 @@ export function GuestTicketScreen() {
   // ── Loading ──
   if (isLoading) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         <div className="mx-auto w-full max-w-xl px-4 py-6">
           <div className="h-64 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
           <div className="mt-6 h-72 animate-pulse rounded-3xl border border-white/8 bg-white/4" />
@@ -233,9 +234,9 @@ export function GuestTicketScreen() {
   // ── Error / unavailable ──
   if (isError || !data?.ok || !data.ticket) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         <header
-          className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/6 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+          className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/6 bg-ink/85 px-4 py-3 backdrop-blur"
           style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
         >
           <button
@@ -243,12 +244,12 @@ export function GuestTicketScreen() {
             aria-label="Back"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
           >
-            <ArrowLeft size={18} color="#fff" />
+            <ArrowLeft size={18} color={semantic.text} />
           </button>
           <h1 className="flex-1 truncate text-[17px] font-bold">Ticket</h1>
         </header>
         <div className="flex flex-col items-center justify-center gap-2.5 px-8 py-32 text-center">
-          <AlertCircle size={40} color="rgba(255,255,255,0.4)" />
+          <AlertCircle size={40} color={palette.textFaint} />
           <p className="text-[17px] font-bold text-white">Ticket unavailable</p>
           <p className="max-w-xs text-[13px] leading-[18px] text-white/55">
             The link may have expired, been used, or copied incorrectly. Try
@@ -274,10 +275,10 @@ export function GuestTicketScreen() {
   const buyer = ticket.guestName || ticket.guestEmail;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <header
-        className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/6 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-4 border-b border-white/6 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -285,7 +286,7 @@ export function GuestTicketScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <ArrowLeft size={18} color="#fff" />
+          <ArrowLeft size={18} color={semantic.text} />
         </button>
         <h1 className="flex-1 truncate text-[17px] font-bold">
           {event.title || "Ticket"}
@@ -333,7 +334,7 @@ export function GuestTicketScreen() {
                 borderColor: "rgba(99,102,241,0.45)",
               }}
             >
-              <TicketIcon size={13} color="#fff" />
+              <TicketIcon size={13} color={semantic.text} />
               <span className="text-xs font-bold text-white">
                 {ticket.tierName ?? "General"}
               </span>
@@ -354,8 +355,8 @@ export function GuestTicketScreen() {
                 borderColor: "rgba(239,68,68,0.3)",
               }}
             >
-              <AlertCircle size={16} color="#ef4444" />
-              <span className="flex-1 text-[13px] font-semibold text-[#ef4444]">
+              <AlertCircle size={16} color={semantic.danger} />
+              <span className="flex-1 text-[13px] font-semibold text-danger">
                 This ticket has been refunded and is no longer valid.
               </span>
             </div>
@@ -367,8 +368,8 @@ export function GuestTicketScreen() {
                 borderColor: "rgba(34,197,94,0.3)",
               }}
             >
-              <CheckCircle2 size={16} color="#22c55e" />
-              <span className="flex-1 text-[13px] font-semibold text-[#22c55e]">
+              <CheckCircle2 size={16} color={semantic.success} />
+              <span className="flex-1 text-[13px] font-semibold text-success">
                 Checked in — welcome!
               </span>
             </div>

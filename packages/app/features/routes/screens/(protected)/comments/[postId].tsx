@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
-  ActivityIndicator,
   TextInput,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import type { TextInputInstance } from "react-native";
 import {
   LegendList,
   type LegendListRef,
@@ -24,6 +27,15 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useSafeHeader } from "@dvnt/app/lib/hooks/use-safe-header";
 import type { Comment } from "@dvnt/app/lib/types";
+import { color } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 function mapCommentTree(comment: Comment): CommentData {
   return {
@@ -85,7 +97,7 @@ function CommentsScreenContent() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const showToast = useUIStore((state) => state.showToast);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const redirectedReplyRef = useRef(false);
   const listRef = useRef<LegendListRef>(null);
 
@@ -237,7 +249,7 @@ function CommentsScreenContent() {
     setCommentText("");
     setReplyTarget(null);
     // Sending is the end of the interaction, so the keyboard goes with it. The
-    // composer's TextInput sets `blurOnSubmit={false}` — correct, because the
+    // composer's TextInput sets `submitBehavior="newline"` — correct, because the
     // return key inserts a newline in a multiline field rather than submitting
     // — which also meant nothing dismissed it when Send was tapped.
     // KeyboardController, not Keyboard.dismiss: this screen sits inside the
@@ -357,14 +369,14 @@ function CommentsScreenContent() {
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {isLoading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator size="small" color="#3EA4E5" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color="#3EA4E5" label="Loading comments" style={SPINNER_AS_INDICATOR} />
           <Text style={{ color: "#7C8798", marginTop: 10 }}>
             Loading comments...
           </Text>
         </View>
       ) : comments.length === 0 ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>
+          <Text style={{ color: color.text, fontSize: 16, fontWeight: "700" }}>
             No comments yet
           </Text>
           <Text style={{ color: "#7C8798", marginTop: 8, textAlign: "center" }}>

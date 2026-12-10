@@ -3,6 +3,7 @@
  * only after a checkout function answered phone_required; the next checkout
  * sends it and the server stores it privately.
  */
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { Text, TextInput, View } from "react-native";
 import { useCheckoutPhoneStore } from "@dvnt/app/lib/stores/checkout-phone-store";
 
@@ -41,9 +42,9 @@ export function CheckoutPhoneField() {
           borderRadius: 10,
           backgroundColor: "rgba(255,255,255,0.06)",
           borderWidth: 1,
-          borderColor: phone.trim() ? "#8A40CF60" : "rgba(255,255,255,0.08)",
+          borderColor: phone.trim() ? `${color.violet}60` : color.surface2,
           paddingHorizontal: 12,
-          color: "#fff",
+          color: semantic.text,
           fontSize: 15,
           fontFamily: "InterSemiBold",
         }}

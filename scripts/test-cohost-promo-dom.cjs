@@ -32,14 +32,19 @@ const root=path.resolve(__dirname,'..');
   '@dvnt/app/components/layout/detail-header':{DetailBackButton:()=>null},
   '@dvnt/ui':{FormField:({children,label})=>React.createElement('label',null,label,children),Dialog:({open,children,footer})=>open?React.createElement('section',null,children,footer):null},
   'react-native-safe-area-context':{SafeAreaView:dom('div')},
-  'react-native':{View:dom('div'),Text:dom('span'),Pressable:dom('button'),TextInput:dom('input'),ScrollView:dom('div'),ActivityIndicator:()=>null,RefreshControl:()=>null,Alert:{alert:(_title,_message,buttons)=>{state.confirmDelete=buttons.find(b=>b.text==='Delete')?.onPress;}}},
+  'react-native':{View:dom('div'),Text:dom('span'),Pressable:dom('button'),TextInput:dom('input'),ScrollView:dom('div'),ActivityIndicator:()=>null,RefreshControl:()=>null,Platform:{OS:'ios'},Alert:{alert:(_title,_message,buttons)=>{state.confirmDelete=buttons.find(b=>b.text==='Delete')?.onPress;}}},
  };
+ // Theme tokens, the confirm store and Tron components load for real, over this harness's react-native.
+ const tron=require('./lib/tron-harness.cjs');
+ const shipped=tron.createLoader({platform:'web',reactNative:fixtures['react-native']});
+ const confirmation=tron.confirmDriver(shipped.require('@dvnt/app/lib/confirm/confirm-store'));
  const cache=new Map();
  function load(file){
   if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);
   const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code,{module,exports:module.exports,console:{error:noop},require:name=>{
    if(fixtures[name])return fixtures[name];
+   if(shipped.handles(name))return shipped.require(name);
    if(name==='./invoke-edge')return fixtures['@dvnt/app/lib/api/invoke-edge'];
    if(name==='@dvnt/app/lib/stores/promo-codes-ui-store'||name==='@dvnt/app/lib/api/promo-codes')return load('packages/app/'+name.slice(10)+'.ts');
    if(name.startsWith('lucide-'))return new Proxy({},{get:()=>()=>null});
@@ -101,7 +106,7 @@ const root=path.resolve(__dirname,'..');
    if(remove) {
     state.calls=[];state.freshRole='editor';
     await flush(()=>remove.click());
-    if(platform==='native')await flush(()=>state.confirmDelete());
+    if(platform==='native'){let asked;await flush(async()=>{asked=await confirmation.answerNextConfirm(true)});assert.equal(asked.confirmLabel,'Delete');assert.equal(asked.destructive,true);assert.match(asked.message,/EXISTING/);}
     else {
      const confirm=[...node.querySelectorAll('button')].find(b=>b.textContent.trim()==='Delete');
      assert.ok(confirm);await flush(()=>confirm.click());
