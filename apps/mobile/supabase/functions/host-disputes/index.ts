@@ -79,21 +79,21 @@ Deno.serve(async (req: Request) => {
     if (action !== "list") return errorResponse(`Unknown action: ${action}`);
 
     const disputes: any[] = [];
+    let coverageIncomplete = false;
 
     // Strategy: get disputed orders for host's events
-    const { data: hostEvents } = await supabase
+    const { data: hostEvents, error: hostEventsError } = await supabase
       .from("events")
       .select("id")
       .eq("host_id", userId);
 
+    if (hostEventsError) throw hostEventsError;
     const hostEventIds = (hostEvents || []).map((e: any) => e.id);
 
-    if (hostEventIds.length === 0) {
-      return jsonResponse({ data: [], hasMore: false });
-    }
-
     // Get orders that are disputed for host's events
-    const { data: disputedOrders } = await supabase
+    const { data: disputedOrders, error: ordersError } = hostEventIds.length === 0
+      ? { data: [], error: null }
+      : await supabase
       .from("orders")
       .select(
         "id, total_cents, status, created_at, stripe_payment_intent_id, event_id, events(title)",
@@ -103,6 +103,8 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false })
       .limit(50);
 
+    if (ordersError) throw ordersError;
+    if ((disputedOrders?.length ?? 0) >= 50) coverageIncomplete = true;
     for (const o of disputedOrders || []) {
       let stripeDispute: any = null;
 
@@ -123,8 +125,9 @@ Deno.serve(async (req: Request) => {
       const dispute: any = {
         id: stripeDispute?.id || `dispute-${o.id}`,
         orderId: o.id,
-        status: stripeDispute?.status || "needs_response",
-        amountCents: stripeDispute?.amount || o.total_cents || 0,
+        providerVerified: !!stripeDispute,
+        status: stripeDispute?.status || "under_review",
+        amountCents: stripeDispute?.amount ?? o.total_cents ?? 0,
         currency: stripeDispute?.currency || "usd",
         reason: stripeDispute?.reason || "general",
         createdAt: stripeDispute
@@ -152,11 +155,9 @@ Deno.serve(async (req: Request) => {
           dispute.actionDescription = "Submit evidence before deadline";
         }
 
-        if (stripeDispute.status === "won" || stripeDispute.status === "lost") {
-          dispute.resolvedAt = new Date().toISOString();
-        }
       }
 
+      if (!stripeDispute) coverageIncomplete = true;
       disputes.push(dispute);
     }
 
@@ -169,13 +170,15 @@ Deno.serve(async (req: Request) => {
           orgAccount.stripe_account_id,
         );
 
-        if (stripeDisputes.data) {
+        if (!Array.isArray(stripeDisputes.data) || stripeDisputes.has_more) coverageIncomplete = true;
+        if (Array.isArray(stripeDisputes.data)) {
           const existingIds = new Set(disputes.map((d: any) => d.id));
           for (const sd of stripeDisputes.data) {
             if (!existingIds.has(sd.id)) {
               disputes.push({
                 id: sd.id,
                 orderId: null,
+                providerVerified: true,
                 status: sd.status,
                 amountCents: sd.amount,
                 currency: sd.currency || "usd",
@@ -192,15 +195,13 @@ Deno.serve(async (req: Request) => {
                 evidenceDueBy: sd.evidence_details?.due_by
                   ? new Date(sd.evidence_details.due_by * 1000).toISOString()
                   : null,
-                resolvedAt:
-                  sd.status === "won" || sd.status === "lost"
-                    ? new Date().toISOString()
-                    : null,
+                resolvedAt: null,
               });
             }
           }
         }
       } catch (e) {
+        coverageIncomplete = true;
         console.error("[host-disputes] Stripe disputes list error:", e);
       }
     }
@@ -211,7 +212,7 @@ Deno.serve(async (req: Request) => {
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
-    return jsonResponse({ data: disputes, hasMore: false });
+    return jsonResponse({ data: disputes, hasMore: false, coverageIncomplete });
   } catch (err: any) {
     console.error("[host-disputes] Error:", err);
     return errorResponse(err.message || "Internal error", 500);

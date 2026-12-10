@@ -112,6 +112,7 @@ Deno.serve(async (req: Request) => {
       case "summary": {
         let availableCents = 0;
         let pendingCents = 0;
+        let balanceVerified = false;
         // Instant payout eligibility: Stripe only populates
         // balance.instant_available when the connected account has an
         // instant-payout-capable debit card attached, so a positive usd
@@ -126,7 +127,8 @@ Deno.serve(async (req: Request) => {
               orgAccount.stripe_account_id,
             );
             // Stripe returns an error object if the connected account can't access balance
-            if (!balance.error) {
+            if (!balance.error && Array.isArray(balance.available) && Array.isArray(balance.pending)) {
+              balanceVerified = true;
               availableCents = usdAmount(balance.available);
               pendingCents = usdAmount(balance.pending);
               instantAvailableCents = usdAmount(balance.instant_available);
@@ -137,7 +139,7 @@ Deno.serve(async (req: Request) => {
         }
 
         // Total paid out from DB
-        const { data: payoutAgg } = await supabase
+        const { data: payoutAgg, error: payoutHistoryError } = await supabase
           .from("payouts")
           .select("net_cents")
           .eq("host_id", userId)
@@ -149,14 +151,15 @@ Deno.serve(async (req: Request) => {
         );
 
         // Next payout estimate from pending payouts
-        const { data: nextPayout } = await supabase
+        const { data: nextPayout, error: nextPayoutError } = await supabase
           .from("payouts")
-          .select("release_at")
+          .select("release_at, net_cents")
           .eq("host_id", userId)
           .eq("status", "pending")
+          .not("release_at", "is", null)
           .order("release_at", { ascending: true })
           .limit(1)
-          .single();
+          .maybeSingle();
 
         const nextPayoutEstimate = nextPayout?.release_at
           ? new Date(nextPayout.release_at).toLocaleDateString("en-US", {
@@ -168,6 +171,10 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({
           availableBalanceCents: availableCents,
           pendingBalanceCents: pendingCents,
+          balanceVerified,
+          payoutHistoryVerified: !payoutHistoryError,
+          nextReleaseAt: !nextPayoutError ? nextPayout?.release_at ?? null : null,
+          nextRecordedNetCents: !nextPayoutError ? nextPayout?.net_cents ?? null : null,
           instantAvailableCents,
           instantPayoutEligible: instantAvailableCents > 0,
           payoutsEnabled: !!orgAccount.payouts_enabled,

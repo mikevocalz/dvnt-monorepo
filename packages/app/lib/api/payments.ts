@@ -234,7 +234,7 @@ export const disputesApi = {
 // ─── Host: Payouts ────────────────────────────────────────────
 
 export const hostPayoutsApi = {
-  async getSummary(): Promise<PayoutSummary | null> {
+  async getSummary(options?: { strict?: boolean }): Promise<PayoutSummary | null> {
     try {
       const token = await requireBetterAuthToken();
       const { data, error } = await supabase.functions.invoke("host-payouts", {
@@ -245,6 +245,7 @@ export const hostPayoutsApi = {
       return data || null;
     } catch (err: any) {
       console.error("[Payments] getPayoutSummary error:", err);
+      if (options?.strict) throw err;
       return null;
     }
   },
@@ -358,7 +359,7 @@ export const hostTransactionsApi = {
 // ─── Host: Disputes ───────────────────────────────────────────
 
 export const hostDisputesApi = {
-  async list(cursor?: string): Promise<PaginatedResponse<Dispute>> {
+  async list(cursor?: string, options?: { strict?: boolean }): Promise<PaginatedResponse<Dispute>> {
     try {
       const token = await requireBetterAuthToken();
       const { data, error } = await supabase.functions.invoke("host-disputes", {
@@ -369,6 +370,7 @@ export const hostDisputesApi = {
       return data || { data: [], hasMore: false };
     } catch (err: any) {
       console.error("[Payments] listHostDisputes error:", err);
+      if (options?.strict) throw err;
       return { data: [], hasMore: false };
     }
   },
@@ -377,7 +379,7 @@ export const hostDisputesApi = {
 // ─── Host: Connect Account ────────────────────────────────────
 
 export const connectApi = {
-  async getStatus(): Promise<ConnectAccount> {
+  async getStatus(options?: { strict?: boolean }): Promise<ConnectAccount> {
     try {
       const token = await requireBetterAuthToken();
 
@@ -390,6 +392,7 @@ export const connectApi = {
       );
       if (error) throw error;
 
+      if (options?.strict && typeof data?.connected !== "boolean") throw new Error("Stripe status unavailable");
       const connected = data?.connected || false;
       let status: ConnectAccount["status"] = "not_started";
       if (connected && data?.charges_enabled && data?.payouts_enabled) {
@@ -411,6 +414,7 @@ export const connectApi = {
       };
     } catch (err: any) {
       console.error("[Payments] getConnectStatus error:", err);
+      if (options?.strict) throw err;
       return {
         status: "not_started",
         chargesEnabled: false,
