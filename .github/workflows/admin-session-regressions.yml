@@ -1,6 +1,7 @@
 name: Admin session regressions
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/web/src/dashboard/**'
       - 'apps/web/src/app/(payload)/admin/**'
@@ -13,8 +14,12 @@ on:
       - '.github/workflows/admin-session-regressions.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   admin-sessions:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +28,7 @@ jobs:
           node-version: 24
       - run: node --test apps/web/src/dashboard/lib/admin-sign-out.test.ts packages/app/lib/auth/admin-entry.test.ts packages/app/lib/auth/return-to.test.ts packages/app/lib/auth/account-token-cache.test.ts packages/cms/src/auth/betterAuthSession.test.ts
   real-session-integration:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -1,6 +1,7 @@
 name: Promoter payout incident preflight
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/payments/promoter-preflight.mjs'
       - 'scripts/test-promoter-preflight.mjs'
@@ -8,8 +9,12 @@ on:
       - '.github/workflows/promoter-preflight.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   offline:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
