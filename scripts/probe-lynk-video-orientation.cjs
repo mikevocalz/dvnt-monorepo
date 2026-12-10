@@ -13,7 +13,8 @@ const sdk = (await build({ plugins: [{ name: 'stage-presentation-adapters', setu
   builder.onResolve({ filter: /^(react|react-dom)(\/.*)?$/ }, args => ({path: require.resolve(args.path, {paths: dependencyPaths})}));
   builder.onResolve({ filter: /^(lucide-react|\.\/room-panels)$/ }, args => ({ path: args.path, namespace: 'stage-stub' }));
   builder.onLoad({ filter: /.*/, namespace: 'stage-stub' }, args => ({ contents: args.path === 'lucide-react'
-    ? 'export const Crown=()=>null,Ellipsis=()=>null,Hand=()=>null,Mic=()=>null,MicOff=()=>null,RotateCw=()=>null,Smile=()=>null,Zap=()=>null;'
+    // Every icon room-stage.tsx imports, read from its source, so an added icon cannot break the probe.
+    ? 'export const ' + [...require('node:fs').readFileSync(stagePath, 'utf8').match(/import\s*\{([^}]*)\}\s*from\s*"lucide-react"/)[1].matchAll(/\w+/g)].map(m => m[0] + '=()=>null').join(',') + ';'
     : 'export const SidePanel=()=>null,SquareAvatar=()=>null;', loader: 'js' }));
 } }], nodePaths: [path.join(process.env.LYNK_PROBE_DEPS || process.cwd(), 'node_modules')], jsx: 'automatic', stdin: { contents: `import * as Publish from "@moq/publish"; import {createOrientationNormalizer} from ${JSON.stringify(helperPath)}; window.Publish = Publish; window.createOrientationNormalizer = createOrientationNormalizer;
 import React from "react"; import {createRoot} from "react-dom/client";
@@ -283,53 +284,82 @@ window.mountStage = (container, tiles) => {
       assert.equal(row.normalized.width, row.input.width);
       assert.equal(row.normalized.height, row.input.height);
     }
-    // Mount the real remote browser tile. Only transport attachment and icons
-    // are adapted; frames are the real encoded/decoded outputs from above.
-    await page.addStyleTag({ content: `body{margin:0} #stage{display:flex;gap:12px} [data-tile]{position:relative;overflow:hidden;flex:none;border:0;border-radius:0} [data-tile] canvas{position:absolute} [data-tile] button{position:absolute;right:0;top:0;width:24px;height:24px;z-index:10}` });
+    // Mount the real remote browser tile. Sneaky Lynk remote video is a
+    // conference MediaStream on a <video> (docs/adr/005); the decoded frames
+    // from above are drawn into a canvas whose captureStream is the tile's
+    // videoStream. Only icons are adapted.
+    await page.addStyleTag({ content: `body{margin:0} #stage{display:flex;gap:12px} [data-tile]{position:relative;overflow:hidden;flex:none;border:0;border-radius:0} [data-tile] button{position:absolute;right:0;top:0;width:24px;height:24px;z-index:10}` });
     await page.evaluate(() => {
       const host = document.createElement('div'); host.id = 'stage'; document.body.appendChild(host);
       window.attachments = [];
-      window.attachFrame = (path, canvas) => {
-        window.attachments.push({path, attached:!!canvas});
-        if (canvas) window.remoteCanvas = canvas;
-      };
-      window.remoteTile = {key:'guest',name:'Guest',isLocal:false,isHost:false,isCoHost:false,isCameraOn:true,isMicOn:true,isSpeaking:false,videoStream:null,canvasPath:'generated/guest',attachCanvas:window.attachFrame};
-      window.stageRoot = window.mountStage(host, [window.remoteTile, {...window.remoteTile,key:'other',name:'Other',canvasPath:'generated/other',attachCanvas:()=>{}}]);
+      const srcObject = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+      Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true,
+        get() { return srcObject.get.call(this); },
+        set(value) { if (srcObject.get.call(this) !== value) window.attachments.push({ attached: !!value }); srcObject.set.call(this, value); } });
+      window.source = document.createElement('canvas'); window.source.width = 64; window.source.height = 32;
+      window.guestStream = window.source.captureStream(30);
+      const other = document.createElement('canvas'); other.width = 16; other.height = 16; other.getContext('2d').fillRect(0, 0, 16, 16);
+      window.remoteTile = {key:'guest',name:'Guest',isLocal:false,isHost:false,isCoHost:false,isCameraOn:true,isMicOn:true,isSpeaking:false,videoStream:window.guestStream};
+      window.stageRoot = window.mountStage(host, [window.remoteTile, {...window.remoteTile,key:'other',name:'Other',videoStream:other.captureStream(1)}]);
     });
-    await page.waitForSelector('[data-tile="guest"] canvas');
+    await page.waitForSelector('[data-tile="guest"] video');
     for (const row of results.rows) {
       await page.evaluate(async (frame) => {
         const tile = document.querySelector('[data-tile="guest"]');
         tile.style.width = `${frame.width * 4}px`; tile.style.height = `${frame.height * 4}px`;
         const other = document.querySelector('[data-tile="other"]'); other.style.width='128px'; other.style.height='128px';
         const image = new Image(); image.src = frame.dataUrl; await image.decode();
-        const canvas = tile.querySelector('canvas'); canvas.width=frame.width; canvas.height=frame.height;
-        canvas.getContext('2d').drawImage(image,0,0);
+        window.source.width = frame.width; window.source.height = frame.height;
+        const video = tile.querySelector('video');
+        // Headless Chromium only autoplays muted media; the probe reads pixels,
+        // not sound. Keep painting until the <video> presents a frame of the
+        // new size, and fail with a reason instead of hanging the job.
+        video.muted = true;
+        // A canvas stream has no frame until the canvas is drawn, so play()
+        // cannot be awaited before the first paint.
+        window.source.getContext('2d').drawImage(image, 0, 0);
+        void video.play().catch(() => {});
+        await new Promise((resolve, reject) => {
+          const deadline = performance.now() + 5000;
+          const paint = () => {
+            window.source.getContext('2d').drawImage(image, 0, 0);
+            if (video.videoWidth === frame.width && video.videoHeight === frame.height && video.readyState >= 2) {
+              // Two more frames so the presented picture is this one, not the last size's.
+              requestAnimationFrame(() => { window.source.getContext('2d').drawImage(image, 0, 0); requestAnimationFrame(() => resolve()); });
+            } else if (performance.now() > deadline) {
+              reject(new Error(`remote <video> never presented ${frame.width}x${frame.height} (have ${video.videoWidth}x${video.videoHeight}, readyState ${video.readyState}, paused ${video.paused})`));
+            } else requestAnimationFrame(paint);
+          };
+          paint();
+        });
       }, row.normalized);
-      const png = await page.locator('[data-tile="guest"]').screenshot();
-      const corners = await page.evaluate(async (base64) => {
-        const image = new Image(); image.src='data:image/png;base64,'+base64; await image.decode();
-        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-        return [[.25,.25],[.75,.25],[.25,.75],[.75,.75]].map(([x,y])=>{
+      // Headless screenshots do not paint MediaStream video, so read the frame
+      // the <video> presents and check the tile adds no transform of its own.
+      const { corners, transform } = await page.evaluate(() => {
+        const video = document.querySelector('[data-tile="guest"] video');
+        const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(video, 0, 0);
+        const corners = [[.25,.25],[.75,.25],[.25,.75],[.75,.75]].map(([x,y])=>{
           const p=ctx.getImageData(Math.floor(x*canvas.width),Math.floor(y*canvas.height),1,1).data;
           return p[0]>128&&p[1]>128?'Y':p[0]>p[1]&&p[0]>p[2]?'R':p[1]>p[2]?'G':'B';
         }).join('');
-      }, png.toString('base64'));
+        return { corners, transform: getComputedStyle(video).transform };
+      });
+      assert.equal(transform, 'none', 'the remote tile applies no rotation or flip to conference video');
       assert.equal(corners,row.normalized.corners,'production remote tile preserves decoded orientation without additional rotation');
     }
     const before = await page.evaluate(()=>window.attachments.length);
-    await page.getByRole('button',{name:"Rotate Guest's video clockwise"}).click();
-    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),'90');
-    assert.equal(await page.locator('[data-tile="other"]').getAttribute('data-video-rotation'),'0');
+    // The quarter-turn control existed only for MoQ canvases; conference video has none.
+    assert.equal(await page.getByRole('button',{name:"Rotate Guest's video clockwise"}).count(),0,'no rotate control on conference video');
+    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),null);
     await page.evaluate(()=>{document.querySelector('[data-tile="guest"]').style.width='200px';});
     await page.waitForTimeout(50);
-    assert.equal(await page.locator('[data-tile="guest"]').getAttribute('data-video-rotation'),'90','resize must not rotate participant');
-    assert.equal(await page.evaluate(()=>window.attachments.length),before,'manual rotation/resize must not reconnect media');
-    await page.evaluate(()=>window.stageRoot.render([{...window.remoteTile,canvasPath:'generated/new-guest'}]));
-    await page.waitForFunction(()=>document.querySelector('[data-tile="guest"]')?.dataset.videoRotation==='0');
+    assert.equal(await page.evaluate(()=>window.attachments.length),before,'resize must not reconnect media');
+    assert.equal(await page.locator('[data-tile="guest"] video').evaluate(video=>video.srcObject===window.guestStream),true);
+    await page.evaluate(()=>window.stageRoot.render([{...window.remoteTile,videoStream:window.source.captureStream(1)}]));
+    await page.waitForFunction(()=>document.querySelector('[data-tile="guest"] video')?.srcObject!==window.guestStream);
     await page.evaluate(()=>window.stageRoot.unmount());
-    console.log('Production remote StageTile: all eight decoded frame pixel cases, per-participant rotation, resize stability, path reset, and attachment stability passed. No relay or live account used.');
+    console.log('Production remote StageTile: all eight decoded frame pixel cases on a conference <video>, no rotate control, resize stability, stream replacement, and attachment stability passed. No relay or live account used.');
     for (const frame of results.pipeline) {
       assert.equal(frame.rotation, 0); assert.equal(frame.flip, false);
       assert.equal(frame.rawClosed, true); assert.equal(frame.previousClosed, true);

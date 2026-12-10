@@ -19,6 +19,9 @@
  *   "invite_only"    — private room, no invite
  *   "ROOM_APP_ONLY"  — app-only room rejected a web client before minting a
  *                      peer token (the only ENFORCED capture-protection tier)
+ *   "room_media_upgrade" — the room runs on Fishjam WebRTC and this client has
+ *                      no WebRTC conference path, so it must open the room on
+ *                      the web (video_join_room)
  */
 
 export type SneakyLynkErrorReason =
@@ -30,6 +33,8 @@ export type SneakyLynkErrorReason =
   | "unauthorized"
   /** Web client refused a peer token for an app-only room. */
   | "app_only"
+  /** The room's media runs on the web conference this build cannot join. */
+  | "on_web"
   /** Event Lynk the host has not started yet. Not an error: a waiting room. */
   | "waiting_for_host"
   | "unknown";
@@ -96,6 +101,18 @@ export function classifySneakyLynkError(
       title: "This Lynk is app-only",
       body: "The host made this room app-only, so it can't be opened in a browser. Open it in the DVNT app to join.",
       ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  // The room is on Fishjam WebRTC and this build has no conference path.
+  // Retrying can never succeed, so the action opens the room in a browser.
+  if (detailReason === "room_media_upgrade") {
+    return {
+      reason: "on_web",
+      title: "This Lynk is on the web",
+      body: "It was started on the web, so this version of the app can't open it. Open it in your browser to join.",
+      ctaLabel: "Open in browser",
       rawMessage: raw,
     };
   }

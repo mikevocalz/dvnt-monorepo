@@ -349,3 +349,69 @@ test('latest ticket counter keeps seats across check-in/transfer and recomputes 
   });
   assert.deepEqual((await db.query('SELECT show_attendees FROM events WHERE id IN (2,3) ORDER BY id')).rows,[{show_attendees:false},{show_attendees:false}]);
 }));
+
+const optOutMigration = require('node:fs').readFileSync(require('node:path').join(
+  __dirname, '../apps/mobile/supabase/migrations/20261210033000_event_attendee_opt_out.sql',
+), 'utf8');
+
+test('ordinary organizer opt-out hides identities in every social read and preserves event, tickets and self RSVP', async () => run(async db => {
+  const before = (await db.query(rpcMetadata)).rows;
+  await db.exec(optOutMigration);
+  await db.exec(optOutMigration);
+  await aliasLegacyHome(db);
+  assert.deepEqual((await db.query(rpcMetadata)).rows,before);
+  await as(db,'authenticated','owner',async()=>{
+    assert.equal((await db.query('UPDATE events SET hide_attendees=true WHERE id=1 RETURNING id')).rows.length,1);
+  });
+  for (const reader of socialReaders) await as(db,reader?'authenticated':'anon',reader,async()=>{
+    assert.deepEqual(await call(db,'get_event_attendee_avatars(1)'),[]);
+    assert.deepEqual(await call(db,'get_event_attendee_page(1,24,0)'),[]);
+    const detail = await call(db,'get_event_detail(1,2)');
+    assert.equal(detail.event.hide_attendees,true);
+    assert.deepEqual(detail.attendees.avatars,[]);
+    assert.equal(detail.attendees.total,9);
+    assert.equal(detail.ticket_tiers[0].price_cents,1000);
+    for (const expression of [home10,home11,forYou]) {
+      const event=(await call(db,expression)).find(row=>row.id===1);
+      assert.ok(event,expression);
+      assert.equal(event.hide_attendees,true,expression);
+      assert.deepEqual(event.attendee_avatars,[],expression);
+      if ('friends_going' in event) assert.equal(event.friends_going,0);
+    }
+  });
+  await as(db,'authenticated','attendee',async()=>{
+    const own=(await db.query('SELECT user_id FROM event_rsvps WHERE event_id=1')).rows;
+    assert.ok(own.length>0);
+    assert.ok(own.every(r=>r.user_id==='attendee'));
+  });
+  for (const sub of ['owner','admin','editor']) await as(db,'authenticated',sub,async()=>{
+    assert.ok((await db.query('SELECT user_id FROM event_rsvps WHERE event_id=1')).rows.length>1);
+  });
+  await as(db,'authenticated','owner',async()=>{
+    await db.exec('UPDATE events SET hide_attendees=false WHERE id=1');
+  });
+  await as(db,'authenticated','attendee',async()=>{
+    assert.ok((await call(db,'get_event_attendee_avatars(1)')).length>0);
+    assert.deepEqual(await call(db,'get_event_attendee_avatars(2)'),[], 'protected default is unchanged');
+    assert.ok((await call(db,'get_event_attendee_avatars(4)')).length>0, 'prior protected opt-in preserved');
+  });
+}));
+
+test('opt-out authorizes accepted editors, not scanners/pending staff, and does not weaken the protected default', async () => run(async db => {
+  await db.exec(optOutMigration);
+  await as(db,'authenticated','admin',async()=>{
+    assert.equal((await db.query('UPDATE events SET hide_attendees=true WHERE id=1 RETURNING id')).rows.length,1);
+  });
+  for (const sub of ['scanner','pending']) await as(db,'authenticated',sub,async()=>{
+    await assert.rejects(db.exec('UPDATE events SET hide_attendees=false WHERE id=1'), {code:'42501'});
+  });
+  await as(db,'authenticated','editor',async()=>{
+    assert.equal((await db.query('UPDATE events SET hide_attendees=false WHERE id=1 RETURNING id')).rows.length,1);
+  });
+  await as(db,'authenticated','owner',async()=>{
+    await db.exec('UPDATE events SET hide_attendees=true WHERE id=4');
+  });
+  await as(db,'authenticated','attendee',async()=>{
+    assert.deepEqual(await call(db,'get_event_attendee_avatars(4)'),[]);
+  });
+}));

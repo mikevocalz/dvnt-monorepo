@@ -1,6 +1,7 @@
 name: Member checkout codes
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/supabase/functions/validate-promo-code/**'
       - 'apps/mobile/supabase/functions/guest-checkout/discounts-fixture.cjs'
@@ -24,8 +25,12 @@ on:
       - '.github/workflows/member-checkout-codes.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   member-code-contract:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 20

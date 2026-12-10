@@ -4,6 +4,7 @@ on:
     paths:
       - 'packages/app/features/sneaky-lynk/**'
       - 'packages/app/features/routes/screens/(protected)/sneaky-lynk/room/**'
+      - 'scripts/lib/**'
       - 'packages/app/lib/secure-capture/**'
       - 'packages/app/lib/web-chrome*'
       - 'packages/app/components/app-shell.web.tsx'
@@ -27,6 +28,7 @@ on:
       - 'scripts/test-lynk-native-moderation.cjs'
       - 'scripts/test-lynk-native-countdown.cjs'
       - 'scripts/test-lynk-native-stage-lifecycle.cjs'
+      - 'scripts/test-lynk-native-stage-views.cjs'
       - 'scripts/test-lynk-native-playback-ownership.cjs'
       - 'scripts/test-lynk-guest-gallery-dom.cjs'
       - 'scripts/test-lynk-stage-polish-dom.cjs'
@@ -35,6 +37,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   viewport-and-crowd:
     runs-on: ubuntu-24.04
@@ -66,6 +71,8 @@ jobs:
           fs.accessSync(browser.executablePath(), fs.constants.X_OK);'
           "$RUNNER_TEMP/lynk-layout/node_modules/@playwright/test" "chromium"
       - name: Native dock and crowd geometry
+        env:
+          LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-layout
         run: node --test packages/app/features/sneaky-lynk/ui/controls-layout.test.ts packages/app/features/sneaky-lynk/ui/native-stage-layout.test.ts
       - name: Web stacked and paginated guest geometry
         run: node --test packages/app/features/sneaky-lynk/ui/guest-gallery-layout.test.ts packages/app/features/sneaky-lynk/ui/stage-grid.test.ts
@@ -83,6 +90,7 @@ jobs:
           node scripts/test-lynk-stage-polish-dom.cjs
           node scripts/test-lynk-watermark-dom.cjs
           node scripts/test-lynk-shell-chrome.cjs
+          node scripts/test-lynk-room-wiring-dom.cjs
           node --test packages/app/lib/web-chrome.test.ts
           node -e "require('esbuild').buildSync({entryPoints:['packages/app/lib/secure-capture/useSecureCaptureGuard.test.ts'],bundle:true,platform:'node',format:'cjs',outfile:process.env.RUNNER_TEMP+'/lynk-capture-policy.cjs',nodePaths:[process.env.NODE_PATH]})"
           node --test "$RUNNER_TEMP/lynk-capture-policy.cjs"
@@ -95,7 +103,10 @@ jobs:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-layout
         run: |
           node scripts/test-lynk-native-stage-lifecycle.cjs
+          node scripts/test-lynk-native-stage-views.cjs
           node scripts/test-lynk-native-playback-ownership.cjs
+          node scripts/test-lynk-native-room-wiring-dom.cjs
+          node scripts/test-lynk-plan-screens-dom.cjs
       - name: Render real room, media tiles, panels and native controls
         env:
           NODE_PATH: ${{ runner.temp }}/lynk-layout/node_modules

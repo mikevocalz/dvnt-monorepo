@@ -2,11 +2,16 @@
  * Edge Function: video_leave_room
  * Marks a user as "left" in a video room, decrements participant_count,
  * and auto-ends the room if no active participants remain.
+ *
+ * In a Lynk room, only a leave that changed a membership row does any of
+ * that. A repeat leave, or a leave from someone who was not active, returns
+ * before touching counts, events, tokens or the room's open/ended state.
  */
 
 import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_shared/lynk-rtc-media.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
@@ -26,6 +31,7 @@ type ErrorCode =
   | "not_found"
   | "conflict"
   | "validation_error"
+  | "rate_limited"
   | "internal_error";
 
 interface ApiResponse<T = unknown> {
@@ -111,6 +117,22 @@ Deno.serve(async (req) => {
       return errorResponse("not_found", "Room not found");
     }
 
+    // Personal calls share this function and keep their earlier behaviour;
+    // the seat model (docs/adr/006-lynk-seat-model.md) covers Lynk rooms.
+    const isCall = room.room_kind === "call";
+
+    // Leaving is one call per session. A client retrying on a timer hits the
+    // in-memory limit, the same helper lynk-room-comment uses.
+    if (!isCall) {
+      const rl = checkRateLimit(`${userId}:${roomId}`, "video_leave_room", {
+        maxRequests: 10,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        return errorResponse("rate_limited", "Too many leave requests. Try again shortly.");
+      }
+    }
+
     if (room.status === "ended") {
       // Room already ended — nothing to do
       return jsonResponse({ ok: true, data: { left: true, roomEnded: true } });
@@ -131,28 +153,68 @@ Deno.serve(async (req) => {
       .eq("user_id", userId)
       .eq("status", "active");
 
-    const { data: left, error: leaveError } = rtc
-      ? await leave.select("rtc_peer_id").maybeSingle()
-      : { data: null, error: (await leave).error };
-    const provider = {
-      baseUrl: `https://fishjam.io/api/v1/connect/${Deno.env.get("FISHJAM_APP_ID")}`,
-      apiKey: Deno.env.get("FISHJAM_API_KEY") ?? "",
-    };
-    let rtcRevocationFailed = false;
-    if (rtc && left?.rtc_peer_id) {
-      const mediaRoom = await supabase.from("video_rooms").select("fishjam_room_id")
-        .eq("id", internalRoomId).maybeSingle();
-      rtcRevocationFailed = !!mediaRoom.error || !await revokeLynkRtcPeer(
-        provider, mediaRoom.data?.fishjam_room_id, left.rtc_peer_id,
-      );
-    }
+    const { data: left, error: leaveError } = await leave
+      .select("id, rtc_peer_id")
+      .maybeSingle();
     if (leaveError) {
       console.error(
         "[video_leave_room] Member update error:",
         leaveError.message,
       );
     }
+    if (leaveError && !isCall) {
+      return errorResponse("internal_error", "Could not leave the room. Try again.");
+    }
+    const provider = {
+      baseUrl: `https://fishjam.io/api/v1/connect/${Deno.env.get("FISHJAM_APP_ID")}`,
+      apiKey: Deno.env.get("FISHJAM_API_KEY") ?? "",
+    };
+    // Revoke the caller's media peer and record it, so a retry can tell a
+    // revoked peer from one whose revoke failed.
+    const revokePeer = async (memberId: number, peerId: string): Promise<boolean> => {
+      const mediaRoom = await supabase.from("video_rooms").select("fishjam_room_id")
+        .eq("id", internalRoomId).maybeSingle();
+      if (mediaRoom.error || !await revokeLynkRtcPeer(
+        provider, mediaRoom.data?.fishjam_room_id, peerId,
+      )) return false;
+      const { error: ackError } = await supabase.from("video_room_members")
+        .update({ rtc_revoked_at: new Date().toISOString() })
+        .eq("id", memberId).eq("rtc_peer_id", peerId);
+      return !ackError;
+    };
 
+    if (!left && !isCall) {
+      // No active membership changed, so nobody left: no recount, no event,
+      // no token revocation and no auto-end. The one thing a retry still does
+      // is finish a media revoke that failed on the first leave.
+      if (rtc) {
+        const { data: prior, error: priorError } = await supabase
+          .from("video_room_members")
+          .select("id, status, rtc_peer_id, rtc_revoked_at")
+          .eq("room_id", internalRoomId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (priorError) {
+          return errorResponse("internal_error", "Video disconnect could not be confirmed");
+        }
+        if (prior?.status === "left" && prior.rtc_peer_id && !prior.rtc_revoked_at &&
+            !await revokePeer(prior.id, prior.rtc_peer_id)) {
+          return errorResponse("internal_error", "Video disconnect could not be confirmed");
+        }
+      }
+      return jsonResponse({
+        ok: true,
+        data: {
+          left: false,
+          roomEnded: false,
+          remainingParticipants: room.participant_count ?? 0,
+        },
+      });
+    }
+    let rtcRevocationFailed = false;
+    if (rtc && left?.rtc_peer_id) {
+      rtcRevocationFailed = !await revokePeer(left.id, left.rtc_peer_id);
+    }
     // Recompute participant_count from actual active members
     const { data: activeCount } = await supabase.rpc(
       "count_active_participants",
@@ -218,10 +280,12 @@ Deno.serve(async (req) => {
         .eq("id", internalRoomId)
         .eq("status", "open"); // CAS guard
 
-      const { data: ended, error: endError } = rtc
-        ? await end.select("fishjam_room_id").maybeSingle()
-        : { data: null, error: (await end).error };
-      if (!endError && (!rtc || ended)) {
+      // Only the call whose update moved the room from open to ended reports
+      // the end and writes room_ended; a concurrent leave sees no row.
+      const { data: ended, error: endError } = await end
+        .select("id, fishjam_room_id")
+        .maybeSingle();
+      if (!endError && ended) {
         roomEnded = true;
         if (rtc) rtcRevocationFailed = !await closeLynkRtcRoom(provider, ended?.fishjam_room_id);
 

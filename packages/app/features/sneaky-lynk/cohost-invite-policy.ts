@@ -48,8 +48,10 @@ export function cohostInviteErrorMessage(error: unknown): string {
     return "You need an active admission ticket for this event before accepting its co-host invitation.";
   if (/event requires an invitation/i.test(message))
     return "Ask the event host to invite your account to the event before accepting its co-host invitation.";
+  if (/already has a co-host/i.test(message))
+    return "This Lynk already has a co-host. Your invitation is still pending until the host frees that seat.";
   if (/full|capacity/i.test(message))
-    return "This Lynk is full. Your invitation is still pending. Try again when a seat opens; a seat is not reserved.";
+    return "This Lynk is full. Your invitation is still pending. Try again when a seat opens.";
   if (/ended|no longer open/i.test(message))
     return "This Lynk has ended. Ask the host for a new invitation.";
   if (/already|answered|resolved/i.test(message))

@@ -30,3 +30,13 @@ test("maps upstream failures without leaking detail", async () => {
   assert.equal((await forwardSignaling(req(), env, async () => ({ status: 403 }))).status, 403);
   assert.equal((await forwardSignaling(req(), env, async () => { throw new Error("dns"); })).status, 502);
 });
+
+test("accepts the app's socket, which sends the ingress host as its origin", async () => {
+  const calls = [];
+  const res = await forwardSignaling(req(path, { Origin: "https://rtc.dvntapp.live" }), env, socket(calls));
+  assert.equal(res.status, 101);
+  assert.equal(calls[0][1].headers.Origin, "https://rtc.dvntapp.live");
+  for (const origin of ["http://rtc.dvntapp.live", "https://rtc.dvntapp.live.evil.test", "https://evil.test"]) {
+    assert.equal((await forwardSignaling(req(path, { Origin: origin }), env, socket(calls))).status, 403, origin);
+  }
+});

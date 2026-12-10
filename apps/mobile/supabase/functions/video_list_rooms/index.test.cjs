@@ -420,3 +420,12 @@ test('a Sneaky Lynk event that is private, hidden, unpublished, cancelled or not
     assert.deepEqual(await list(f, { discoveryVersion: 2 }), [], label);
   }
 });
+
+test('every listed room names its media transport so a client can tell which ones it can join', async () => {
+  const rows = await list(fixture({ tables: {
+    video_rooms: [room(1), room(2, { media_transport: 'fishjam-webrtc' }), room(3, { media_transport: 'moq' })],
+    video_room_members: [member(1), member(2, { room_id: 2 }), member(3, { room_id: 3 })],
+  } }));
+  const byId = Object.fromEntries(rows.map((row) => [row.id, row.mediaTransport]));
+  assert.deepEqual(byId, { 'room-1': 'moq', 'room-2': 'fishjam-webrtc', 'room-3': 'moq' });
+});

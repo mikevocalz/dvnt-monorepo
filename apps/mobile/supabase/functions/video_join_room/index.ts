@@ -91,14 +91,6 @@ function errorResponse(
   );
 }
 
-function generateJti(): string {
-  return crypto.randomUUID();
-}
-
-function shouldRecreateRoomForPeerFailure(status: number): boolean {
-  return status === 401 || status === 404 || status >= 500;
-}
-
 function normalizeAnonLabel(label?: string | null): string | null {
   if (!label) return null;
   const match = label.match(/anon(?:\s+lynk)?\s+(\d+)/i);
@@ -416,8 +408,15 @@ Deno.serve(async (req) => {
         });
       }
 
-      if (useRtc && (eventAccess.linked || !isWebClient || mediaTransportVersion !== 1)) {
-        return errorResponse("conflict", "Open this Lynk in the latest DVNT web app", { reason: "room_media_upgrade" });
+      // App and web both run the conference. A client that does not declare
+      // the conference path is an old build and would hold a token it cannot use.
+      if (useRtc && mediaTransportVersion !== 1) {
+        return errorResponse("conflict", "Update DVNT to join this Lynk", { reason: "room_media_upgrade" });
+      }
+      // Sneaky Lynk clients (version 1) run the conference only. A Lynk still
+      // on MoQ predates the switch and is treated as over for them.
+      if (!useRtc && mediaTransportVersion === 1) {
+        return errorResponse("conflict", "This Lynk has ended", { reason: "room_ended" });
       }
 
       // Capacity, membership and anonymous identity are ONE database
@@ -496,6 +495,18 @@ Deno.serve(async (req) => {
           reason: grant.reason === "pending" ? "room_media_pending" : "media_unavailable",
         });
       }
+      // The host joining an event's room starts the event, as on the MoQ path
+      // below. Runs only after the grant exists; a failure never costs the seat.
+      if (eventAccess.event && isEventHost) {
+        try {
+          const started = await startEventLynk(supabase, eventAccess.event, userId);
+          if (!started.ok) {
+            console.warn(`[video_join_room] host join did not start event ${eventAccess.event.id}: ${started.reason}`);
+          }
+        } catch (startErr) {
+          console.error("[video_join_room] host join start failed:", (startErr as Error).message);
+        }
+      }
       return jsonResponse({
         ok: true,
         data: {
@@ -529,261 +540,44 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Reuse existing Fishjam room if one exists; only create a new one if needed.
-    // CRITICAL: Creating a new room on every join puts each participant in a
-    // separate Fishjam room, breaking all calls with peer_join_failed.
-    let fishjamRoomId: string | null = room.fishjam_room_id || null;
-
-    async function createFishjamRoom(): Promise<string> {
-      const fishjamRoomUrl = `${fishjamBaseUrl}/room`;
-      console.log(
-        "[video_join_room] Creating Fishjam room at:",
-        fishjamRoomUrl,
-      );
-      const createRoomRes = await fetch(fishjamRoomUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${fishjamApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          maxPeers: room.max_participants,
-          videoCodec: "h264",
-        }),
-      });
-
-      if (!createRoomRes.ok) {
-        const errText = await createRoomRes.text();
-        console.error(
-          "[video_join_room] Fishjam room creation failed:",
-          createRoomRes.status,
-          errText,
-        );
-        throw new Error(
-          `Fishjam room creation failed (${createRoomRes.status}): ${
-            errText.slice(0, 200)
-          }`,
-        );
-      }
-
-      const fishjamRoom = await createRoomRes.json();
-      const newRoomId = fishjamRoom.data.room.id;
-      console.log("[video_join_room] Fishjam room created:", newRoomId);
-
-      // Persist Fishjam room ID so subsequent joiners reuse it
-      await supabase
-        .from("video_rooms")
-        .update({ fishjam_room_id: newRoomId })
-        .eq("id", internalRoomId);
-
-      return newRoomId;
-    }
-
-    // Create Fishjam room only if one doesn't exist yet
-    if (!fishjamRoomId) {
-      try {
-        fishjamRoomId = await createFishjamRoom();
-      } catch (e: any) {
-        return errorResponse("internal_error", e.message);
-      }
-    } else {
-      console.log(
-        "[video_join_room] Reusing existing Fishjam room:",
-        fishjamRoomId,
-      );
-    }
-
-    // Create peer in Fishjam and get token
-    const jti = generateJti();
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
-
-    // Fetch the joiner's profile BEFORE peer creation so we can pass
-    // metadata (username, displayName, avatar, role, userId) to Fishjam.
-    // Without this metadata, other peers see empty strings for this
-    // joiner's name and fall back to "Guest" — which is what users
-    // reported for hosts in particular. Fetched once here, reused at
-    // the bottom of the function for the userPayload response.
-    let joinerProfile: {
-      username?: string | null;
-      displayName?: string | null;
-      avatar?: string | null;
-    } = {};
+    // A MoQ Lynk. Sneaky Lynk clients run the conference only, so these rooms
+    // are refused to them above; what remains is admission for the Lynk Live
+    // route (/lynk/[roomId], open item D), whose media is MoQ and needs no
+    // Fishjam room. The per-join Fishjam room and peer this path used to
+    // create are gone: nothing read them, and two simultaneous first joins
+    // each created a room and overwrote video_rooms.fishjam_room_id.
+    let joinerProfile: { username?: string | null; avatar?: string | null } = {};
     if (!(anonymous && anonLabel)) {
       const { data: profile } = await supabase
         .from("users")
         .select("username, avatar:avatar_id(url)")
         .eq("auth_id", userId)
         .single();
-      const avatar = Array.isArray(profile?.avatar)
-        ? profile.avatar[0]
-        : profile?.avatar;
-      joinerProfile = {
-        username: profile?.username ?? null,
-        displayName: profile?.username ?? null,
-        avatar: avatar?.url ?? null,
-      };
+      const avatar = Array.isArray(profile?.avatar) ? profile.avatar[0] : profile?.avatar;
+      joinerProfile = { username: profile?.username ?? null, avatar: avatar?.url ?? null };
     }
 
-    const peerMetadata = anonymous && anonLabel
-      ? {
-        userId,
-        username: anonLabel,
-        displayName: anonLabel,
-        avatar: null,
-        role: memberRole,
-        isAnonymous: true,
-        anonLabel,
-      }
-      : {
-        userId,
-        username: joinerProfile.username,
-        displayName: joinerProfile.displayName,
-        avatar: joinerProfile.avatar,
-        role: memberRole,
-        isAnonymous: false,
-        anonLabel: null,
-      };
-
-    const createFishjamPeer = (targetRoomId: string) =>
-      fetch(`${fishjamBaseUrl}/room/${targetRoomId}/peer`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${fishjamApiKey}`,
-          "Content-Type": "application/json",
-        },
-        // NO `metadata` KEY. Fishjam's peer endpoint rejects it outright now:
-        //   {"type":"webrtc"}                     -> 201
-        //   {"type":"webrtc","options":{...}}     -> 201
-        //   {"type":"webrtc","metadata":{...}}    -> 400 "Invalid request structure"
-        // (probed directly against the live API, throwaway room, both platforms
-        // were failing on this.) It used to be accepted, which is why this line
-        // read the way it did — a silent breaking change on their side.
-        //
-        // Nothing is lost by dropping it: the CLIENT already sends the same
-        // fields as peerMetadata on joinRoom (use-video-call.ts — userId,
-        // username, avatar), which is where Fishjam wants peer metadata set.
-        // This body was redundant even before it became fatal.
-        body: JSON.stringify({ type: "webrtc" }),
-      });
-
-    let addPeerRes = await createFishjamPeer(fishjamRoomId);
-
-    // 401/404 means the persisted Fishjam room is stale. 5xx is treated the
-    // same way because we've seen peer creation fail against a corrupt room
-    // while room creation still succeeds; recreating the room lets new joins recover.
-    if (shouldRecreateRoomForPeerFailure(addPeerRes.status)) {
-      console.warn(
-        `[video_join_room] Fishjam peer returned ${addPeerRes.status} — recreating room and retrying`,
-      );
-      if (fishjamRoomId) {
-        try {
-          await fetch(`${fishjamBaseUrl}/room/${fishjamRoomId}`, {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${fishjamApiKey}` },
-          });
-        } catch (deleteErr) {
-          console.warn(
-            "[video_join_room] Failed to delete stale Fishjam room before recreate:",
-            deleteErr,
-          );
-        }
-      }
-      try {
-        fishjamRoomId = await createFishjamRoom();
-      } catch (e: any) {
-        return errorResponse("internal_error", e.message);
-      }
-
-      addPeerRes = await createFishjamPeer(fishjamRoomId);
-    }
-
-    if (!addPeerRes.ok) {
-      const errText = await addPeerRes.text();
-      console.error(
-        "[video_join_room] Fishjam peer creation failed:",
-        addPeerRes.status,
-        errText,
-      );
-      return errorResponse(
-        "internal_error",
-        `Fishjam peer failed (${addPeerRes.status}): ${errText.slice(0, 200)}`,
-      );
-    }
-
-    const peerData = await addPeerRes.json();
-    const { peer, token: fishjamToken } = peerData.data;
-
-    // Store token for revocation tracking
-    const { error: tokenError } = await supabase
-      .from("video_room_tokens")
-      .insert({
-        room_id: internalRoomId,
-        user_id: userId,
-        token_jti: jti,
-        expires_at: expiresAt.toISOString(),
-      });
-
-    if (tokenError) {
-      console.error(
-        "[video_join_room] Token storage error:",
-        tokenError.message,
-      );
-    }
-
-    // Log event
     await supabase.from("video_room_events").insert({
       room_id: internalRoomId,
       type: "member_joined",
       actor_id: userId,
-      payload: { role: memberRole, peerId: peer.id },
+      payload: { role: memberRole },
     });
 
-    // A host joining their own event room starts it, the way a Zoom meeting
-    // starts when the host joins. Same host rule and same lifecycle change as
-    // event-lynk-room "start", idempotent. It runs after the join has
-    // succeeded, so a failure here is logged and never costs the host a seat.
-    if (!isCall && eventAccess.event) {
+    // A host joining their own event room starts it. Runs after admission;
+    // a failure here is logged and never costs the host a seat.
+    if (eventAccess.event && isEventHost) {
       try {
-        if (isEventHost) {
-          const started = await startEventLynk(supabase, eventAccess.event, userId);
-          if (!started.ok) {
-            console.warn(`[video_join_room] host join did not start event ${eventAccess.event.id}: ${started.reason}`);
-          }
+        const started = await startEventLynk(supabase, eventAccess.event, userId);
+        if (!started.ok) {
+          console.warn(`[video_join_room] host join did not start event ${eventAccess.event.id}: ${started.reason}`);
         }
       } catch (startErr) {
         console.error("[video_join_room] host join start failed:", (startErr as Error).message);
       }
     }
 
-    // Build user payload for the response. For the anon case we use the
-    // anon label; otherwise reuse the profile we already fetched before
-    // peer creation (we pass it as Fishjam metadata so remote peers
-    // resolve a real username instead of falling back to "Guest").
-    let userPayload: Record<string, any>;
-    if (anonymous && anonLabel) {
-      userPayload = {
-        id: userId,
-        username: anonLabel,
-        displayName: anonLabel,
-        avatar: null,
-        isAnonymous: true,
-        anonLabel,
-      };
-    } else {
-      userPayload = {
-        id: userId,
-        username: joinerProfile.username,
-        displayName: joinerProfile.displayName,
-        avatar: joinerProfile.avatar,
-        isAnonymous: false,
-        anonLabel: null,
-      };
-    }
-
-    console.log(
-      `[video_join_room] User ${userId} joined room ${roomId} (anon=${anonymous})`,
-    );
-
+    const label = anonymous && anonLabel ? anonLabel : joinerProfile.username ?? null;
     return jsonResponse({
       ok: true,
       data: {
@@ -791,27 +585,20 @@ Deno.serve(async (req) => {
           id: room.uuid || room.id,
           internalId: room.id,
           title: room.title,
-          ...(isCall
-            ? {}
-            : { sweetSpicyMode: room.sweet_spicy_mode || "sweet" }),
-          // Exposed so a joined client can reflect the setting (e.g. a host
-          // badge). The disclosure chip does NOT read it — that is driven by
-          // live presence, and an app-only room simply never has a web peer.
+          sweetSpicyMode: room.sweet_spicy_mode || "sweet",
           appOnly: room.app_only === true,
-          // The server's session deadline. NULL = unlimited. The client's
-          // RoomTimer counts down to THIS rather than deriving a limit from
-          // created_at plus a constant it holds itself — same fact, one owner.
-          // Distinct from `expiresAt` below, which is the Fishjam token's life.
-          endsAt: isCall ? null : room.ends_at ?? null,
-          fishjamRoomId,
+          endsAt: room.ends_at ?? null,
+          mediaTransport: "moq",
         },
-        token: fishjamToken,
-        peer: {
-          id: peer.id,
-          role: memberRole,
+        peer: { role: memberRole },
+        user: {
+          id: userId,
+          username: label,
+          displayName: label,
+          avatar: anonymous && anonLabel ? null : joinerProfile.avatar ?? null,
+          isAnonymous: !!(anonymous && anonLabel),
+          anonLabel: anonymous && anonLabel ? anonLabel : null,
         },
-        user: userPayload,
-        expiresAt: expiresAt.toISOString(),
       },
     });
   } catch (err) {

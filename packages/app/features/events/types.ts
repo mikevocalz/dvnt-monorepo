@@ -18,6 +18,7 @@ export interface EventDetail {
   /** `video_rooms.uuid` of the Sneaky Lynk this event is hosted in. */
   lynkRoomId?: string | null;
   showAttendees?: boolean | null;
+  hideAttendees?: boolean;
   price: number;
   likes?: number;
   attendees: number;

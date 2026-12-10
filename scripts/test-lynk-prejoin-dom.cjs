@@ -2,14 +2,104 @@
 // Capture is synthetic; no account, permission prompt, camera, room or token.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const fs = require('node:fs');
 const {build} = require('esbuild');
 const {JSDOM} = require('jsdom');
 const root = path.resolve(__dirname, '..');
+const {openRoomWindow} = require('./lib/web-room-harness.cjs');
+
+// The web room's public entry: lookup, prejoin review, then admission. Server,
+// account and media are boundaries (scripts/lib/web-room-harness.cjs).
+async function roomEntryUsesServerModeAndCompletePreJoin() {
+  const fakeMedia = window => {
+    const requests = [];
+    Object.defineProperties(window.HTMLVideoElement.prototype,{
+      paused:{configurable:true,get(){return !this.playingFixture}},videoWidth:{configurable:true,get(){return this.playingFixture?320:0}},readyState:{configurable:true,get(){return this.playingFixture?2:0}}
+    });
+    window.HTMLVideoElement.prototype.play=function(){
+      this.playingFixture=true;
+      this.dispatchEvent(new window.Event('playing'));
+      return Promise.resolve();
+    };
+    const stream = () => { const track = new window.EventTarget(); Object.assign(track, {kind:'video', readyState:'live', muted:false, enabled:true, stops:0, stop(){this.stops++;this.readyState='ended'}, getSettings:()=>({})}); return Object.assign(new window.MediaStream(), {track, getTracks:()=>[track], getVideoTracks:()=>[track], getAudioTracks:()=>[]}); };
+    Object.defineProperty(window.navigator, 'mediaDevices', {configurable:true, value:{enumerateDevices:async()=>[], addEventListener(){}, removeEventListener(){},
+      getUserMedia:constraints=>{const s=stream();requests.push({constraints,stream:s});return Promise.resolve(s)}}});
+    return requests;
+  };
+  const enter = async ({search, lookupHasVideo}) => {
+    const h = await openRoomWindow();
+    const requests = fakeMedia(h.window);
+    h.f.search = search; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo: lookupHasVideo};
+    h.f.renderScreen();
+    await h.waitFor(() => h.button('Join Lynk'), 'prejoin did not appear');
+    return {h, requests};
+  };
+  // The server says audio-only while the link claims video: the room is audio-only.
+  {
+    const {h} = await enter({search:'hasVideo=1', lookupHasVideo:false});
+    try {
+      assert.match(h.text(), /An audio-only room\. Your camera stays off\./, 'server audio-only mode wins over hasVideo=1');
+      assert.equal(h.button('Turn camera on'), undefined, 'no camera choice in an audio-only room');
+      await h.click('Join Lynk');
+      await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
+      assert.equal(h.button('Cam off. Turn camera on'), undefined, 'the room has no camera control either');
+      assert.ok(h.f.callsOf('setCameraEnabled').every(([, value]) => value === false), 'the room never opens the camera');
+      assert.deepEqual(h.errors, []);
+    } finally { await h.close(); }
+  }
+  // The server says video while the link claims audio-only: the room has video.
+  {
+    const {h, requests} = await enter({search:'hasVideo=0', lookupHasVideo:true});
+    try {
+      assert.match(h.text(), /Check your camera and choose how you arrive\./, 'server video mode wins over hasVideo=0');
+      await h.click('Turn camera on');
+      await h.waitFor(() => /Camera ready/.test(h.text()), 'camera preview did not start playing');
+      // Anonymous was chosen at review time, so admission must carry it.
+      await h.click('Join anonymously');
+      await h.click('Join Anonymously');
+      await h.waitFor(() => h.f.joins.length === 1, 'join was not requested');
+      assert.equal(h.f.joins[0].anonymous, true, 'the reviewed anonymous choice reaches admission');
+      assert.equal(requests[0].stream.track.stops, 1, 'prepareJoin stops the preview before the room takes over');
+      await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
+      assert.ok(h.button('Cam off. Turn camera on'), 'the room has a camera control');
+      assert.deepEqual(h.plain(h.f.callsOf('setCameraEnabled')[0]), ['setCameraEnabled', true], 'the reviewed camera choice opens the camera once publishing starts');
+    } finally { await h.close(); }
+  }
+  // A verification that finishes after the person went back must not join.
+  {
+    const {h} = await enter({search:'', lookupHasVideo:true});
+    try {
+      h.f.deferVerify = true;
+      await h.click('Join Lynk');
+      assert.equal(h.f.pendingVerify.length, 1, 'Join waits for the verified-account gate');
+      assert.equal(h.f.joins.length, 0);
+      await h.click('Back');
+      assert.deepEqual(h.plain(h.f.routes), ['/feed/messages?tab=lynk']);
+      h.f.pendingVerify.shift()();
+      await h.settle(30);
+      assert.equal(h.f.joins.length, 0, 'a stale verification never admits');
+      assert.notEqual(h.f.uiStore.getState().phase, 'joining', 'a stale verification never starts joining');
+    } finally { await h.close(); }
+  }
+  // A verification that finishes after the anonymity choice changed must not join with the old choice.
+  {
+    const {h} = await enter({search:'', lookupHasVideo:true});
+    try {
+      h.f.deferVerify = true;
+      await h.click('Join Lynk');
+      await h.click('Join anonymously');
+      h.f.pendingVerify.shift()();
+      await h.settle(30);
+      assert.equal(h.f.joins.length, 0, 'the earlier named Join is dropped after the choice changed');
+      h.f.deferVerify = false;
+      await h.click('Join Anonymously');
+      await h.waitFor(() => h.f.joins.length === 1);
+      assert.equal(h.f.joins[0].anonymous, true);
+    } finally { await h.close(); }
+  }
+}
+
 (async () => {
-  const source = fs.readFileSync(path.join(root,'packages/app/features/sneaky-lynk/screens/room.web.tsx'),'utf8');
-  assert.match(source, /roomSnapshot\?\.hasVideo \?\? \(hasVideoParam !== "0"\)/, 'server audio/video mode wins over URL');
-  assert.match(source, /completePreJoin\(\{ anonymous, isCurrent: isCurrentEntry, prepareJoin \}\)/);
+  await roomEntryUsesServerModeAndCompletePreJoin();
   const result = await build({stdin:{resolveDir:root,loader:'tsx',contents:`
     import React,{StrictMode} from 'react';import {createRoot} from 'react-dom/client';
     import {completePreJoin} from './packages/app/features/sneaky-lynk/session/complete-prejoin';

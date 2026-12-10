@@ -165,13 +165,15 @@ export const videoApi = {
   async joinRoom(
     roomId: string,
     anonymous = false,
-    options?: { isCurrent?: () => boolean },
+    options?: { isCurrent?: () => boolean; mediaTransportVersion?: 1 },
   ): Promise<ApiResponse<JoinRoomResponse>> {
     return callEdgeFunction<JoinRoomResponse>("video_join_room", {
       roomId,
       anonymous,
       platform: Platform.OS,
-    }, options);
+      // Declares the conference path; without it a fishjam-webrtc room refuses.
+      ...(options?.mediaTransportVersion ? { mediaTransportVersion: options.mediaTransportVersion } : {}),
+    }, { isCurrent: options?.isCurrent });
   },
 
   /**
@@ -372,7 +374,7 @@ export const videoApi = {
         username: profile?.username,
         displayName: (profile as any)?.first_name || profile?.username,
         avatar: profile?.avatar?.url,
-        // Needed to derive the MoQ peer id — see `lynk-participants.ts`.
+        // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
       };

@@ -1,9 +1,83 @@
 /** Production native stage + roster/action sheets; native UI/SDK adapters only. */
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const fs = require("node:fs");
 const deps = [process.env.LYNK_PROBE_DEPS || process.cwd()];
 const resolve = (n) => require.resolve(n, { paths: deps });
+const { renderNativeRoom } = require("./lib/lynk-native-room-fixture.cjs");
+
+/**
+ * The production native route wires the stage, roster, action sheet and
+ * bulk control to the local member's server role. Rendered through the real
+ * route with SDK/API fakes; each check presses the control a person would.
+ */
+async function productionRouteModeration() {
+  const tile = (h, name) => h.node.querySelector(`[aria-label^="${name},"]`);
+  const sheet = (h) => h.node.querySelector('[role="dialog"]');
+  const roster = (h) => h.node.querySelector("[data-modal]");
+  const enter = async (role) => {
+    const h = await renderNativeRoom({ role });
+    await h.joinFromPrejoin();
+    assert.ok(tile(h, "Person 3"), "admitted room shows the stage");
+    return h;
+  };
+
+  // The real VideoTile forwards long-press to the stage action for every
+  // moderator role, and the route supplies the SDK role as the actor role.
+  for (const role of ["host", "co-host", "moderator"]) {
+    const h = await enter(role);
+    try {
+      await h.longPress(tile(h, "Person 3"));
+      assert.ok(h.byLabel("Mute Person 3", sheet(h)), `${role}: long-press on a tile opens participant actions`);
+      assert.equal(!!h.byLabel("Make Person 3 a co-host", sheet(h)), role === "host", `${role}: role changes stay host-only`);
+      assert.equal(!!h.byLabel("Mute all participants"), role === "host", `${role}: bulk microphone control is host-only`);
+      await h.click(h.byLabel("Mute Person 3", sheet(h)));
+      assert.deepEqual(h.r.dispatched.at(-1), { method: "mutePeer", params: { roomId: h.ROOM_ID, targetUserId: "guest-3" } });
+    } finally { await h.close(); }
+  }
+  {
+    const h = await enter("participant");
+    try {
+      assert.equal(tile(h, "Person 3").__rn.onLongPress, undefined, "participants get no stage action");
+      assert.equal(h.byLabel("Mute all participants"), null);
+      await h.click(h.byLabel("View 5 people in the room"));
+      assert.equal(h.byLabel("Mute Person 3", roster(h)), null, "participants get no roster moderation");
+    } finally { await h.close(); }
+  }
+
+  // The open action sheet follows the live roster: a role change updates the
+  // offered actions and a departure closes the sheet.
+  {
+    const h = await enter("host");
+    try {
+      await h.longPress(tile(h, "Person 3"));
+      await h.setRoom({ participants: h.r.participants.map((p) => p.userId === "guest-3" ? { ...p, role: "co-host" } : p) });
+      assert.equal(h.byLabel("Make Person 3 a co-host", sheet(h)), null, "a promoted target is no longer offered promotion");
+      assert.ok(h.byLabel("Remove co-host from Person 3", sheet(h)), "the sheet offers the action for the target's live role");
+      await h.setRoom({ participants: h.r.participants.filter((p) => p.userId !== "guest-3") });
+      assert.equal(sheet(h), null, "departed target closes the action sheet");
+    } finally { await h.close(); }
+  }
+
+  // Terminal actors lose every moderation surface: ejected by the server, or
+  // the SDK reporting the room ended while the screen is still mounted.
+  for (const terminal of [{ isEjected: true }, { room: { id: "11111111-2222-4333-8444-555555555555", status: "ended", title: "Friday Lynk", isPublic: true } }]) {
+    const h = await enter("host");
+    try {
+      await h.longPress(tile(h, "Person 3"));
+      assert.ok(sheet(h), "action sheet open before the terminal change");
+      await h.setRoom(terminal);
+      const label = terminal.isEjected ? "ejected" : "ended";
+      assert.equal(sheet(h), null, `${label}: open action sheet closes`);
+      assert.equal(tile(h, "Person 3").__rn.onLongPress, undefined, `${label}: stage tiles stop opening actions`);
+      await h.click(h.byLabel("View 5 people in the room"));
+      assert.ok(roster(h), `${label}: the roster itself still opens`);
+      assert.equal(h.byLabel("Mute Person 3", roster(h)), null, `${label}: roster moderation is gone`);
+      assert.equal(h.byLabel("Remove Person 3 from the room", roster(h)), null);
+    } finally { await h.close(); }
+  }
+  console.log("PASS native production route: long-press actions per role, host-only role changes and bulk mute, live target reconciliation, no moderation after eject or room end.");
+}
+
 (async () => {
   const { Window } = await import(resolve("happy-dom"));
   const window = new Window();
@@ -58,9 +132,10 @@ const resolve = (n) => require.resolve(n, { paths: deps });
         export const Pressable=({children,onPress,accessibilityLabel,disabled,accessibilityState})=><div role="button" aria-label={accessibilityLabel} aria-disabled={disabled||undefined} aria-busy={accessibilityState?.busy} onClick={disabled?undefined:onPress}>{children}</div>;
         export const TextInput=({value,onChangeText,accessibilityLabel,placeholder})=><input aria-label={accessibilityLabel} placeholder={placeholder} value={value} onInput={event=>onChangeText(event.currentTarget.value)}/>;
         export const Alert={alert:(title,message,buttons)=>f.alerts.push({title,message,buttons})};
+        export const AccessibilityInfo={announceForAccessibility:(message)=>(f.announcements||(f.announcements=[])).push(message)};
         export const BackHandler={addEventListener:(_,listener)=>{f.backListeners.add(listener);return {remove:()=>f.backListeners.delete(listener)}}};
         export const Modal=({visible,children})=>visible?<div role="dialog">{children}</div>:null;
-        export const StyleSheet={create:x=>x,absoluteFill:{},absoluteFillObject:{}};export const useWindowDimensions=()=>({width:390,height:844});
+        export const StyleSheet={create:x=>x,absoluteFill:{},absoluteFillObject:{}};export const Platform={OS:'android'};export const useWindowDimensions=()=>({width:390,height:844});
       `
                   : n === "react-native-reanimated"
                     ? `import {View} from 'react-native';const animation={delay:()=>animation,duration:()=>animation,springify:()=>animation,damping:()=>animation};export const FadeInDown=animation;export default {View};`
@@ -69,7 +144,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
                       : n === "react-native-moq"
                         ? `export const useVideoPlayer=()=>{throw new Error('No live broadcast is allowed in moderation geometry fixture')};`
                         : n === "lucide-react-native"
-                          ? `export const Users=()=>null,Mic=Users,MicOff=Users,Crown=Users,Hand=Users,UserMinus=Users,X=Users,EyeOff=Users,Shield=Users;`
+                          ? `export const Users=()=>null,Mic=Users,MicOff=Users,Crown=Users,Hand=Users,UserMinus=Users,X=Users,EyeOff=Users,Shield=Users,Check=Users,Scan=Users;`
                           : n === "expo-router"
                             ? `export const useRouter=()=>({push:()=>{}});`
                             : n === "@gorhom/bottom-sheet"
@@ -102,6 +177,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
     selected = null,
     events = [],
     rosterVisible = true;
+  const wholePictureIds = new Set();
   const render = () =>
     React.act(async () => {
       const actor = participants.find((p) => p.isLocal);
@@ -153,6 +229,9 @@ const resolve = (n) => require.resolve(n, { paths: deps });
               selected = null;
               events.push(["close"]);
             },
+            wholePicture: target?.isCameraOn
+              ? { on: wholePictureIds.has(target.id), onToggle: () => { events.push(["whole-picture", target.id]); wholePictureIds.add(target.id); } }
+              : undefined,
           }),
         ),
       );
@@ -282,43 +361,40 @@ const resolve = (n) => require.resolve(n, { paths: deps });
       assert.equal(dialog(), null, "departed target clears stale actions");
     }
   }
-  const tile = fs.readFileSync(
-    path.join(rootPath, ui, "VideoGrid.tsx"),
-    "utf8",
-  );
-  assert.match(
-    tile,
-    /onLongPress=\{onPress\}/,
-    "real VideoTile forwards the stage action without a host gate",
-  );
-  const screen = fs.readFileSync(
-    path.join(
-      rootPath,
-      "packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx",
-    ),
-    "utf8",
-  );
-  assert.match(
-    screen,
-    /onParticipantPress=\{\s*isRoomModerator\(moderationRole\)/,
-    "production route passes capability-specific handler",
-  );
-  assert.match(
-    screen,
-    /actorRole=\{moderationRole\}/,
-    "production route supplies server role",
-  );
-  assert.match(
-    screen,
-    /allParticipants\.find\(\s*\(member\) => member\.id === actionTarget\?\.id,?\s*\)/,
-    "production route reconciles selected target",
-  );
-  assert.match(
-    screen,
-    /onMuteAll=\{isHost \? handleToggleMuteAll : undefined\}/,
-    "bulk control remains host-only",
-  );
-  assert.match(screen, /videoRoom\.isEjected \|\| videoRoom\.room\?\.status === "ended"\s*\? null/, "terminal actors lose moderation UI");
+  // WS-2: any viewer can open a camera-on tile for "Show whole picture", and
+  // sees no moderator rows unless their role allows them.
+  const beforeWholePicture = participants;
+  for (const role of ["participant", "host"]) {
+    wholePictureIds.clear();
+    participants = [
+      { id: "me", user: { id: "me", username: "Person 0" }, role, isLocal: true, isCameraOn: true, isMicOn: true },
+      { id: "guest-1", user: { id: "guest-1", username: "Person 1" }, role: role === "host" ? "participant" : "host", isLocal: false, isCameraOn: true, isMicOn: true },
+      { id: "guest-2", user: { id: "guest-2", username: "Person 2" }, role: "participant", isLocal: false, isCameraOn: true, isMicOn: true },
+      { id: "guest-3", user: { id: "guest-3", username: "Person 3" }, role: "participant", isLocal: false, isCameraOn: false, isMicOn: true },
+    ];
+    selected = null;
+    events = [];
+    rosterVisible = false;
+    await render();
+    assert.equal(node.querySelector('[data-tile="guest-2"]').disabled, false, `${role}: a camera-on tile opens for everyone`);
+    assert.equal(node.querySelector('[data-tile="me"]').disabled, false, `${role}: your own camera-on tile opens too`);
+    assert.equal(node.querySelector('[data-tile="guest-3"]').disabled, role !== "host", `${role}: a camera-off tile opens only for a moderator`);
+    await click(node.querySelector('[data-tile="guest-2"]'));
+    await render();
+    const item = button("Show whole picture", dialog());
+    assert.ok(item, `${role}: the sheet offers Show whole picture`);
+    assert.equal(!!button("Mute Person 2", dialog()), role === "host", `${role}: moderator rows follow the role`);
+    await click(item);
+    assert.ok(events.some((e) => e[0] === "whole-picture" && e[1] === "guest-2"));
+    assert.ok(events.some((e) => e[0] === "close"), "choosing it closes the sheet");
+    assert.equal(nativeEvents.announcements?.at(-1), "Showing Person 2's whole picture", "the closed sheet still says what changed");
+  }
+  participants = beforeWholePicture;
+  selected = null;
+  events = [];
+  rosterVisible = true;
+  await render();
+
   participants = participants.map(p => p.isLocal ? {...p, role:undefined} : p);
   selected = "guest-2";
   await render();
@@ -503,6 +579,7 @@ const resolve = (n) => require.resolve(n, { paths: deps });
   assert.equal(nativeEvents.backListeners.size, 0, "unmount removes the Back listener");
   delete global.__nativeModeration;
   await window.happyDOM.close();
+  await productionRouteModeration();
   console.log(
     "PASS native production stage/roster/action sheets: 30-member fixtures, native FIFO/anonymity, deferred confirmation guards, discoverable co-host options, 4 actor roles, target hierarchy, co-host actions, consent copy, realtime role changes, stale target cleanup, anonymous-safe search, removal cancel/confirm, Android Back and listener cleanup. Native UI/SDK boundaries adapted.",
   );

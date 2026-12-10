@@ -100,7 +100,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
               onPlaying={event => { if (isPreviewPlaying(event.currentTarget, stream)) setPlayback({ stream, state: "playing" }); }}
               onPause={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}
               onError={event => { if (event.currentTarget.srcObject === stream) setPlayback({ stream, state: "blocked" }); }}
-              className="absolute inset-0 h-full w-full object-contain" style={{ transform: "scaleX(-1)" }} /> : null}
+              className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} /> : null}
             {!cameraReady ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#0D1019]/90 px-6 pb-6 text-center">
                 <span aria-hidden="true" className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-white/70">

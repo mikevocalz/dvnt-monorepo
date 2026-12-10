@@ -18,7 +18,8 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
       captureError: null, error: null, retryCapture() {}, goLive: async () => {},
       setCameraEnabled() {}, setMicEnabled() {}, end() {} },
     response: () => ({ ok: true, data: {
-      room: { id: 'room', title: 'Room', endsAt: null }, peer: { id: 'peer', role: 'participant' },
+      room: { id: 'room', title: 'Room', endsAt: null, mediaTransport: 'fishjam-webrtc', fishjamAppId: 'fj-app' },
+      token: 'peer-token', peer: { id: 'peer', role: 'participant' },
       user: { id: 'member', username: 'Anonymous 42', isAnonymous: true, anonLabel: 'Anonymous 42' },
     } }),
   };
@@ -28,15 +29,15 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
     bundle: true, write: false, platform: 'node', format: 'cjs',
     plugins: [{ name: 'admission-boundaries', setup(build) {
       build.onResolve({ filter: /^(react|zustand)$/ }, ({ path: p }) => ({ path: resolve(p), external: true }));
-      build.onResolve({ filter: /^(react-native|.*useLynkBroadcast\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({ path: p }) => ({ path: p, namespace: 'admission-fake' }));
+      build.onResolve({ filter: /^(react-native|.*useLynkConference\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({ path: p }) => ({ path: p, namespace: 'admission-fake' }));
       build.onLoad({ filter: /.*/, namespace: 'admission-fake' }, ({ path: p }) => ({ loader: 'js', contents:
         p === 'react-native' ? `export const AppState={addEventListener(){return {remove(){}}}};` :
         p.endsWith('auth-store') ? `export const useAuthStore=s=>s({user:{id:globalThis.__nativeAdmission.owner,authId:globalThis.__nativeAdmission.owner}});` :
         p.endsWith('audioSession') ? `export const audioSession={setMicMuted(){}};` :
-        p.endsWith('useLynkBroadcast.native') ? `export const useLynkBroadcast=(room,canPublish)=>{const f=globalThis.__nativeAdmission;f.mediaRoom=room;f.canPublish=canPublish;return f.media};` :
+        p.endsWith('useLynkConference.native') ? `const remote=new Map();export const useLynkConference=o=>{const f=globalThis.__nativeAdmission;const probe=globalThis.__conferenceProbe;if(probe){probe.grant=o.grant;probe.canPublish=o.canPublish;}f.mediaRoom=o.grant?'room':undefined;f.canPublish=o.canPublish;return {...f.media,isFrontCamera:true,flip:async()=>{},remote,localStream:null};};` :
         p === '../useRoomLifecycle' ? `export const useRoomLifecycle=options=>({notifyEnded:options.onEnded});` :
         `const f=globalThis.__nativeAdmission;export const videoApi={
-          joinRoom:async(room,anonymous)=>{f.joins.push({room,anonymous});return f.pending?await f.pending:f.response()},
+          joinRoom:async(room,anonymous,options)=>{f.joins.push({room,anonymous,transportVersion:options&&options.mediaTransportVersion});return f.pending?await f.pending:f.response()},
           subscribeToRoomEvents:()=>()=>{},subscribeToMembers:()=>()=>{},
           kickUser:async()=>({ok:true}),banUser:async()=>({ok:true}),endRoom:async()=>({ok:true})};`
       }));
@@ -101,6 +102,25 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
     await act(async () => { request.resolve(f.response()); assert.equal(await joining, false); });
     assert.equal(current.isAdmitted, false, 'late response after Leave cannot reopen admission');
     assert.equal(f.canPublish, false);
+    // The conference receives its grant only after admission.
+    const probe = global.__conferenceProbe = {};
+    f.pending = null;
+    const user = { id: 'member', username: 'Anonymous 42', isAnonymous: true, anonLabel: 'Anonymous 42' };
+    f.response = () => ({ ok: true, data: { room: { id: 'room', title: 'Room', endsAt: null,
+      mediaTransport: 'fishjam-webrtc', fishjamAppId: 'fj-app' }, token: 'peer-token', peer: { id: 'fj-peer', role: 'participant' }, user } });
+    await render();
+    assert.equal(probe.grant, null, 'no grant before admission');
+    await act(async () => assert.equal(await current.join({ isCurrent: () => true }), true));
+    assert.equal(f.joins.at(-1).transportVersion, 1, 'the app declares its conference path');
+    assert.deepEqual(probe.grant, { appId: 'fj-app', token: 'peer-token', peerId: 'fj-peer' });
+    assert.equal(probe.canPublish, true);
+    await act(() => current.leave());
+    assert.equal(probe.grant, null, 'leaving takes the grant away from the conference');
+    f.response = () => ({ ok: true, data: { room: { id: 'room', title: 'Room', endsAt: null, mediaTransport: 'fishjam-webrtc' },
+      token: 'peer-token', peer: { id: 'fj-peer', role: 'participant' }, user } });
+    await act(async () => assert.equal(await current.join({ isCurrent: () => true }), false));
+    assert.equal(probe.grant, null, 'a conference grant without its app id is refused');
+    delete global.__conferenceProbe;
     console.log('PASS: native guarded admission blocks capture before admission, rejects cancelled success, awaits stale membership cleanup, preserves anonymity, rejects account-switch/leave responses and suppresses stale errors. No live API or physical-device test.');
   } finally {
     await act(() => root.unmount());

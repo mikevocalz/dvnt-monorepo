@@ -1,6 +1,7 @@
 name: Web social interactions
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "packages/app/features/create/create-post.web.tsx"
       - "packages/app/features/home/screen.web.tsx"
@@ -58,8 +59,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   social-contracts:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 12
