@@ -1,5 +1,6 @@
 "use client";
 import { defaultTicketTypeName, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
+import { downloadIcs } from "@dvnt/app/lib/calendar/download-ics.web";
 
 /**
  * Ticket Detail — web (port of native `app/(protected)/ticket/[id].tsx`).
@@ -426,36 +427,14 @@ export function TicketDetailScreen() {
 
   // ── Calendar (download .ics) ──
   const handleCalendar = useCallback(() => {
-    if (!ticket?.eventDate) return;
-    const start = new Date(ticket.eventDate);
-    if (Number.isNaN(start.getTime())) return;
-    const end = new Date(start.getTime() + 3 * 60 * 60 * 1000);
-    const fmt = (d: Date) =>
-      d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-    const ics = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "PRODID:-//DVNT//Ticket//EN",
-      "BEGIN:VEVENT",
-      `UID:${ticket.id}@dvnt`,
-      `DTSTAMP:${fmt(new Date())}`,
-      `DTSTART:${fmt(start)}`,
-      `DTEND:${fmt(end)}`,
-      `SUMMARY:${ticket.eventTitle || "DVNT Event"}`,
-      ticket.eventLocation ? `LOCATION:${ticket.eventLocation}` : "",
-      "END:VEVENT",
-      "END:VCALENDAR",
-    ]
-      .filter(Boolean)
-      .join("\r\n");
-    const blob = new Blob([ics], { type: "text/calendar" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(ticket.eventTitle || "event").replace(/\s+/g, "-")}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("success", "Calendar", "Event downloaded to your calendar");
+    if (!ticket) return;
+    const downloaded = downloadIcs({
+      uid: `${ticket.id}@dvnt`,
+      title: ticket.eventTitle || "DVNT Event",
+      startsAt: ticket.eventDate,
+      location: ticket.eventLocation,
+    });
+    if (downloaded) showToast("success", "Calendar", "Event downloaded to your calendar");
   }, [ticket, showToast]);
 
   // ── Transfer (send) — search + initiate ──

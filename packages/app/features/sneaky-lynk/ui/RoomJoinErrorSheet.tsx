@@ -54,6 +54,7 @@ function iconFor(reason: SneakyLynkErrorReason, color: string) {
     case "room_full":
       return <Users {...common} />;
     case "room_ended":
+    case "too_early":
       return <Clock {...common} />;
     case "rate_limited":
       return <AlertCircle {...common} />;

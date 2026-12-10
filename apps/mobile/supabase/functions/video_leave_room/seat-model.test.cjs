@@ -12,7 +12,7 @@ const transpile = (file) => ts.transpileModule(fs.readFileSync(file, 'utf8'), {
 const code = transpile(`${__dirname}/index.ts`);
 const rateLimitCode = transpile(`${__dirname}/../_shared/rate-limit.ts`);
 
-function fixture({ roomKind = 'lynk', members, participantCount = 2, transport = 'moq' } = {}) {
+function fixture({ roomKind = 'lynk', members, participantCount = 2, transport = 'moq', heldOpen = false } = {}) {
   const state = {
     actor: 'guest', trace: [], revokes: [], revokeResults: [], closes: [], beforeRoomEnd: null,
     tables: {
@@ -63,6 +63,12 @@ function fixture({ roomKind = 'lynk', members, participantCount = 2, transport =
     },
     rpc: async (name, input) => {
       state.trace.push(`rpc:${name}`);
+      // lynk_event_room_held_open is tested against real migrations in
+      // scripts/test-sneaky-lynk-event-seats.cjs; here it is scripted.
+      if (name === 'lynk_event_room_held_open') {
+        assert.deepEqual(input, { p_room_id: 5 });
+        return heldOpen === 'error' ? { data: null, error: { message: 'offline' } } : { data: heldOpen, error: null };
+      }
       assert.equal(name, 'count_active_participants');
       return {
         data: state.tables.video_room_members.filter((m) => m.room_id === input.p_room_id && m.status === 'active').length,
@@ -205,4 +211,18 @@ test('a failed media revoke is retried by the next leave, then not again', async
 
   await room.leave('guest');
   assert.equal(room.state.revokes.length, 2, 'a recorded revoke is not repeated');
+});
+
+test('a Sneaky Lynk event room stays open before its scheduled end when the last host leaves', async () => {
+  for (const heldOpen of [true, 'error']) {
+    const room = fixture({ heldOpen });
+    const result = await room.leave('host');
+    assert.equal(result.ok, true);
+    assert.equal(result.data.roomEnded, false, String(heldOpen));
+    assert.equal(room.state.tables.video_rooms[0].status, 'open');
+    assert.equal(room.state.tables.video_room_events.some((e) => e.type === 'room_ended'), false);
+    assert.ok(room.state.trace.includes('rpc:lynk_event_room_held_open'));
+  }
+  const ordinary = fixture({ heldOpen: false });
+  assert.equal((await ordinary.leave('host')).data.roomEnded, true, 'other rooms still end when no host is left');
 });

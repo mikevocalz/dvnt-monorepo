@@ -6,6 +6,7 @@
  * decide what to SHOW.
  */
 import type { EventRole } from "./event-role";
+import type { EventLynkState } from "../api/event-lynk";
 
 /**
  * How often a guest in the waiting room heartbeats "wait", and how often a
@@ -35,6 +36,37 @@ export const EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN = 15;
 /** events.cancel_reason of a no-show cancellation. Mirrors HOST_NO_SHOW_REASON. */
 export const EVENT_LYNK_HOST_NO_SHOW_REASON =
   "The host did not start this Sneaky Lynk within 15 minutes of its start time.";
+
+/** events.cancel_reason when the Lynk ended in its first 10 minutes and was not restarted. */
+export const EVENT_LYNK_ENDED_EARLY_REASON =
+  "The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.";
+
+export type EventLynkHostNoShowKind = "no_start" | "ended_early";
+
+/** Which automatic refund cancelled the event, or null for any other reason. */
+export function eventLynkHostNoShowKind(cancelReason: string | null | undefined): EventLynkHostNoShowKind | null {
+  if (cancelReason === EVENT_LYNK_HOST_NO_SHOW_REASON) return "no_start";
+  if (cancelReason === EVENT_LYNK_ENDED_EARLY_REASON) return "ended_early";
+  return null;
+}
+
+/** Minutes before the start time a host may start a Sneaky Lynk event. */
+export const EVENT_LYNK_EARLY_START_MIN = 15;
+
+/** The earliest a host may start: the start time minus EVENT_LYNK_EARLY_START_MIN. */
+export function eventLynkOpensAt(startsAt: string | null | undefined): string | null {
+  const start = Date.parse(startsAt ?? "");
+  return Number.isFinite(start) ? new Date(start - EVENT_LYNK_EARLY_START_MIN * 60_000).toISOString() : null;
+}
+
+export function isEventLynkTerminalState(state: EventLynkState | null | undefined): boolean {
+  return state === "ended" || state === "cancelled";
+}
+
+/** Tickets a Sneaky Lynk event sells, comps included: one seat each, one for the host, one for a co-host. */
+export function eventLynkTicketLimit(hasCohost: boolean): number {
+  return hasCohost ? 48 : 49;
+}
 
 const LIVE_CHECK_LEAD_MS = 30 * 60_000;
 

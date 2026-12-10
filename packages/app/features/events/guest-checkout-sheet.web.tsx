@@ -19,6 +19,7 @@ import { formatEventWhen } from "@dvnt/app/lib/events/event-time";
 import { guestQuoteReady, guestQuoteSelectionKey } from "@dvnt/app/lib/tickets/guest-checkout-quote";
 import { useGuestCheckoutQuote } from "./use-guest-checkout-quote.web";
 import { GuestCheckoutCode } from "./guest-checkout-code.web";
+import { EVENT_LYNK_REFUSAL_COPY } from "@dvnt/app/features/sneaky-lynk/errors";
 import { BottomSheet } from "@dvnt/app/components/bottom-sheet.web";
 
 export function GuestCheckoutSheet() {
@@ -138,6 +139,7 @@ export function GuestCheckoutSheet() {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const j = await (error as any).context?.json?.();
         if (j?.error?.message) message = j.error.message;
+        if (j?.error?.code === "sign_in_required") message = EVENT_LYNK_REFUSAL_COPY.sign_in_required;
         if (isGuestBirthdayFieldError(j?.error?.code)) {
           showBirthdayError(message);
           return;

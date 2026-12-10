@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { EVENT_LYNK_REFUSAL_COPY } from "@dvnt/app/features/sneaky-lynk/errors";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { useGuestCheckoutStore } from "@dvnt/app/lib/stores/guest-checkout-store";
 import { guestQuoteSelectionKey, isGuestCheckoutQuote } from "@dvnt/app/lib/tickets/guest-checkout-quote";
@@ -35,7 +36,8 @@ export function useGuestCheckoutQuote() {
           if (error) {
             try {
               const details = await error.context?.json?.();
-              message = details?.error?.message || message;
+              message = details?.error?.code === "sign_in_required"
+                ? EVENT_LYNK_REFUSAL_COPY.sign_in_required : details?.error?.message || message;
             } catch { /* Keep a safe retry message for network failures. */ }
             throw new Error(message);
           }

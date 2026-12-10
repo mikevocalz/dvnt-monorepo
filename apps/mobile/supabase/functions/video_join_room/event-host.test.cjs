@@ -12,7 +12,7 @@ vm.runInNewContext(transpile(path.join(__dirname, '../_shared/event-lynk-host.ts
 const seatRecovery = {};
 vm.runInNewContext(transpile(path.join(__dirname, '../_shared/lynk-seat-recovery.ts')), { exports: seatRecovery, Number, console: { error() {} } });
 
-function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false } = {}) {
+function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false, cohostAdmission = { ok: false, reason: 'room_full', current: 2, max: 2 }, staleReleased = 0, cohostAfterRelease = null } = {}) {
   const calls = [];
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open', room_kind: 'lynk', is_public: false };
@@ -22,7 +22,12 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
       if (name === 'check_rate_limit') return { data: true };
       if (name === 'is_user_banned_from_room') return { data: false };
       if (name === 'lynk_admit_member_atomic') return { data: { ok: false, reason: 'room_full', current: 2, max: 2 } };
-      if (name === 'release_stale_lynk_seats') return { data: 0 };
+      // Its seat rules run against real migrations in scripts/test-sneaky-lynk-event-seats.cjs.
+      if (name === 'lynk_admit_event_cohost_atomic') {
+        const released = calls.includes('release_stale_lynk_seats');
+        return { data: released && cohostAfterRelease ? cohostAfterRelease : cohostAdmission };
+      }
+      if (name === 'release_stale_lynk_seats') return { data: staleReleased };
       return { data: null };
     },
     from: table => {
@@ -79,7 +84,12 @@ test('accepted event hosts cannot bypass creator suspension through a direct roo
 test('event-host permission does not bypass capacity or promote a guest role', async () => {
   const h = fixture({ standing: 'allowed' });
   assert.equal((await h.run()).error.detail.reason, 'room_full');
-  assert.ok(h.calls.indexOf('standing') < h.calls.indexOf('lynk_admit_member_atomic'));
+  assert.ok(h.calls.indexOf('standing') < h.calls.indexOf('lynk_admit_event_cohost_atomic'),
+    'a co-organizer host is seated through the co-host seat RPC, after the standing check');
+  assert.equal(h.calls.includes('lynk_admit_member_atomic'), false);
+  const owner = fixture({ standing: 'allowed', userId: 'event-owner' });
+  await owner.run();
+  assert.equal(owner.calls.includes('lynk_admit_event_cohost_atomic'), false, 'the owner uses ordinary admission');
   for (const opts of [{ role: 'scanner' }, { role: 'editor', accepted: false }]) {
     const guest = fixture(opts);
     assert.equal((await guest.run()).error.detail.reason, 'room_full');
@@ -95,4 +105,26 @@ test('unreadable event host permissions and lost ticket access fail before capac
   assert.equal((await ticket.run()).error.detail.reason, 'event_ticket_required');
   assert.equal(ticket.calls.includes('standing'), false);
   assert.equal(ticket.calls.includes('lynk_admit_member_atomic'), false);
+});
+
+test('a co-organizer refused the co-host seat gets a typed reason', async () => {
+  for (const reason of ['cohost_taken', 'event_seats_sold']) {
+    const h = fixture({ standing: 'allowed', cohostAdmission: { ok: false, reason } });
+    const result = await h.run();
+    assert.equal(result.error.code, 'conflict');
+    assert.equal(result.error.detail.reason, reason);
+  }
+});
+
+test('a co-organizer refused as room_full gets the stale-seat recovery pass first', async () => {
+  const recovered = fixture({ standing: 'allowed', staleReleased: 1,
+    cohostAfterRelease: { ok: false, reason: 'member_banned' } });
+  await recovered.run();
+  assert.deepEqual(recovered.calls.filter((c) => c.startsWith('lynk_') || c === 'release_stale_lynk_seats'),
+    ['lynk_admit_event_cohost_atomic', 'release_stale_lynk_seats', 'lynk_admit_event_cohost_atomic'],
+    'released seats, then asked once more');
+  const nothing = fixture({ standing: 'allowed' });
+  assert.equal((await nothing.run()).error.detail.reason, 'room_full');
+  assert.deepEqual(nothing.calls.filter((c) => c.startsWith('lynk_') || c === 'release_stale_lynk_seats'),
+    ['lynk_admit_event_cohost_atomic', 'release_stale_lynk_seats'], 'nothing released: the refusal stands');
 });

@@ -45,8 +45,8 @@ function jsonResponse<T>(data: ApiResponse<T>, status = 200): Response {
   });
 }
 
-function errorResponse(code: ErrorCode, message: string): Response {
-  return jsonResponse({ ok: false, error: { code, message } }, 200);
+function errorResponse(code: ErrorCode, message: string, reason?: string): Response {
+  return jsonResponse({ ok: false, error: { code, message, ...(reason ? { reason } : {}) } }, 200);
 }
 
 Deno.serve(async (req: any) => {
@@ -151,6 +151,12 @@ Deno.serve(async (req: any) => {
         p_new_role: newRole,
       },
     );
+    // A ticketed Sneaky Lynk event with 49 tickets sold or held has no seat for
+    // a co-host: sneaky_lynk_cohost_seat_guard refuses the promotion.
+    if (changeError?.code === "23514" && String(changeError.message).startsWith("event_seats_sold")) {
+      return errorResponse("conflict",
+        "Every seat for this event is sold or held, so there's no seat for a co-host", "event_seats_sold");
+    }
     if (changeError) {
       console.error("[video_change_role] Role change failed:", changeError.message);
       return errorResponse("internal_error", "Failed to change role");

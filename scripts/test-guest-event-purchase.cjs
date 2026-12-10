@@ -48,6 +48,7 @@ for (const statement of ast.statements) {
 }
 const app = (suffix, values) => Object.assign(mocks['@dvnt/app/' + suffix], values);
 mocks['./ui/EventLynkCard.web'] = load(path.join(ROOT, 'packages/app/features/events/ui/EventLynkCard.web.tsx'));
+mocks['./ui/event-lynk-card-model'] = load(path.join(ROOT, 'packages/app/features/events/ui/event-lynk-card-model.ts'));
 mocks.react = React;
 mocks['react/jsx-runtime'] = require('react/jsx-runtime');
 mocks['solito/navigation'] = { useSearchParams: () => null, useParams: () => scenario.params, usePathname: () => '/public/events/42', useRouter: () => ({ push: (url) => scenario.navigation.push(url), back: noop }) };
@@ -524,41 +525,40 @@ const member = { isAuthenticated: true, user: { id: 'member', username: 'fixture
 const admission = { id: 'ticket-1', status: 'active', category: 'admission' };
 const lynkCard = () => document.querySelector('[data-testid="event-lynk-card"]');
 
-test('Sneaky Lynk event without a ticket: the card sends the guest to this page\'s own purchase action', async () => {
-  for (const auth of [{ isAuthenticated: false, user: null }, member]) {
-    scenario.auth = auth; scenario.scrolls = []; scenario.navigation = [];
-    scenario.eventQuery = query(sneakyEvent);
-    scenario.lynkEntry = { isOpening: false, open: () => { throw new Error('buying must not open the Lynk'); } };
-    await render();
-    assert.equal(lynkCard().dataset.guestState, 'buy');
-    assert.match(lynkCard().textContent, /Ticket required/);
-    assert.match(lynkCard().textContent, /Starts /);
-    assert.match(lynkCard().textContent, /You don’t need a Sneaky Lynk subscription/);
-    assert.doesNotMatch(lynkCard().textContent, /Members only|Enter event Lynk|available space/);
-    assert.equal(lynkCard().querySelector('[data-testid="event-lynk-open"]'), null);
-    await click(lynkCard().querySelector('[data-testid="event-lynk-buy"]'));
-    assert.deepEqual(scenario.scrolls, ['event-tickets']);
-    assert.equal(document.activeElement, document.querySelector('[data-testid="event-purchase-action"]'));
-    assert.equal(document.getElementById('event-tickets').contains(document.activeElement), true);
-    // Reaching the purchase action buys nothing by itself; the page's own checkout does.
-    assertNoPurchase();
-    assert.equal(!!lynkCard().querySelector('[data-testid="event-lynk-sign-in"]'), !auth.isAuthenticated);
-  }
-  // From there the page's existing member checkout takes over; the card adds no checkout of its own.
-  assert.equal(ui.getState().checkoutOpen, false);
+test('Sneaky Lynk event without a ticket, signed in: the card sends the guest to this page\'s own purchase action', async () => {
+  scenario.auth = member; scenario.scrolls = []; scenario.navigation = [];
+  scenario.eventQuery = query(sneakyEvent);
+  scenario.tiersQuery = query([{ ...paid, quantity_sold: 17 }, { ...paid, id: 'vip', price_cents: 4000, quantity_total: 5, quantity_sold: 5 }]);
+  scenario.lynkEntry = { isOpening: false, open: () => { throw new Error('buying must not open the Lynk'); } };
+  await render();
+  assert.equal(lynkCard().dataset.guestState, 'buy');
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-offer"]').textContent, 'From $25 · 3 seats left');
+  await click(lynkCard().querySelector('[data-testid="event-lynk-buy"]'));
+  assert.deepEqual(scenario.scrolls, ['event-tickets']);
+  assertNoPurchase();
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-sign-in"]'), null);
+  assert.ok(button('Add to calendar'));
   await click(document.activeElement);
   assert.equal(ui.getState().checkoutOpen, true);
   assert.deepEqual(scenario.navigation, []);
 });
 
-test('Sneaky Lynk event, signed out: a ticket holder signs in and returns to the linked room', async () => {
+test('Sneaky Lynk event, signed out: sign in before paying, never guest checkout', async () => {
+  scenario.auth = { isAuthenticated: false, user: null }; scenario.navigation = [];
   scenario.eventQuery = query(sneakyEvent);
   scenario.lynkEntry = { isOpening: false, open: () => { throw new Error('signed-out entry must not execute') } };
   await render();
-  await click(button('Have a ticket? Sign in'));
+  assert.equal(lynkCard().dataset.guestState, 'buy');
+  assert.equal(lynkCard().querySelector('[data-testid="event-lynk-buy"]'), null);
+  await click(button('Sign in to get a ticket'));
   assert.equal(scenario.navigation.length, 1);
-  assert.match(decodeURIComponent(scenario.navigation[0]), /\/feed\/sneaky-lynk\/room\/fixture-room/);
-  assert.equal(scenario.liveChecks.at(-1).enabled, true);
+  assert.match(decodeURIComponent(scenario.navigation[0]), /\/public\/events\/42/);
+  const action = document.querySelector('[data-testid="event-purchase-action"]');
+  assert.match(action.textContent, /Sign in to get tickets/);
+  await click(action);
+  assert.equal(scenario.navigation.length, 2);
+  assert.match(decodeURIComponent(scenario.navigation[1]), /\/public\/events\/42/);
+  assert.deepEqual(scenario.guestCheckouts, [], 'no guest checkout for a Sneaky Lynk event');
 });
 
 test('Sneaky Lynk event with a ticket: waiting room before the host starts, Join once the server says live', async () => {
@@ -571,7 +571,7 @@ test('Sneaky Lynk event with a ticket: waiting room before the host starts, Join
   assert.match(lynkCard().textContent, /You have a ticket/);
   assert.match(lynkCard().textContent, /Starts in \d+ days/);
   assert.match(lynkCard().textContent, /Starts .*2099|Starts .*Jan/);
-  assert.match(lynkCard().textContent, /within 15 minutes of the start time, the event is cancelled and your ticket is refunded automatically/);
+  assert.match(lynkCard().textContent, /or the Lynk ends in its first 10 minutes and isn’t restarted within 15, the event is cancelled and your ticket is refunded automatically/);
   assert.equal(lynkCard().querySelector('[data-testid="event-lynk-buy"]'), null);
   await click(button('Enter the waiting room'));
   assert.deepEqual(opens, ['open']);

@@ -38,6 +38,10 @@ export interface InvokeEdgeResult<T> {
      * guard written against `message` is dead code.
      */
     status?: number;
+    /** Typed refusal reason a non-2xx answer carried. */
+    reason?: string;
+    /** Start window a "too_early" refusal carried. */
+    opensAt?: string;
   };
 }
 

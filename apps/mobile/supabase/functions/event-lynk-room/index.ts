@@ -18,6 +18,11 @@
  *   action "list"  (host only, body { event_id })
  *     Lifecycle state plus the guests seen in the last WAITING_FRESH_MS.
  *
+ *   action "status" (anyone who may view the event, body { event_id })
+ *     Read-only lifecycle for the event card: { state, startsAt, opensAt,
+ *     liveAt, hostPresent }. A ticket holder learns the Lynk has ended or was
+ *     cancelled without waiting for the event clock.
+ *
  *   action "start_bound" (host only, body { event_id, expected_room_id })
  *   Legacy action "start" accepts body { event_id }.
  *     scheduled/ready -> live. Idempotent: a second start answers 200 with
@@ -31,7 +36,9 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
-import { eventRelationships, decideEventRoomAccess, isSneakyLynkEvent } from "../_shared/event-access.ts";
+import {
+  canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent,
+} from "../_shared/event-access.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
@@ -98,9 +105,7 @@ async function handleWait(req: Request, db: any, actor: string, body: any) {
           return fail(req, refusal.reason === "standing_unavailable" ? 503 : 403, refusal.message, refusal.reason);
         }
         const result = await startEventLynk(db, event, actor);
-        if (!result.ok) {
-          return fail(req, 409, result.message, result.reason, result.state ? { state: result.state } : {});
-        }
+        if (!result.ok) return startRefusal(req, result);
         return json(req, { ok: true, state: "live", admitted: true, started: result.started });
       }
     }
@@ -109,7 +114,8 @@ async function handleWait(req: Request, db: any, actor: string, body: any) {
 
   const reason = String(decision.detail.reason);
   if (reason !== "waiting_for_host") {
-    return fail(req, decision.code === "forbidden" ? 403 : 409, decision.message, reason);
+    const opensAt = typeof decision.detail.opensAt === "string" ? { opensAt: decision.detail.opensAt } : {};
+    return fail(req, decision.code === "forbidden" ? 403 : 409, decision.message, reason, opensAt);
   }
   // Insert sets joined_at; a heartbeat only moves last_seen_at.
   const { error: upsertError } = await db.from("event_lynk_waiting").upsert(
@@ -158,6 +164,10 @@ async function handleList(req: Request, db: any, actor: string, body: any) {
   if (!decision.ok) {
     if (decision.detail.reason === "event_schedule_missing")
       return fail(req, 409, decision.message, String(decision.detail.reason));
+    // Before the start window the room is scheduled, not ended.
+    if (decision.detail.reason === "too_early") {
+      return json(req, { ok: true, state, count: 0, waiting: [], opensAt: decision.detail.opensAt });
+    }
     // A stale lifecycle row must not keep a dead room looking live, or expose
     // a lingering waiting list. This is a read-only effective state.
     const terminal = state === "cancelled" || ["cancelled", "deleted"].includes(event.status)
@@ -209,10 +219,52 @@ async function handleStart(req: Request, db: any, actor: string, body: any) {
   } catch (err) {
     throw new ReadError((err as Error).message);
   }
-  if (!result.ok) {
-    return fail(req, 409, result.message, result.reason, result.state ? { state: result.state } : {});
-  }
+  if (!result.ok) return startRefusal(req, result);
   return json(req, { ok: true, state: "live", started: result.started, admitted: result.admitted, roomId: event.lynk_room_id });
+}
+
+function startRefusal(req: Request, result: { message: string; reason: string; state?: string; opensAt?: string }) {
+  return fail(req, 409, result.message, result.reason, {
+    ...(result.state ? { state: result.state } : {}),
+    ...(result.opensAt ? { opensAt: result.opensAt } : {}),
+  });
+}
+
+/**
+ * Lifecycle for the event card. Anyone who may view the event may read it:
+ * state is what the live list already shows, and nothing here names a guest.
+ * A stale row never reads live: an ended room or a cancelled event wins.
+ */
+async function handleStatus(req: Request, db: any, actor: string, body: any) {
+  const rawEventId = body.event_id;
+  const eventId = typeof rawEventId === "number" ||
+    (typeof rawEventId === "string" && /^[1-9]\d*$/.test(rawEventId)) ? Number(rawEventId) : NaN;
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) return fail(req, 400, "event_id required");
+  if (!await canAccessEvent(db, eventId, actor)) return fail(req, 404, "Event Lynk not found", "not_found");
+  const { data: event, error } = await db.from("events").select(EVENT_COLUMNS).eq("id", eventId).maybeSingle();
+  if (error) throw new ReadError("event");
+  if (!event?.lynk_room_id) return fail(req, 404, "Event Lynk not found", "not_found");
+  const [{ data: lifecycle, error: lifecycleError }, { data: room, error: roomError }] = await Promise.all([
+    db.from("event_lynk_lifecycle").select("state,live_at,host_left_at,room_uuid")
+      .eq("event_id", event.id).maybeSingle(),
+    db.from("video_rooms").select("status").eq("uuid", event.lynk_room_id).maybeSingle(),
+  ]);
+  if (lifecycleError) throw new ReadError("lifecycle");
+  if (roomError) throw new ReadError("room");
+  const sameRoom = lifecycle?.room_uuid === event.lynk_room_id;
+  let state: string = sameRoom && typeof lifecycle?.state === "string" ? lifecycle.state : "scheduled";
+  if (["cancelled", "deleted"].includes(event.status)) state = "cancelled";
+  else if (!room || room.status !== "open") state = state === "cancelled" ? "cancelled" : "ended";
+  const start = Date.parse(event.start_date ?? "");
+  return json(req, {
+    ok: true,
+    state,
+    startsAt: event.start_date ?? null,
+    opensAt: isSneakyLynkEvent(event) && Number.isFinite(start)
+      ? new Date(start - EVENT_LYNK_START_LEAD_MS).toISOString() : null,
+    liveAt: sameRoom ? lifecycle?.live_at ?? null : null,
+    hostPresent: state === "live" && sameRoom && lifecycle?.host_left_at == null,
+  });
 }
 
 Deno.serve(async (req: Request) => {
@@ -234,6 +286,7 @@ Deno.serve(async (req: Request) => {
     }
     if (body.action === "wait") return await handleWait(req, db, actor, body);
     if (body.action === "list") return await handleList(req, db, actor, body);
+    if (body.action === "status") return await handleStatus(req, db, actor, body);
     if (body.action === "start" || body.action === "start_bound") return await handleStart(req, db, actor, body);
     return fail(req, 400, "Unknown action");
   } catch (err) {

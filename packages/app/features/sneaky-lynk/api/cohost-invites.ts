@@ -8,10 +8,10 @@
  * the app. So an invite is a durable pending row, and the notification points at
  * it — `changeRole` remains for demote/remove, which are decisions the host owns.
  *
- * Every write goes through the `lynk-cohost-invite` Edge Function: the table
- * grants clients SELECT only, because a client that could write it could make
- * itself a co-host. Reads come straight from Supabase so the notification list
- * can show a pending invite without a round trip through a function.
+ * Every read and write goes through the `lynk-cohost-invite` Edge Function. A
+ * client that could write the table could make itself a co-host, and a client
+ * that could read it saw who invited whom, so clients have no grant on it
+ * (20261210180000_sneaky_lynk_event_seats.sql).
  */
 
 import { isOpenCohostInvitation, type CohostEventWindow } from "../cohost-invite-policy";
@@ -31,6 +31,16 @@ export interface LynkCohostInvite {
 
 type ResponseScope = { isCurrent?: () => boolean };
 
+/** One row of the edge function's "list" answer. */
+interface PendingInviteRow {
+  id: number;
+  room_id: number;
+  inviter_id: string;
+  status: LynkCohostInvite["status"];
+  created_at: string;
+  video_rooms: { uuid: string; title: string | null; status: string; created_at: string | null; ends_at: string | null } | null;
+}
+
 async function call<T>(body: Record<string, unknown>, options?: ResponseScope): Promise<T> {
   if (options?.isCurrent?.() === false) throw new Error("Your account changed");
   const token = await requireBetterAuthToken();
@@ -40,7 +50,13 @@ async function call<T>(body: Record<string, unknown>, options?: ResponseScope): 
     { body, headers: { "x-auth-token": token } },
   );
   if (error) throw error;
-  if (!data?.ok) throw new Error(data?.error?.message || "Couldn't save your response");
+  if (!data?.ok) {
+    // Keep the server's typed reason (event_seats_sold, cohost_taken) so
+    // cohostInviteErrorMessage can map it without matching message text.
+    const refusal = new Error(data?.error?.message || "Couldn't save your response") as Error & { reason?: string };
+    if (typeof data?.error?.reason === "string") refusal.reason = data.error.reason;
+    throw refusal;
+  }
   return data.data as T;
 }
 
@@ -79,24 +95,20 @@ export const lynkCohostInvites = {
     const currentAuthId = await getCurrentUserAuthId();
     assertCurrent();
     if (currentAuthId !== userId) throw new Error("Your account changed");
-    const { data, error } = await supabase
-      .from("lynk_cohost_invites")
-      .select("id, room_id, inviter_id, status, created_at, video_rooms(uuid, title, status, created_at, ends_at)")
-      .eq("invitee_id", userId)
-      .eq("status", "pending")
-      .setHeader("x-dvnt-bridge-epoch", epoch)
-      .order("created_at", { ascending: false });
-    assertCurrent();
-
-    if (error) {
-      console.error("[lynkCohostInvites] listPending:", error.message);
+    let data: PendingInviteRow[];
+    try {
+      ({ invites: data } = await call<{ invites: PendingInviteRow[] }>({ action: "list" }, options));
+    } catch (error) {
+      assertCurrent();
+      console.error("[lynkCohostInvites] listPending:", (error as Error).message);
       throw new Error("Couldn't load co-host invitations");
     }
+    assertCurrent();
 
     // Event rooms may have an expired creation-time deadline but a current
     // scheduled plan window. Use only event rows this account may already read;
     // this presentation lookup grants no event admission or hosting authority.
-    const roomIds = [...new Set<string>((data ?? []).flatMap((row: any) =>
+    const roomIds = [...new Set<string>(data.flatMap((row) =>
       row.video_rooms?.status === "open" && row.video_rooms.uuid ? [String(row.video_rooms.uuid)] : []))];
     const windows = new Map<string, CohostEventWindow>();
     const ambiguous = new Set<string>();
@@ -114,12 +126,12 @@ export const lynkCohostInvites = {
       }
     }
 
-    return (data ?? [])
+    return data
       // A room that ended takes its invites with it — showing "join" for a dead
       // room is the dead-end this flow exists to avoid.
-      .filter((r: any) => !ambiguous.has(r.video_rooms?.uuid) &&
-        isOpenCohostInvitation(r.video_rooms, Date.now(), windows.get(r.video_rooms?.uuid)))
-      .map((r: any) => ({
+      .filter((r) => !ambiguous.has(r.video_rooms?.uuid ?? "") &&
+        isOpenCohostInvitation(r.video_rooms, Date.now(), windows.get(r.video_rooms?.uuid ?? "")))
+      .map((r) => ({
         id: r.id,
         roomId: r.room_id,
         roomUuid: r.video_rooms?.uuid ?? null,

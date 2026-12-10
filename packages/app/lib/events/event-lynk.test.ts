@@ -12,9 +12,10 @@ import {
   waitingSinceLabel,
 } from "./event-lynk.ts";
 import {
+  HOST_NO_SHOW_GRACE_MS,
   HOST_NO_SHOW_REASON,
-  isHostNoShow,
-  isHostNoShowRefundResumable,
+  HOST_NO_SHOW_REASONS,
+  HOST_SHORT_SESSION_REASON,
 } from "../../../../apps/mobile/supabase/functions/_shared/event-lynk-no-show.ts";
 import { isSneakyLynkEvent as serverIsSneakyLynkEvent } from "../../../../apps/mobile/supabase/functions/_shared/event-access.ts";
 
@@ -153,18 +154,15 @@ test('waiting refusals use HTTP status, not English server wording', async () =>
 });
 
 test("the client's Sneaky Lynk event rule and host no-show terms match the server's", async () => {
-  const { isSneakyLynkEvent, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, EVENT_LYNK_HOST_NO_SHOW_REASON } = await import("./event-lynk.ts");
-  // The server's no-show verdict flips exactly at the grace the client shows.
-  const start = Date.parse("2026-12-05T01:00:00Z");
-  const sneaky = { status: "active", ticketing_enabled: true, location_type: "virtual", lynk_room_id: "room", start_date: new Date(start).toISOString() };
-  const graceEnd = start + EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN * 60 * 1000;
-  assert.equal(isHostNoShow(sneaky, "scheduled", graceEnd - 1), false);
-  assert.equal(isHostNoShow(sneaky, "scheduled", graceEnd), true);
-  // The reason the server stores is the one the client recognises.
+  const { isSneakyLynkEvent, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, EVENT_LYNK_HOST_NO_SHOW_REASON, EVENT_LYNK_ENDED_EARLY_REASON } = await import("./event-lynk.ts");
+  // The grace the client shows is the server's. The SQL verdict
+  // (event_lynk_no_show_kind) flipping at that grace is tested in
+  // scripts/test-sneaky-lynk-event-seats.cjs.
+  assert.equal(HOST_NO_SHOW_GRACE_MS, EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN * 60 * 1000);
+  // The reasons the server stores are the ones the client recognises.
   assert.equal(HOST_NO_SHOW_REASON, EVENT_LYNK_HOST_NO_SHOW_REASON);
-  const cancelledAt = "2026-12-05T01:20:00Z";
-  assert.equal(isHostNoShowRefundResumable(
-    { status: "cancelled", cancel_reason: EVENT_LYNK_HOST_NO_SHOW_REASON, cancelled_at: cancelledAt }, Date.parse(cancelledAt) + 1000), true);
+  assert.equal(HOST_SHORT_SESSION_REASON, EVENT_LYNK_ENDED_EARLY_REASON);
+  assert.deepEqual([...HOST_NO_SHOW_REASONS], [EVENT_LYNK_HOST_NO_SHOW_REASON, EVENT_LYNK_ENDED_EARLY_REASON]);
   // Both sides call the same events Sneaky Lynk events.
   const cases: [Record<string, unknown> | null | undefined, boolean][] = [
     [{ locationType: "virtual", lynkRoomId: "room" }, true],
@@ -187,4 +185,33 @@ test("the event page asks whether the room is live at the list's pace near the s
   assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-05T00:30:00Z")), 20_000);
   assert.equal(eventLynkLivePollMs(start, Date.parse("2026-12-05T02:00:00Z")), 20_000);
   for (const unknown of [null, undefined, "", "not a date"]) assert.equal(eventLynkLivePollMs(unknown, 0), 20_000);
+});
+
+test("both refund reasons read as a host no-show, each with its own kind", async () => {
+  const { eventLynkHostNoShowKind, EVENT_LYNK_HOST_NO_SHOW_REASON, EVENT_LYNK_ENDED_EARLY_REASON } = await import("./event-lynk.ts");
+  assert.equal(EVENT_LYNK_ENDED_EARLY_REASON,
+    "The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.");
+  assert.equal(eventLynkHostNoShowKind(EVENT_LYNK_HOST_NO_SHOW_REASON), "no_start");
+  assert.equal(eventLynkHostNoShowKind(EVENT_LYNK_ENDED_EARLY_REASON), "ended_early");
+  for (const other of [null, undefined, "", "Weather", `${EVENT_LYNK_ENDED_EARLY_REASON} `])
+    assert.equal(eventLynkHostNoShowKind(other), null);
+});
+
+test("a host may start from 15 minutes before the start time", async () => {
+  const { eventLynkOpensAt, EVENT_LYNK_EARLY_START_MIN } = await import("./event-lynk.ts");
+  assert.equal(EVENT_LYNK_EARLY_START_MIN, 15);
+  assert.equal(eventLynkOpensAt("2026-12-05T01:00:00.000Z"), "2026-12-05T00:45:00.000Z");
+  for (const unknown of [null, undefined, "", "not a date"]) assert.equal(eventLynkOpensAt(unknown), null);
+});
+
+test("ended and cancelled are the terminal lifecycle states", async () => {
+  const { isEventLynkTerminalState } = await import("./event-lynk.ts");
+  for (const state of ["ended", "cancelled"] as const) assert.equal(isEventLynkTerminalState(state), true);
+  for (const state of ["scheduled", "ready", "live", null, undefined] as const) assert.equal(isEventLynkTerminalState(state), false);
+});
+
+test("a Sneaky Lynk event sells 49 tickets, 48 once a co-host is named", async () => {
+  const { eventLynkTicketLimit } = await import("./event-lynk.ts");
+  assert.equal(eventLynkTicketLimit(false), 49);
+  assert.equal(eventLynkTicketLimit(true), 48);
 });

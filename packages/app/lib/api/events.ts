@@ -1,7 +1,7 @@
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
-import { EVENT_LYNK_HOST_NO_SHOW_REASON } from "../events/event-lynk";
+import { eventLynkHostNoShowKind } from "../events/event-lynk";
 import { getSessionLifecycle } from "../auth/session-lifecycle";
 import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-type";
 import { supabase, getBridgeRequestEpoch } from "../supabase/client";
@@ -786,8 +786,8 @@ export const eventsApi = {
         .maybeSingle();
 
       // The detail RPC does not carry cancel_reason. Only a cancelled event
-      // needs it, and only to tell a host no-show (refunded automatically)
-      // from a cancellation by the host.
+      // needs it, and only to tell an automatic refund (the host didn't start,
+      // or the Lynk ended early) from a cancellation by the host.
       const { data: cancelRow } = ev.status === "cancelled"
         ? await supabase.from("events").select("cancel_reason").eq("id", parseInt(id)).maybeSingle()
         : { data: null };
@@ -863,7 +863,10 @@ export const eventsApi = {
         // cancelled-event takeover (banner + suppressed purchase CTAs).
         status: ev.status || undefined,
         cancelledAt: ev.cancelled_at || undefined,
-        hostNoShow: cancelRow?.cancel_reason === EVENT_LYNK_HOST_NO_SHOW_REASON,
+        // Either automatic refund rule: the host never started, or the Lynk
+        // ended in its first 10 minutes and was not restarted.
+        hostNoShowKind: eventLynkHostNoShowKind(cancelRow?.cancel_reason),
+        hostNoShow: eventLynkHostNoShowKind(cancelRow?.cancel_reason) !== null,
         // Enrichment fields
         endDate: ev.end_date || undefined,
         dressCode: ev.dress_code || undefined,
