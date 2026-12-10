@@ -310,28 +310,41 @@ window.mountStage = (container, tiles) => {
         const image = new Image(); image.src = frame.dataUrl; await image.decode();
         window.source.width = frame.width; window.source.height = frame.height;
         const video = tile.querySelector('video');
-        // Keep painting until the <video> presents a frame of the new size.
-        await new Promise((resolve) => {
+        // Headless Chromium only autoplays muted media; the probe reads pixels,
+        // not sound. Keep painting until the <video> presents a frame of the
+        // new size, and fail with a reason instead of hanging the job.
+        video.muted = true;
+        // A canvas stream has no frame until the canvas is drawn, so play()
+        // cannot be awaited before the first paint.
+        window.source.getContext('2d').drawImage(image, 0, 0);
+        void video.play().catch(() => {});
+        await new Promise((resolve, reject) => {
+          const deadline = performance.now() + 5000;
           const paint = () => {
             window.source.getContext('2d').drawImage(image, 0, 0);
             if (video.videoWidth === frame.width && video.videoHeight === frame.height && video.readyState >= 2) {
-              video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => resolve()) : resolve();
-              window.source.getContext('2d').drawImage(image, 0, 0);
+              // Two more frames so the presented picture is this one, not the last size's.
+              requestAnimationFrame(() => { window.source.getContext('2d').drawImage(image, 0, 0); requestAnimationFrame(() => resolve()); });
+            } else if (performance.now() > deadline) {
+              reject(new Error(`remote <video> never presented ${frame.width}x${frame.height} (have ${video.videoWidth}x${video.videoHeight}, readyState ${video.readyState}, paused ${video.paused})`));
             } else requestAnimationFrame(paint);
           };
-          void video.play().catch(() => {}); paint();
+          paint();
         });
       }, row.normalized);
-      const png = await page.locator('[data-tile="guest"]').screenshot();
-      const corners = await page.evaluate(async (base64) => {
-        const image = new Image(); image.src='data:image/png;base64,'+base64; await image.decode();
-        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-        return [[.25,.25],[.75,.25],[.25,.75],[.75,.75]].map(([x,y])=>{
+      // Headless screenshots do not paint MediaStream video, so read the frame
+      // the <video> presents and check the tile adds no transform of its own.
+      const { corners, transform } = await page.evaluate(() => {
+        const video = document.querySelector('[data-tile="guest"] video');
+        const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(video, 0, 0);
+        const corners = [[.25,.25],[.75,.25],[.25,.75],[.75,.75]].map(([x,y])=>{
           const p=ctx.getImageData(Math.floor(x*canvas.width),Math.floor(y*canvas.height),1,1).data;
           return p[0]>128&&p[1]>128?'Y':p[0]>p[1]&&p[0]>p[2]?'R':p[1]>p[2]?'G':'B';
         }).join('');
-      }, png.toString('base64'));
+        return { corners, transform: getComputedStyle(video).transform };
+      });
+      assert.equal(transform, 'none', 'the remote tile applies no rotation or flip to conference video');
       assert.equal(corners,row.normalized.corners,'production remote tile preserves decoded orientation without additional rotation');
     }
     const before = await page.evaluate(()=>window.attachments.length);
