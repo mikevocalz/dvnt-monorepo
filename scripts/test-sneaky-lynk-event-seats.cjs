@@ -234,6 +234,20 @@ caseTest('a restart in the same room keeps the event live and unrefunded', async
   assert.equal((await h.lifecycle(e.id)).host_left_at, null);
 });
 
+caseTest('a never-started event becomes a no-show exactly at the 15-minute grace the client shows', async () => {
+  // Moved here from packages/app/lib/events/event-lynk.test.ts when WS-5 put
+  // the verdict in SQL (event_lynk_no_show_kind).
+  const h = await fixture();
+  const kind = (id) => h.val('SELECT event_lynk_no_show_kind($1)', [id]);
+  const inGrace = await h.event({ total: 49, sold: 10, start: "now() - interval '14 minutes 55 seconds'" });
+  await h.val('SELECT sync_event_lynk_lifecycle($1)', [inGrace.id]);
+  assert.equal(await kind(inGrace.id), null, 'still inside the grace');
+  assert.equal(await h.claim(inGrace.id), 'not_no_show');
+  const pastGrace = await h.event({ total: 49, sold: 10, start: "now() - interval '15 minutes 5 seconds'" });
+  await h.val('SELECT sync_event_lynk_lifecycle($1)', [pastGrace.id]);
+  assert.equal(await kind(pastGrace.id), 'never_started');
+});
+
 caseTest('the no-show sweep is idempotent and resumes until the refund run is complete', async () => {
   const h = await fixture();
   const e = await h.event({ total: 49, sold: 10, start: "now() - interval '20 minutes'" });

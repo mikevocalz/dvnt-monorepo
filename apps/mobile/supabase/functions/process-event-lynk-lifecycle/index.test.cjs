@@ -26,6 +26,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   const completed = [];
   const mediaDeletes = [];
   const mediaAcks = [];
+  const tablesTouched = [];
   const remove = async (id) => {
     mediaDeletes.push(id);
     return !mediaFailures.includes(id);
@@ -76,6 +77,10 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
       return { data: { ok: true, state: states[args.p_event_id] ?? 'live' }, error: null };
     },
     from: (table) => {
+      tablesTouched.push(table);
+      // The live-notice module owns notification rows and pushes; the sweep
+      // reaching these tables itself is a failure, not a fixture gap.
+      if (table === 'notifications' || table === 'push_tokens') throw new Error(`sweep touched ${table} directly`);
       const eq = {};
       let update = null;
       let after = 0;
@@ -171,6 +176,10 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
   vm.runInNewContext(source, {
     exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Date, JSON, AbortSignal,
     fetch: async (url, options) => {
+      if (/exp\.host|push/i.test(String(url))) {
+        cancelCalls.push({ url, headers: options.headers, body: options.body });
+        throw new Error(`sweep sent a push itself: ${url}`);
+      }
       const body = JSON.parse(options.body);
       cancelCalls.push({ url, headers: options.headers, body });
       const replies = cancelReplies[body.eventId] || [{ ok: true, done: true }];
@@ -190,7 +199,7 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
     try { body = JSON.parse(text); } catch { body = text; }
     return { status: res.status, body };
   };
-  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors, cancelCalls, dueCalls, completed, noticeCalls, mediaDeletes, mediaAcks };
+  return { sweep, rpcCalls, opened, lifted, ended, rooms, pageCursors, cancelCalls, dueCalls, completed, noticeCalls, mediaDeletes, mediaAcks, tablesTouched };
 }
 
 test('an unset CRON_SECRET rejects every request with 500', async () => {
@@ -238,30 +247,140 @@ test('a failed lifecycle sync is reported as 500 and the sweep keeps going', asy
 
 });
 
+// The two migrations below run in isolated PostgreSQL-WASM (PGlite) against
+// recording stand-ins for pg_cron, pg_net and Vault. CI provides PGlite
+// through NODE_PATH or LYNK_PGLITE_MODULE; without it these tests are skipped.
 const migrations = path.join(__dirname, '../../migrations');
 const read = (name) => fs.readFileSync(path.join(migrations, name), 'utf8');
+const pgliteEntry = process.env.LYNK_PGLITE_MODULE || (() => {
+  try { return require.resolve('@electric-sql/pglite'); } catch { return null; }
+})();
+const needsPglite = { skip: !pgliteEntry && 'PGlite is not installed: set NODE_PATH or LYNK_PGLITE_MODULE' };
+const SWEEP_URL = 'https://npfjanxturvmjyevoyfo.supabase.co/functions/v1/process-event-lynk-lifecycle';
 
-test('the cron migration schedules the sweep and sends x-cron-secret', () => {
-  const sql = read('20261003160000_event_lynk_lifecycle_cron.sql');
-  assert.match(sql, /create or replace function public\.cron_event_lynk_lifecycle_sweep\(\)/);
-  assert.match(sql, /security definer/);
-  assert.match(sql, /set search_path = ''/);
-  assert.match(sql, /from vault\.decrypted_secrets[\s\S]*name = 'CRON_SECRET'/);
-  assert.match(sql, /'x-cron-secret', v_secret/);
-  assert.match(sql, /functions\/v1\/process-event-lynk-lifecycle'/);
-  assert.doesNotMatch(sql, /Bearer/);
-  assert.match(sql, /cron\.unschedule\('event-lynk-lifecycle-every-5min'\)/);
-  assert.match(sql, /cron\.schedule\(\s*'event-lynk-lifecycle-every-5min',\s*'\*\/5 \* \* \* \*',\s*'select public\.cron_event_lynk_lifecycle_sweep\(\);'/);
-  assert.match(sql, /revoke all on function public\.cron_event_lynk_lifecycle_sweep\(\) from anon/);
+async function cronFixture({ secret = 'vault-cron-secret' } = {}) {
+  const { PGlite } = await import(require('node:url').pathToFileURL(pgliteEntry).href);
+  const db = new PGlite();
+  await db.exec(`
+    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+    CREATE SCHEMA vault;
+    CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+    -- pg_net's signature, recording each request instead of sending it.
+    CREATE SCHEMA net;
+    CREATE TABLE net.sent (id serial PRIMARY KEY, url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer);
+    CREATE FUNCTION net.http_post(url text, body jsonb DEFAULT '{}', params jsonb DEFAULT '{}',
+      headers jsonb DEFAULT '{"Content-Type": "application/json"}', timeout_milliseconds integer DEFAULT 5000)
+    RETURNS bigint LANGUAGE sql AS $$
+      INSERT INTO net.sent(url, body, params, headers, timeout_milliseconds)
+      VALUES (url, body, params, headers, timeout_milliseconds) RETURNING id
+    $$;
+    -- pg_cron's schedule/unschedule: unschedule of an unknown job raises,
+    -- schedule with an existing name replaces it.
+    CREATE SCHEMA cron;
+    CREATE TABLE cron.job (jobid serial PRIMARY KEY, jobname text UNIQUE, schedule text, command text);
+    CREATE TABLE cron.calls (seq serial PRIMARY KEY, fn text, jobname text);
+    CREATE FUNCTION cron.unschedule(job_name text) RETURNS boolean LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO cron.calls(fn, jobname) VALUES ('unschedule', job_name);
+      DELETE FROM cron.job WHERE jobname = job_name;
+      IF NOT FOUND THEN RAISE EXCEPTION 'could not find valid entry for job ''%''', job_name; END IF;
+      RETURN true;
+    END $$;
+    CREATE FUNCTION cron.schedule(job_name text, schedule text, command text) RETURNS bigint LANGUAGE plpgsql AS $$
+    DECLARE id bigint;
+    BEGIN
+      INSERT INTO cron.calls(fn, jobname) VALUES ('schedule', job_name);
+      INSERT INTO cron.job(jobname, schedule, command) VALUES (job_name, schedule, command)
+        ON CONFLICT (jobname) DO UPDATE SET schedule = excluded.schedule, command = excluded.command
+        RETURNING jobid INTO id;
+      RETURN id;
+    END $$;
+  `);
+  if (secret !== null) await db.query("INSERT INTO vault.decrypted_secrets VALUES ('OTHER', 'wrong'), ('CRON_SECRET', $1)", [secret]);
+  await db.exec(read('20261003160000_event_lynk_lifecycle_cron.sql'));
+  const sent = async () => (await db.query('SELECT url, body, headers, timeout_milliseconds FROM net.sent ORDER BY id')).rows;
+  return { db, sent };
+}
+
+test('the cron job runs every 5 minutes, and running its command posts to the sweep with x-cron-secret from Vault and no Bearer', needsPglite, async () => {
+  const { db, sent } = await cronFixture();
+  try {
+    const { rows: jobs } = await db.query('SELECT jobname, schedule, command FROM cron.job');
+    assert.deepEqual(jobs, [{ jobname: 'event-lynk-lifecycle-every-5min', schedule: '*/5 * * * *', command: 'select public.cron_event_lynk_lifecycle_sweep();' }]);
+    assert.deepEqual(await sent(), [], 'scheduling sends nothing');
+    await db.exec(jobs[0].command);
+    const requests = await sent();
+    assert.deepEqual(requests, [{
+      url: SWEEP_URL, body: {}, timeout_milliseconds: 120000,
+      headers: { 'Content-Type': 'application/json', 'x-cron-secret': 'vault-cron-secret' },
+    }]);
+    assert.ok(!Object.keys(requests[0].headers).some(h => h.toLowerCase() === 'authorization'), 'no Authorization header, so no Bearer');
+  } finally { await db.close(); }
 });
 
-test('room_invite is added to the notification enum in its own migration', () => {
-  const sql = read('20261003155900_notifications_room_invite_type.sql');
-  assert.match(sql, /ALTER TYPE public\.enum_notifications_type ADD VALUE IF NOT EXISTS 'room_invite';/);
-  // ADD VALUE cannot share a transaction with a statement that uses the
-  // value, so the file holds that one statement and nothing else.
-  const statements = sql.replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean);
-  assert.equal(statements.length, 1);
+test('re-applying the cron migration unschedules the old job first, so there is still exactly one', needsPglite, async () => {
+  const { db } = await cronFixture();
+  try {
+    await db.exec(read('20261003160000_event_lynk_lifecycle_cron.sql'));
+    const { rows: calls } = await db.query('SELECT fn, jobname FROM cron.calls ORDER BY seq');
+    // The first apply's unschedule raised (no job yet); the migration's
+    // exception block swallowed it and rolled back its record with it.
+    assert.deepEqual(calls.map(c => `${c.fn} ${c.jobname}`), [
+      'schedule event-lynk-lifecycle-every-5min',
+      'unschedule event-lynk-lifecycle-every-5min',
+      'schedule event-lynk-lifecycle-every-5min',
+    ]);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM cron.job')).rows[0].n, 1);
+  } finally { await db.close(); }
+});
+
+test('without CRON_SECRET in Vault the sweep sends nothing and does not fail the cron run', needsPglite, async () => {
+  const { db, sent } = await cronFixture({ secret: null });
+  try {
+    await db.exec('select public.cron_event_lynk_lifecycle_sweep();');
+    assert.deepEqual(await sent(), []);
+  } finally { await db.close(); }
+});
+
+test('the sweep function runs as its owner with an empty search_path, and only service_role may call it', needsPglite, async () => {
+  const { db, sent } = await cronFixture();
+  try {
+    const { rows: [fn] } = await db.query(`SELECT prosecdef, proconfig,
+      has_function_privilege('anon', 'public.cron_event_lynk_lifecycle_sweep()', 'execute') AS anon,
+      has_function_privilege('authenticated', 'public.cron_event_lynk_lifecycle_sweep()', 'execute') AS authenticated,
+      has_function_privilege('service_role', 'public.cron_event_lynk_lifecycle_sweep()', 'execute') AS service_role
+      FROM pg_proc WHERE oid = 'public.cron_event_lynk_lifecycle_sweep()'::regprocedure`);
+    assert.deepEqual(fn, { prosecdef: true, proconfig: ['search_path=""'], anon: false, authenticated: false, service_role: true });
+    for (const role of ['anon', 'authenticated']) {
+      await assert.rejects(db.exec(`SET ROLE ${role}; select public.cron_event_lynk_lifecycle_sweep();`), (e) => e.code === '42501', role);
+      await db.exec('RESET ROLE');
+    }
+    // service_role has no access to vault or net; the call still reads the
+    // secret and posts because the function runs with its owner's rights.
+    await assert.rejects(db.exec('SET ROLE service_role; SELECT decrypted_secret FROM vault.decrypted_secrets;'), (e) => e.code === '42501');
+    await db.exec('RESET ROLE');
+    await db.exec('SET ROLE service_role; select public.cron_event_lynk_lifecycle_sweep(); RESET ROLE;');
+    assert.equal((await sent())[0].headers['x-cron-secret'], 'vault-cron-secret');
+  } finally { await db.close(); }
+});
+
+test('room_invite joins the notification enum in a migration that applies inside one transaction', needsPglite, async () => {
+  const { PGlite } = await import(require('node:url').pathToFileURL(pgliteEntry).href);
+  const db = new PGlite();
+  try {
+    await db.exec(`CREATE TYPE public.enum_notifications_type AS ENUM ('follow', 'like');
+      CREATE TABLE public.notifications (id serial PRIMARY KEY, type public.enum_notifications_type NOT NULL);`);
+    await assert.rejects(db.query("INSERT INTO public.notifications(type) VALUES ('room_invite')"), (e) => e.code === '22P02',
+      'the fixture enum starts without room_invite, like production did');
+    // ADD VALUE cannot share a transaction with a statement that uses the new
+    // value (55P04), so the file must apply as one transaction on its own.
+    const sql = read('20261003155900_notifications_room_invite_type.sql');
+    await db.exec(`BEGIN;\n${sql}\nCOMMIT;`);
+    await db.exec(`BEGIN;\n${sql}\nCOMMIT;`); // IF NOT EXISTS: re-applying is harmless
+    await db.query("INSERT INTO public.notifications(type) VALUES ('room_invite')");
+    const { rows } = await db.query("SELECT enumlabel FROM pg_enum WHERE enumtypid = 'public.enum_notifications_type'::regtype ORDER BY enumsortorder");
+    assert.deepEqual(rows.map(r => r.enumlabel), ['follow', 'like', 'room_invite']);
+  } finally { await db.close(); }
 });
 
 
@@ -482,10 +601,16 @@ test('an unreadable notice record is a failed sweep, and the room lifecycle work
   assert.deepEqual(h.ended, ['room-2']);
 });
 
-test('the sweep reads the notice module it resumes from, not a copy of its rules', () => {
-  const source = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8');
-  assert.match(source, /import \{ resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices \} from "\.\.\/_shared\/event-lynk-live-notice\.ts"/);
-  assert.doesNotMatch(source, /exp\.host|from\("notifications"\)|from\("push_tokens"\)/, 'the sweep never writes a notification or pushes itself');
+test('unfinished live notices go through the shared notice module, and the sweep never writes a notification or sends a push itself', async () => {
+  const h = harness({ unfinishedNotices: [1, 2], eventOverrides: { 2: { status: 'cancelled' } } });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.noticesResumed, 2);
+  assert.deepEqual(h.noticeCalls.filter(call => call.resumed).map(call => call.resumed), [1, 2],
+    'both notices are resumed by _shared/event-lynk-live-notice.ts');
+  assert.ok(h.tablesTouched.includes('events'), 'the fake saw the sweep run');
+  assert.deepEqual(h.tablesTouched.filter(table => table === 'notifications' || table === 'push_tokens'), []);
+  assert.deepEqual(h.cancelCalls.filter(call => /exp\.host|push/i.test(String(call.url))), []);
 });
 
 test('authorized RTC sweep retries failed DELETEs, acknowledges only removals, and does not run events', async () => {

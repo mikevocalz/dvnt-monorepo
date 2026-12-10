@@ -114,7 +114,15 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
       const filters = [];
       let lim = Infinity;
       let op = null;
+      let columns = null;
       const match = () => (tables[table] || []).filter((r) => filters.every((f) => f(r)));
+      // A plain column list is honoured the way PostgREST does: a column the
+      // handler does not select is absent from the row it gets back.
+      const project = (row) => {
+        const names = typeof columns === 'string' ? columns.split(',').map((c) => c.trim()) : null;
+        if (!names || !names.every((c) => /^\w+$/.test(c))) return row;
+        return Object.fromEntries(names.filter((c) => c in row).map((c) => [c, row[c]]));
+      };
       const run = () => {
         if (failTables.includes(table)) return { data: null, error: { message: `${table} offline` } };
         if (op?.kind === 'update') {
@@ -136,10 +144,10 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
           writes.push({ table, kind: 'upsert', value: v });
           return { data: null, error: null };
         }
-        return { data: match().slice(0, lim), error: null };
+        return { data: match().slice(0, lim).map(project), error: null };
       };
       const q = {
-        select: () => q,
+        select: (cols) => { columns = cols; return q; },
         order: () => q,
         eq: (k, v) => { filters.push((r) => String(r[k]) === String(v)); return q; },
         in: (k, v) => { filters.push((r) => v.map(String).includes(String(r[k]))); return q; },
@@ -239,10 +247,6 @@ test('the waiting answer says whether this is a ticketed Sneaky Lynk event; the 
     assert.equal(res.body.ticketed, ticketed, JSON.stringify(event));
     assert.equal(res.body.startsAt, h.tables.events[0].start_date);
   }
-  // The harness ignores select lists, so pin the column the flag is read from.
-  const source = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8');
-  assert.match(source, /const EVENT_COLUMNS =\s*"[^"]*\blocation_type\b[^"]*"/);
-  assert.match(source, /sneakyLynkEvent: isSneakyLynkEvent\(event\)/);
 });
 
 test('a refused caller learns nothing about the event kind', async () => {
@@ -363,36 +367,6 @@ test('mass admit does not bypass capacity: start writes no room membership', asy
   // video_join_room, which each admitted client calls next.
   assert.deepEqual([...new Set(h.writes.map((w) => w.table))].sort(), ['event_lynk_lifecycle', 'event_lynk_waiting']);
   assert.equal(h.tables.video_room_members.length, 0);
-
-  // The admission guard is still after event ticket/private checks, but the
-  // seat check and insert now happen together in a row-locked SQL RPC. Do not
-  // regress to a racy client count + separate member insert.
-  const join = fs.readFileSync(path.join(__dirname, '../video_join_room/index.ts'), 'utf8');
-  const access = join.indexOf('resolveEventRoomAccess(supabase, room, userId)');
-  // Admission goes through admitWithSeatRecovery, which calls the row-locked
-  // lynk_admit_member_atomic RPC (and only that RPC) to take a seat.
-  const atomic = join.indexOf('admitWithSeatRecovery(');
-  const recovery = fs.readFileSync(path.join(__dirname, '../_shared/lynk-seat-recovery.ts'), 'utf8');
-  assert.ok(recovery.includes('db.rpc("lynk_admit_member_atomic", args)'));
-  assert.ok(!/\.from\(|\.insert\(/.test(recovery), 'seat recovery never writes members directly');
-  assert.ok(access > 0 && atomic > access, 'atomic seat admission must follow the event access gate');
-  assert.ok(!join.includes('participantCount >= room.max_participants'), 'racy pre-insert capacity checks are forbidden');
-  const migration = fs.readFileSync(path.join(__dirname, '../../migrations/20261015031100_lynk_atomic_member_admission.sql'), 'utf8');
-  assert.match(migration, /FOR UPDATE/);
-  assert.match(migration, /v_current >= v_room\.max_participants/);
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\.lynk_admit_member_atomic/);
-});
-
-test('the lifecycle migration never makes a room live on its own', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../../migrations/20261002210000_event_lynk_lifecycle.sql'), 'utf8');
-  const fnStart = sql.indexOf('CREATE OR REPLACE FUNCTION public.sync_event_lynk_lifecycle');
-  const fn = sql.slice(fnStart, sql.indexOf('$$;', fnStart));
-  // 'live' only appears as "keep what is there", never as an assigned value.
-  assert.doesNotMatch(fn, /THEN 'live'/);
-  assert.match(fn, /ELSE event_lynk_lifecycle\.state END/);
-  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.event_lynk_waiting/);
-  assert.match(sql, /ALTER TABLE public\.event_lynk_waiting ENABLE ROW LEVEL SECURITY/);
-  assert.match(sql, /REVOKE ALL ON public\.event_lynk_waiting FROM PUBLIC, anon, authenticated/);
 });
 
 // A host joining their own room starts it, as Zoom does. Same host rule as
@@ -441,29 +415,240 @@ test('a host joining a cancelled event does not start it', async () => {
   assert.notEqual(h.state(), 'live');
 });
 
-test('video_join_room starts the room when a host joins, after the join succeeds', () => {
-  const join = fs.readFileSync(path.join(__dirname, '../video_join_room/index.ts'), 'utf8');
-  assert.match(join, /from "\.\.\/_shared\/event-lynk-start\.ts"/);
-  assert.match(join, /from "\.\.\/_shared\/event-lynk-host\.ts"/);
-  const tokenStored = join.indexOf('.from("video_room_tokens")');
-  const hostCheck = join.indexOf('isEventLynkHost(supabase,');
-  const start = join.indexOf('startEventLynk(supabase,');
-  const standing = join.indexOf('resolveCreatorStanding(supabase, userId)');
-  assert.ok(hostCheck > 0 && standing > hostCheck && tokenStored > standing && start > tokenStored,
-    'host standing is checked before media; automatic start waits until the peer token exists');
+// video_join_room, run for real. The fake client records every read, write
+// and RPC in one ordered log so the tests below can check what happened and
+// in what order. Event access, verified admission, creator standing and the
+// Lynk start are boundaries; the host rule and seat recovery are the real
+// _shared modules.
+const JOIN_ROOM = '00000000-0000-4000-8000-000000000009';
+function joinHarness({
+  actor = 'ed-auth', access = 'allowed', coOrganizers = [{ event_id: 9, user_id: 'ed-auth', role: 'editor', accepted: true }],
+  hostReadFails = false, standing = 'allowed', members = [], maxParticipants = 2, admissions = [{ ok: true, memberRole: 'participant' }],
+  released = 0, peerStatus = 201,
+} = {}) {
+  const log = [];
+  let handler;
+  const tables = {
+    video_rooms: [{ id: 3, uuid: JOIN_ROOM, created_by: 'room-creator', status: 'open', room_kind: 'lynk', is_public: false, max_participants: maxParticipants, fishjam_room_id: 'fj-room', title: 'Basement Set' }],
+    event_co_organizers: coOrganizers,
+    video_room_members: members,
+    video_room_tokens: [],
+    video_room_events: [],
+    users: [{ auth_id: actor, username: 'fixture' }],
+  };
+  const admissionAnswers = [...admissions];
+  const admitCalls = [];
+  const db = {
+    rpc: async (name, args) => {
+      log.push(`rpc:${name}`);
+      if (name === 'check_rate_limit') return { data: true, error: null };
+      if (name === 'is_user_banned_from_room') return { data: false, error: null };
+      // An accepted admin/editor co-organizer who did not create the room takes
+      // the held co-host seat (lynk_admit_event_cohost_atomic, WS-5); everyone
+      // else goes through ordinary admission. Both answer from the same queue.
+      if (name === 'lynk_admit_member_atomic' || name === 'lynk_admit_event_cohost_atomic') {
+        admitCalls.push([name, args]);
+        return { data: admissionAnswers.shift() ?? { ok: false, reason: 'room_full', current: maxParticipants, max: maxParticipants }, error: null };
+      }
+      if (name === 'release_stale_lynk_seats') return { data: released, error: null };
+      return { data: null, error: null };
+    },
+    from: (table) => {
+      const filters = [];
+      let op = 'read';
+      let payload;
+      let head = false;
+      const run = () => {
+        log.push(`${op}:${table}`);
+        if (table === 'event_co_organizers' && hostReadFails) return { data: null, error: { message: 'unavailable' } };
+        const rows = (tables[table] || []).filter((row) => filters.every((f) => f(row)));
+        if (op === 'insert') { tables[table].push(payload); return { data: null, error: null }; }
+        if (op === 'update') { rows.forEach((row) => Object.assign(row, payload)); return { data: null, error: null }; }
+        return { data: head ? null : rows, count: rows.length, error: null };
+      };
+      const first = () => { const res = run(); return { ...res, data: Array.isArray(res.data) ? res.data[0] ?? null : res.data }; };
+      const q = {
+        select: (_cols, opts) => { head = !!opts?.head; return q; },
+        eq: (k, v) => { filters.push((row) => row[k] === v); return q; },
+        in: (k, v) => { filters.push((row) => v.includes(row[k])); return q; },
+        is: (k, v) => { filters.push((row) => (row[k] ?? null) === v); return q; },
+        limit: () => q,
+        insert: (value) => { op = 'insert'; payload = value; return q; },
+        update: (value) => { op = 'update'; payload = value; return q; },
+        single: async () => first(),
+        maybeSingle: async () => first(),
+        then: (ok, fail) => Promise.resolve(run()).then(ok, fail),
+      };
+      return q;
+    },
+  };
+  const zodChain = { uuid() { return this; }, optional() { return this; }, default() { return this; }, max() { return this; } };
+  const event = { id: 9, host_id: 'host-auth', lynk_room_id: JOIN_ROOM };
+  const boundaries = {
+    'verify-session.ts': { verifySessionDetailed: async () => ({ ok: true, userId: actor }) },
+    'verified-admission.ts': { resolveVerifiedAdmission: async () => ({ state: 'allowed' }), admissionRefusal: () => ({}) },
+    'event-access.ts': { resolveEventRoomAccess: async () => {
+      log.push('access');
+      return access === 'allowed'
+        ? { ok: true, linked: true, endsAt: null, event }
+        : { ok: false, code: 'forbidden', message: 'Ticket required', detail: { reason: 'event_ticket_required' } };
+    } },
+    'creator-standing.ts': {
+      resolveCreatorStanding: async () => { log.push('standing'); return { state: standing }; },
+      creatorStandingRefusal: () => ({ reason: 'suspended', message: 'Your creator hosting is suspended', code: 'creator_suspended' }),
+    },
+    'event-lynk-start.ts': { startEventLynk: async (_db, startedEvent, by) => {
+      log.push(`start:${startedEvent.id}:${by}`);
+      return { ok: true, started: true, admitted: 0 };
+    } },
+    'call-media.ts': { provisionCallMedia: async () => { throw new Error('a Lynk join never provisions call media'); } },
+    'event-lynk-host.ts': loadShared('event-lynk-host.ts'),
+    'lynk-seat-recovery.ts': loadShared('lynk-seat-recovery.ts'),
+    'lynk-rtc-media.ts': loadShared('lynk-rtc-media.ts'),
+    'call-capacity.ts': loadShared('call-capacity.ts'),
+  };
+  vm.runInNewContext(transpile(path.join(__dirname, '../video_join_room/index.ts')), {
+    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Request, Date, crypto, AbortSignal,
+    Deno: { env: { get: () => 'fixture' }, serve: (fn) => { handler = fn; } },
+    fetch: async (url, init) => {
+      const kind = url.endsWith('/peer') ? 'peer' : init?.method === 'DELETE' ? 'delete-room' : 'create-room';
+      log.push(`fishjam:${kind}`);
+      if (kind === 'peer') {
+        return peerStatus === 201
+          ? Response.json({ data: { peer: { id: 'peer-1' }, token: 'peer-token' } }, { status: 201 })
+          : new Response('fixture media failure', { status: peerStatus });
+      }
+      return kind === 'create-room' ? new Response('fixture media failure', { status: 503 }) : new Response(null, { status: 204 });
+    },
+    require: (name) => {
+      if (name.includes('supabase-js')) return { createClient: () => db };
+      if (name.includes('/zod@')) return { z: { string: () => zodChain, boolean: () => zodChain, literal: () => zodChain, object: () => ({ safeParse: (data) => ({ success: true, data }) }) } };
+      const stub = boundaries[path.basename(name)];
+      if (!stub) throw new Error(`video_join_room imported an unexpected module: ${name}`);
+      return stub;
+    },
+  });
+  return {
+    log, tables, admitCalls,
+    join: async () => (await handler(new Request('http://fixture/video_join_room', {
+      method: 'POST', headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: JOIN_ROOM }),
+    }))).json(),
+    at: (entry) => log.indexOf(entry),
+  };
+}
+const SEAT_AND_MEDIA = ['rpc:lynk_admit_member_atomic', 'rpc:lynk_admit_event_cohost_atomic', 'insert:video_room_tokens', 'fishjam:peer'];
+
+test('a host join takes a seat, stores the token, then starts the room, in that order', async () => {
+  const h = joinHarness();
+  const res = await h.join();
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.data.token, 'peer-token');
+  // ed-auth is an accepted editor co-organizer, not the room's creator, so the
+  // seat comes from the held co-host seat.
+  const order = ['access', 'read:event_co_organizers', 'standing', 'rpc:lynk_admit_event_cohost_atomic',
+    'fishjam:peer', 'insert:video_room_tokens', 'start:9:ed-auth'].map(h.at);
+  assert.equal(h.at('rpc:lynk_admit_member_atomic'), -1, 'a co-organizer host does not take a guest seat');
+  assert.equal(JSON.stringify(h.admitCalls), JSON.stringify([['lynk_admit_event_cohost_atomic', { p_room_id: 3, p_user_id: 'ed-auth' }]]));
+  assert.ok(order.every((i) => i >= 0), JSON.stringify(h.log));
+  assert.deepEqual([...order].sort((a, b) => a - b), order, `out of order: ${JSON.stringify(h.log)}`);
+  assert.deepEqual(h.tables.video_room_tokens.map((t) => t.user_id), ['ed-auth']);
 });
 
-test('the migration marks events already in progress live and leaves future ones scheduled', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../../migrations/20261002210000_event_lynk_lifecycle.sql'), 'utf8');
-  const backfill = sql.slice(sql.indexOf('-- Backfill'));
-  assert.ok(sql.indexOf('-- Backfill') > sql.indexOf('$$;'), 'backfill runs after the function exists');
-  assert.match(backfill, /'live'/);
-  assert.match(backfill, /e\.start_date <= now\(\)/);
-  assert.match(backfill, /now\(\) < COALESCE\(e\.end_date, e\.start_date \+ interval '6 hours'\)/);
-  // Only active events go live; draft, postponed, suspended and cancelled stay scheduled.
-  assert.match(backfill, /e\.status = 'active'/);
-  assert.doesNotMatch(backfill, /NOT IN \('cancelled','deleted'\)/);
-  assert.match(backfill, /ON CONFLICT \(event_id\) DO UPDATE/);
+test('a host whose host check cannot be read gets no seat, no token and no start', async () => {
+  const h = joinHarness({ hostReadFails: true });
+  const res = await h.join();
+  assert.equal(res.ok, false);
+  assert.equal(res.error.code, 'internal_error');
+  for (const step of [...SEAT_AND_MEDIA, 'standing']) assert.equal(h.at(step), -1, `${step} ran: ${JSON.stringify(h.log)}`);
+  assert.equal(h.log.some((e) => e.startsWith('start:')), false);
+  assert.equal(h.tables.video_room_tokens.length, 0);
+});
+
+test('a host refused on creator standing gets no seat, no token and no start', async () => {
+  for (const actor of ['ed-auth', 'host-auth']) {
+    const h = joinHarness({ actor, standing: 'refused' });
+    const res = await h.join();
+    assert.equal(res.error.detail.reason, 'suspended', actor);
+    assert.ok(h.at('standing') > h.at('access'), actor);
+    for (const step of SEAT_AND_MEDIA) assert.equal(h.at(step), -1, `${actor}: ${step} ran`);
+    assert.equal(h.log.some((e) => e.startsWith('start:')), false, actor);
+    assert.equal(h.tables.video_room_tokens.length, 0, actor);
+  }
+});
+
+test('a guest who loses event access is refused before the host check, the seat and the token', async () => {
+  const h = joinHarness({ actor: 'ann-auth', access: 'refused' });
+  const res = await h.join();
+  assert.equal(res.error.detail.reason, 'event_ticket_required');
+  assert.deepEqual(h.log.filter((e) => !e.startsWith('rpc:check_rate_limit') && !e.startsWith('rpc:record_rate_limit') && e !== 'read:video_rooms'), ['access']);
+  assert.equal(h.tables.video_room_tokens.length, 0);
+});
+
+test('a ticket holder joining takes a seat and a token but never starts the room or reads standing', async () => {
+  const h = joinHarness({ actor: 'ann-auth' });
+  const res = await h.join();
+  assert.equal(res.ok, true);
+  assert.equal(h.at('standing'), -1);
+  assert.equal(h.log.some((e) => e.startsWith('start:')), false);
+  assert.ok(h.at('rpc:lynk_admit_member_atomic') > h.at('access'));
+  assert.deepEqual(h.tables.video_room_tokens.map((t) => t.user_id), ['ann-auth']);
+});
+
+test('a host join whose media fails stores no token and does not start the room', async () => {
+  const h = joinHarness({ peerStatus: 500 });
+  const res = await h.join();
+  assert.equal(res.ok, false);
+  assert.equal(res.error.code, 'internal_error');
+  assert.equal(h.tables.video_room_tokens.length, 0);
+  assert.equal(h.log.some((e) => e.startsWith('start:')), false);
+});
+
+test('the database allocator alone decides capacity: no member count of its own, no seat past a refusal', async () => {
+  // Five active rows against two seats. A handler that counted members itself
+  // would refuse; only the atomic RPC's answer may decide.
+  const crowded = Array.from({ length: 5 }, (_, i) => ({ room_id: 3, user_id: `m${i}`, status: 'active', role: 'participant' }));
+  const admitted = joinHarness({ actor: 'ann-auth', members: crowded });
+  assert.equal((await admitted.join()).ok, true);
+  assert.equal(admitted.log.filter((e) => e === 'read:video_room_members').length, 1, 'only the caller\'s own membership row is read');
+  assert.equal(admitted.log.some((e) => /^(insert|update):video_room_members$/.test(e)), false, 'seats are written only by the RPC');
+
+  const full = joinHarness({ actor: 'ann-auth', admissions: [] });
+  const refused = await full.join();
+  assert.deepEqual([refused.error.code, refused.error.detail.reason, refused.error.detail.max], ['conflict', 'room_full', 2]);
+  assert.deepEqual(full.log.filter((e) => e.startsWith('rpc:lynk') || e.startsWith('rpc:release')),
+    ['rpc:lynk_admit_member_atomic', 'rpc:release_stale_lynk_seats']);
+  assert.equal(full.tables.video_room_tokens.length, 0);
+  assert.equal(full.at('fishjam:peer'), -1);
+});
+
+test('a full room that frees an abandoned seat is asked once more, through the same RPC', async () => {
+  const h = joinHarness({ actor: 'ann-auth', released: 1, admissions: [{ ok: false, reason: 'room_full', current: 2, max: 2 }, { ok: true, memberRole: 'participant' }] });
+  assert.equal((await h.join()).ok, true);
+  assert.deepEqual(h.log.filter((e) => e.startsWith('rpc:lynk') || e.startsWith('rpc:release')),
+    ['rpc:lynk_admit_member_atomic', 'rpc:release_stale_lynk_seats', 'rpc:lynk_admit_member_atomic']);
+});
+
+test('seat recovery only calls the two seat RPCs and never touches a table', async () => {
+  const { admitWithSeatRecovery } = loadShared('lynk-seat-recovery.ts');
+  const args = { p_room_id: 3, p_user_id: 'ann-auth', p_anonymous: false };
+  for (const [answers, released, expected] of [
+    [[{ ok: true }], 0, ['lynk_admit_member_atomic']],
+    [[{ ok: false, reason: 'room_full' }], 0, ['lynk_admit_member_atomic', 'release_stale_lynk_seats']],
+    [[{ ok: false, reason: 'room_full' }, { ok: true }], 2, ['lynk_admit_member_atomic', 'release_stale_lynk_seats', 'lynk_admit_member_atomic']],
+    [[{ ok: false, reason: 'member_banned' }], 5, ['lynk_admit_member_atomic']],
+  ]) {
+    const calls = [];
+    const db = new Proxy({
+      rpc: async (name, body) => {
+        calls.push(name);
+        if (name === 'lynk_admit_member_atomic') assert.deepEqual(body, args);
+        else assert.deepEqual({ ...body }, { p_room_id: 3 });
+        return name === 'release_stale_lynk_seats' ? { data: released, error: null } : { data: answers.shift(), error: null };
+      },
+    }, { get: (target, key) => { if (key !== 'rpc' && key !== 'then') throw new Error(`seat recovery used db.${String(key)}`); return target[key]; } });
+    await admitWithSeatRecovery(db, args);
+    assert.deepEqual(calls, expected);
+  }
 });
 
 test('free public RSVP admission waits, then joins without a payment or room replacement', async () => {

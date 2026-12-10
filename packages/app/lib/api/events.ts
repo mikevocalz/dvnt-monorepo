@@ -373,6 +373,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           // Surface status so the feed card can render the CANCELLED
           // badge. RPC now returns this; we just pass it through.
           status: event.status || undefined,
@@ -472,6 +473,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
           event_tz: zone.event_tz,
@@ -563,6 +565,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -622,6 +625,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -706,6 +710,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
@@ -818,6 +823,7 @@ export const eventsApi = {
         // Sneaky Lynk room this event is hosted in (video_rooms.uuid).
         lynkRoomId: ev.lynk_room_id || null,
         showAttendees: ev.show_attendees === true,
+        hideAttendees: ev.hide_attendees === true,
         price: Number(ev.price) || 0,
         likes: Number(data.likes_count) || 0,
         isLiked: data.is_liked || false,
@@ -1076,6 +1082,7 @@ export const eventsApi = {
         category: storedEventType(data),
         lynkRoomId: data.lynk_room_id || null,
         showAttendees: data.show_attendees === true,
+        hideAttendees: data.hide_attendees === true,
         likes: 0,
         host: {
           username: "You",
@@ -1169,6 +1176,10 @@ export const eventsApi = {
       if (typeof updates.isHidden === "boolean") updateData.is_hidden = updates.isHidden;
       if (updates.publishAt !== undefined)
         updateData.publish_at = updates.publishAt || null;
+      if (updates.hideAttendees !== undefined) {
+        if (typeof updates.hideAttendees !== "boolean") throw new Error("Attendee visibility must be a boolean");
+        updateData.hide_attendees = updates.hideAttendees;
+      }
       if (updates.showAttendees !== undefined) {
         if (typeof updates.showAttendees !== "boolean") throw new Error("Attendee visibility must be a boolean");
         updateData.show_attendees = updates.showAttendees;
@@ -1820,6 +1831,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
