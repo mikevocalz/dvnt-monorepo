@@ -10,6 +10,7 @@ on:
       - 'apps/mobile/supabase/functions/event-drafts/**'
       - 'apps/mobile/supabase/functions/_shared/event-attendee-visibility.ts'
       - 'apps/mobile/supabase/migrations/*sensitive_event_attendee_privacy*'
+      - 'apps/mobile/supabase/migrations/*event_attendee_opt_out*'
       - 'scripts/test-event-attend*'
       - 'scripts/fixtures/event-attendee-privacy/**'
       - '.github/workflows/event-attendee-privacy.yml'
