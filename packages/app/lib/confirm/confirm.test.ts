@@ -86,14 +86,16 @@ test("a stale answer changes nothing", () => {
   assert.equal(settle(state, 99), state);
   const closed = settle(state, 1);
   assert.equal(settle(closed, 1), closed);
-  assert.equal(closed.settling, false, "nothing queued, nothing to wait for");
+  assert.equal(closed.settling, true, "the dismissal is waited out even with nothing queued");
 });
 
 test("confirm() resolves true on confirm and false on cancel", async () => {
-  const controller = createConfirmController(manualClock());
+  const clock = manualClock();
+  const controller = createConfirmController(clock);
   const yes = controller.confirm(ask);
   controller.answer(controller.store.getState().current!.id, true);
   assert.equal(await yes, true);
+  clock.flush();
 
   const no = controller.confirm(ask);
   controller.answer(controller.store.getState().current!.id, false);
@@ -127,7 +129,22 @@ test("two questions are asked one after the other, each with its own answer", as
   assert.equal(controller.store.getState().current?.title, "Second?");
   controller.answer(controller.store.getState().current!.id, true);
   assert.equal(await second, true);
-  assert.equal(clock.pending.length, 0);
+});
+
+test("a second question asked the moment the first is answered waits for the dismissal", async () => {
+  // Delete account asks twice in a row: `await confirm(a)` then `confirm(b)`.
+  const clock = manualClock();
+  const controller = createConfirmController(clock);
+  const first = controller.confirm({ title: "Delete account?", confirmLabel: "Continue" });
+  controller.answer(controller.store.getState().current!.id, true);
+  assert.equal(await first, true);
+
+  const second = controller.confirm({ title: "This cannot be undone", confirmLabel: "Delete" });
+  assert.equal(controller.store.getState().current, null, "not presented over a dismissing alert");
+  clock.flush();
+  assert.equal(controller.store.getState().current?.title, "This cannot be undone");
+  controller.answer(controller.store.getState().current!.id, false);
+  assert.equal(await second, false);
 });
 
 test("the answer to the first question cannot settle the second", async () => {

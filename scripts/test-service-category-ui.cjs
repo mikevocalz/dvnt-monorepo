@@ -2,6 +2,7 @@
 // Real web create/edit forms + real stores and buyer cards, with offline synthetic
 // auth/network/native-host boundaries. No published event, payment or live data.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -56,7 +57,7 @@ const mocks = {
  Object.assign(global,{window,document:window.document,HTMLElement:window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dvnt-service-category-'));let renderer,f;
  try {
-  await require(resolve('esbuild')).build({stdin:{resolveDir:root,loader:'tsx',contents:`export {default as React,act} from 'react';export {createRoot} from 'react-dom/client';export {CreateEventScreen as Create} from './packages/app/features/events/event-create.web';export {EventEditScreen as Edit} from './packages/app/features/events/event-edit.web';export {useCreateEventStore as createStore} from './packages/app/lib/stores/create-event-store';export {useEventEditStore as editStore} from './packages/app/lib/stores/event-edit-store';export {TicketTierCard as WebCard} from './packages/app/components/event/TicketTierCard.web';export {TicketTierCard as NativeCard} from './packages/app/features/events/ui/TicketTierCard';export {state} from 'fixture';`},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'app.cjs'),nodePaths,alias:Object.fromEntries(['react','react-dom','zustand'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},plugins:[{name:'offline-service-ui',setup(b){
+  await require(resolve('esbuild')).build({stdin:{resolveDir:root,loader:'tsx',contents:`export {default as React,act} from 'react';export {createRoot} from 'react-dom/client';export {CreateEventScreen as Create} from './packages/app/features/events/event-create.web';export {EventEditScreen as Edit} from './packages/app/features/events/event-edit.web';export {useCreateEventStore as createStore} from './packages/app/lib/stores/create-event-store';export {useEventEditStore as editStore} from './packages/app/lib/stores/event-edit-store';export {TicketTierCard as WebCard} from './packages/app/components/event/TicketTierCard.web';export {TicketTierCard as NativeCard} from './packages/app/features/events/ui/TicketTierCard';export {state} from 'fixture';`},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'app.cjs'),nodePaths,alias:Object.fromEntries(['react','react-dom','zustand'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'offline-service-ui',setup(b){
    b.onResolve({filter:/.*/},a=>{let key=a.path;if(a.path.startsWith('.'))key='@dvnt/app/'+path.relative(path.join(root,'packages/app'),path.resolve(a.resolveDir,a.path)).replace(/\\/g,'/');if(Object.hasOwn(mocks,key))return{path:key,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(root,'packages/app',a.path.slice(10));for(const suffix of ['.ts','.tsx','/index.ts'])if(fs.existsSync(stem+suffix))return{path:stem+suffix};}});
    b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:mocks[a.path],loader:'tsx',resolveDir:root}));
   }}]});

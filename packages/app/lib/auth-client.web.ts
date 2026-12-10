@@ -47,12 +47,14 @@ if (typeof window !== "undefined") {
     void tokenCache.getToken(true).then((token) => {
       if (!token && getSessionLifecycle().epoch === lifecycle.epoch) {
         publishSessionBoundary({ ready: true });
+        void reconcileCacheOwner();
       }
     });
   },
   invalidate: () => {
     tokenCache.invalidate();
     publishSessionBoundary({ ready: getSessionLifecycle().ready });
+    void reconcileCacheOwner();
   },
   });
 }
@@ -156,14 +158,42 @@ export function clearAllCachedData() {
 // A different account can arrive without a sign-out in between (another tab
 // signed in, or a sign-in over a live session). Its first screens must not be
 // served the previous account's cache.
+//
+// `undefined` means the account is not known right now (a sign-in in flight,
+// a token refresh, another tab's signal): nothing changes. `null` means the
+// server confirmed there is no session: the account this tab cached for has
+// signed out somewhere else, and its queries must not stay in memory for the
+// persister to write back under the key the next account hydrates from.
 let lastSignedInAuthId: string | undefined;
-export function observeAccountForCache(authId: string | undefined): void {
-  if (!authId) return;
+export function observeAccountForCache(authId: string | null | undefined): void {
+  if (authId === undefined || authId === "") return;
   const previous = lastSignedInAuthId;
-  lastSignedInAuthId = authId;
+  lastSignedInAuthId = authId ?? undefined;
   if (previous !== undefined && previous !== authId) clearAllCachedData();
 }
 subscribeSessionLifecycle(() => observeAccountForCache(getSessionLifecycle().authId));
+
+/**
+ * Asks the server whose session this tab's cookie is now. Another tab's
+ * signal carries no identity, so it cannot say whether that tab signed out,
+ * signed in as someone else or only refreshed a token. A failed request
+ * proves nothing and leaves the cache alone.
+ */
+export async function reconcileCacheOwner(): Promise<void> {
+  const cachedFor = lastSignedInAuthId;
+  if (cachedFor === undefined) return;
+  let authId: string | null;
+  try {
+    const result = await baseAuthClient.getSession();
+    if (result.error) return;
+    authId = result.data?.user?.id ?? null;
+  } catch {
+    return;
+  }
+  // A sign-in in this tab while the request was out already settled the owner.
+  if (lastSignedInAuthId !== cachedFor) return;
+  observeAccountForCache(authId);
+}
 
 export async function handleSignOut(reason: SignOutReason = "USER_REQUESTED") {
   logAuth("AUTH_SIGNOUT_TRIGGERED", { reason });

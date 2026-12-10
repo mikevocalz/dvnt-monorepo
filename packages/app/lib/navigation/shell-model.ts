@@ -42,6 +42,24 @@ export function shellSurfaces({
   };
 }
 
+/**
+ * Which of the two Menu buttons is drawn. The header and the rail both ask
+ * here, so a tablet never shows two.
+ */
+export function menuButtons(surfaces: Pick<ShellSurfaces, "menu">): {
+  readonly header: boolean;
+  readonly rail: boolean;
+} {
+  return { header: surfaces.menu === "header", rail: surfaces.menu === "rail" };
+}
+
+/** What the Menu button says, wherever it is drawn. */
+export function menuButtonLabel(attentionCount: number): string {
+  return attentionCount > 0
+    ? `Menu, ${attentionCount} items need your attention`
+    : "Menu";
+}
+
 interface SelectableEntry<Id extends string> {
   readonly id: Id;
   readonly path: string;

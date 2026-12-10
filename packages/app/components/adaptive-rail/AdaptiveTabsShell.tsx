@@ -43,7 +43,7 @@ import {
   type NavBadgeKey,
   type NavDestination,
 } from "@dvnt/app/lib/navigation/registry";
-import { navigationBadges, selectedEntryId } from "@dvnt/app/lib/navigation/shell-model";
+import { menuButtons, navigationBadges, selectedEntryId } from "@dvnt/app/lib/navigation/shell-model";
 import { useShellSurfaces } from "@dvnt/app/lib/navigation/use-shell-surfaces";
 import { useDrawerStore } from "@dvnt/app/lib/stores/drawer-store";
 import { AdaptiveRail } from "./AdaptiveRail";
@@ -69,6 +69,8 @@ export interface AdaptiveTabsShellProps {
   onCreate: () => void;
   /** Rendered inside `NativeTabs.BottomAccessory`. */
   bottomAccessory?: ReactNode;
+  /** Items behind Menu waiting on the member; marks the rail's Menu button. */
+  menuAttentionCount?: number;
 }
 
 export function AdaptiveTabsShell({
@@ -79,6 +81,7 @@ export function AdaptiveTabsShell({
   onDestinationPress,
   onCreate,
   bottomAccessory,
+  menuAttentionCount = 0,
 }: AdaptiveTabsShellProps) {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
@@ -185,7 +188,8 @@ export function AdaptiveTabsShell({
           onSelect={selectFromRail}
           createEntry={RAIL_CREATE}
           onCreate={onCreate}
-          onMenuPress={surfaces.menu === "rail" ? openDrawer : undefined}
+          onMenuPress={menuButtons(surfaces).rail ? openDrawer : undefined}
+          menuAttentionCount={menuAttentionCount}
           width={railWidth}
           // Top is 0: the stack header above this layout already clears the
           // top safe area. Right is 0 inside a hardware column: the column

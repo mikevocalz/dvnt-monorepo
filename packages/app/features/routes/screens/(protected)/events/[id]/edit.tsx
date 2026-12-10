@@ -976,7 +976,7 @@ function EditEventScreenContent() {
       {isUploading && (
         <View accessibilityLiveRegion="polite" className="px-4 py-3 bg-card border-b border-border">
           <Text className="text-sm text-muted-foreground mb-2">Uploading event media…</Text>
-          <Progress value={uploadProgress} />
+          <Progress accessibilityLabel="Event media upload progress" value={uploadProgress} />
         </View>
       )}
 

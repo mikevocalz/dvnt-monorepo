@@ -11,6 +11,7 @@
  * --smoke additionally mounts React in happy-dom, NOT a browser geometry pass.
  */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -211,7 +212,7 @@ async function buildFixture() {
   // Match the production layered theme/preflight and important utilities.
   // Explicit sources ensure the exact production class strings are compiled.
   const twRoot = path.dirname(resolve('tailwindcss/package.json'));
-  const cssInput = `@import "${twRoot}/theme.css" layer(theme);\n@import "${twRoot}/preflight.css" layer(base);\n@import "${twRoot}/utilities.css" important;\n@source "${source('packages/app/features/sneaky-lynk')}";\n@source "${source('packages/app/lib/secure-capture')}";\n@source "${source('packages/ui/src/video')}";\n@source "${source('packages/ui/src/form')}";`;
+  const cssInput = `@import "${twRoot}/theme.css" layer(theme);\n@import "${twRoot}/preflight.css" layer(base);\n@import "${twRoot}/utilities.css" important;${tron.tokensCssImport()}\n@source "${source('packages/app/features/sneaky-lynk')}";\n@source "${source('packages/app/lib/secure-capture')}";\n@source "${source('packages/ui/src/video')}";\n@source "${source('packages/ui/src/form')}";`;
   const css = await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(cssInput,{from:source('lynk-layout-fixture.css')});
   assert.match(css.css,/\.flex\s*\{/,'Tailwind must generate actual room utilities');
   assert.match(css.css,/safe-area-inset-bottom/,'safe-area CSS must be present');

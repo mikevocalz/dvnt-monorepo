@@ -81,6 +81,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Hide Like Counts"
                 checked={prefs.hideLikeCounts}
                 onCheckedChange={(v) => handleToggle("hideLikeCounts", v)}
               />
@@ -101,6 +102,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Allow Comments"
                 checked={prefs.allowComments}
                 onCheckedChange={(v) => handleToggle("allowComments", v)}
               />
@@ -116,6 +118,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Filter Offensive Comments"
                 checked={prefs.filterComments}
                 onCheckedChange={(v) => handleToggle("filterComments", v)}
               />
@@ -131,6 +134,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Manual Filter"
                 checked={prefs.manualFilter}
                 onCheckedChange={(v) => handleToggle("manualFilter", v)}
               />

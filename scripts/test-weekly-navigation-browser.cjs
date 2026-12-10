@@ -4,6 +4,7 @@
  * --build-only compiles JS/CSS without launching Chromium.
  */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {build} = require('esbuild');
@@ -64,7 +65,7 @@ function App(){const [pathname,setPath]=useState('/feed');const [activity,setAct
  plugins:[{name:'synthetic-boundaries',setup(b){b.onResolve({filter:/.*/},a=>{let key=a.path;if(key.startsWith('.'))key='@dvnt/app/'+path.relative(app,path.resolve(a.resolveDir,key)).replace(/\\/g,'/');if(fixtures[key])return {path:key,namespace:'fixture'};});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:root}));}}]});
  const tw=path.dirname(require.resolve('tailwindcss/package.json'));
  const activitySource=fs.readFileSync(path.join(app,'features/activity/activity.web.tsx'),'utf8');
- const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities;');
+ const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n'+tron.tokensCss()+'\n@tailwind utilities;');
  const css=compiler.build(activitySource.match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[]);
  if(process.argv.includes('--build-only')){console.log('PASS weekly navigation browser JS/CSS build; browser assertions NOT executed');return;}
  const {chromium}=require('playwright');const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});

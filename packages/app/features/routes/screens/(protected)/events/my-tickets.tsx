@@ -351,7 +351,7 @@ function PendingTransferCard({
           style={{ minHeight: 44 }}
         >
           {isActing ? (
-            <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Updating transfer" style={SPINNER_AS_INDICATOR} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.onPrimary} label="Updating transfer" style={SPINNER_AS_INDICATOR} />
           ) : (
             <Text className="text-primary-foreground font-sans-semibold text-xs">
               Accept

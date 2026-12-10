@@ -89,7 +89,7 @@ test("rail items are tabs with a name and a selected state; Create and Menu are 
   assert.match(src, /accessibilityRole="tab"/);
   assert.match(src, /accessibilityState=\{\{ selected \}\}/);
   assert.match(src, /accessibilityRole="tablist"/);
-  assert.match(src, /accessibilityLabel="Menu"/);
+  assert.match(src, /accessibilityLabel=\{menuButtonLabel\(menuAttentionCount\)\}/);
   assert.match(src, /accessibilityLabel=\{createEntry\.label\}/);
   assert.match(src, /railEdges\(insets\)/, "geometry comes from the tested function");
   assert.doesNotMatch(src, /BottomTabBarProps/);

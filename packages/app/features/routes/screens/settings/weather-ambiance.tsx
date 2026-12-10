@@ -113,6 +113,7 @@ export default function WeatherAmbianceScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Weather Effects"
                 checked={weatherAmbianceEnabled}
                 onCheckedChange={setWeatherAmbianceEnabled}
               />

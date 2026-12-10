@@ -92,7 +92,10 @@ export function enqueue(
  */
 export function settle(state: ConfirmState, id: number): ConfirmState {
   if (state.current === null || state.current.id !== id) return state;
-  return { ...state, current: null, settling: state.queue.length > 0 };
+  // Always settle, even with an empty queue: a caller that awaits one answer
+  // and asks again at once (a two-step confirmation) enqueues in the same
+  // tick, and that second question must wait out the dismissal too.
+  return { ...state, current: null, settling: true };
 }
 
 /** Presents the oldest queued request once the previous dialog has closed. */

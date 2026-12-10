@@ -154,6 +154,7 @@ export default function WatchSettingsScreen() {
                 </View>
               </View>
               <Switch
+                accessibilityLabel={`DVNT on ${watchName}`}
                 checked={enabled}
                 disabled={noWatch}
                 onCheckedChange={(v) => toggle("enabled", v)}
@@ -181,6 +182,7 @@ export default function WatchSettingsScreen() {
                     </View>
                   </View>
                   <Switch
+                    accessibilityLabel={row.label}
                     checked={values[row.key]}
                     disabled={noWatch || !enabled}
                     onCheckedChange={(v) => toggle(row.key, v)}

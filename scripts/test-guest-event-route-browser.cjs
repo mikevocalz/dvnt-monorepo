@@ -2,6 +2,7 @@
 // fixtures. Room-only auth services must stay unused on these event routes.
 // Verifies redirects, hydration and route changes; not a payment test.
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path'), http=require('node:http');
+const tron = require('./lib/tron-harness.cjs');
 const esbuild=require('esbuild');
 const ROOT=path.resolve(__dirname,'..');
 const boundaries={
@@ -31,7 +32,7 @@ const boundaries={
    createRoot(document.getElementById('root')).render(<Fixture/>);`,resolveDir:ROOT,loader:'tsx'},
    bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},
    nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'},
-   plugins:[{name:'explicit-route-fixtures',setup(build){
+   plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'explicit-route-fixtures',setup(build){
      build.onResolve({filter:/.*/},args=>{
        if(Object.hasOwn(boundaries,args.path))return{path:args.path,namespace:'fixture'};
        if(args.path.startsWith('@dvnt/app/'))return{path:path.join(ROOT,'packages/app',args.path.slice('@dvnt/app/'.length)+'.ts')};

@@ -73,6 +73,7 @@ import { Motion } from "@legendapp/motion";
 import { Badge } from "@dvnt/app/components/ui/badge";
 import { Text as UIText } from "@dvnt/app/components/ui/text";
 import { Progress } from "@dvnt/app/components/ui/progress";
+import { primaryFillContent } from "@dvnt/app/lib/theme/primary-fill";
 import {
   LocationAutocompleteV3,
   type LocationData,
@@ -1151,7 +1152,10 @@ function CreateEventScreenContent() {
             </Text>
 
           </View>
-          <Progress value={isUploadingMedia ? mediaUploadProgress : uploadProgress} />
+          <Progress
+            accessibilityLabel={isUploadingMedia ? "Event media upload progress" : "Event publishing progress"}
+            value={isUploadingMedia ? mediaUploadProgress : uploadProgress}
+          />
         </View>
       )}
       <KeyboardAwareScrollView
@@ -3553,10 +3557,13 @@ function CreateEventScreenContent() {
                 : `${colors.primary}40`,
             }}
           >
-            <Text className="text-sm font-semibold text-primary-foreground">
+            <Text
+              className="text-sm font-semibold"
+              style={{ color: primaryFillContent(canProceed()) }}
+            >
               Next
             </Text>
-            <ChevronRight size={16} color={semantic.text} />
+            <ChevronRight size={16} color={primaryFillContent(canProceed())} />
           </Pressable>
         ) : (
           <Pressable
@@ -3572,8 +3579,11 @@ function CreateEventScreenContent() {
                   : `${colors.primary}40`,
             }}
           >
-            <Check size={16} color={semantic.text} />
-            <Text className="text-sm font-semibold text-primary-foreground">
+            <Check size={16} color={primaryFillContent(isValid && !isSubmitting)} />
+            <Text
+              className="text-sm font-semibold"
+              style={{ color: primaryFillContent(isValid && !isSubmitting) }}
+            >
               {isSubmitting ? "Creating..." : "Create Event"}
             </Text>
           </Pressable>

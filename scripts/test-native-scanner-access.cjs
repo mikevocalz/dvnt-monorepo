@@ -15,6 +15,11 @@ function loadHelper(filename) {
 }
 const { scannerAccessGate } = loadHelper(path.resolve(__dirname, '../packages/app/lib/events/scanner-access.ts'));
 
+// The screen's sizing helper, layout constant and theme are the shipped ones.
+const shipped = require('./lib/tron-harness.cjs').createLoader({ platform: 'web' });
+// The busy mark while access resolves: a Tron Spinner announced in words.
+const busyMark = tree => children(tree).find(n => n.type === 'Spinner');
+
 function fixture() {
   const state = { auth: { _hasHydrated: true, isAuthenticated: true, user: { id: 'staff' } },
     role: { role: null, isLoading: false, isError: true }, retries: 0, backs: 0, routes: [] };
@@ -27,7 +32,10 @@ function fixture() {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, { exports, require, scannerAccessGate,
-    View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
+    View: 'View', Text: 'Text', Pressable: 'Pressable', Spinner: 'Spinner', Platform: { OS: 'ios' },
+    smallSpinnerSize: shipped.require('@dvnt/app/components/spinner-size').smallSpinnerSize,
+    SPINNER_AS_INDICATOR: shipped.require('@dvnt/app/features/events/ui/spinner-layout').SPINNER_AS_INDICATOR,
+    palette: shipped.require('@dvnt/app/lib/theme').color, semantic: shipped.require('@dvnt/app/lib/theme').semantic,
     AlertTriangle: 'AlertTriangle', XCircle: 'XCircle', ScanLine: 'ScanLine',
     hasVisionCamera: true, ScannerWithCamera: 'CameraScanner',
     useRouter: () => ({ back: () => state.backs++, push: route => state.routes.push(route) }),
@@ -51,7 +59,7 @@ test('native transient role failure renders retry, never staff refusal; retry ca
   button(tree,'Try again').props.onPress(); button(tree,'Try again').props.onPress();
   assert.equal(f.state.retries, 2); assert.equal(f.state.routes.length, 0);
   f.state.role = { role: null, isLoading: true, isError: false };
-  assert.ok(children(f.render()).some(n => n.type === 'ActivityIndicator'));
+  assert.match(busyMark(f.render()).props.label, /\S/); assert.equal(busyMark(f.render()).props.size, 'md');
   f.state.role = { role: 'scanner', isLoading: false, isError: false };
   tree = f.render(); assert.equal(tree.type, 'CameraScanner'); assert.equal(tree.props.eventId, '7');
 });
@@ -67,7 +75,7 @@ test('native sign-out and confirmed refusal use separate messages without openin
 test('native lookup failure can close safely and fresh account cannot inherit scanner access', () => {
   const f = fixture(); button(f.render(),'Go Back').props.onPress(); assert.equal(f.state.backs, 1);
   f.state.auth.user = { id: 'new-account' }; f.state.role = { role: null, isLoading: true, isError: false };
-  assert.ok(children(f.render()).some(n => n.type === 'ActivityIndicator'));
+  assert.match(busyMark(f.render()).props.label, /\S/); assert.equal(busyMark(f.render()).props.size, 'md');
   f.state.role = { role: null, isLoading: false, isError: false };
   assert.match(text(f.render()), /Not authorized/);
 });

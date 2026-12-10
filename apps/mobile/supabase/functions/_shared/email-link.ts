@@ -9,14 +9,33 @@
 
 export const PRODUCTION_WEB_ORIGIN = "https://dvntapp.live";
 
-export const FIRST_PARTY_WEB_ORIGINS: readonly string[] = [
+/** Origins DVNT serves in production. The only ones an emailed link may use by default. */
+export const DEPLOYED_WEB_ORIGINS: readonly string[] = [
   PRODUCTION_WEB_ORIGIN,
   "https://www.dvntapp.live",
   "https://blog.dvntapp.live",
   "https://dvnt-blog.vercel.app",
+];
+
+/** Local development servers. Trusted for browser requests, never mailed unless a deployment opts in. */
+export const LOCAL_DEV_WEB_ORIGINS: readonly string[] = [
   "http://localhost:3000",
   "http://localhost:5173",
 ];
+
+export const FIRST_PARTY_WEB_ORIGINS: readonly string[] = [
+  ...DEPLOYED_WEB_ORIGINS,
+  ...LOCAL_DEV_WEB_ORIGINS,
+];
+
+/**
+ * Origins an emailed link may point at. A production deployment must not mail
+ * a sign-in token to `localhost`, so local origins are included only when the
+ * deployment sets the flag (a developer's own stack).
+ */
+export function emailLinkOrigins(allowLocal: boolean): readonly string[] {
+  return allowLocal ? FIRST_PARTY_WEB_ORIGINS : DEPLOYED_WEB_ORIGINS;
+}
 
 function originOf(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -50,7 +69,7 @@ function tokenFrom(url: URL): string | null {
 export function webFirstPartyEmailLink(
   url: string,
   requestOrigin: string | null | undefined,
-  allowedOrigins: readonly string[] = FIRST_PARTY_WEB_ORIGINS,
+  allowedOrigins: readonly string[] = DEPLOYED_WEB_ORIGINS,
 ): string | null {
   let parsed: URL;
   try {
@@ -65,8 +84,11 @@ export function webFirstPartyEmailLink(
   const callbackOrigin = originOf(callbackURL);
   if (callbackURL && callbackOrigin) {
     if (allowedOrigins.includes(callbackOrigin)) {
-      const sep = callbackURL.includes("?") ? "&" : "?";
-      return `${callbackURL}${sep}token=${encodeURIComponent(token)}`;
+      // Through URL, so the token lands in the query even when the callback
+      // carries a #fragment.
+      const target = new URL(callbackURL);
+      target.searchParams.set("token", token);
+      return target.toString();
     }
   } else if (callbackURL && callbackURL !== "/") {
     return null;

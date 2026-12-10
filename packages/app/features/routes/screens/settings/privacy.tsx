@@ -137,6 +137,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Activity Status"
                 checked={settings?.activityStatus ?? true}
                 onCheckedChange={(value) =>
                   handleToggle("activityStatus", value)
@@ -156,6 +157,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Read Receipts"
                 checked={settings?.readReceipts ?? true}
                 onCheckedChange={(value) => handleToggle("readReceipts", value)}
               />
@@ -173,6 +175,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Show Likes Count"
                 checked={settings?.showLikes ?? true}
                 onCheckedChange={(value) => handleToggle("showLikes", value)}
               />

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Actual shared composer + threaded comment rows; auth/mutation are offline fixtures.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -338,7 +339,7 @@ async function checkMobileGifQuality(page, width) {
  window.mount(undefined,true);`}});
  const tw=path.dirname(require.resolve('tailwindcss/package.json'));
  const source=['ui/comment-gif.web.tsx','ui/comment-composer.web.tsx','comments.web.tsx','comment-replies.web.tsx'].map(file=>fs.readFileSync(path.join(root,'packages/app/features/comments',file),'utf8')).join('\n');
- const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities;');
+ const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n'+tron.tokensCss()+'\n@tailwind utilities;');
  fs.writeFileSync(path.join(dir,'style.css'),compiler.build(source.match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[])+'body{background:#02030a;color:white;font-family:Arial;margin:0}');
 
  if(process.argv.includes('--dom')) {

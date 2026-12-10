@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { POSTURE_FIXTURES } from "./posture-fixtures.ts";
-import { navigationBadges, selectedEntryId, shellSurfaces } from "./shell-model.ts";
+import {
+  menuButtonLabel,
+  menuButtons,
+  navigationBadges,
+  selectedEntryId,
+  shellSurfaces,
+} from "./shell-model.ts";
 
 test("the tab bar and the rail are never on screen together", () => {
   for (const { name, platform, placement } of POSTURE_FIXTURES) {
@@ -16,6 +22,27 @@ test("the tab bar and the rail are never on screen together", () => {
       if (surfaces.menu === "rail") assert.ok(surfaces.rail, `${name}: Menu in a rail that is not shown`);
     }
   }
+});
+
+test("the header and the rail never both draw a Menu button, and a member always has exactly one", () => {
+  for (const { name, platform, placement } of POSTURE_FIXTURES) {
+    const member = menuButtons(shellSurfaces({ placement, platform, hasDrawer: true }));
+    assert.notEqual(member.header, member.rail, `${name}: exactly one Menu button`);
+
+    const visitor = menuButtons(shellSurfaces({ placement, platform, hasDrawer: false }));
+    assert.deepEqual(visitor, { header: false, rail: false }, `${name}: no drawer, no Menu`);
+  }
+  const tablet = POSTURE_FIXTURES.find((f) => f.name === "iPad full screen (1024 wide)");
+  assert.ok(tablet);
+  assert.deepEqual(
+    menuButtons(shellSurfaces({ placement: tablet.placement, platform: "native", hasDrawer: true })),
+    { header: false, rail: true },
+  );
+});
+
+test("the Menu button announces what is waiting, the same in the header and the rail", () => {
+  assert.equal(menuButtonLabel(0), "Menu");
+  assert.equal(menuButtonLabel(3), "Menu, 3 items need your attention");
 });
 
 test("surfaces per posture, for a signed-in member", () => {

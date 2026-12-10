@@ -71,7 +71,7 @@ function DvntMapWeb({
         onPress={openInBrowser}
         className="flex-row items-center gap-2 bg-primary px-5 py-2.5 rounded-full"
       >
-        <ExternalLink size={14} color={semantic.text} />
+        <ExternalLink size={14} color={semantic.onPrimary} />
         <Text className="text-sm font-semibold text-primary-foreground">
           Open in Google Maps
         </Text>

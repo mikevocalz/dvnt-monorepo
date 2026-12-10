@@ -1,4 +1,5 @@
 import { View, Text, Pressable, Platform, Linking } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { toast } from "@dvnt/app/lib/toast";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef } from "react";
@@ -99,8 +100,12 @@ export function SpicyToggleFAB({ accessoryPlacement }: SpicyToggleFABProps) {
           await Linking.openURL(result.url);
           return;
         }
-        toast.info("Verification required", {
-          description: "Verify that you're 18 or older before turning on SPICY.",
+        // Blocking, not a toast: this is the only place the member is told
+        // why SPICY stayed off and what to do about it.
+        void confirm({
+          title: "Verification required",
+          message: "Verify that you're 18 or older before turning on SPICY.",
+          confirmLabel: "OK",
         });
       } catch (error) {
         toast.error("Verification unavailable", {

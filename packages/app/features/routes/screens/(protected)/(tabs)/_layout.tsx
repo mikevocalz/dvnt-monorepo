@@ -9,6 +9,7 @@ import { useFeedScrollStore } from "@dvnt/app/lib/stores/feed-scroll-store";
 import "@dvnt/app/lib/perf/tab-prefetches"; // Register prefetch functions for tab navigation
 import { color } from "@dvnt/app/lib/theme";
 import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
+import { useMenuAttentionCount } from "@dvnt/app/lib/hooks/use-menu-attention-count";
 import type { NavDestination } from "@dvnt/app/lib/navigation/registry";
 
 function isHomeTabPathname(pathname: string): boolean {
@@ -33,6 +34,7 @@ function HomeSpicyToggleAccessory() {
 
 export default function TabsLayout() {
   const { data: badges } = useBadges();
+  const menuAttentionCount = useMenuAttentionCount();
   const triggerScrollToTop = useFeedScrollStore((s) => s.triggerScrollToTop);
   const router = useRouter();
 
@@ -51,6 +53,7 @@ export default function TabsLayout() {
       // tablet the gutters either side of the column were white panels.
       backgroundColor={color.ink}
       unread={{ activity: badges?.unread }}
+      menuAttentionCount={menuAttentionCount}
       onDestinationPress={onDestinationPress}
       onCreate={() => router.push("/(protected)/(tabs)/create")}
       bottomAccessory={

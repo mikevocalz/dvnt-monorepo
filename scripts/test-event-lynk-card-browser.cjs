@@ -2,6 +2,7 @@
 // Actual event cards; local fixtures only. Native primitives adapted to DOM:
 // native structure/semantics are tested, not iOS rendering or Dynamic Type.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const ROOT = path.resolve(__dirname, '..');
@@ -11,7 +12,7 @@ const load = n => require(resolve(n));
 (async () => {
  const native = `import React from 'react';
  function adapt(tag,base=''){return ({children,className='',testID,accessibilityLabel,accessibilityRole,accessibilityState,accessibilityLiveRegion,onPress,style,disabled})=>React.createElement(tag,{'data-testid':testID,'aria-label':accessibilityLabel,role:accessibilityRole==='header'?'heading':accessibilityRole,'aria-level':accessibilityRole==='header'?3:undefined,'aria-live':accessibilityLiveRegion,'aria-busy':accessibilityState?.busy,disabled,onClick:onPress,className:base+' '+className,style},children)}
- export const View=adapt('div','flex flex-col');export const Text=adapt('span');export const Pressable=adapt('button','flex');export const ScrollView=adapt('div','overflow-y-auto');export const ActivityIndicator=()=>null;export const Switch=({value,onValueChange,accessibilityLabel})=><input type='checkbox' aria-label={accessibilityLabel} checked={value} onChange={e=>onValueChange(e.target.checked)}/>;`;
+ export const View=adapt('div','flex flex-col');export const Text=adapt('span');export const Pressable=adapt('button','flex');export const ScrollView=adapt('div','overflow-y-auto');export const ActivityIndicator=()=>null;export const Platform={OS:'ios',select:choices=>choices.ios??choices.default};export const Switch=({value,onValueChange,accessibilityLabel})=><input type='checkbox' aria-label={accessibilityLabel} checked={value} onChange={e=>onValueChange(e.target.checked)}/>;`;
  const bundle = await load('esbuild').build({stdin:{resolveDir:ROOT,loader:'tsx',contents:`
  import React from 'react';import {createRoot} from 'react-dom/client';
  import {EventLynkCard as Web} from './packages/app/features/events/ui/EventLynkCard.web';
@@ -20,9 +21,9 @@ const load = n => require(resolve(n));
  import {EventLynkSetup as NativeSetup} from './packages/app/features/events/ui/EventLynkSetup.tsx';
  const f=window.fixture={calls:0,retries:0,rail:'web',props:{roomId:'exact-event-room',signedIn:true,mayHost:true,view:{state:'ready',count:30,waiting:Array.from({length:30},(_,i)=>({userId:'row-'+i,displayName:'SECRET NAME',username:'SECRET USERNAME',avatar:null,joinedAt:new Date(Date.now()-i*60000).toISOString()}))},isLoading:false,isError:false,isTerminal:false,isLive:false,isOpening:false}};
  const root=createRoot(document.getElementById('root'));f.render=(patch={})=>{Object.assign(f.props,patch);const C=f.rail==='web'?Web:Native;if(f.setup){const S=f.rail==='web'?WebSetup:NativeSetup;root.render(<S enabled={f.enabled} onChange={v=>{f.enabled=v;f.render()}}/>);return;}root.render(<C {...f.props} onOpen={()=>{f.calls++;f.render({isOpening:true})}} onBuy={()=>{f.buys=(f.buys||0)+1}} onRetry={()=>f.retries++}/>)};f.render();
- `},bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',nodePaths:paths,alias:Object.fromEntries(['react','react-dom'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),plugins:[{name:'native-boundaries',setup(b){b.onResolve({filter:/^(react-native|lucide-react-native)$/},a=>({path:a.path,namespace:'fake'}));b.onLoad({filter:/.*/,namespace:'fake'},a=>({contents:a.path==='react-native'?native:`export {CalendarClock,Radio,ShieldCheck} from 'lucide-react';`,loader:'tsx',resolveDir:ROOT}));b.onResolve({filter:/^@dvnt\/app\//},a=>b.resolve(path.join(ROOT,'packages/app',a.path.slice(10)),{resolveDir:ROOT,kind:a.kind}));}}]});
+ `},bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',nodePaths:paths,alias:Object.fromEntries(['react','react-dom'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),plugins:[tron.esbuildPlugin({ platform: 'web' }),{name:'native-boundaries',setup(b){b.onResolve({filter:/^(react-native|lucide-react-native)$/},a=>({path:a.path,namespace:'fake'}));b.onLoad({filter:/.*/,namespace:'fake'},a=>({contents:a.path==='react-native'?native:`export {CalendarClock,Radio,ShieldCheck} from 'lucide-react';`,loader:'tsx',resolveDir:ROOT}));b.onResolve({filter:/^@dvnt\/app\//},a=>b.resolve(path.join(ROOT,'packages/app',a.path.slice(10)),{resolveDir:ROOT,kind:a.kind}));}}]});
  const tw=path.dirname(resolve('tailwindcss/package.json'));
- const css=await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(`@import "${tw}/theme.css" layer(theme); @import "${tw}/preflight.css" layer(base); @import "${tw}/utilities.css" important; @theme {--color-primary:#8A40CF;--color-primary-foreground:#fff;--color-foreground:#fafafa;--color-muted-foreground:#a1a1aa;--color-secondary:#27272a;--color-card:#18181b;--color-border:#303036;} @source "${ROOT}/packages/app/features/events/ui";`,{from:path.join(ROOT,'event-card-fixture.css')});
+ const css=await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(`@import "${tw}/theme.css" layer(theme); @import "${tw}/preflight.css" layer(base); @import "${tw}/utilities.css" important;${tron.tokensCssImport()} @source "${ROOT}/packages/app/features/events/ui";`,{from:path.join(ROOT,'event-card-fixture.css')});
  const browser=await load('playwright')[process.env.LYNK_BROWSER || 'chromium'].launch({headless:true});
  try {for(const rail of ['web','native'])for(const width of [320,390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));

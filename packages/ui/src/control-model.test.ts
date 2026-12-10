@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FALLBACK_NAMES, controlName, progressValue } from "./control-model.ts";
+import {
+  FALLBACK_NAMES,
+  type NamedControl,
+  controlName,
+  createMissingNameReporter,
+  missingNameWarning,
+  progressValue,
+} from "./control-model.ts";
 
 /** Tron's own check (dist/components/forms/toggle-model.js `requireName`). */
 function tronWouldThrow(label: string | undefined, accessibilityLabel: string | undefined): boolean {
@@ -43,4 +50,45 @@ test("a value Tron would throw on becomes an empty bar", () => {
   assert.equal(progressValue(Number.POSITIVE_INFINITY), 0);
   assert.equal(progressValue(null), 0);
   assert.equal(progressValue(undefined), 0);
+});
+
+test("falling back to the generic name is reported; a real name is not", () => {
+  const missing: NamedControl[] = [];
+  const report = (control: NamedControl) => missing.push(control);
+
+  controlName("switch", "Pause All", undefined, report);
+  controlName("checkbox", undefined, "I agree", report);
+  assert.deepEqual(missing, []);
+
+  controlName("switch", undefined, undefined, report);
+  controlName("checkbox", "  ", "", report);
+  controlName("progress", undefined, undefined, report);
+  assert.deepEqual(missing, ["switch", "checkbox", "progress"]);
+});
+
+test("the development warning names the control and the props to pass", () => {
+  for (const control of ["switch", "checkbox", "progress"] as const) {
+    const message = missingNameWarning(control);
+    assert.match(message, new RegExp(`A ${control} was rendered without`));
+    assert.match(message, /accessibilityLabel/);
+    assert.match(message, new RegExp(`"${FALLBACK_NAMES[control]}"`));
+  }
+});
+
+test("the reporter warns once per control kind and never in production", () => {
+  const warnings: string[] = [];
+  let production = true;
+  const report = createMissingNameReporter(
+    (message) => warnings.push(message),
+    () => production,
+  );
+
+  report("progress");
+  assert.deepEqual(warnings, []);
+
+  production = false;
+  report("progress");
+  report("progress");
+  report("switch");
+  assert.deepEqual(warnings, [missingNameWarning("progress"), missingNameWarning("switch")]);
 });

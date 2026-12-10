@@ -60,9 +60,41 @@ test("KNOWN GAP: a cover screen never seen unfolded resolves as a phone", () => 
   assert.equal(placementFor(folded, 360).position, "bottom");
 });
 
-test("only a full control column counts as a hardware edge, and only on iOS", () => {
-  assert.equal(hardwareEdgeColumn("ios", 0, 59), null);
-  assert.deepEqual(hardwareEdgeColumn("ios", 0, 84), { edge: "right", width: 84 });
-  assert.deepEqual(hardwareEdgeColumn("ios", 84, 0), { edge: "left", width: 84 });
-  assert.equal(hardwareEdgeColumn("android", 0, 84), null);
+test("only a full control column counts as a hardware edge, and only on an iPad", () => {
+  assert.equal(hardwareEdgeColumn("ios", 0, 59, true), null);
+  assert.deepEqual(hardwareEdgeColumn("ios", 0, 84, true), { edge: "right", width: 84 });
+  assert.deepEqual(hardwareEdgeColumn("ios", 84, 0, true), { edge: "left", width: 84 });
+  assert.equal(hardwareEdgeColumn("android", 0, 84, false), null);
+});
+
+test("a landscape iPhone keeps bottom tabs whatever its Dynamic Island inset is", () => {
+  // 59 and 62 are what current models report; 64 and 70 are the threshold
+  // and beyond, which a future model or OS release could reach.
+  for (const inset of [59, 62, 64, 70]) {
+    for (const [left, right] of [[inset, inset], [inset, 0], [0, inset]] as const) {
+      const edge = hardwareEdgeColumn("ios", left, right, false);
+      assert.equal(edge, null, `inset ${left}/${right}`);
+
+      const phone = {
+        platform: "ios",
+        isPad: false,
+        screenWidth: 932,
+        screenHeight: 430,
+        wasOnceWide: false,
+        hasHardwareEdge: edge !== null,
+      } as const;
+      assert.deepEqual(deviceFamily(phone), { isTablet: false, isFoldable: false });
+      const placement = resolveAdaptiveNavigationPlacement({
+        platform: "ios",
+        sizeClass: windowSizeClassForWidth(932),
+        heightDp: 430,
+        folds: [],
+        hardwareEdge: edge,
+        isRTL: false,
+        ...deviceFamily(phone),
+      });
+      assert.equal(placement.position, "bottom", `inset ${left}/${right}`);
+      assert.equal(placement.rail, false);
+    }
+  }
 });

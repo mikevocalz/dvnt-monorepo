@@ -81,6 +81,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Allow Messages from Everyone"
                 checked={prefs.allowAll}
                 onCheckedChange={(v) => handleToggle("allowAll", v)}
               />
@@ -96,6 +97,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Message Requests"
                 checked={prefs.messageRequests}
                 onCheckedChange={(v) => handleToggle("messageRequests", v)}
               />
@@ -111,6 +113,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Group Requests"
                 checked={prefs.groupRequests}
                 onCheckedChange={(v) => handleToggle("groupRequests", v)}
               />
@@ -131,6 +134,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Read Receipts"
                 checked={prefs.readReceipts}
                 onCheckedChange={(v) => handleToggle("readReceipts", v)}
               />

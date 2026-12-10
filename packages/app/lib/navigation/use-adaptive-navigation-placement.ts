@@ -4,8 +4,9 @@
  * Re-renders on rotation, resize and fold.
  *
  * PLATFORM BEHAVIOR:
- * - iOS: `Platform.isPad` identifies a tablet. A safe-area inset of 64pt or
- *   more on a side edge is treated as a system-reserved control column.
+ * - iOS: `Platform.isPad` identifies a tablet. On an iPad, a safe-area inset
+ *   of 64pt or more on a side edge is treated as a system-reserved control
+ *   column. An iPhone's side inset is always a cutout, never a column.
  * - Android: there is no tablet flag, so a display whose short edge is 600dp
  *   or more is a tablet. The DISPLAY (`Dimensions.get("screen")`), not the
  *   window, so a tablet in split-screen keeps its rail.
@@ -61,7 +62,8 @@ export function useAdaptiveNavigationPlacement(): AdaptiveNavigationPlacement {
   const platform =
     Platform.OS === "android" ? "android" : Platform.OS === "ios" ? "ios" : "other";
   const screen = Dimensions.get("screen");
-  const hardwareEdge = hardwareEdgeColumn(platform, left, right);
+  const isPad = Platform.OS === "ios" && Platform.isPad;
+  const hardwareEdge = hardwareEdgeColumn(platform, left, right, isPad);
   const folds = navigationFolds(useReservedRegions(), isReservedRegionsAvailable());
 
   // A fold seen once is remembered like a wide display: the device folds, and
@@ -82,7 +84,7 @@ export function useAdaptiveNavigationPlacement(): AdaptiveNavigationPlacement {
     isRTL: I18nManager.isRTL,
     ...deviceFamily({
       platform,
-      isPad: Platform.OS === "ios" && Platform.isPad,
+      isPad,
       screenWidth: screen.width,
       screenHeight: screen.height,
       wasOnceWide,

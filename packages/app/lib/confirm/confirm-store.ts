@@ -6,8 +6,8 @@
  *                       confirmLabel: "Delete post", destructive: true })) { ... }
  *
  * State lives in this Zustand store; `<ConfirmHost />` (./ConfirmHost) draws
- * it with NYC-Tron UI's AlertDialog and must be mounted once in the root
- * layout. Without a host the promise stays pending: nothing was asked, so
+ * it and must be mounted once in the root layout: the system alert on iOS and
+ * Android, NYC-Tron UI's AlertDialog on web. Without a host the promise stays pending: nothing was asked, so
  * there is no answer to give.
  *
  * NOT covered: `Alert.alert` with three or more buttons, or with a text
@@ -63,9 +63,7 @@ export function createConfirmController(
       const resolve = resolvers.get(id);
       resolvers.delete(id);
       resolve?.(confirmed);
-      if (after.settling) {
-        scheduler.set(() => store.setState(promote(store.getState()), true), PRESENT_NEXT_DELAY_MS);
-      }
+      scheduler.set(() => store.setState(promote(store.getState()), true), PRESENT_NEXT_DELAY_MS);
     },
   };
 }

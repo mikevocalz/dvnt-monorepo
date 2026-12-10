@@ -43,6 +43,8 @@ const dom = tag => function Component({children,onPress,onChangeText,...props}) 
   if(onChangeText)safe.onInput=e=>onChangeText(e.target.value);
   return React.createElement(tag,safe,children);
 };
+// Theme tokens, spinner sizing and Tron components load for real, over the react-native fixture below.
+let shipped;
 const generic = new Proxy({__esModule:true, default:dom('div')}, {get:(target,key)=> key in target ? target[key] : dom('div')});
 const fixture = {
  'react':React,'react/jsx-runtime':require('react/jsx-runtime'), 'zustand':require('zustand'),
@@ -73,6 +75,7 @@ const fixture = {
  './ui/followup-settings.web':{EventFollowupSettings:()=>React.createElement('span',null,'Followup controls')},
  '@dvnt/app/features/events/ui/followup-settings.native':{EventFollowupSettings:()=>React.createElement('span',null,'Followup controls')},
 };
+shipped = require('./lib/tron-harness.cjs').createLoader({ platform: 'web', reactNative: fixture['react-native'] });
 const cache = new Map();
 function load(relative) {
  const file=path.resolve(ROOT,relative);
@@ -81,6 +84,7 @@ function load(relative) {
  const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  const localRequire = name => {
   if(fixture[name])return fixture[name];
+  if(shipped.handles(name))return shipped.require(name);
   if(name==='../api/addons')return fixture['@dvnt/app/lib/api/addons'];
   if(name==='@dvnt/app/features/events/create/addons-editor.native')return load('packages/app/features/events/create/addons-editor.native.tsx');
   if(name.startsWith('@dvnt/app/lib/events/') || name==='@dvnt/app/lib/stores/event-edit-store' || name==='@dvnt/app/features/events/create/addon-form' || name==='@dvnt/app/features/events/create/event-form' || name==='@dvnt/app/lib/tickets/pricing' || name==='@dvnt/app/lib/tickets/ticket-category')return load('packages/app/'+name.slice(10)+'.ts');

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Real React + TanStack Query + RN Web chrome, synthetic backend only. */
 const assert = require("node:assert/strict");
+const tron = require("./lib/tron-harness.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -27,10 +28,13 @@ const mocks = {
   spicy: `export const supportsNativeTabsBottomAccessory=()=>false;export const SpicyToggleFAB=()=>null;`,
   safe: `export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});`,
   tabs: `export function NativeTabs({children}){return <div data-native-tabs="">{children}</div>};const Trigger=({name,children})=><div data-native-tab={name}>{children}</div>;Trigger.Icon=()=>null;Trigger.Label=({children})=><span>{children}</span>;Trigger.Badge=({hidden,children})=>hidden?null:<span data-native-badge="">{children}</span>;NativeTabs.Trigger=Trigger;NativeTabs.BottomAccessory=()=>null;`,
+  // The Menu attention dot reads the member's tickets; this suite covers message and activity counts, so the wallet is empty.
+  tickets: `export const useMyTickets=()=>({data:[]});`,
   empty: `export {};`,
 };
 const aliases = [
   [/^react-native-mmkv$/, "storage"],
+  [/\/hooks\/use-tickets(?:\.ts)?$/, "tickets"],
   [/\/(?:stores\/auth-store)(?:\.ts)?$/, "auth"],
   [/\/(?:api\/(?:messages-impl|notifications))(?:\.ts)?$/, "counts"],
   [/\/stores\/unread-counts-store(?:\.ts)?$/, "store"],
@@ -90,7 +94,7 @@ export function read(){const viewer='101';const key=messageKeys.unreadCount(view
 export function oldObserver(){const release=observeUnreadChanges(qc,'101','activity');const c=supabase.getChannels().find(c=>c.topic.includes('activity:101'));release();return c}
 `;
 (async()=>{
-  await build({stdin:{contents:entry,resolveDir:root,loader:"tsx"},outfile:path.join(dir,"fixture.js"),bundle:true,format:"iife",globalName:"BadgeFixture",platform:"browser",jsx:"automatic",nodePaths:paths,alias:{"@dvnt/app":path.join(root,"packages/app"),...deps},plugins:[plugin],define:{"process.env.NODE_ENV":'"test"'},tsconfigRaw:{}});
+  await build({stdin:{contents:entry,resolveDir:root,loader:"tsx"},outfile:path.join(dir,"fixture.js"),bundle:true,format:"iife",globalName:"BadgeFixture",platform:"browser",jsx:"automatic",nodePaths:paths,alias:{"@dvnt/app":path.join(root,"packages/app"),...deps},plugins: [tron.esbuildPlugin({ platform: 'web' }), plugin],define:{"process.env.NODE_ENV":'"test"'},tsconfigRaw:{}});
   if(process.env.BADGE_TEST_DOM === "1") {
     const {Window}=require(resolve("happy-dom"));
     const win=new Window({url:"http://localhost",width:390,height:844});

@@ -17,12 +17,21 @@ import type { HardwareEdgeColumn } from "./adaptive-navigation.ts";
  */
 export const HARDWARE_EDGE_COLUMN_MIN_DP = 64;
 
+/**
+ * The reserved column on an iPad, or `null`.
+ *
+ * Never an iPhone, whatever its insets: a landscape iPhone with a Dynamic
+ * Island reports 59 to 62pt, a few points under the threshold, and one model
+ * or one OS release above it would turn every such phone into a foldable
+ * with a rail. A phone's inset is a cutout by definition.
+ */
 export function hardwareEdgeColumn(
   platform: "android" | "ios" | "web" | "other",
   left: number,
   right: number,
+  isPad: boolean,
 ): HardwareEdgeColumn | null {
-  if (platform !== "ios") return null;
+  if (platform !== "ios" || !isPad) return null;
   const leftColumn = left >= HARDWARE_EDGE_COLUMN_MIN_DP ? left : 0;
   const rightColumn = right >= HARDWARE_EDGE_COLUMN_MIN_DP ? right : 0;
   if (leftColumn === 0 && rightColumn === 0) return null;

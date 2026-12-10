@@ -81,6 +81,7 @@ export default function NotificationsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Pause All"
                 checked={pauseAll}
                 onCheckedChange={(value) => handleToggle("pauseAll", value)}
               />
@@ -94,6 +95,7 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center justify-between p-4">
               <Text className="font-medium text-foreground">Likes</Text>
               <Switch
+                accessibilityLabel="Likes"
                 checked={prefs?.likes ?? true}
                 onCheckedChange={(value) => handleToggle("likes", value)}
                 disabled={pauseAll}
@@ -103,6 +105,7 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center justify-between p-4">
               <Text className="font-medium text-foreground">Comments</Text>
               <Switch
+                accessibilityLabel="Comments"
                 checked={prefs?.comments ?? true}
                 onCheckedChange={(value) => handleToggle("comments", value)}
                 disabled={pauseAll}
@@ -112,6 +115,7 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center justify-between p-4">
               <Text className="font-medium text-foreground">New Followers</Text>
               <Switch
+                accessibilityLabel="New Followers"
                 checked={prefs?.follows ?? true}
                 onCheckedChange={(value) => handleToggle("follows", value)}
                 disabled={pauseAll}
@@ -121,6 +125,7 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center justify-between p-4">
               <Text className="font-medium text-foreground">Mentions</Text>
               <Switch
+                accessibilityLabel="Mentions"
                 checked={prefs?.mentions ?? true}
                 onCheckedChange={(value) => handleToggle("mentions", value)}
                 disabled={pauseAll}
@@ -137,6 +142,7 @@ export default function NotificationsScreen() {
                 Direct Messages
               </Text>
               <Switch
+                accessibilityLabel="Direct Messages"
                 checked={prefs?.messages ?? true}
                 onCheckedChange={(value) => handleToggle("messages", value)}
                 disabled={pauseAll}
@@ -151,6 +157,7 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center justify-between p-4">
               <Text className="font-medium text-foreground">Live Videos</Text>
               <Switch
+                accessibilityLabel="Live Videos"
                 checked={prefs?.liveVideos ?? false}
                 onCheckedChange={(value) => handleToggle("liveVideos", value)}
                 disabled={pauseAll}
@@ -162,6 +169,7 @@ export default function NotificationsScreen() {
                 Email Notifications
               </Text>
               <Switch
+                accessibilityLabel="Email Notifications"
                 checked={prefs?.emailNotifications ?? false}
                 onCheckedChange={(value) =>
                   handleToggle("emailNotifications", value)

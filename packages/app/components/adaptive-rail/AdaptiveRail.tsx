@@ -48,6 +48,7 @@ import {
   RAIL_ITEM_HEIGHT,
   railEdges,
 } from "@dvnt/app/lib/navigation/rail-layout";
+import { menuButtonLabel } from "@dvnt/app/lib/navigation/shell-model";
 import { color, gradient, radius } from "@dvnt/app/lib/theme";
 
 const ICONS: Record<NavLucideIcon, LucideIcon> = {
@@ -74,6 +75,8 @@ export interface AdaptiveRailProps {
   onCreate?: () => void;
   /** Opens the drawer. Omit where there is no drawer; the rail then has no Menu. */
   onMenuPress?: () => void;
+  /** Items behind Menu waiting on the member; above zero the button shows a dot. */
+  menuAttentionCount?: number;
   /** Full width of the column, right safe-area inset included. */
   width: number;
   /** Safe area still to be cleared by the rail itself. */
@@ -153,6 +156,7 @@ export function AdaptiveRail({
   createEntry,
   onCreate,
   onMenuPress,
+  menuAttentionCount = 0,
   width,
   insets,
 }: AdaptiveRailProps) {
@@ -222,7 +226,7 @@ export function AdaptiveRail({
         <Pressable
           onPress={onMenuPress}
           accessibilityRole="button"
-          accessibilityLabel="Menu"
+          accessibilityLabel={menuButtonLabel(menuAttentionCount)}
           accessibilityHint="Opens your tickets, orders, and settings"
           style={({ pressed }) => ({
             alignSelf: "center",
@@ -238,6 +242,23 @@ export function AdaptiveRail({
           })}
         >
           <Menu size={24} color={color.text} />
+          {menuAttentionCount > 0 ? (
+            // The header trigger's dot, so the mark means the same thing in both places.
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 6,
+                right: 6,
+                width: 10,
+                height: 10,
+                borderRadius: 5,
+                backgroundColor: color.violet,
+                borderWidth: 2,
+                borderColor: color.ink,
+              }}
+            />
+          ) : null}
         </Pressable>
       ) : null}
     </View>

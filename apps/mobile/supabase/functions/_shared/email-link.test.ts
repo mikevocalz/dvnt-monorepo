@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { redactAuthPath, webFirstPartyEmailLink } from "./email-link.ts";
+import { emailLinkOrigins, redactAuthPath, webFirstPartyEmailLink } from "./email-link.ts";
 
 const EDGE = "https://project.supabase.co/functions/v1/auth/api/auth";
 const reset = (callback = "") =>
@@ -11,9 +11,30 @@ test("a reset requested from the web app lands on that app's reset page", () => 
     webFirstPartyEmailLink(reset(), "https://dvntapp.live"),
     "https://dvntapp.live/auth/reset-password?token=tok123",
   );
+});
+
+test("a deployed function never mails a link to localhost", () => {
   assert.equal(
     webFirstPartyEmailLink(reset(), "http://localhost:3000"),
+    "https://dvntapp.live/auth/reset-password?token=tok123",
+  );
+  assert.equal(
+    webFirstPartyEmailLink(reset("http://localhost:3000/steal"), null),
+    "https://dvntapp.live/auth/reset-password?token=tok123",
+  );
+});
+
+test("a local stack that opts in gets links on its own dev server", () => {
+  assert.equal(
+    webFirstPartyEmailLink(reset(), "http://localhost:3000", emailLinkOrigins(true)),
     "http://localhost:3000/auth/reset-password?token=tok123",
+  );
+});
+
+test("the token goes in the query even when the callback has a fragment", () => {
+  assert.equal(
+    webFirstPartyEmailLink(reset("https://dvntapp.live/auth/reset-password#top"), null),
+    "https://dvntapp.live/auth/reset-password?token=tok123#top",
   );
 });
 

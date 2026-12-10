@@ -3,6 +3,7 @@
  * roster. The shared metric helper and UI stores are real; API/auth/navigation
  * and RN host components are fixtures. Pagination itself has API tests. */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const ROOT=path.resolve(__dirname,'..');
 const deps=(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean);
 const resolve=n=>require.resolve(n,{paths:[ROOT,...deps]});
@@ -22,7 +23,7 @@ const fixtures={
  '@dvnt/app/components/error-boundary':`export const ErrorBoundary=({children})=>children;`,
  '@dvnt/app/components/layout/detail-header':`export const DetailBackButton=()=>null;`,
  '@tanstack/react-virtual':`export const useVirtualizer=({count})=>({getTotalSize:()=>count*96,getVirtualItems:()=>Array.from({length:Math.min(count,3)},(_,index)=>({index,key:index,start:index*96})),measureElement:()=>{}});`,
- 'react-native':`export const View=({children})=><div>{children}</div>;export const Text=({children})=><span>{children}</span>;export const ScrollView=({children,refreshControl})=><div>{refreshControl}{children}</div>;export const Pressable=({children,onPress,disabled})=><button onClick={onPress} disabled={disabled}>{children}</button>;export const RefreshControl=({onRefresh})=><button onClick={onRefresh}>Refresh roster</button>;export const ActivityIndicator=()=> <span>Loading</span>;export const Alert={alert:()=>{throw Error('Unexpected dialog');}};`,
+ 'react-native':`export const View=({children})=><div>{children}</div>;export const Text=({children})=><span>{children}</span>;export const ScrollView=({children,refreshControl})=><div>{refreshControl}{children}</div>;export const Pressable=({children,onPress,disabled})=><button onClick={onPress} disabled={disabled}>{children}</button>;export const RefreshControl=({onRefresh})=><button onClick={onRefresh}>Refresh roster</button>;export const ActivityIndicator=()=> <span>Loading</span>;export const Platform={OS:'ios',select:choices=>choices.ios??choices.default};export const Alert={alert:()=>{throw Error('Unexpected dialog');}};`,
  'react-native-safe-area-context':`export const SafeAreaView=({children})=><div>{children}</div>;`,
 };
 const icons=['ArrowLeft','BarChart3','CheckCircle','Clock','CloudUpload','Megaphone','QrCode','Settings','Tag','Undo2','User','Users','WifiOff','XCircle','CopyPlus','Nfc'];
@@ -35,7 +36,7 @@ const entry=`import React,{act} from 'react';import {createRoot} from 'react-dom
  try{
   await build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths:deps,tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},
    alias:Object.fromEntries(['react','react-dom','zustand'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),
-   plugins:[{name:'offline-counts',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
+   plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'offline-counts',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
   const f=require(path.join(dir,'test.cjs'));const flush=fn=>f.act(async()=>{await fn?.();await new Promise(r=>setTimeout(r,0));});
   const stat=label=>{const text=[...document.querySelectorAll('span')].find(e=>e.textContent.trim()===label);assert.ok(text,`Missing ${label}`);return Number.parseInt(text.parentElement.textContent.trim(),10);};
   for(const platform of ['web','native'])for(const total of [0,205,1207]){

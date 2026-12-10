@@ -22,7 +22,7 @@ import {
 } from "../_shared/email/templates.ts";
 import { brandEmailWrapper } from "../_shared/email/wrapper.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
-import { redactAuthPath, webFirstPartyEmailLink } from "../_shared/email-link.ts";
+import { emailLinkOrigins, redactAuthPath, webFirstPartyEmailLink } from "../_shared/email-link.ts";
 import {
   buildCorsOriginPolicy,
   corsHeadersFor,
@@ -48,6 +48,7 @@ const AUTH_BASE_URL = SUPABASE_URL; // Origin only — basePath stripping below 
 // (App Store review caught this on 2026-06-02 — Sign in with Apple
 // completed at Apple but never made it back to Better Auth.)
 const OAUTH_CALLBACK_BASE = `${SUPABASE_URL}/functions/v1/auth/api/auth/callback`;
+const EMAIL_LINK_ORIGINS = emailLinkOrigins(Deno.env.get("AUTH_EMAIL_LINKS_ALLOW_LOCALHOST") === "true");
 const APPLE_CLIENT_ID = Deno.env.get("APPLE_CLIENT_ID") || "";
 const APPLE_CLIENT_SECRET = Deno.env.get("APPLE_CLIENT_SECRET") || "";
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID") || "";
@@ -328,7 +329,7 @@ async function getAuth() {
           console.log(`[Auth] Password reset requested for user ${user.id}`);
           // Web → first-party token link (cookie-independent); native → legacy.
           const resetUrl =
-            webFirstPartyEmailLink(url, req?.headers.get("origin")) ??
+            webFirstPartyEmailLink(url, req?.headers.get("origin"), EMAIL_LINK_ORIGINS) ??
             fixEmailUrl(url);
           const { subject, html } = resetPasswordEmail(resetUrl);
           await sendEmail(user.email, subject, html);
@@ -358,7 +359,7 @@ async function getAuth() {
           console.log(`[Auth] Email verification requested for user ${user.id}`);
           // Web → first-party token link (cookie-independent); native → legacy.
           const verifyUrl =
-            webFirstPartyEmailLink(url, req?.headers.get("origin")) ??
+            webFirstPartyEmailLink(url, req?.headers.get("origin"), EMAIL_LINK_ORIGINS) ??
             fixEmailUrl(url);
           const name = user.name || user.email.split("@")[0];
           const { subject, html } = verifyEmailLink(verifyUrl, name);

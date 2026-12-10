@@ -420,7 +420,7 @@ export default function FaceScanTab() {
           className="flex-row items-center justify-center"
         >
           <View className="flex-row mr-3 items-center">
-            <CameraIcon size={20} color="white" style={{ marginRight: 2 }} />
+            <CameraIcon size={20} color={semantic.onPrimary} style={{ marginRight: 2 }} />
           </View>
           <Text className="text-primary-foreground text-center tracking-wider font-extrabold">
             {isScanning ? "Scanning..." : busy ? "Capturing..." : "Take Selfie"}

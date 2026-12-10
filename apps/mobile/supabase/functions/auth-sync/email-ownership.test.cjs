@@ -11,7 +11,9 @@ const { memoryAdapter } = require('better-auth/adapters/memory');
 const origin = 'http://localhost:3000';
 // `realEmailLinks` keeps the function's own verification sender, so the link it
 // would mail is observed at the template boundary instead of being replaced.
-async function fixture({ realEmailLinks = false } = {}) {
+// `allowLocalhostLinks` sets the deployment flag a developer's own stack uses
+// to have links mailed to its local web server.
+async function fixture({ realEmailLinks = false, allowLocalhostLinks = false } = {}) {
   const db = { user: [], account: [], session: [], verification: [] }, sent = [], magic = [];
   const links = { verify: [], reset: [] };
   const exports = {};
@@ -23,7 +25,7 @@ async function fixture({ realEmailLinks = false } = {}) {
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   } }).outputText, { exports, URL, Request, Response, console: { log() {}, error() {}, warn() {} },
-    Deno: { env: { get: name => ({ SUPABASE_URL: origin, BETTER_AUTH_SECRET: 'synthetic-test-secret-not-for-production' }[name] || '') }, serve() {} },
+    Deno: { env: { get: name => ({ SUPABASE_URL: origin, BETTER_AUTH_SECRET: 'synthetic-test-secret-not-for-production', ...(allowLocalhostLinks ? { AUTH_EMAIL_LINKS_ALLOW_LOCALHOST: 'true' } : {}) }[name] || '') }, serve() {} },
     require(name) {
       if (name === 'npm:better-auth@1.6.26') return { betterAuth(options) {
         assert.equal(options.emailAndPassword.requireEmailVerification, false);
@@ -111,7 +113,9 @@ test('actual magic-link plugin verifies only a consumed server-issued token', as
 // callbackURL and redirectTo are all chosen by whoever sends the request, which
 // needs no session: none of them may decide where that token is delivered.
 const ATTACKER_ORIGINS = ['https://evil.example', 'https://dvntapp.live.evil.example', 'https://evil.example/https://dvntapp.live', 'null'];
-const FIRST_PARTY_LINK_ORIGINS = ['https://dvntapp.live', 'https://www.dvntapp.live', 'https://blog.dvntapp.live', 'http://localhost:3000'];
+const DEPLOYED_LINK_ORIGINS = ['https://dvntapp.live', 'https://www.dvntapp.live', 'https://blog.dvntapp.live', 'https://dvnt-blog.vercel.app'];
+// Trusted for browser requests, but a production deployment must not mail a sign-in token to them.
+const LOCAL_LINK_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'];
 const linkOrigin = link => new URL(link).origin;
 for (const flow of [
   { name: 'password reset', path: '/request-password-reset', page: '/auth/reset-password', callbackField: 'redirectTo', code: 'INVALID_REDIRECT_URL', sent: f => f.links.reset },
@@ -144,9 +148,9 @@ for (const flow of [
       }
     }
   });
-  test(`actual ${flow.name} link uses the requesting first-party origin, or production when there is none`, async () => {
+  test(`actual ${flow.name} link uses the requesting deployed origin, or production when there is none`, async () => {
     const f = await fixture({ realEmailLinks: true });
-    for (const from of FIRST_PARTY_LINK_ORIGINS) {
+    for (const from of DEPLOYED_LINK_ORIGINS) {
       const before = flow.sent(f).length;
       assert.equal((await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, from)).status, 200);
       const mailed = flow.sent(f).slice(before);
@@ -158,14 +162,60 @@ for (const flow of [
     assert.equal((await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, null)).status, 200);
     assert.deepEqual(flow.sent(f).slice(before).map(linkOrigin), ['https://dvntapp.live']);
   });
+  test(`actual ${flow.name} link never points at localhost unless the deployment opts in`, async () => {
+    const f = await fixture({ realEmailLinks: true });
+    for (const local of LOCAL_LINK_ORIGINS) {
+      for (const body of [{}, { [flow.callbackField]: `${local}${flow.page}` }]) {
+        const before = flow.sent(f).length;
+        const response = await f.request(flow.path, { email: 'synthetic@example.test', ...body }, undefined, local);
+        assert.equal(response.status, 200, `${local} ${JSON.stringify(body)}`);
+        const mailed = flow.sent(f).slice(before);
+        assert.equal(mailed.length, 1, local);
+        const link = new URL(mailed[0]);
+        assert.equal(link.origin, 'https://dvntapp.live', `${local} must be mailed the production link`);
+        assert.equal(link.pathname, flow.page);
+        assert.ok(link.searchParams.get('token'));
+        assert.doesNotMatch(mailed[0], /localhost/);
+      }
+    }
+  });
+  test(`actual ${flow.name} link follows a localhost Origin or ${flow.callbackField} once the deployment opts in`, async () => {
+    const f = await fixture({ realEmailLinks: true, allowLocalhostLinks: true });
+    for (const local of LOCAL_LINK_ORIGINS) {
+      for (const body of [{}, { [flow.callbackField]: `${local}${flow.page}` }]) {
+        const before = flow.sent(f).length;
+        assert.equal((await f.request(flow.path, { email: 'synthetic@example.test', ...body }, undefined, local)).status, 200);
+        const mailed = flow.sent(f).slice(before);
+        assert.equal(mailed.length, 1, local);
+        const link = new URL(mailed[0]);
+        assert.equal(link.origin, local);
+        assert.equal(link.pathname, flow.page);
+        assert.ok(link.searchParams.get('token'));
+      }
+    }
+    // The flag widens the list by the local servers only.
+    const before = flow.sent(f).length;
+    assert.equal((await f.request(flow.path, { email: 'synthetic@example.test' }, undefined, 'https://evil.example')).status, 200);
+    assert.deepEqual(flow.sent(f).slice(before).map(linkOrigin), ['https://dvntapp.live']);
+  });
 }
-test('actual signup mails its verification link to the first-party page, and that link verifies only its account', async () => {
+test('actual signup from a local server is mailed the production page by default, and that link verifies only its account', async () => {
   const f = await fixture({ realEmailLinks: true });
+  assert.equal(f.links.verify.length, 1);
+  const link = new URL(f.links.verify[0]);
+  assert.equal(link.origin, 'https://dvntapp.live');
+  assert.equal(link.pathname, '/auth/verify-email');
+  assert.equal(f.db.user[0].emailVerified, false);
+  const verified = await f.request(`/verify-email?token=${encodeURIComponent(link.searchParams.get('token'))}`);
+  assert.equal(verified.status, 200);
+  assert.equal(f.db.user[0].emailVerified, true);
+});
+test('actual signup from a local server is mailed that server once the deployment opts in', async () => {
+  const f = await fixture({ realEmailLinks: true, allowLocalhostLinks: true });
   assert.equal(f.links.verify.length, 1);
   const link = new URL(f.links.verify[0]);
   assert.equal(link.origin, origin);
   assert.equal(link.pathname, '/auth/verify-email');
-  assert.equal(f.db.user[0].emailVerified, false);
   const verified = await f.request(`/verify-email?token=${encodeURIComponent(link.searchParams.get('token'))}`);
   assert.equal(verified.status, 200);
   assert.equal(f.db.user[0].emailVerified, true);

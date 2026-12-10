@@ -5,6 +5,7 @@
  * LYNK_BROWSER=chromium|webkit; --screenshots writes /tmp/event-lynk-lobby-*.png.
  */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const tron = require('./lib/tron-harness.cjs');
 const ROOT=path.resolve(__dirname,'..');
 const paths=[...(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),ROOT];
 const resolve=n=>require.resolve(n,{paths}),load=n=>require(resolve(n));
@@ -29,7 +30,7 @@ const resolve=n=>require.resolve(n,{paths}),load=n=>require(resolve(n));
  ${branch}}
  createRoot(document.getElementById('root')).render(<App/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',nodePaths:paths,alias:Object.fromEntries(['react','react-dom'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),plugins:[{name:'boundaries',setup(b){b.onResolve({filter:/.*/},a=>{if(boundaries.has(a.path))return{path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/'))return b.resolve(path.join(ROOT,'packages/app',a.path.slice(10)),{resolveDir:ROOT,kind:a.kind});});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:boundaries.get(a.path),loader:'tsx'}));}}]});
  const tw=path.dirname(resolve('tailwindcss/package.json'));
- const css=await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(`@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;@source "${path.join(ROOT,'packages/app/features/sneaky-lynk')}";`,{from:path.join(ROOT,'lobby-fixture.css')});
+ const css=await load('postcss')([load('@tailwindcss/postcss')({base:ROOT})]).process(`@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;${tron.tokensCssImport()}@source "${path.join(ROOT,'packages/app/features/sneaky-lynk')}";`,{from:path.join(ROOT,'lobby-fixture.css')});
  assert.match(css.css,/\.flex\s*\{/);
  const name=process.env.LYNK_BROWSER||'chromium';const browser=await load('playwright')[name].launch({headless:true});
  let cases=0;
