@@ -34,6 +34,10 @@ const REAL = new Set([
   '@dvnt/app/features/sneaky-lynk/session/room-admission-lock',
   '@dvnt/app/features/sneaky-lynk/ui/event-waiting-copy',
   '@dvnt/app/lib/video/host-mute',
+  // The report row and its toast run for real against the faked client below.
+  '@dvnt/app/features/sneaky-lynk/api/report-room',
+  '@dvnt/app/features/sneaky-lynk/api/report-room-toast',
+  '@dvnt/app/features/sneaky-lynk/hooks/heartbeat-gate',
 ]);
 
 // Fakes whose values drive what the screen renders.
@@ -94,6 +98,7 @@ const FAKES = {
   '@dvnt/app/features/sneaky-lynk/ui': `
     import React from 'react'; const f = globalThis.__nativeRoom;
     export function RoomStage(props) { f.stageProps = props; return <div data-room-stage>{props.participants.map((p) => <div key={p.id} data-participant={p.id} />)}</div>; }
+    export const ConnectedRoomStage = RoomStage;
     export function RemoteAudioLayer(props) { f.audioLayers.push(props.participants.map((p) => p.id)); return <div data-remote-audio />; }
     const Stub = ({ children }) => <>{children ?? null}</>;
     export const VideoGrid = Stub, ParticipantActions = () => null, ControlsBar = (props) => <div data-controls><button aria-label="Report this room" onClick={props.onReport} /></div>, EjectModal = () => null, ChatSheet = () => null, RoomParticipantsSheet = () => null, HandQueueSheet = () => null;
@@ -221,6 +226,15 @@ const stubModule = (name) => `
       room_id: 'room-1', reporter_id: 'host-auth', reason: 'in_room_report', details: 'Reported from active Lynk room: Friday friends' } }]);
     assert.equal(f.channels.length, channelsBefore, 'a report opens no channel and calls no edge function');
     assert.equal(f.toasts.at(-1)[0], 'success');
+    assert.deepEqual(f.toasts.at(-1).slice(0, 3), ['success', 'Report sent', 'Our safety team will review this Lynk.']);
+    // A server failure shows the glossary line, never the database message.
+    f.reportError = { message: 'SECRET insert failure' };
+    const toastsBefore = f.toasts.length;
+    await act(() => node.querySelector('[data-controls] button[aria-label="Report this room"]').click());
+    await waitFor(() => f.reports.length === 2 && f.toasts.length > toastsBefore, 'native report failure');
+    assert.deepEqual(f.toasts.at(-1).slice(0, 3), ['error', 'Report not sent', 'Check your connection and try again.']);
+    assert.doesNotMatch(JSON.stringify(f.toasts), /SECRET/);
+    f.reportError = null;
     console.log('PASS native room: pre-join to live room, capture protection wired to notifyLocalScreenshot, RoomStage and RemoteAudioLayer receive all 4 participants, no platform warning, report files the shared reports_video_rooms row without a channel. Boundaries are fakes; no device, native renderer or media.');
   } finally {
     await act(() => root.unmount());

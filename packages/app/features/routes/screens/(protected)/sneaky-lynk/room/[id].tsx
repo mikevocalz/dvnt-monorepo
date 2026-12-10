@@ -61,7 +61,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import {
   VideoGrid,
-  RoomStage,
+  ConnectedRoomStage,
   ParticipantActions,
   ControlsBar,
   REACTION_EMOJIS,
@@ -96,7 +96,6 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { getRoomEntryStatus } from "@dvnt/app/features/sneaky-lynk/room-entry-status";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "@dvnt/app/features/sneaky-lynk/api/room-entry-identity";
-import { getCurrentUserAuthId } from "@dvnt/app/lib/api/auth-helper";
 import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
 import { roomShareCopy } from "@dvnt/app/features/sneaky-lynk/room-sharing";
@@ -115,9 +114,11 @@ import {
 import { RoomTimer } from "@dvnt/ui";
 import { HOST_MUTE_COPY } from "@dvnt/app/lib/video/host-mute";
 import { useRoomSession } from "@dvnt/app/features/sneaky-lynk/session/useRoomSession";
-import { isActive } from "@dvnt/app/features/sneaky-lynk/session/machine";
 import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-room";
 import { useRoomHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/useRoomHeartbeat";
+import { shouldSendHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/heartbeat-gate";
+import { reportLynkRoom } from "@dvnt/app/features/sneaky-lynk/api/report-room";
+import { reportRoomToast } from "@dvnt/app/features/sneaky-lynk/api/report-room-toast";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { SneakySubscriptionModal } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
@@ -1436,7 +1437,9 @@ function ServerRoom({
   });
   // See the web leg: without this every member reports no last_seen_at and
   // video_list_rooms keeps the room "Live" for twelve hours.
-  useRoomHeartbeat(id, isActive(session));
+  // A guest refused with room_full stays in `joining`; the gate keeps the
+  // full-room sheet from heartbeating a room it never entered.
+  useRoomHeartbeat(id, shouldSendHeartbeat(session, joinError, videoRoom.isAdmitted));
   const previousConnectionStateRef = useRef(connectionState);
   const appStateRef = useRef(AppState.currentState);
   const isHostRef = useRef(isHost);
@@ -2061,35 +2064,9 @@ function ServerRoom({
     reportInFlightRef.current = true;
 
     try {
-      const reporterId = await getCurrentUserAuthId();
-      if (!reporterId) {
-        showToast("error", "Sign In Required", "Sign in to report this room.");
-        return;
-      }
-
-      const { error } = await supabase.from("reports_video_rooms").insert({
-        room_id: id,
-        reporter_id: reporterId,
-        reason: "in_room_report",
-        details: `Reported from active Lynk room: ${roomTitle}`,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      showToast(
-        "success",
-        "Report Submitted",
-        "Thanks. Our safety team will review this room.",
-      );
-    } catch (error: any) {
-      console.error("[SneakyLynk:Server] Report room failed:", error);
-      showToast(
-        "error",
-        "Report Failed",
-        error?.message || "We couldn't submit this report right now.",
-      );
+      // reportLynkRoom logs the server error; the person sees glossary copy.
+      const toast = reportRoomToast(await reportLynkRoom({ roomId: id, roomTitle }));
+      showToast(toast.type, toast.title, toast.message);
     } finally {
       reportInFlightRef.current = false;
     }
@@ -2349,6 +2326,7 @@ function ServerRoom({
       isMicOn: p.isMicOn || false,
       broadcast: p.broadcast,
       stream: p.videoStream,
+      rtcPeerId: p.rtcPeerId,
       isHandRaised: !!raisedHands[peerId],
       objectFit: fitFor(peerId),
     });
@@ -2408,7 +2386,8 @@ function ServerRoom({
         onEjectDismiss={handleEjectDismiss}
         // Every viewer can open a tile: "Show whole picture" is for everyone,
         // and the sheet shows moderator rows only to a host or co-host.
-        onParticipantPress={handleParticipantPress}
+        // Ejected or ended: no tile opens anything, not even Show whole picture.
+        onParticipantPress={moderationRole === null ? undefined : handleParticipantPress}
         onMuteAll={isHost ? handleToggleMuteAll : undefined}
         allMuted={allMuted}
         // Share is host + co-host only. Matches the product intent:
@@ -2778,7 +2757,9 @@ function RoomLayout({
           }}
         >
           {/* A measured stage above the in-flow dock. */}
-          <RoomStage
+          <ConnectedRoomStage
+            viewerId={localUser.id}
+            roomId={roomId}
             participants={allParticipants}
             activeSpeakers={activeSpeakers}
             isHost={isHost}
