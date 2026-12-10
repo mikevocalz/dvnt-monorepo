@@ -77,12 +77,18 @@ import {
   useSneakyBillingStore,
 } from "../stores/billing-store";
 import { useSneakyLynkCaptureProtection } from "../hooks/useSneakyLynkCaptureProtection";
+import { startBoundedPoll } from "../hooks/bounded-poll";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** How long a restore waits for the RC webhook to land the row before it
  *  stops claiming to be working. Long enough for the usual case, short
  *  enough that it is not an infinite spinner. */
 const RESTORE_SETTLE_MS = 20000;
+
+/** How long a completed store purchase is polled for before the paywall stops
+ *  asking on a timer. Longer than a restore: the money has already moved, so
+ *  the webhook gets more room before the copy stops promising "a few seconds". */
+const ACTIVATION_SETTLE_MS = 60000;
 
 interface SneakySubscriptionModalProps {
   visible: boolean;
@@ -150,6 +156,7 @@ function NativeSneakySubscriptionModal({
 
   const purchasingPlanKey = useSneakyPurchaseStore((s) => s.purchasingPlanKey);
   const activatingPlanKey = useSneakyPurchaseStore((s) => s.activatingPlanKey);
+  const activationOverdue = useSneakyPurchaseStore((s) => s.activationOverdue);
   const purchaseNotice = useSneakyPurchaseStore((s) => s.notice);
   const restoreSettling = useSneakyPurchaseStore((st) => st.restoreSettling);
   const restoring = useSneakyPurchaseStore((s) => s.restoring);
@@ -230,13 +237,18 @@ function NativeSneakySubscriptionModal({
       onSubscribedRef.current?.(activatingPlanKey);
       return;
     }
-    const timer = setInterval(() => {
-      void queryClient.invalidateQueries({
-        queryKey: ENTITLEMENTS_QUERY_KEY,
-      });
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [activatingPlanKey, currentKey, queryClient]);
+    // Bounded like the restore below. Past the limit the plan key is kept, so
+    // an entitlement that lands late (a restore, a refocus) still completes.
+    if (activationOverdue) return;
+    return startBoundedPoll({
+      intervalMs: 4000,
+      limitMs: ACTIVATION_SETTLE_MS,
+      poll: () => {
+        void queryClient.invalidateQueries({ queryKey: ENTITLEMENTS_QUERY_KEY });
+      },
+      onExpired: () => useSneakyPurchaseStore.getState().markActivationOverdue(),
+    });
+  }, [activatingPlanKey, activationOverdue, currentKey, queryClient]);
 
   // Bounded: a restore that never resolves to a plan must not poll forever.
   useEffect(() => {
@@ -389,10 +401,13 @@ function NativeSneakySubscriptionModal({
                 borderColor: "rgba(55,158,216,0.3)",
               }}
             >
-              <ActivityIndicator size="small" color="#379ED8" />
+              {activationOverdue ? null : (
+                <ActivityIndicator size="small" color="#379ED8" />
+              )}
               <Text className="text-sm text-foreground flex-1">
-                Activating {PLANS[activatingPlanKey].name}… this usually takes
-                a few seconds.
+                {activationOverdue
+                  ? `Your ${PLANS[activatingPlanKey].name} purchase went through on ${OWN_STORE_NAME}, but it hasn't been confirmed here yet. It will unlock as soon as it is. You can also tap Restore Purchases.`
+                  : `Activating ${PLANS[activatingPlanKey].name}… this usually takes a few seconds.`}
               </Text>
             </View>
           ) : null}

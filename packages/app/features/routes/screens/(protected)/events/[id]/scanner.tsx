@@ -13,9 +13,12 @@ import {
   Pressable,
   ActivityIndicator,
   ScrollView,
+  AppState,
 } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
+import { shouldRunScannerCamera } from "@dvnt/app/features/events/scanner-camera-activity";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -470,6 +473,12 @@ function ScanResultOverlay({
   );
 }
 
+function subscribeAppState(onChange: () => void): () => void {
+  const subscription = AppState.addEventListener("change", onChange);
+  return () => subscription.remove();
+}
+const readAppState = (): string => AppState.currentState;
+
 // ── LiveCamera ────────────────────────────────────────────────────────────────
 // Separate component so useBarcodeScannerOutput + useCameraDevice are
 // always called unconditionally (Rules of Hooks).
@@ -490,13 +499,17 @@ function LiveCamera({
     },
   });
 
+  // A covered or backgrounded scanner must not keep the camera capturing.
+  const appState = useSyncExternalStore(subscribeAppState, readAppState, readAppState);
+  const cameraActive = shouldRunScannerCamera({ screenFocused: useIsFocused(), appState });
+
   if (!device) return null;
 
   return (
     <Camera
       style={{ flex: 1 }}
       device={device}
-      isActive={true}
+      isActive={cameraActive}
       outputs={[barcodeScannerOutput]}
       torchMode={torchOn ? "on" : "off"}
       enableZoomGesture
@@ -535,14 +548,6 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
 
   const handleCodeScanned = useCallback(
     (codes: any[]) => {
-      console.log(
-        "[Scanner] handleCodeScanned fired — codes.length=",
-        codes?.length,
-        "cooldown=",
-        cooldownRef.current,
-        "hasResult=",
-        !!scanResult,
-      );
       if (cooldownRef.current || scanResult) return;
       const code = codes[0];
       const qrValue = code?.rawValue ?? code?.value;

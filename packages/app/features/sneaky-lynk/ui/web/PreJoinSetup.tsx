@@ -6,18 +6,24 @@ import { useCameraPreview } from "../../hooks/useCameraPreview.web";
 import { DeviceSelectors } from "./DeviceSelectors";
 import { useMicrophoneTest } from "../../hooks/use-microphone-test.web";
 import { useRoomUIStore } from "../../stores/room-ui-store";
-import type { RoomEntryIdentity } from "../../api/room-entry-identity";
+import { isResumableEntry, type RoomEntryIdentity } from "../../api/room-entry-resume";
 
-export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
+export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = false, onJoin }: {
   roomTitle: string;
   roomHasVideo: boolean;
   identity?: RoomEntryIdentity;
+  /** This entry is the room's own connection recovery, in this page session. */
+  recovering?: boolean;
   /** Preparation runs only after the account gate allows this exact entry. */
   onJoin: (anonymous: boolean, prepareJoin: () => void) => void;
 }) {
   const anonymousChoice = useRoomUIStore(s => s.joinAnonymous);
   const anonymous = identity?.kind === "active" ? identity.anonymous : anonymousChoice;
-  const joinLabel = identity?.kind === "active" ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
+  // A room can create the host's membership before the host ever enters it.
+  // Membership locks identity; it is a rejoin only after a connection
+  // recovery here, or when presence shows this member was in the room before.
+  const resuming = isResumableEntry(identity, recovering);
+  const joinLabel = resuming ? "Rejoin Lynk" : anonymous ? "Join Anonymously" : "Join Lynk";
   const cameraOn = useRoomUIStore(s => s.joinCameraOn);
   const micOn = useRoomUIStore(s => s.joinMicOn);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
@@ -105,7 +111,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, onJoin }: {
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {identity?.kind === "active" ? <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5" role="status">
-          <p className="font-semibold">{anonymous ? `Rejoining as ${identity.anonLabel || "Anon"}` : "Rejoining with your profile"}</p>
+          <p className="font-semibold">{anonymous ? `${resuming ? "Rejoining" : "Joining"} as ${identity.anonLabel || "Anon"}` : `${resuming ? "Rejoining" : "Joining"} with your profile`}</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Your identity stays the same while your room membership is active. Your camera and microphone choices are yours.</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Going back does not end this Lynk or remove your existing membership. This device shares media only after you join.</p>
         </div> : <>

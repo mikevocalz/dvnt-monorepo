@@ -124,14 +124,46 @@ let globalQueryClient: QueryClient | null = null;
 export function setQueryClient(client: QueryClient) { globalQueryClient = client; }
 export function getQueryClient(): QueryClient | null { return globalQueryClient; }
 
+// The Next app's client is created inside its provider and never passes
+// through setQueryClient, so sign-out must also reach the one the provider
+// published. Same slot as @dvnt/api's activeQueryClient; read here by key
+// because this adapter is also loaded standalone, without package resolution.
+const PROVIDER_QUERY_CLIENT_SLOT = Symbol.for("dvnt.activeQueryClient");
+function isQueryClient(value: unknown): value is QueryClient {
+  return typeof value === "object" && value !== null
+    && typeof Reflect.get(value, "clear") === "function"
+    && typeof Reflect.get(value, "cancelQueries") === "function";
+}
+function providerQueryClient(): QueryClient | null {
+  const value: unknown = Reflect.get(globalThis, PROVIDER_QUERY_CLIENT_SLOT);
+  return isQueryClient(value) ? value : null;
+}
+
 export function clearAllCachedData() {
-  if (globalQueryClient) {
-    globalQueryClient.cancelQueries();
-    globalQueryClient.removeQueries();
-    globalQueryClient.clear();
+  const clients = new Set<QueryClient>();
+  for (const client of [globalQueryClient, providerQueryClient()]) if (client) clients.add(client);
+  for (const client of clients) {
+    // Cancel first so a response already in flight for the previous account
+    // cannot land in the cache after it has been emptied.
+    void client.cancelQueries();
+    client.clear();
   }
+  // Last: removing the snapshot while the previous account's queries were
+  // still in memory let the persister write them back on its next save.
   try { localStorage.removeItem('dvnt-query-cache'); } catch {}
 }
+
+// A different account can arrive without a sign-out in between (another tab
+// signed in, or a sign-in over a live session). Its first screens must not be
+// served the previous account's cache.
+let lastSignedInAuthId: string | undefined;
+export function observeAccountForCache(authId: string | undefined): void {
+  if (!authId) return;
+  const previous = lastSignedInAuthId;
+  lastSignedInAuthId = authId;
+  if (previous !== undefined && previous !== authId) clearAllCachedData();
+}
+subscribeSessionLifecycle(() => observeAccountForCache(getSessionLifecycle().authId));
 
 export async function handleSignOut(reason: SignOutReason = "USER_REQUESTED") {
   logAuth("AUTH_SIGNOUT_TRIGGERED", { reason });

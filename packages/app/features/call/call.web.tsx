@@ -61,6 +61,7 @@ import { callSignalsApi } from "@dvnt/app/lib/api/call-signals";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { useCallUIStore } from "./call-ui-store";
+import { aloneSecondsRemaining, decideAloneCountdown } from "./alone-countdown";
 import {
   formatCallSessionCountdown,
   callSessionSecondsRemaining,
@@ -758,20 +759,20 @@ function CallRoom({
   }, []);
 
   useEffect(() => {
-    if (callPhase !== "connected") return;
-
-    if (participants.length > 0) {
-      hadRemoteRef.current = true;
-      cancelAloneTimer();
-      return;
-    }
-
-    if (!hadRemoteRef.current || aloneTimerRef.current) return;
+    const decision = decideAloneCountdown({
+      callPhase,
+      remoteCount: participants.length,
+      hadRemote: hadRemoteRef.current,
+      counting: aloneTimerRef.current !== null,
+    });
+    hadRemoteRef.current = decision.hadRemote;
+    if (decision.action === "cancel") cancelAloneTimer();
+    if (decision.action !== "start") return;
 
     const deadline = Date.now() + ALONE_GRACE_SECONDS * 1000;
     setAloneSecondsLeft(ALONE_GRACE_SECONDS);
     aloneTimerRef.current = setInterval(() => {
-      const left = Math.ceil((deadline - Date.now()) / 1000);
+      const left = aloneSecondsRemaining(deadline, Date.now());
       if (left <= 0) {
         if (aloneTimerRef.current) clearInterval(aloneTimerRef.current);
         aloneTimerRef.current = null;
