@@ -93,7 +93,6 @@ import {
   useRoomSession,
   type RoomTransportStatus,
 } from "../session/useRoomSession";
-import { isActive } from "../session/machine";
 import { completePreJoin } from "../session/complete-prejoin";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "../api/room-entry-identity";
 import { roomShareCopy, shareRoomLink } from "../room-sharing";
@@ -102,6 +101,8 @@ import { authenticatedLynkAccount } from "../room-entry-auth";
 import { leaveRoomSafely } from "../session/leave-room";
 import { withRoomAdmissionLock } from "../session/room-admission-lock";
 import { useRoomHeartbeat } from "../hooks/useRoomHeartbeat";
+import { shouldSendHeartbeat } from "../hooks/heartbeat-gate";
+import { reportRoomToast } from "../api/report-room-toast";
 import { useRoomReactions } from "../hooks/useRoomReactions";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../ui/hand-queue";
 import {
@@ -147,6 +148,7 @@ import { eventsApi } from "@dvnt/app/lib/api/events";
 import { isPublisherRole } from "../publish-roles";
 import { RoomViewport } from "../ui/web/RoomViewport";
 import { RoomStage } from "../ui/web/RoomStage";
+import { encodeQualityPlan, speakingTileKeys } from "../ui/web/stage-wiring";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import { SecureCaptureBoundary } from "@dvnt/app/lib/secure-capture";
@@ -463,7 +465,8 @@ function RoomInner({
   // Keeps this member fresh so the browse list stops showing the room as Live
   // once everyone has gone. Tied to the session, not the mount: a room that is
   // still joining should not yet advertise a live host.
-  useRoomHeartbeat(id, isActive(session));
+  // Heartbeat runs below, once joinFailure exists: a guest refused with
+  // room_full must not heartbeat from the full-room sheet.
 
   // Shared sneaky-lynk room-domain state.
   const isHandRaised = useRoomStore((s) => s.isHandRaised);
@@ -556,6 +559,9 @@ function RoomInner({
   // Bumped by the waiting room to re-run the join effect after a host starts.
   const [joinAttempt, setJoinAttempt] = useState(0);
   const [joinFailure, setJoinFailure] = useState<ClassifiedError | null>(null);
+  // A guest refused with room_full stays in `joining`; the gate keeps the
+  // full-room sheet from heartbeating a room it never entered.
+  useRoomHeartbeat(id, shouldSendHeartbeat(session, joinFailure, admitted));
   const joinCompletedRef = useRef(false);
   const currentAccountKeyRef = useRef(accountKey);
   currentAccountKeyRef.current = accountKey;
@@ -1287,9 +1293,8 @@ function RoomInner({
         roomId: id,
         roomTitle: roomSnapshot?.title || paramTitle || getLynkDisplayName(),
       });
-      if (result.ok) showToast("success", "Report sent", "Our safety team will review this Lynk.");
-      else if (result.reason === "signed_out") showToast("error", "Report not sent", "Sign in to report this Lynk.");
-      else showToast("error", "Report not sent", "Check your connection and try again.");
+      const toast = reportRoomToast(result);
+      showToast(toast.type, toast.title, toast.message);
     } finally {
       reportInFlightRef.current = false;
       setReportRoomStep("idle");
@@ -1329,10 +1334,25 @@ function RoomInner({
     userId: speakingSenderId(currentUser),
     speaking: isSelfSpeaking,
   });
+  // Fishjam's server VAD covers remote peers in a conference; the channel
+  // signal stays for rooms that still run without one.
+  const vadSpeaking = new Set(speakingTileKeys(
+    Object.fromEntries((rtcMedia?.speakingPeerIds ?? []).map((peerId) => [peerId, true])),
+    members.map((member) => [member.userId, member.rtcPeerId] as const),
+  ));
   const speakingByUserId: Record<string, boolean> = {};
   for (const member of members) {
-    speakingByUserId[member.userId] = !!remoteSpeaking[peerIdForMember(member.userId, member.anonLabel)];
+    speakingByUserId[member.userId] = vadSpeaking.has(member.userId) ||
+      !!remoteSpeaking[peerIdForMember(member.userId, member.anonLabel)];
   }
+  // Simulcast layer per remote camera, from the stage's decode list.
+  const rtcPeerByUserId = new Map(members.map((member) => [member.userId, member.rtcPeerId] as const));
+  const rtcPeerRef = useRef(rtcPeerByUserId);
+  rtcPeerRef.current = rtcPeerByUserId;
+  const [receiveQualities, setReceiveQualities] = useState("");
+  const onReceivePlan = useCallback((requests: Array<{ id: string; layer: "low" | "medium" | "high" }>) => {
+    setReceiveQualities(encodeQualityPlan(requests, (key) => rtcPeerRef.current.get(key)));
+  }, []);
   if (localUserId) speakingByUserId[localUserId] = isSelfSpeaking;
 
   // ── Build tiles: local capture + roster × discovered MoQ publishers ───────
@@ -1627,7 +1647,7 @@ function RoomInner({
           .map(member => member.rtcPeerId).filter(Boolean).sort().join("\n")}
         canPublish={canPublish && !eject && !isLeaving} hostMuteLocked={hostMuteLocked && !isHost}
         cameraDeviceId={cameraDeviceId} microphoneDeviceId={microphoneDeviceId}
-        audioOutput={audioOutput} onMedia={onConferenceMedia} refreshGrant={refreshConferenceGrant} /> : null}
+        audioOutput={audioOutput} onMedia={onConferenceMedia} refreshGrant={refreshConferenceGrant} receiveQualities={receiveQualities} /> : null}
       {admitted && audioOutputState.message && !isDeviceSettingsOpen ? (
         <div role={audioOutputState.phase === "error" ? "alert" : "status"} className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/15 bg-amber-300/10 px-4 py-3 text-sm text-amber-100" data-audio-output-notice>
           <p className="min-w-0 flex-1 leading-5">{audioOutputState.message}</p>
@@ -1671,7 +1691,7 @@ function RoomInner({
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => showPanel("video", key)} />
+             <RoomStage tiles={stageTiles} selfUserId={localUserId} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => showPanel("video", key)} onReceivePlan={onReceivePlan} onSeeEveryone={() => showPanel("participants")} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}

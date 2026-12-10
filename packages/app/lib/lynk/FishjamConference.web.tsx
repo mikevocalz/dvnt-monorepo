@@ -2,7 +2,8 @@
 
 // The web-only package name pins the patched React SDK and its own client.
 // The native SDK has a different version and may occupy the workspace root.
-import { FishjamClient, FishjamProvider, useConnection, usePeers, Variant } from "@dvnt/fishjam-web-sdk";
+import { FishjamClient, FishjamProvider, useConnection, usePeers, useVAD, Variant, type PeerId } from "@dvnt/fishjam-web-sdk";
+import { decodeQualityPlan, variantForPeer } from "@dvnt/app/features/sneaky-lynk/ui/web/stage-wiring";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseLynkBroadcastResult } from "./useLynkBroadcast.web";
 import type { AudioOutputRouter } from "./audio-output-router";
@@ -17,6 +18,8 @@ export type ConferenceGrant = {
 export type ConferenceStreams = ReadonlyMap<string, { video: MediaStream | null; audio: MediaStream | null }>;
 export interface ConferenceMedia extends UseLynkBroadcastResult {
   remote: ConferenceStreams;
+  /** Remote Fishjam peer ids with voice activity now (server VAD), sorted. */
+  speakingPeerIds?: readonly string[];
 }
 const noop = () => {};
 const noopAsync = async () => {};
@@ -39,6 +42,11 @@ type Props = {
   audioOutput: AudioOutputRouter;
   refreshGrant: () => void;
   onMedia: (media: ConferenceMedia) => void;
+  /**
+   * Simulcast layer per remote peer, "peerId=VARIANT_HIGH" lines
+   * (ui/web/stage-wiring.ts). Peers left out are asked for the low layer.
+   */
+  receiveQualities?: string;
 };
 const videoSimulcast = {
   enabled: true,
@@ -358,12 +366,32 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     setConnectionError("Reconnecting video…");
     refreshGrant();
   }, [close, refreshGrant]);
+  // Server-driven voice activity for the remote peers this room admits.
+  const vadPeerIds = useMemo(() => authorizedPeerIds.split("\n").filter((id) => id && id !== grant.peerId) as PeerId[],
+    [authorizedPeerIds, grant.peerId]);
+  const vad: Readonly<Record<string, boolean>> = useVAD({ peerIds: vadPeerIds });
+  const speakingKey = vadPeerIds.filter((id) => vad[id]).sort().join("\n");
+  const speakingPeerIds = useMemo(() => speakingKey ? speakingKey.split("\n") : [], [speakingKey]);
+  // Ask each remote camera for the layer the stage wants. The SDK has no
+  // per-track unsubscribe; tiles not drawn get the low layer instead.
+  const peersRef = useRef(remotePeers);
+  peersRef.current = remotePeers;
+  const cameraTracksKey = remotePeers.map((peer) => `${peer.id}:${peer.cameraTrack?.trackId ?? ""}`).sort().join("\n");
+  const receiveQualities = props.receiveQualities ?? "";
+  useEffect(() => {
+    const plan = decodeQualityPlan(receiveQualities);
+    for (const peer of peersRef.current) {
+      const track = peer.cameraTrack;
+      if (!track) continue;
+      try { track.setReceivedQuality(Variant[variantForPeer(plan, peer.id)]); } catch { /* track left mid-update */ }
+    }
+  }, [receiveQualities, cameraTracksKey]);
   const media = useMemo<ConferenceMedia>(() => ({
     ...pendingConference, state, error: connectionError, isLive: state === "live", cameraEnabled, micEnabled,
-    cameraError, microphoneError, localStream, localAudioStream, remote,
+    cameraError, microphoneError, localStream, localAudioStream, remote, speakingPeerIds,
     captureError: cameraError ?? microphoneError, cameraActive: !!camera.stream, microphoneActive: !!localAudioStream,
     end, retryMedia, retryCapture, setCameraEnabled: applyCameraIntent, setMicEnabled: applyMicIntent,
-  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, camera.stream, localAudioStream, remote, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent]);
+  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, camera.stream, localAudioStream, remote, speakingPeerIds, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent]);
   useEffect(() => { onMedia(media); }, [onMedia, media]);
   return <>
     {[...remote].map(([peerId, value]) => value.audio ? <RemoteAudio key={peerId} stream={value.audio} output={audioOutput} reportBlocked={reportBlocked} /> : null)}

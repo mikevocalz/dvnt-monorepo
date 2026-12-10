@@ -331,6 +331,7 @@ function RoomStageLayout({
                   <Pressable
                     key={option}
                     accessibilityRole="radio"
+                    accessibilityLabel={VIEW_LABELS[option]}
                     accessibilityState={{ checked: option === view }}
                     onPress={() => {
                       setViewMenuOpen(false);

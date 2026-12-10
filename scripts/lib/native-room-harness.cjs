@@ -172,6 +172,10 @@ module.exports = withFallback({ impactAsync: feedback('impactAsync'), notificati
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy', Soft: 'soft', Rigid: 'rigid' },
   NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' } });`,
 
+  // Persisted stores (room-view-store) read storage when they are created.
+  'react-native-mmkv': `${FALLBACK}
+const data = new Map();
+module.exports = withFallback({ createMMKV: () => ({ getString: (k) => data.get(k), set: (k, v) => data.set(k, v), remove: (k) => data.delete(k) }) });`,
   'react-native-safe-area-context': `${FALLBACK}
 const insets = { top: 0, bottom: 0, left: 0, right: 0 };
 module.exports = withFallback({ useSafeAreaInsets: () => insets, useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
@@ -218,7 +222,8 @@ const peers = { localPeer: null, remotePeers: [] };
 const camera = { isCameraOn: false, toggleCamera: record('toggleCamera'), stopCamera: record('stopCamera') };
 const microphone = { isMicrophoneOn: false, toggleMicrophone: record('toggleMicrophone'), stopMicrophone: record('stopMicrophone') };
 module.exports = withFallback({ useConnection: () => connection, usePeers: () => peers, useCamera: () => camera,
-  useMicrophone: () => microphone, RTCView: () => null });`,
+  useMicrophone: () => microphone, RTCView: () => null, useVAD: () => ({}),
+  Variant: { VARIANT_LOW: 'l', VARIANT_MEDIUM: 'm', VARIANT_HIGH: 'h' } });`,
 
   'react-native-reanimated': `${FALLBACK}
 const RN = require('react-native');

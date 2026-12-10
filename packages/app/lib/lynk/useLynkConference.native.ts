@@ -234,9 +234,9 @@ export function useLynkConference({
   // Remote voice activity comes from the server's vadNotification
   // (react-client useVAD.d.ts); the record changes only when someone starts
   // or stops talking.
-  const vad = useVAD({ peerIds: authorizedList });
+  const vad = useVAD({ peerIds: authorizedList }) as Record<PeerId, boolean> | null | undefined;
   const speaking = useMemo(
-    () => new Set<string>(Object.keys(vad).filter((peerId) => vad[peerId as PeerId])),
+    () => new Set<string>(Object.entries(vad ?? {}).flatMap(([peerId, on]) => (on ? [peerId] : []))),
     [vad],
   );
   const remoteRef = useRef<ConferenceMedia<MediaStream>>(new Map());
@@ -260,7 +260,7 @@ export function useLynkConference({
       const key = `${track.trackId}:${layer}`;
       if (requestedRef.current.get(peer.id) === key) continue;
       requestedRef.current.set(peer.id, key);
-      track.setReceivedQuality(VARIANT_FOR[layer]);
+      track.setReceivedQuality?.(VARIANT_FOR[layer]);
     }
   }, [intent.videoLayers, remotePeers, authorized]);
 

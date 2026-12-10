@@ -65,6 +65,12 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       alias: { '@dvnt/app': path.join(root, 'packages/app'), 'react': path.dirname(resolve('react/package.json')), 'react-dom': path.dirname(resolve('react-dom/package.json')) },
       nodePaths: (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),
       outfile: path.join(dir, 'fixture.cjs'),
+      // View choices persist through MMKV, which pulls react-native internals
+      // esbuild cannot parse. The stage runs here with storage that keeps nothing.
+      plugins: [{ name: 'no-mmkv', setup(b) {
+        b.onResolve({ filter: /mmkv-zustand$/ }, () => ({ path: 'mmkv-zustand', namespace: 'stub' }));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ loader: 'js', contents: 'export const mmkvStorage = { getItem: () => null, setItem() {}, removeItem() {} };' }));
+      } }],
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
     const { act, tile, attachments, stream, previews } = fixture;
@@ -72,7 +78,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     renderer = fixture.mount(node);
     const host = tile('host', true), guests = Array.from({ length: 9 }, (_, index) => tile(`guest-${index + 1}`));
     const card = key => node.querySelector(`[data-stage-card="${key}"]`);
-    const scroller = () => node.querySelector('[data-stage-scroll]');
+    const scroller = () => node.querySelector('[data-stage-view]');
     const button = label => [...node.querySelectorAll('button')].find(element => element.getAttribute('aria-label') === label);
     const click = label => act(async () => { assert.ok(button(label), label); button(label).click(); });
     const key = value => act(async () => scroller().dispatchEvent(new window.KeyboardEvent('keydown', { key: value, bubbles: true })));
@@ -97,7 +103,7 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
       assert.equal(card(name).children.length, 1, 'no bar shares the card with the picture');
       assert.ok(card(name).firstElementChild.hasAttribute('data-tile'), 'the video tile is the whole card');
     }
-    for (const label of ['Focus guest-1', "Show guest-1's whole picture", "Rotate guest-1's video clockwise"]) {
+    for (const label of ['Pin guest-1', "Show guest-1's whole picture", "Rotate guest-1's video clockwise"]) {
       const classes = button(label).className.split(/\s+/);
       for (const reveal of ['opacity-0', 'group-hover/tile:opacity-100', 'group-focus-within/tile:opacity-100', 'group-data-[controls=open]/tile:opacity-100', '[@media(hover:none)]:pointer-events-none'])
         assert.ok(classes.includes(reveal), `${label} waits for hover, focus or the touch affordance (${reveal})`);
@@ -166,23 +172,28 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     await click("Show guest-1's whole picture");
     assert.equal(guestCanvas.style.objectFit, 'cover');
 
+    // Grid pages ten people on a 390 x 650 stage.
+    await act(async () => [...node.querySelectorAll('button')].find(b => b.getAttribute('aria-haspopup') === 'menu').click());
+    await act(async () => [...node.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.trim() === 'Grid').click());
+    assert.equal(scroller().dataset.stageView, 'grid');
+    assert.ok(Number(scroller().dataset.stagePages) > 1, `grid pages: ${scroller().dataset.stagePages}`);
     assert.match(document.getElementById(scroller().getAttribute('aria-describedby')).textContent, /Audio continues/);
     assert.match(scroller().getAttribute('aria-keyshortcuts'), /Home End/);
-    await key('End'); assert.equal(scroller().dataset.stagePage, '2');
+    const lastPage = String(Number(scroller().dataset.stagePages) - 1);
+    await key('End'); assert.equal(scroller().dataset.stagePage, lastPage);
     await key('Home'); assert.equal(scroller().dataset.stagePage, '0');
-    button('Focus guest-1').focus();
-    await act(async () => { scroller().scrollLeft = 390; scroller().dispatchEvent(new window.Event('scroll')); });
-    assert.equal(document.activeElement, scroller(), 'swiping never strands keyboard focus in an inert card');
+    await act(async () => card('guest-1').focus());
+    await click('Next page');
+    assert.equal(document.activeElement, scroller(), 'paging never strands keyboard focus in an inert card');
     assert.equal(card('guest-1').getAttribute('aria-hidden'), 'true');
     await key('Home');
-    await click('Focus guest-1');
+    await click('Pin guest-1');
     assert.equal(button('Unpin guest-1').getAttribute('aria-pressed'), 'true');
     assert.match(button('Unpin guest-1').textContent, /Pinned for you/);
     assert.ok(!button('Unpin guest-1').className.split(/\s+/).includes('opacity-0'), 'a pin stays labelled without hover');
     await click('Unpin guest-1');
-    assert.equal(card('host').dataset.focused, 'true');
-    assert.equal(document.activeElement, scroller());
-    assert.equal(button('Focus host').getAttribute('aria-pressed'), 'false', 'automatic host view is not a user pin');
+    assert.equal(button('Pin guest-1').getAttribute('aria-pressed'), 'false');
+    assert.equal(button('Pin host'), undefined, 'you cannot pin yourself');
     assert.equal(card('guest-1').querySelector('canvas'), guestCanvas);
     assert.equal(card('host').querySelector('video'), hostVideo);
     assert.equal(attachments.length, mounted, 'framing, rotation, paging and pin toggles preserve every player');
