@@ -38,8 +38,9 @@ function protectedMediaEnabled() {
   } catch { return false; }
 }
 function filterProtectedSnapshots(snapshot: any) {
-  if (!protectedMediaEnabled() || !snapshot?.clientState?.queries) return snapshot;
-  return {...snapshot, clientState: {...snapshot.clientState, mutations: [],
+  if (!snapshot?.clientState?.queries) return snapshot;
+  return {...snapshot, clientState: {...snapshot.clientState,
+    ...(protectedMediaEnabled() ? { mutations: [] } : {}),
     queries: snapshot.clientState.queries.filter((query: any) => shouldDehydrateQuery(query))}};
 }
 
@@ -62,6 +63,7 @@ export function createPlatformPersister() {
 /** Only persist whitelisted keys. Passed to PersistQueryClientProvider. */
 export function shouldDehydrateQuery(query: { queryKey: readonly unknown[] }) {
   const root = query.queryKey?.[0];
+  if (root === 'events' && query.queryKey.includes('home-feed-spicy')) return false;
   if (protectedMediaEnabled()) return ['badges', 'events', 'tickets'].includes(String(root));
   return typeof root === 'string' && PERSISTED_KEY_PREFIXES.includes(root);
 }

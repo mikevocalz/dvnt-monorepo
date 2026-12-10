@@ -205,7 +205,12 @@ export function HomeScreen() {
   const setNsfwEnabled = useAppStore((s) => s.setNsfwEnabled);
   // Live feed: refetch when other users post/delete (web has no pull-to-refresh).
   useFeedRealtime();
-  const { data: feedEvents } = useEvents();
+  const {
+    data: feedEvents,
+    isLoading: isLoadingEvents,
+    isError: isEventsError,
+    refetch: refetchEvents,
+  } = useEvents(nsfwEnabled ? { nsfw: true } : undefined, { homeFeed: true });
   // Reconcile hearts against the server, the way the native feeds do
   // (masonry-feed / feed both call this). Without it web had no path to
   // correct a like made on another device.
@@ -214,10 +219,11 @@ export function HomeScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const posts: Post[] = data?.pages?.flatMap((p: any) => p?.data ?? []) ?? [];
   const bodyState = feedBodyState({
-    isLoading,
-    isError,
+    isLoading: isLoading || (nsfwEnabled && isLoadingEvents),
+    isError: isError || (nsfwEnabled && isEventsError),
     spicy: nsfwEnabled,
     postCount: posts.length,
+    eventCount: nsfwEnabled ? feedEvents?.length : undefined,
   });
 
   // Size the grid from the ACTUAL container width (the shell's center column),
@@ -288,6 +294,7 @@ export function HomeScreen() {
       posts,
       events: feedEvents ?? [],
       googleSlotsAllowed: false,
+      includeRemainingOrganicEvents: nsfwEnabled,
       eventId: (event) => String(event.id),
     });
     const tiles: PackTile<Post, Event>[] = slots.flatMap(
@@ -316,7 +323,7 @@ export function HomeScreen() {
       postHeight: cellHeight,
       eventHeight: eventCardHeight,
     }).columns;
-  }, [posts, feedEvents, numColumns, columnWidth, eventCardHeight]);
+  }, [posts, feedEvents, nsfwEnabled, numColumns, columnWidth, eventCardHeight]);
 
   // Infinite scroll — observe a sentinel near the end of the list inside the
   // scroller (replaces the virtualizer's last-item heuristic).
@@ -374,7 +381,10 @@ export function HomeScreen() {
             <p className="text-white/60 text-center">{FEED_COPY.error}</p>
             <button
               type="button"
-              onClick={() => refetch()}
+              onClick={() => {
+                if (isError) void refetch();
+                if (nsfwEnabled && isEventsError) void refetchEvents();
+              }}
               disabled={isRefetching}
               className="h-10 px-5 rounded-xl border border-white/15 bg-white/[0.06] text-white text-sm font-semibold disabled:opacity-50"
             >
@@ -383,7 +393,7 @@ export function HomeScreen() {
           </div>
         ) : bodyState === "spicy-empty" ? (
           <div className="flex flex-col items-center gap-4 pt-20 px-6">
-            <p className="text-white/60 text-center">{FEED_COPY.spicyEmpty}</p>
+            <p className="text-white/60 text-center">{FEED_COPY.spicyHomeEmpty}</p>
             <button
               type="button"
               onClick={() => setNsfwEnabled(false, "feed_empty_spicy_off")}
