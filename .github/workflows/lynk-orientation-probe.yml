@@ -103,6 +103,8 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk-orientation/node_modules
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-orientation
         run: node scripts/probe-lynk-video-orientation.cjs
+      - name: Install the workspace so the build test can load next.config.ts through Next
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Reject stale installed and cached browser SDKs
         env:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-orientation
