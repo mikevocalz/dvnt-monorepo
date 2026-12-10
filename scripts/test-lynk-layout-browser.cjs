@@ -1265,7 +1265,11 @@ async function tileChromeCases(browser,url) {
       console.log('PASS short landscape, '+publishers+' participants: open and fit the guest video, then return to the same tile');
     } catch(error){recordFailure(c.name,error)} finally {await context.close()}
   }
-  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
+  // WS-2 (03-system): phone tiles are square or portrait, too short for
+  // in-tile controls, so a phone shows them in the compact panel (checked by
+  // the touch-phone case below and the short-landscape cases above). In-tile
+  // touch reveal is checked on a touch tablet, whose tiles still hold them.
+  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:768,height:1024,touch:true}]) {
     const {page,context,errors}=await createPage(browser,url,c,'host');
     try {
       await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:1}));await tick(page);
@@ -1338,6 +1342,30 @@ async function tileChromeCases(browser,url) {
       assert.deepEqual(errors,[]);
       await evidence(page,'web-'+c.name);
       console.log('PASS '+c.name+': full-bleed tiles, raised-hand indicator, '+(c.touch?'touch affordance':'hover and keyboard')+' reveal 44px controls');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
+  }
+  {
+    const c={name:'tile-chrome-touch-phone',width:390,height:844,touch:true};
+    const {page,context,errors}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:0}));await tick(page);
+      const guest=page.locator('[data-tile="publisher-02"]');
+      const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
+      assert.equal(await guest.getByRole('button',{name:'Focus Participant 02',exact:true}).count(),0,c.name+': a short phone tile draws no controls on the picture');
+      await assertReachable(affordance,c.name+' affordance');
+      await affordance.tap();await tick(page);
+      const panel=page.getByRole('dialog',{name:'Video controls for Participant 02'});
+      assert.equal(await panel.count(),1,c.name+': the affordance opens the controls panel');
+      for(const name of ['Focus Participant 02',"Show Participant 02's whole picture"]) {
+        const control=panel.getByRole('button',{name,exact:true});
+        const [rect]=await dimensions(control);
+        assert.ok(rect.width>=44&&rect.height>=44,c.name+': '+name+' is at least 44px');
+        await assertReachable(control,c.name+' '+name);
+      }
+      await panel.getByRole('button',{name:'Focus Participant 02',exact:true}).tap();await tick(page);
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the panel control pins its tile');
+      assert.deepEqual(errors,[]);
+      console.log('PASS '+c.name+': short phone tiles keep the picture clear; the affordance opens 44px controls in a panel');
     } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
 }
@@ -1531,7 +1559,12 @@ async function assertPartyStage(page,c,context,people) {
       for(const card of shown) {
         assert.equal(card.inert,false,context+': '+card.name+' is reachable on its own page');
         assert.equal(card.guestPage,String(index),context+': '+card.name+' is announced on the page it is drawn on');
-        assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
+        // WS-2: a phone stage (under 700 wide, compact clamp: portrait or square
+        // tiles) or a landscape phone follows the stage's clamp, and each tile
+        // holds a 44px control (room-fit.test.ts; 10-feature-decisions.md WS-2
+        // row 1). Wider, taller stages keep the 140px floor.
+        if(stage.box.right-stage.box.left<700||(c.width>c.height&&c.height<=430))assert.ok(card.width>=44&&card.height>=44,context+': '+card.name+' holds a 44px control, got '+card.width+'x'+card.height);
+        else assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
       }
       for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.equal(card.inert,true,context+': '+card.name+' is inert while off the page');
       assert.ok(inside(host,stage.box),context+': the host stays on page '+(index+1));
