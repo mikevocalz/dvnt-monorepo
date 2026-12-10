@@ -11,6 +11,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession } from "../_shared/verify-session.ts";
+import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
@@ -72,6 +73,14 @@ Deno.serve(async (req) => {
       return err("validation_error", parsed.error.errors[0].message);
     }
     const { roomId } = parsed.data;
+
+    // The client pings every ~30 s. Six a minute per member and room leaves
+    // room for reconnect bursts and refuses a loop.
+    const rl = checkRateLimit(`${userId}:${roomId}`, "video_heartbeat", {
+      maxRequests: 6,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) return err("rate_limited", "Too many heartbeats");
 
     const { data: room } = await supabase
       .from("video_rooms")
