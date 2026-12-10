@@ -1548,7 +1548,7 @@ function EventDetailScreenContent() {
   const handleAddToCalendar = useCallback(async () => {
     if (!eventData) return;
     const result = await addEventToCalendar({
-      key: `event:${eventId}`,
+      eventId,
       title: eventData.title || "Event",
       startsAt: eventData.fullDate || eventData.date,
       endsAt: eventData.endDate,

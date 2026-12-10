@@ -744,6 +744,11 @@ GRANT EXECUTE ON FUNCTION public.lynk_event_room_held_open(integer) TO service_r
 --                  room ending) and not restarted: the room has ended, or no
 --                  host has been back for 15 minutes (and the start-time grace
 --                  has passed).
+-- A host or co-host whose heartbeat (last_seen_at, every 30 s from
+-- video_heartbeat) is older than the 3-minute stale window that
+-- release_stale_lynk_seats uses counts as gone from their last heartbeat. That
+-- is for this timing only: their membership and seat are left alone, so a host
+-- whose app crashed can still come back.
 -- The claim below re-reads it under the event lock; the sweep uses it to pick
 -- events.
 CREATE OR REPLACE FUNCTION public.event_lynk_no_show_kind(p_event_id integer)
@@ -760,6 +765,8 @@ DECLARE
   at_time timestamptz := clock_timestamp();
   room_closed boolean;
   session_end timestamptz;
+  absent_since timestamptz;
+  stale_after CONSTANT interval := interval '3 minutes';
 BEGIN
   SELECT * INTO e FROM public.events WHERE id = p_event_id;
   IF NOT FOUND OR e.location_type IS DISTINCT FROM 'virtual' OR e.lynk_room_id IS NULL
@@ -782,7 +789,17 @@ BEGIN
   END IF;
   SELECT * INTO r FROM public.video_rooms WHERE uuid = e.lynk_room_id;
   room_closed := l.state = 'ended' OR r.status IS DISTINCT FROM 'open';
-  session_end := least(l.host_left_at,
+  -- No host or co-host with a fresh heartbeat: absent since the last one, or
+  -- since the recorded leave when nobody is active at all.
+  IF NOT EXISTS (SELECT 1 FROM public.video_room_members m
+                  WHERE m.room_id = r.id AND m.status = 'active' AND m.role IN ('host', 'co-host')
+                    AND coalesce(m.last_seen_at, m.joined_at) >= at_time - stale_after) THEN
+    SELECT max(coalesce(m.last_seen_at, m.joined_at)) INTO absent_since
+      FROM public.video_room_members m
+     WHERE m.room_id = r.id AND m.status = 'active' AND m.role IN ('host', 'co-host');
+    absent_since := coalesce(absent_since, l.host_left_at);
+  END IF;
+  session_end := least(absent_since,
     CASE WHEN room_closed THEN coalesce(r.ended_at, l.ended_at, at_time) END);
   IF session_end IS NULL OR session_end >= l.live_at + interval '10 minutes' THEN
     RETURN NULL;
@@ -790,11 +807,8 @@ BEGIN
   IF room_closed THEN
     RETURN 'short_session';
   END IF;
-  IF l.host_left_at IS NOT NULL
-     AND at_time >= greatest(l.host_left_at, e.start_date) + interval '15 minutes'
-     AND NOT EXISTS (SELECT 1 FROM public.video_room_members m
-                      WHERE m.room_id = r.id AND m.status = 'active'
-                        AND m.role IN ('host', 'co-host')) THEN
+  IF absent_since IS NOT NULL
+     AND at_time >= greatest(absent_since, e.start_date) + interval '15 minutes' THEN
     RETURN 'short_session';
   END IF;
   RETURN NULL;

@@ -12,7 +12,7 @@ vm.runInNewContext(transpile(path.join(__dirname, '../_shared/event-lynk-host.ts
 const seatRecovery = {};
 vm.runInNewContext(transpile(path.join(__dirname, '../_shared/lynk-seat-recovery.ts')), { exports: seatRecovery, Number, console: { error() {} } });
 
-function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false, cohostAdmission = { ok: false, reason: 'room_full', current: 2, max: 2 } } = {}) {
+function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false, cohostAdmission = { ok: false, reason: 'room_full', current: 2, max: 2 }, staleReleased = 0, cohostAfterRelease = null } = {}) {
   const calls = [];
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open', room_kind: 'lynk', is_public: false };
@@ -23,8 +23,11 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
       if (name === 'is_user_banned_from_room') return { data: false };
       if (name === 'lynk_admit_member_atomic') return { data: { ok: false, reason: 'room_full', current: 2, max: 2 } };
       // Its seat rules run against real migrations in scripts/test-sneaky-lynk-event-seats.cjs.
-      if (name === 'lynk_admit_event_cohost_atomic') return { data: cohostAdmission };
-      if (name === 'release_stale_lynk_seats') return { data: 0 };
+      if (name === 'lynk_admit_event_cohost_atomic') {
+        const released = calls.includes('release_stale_lynk_seats');
+        return { data: released && cohostAfterRelease ? cohostAfterRelease : cohostAdmission };
+      }
+      if (name === 'release_stale_lynk_seats') return { data: staleReleased };
       return { data: null };
     },
     from: table => {
@@ -111,4 +114,17 @@ test('a co-organizer refused the co-host seat gets a typed reason', async () => 
     assert.equal(result.error.code, 'conflict');
     assert.equal(result.error.detail.reason, reason);
   }
+});
+
+test('a co-organizer refused as room_full gets the stale-seat recovery pass first', async () => {
+  const recovered = fixture({ standing: 'allowed', staleReleased: 1,
+    cohostAfterRelease: { ok: false, reason: 'member_banned' } });
+  await recovered.run();
+  assert.deepEqual(recovered.calls.filter((c) => c.startsWith('lynk_') || c === 'release_stale_lynk_seats'),
+    ['lynk_admit_event_cohost_atomic', 'release_stale_lynk_seats', 'lynk_admit_event_cohost_atomic'],
+    'released seats, then asked once more');
+  const nothing = fixture({ standing: 'allowed' });
+  assert.equal((await nothing.run()).error.detail.reason, 'room_full');
+  assert.deepEqual(nothing.calls.filter((c) => c.startsWith('lynk_') || c === 'release_stale_lynk_seats'),
+    ['lynk_admit_event_cohost_atomic', 'release_stale_lynk_seats'], 'nothing released: the refusal stands');
 });

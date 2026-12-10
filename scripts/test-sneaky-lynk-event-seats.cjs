@@ -315,3 +315,41 @@ caseTest('paid room limits apply only to a ticketed, paid Sneaky Lynk event of a
   await h.val('SELECT apply_paid_event_lynk_limits($1)', [closed.id]);
   assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [closed.room]), 5, 'an ended room is not rewritten');
 });
+
+caseTest('a host whose app crashes 3 minutes after going live counts as gone for no-show timing; the seat stays held', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(e, 'owner', 'host');
+  assert.equal((await h.start(e)).ok, true);
+  // Live 20 minutes ago; the last heartbeat came 3 minutes after going live,
+  // then nothing. The member row is still active: nobody called leave.
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=now()-interval '20 minutes' WHERE event_id=$1`, [e.id]);
+  await h.q(`UPDATE events SET start_date=now()-interval '21 minutes' WHERE id=$1`, [e.id]);
+  await h.q(`UPDATE video_room_members SET last_seen_at=now()-interval '17 minutes', joined_at=now()-interval '20 minutes'
+    WHERE room_id=$1 AND user_id='owner'`, [e.room]);
+  assert.equal((await h.lifecycle(e.id)).host_left_at, null, 'no leave was recorded');
+  assert.equal(await h.val('SELECT event_lynk_refund_due($1)', [e.id]), 'claim');
+  assert.equal(await h.claim(e.id), 'cancelled');
+  assert.equal(await h.val('SELECT cancel_reason FROM events WHERE id=$1', [e.id]), SHORT_SESSION);
+  assert.deepEqual(await h.one(`SELECT status, role FROM video_room_members WHERE room_id=$1 AND user_id='owner'`, [e.room]),
+    { status: 'active', role: 'host' }, 'the host keeps the seat');
+  assert.equal((await h.seats(e.room)).host_seats, 1);
+
+  // Inside the restart window after the crash, nothing is claimed yet.
+  const recent = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(recent, 'owner', 'host');
+  assert.equal((await h.start(recent)).ok, true);
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=now()-interval '8 minutes' WHERE event_id=$1`, [recent.id]);
+  await h.q(`UPDATE video_room_members SET last_seen_at=now()-interval '5 minutes' WHERE room_id=$1 AND user_id='owner'`, [recent.room]);
+  assert.equal(await h.claim(recent.id), 'not_no_show');
+
+  // A host still sending heartbeats is present, however long ago they joined.
+  const steady = await h.event({ total: 49, sold: 10, start: "now() - interval '1 minute'" });
+  await h.join(steady, 'owner', 'host');
+  assert.equal((await h.start(steady)).ok, true);
+  await h.q(`UPDATE event_lynk_lifecycle SET live_at=now()-interval '40 minutes' WHERE event_id=$1`, [steady.id]);
+  await h.q(`UPDATE events SET start_date=now()-interval '41 minutes' WHERE id=$1`, [steady.id]);
+  await h.q(`UPDATE video_room_members SET last_seen_at=now()-interval '20 seconds', joined_at=now()-interval '40 minutes'
+    WHERE room_id=$1 AND user_id='owner'`, [steady.room]);
+  assert.equal(await h.claim(steady.id), 'not_no_show');
+});

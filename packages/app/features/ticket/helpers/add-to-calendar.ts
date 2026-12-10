@@ -8,6 +8,7 @@ import { SafeCalendar as Calendar } from "@dvnt/app/lib/safe-native-modules";
 import { Platform, Alert, Linking } from "react-native";
 import { mmkv } from "@dvnt/app/lib/mmkv-zustand";
 import type { Ticket } from "@dvnt/app/lib/stores/ticket-store";
+import { calendarEventKey, isCalendarEventAdded } from "./calendar-key";
 
 const CALENDAR_EVENTS_KEY = "@deviant/calendar_events";
 const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
@@ -28,9 +29,8 @@ function markEventAdded(key: string, calendarEventId: string) {
   mmkv.set(CALENDAR_EVENTS_KEY, JSON.stringify(map));
 }
 
-function isAlreadyAdded(key: string): boolean {
-  const map = getAddedEvents();
-  return Boolean(map[key]);
+function isAlreadyAdded(eventId: string | number, legacyKeys: readonly string[]): boolean {
+  return isCalendarEventAdded(getAddedEvents(), eventId, legacyKeys);
 }
 
 /** Get the default writable calendar */
@@ -114,8 +114,10 @@ export interface AddToCalendarResult {
 }
 
 export interface CalendarEventInput {
-  /** Dedupe key: a ticket id, or `event:<id>` for an event without a ticket. */
-  key: string;
+  /** The event's id: one dedupe key per event (calendar-key.ts). */
+  eventId: string | number;
+  /** Keys an older build may have stored this event under (a ticket id). */
+  legacyKeys?: readonly string[];
   title: string;
   startsAt: string | null | undefined;
   endsAt?: string | null;
@@ -141,7 +143,7 @@ export async function addEventToCalendar(
     }
 
     // 1. Check duplicate
-    if (isAlreadyAdded(input.key)) {
+    if (isAlreadyAdded(input.eventId, input.legacyKeys ?? [])) {
       return { success: true, alreadyAdded: true };
     }
 
@@ -172,7 +174,7 @@ export async function addEventToCalendar(
     });
 
     // 5. Persist
-    markEventAdded(input.key, calendarEventId);
+    markEventAdded(calendarEventKey(input.eventId), calendarEventId);
 
     return { success: true };
   } catch (err: any) {
@@ -193,7 +195,8 @@ export function addTicketToCalendar(ticket: Ticket): Promise<AddToCalendarResult
     .filter(Boolean)
     .join("\n");
   return addEventToCalendar({
-    key: ticket.id,
+    eventId: ticket.eventId,
+    legacyKeys: [ticket.id],
     title: ticket.eventTitle || "Event",
     startsAt: ticket.eventDate,
     endsAt: ticket.eventEndDate,

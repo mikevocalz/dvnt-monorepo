@@ -13,7 +13,7 @@ import { isLynkRtcPublisher, LYNK_RTC_TRANSPORT, provisionLynkRtc } from "../_sh
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { CALL_HUMAN_CAPACITY } from "../_shared/call-capacity.ts";
-import { admitWithSeatRecovery } from "../_shared/lynk-seat-recovery.ts";
+import { admitEventCohostWithSeatRecovery, admitWithSeatRecovery } from "../_shared/lynk-seat-recovery.ts";
 import {
   creatorStandingRefusal,
   resolveCreatorStanding,
@@ -430,7 +430,7 @@ Deno.serve(async (req) => {
       // co-host seat held for them (lynk_admit_event_cohost_atomic). The
       // owner and everyone else use ordinary admission.
       const { data: admittedMember, error: admitError } = isEventHost && userId !== room.created_by
-        ? await supabase.rpc("lynk_admit_event_cohost_atomic", {
+        ? await admitEventCohostWithSeatRecovery(supabase, {
           p_room_id: internalRoomId,
           p_user_id: userId,
         })
