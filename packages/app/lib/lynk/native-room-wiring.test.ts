@@ -112,29 +112,22 @@ test("media is requested for the room only after admission, and publishing only 
   assert.deepEqual(h.f.broadcast, { room: h.f.roomId, canPublish: true }, "a participant publishes");
 }));
 
-test("a fishjam-webrtc room sends its grant to the provider only after admission, and never opens MoQ", () => withHarness(async (h) => {
-  // WS-1 (#350): the conference path replaces MoQ for fishjam-webrtc rooms.
-  const joins = () => (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "joinRoom");
+test("the conference gets the room's grant only after admission, and leaves when admission ends", () => withHarness(async (h) => {
+  // Every Sneaky Lynk runs on the Fishjam conference (docs/adr/005).
+  const joins = () => h.f.callsTo("conference.join");
   const pending = h.deferred();
   h.joinWith(() => pending.promise);
   await h.enterRoom();
-  assert.deepEqual(joins(), [], "no provider join before admission");
-  const response = h.f.joinResponse(h.f.roomId, false, "participant");
-  Object.assign(response.data.room, { mediaTransport: "fishjam-webrtc", fishjamAppId: "fixture-app" });
-  response.data.token = "fixture-peer-token";
-  await h.act(() => pending.resolve(response));
-  await h.act(async () => { await Promise.resolve(); });
-  assert.deepEqual(joins(), [["joinRoom", { peerToken: "fixture-peer-token" }]], "one provider join with the granted token");
-  assert.equal(h.f.broadcast.room, undefined, "MoQ is never opened for a conference room");
-  assert.equal(h.f.broadcast.canPublish, false);
+  assert.equal(joins().length, 0, "no conference session before admission");
+  assert.equal(h.f.broadcast.room, undefined);
+  await h.act(() => pending.resolve(h.f.joinResponse(h.f.roomId, false, "participant")));
+  assert.deepEqual(joins().map((call: any) => call.args), [[h.f.conferenceToken(h.f.roomId)]], "one session with the granted token");
+  assert.deepEqual(h.f.broadcast, { room: h.f.roomId, canPublish: true });
 
-  // Losing admission (another account signs in) leaves the provider room even
-  // though the grant is still stored, and the new account is not joined.
-  const leavesBefore = (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "leaveRoom").length;
   await h.setAccount("account-b");
-  const leaves = (h.f.fishjamCalls ?? []).filter((call: unknown[]) => call[0] === "leaveRoom").length;
-  assert.ok(leaves > leavesBefore, "the provider session ends with admission");
-  assert.equal(joins().length, 1, "no provider join for the new account");
+  assert.equal(h.f.callsTo("conference.leave").length, 1, "the session ends with admission");
+  assert.equal(joins().length, 1, "no session for the new account");
+  assert.equal(h.f.broadcast.room, undefined);
 }));
 
 test("the hook admits only the account and room that were joined", () => withHarness(async (h) => {

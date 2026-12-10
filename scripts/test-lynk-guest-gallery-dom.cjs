@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Production web RoomStage + StageTile, with real React canvas refs. Measured
+// Production web RoomStage + StageTile, with real React video elements. Measured
 // sizes and scroll events are supplied by happy-dom; not a browser pixel test.
 // Run: node scripts/test-lynk-guest-gallery-dom.cjs
 const assert = require('node:assert/strict');
@@ -35,9 +35,9 @@ const { build } = require(resolveDependency('esbuild'));
         import React, { act } from 'react'; import { createRoot } from 'react-dom/client';
         import { RoomStage } from './packages/app/features/sneaky-lynk/ui/web/RoomStage';
         export { act };
-        export const attachments = [];
-        const attachCanvas = (key, element) => attachments.push({ key, attached: !!element });
-        export const tile = (key, host = false) => ({ key, name: key, isHost: host, isLocal: host, isCoHost: key === 'guest-1', isCameraOn: true, isMicOn: true, videoStream: null, canvasPath: host ? undefined : key, attachCanvas });
+        const guestStreams = new Map();
+        const guestStream = key => { if (!guestStreams.has(key)) { const remote = new window.MediaStream(); remote.getVideoTracks = () => [{}]; guestStreams.set(key, remote); } return guestStreams.get(key); };
+        export const tile = (key, host = false) => ({ key, name: key, isHost: host, isLocal: host, isCoHost: key === 'guest-1', isCameraOn: true, isMicOn: true, videoStream: host ? null : guestStream(key) });
         export function mount(node) { const root = createRoot(node); return { render: tiles => root.render(<RoomStage tiles={tiles} />), unmount: () => root.unmount() }; }
       ` },
       bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
@@ -53,12 +53,12 @@ const { build } = require(resolveDependency('esbuild'));
       } }],
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
-    const { act, tile, attachments } = fixture;
+    const { act, tile } = fixture;
     const node = document.createElement('div'); document.body.append(node);
     renderer = fixture.mount(node);
     const host = tile('host', true), guest = tile('guest-1');
     const card = key => node.querySelector(`[data-stage-card="${key}"]`);
-    const video = key => card(key).querySelector('canvas');
+    const video = key => card(key).querySelector('video');
     const stage = () => node.querySelector('[data-stage-view]');
     const buttons = () => [...node.querySelectorAll('button')];
     const button = label => buttons().find(b => b.getAttribute('aria-label') === label || b.textContent.trim() === label);
@@ -84,13 +84,12 @@ const { build } = require(resolveDependency('esbuild'));
     const guestCanvas = video('guest-1');
     assert.ok(onPage('host') && onPage('guest-1'), 'a duo shows both people');
     assert.equal(buttons().some(b => b.getAttribute('aria-haspopup') === 'menu'), false, 'no view control for two people');
-    await click("Rotate guest-1's video clockwise");
-    assert.equal(card('guest-1').querySelector('[data-tile]').dataset.videoRotation, '90');
+    assert.ok(guestCanvas, 'a remote guest renders conference video in a <video> element');
+    assert.equal(button("Rotate guest-1's video clockwise"), undefined, 'conference video carries its orientation');
     for (const [w, h] of [[320, 360], [740, 180], [768, 700], [1440, 650], [390, 650]]) {
       await resize(w, h);
       assert.equal(video('guest-1'), guestCanvas, 'resizing must not detach media');
     }
-    assert.deepEqual(attachments, [{ key: 'guest-1', attached: true }]);
 
     // Grid on a phone-sized stage pages; cards never remount across pages.
     const guests = Array.from({ length: 13 }, (_, index) => index === 0 ? guest : tile(`guest-${index + 1}`));
@@ -104,8 +103,7 @@ const { build } = require(resolveDependency('esbuild'));
     assert.match(band.textContent, /^People 1 to \d+ of 14$/);
     assert.equal(button('Previous page').disabled, true, 'previous is disabled on page 1, not hidden');
     assert.equal(button('Next page').disabled, false);
-    const canvasByKey = new Map(guests.map(g => [g.key, video(g.key)]));
-    const mounted = attachments.length;
+    const cardByKey = new Map(guests.map(g => [g.key, card(g.key)]));
     const offPage = guests.find(g => !onPage(g.key));
     assert.ok(offPage, 'someone is on a later page');
     assert.equal(card(offPage.key).hasAttribute('inert'), true, 'cards on other pages cannot take focus');
@@ -122,8 +120,7 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(button('Next page').disabled, true);
     await act(async () => stage().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     assert.equal(stage().dataset.stagePage, String(pages - 2), 'arrow keys page');
-    for (const g of guests) assert.equal(video(g.key), canvasByKey.get(g.key), 'paging keeps every canvas');
-    assert.equal(attachments.length, mounted, 'paging never unmounts offscreen audio/video');
+    for (const g of guests) assert.equal(card(g.key), cardByKey.get(g.key), 'paging keeps every card mounted');
 
     // Pinning is yours only and keeps media mounted.
     await act(async () => stage().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true })));
@@ -133,7 +130,6 @@ const { build } = require(resolveDependency('esbuild'));
     await act(async () => stage().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true })));
     assert.ok(onPage(late.key), 'a pinned person comes to the first page');
     await click(`Unpin ${late.key}`);
-    assert.equal(attachments.length, mounted);
 
     // Speaker view on a desktop stage: main tile plus a filmstrip.
     await resize(1280, 720);
@@ -141,7 +137,7 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(stage().dataset.stageView, 'speaker');
     assert.equal(node.querySelector('[data-stage-page-band]'), null, 'Speaker view has no page controls');
     assert.ok(guests.filter(g => onPage(g.key)).length >= 2, 'the main tile and filmstrip tiles are on screen');
-    for (const g of guests) assert.equal(video(g.key), canvasByKey.get(g.key), 'changing view keeps every canvas');
+    for (const g of guests) assert.equal(card(g.key), cardByKey.get(g.key), 'changing view keeps every card mounted');
 
     // Hosts view with two hosts shows both in the host row.
     const cohost = guests[0];
@@ -157,11 +153,11 @@ const { build } = require(resolveDependency('esbuild'));
     assert.equal(stage().dataset.stagePages, '1');
     assert.ok(onPage('guest-1') && onPage('guest-2'));
     assert.equal(video('guest-1'), guestCanvas);
-    assert.deepEqual(attachments.filter(entry => !entry.attached).map(entry => entry.key).sort(), guests.slice(2).map(g => g.key).sort());
+    for (const g of guests.slice(2)) assert.equal(card(g.key), null, `${g.key} left and their card is gone`);
     await render([host]);
     assert.equal(node.querySelectorAll('[data-stage-card]').length, 1);
     assert.ok(onPage('host'), 'alone, you still see yourself');
-    console.log('PASS web room stage: layout module placement, view menu (Hosts/Speaker/Grid), page band text and disabled ends, Home/End/arrow paging, pins, decode list, stable canvas mounts across pages, views and resizes, join/leave recovery.');
+    console.log('PASS web room stage: layout module placement, view menu (Hosts/Speaker/Grid), page band text and disabled ends, Home/End/arrow paging, pins, decode list, stable card mounts across pages, views and resizes, join/leave recovery.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();

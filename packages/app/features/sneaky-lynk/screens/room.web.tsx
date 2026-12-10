@@ -4,8 +4,8 @@
  * Sneaky Lynk Room — WEB (port of native
  * `app/(protected)/sneaky-lynk/room/[id].tsx`).
  *
- * The server chooses one transport per room. New private video rooms can
- * use Fishjam WebRTC. Existing rooms retain MoQ and its scoped grants.
+ * Media runs on the Fishjam conference (docs/adr/005), the same room the
+ * iOS and Android app joins.
  * Join/leave, roles, ejection, mute, chat, reactions, hand queue and billing
  * remain owned by the Supabase room domain. The roster, not provider client
  * metadata, binds media to the active participant's display identity.
@@ -64,7 +64,6 @@ import { RoomHeader } from "../ui/web/room-header";
 import { stageFloorClass } from "../ui/web/room-fit";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Dialog, RoomTimer } from "@dvnt/ui";
-import { useLynkBroadcast } from "@dvnt/app/lib/lynk/useLynkBroadcast.web";
 import { FishjamConference, pendingConference, type ConferenceGrant, type ConferenceMedia } from "@dvnt/app/lib/lynk/FishjamConference.web";
 import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
@@ -166,7 +165,7 @@ const MAGENTA = "#FF5BFC";
  *  shape returned by `videoApi.subscribeToMembers` / `getRoomMembers`. */
 
 /**
- * MoQ lifecycle → the session machine's vocabulary. `requesting-token` is a
+ * Conference lifecycle → the session machine's vocabulary. `requesting-token` is a
  * connect step, not an idle one: the room is already trying, and reporting idle
  * would leave the banner silent through the slowest part of a join.
  */
@@ -367,7 +366,10 @@ function CaptureNotificationBannerWeb() {
 // ── Stage tile (one participant). `large` = featured host/co-host (wide,
 //    top-of-stage); otherwise a compact square in the grid below. ─────────────
 
-// ── Inner room (MoQ transport + the Supabase room domain) ────────────────────
+// Before admission there is no conference; nothing connects or captures.
+const idleConference: ConferenceMedia = { ...pendingConference, state: "idle" };
+
+// ── Inner room (Fishjam conference + the Supabase room domain) ──────────────
 function RoomInner({
   id,
   paramTitle,
@@ -398,18 +400,15 @@ function RoomInner({
 
   const setServerEndsAt = useRoomUIStore((s) => s.setServerEndsAt);
 
-  // ── Media transport (MoQ) ─────────────────────────────────────────────────
-  // The role only exists once `video_join_room` resolves, so `canPublish` is
-  // false until then: no publish token is requested, `lynk-moq-token` is never
-  // asked to deny one (it denies `publish` for a listener), and the camera/mic
-  // stay closed. When the role lands the hook mints, connects and goes live.
+  // ── Media transport (Fishjam conference) ──────────────────────────────────
+  // The role and the peer grant only exist once `video_join_room` resolves,
+  // so `canPublish` is false until then and the camera and microphone stay
+  // closed.
   const joinCameraOn = useRoomUIStore((s) => s.joinCameraOn);
   const joinMicOn = useRoomUIStore((s) => s.joinMicOn);
   const localRole = useRoomUIStore((s) => s.localRole);
-  // Mirrors PUBLISH_ROLES in `lynk-moq-token`. `participant` — the role every
-  // joiner gets — belongs here: without it a guest never asked for a publish
-  // token, so the host was hosting people who could see and hear but could
-  // never be seen or heard. Camera/mic still start from the pre-join choice.
+  // `participant`, the role every joiner gets, publishes; camera and mic still
+  // start from the pre-join choice.
   const { members, ready: rosterReady, error: rosterError } = useRoomMembersSync(id, admission?.user.id, admitted);
   const canPublish = admitted && isPublisherRole(localRole);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
@@ -423,12 +422,7 @@ function RoomInner({
   const setReportRoomStep = useRoomUIStore(s => s.setReportRoomStep);
   const audioOutput = useRoomAudioOutput();
   const audioOutputState = useRoomUIStore(state => state.audioOutputState);
-  const expectedPeerIds = members
-    .filter(member => member.status === "active" && member.userId !== admission?.user.id && isPublisherRole(member.role))
-    .map(member => peerIdForMember(member.userId, member.anonLabel));
-  const moq = useLynkBroadcast(admitted && !conference ? id : undefined, !conference && canPublish, { cameraDeviceId, microphoneDeviceId, audioOutput, expectedPeerIds });
-  // Only the server-selected transport starts for this room, including retries.
-  const lynk = conference ? (rtcMedia ?? pendingConference) : moq;
+  const lynk = conference ? (rtcMedia ?? pendingConference) : idleConference;
 
   // Admission and capture remain intact while the media connection is retried.
   const [relaySlow, setRelaySlow] = useState(false);
@@ -447,19 +441,13 @@ function RoomInner({
     setRecoveryAttempt(value => value + 1);
     lynk.retryMedia();
   }, [relayUnhealthy, lynk.retryMedia]);
-  useEffect(() => {
-    if (!relayUnhealthy || conference) return;
-    window.addEventListener("online", retryMedia);
-    return () => window.removeEventListener("online", retryMedia);
-  }, [relayUnhealthy, retryMedia, conference]);
 
-  // Same session machine as native, now fed from the MoQ lifecycle. It owns
+  // Same session machine as native, fed from the conference lifecycle. It owns
   // "is this room live" and the observability seam follows it.
   //
-  // No `onReconnect`: `Moq.Connection.Reload` owns transport recovery, so the
-  // machine observes `reconnecting → live` rather than driving a rejoin. The
-  // Fishjam version had to re-mint a peer token by hand because its transport
-  // could not reconnect itself.
+  // No `onReconnect`: the conference client retries its own socket; when it
+  // gives up, the room's Reconnect re-runs admission for a fresh grant
+  // (`refreshConferenceGrant`).
   const session = useRoomSession(
     TRANSPORT_STATUS_BY_LYNK_STATE[lynk.state] ?? "idle",
   );
@@ -701,8 +689,7 @@ function RoomInner({
   });
 
   // ── JOIN: `video_join_room` → roster, role, deadline. NOT the media path.
-  //    MoQ mints its own token from `lynk-moq-token` inside `useLynkBroadcast`,
-  //    keyed off the role this call resolves. ────────────────────────────────
+  //    It also returns the conference peer grant for this account. ─────────
   useEffect(() => {
     if (joinFiredRef.current || !id || !accountKey) return;
     joinFiredRef.current = true;
@@ -773,15 +760,13 @@ function RoomInner({
       }
 
       const { peer, user: joinedUser, room } = result.data;
-      let conferenceGrant: ConferenceGrant | undefined;
-      if (room.mediaTransport === "fishjam-webrtc") {
-        if (room.id !== id || !room.fishjamRoomId || !room.fishjamAppId || !peer.id || !result.data.token || !isPublisherRole(peer.role)) {
-          setErrorState("The room could not establish a verified video connection.");
-          finishFullAttempt("stopped");
-          return;
-        }
-        conferenceGrant = { roomId: room.fishjamRoomId, appId: room.fishjamAppId, peerId: peer.id, token: result.data.token };
+      if (room.mediaTransport !== "fishjam-webrtc" || room.id !== id || !room.fishjamRoomId || !room.fishjamAppId ||
+          !peer.id || !result.data.token || !isPublisherRole(peer.role)) {
+        setErrorState("The room could not establish a verified video connection.");
+        finishFullAttempt("stopped");
+        return;
       }
+      const conferenceGrant: ConferenceGrant = { roomId: room.fishjamRoomId, appId: room.fishjamAppId, peerId: peer.id, token: result.data.token };
       // The server's session deadline (video_rooms.ends_at). `undefined` means
       // a backend predating the gate, and the entitlement fallback below still
       // applies; `null` means unlimited; a value means count down to THIS.
@@ -794,7 +779,7 @@ function RoomInner({
         description: room.description,
         isLive: true,
         hasVideo: room.hasVideo,
-        isPublic: room.isPublic ?? !conferenceGrant,
+        isPublic: room.isPublic ?? false,
         status: "open",
         createdAt: new Date().toISOString(),
         host: {
@@ -859,7 +844,7 @@ function RoomInner({
   // learns it before admission; the room snapshot carries it when listed.
   // A latch, not state: the hook clears its event once admitted.
   const eventRoomSeenRef = useRef(false);
-  if (eventWaiting.event.sneakyLynkEvent) eventRoomSeenRef.current = true;
+  if (eventWaiting?.event?.sneakyLynkEvent) eventRoomSeenRef.current = true;
   const stageIsEvent = eventRoomSeenRef.current || isEventRoom(roomSnapshot);
   const stageHostDefault = parseHostDefault(roomSnapshot?.hostDefaultView);
 
@@ -920,7 +905,7 @@ function RoomInner({
   }, [lynk.cameraActive, lynk.cameraError, canPublish, roomHasVideo, setCameraOn]);
 
   // An audio-only room must never open the camera. Set before the role lands,
-  // so the capture gate in `useLynkBroadcast` never sees `cameraEnabled` true.
+  // so the conference never sees `cameraEnabled` true.
   useEffect(() => {
     if (!roomHasVideo) lynkRef.current.setCameraEnabled(false);
   }, [roomHasVideo]);
@@ -956,7 +941,7 @@ function RoomInner({
   }, [eject?.kind]);
 
   // ── Cleanup on unmount (mirrors native leave/reset) ───────────────────────
-  // `useLynkBroadcast` tears its own transport down on unmount; this is belt
+  // The conference tears its own connection down on unmount; this is belt
   // and braces plus the domain reset. A stream still publishing after you
   // navigate away is a privacy incident, so it is called explicitly.
   useEffect(() => {
@@ -1331,8 +1316,7 @@ function RoomInner({
 
   // ── Voice activity ────────────────────────────────────────────────────────
   // Own mic → RMS + hysteresis, locally. Everyone else's speaking state arrives
-  // on the room's Supabase channel because MoQ carries no VAD and `@moq/watch`
-  // gives no analyser for a remote publisher's decoded audio. See
+  // on the room's Supabase channel, the path both clients already share. See
   // `lib/lynk/speaking-presence.ts`.
   const isSelfSpeaking =
     useSpeakingDetection(lynk.localAudioStream) && isMicOn;
@@ -1363,21 +1347,16 @@ function RoomInner({
   }, []);
   if (localUserId) speakingByUserId[localUserId] = isSelfSpeaking;
 
-  // ── Build tiles: local capture + roster × discovered MoQ publishers ───────
-  // A MoQ path carries no metadata, so identity is the Supabase roster and the
-  // join key is the peer id BOTH sides derive from the user — `peerIdForMember`
-  // mirrors `peerIdFor` in the `lynk-moq-token` edge function.
+  // ── Build tiles: local capture + roster × conference media ────────────────
+  // Identity is the Supabase roster; a member's media is found by the Fishjam
+  // peer id the server committed to their row (`rtcPeerId`).
   const localName = joinAnonymous
     ? "You"
     : authUser?.username || authUser?.name || "You";
 
-  const publisherByPeerId = new Map(lynk.coPublishers.map((p) => [p.peerId, p]));
   const remoteTiles: Tile[] = members
     .filter((m) => m.status === "active" && m.userId !== localUserId)
     .map((member) => {
-      const publisher = publisherByPeerId.get(
-        peerIdForMember(member.userId, member.anonLabel),
-      );
       const rtc = conference && member.rtcPeerId && isPublisherRole(member.role)
         ? rtcMedia?.remote.get(member.rtcPeerId) : undefined;
       return {
@@ -1388,15 +1367,8 @@ function RoomInner({
         isHost: member.role === "host",
         isCoHost: member.role === "co-host",
         videoStream: rtc?.video ?? null,
-        // Mounting the canvas is what subscribes to this publisher — audio
-        // included — so it is attached for every publisher, camera or not.
-        canvasPath: publisher?.path,
-        attachCanvas: lynk.attachCanvas,
-        // Video readiness comes from the selected rendition and decoded frame,
-        // not path discovery (an audio-only publisher still has a path).
-        // Mic availability remains discovery-based; speaking is signaled.
-        isCameraOn: conference ? !!rtc?.video : publisher?.videoAvailable === true,
-        isMicOn: conference ? !!rtc?.audio : !!publisher && (publisher.announced !== false || publisher.audioAvailable === true),
+        isCameraOn: !!rtc?.video,
+        isMicOn: !!rtc?.audio,
         isSpeaking: !!speakingByUserId[member.userId],
         isHandRaised: member.handRaised,
         isPublisher: isPublisherRole(member.role),
@@ -1605,7 +1577,7 @@ function RoomInner({
         // hear you, and they were previously readable only from React state —
         // so a test could see a silent room but never say WHY it was silent.
         data-room-phase={phase}
-        data-lynk-media-transport={conference ? "fishjam-webrtc" : "moq"}
+        data-lynk-media-transport="fishjam-webrtc"
         data-room-role={localRole ?? "none"}
         data-can-publish={canPublish ? "true" : "false"}
         data-camera-on={isCameraOn ? "true" : "false"}
@@ -2219,8 +2191,7 @@ export function SneakyLynkRoomScreen() {
     );
   }
 
-  // No provider: the MoQ hooks own their own connection and token, so the room
-  // mounts directly.
+  // No provider here: FishjamConference mounts its own once a grant exists.
   return (
     <RoomInner
       key={`${id}:${accountKey}`}

@@ -29,16 +29,16 @@ function participant(overrides: Partial<Participant> = {}): Participant {
   };
 }
 
-test("the real native store replaces a same-peer broadcast after reconnect", () => {
-  const firstBroadcast = { id: "peer-guest", session: "disconnected" };
-  const nextBroadcast = { id: "peer-guest", session: "connected" };
+test("the real native store replaces a same-peer conference stream after reconnect", () => {
+  const firstStream = { id: "peer-guest", session: "disconnected" };
+  const nextStream = { id: "peer-guest", session: "connected" };
   const store = useVideoRoomStore.getState();
-  store.setParticipants([participant({ broadcast: firstBroadcast })]);
+  store.setParticipants([participant({ videoStream: firstStream })]);
   let notifications = 0;
   const unsubscribe = useVideoRoomStore.subscribe(() => notifications++);
-  store.setParticipants([participant({ broadcast: nextBroadcast })]);
+  store.setParticipants([participant({ videoStream: nextStream })]);
   unsubscribe();
-  assert.equal(useVideoRoomStore.getState().participants[0]!.broadcast, nextBroadcast);
+  assert.equal(useVideoRoomStore.getState().participants[0]!.videoStream, nextStream);
   assert.equal(notifications, 1);
 });
 
@@ -60,8 +60,8 @@ test("every displayed identity, role, anonymity and hand change reaches the real
 });
 
 test("equivalent snapshots remain a no-op while legacy track replacement still updates", () => {
-  const broadcast = { id: "peer-guest" };
-  const initial = participant({ broadcast });
+  const videoStream = { id: "peer-guest" };
+  const initial = participant({ videoStream });
   useVideoRoomStore.getState().setParticipants([initial]);
   const before = useVideoRoomStore.getState().participants;
   useVideoRoomStore.getState().setParticipants([{ ...initial }]);

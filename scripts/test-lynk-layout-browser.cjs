@@ -25,6 +25,7 @@ const lynk = 'packages/app/features/sneaky-lynk/';
 
 const fixture = `
   import { create } from 'zustand';
+  import { useEffect } from 'react';
   const params = new URLSearchParams(location.search);
   export const noop = () => {};
   export const localUser = { id:'fixture-host', authId:'fixture-auth', username:'Local Host', displayName:'Local Host', avatar:'', isVerified:true };
@@ -38,7 +39,7 @@ const fixture = `
     return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
       // hostPeer seats a remote host, hands raises named guests' hands and
       // f.departed removes members who left; all default to the plain roster.
-      ...Array.from({length:c.publishers-1},(_,i)=>{const userId='publisher-'+String(i+1).padStart(2,'0');return {userId,role:userId===c.hostPeer?'host':'participant',status:'active',handRaised:i<c.raisedHands||!!c.hands?.includes(userId),displayName:names(i+1)}}),
+      ...Array.from({length:c.publishers-1},(_,i)=>{const userId='publisher-'+String(i+1).padStart(2,'0');return {userId,rtcPeerId:'peer-'+userId,role:userId===c.hostPeer?'host':'participant',status:'active',handRaised:i<c.raisedHands||!!c.hands?.includes(userId),displayName:names(i+1)}}),
       ...Array.from({length:c.listeners},(_,i)=>({userId:'listener-'+i,role:'listener',status:'active',handRaised:i<3,displayName:'Listener '+i}))].filter(member=>!f.departed.includes(member.userId));
   }
   f.deadline = params.get('deadline') === 'unlimited' ? null : new Date(Date.now() + Number(params.get('deadline') || 300) * 1000).toISOString();
@@ -49,13 +50,51 @@ const fixture = `
   };
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.deliverRoster(); };
   f.configure({});
-  export const attachCanvas = (peer, element) => { f.attachments.push({peer, attached:!!element}); };
-  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas };
-  export function useLynkBroadcast(_id,_canPublish,preferences) {
-    f.mediaPreferences=preferences;if(_id&&_canPublish)f.publishRequests=(f.publishRequests||0)+1;
-    const c=useFixture();
-    return { ...mediaActions, state:c.transport || 'live', isLive:true, error:c.transport==='error'?'SECRET relay error':null, micEnabled:false,cameraEnabled:false,cameraActive:false,microphoneActive:false,
-      localStream:null,localAudioStream:null,coPublishers:f.roster.filter(m=>m.role!=='listener' && m.userId!==localUser.id).map(m=>({peerId:m.userId,path:'fixture/'+m.userId,videoAvailable:c.hasVideo})) };
+  // Sneaky Lynk media is the Fishjam conference (docs/adr/005). Each remote
+  // publisher gets one stable MediaStream; every srcObject change on a <video>
+  // that involves one of them is recorded in f.attachments, the conference
+  // equivalent of the MoQ canvas attach this file used to count. A mount is
+  // {attached:true}, a teardown {attached:false}.
+  f.streamOwners = new Map();
+  const streams = new Map();
+  const streamFor = userId => {
+    if (!streams.has(userId)) {
+      const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+      canvas.getContext('2d').fillRect(0, 0, 16, 16);
+      const stream = canvas.captureStream ? canvas.captureStream(1) : new MediaStream();
+      streams.set(userId, stream); f.streamOwners.set(stream, 'fixture/' + userId);
+    }
+    return streams.get(userId);
+  };
+  const srcObject = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true,
+    get() { return srcObject.get.call(this); },
+    set(value) {
+      const previous = srcObject.get.call(this);
+      if (previous !== value) {
+        if (previous && f.streamOwners.has(previous)) f.attachments.push({ peer: f.streamOwners.get(previous), attached: false });
+        if (value && f.streamOwners.has(value)) f.attachments.push({ peer: f.streamOwners.get(value), attached: true });
+      }
+      srcObject.set.call(this, value);
+    } });
+  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), retryCapture:noop, setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas:noop, registerLocalPresentation:()=>noop };
+  export const pendingConference = { ...mediaActions, state:'connecting', error:null, isLive:false, cameraEnabled:false, micEnabled:false,
+    cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false, localStream:null,
+    localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0 };
+  // Stands in for FishjamConference.web: the room mounts it once admitted with
+  // a grant. f.mediaPreferences records the devices it was asked to use and
+  // f.publishRequests counts renders that were asked to publish.
+  export function FishjamConference({ grant, canPublish, onMedia, cameraDeviceId, microphoneDeviceId }) {
+    f.mediaPreferences = { cameraDeviceId, microphoneDeviceId };
+    if (grant && canPublish) f.publishRequests = (f.publishRequests || 0) + 1;
+    const c = useFixture();
+    useEffect(() => {
+      const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
+        .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: null }]));
+      onMedia?.({ ...pendingConference, state: c.transport || 'live', isLive: true,
+        error: c.transport === 'error' ? 'SECRET relay error' : null, remote });
+    }, [c, onMedia]);
+    return null;
   }
   const moderationResult = (action, userId) => {
     f.actions.push(action+':'+userId);
@@ -73,7 +112,9 @@ const fixture = `
   // The production timer only renders during the final minute. Keep a real
   // server deadline in that window so host header geometry includes the badge.
   f.joinMode=params.get('join');f.joinCalls=0;f.joinArgs=[];f.lookupCalls=0;f.lookupArgs=[];
-  const success=()=>({ok:true,data:{peer:{role:useFixture.getState().role},user:localUser,room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:f.deadline}}});
+  const success=()=>({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
+    room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:f.deadline,
+      mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async(...args)=>{f.joinCalls++;f.joinArgs.push(args);if(f.joinMode==='throw')throw new Error('SECRET server failure');if(f.joinMode==='full')return {ok:false,error:{code:'conflict',message:'Room is full'}};if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveJoin=()=>resolve(success()));return success()},
     getRoomById:async(id)=>{f.lookupCalls++;f.lookupArgs.push(id);if(f.joinMode==='throw')throw new Error('SECRET lookup failure');if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveLookup=()=>resolve({id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}));return {id:'fixture-room',title:'Friends',hasVideo:false,status:'open',isLive:true}},
     endRoom:async()=>{f.actions.push('endRoom');return {ok:true}},leaveRoom:async()=>{f.actions.push('leaveRoom');return {ok:true}},toggleHand:async()=>({ok:true}) };
@@ -92,7 +133,7 @@ const boundaries = new Map([
   ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),back:()=>{}};export const useRouter=()=>router;export const useParams=()=>({id:new URLSearchParams(location.search).get('roomId')??'fixture-room'});export const useSearchParams=()=>new URLSearchParams(location.search);`],
   ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {f,localUser} from 'fixture';const mode=new URLSearchParams(location.search).get('auth');export const useAuthStore=create(()=>({user:localUser,isAuthenticated:mode!=='signed-out',_hasHydrated:mode!=='unhydrated',authStatus:mode==='loading'?'loading':mode==='signed-out'?'unauthenticated':'authenticated'}));f.switchAccount=user=>useAuthStore.setState({user,isAuthenticated:!!user,authStatus:user?'authenticated':'unauthenticated'});f.setAuthState=patch=>useAuthStore.setState(patch);f.originalUser=localUser;`],
   ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
-  ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
+  ['@dvnt/app/lib/lynk/FishjamConference.web', `export {FishjamConference,pendingConference} from 'fixture';`],
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('Legacy layout fixture unexpectedly started WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
@@ -167,12 +208,14 @@ async function buildFixture() {
       const portrait=document.createElement('canvas');portrait.width=180;portrait.height=320;
       const paint=()=>{const ctx=portrait.getContext('2d');ctx.fillStyle='#21b981';ctx.fillRect(0,0,180,320);ctx.fillStyle='#ef4444';ctx.fillRect(0,0,20,320);ctx.fillStyle='#3b82f6';ctx.fillRect(160,0,20,320);};if(location.search.includes('rail=fill'))paint();
       const preview=location.search.includes('rail=fill') ? portrait.captureStream?.(10) : undefined;
-      const attachFill=(_path,canvas)=>{if(canvas){canvas.width=180;canvas.height=320;canvas.getContext('2d').drawImage(portrait,0,0);f.attachments.push({peer:'fill',attached:true});}};
-      const fillTile={key:'remote',name:'Portrait caller',isHost:false,isCoHost:false,isLocal:false,isCameraOn:true,isMicOn:true,canvasPath:'fill/portrait',attachCanvas:attachFill};
+      // The remote portrait caller is a conference stream; its srcObject mounts are counted as 'fill'.
+      const remoteFill=location.search.includes('rail=fill') ? portrait.captureStream?.(10) : undefined;
+      if(remoteFill){f.streamOwners.set(remoteFill,'fill');f.fillStream=remoteFill;}
+      const fillTile={key:'remote',name:'Portrait caller',isHost:false,isCoHost:false,isLocal:false,isCameraOn:true,isMicOn:true,videoStream:remoteFill};
       function App(){const c=useFixture();const action=name=>()=>f.actions.push(name);
         if(location.search.includes('rail=entry'))return <SneakyLynkRoomScreen/>;
         if(location.search.includes('rail=prejoin'))return <RoomShell title="A room for friends" onBack={action('prejoinBack')}><PreJoinSetup roomTitle="A long room title for friends joining from their phones tonight" roomHasVideo={c.hasVideo} onJoin={(anonymous,prepareJoin)=>{if(completePreJoin({anonymous,isCurrent:()=>true,prepareJoin}))f.actions.push('prejoinAccepted:'+useRoomUIStore.getState().joinCameraOn)}}/></RoomShell>;
-        if(location.search.includes('rail=fill'))return <div style={{height:'100dvh',display:'grid',gridTemplateRows:'1fr 1fr',gap:8,padding:8,background:'#06070d'}}><StageTile tile={{...fillTile,key:'local',isLocal:true,canvasPath:undefined,videoStream:preview}}/><StageTile tile={{...fillTile,isCameraOn:c.hasVideo}}/></div>;
+        if(location.search.includes('rail=fill'))return <div style={{height:'100dvh',display:'grid',gridTemplateRows:'1fr 1fr',gap:8,padding:8,background:'#06070d'}}><StageTile tile={{...fillTile,key:'local',isLocal:true,videoStream:preview}}/><StageTile tile={{...fillTile,isCameraOn:c.hasVideo}}/></div>;
         return location.search.includes('rail=native') ? <div data-native-room style={{position:'fixed',inset:0,background:'#06070d',display:'flex',flexDirection:'column'}}>
           <div data-native-header style={{height:96+c.insets.top,paddingTop:c.insets.top,flexShrink:0,color:'white'}}>Native room header</div>
           <NativeRoomStage participants={f.roster.map(member=>({id:member.userId,user:{id:member.userId,displayName:member.displayName},role:member.role,isLocal:member.userId===localUser.id,isCameraOn:c.hasVideo,isMicOn:false}))}
@@ -362,7 +405,13 @@ async function setInsets(page, insets) {
 // complementary region beside the stage from it. panelCases pins both sides.
 const roomPanel=(page,options)=>page.getByRole(page.viewportSize().width>=1024?'complementary':'dialog',options);
 
+// Every conference grant is a publisher (docs/adr/005, PUBLISH_ROLES in
+// publish-roles.ts). A page for another role is admitted as a participant and
+// gets its role from the roster, the only way such a member exists now.
+const ADMITTED_ROLES = ['host', 'co-host', 'speaker', 'participant'];
 async function createPage(browser,url,c,role,rail='web',rosterState='ready',deadline='300') {
+  const rosterRole=role;
+  if(!ADMITTED_ROLES.includes(role))role='participant';
   const context=await browser.newContext({viewport:{width:c.width,height:c.height},reducedMotion:'reduce',...(c.touch?{hasTouch:true,isMobile:true}:{})});
   const page=await context.newPage();
   page.setDefaultTimeout(8000);
@@ -379,6 +428,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
   await page.evaluate(insets=>window.fixture.configure({insets}),{...zeroInsets,...c.insets});
+  if(rosterRole!==role)await page.evaluate(role=>window.fixture.configure({role}),rosterRole);
   await tick(page);
   return {page,context,errors,unexpectedRequests};
 }
@@ -845,9 +895,12 @@ async function moderationCases(browser,url) {
 
 async function consentCases(browser,url) {
   for (const initialRole of ['participant','listener']) {
-    const {page,context}=await createPage(browser,url,{...cases[0],chosenMedia:true},initialRole);
+    // Every conference grant is a publisher (docs/adr/005): a listener is a
+    // participant the roster demoted after admission.
+    const {page,context}=await createPage(browser,url,{...cases[0],chosenMedia:true},'participant');
     try {
       if(initialRole==='listener') {
+        await page.evaluate(()=>window.fixture.configure({role:'listener'}));await tick(page);
         await page.evaluate(()=>{window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'});window.fixture.actions=[];});
         await tick(page);
         await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
@@ -874,31 +927,34 @@ async function fillCases(browser,url) {
     try {
       await page.goto(url+'?rail=fill');
       await page.locator('[data-tile="local"] video').waitFor();await tick(page);
-      for(const selector of ['[data-tile="local"] video','[data-tile="remote"] canvas']) {
+      for(const selector of ['[data-tile="local"] video','[data-tile="remote"] video']) {
         assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).objectFit),'cover','portrait media must fill rather than pillarbox');
         const box=await page.locator(selector).boundingBox();const tile=await page.locator(selector.split(' ')[0]).boundingBox();
         assert.ok(Math.abs(box.width-tile.width)<3&&Math.abs(box.height-tile.height)<3,'media box fills tile');
       }
       const mounts=await page.evaluate(()=>window.fixture.attachments.length);
-      for(let rotation=90;rotation<=360;rotation+=90) {
-        await page.getByRole('button',{name:"Rotate Portrait caller's video clockwise"}).click();await tick(page);
-        const box=await page.locator('[data-tile="remote"] canvas').boundingBox();const tile=await page.locator('[data-tile="remote"]').boundingBox();
-        assert.ok(Math.abs(box.width-tile.width)<3&&Math.abs(box.height-tile.height)<3,'rotated cover fills same tile');
-        assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'rotation never rebuilds media');
-      }
-      for(let interruption=0;interruption<3;interruption++) {
+      // The quarter-turn control existed only for MoQ canvases (canRotate needed
+      // a canvasPath); conference video has none.
+      assert.equal(await page.getByRole('button',{name:"Rotate Portrait caller's video clockwise"}).count(),0,'no rotate control on conference video');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'checking the tile never rebuilds media');
+      // Conference media (docs/adr/005): a remote <video> exists only while that
+      // camera is on; camera off shows the avatar and the conference keeps
+      // playing audio. Camera on attaches the same stream again.
+      for(let interruption=1;interruption<=3;interruption++) {
         await page.evaluate(()=>window.fixture.configure({hasVideo:false}));await tick(page);
-        assert.equal(await page.locator('[data-tile="remote"] canvas').evaluate(el=>getComputedStyle(el).opacity),'0','unavailable video reveals avatar');
+        assert.equal(await page.locator('[data-tile="remote"] video').count(),0,'unavailable video reveals avatar');
         await page.evaluate(()=>window.fixture.configure({hasVideo:true}));await tick(page);
-        assert.equal(await page.locator('[data-tile="remote"] canvas').evaluate(el=>getComputedStyle(el).opacity),'1','available video returns');
-        assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'fallback preserves decoder and audio subscription');
+        assert.equal(await page.locator('[data-tile="remote"] video').evaluate(el=>el.srcObject===window.fixture.fillStream),true,'available video returns with the same stream');
+        assert.deepEqual(await page.evaluate(count=>window.fixture.attachments.slice(count).map(entry=>[entry.peer,entry.attached]),mounts),
+          Array.from({length:interruption},()=>[['fill',false],['fill',true]]).flat(),'only the interrupted video detaches and reattaches');
       }
+      const remounted=await page.evaluate(()=>window.fixture.attachments.length);
       await page.setViewportSize({width:c.height,height:c.width});await tick(page);
-      const resized=await page.locator('[data-tile="remote"] canvas').boundingBox();const resizedTile=await page.locator('[data-tile="remote"]').boundingBox();
+      const resized=await page.locator('[data-tile="remote"] video').boundingBox();const resizedTile=await page.locator('[data-tile="remote"]').boundingBox();
       assert.ok(Math.abs(resized.width-resizedTile.width)<3&&Math.abs(resized.height-resizedTile.height)<3,'viewport rotation stays filled');
-      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,'viewport rotation never rebuilds media');
+      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),remounted,'viewport rotation never rebuilds media');
       await evidence(page,'fill-'+c.name);
-      console.log('PASS portrait local video and remote canvas cover '+c.name+' with stable quarter turns');
+      console.log('PASS portrait local and remote video cover '+c.name+', camera interruptions reattach the same stream');
     } catch(error){recordFailure('fill-'+c.name,error)}finally{await context.close()}
   }
 }
@@ -1026,7 +1082,7 @@ async function rosterNoticeCases(browser,url) {
       const remote=page.locator('[data-tile]').filter({hasText:'Participant 01'});
       assert.equal(await remote.count(),1,'remote tile must retain its roster display identity');
       const mounts=await page.evaluate(()=>window.fixture.attachments.length);
-      assert.ok(await page.evaluate(()=>window.fixture.attachments.some(entry=>entry.attached)),'recovery must attach a real remote media canvas');
+      assert.ok(await page.evaluate(()=>window.fixture.attachments.some(entry=>entry.attached)),'recovery must attach a real remote media stream');
       await page.evaluate(()=>window.fixture.configure({rosterState:'error'}));await tick(page);
       assert.equal(await notice.count(),0,'later failures must not restore initial-loading UI');
       assert.equal(await page.locator('[data-tile]').count(),tileCount,'last good roster must remain visible');
@@ -1152,7 +1208,7 @@ async function browserChromeCase(browser,url) {
     assert.equal(await page.getByRole('group',{name:'Choose a reaction',exact:true}).count(),0,'participants panel closes picker');
     await participants.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(await page.getByRole('group',{name:'Choose a reaction',exact:true}).count(),0,'closing participants leaves picker closed');
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts,'browser chrome, menus and panels preserve canvas ownership');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts,'browser chrome, menus and panels preserve video ownership');
     assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
     await evidence(page,'web-chrome-toolbar-restored');
     console.log('PASS screenshot-like Chrome visualViewport: 393×852 layout / 560–730px visible, single header row, picker, Share, participants and stable media');
@@ -1198,19 +1254,22 @@ async function tileChromeCases(browser,url) {
       const panel=page.getByRole('dialog',{name:'Video controls for Participant 01'});
       const controls=await panel.count()?panel:tile;
       const fit=controls.getByRole('button',{name:/Show Participant 01's whole picture/});
-      const rotate=controls.getByRole('button',{name:/Rotate Participant 01/});
       await assertReachable(fit,c.name+' fit');await fit.tap();
       assert.equal(await tile.getAttribute('data-video-fit'),'contain');
-      await assertReachable(rotate,c.name+' rotate');await rotate.tap();
-      assert.equal(await tile.getAttribute('data-video-rotation'),'90');
+      // Conference video has no rotate control (it needed a MoQ canvas).
+      assert.equal(await controls.getByRole('button',{name:/Rotate Participant 01/}).count(),0,c.name+': no rotate control');
       if(await panel.count())await panel.getByRole('button',{name:'Close'}).tap();
       else await trigger.tap();
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mediaMounts);
       assert.equal(await trigger.getAttribute('aria-expanded'),'false');
-      console.log('PASS short landscape, '+publishers+' participants: open, fit and rotate the guest video, then return to the same tile');
+      console.log('PASS short landscape, '+publishers+' participants: open and fit the guest video, then return to the same tile');
     } catch(error){recordFailure(c.name,error)} finally {await context.close()}
   }
-  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:390,height:844,touch:true}]) {
+  // WS-2 (03-system): phone tiles are square or portrait, too short for
+  // in-tile controls, so a phone shows them in the compact panel (checked by
+  // the touch-phone case below and the short-landscape cases above). In-tile
+  // touch reveal is checked on a touch tablet, whose tiles still hold them.
+  for(const c of [{name:'tile-chrome-pointer',width:1024,height:768},{name:'tile-chrome-touch',width:768,height:1024,touch:true}]) {
     const {page,context,errors}=await createPage(browser,url,c,'host');
     try {
       await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:1}));await tick(page);
@@ -1221,7 +1280,7 @@ async function tileChromeCases(browser,url) {
         for(const side of ['x','y','width','height'])assert.ok(Math.abs(card[side]-tile[side])<=0.5,c.name+' '+key+': the tile fills its card ('+side+' '+tile[side]+' vs '+card[side]+')');
       }
       const [guestTile]=await dimensions(page.locator('[data-tile="publisher-01"]'));
-      const [guestVideo]=await dimensions(page.locator('[data-tile="publisher-01"] canvas'));
+      const [guestVideo]=await dimensions(page.locator('[data-tile="publisher-01"] video'));
       // The tile's own 1px border is the only thing between video and card edge.
       assert.ok(guestTile.width-guestVideo.width<=2&&guestTile.height-guestVideo.height<=2,c.name+': guest video fills the tile');
 
@@ -1234,7 +1293,7 @@ async function tileChromeCases(browser,url) {
       assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),0,c.name+': a lowered hand clears the indicator');
 
       const guest=page.locator('[data-tile="publisher-02"]');
-      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Show Participant 02's whole picture",exact:true}),guest.getByRole('button',{name:"Rotate Participant 02's video clockwise",exact:true})];
+      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Show Participant 02's whole picture",exact:true})];
       const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
       for(const control of controls)assert.equal((await style(control)).opacity,0,c.name+': tile controls stay off the picture at rest');
       if(c.touch) {
@@ -1285,6 +1344,30 @@ async function tileChromeCases(browser,url) {
       console.log('PASS '+c.name+': full-bleed tiles, raised-hand indicator, '+(c.touch?'touch affordance':'hover and keyboard')+' reveal 44px controls');
     } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
+  {
+    const c={name:'tile-chrome-touch-phone',width:390,height:844,touch:true};
+    const {page,context,errors}=await createPage(browser,url,c,'host');
+    try {
+      await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:0}));await tick(page);
+      const guest=page.locator('[data-tile="publisher-02"]');
+      const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
+      assert.equal(await guest.getByRole('button',{name:'Focus Participant 02',exact:true}).count(),0,c.name+': a short phone tile draws no controls on the picture');
+      await assertReachable(affordance,c.name+' affordance');
+      await affordance.tap();await tick(page);
+      const panel=page.getByRole('dialog',{name:'Video controls for Participant 02'});
+      assert.equal(await panel.count(),1,c.name+': the affordance opens the controls panel');
+      for(const name of ['Focus Participant 02',"Show Participant 02's whole picture"]) {
+        const control=panel.getByRole('button',{name,exact:true});
+        const [rect]=await dimensions(control);
+        assert.ok(rect.width>=44&&rect.height>=44,c.name+': '+name+' is at least 44px');
+        await assertReachable(control,c.name+' '+name);
+      }
+      await panel.getByRole('button',{name:'Focus Participant 02',exact:true}).tap();await tick(page);
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the panel control pins its tile');
+      assert.deepEqual(errors,[]);
+      console.log('PASS '+c.name+': short phone tiles keep the picture clear; the affordance opens 44px controls in a panel');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
+  }
 }
 
 // Compact cards present the same actions in a room panel.
@@ -1317,7 +1400,7 @@ async function groupStageCase(browser,url) {
     }
     await evidence(page,'web-'+c.name+'-initial');
     const count=await page.evaluate(()=>window.fixture.attachments.length);
-    assert.ok(count>=29,'real remote canvas refs must be mounted before checking media stability');
+    assert.ok(count>=29,'real remote video streams must be mounted before checking media stability');
     const gallery=page.locator('[data-stage-scroll]');
     const pageCount=Number(await gallery.getAttribute('data-stage-pages'));
     assert.ok(pageCount>1,'large rooms use multiple guest pages');
@@ -1333,7 +1416,7 @@ async function groupStageCase(browser,url) {
     assert.ok(fixedHost.x>=galleryBox.x-1&&fixedHost.right<=galleryBox.right+1,'the host stays horizontally fixed while guest pages move');
     await gallery.focus();await page.keyboard.press('ArrowLeft');await tick(page);
     assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every media canvas mounted');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every remote video mounted');
     const lastCard=page.locator('[data-stage-card="publisher-29"]');
     await gallery.focus();await page.keyboard.press('End');await tick(page);
     assert.equal(await gallery.getAttribute('data-stage-page'),String(pageCount-1),'End reaches the last guest page');
@@ -1342,7 +1425,7 @@ async function groupStageCase(browser,url) {
     await evidence(page,'web-'+c.name+'-last-participant');
     const last=await groupTileAction(page,lastCard,'Focus Participant 29');
     await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate video canvases');
+    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate remote videos');
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
     const focused=page.locator('[data-stage-card="publisher-29"][data-focused="true"]');
     assert.equal(await focused.count(),1,'clicked participant becomes focused');
@@ -1388,7 +1471,7 @@ async function groupStageCase(browser,url) {
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
     assert.deepEqual(errors,[]);
     await evidence(page,'web-'+c.name);
-    console.log('PASS 30-person rendered stage '+c.name+': full last tile visible, focus, stable canvas mounts, leave fallback, rejoin');
+    console.log('PASS 30-person rendered stage '+c.name+': full last tile visible, focus, stable video mounts, leave fallback, rejoin');
   } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
 }
@@ -1476,7 +1559,12 @@ async function assertPartyStage(page,c,context,people) {
       for(const card of shown) {
         assert.equal(card.inert,false,context+': '+card.name+' is reachable on its own page');
         assert.equal(card.guestPage,String(index),context+': '+card.name+' is announced on the page it is drawn on');
-        assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
+        // WS-2: a phone stage (under 700 wide, compact clamp: portrait or square
+        // tiles) or a landscape phone follows the stage's clamp, and each tile
+        // holds a 44px control (room-fit.test.ts; 10-feature-decisions.md WS-2
+        // row 1). Wider, taller stages keep the 140px floor.
+        if(stage.box.right-stage.box.left<700||(c.width>c.height&&c.height<=430))assert.ok(card.width>=44&&card.height>=44,context+': '+card.name+' holds a 44px control, got '+card.width+'x'+card.height);
+        else assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
       }
       for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.equal(card.inert,true,context+': '+card.name+' is inert while off the page');
       assert.ok(inside(host,stage.box),context+': the host stays on page '+(index+1));
@@ -1793,14 +1881,14 @@ async function connectionStatusCases(browser,url) {
       assert.ok(await pane.evaluate(el=>el.scrollTop>0),'the video pane must actually scroll');
       assert.deepEqual(await bounds(),baseline,c.name+' '+role+': scrolling video must leave header and dock visible');
       await pane.evaluate(el=>{el.scrollTop=0;el.querySelector('#recovery-scroll-spacer')?.remove();});await tick(page);
-      const stage=await page.locator('canvas').first().elementHandle();
+      const stage=await page.locator('[data-tile]:not([data-tile="local"]) video').first().elementHandle();
       for (const [transport,label] of [['connecting','Connecting'],['reconnecting','Reconnecting'],['error','Retry media'],['live','Connected']]) {
         await page.evaluate(transport=>window.fixture.configure({transport}),transport);await tick(page);
         assert.match(await status.textContent(),new RegExp('^'+label));
         assert.equal(await status.getAttribute('aria-live'),'polite');
         assert.equal(await page.locator('[data-room-connection]').count(),1);
         assert.deepEqual(await bounds(),baseline,c.name+' '+role+': media state must not move the stage or dock');
-        assert.equal(await page.locator('canvas').first().evaluate((canvas,baselineCanvas)=>canvas===baselineCanvas,stage),true,'media state must not remount video');
+        assert.equal(await page.locator('[data-tile]:not([data-tile="local"]) video').first().evaluate((video,baselineVideo)=>video===baselineVideo,stage),true,'media state must not remount video');
         await assertReachable(dock.getByRole('button',{name:'Leave Lynk',exact:true}),c.name+' '+role+' dock leave control');
         if (transport==='error') {
           assert.match(await status.textContent(),/Rejoin this Lynk/);
@@ -1840,13 +1928,13 @@ async function recoveryCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),2,'manual retry performs one new checked admission');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
       await assertActiveCaptureGuard(page);await tick(page);
-      const canvas=await page.locator('canvas').first().elementHandle();
+      const canvas=await page.locator('[data-tile]:not([data-tile="local"]) video').first().elementHandle();
       const mounted=await page.evaluate(()=>window.fixture.attachments.length);
       await page.evaluate(()=>window.fixture.configure({transport:'error'}));await tick(page);
       assert.match(await page.locator('[data-room-connection][role=status]').textContent(),/Retry media/);
       await page.getByRole('button',{name:'Retry audio and video',exact:true}).waitFor();
       assert.equal(await page.locator('main[data-room-phase="connected"]').count(),1,'transport error retains admitted room');
-      assert.equal(await page.locator('canvas').first().evaluate((el,old)=>el===old,canvas),true);
+      assert.equal(await page.locator('[data-tile]:not([data-tile="local"]) video').first().evaluate((el,old)=>el===old,canvas),true);
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounted,'error must not reset receiving player');
       assert.doesNotMatch(await page.locator('body').innerText(),/SECRET relay/);
       await page.locator('[data-room-controls]').getByRole('button',{name:'Leave Lynk',exact:true}).click();

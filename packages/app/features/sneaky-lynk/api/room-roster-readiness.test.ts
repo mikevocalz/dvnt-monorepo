@@ -177,20 +177,29 @@ test("web room publishes only when admitted with a publisher role", async () => 
     assert.equal(webMain(pending).getAttribute("data-can-publish"), "false", "no publishing before admission");
     assert.equal(pending.f.broadcastArgs.canPublish, false, "the transport is not asked to publish before admission");
   } finally { await pending.close(); }
-  const listener = await enterWebRoom("listener");
+  // Every joiner is a publisher on the conference (docs/adr/005); a grant for a
+  // role that cannot publish is refused, so no conference is mounted for it.
+  const refused = await openRoomWindow();
   try {
-    assert.equal(webMain(listener).getAttribute("data-can-publish"), "false", "a listener cannot publish");
-    assert.equal(listener.f.broadcastArgs.canPublish, false);
-    listener.f.deliverMembers([listener.f.member("fixture-user", "co-host")]);
-    // Wait on the promoted state rather than a fixed delay: under a loaded test run the
-    // roster update can land after the harness's default 20 ms settle.
-    await listener.waitFor(
-      () => webMain(listener).getAttribute("data-can-publish") === "true" && listener.f.broadcastArgs.canPublish === true,
-      "a roster promotion grants publishing",
+    refused.f.role = "listener";
+    refused.f.renderScreen();
+    await refused.waitFor(() => refused.button("Join Lynk"));
+    await refused.click("Join Lynk");
+    await refused.waitFor(() => /Couldn't join this Lynk/.test(refused.text()), "a listener grant is refused");
+    assert.equal(refused.window.document.querySelector('main[data-room-phase="connected"]'), null);
+    assert.equal(refused.f.broadcastArgs.roomId, undefined, "no conference for a refused grant");
+  } finally { await refused.close(); }
+  // A roster demotion takes publishing away from an admitted participant.
+  const member = await enterWebRoom("participant");
+  try {
+    assert.equal(webMain(member).getAttribute("data-can-publish"), "true");
+    assert.equal(member.f.broadcastArgs.canPublish, true);
+    member.f.deliverMembers([member.f.member("fixture-user", "listener")]);
+    await member.waitFor(
+      () => webMain(member).getAttribute("data-can-publish") === "false" && member.f.broadcastArgs.canPublish === false,
+      "a roster demotion revokes publishing",
     );
-    assert.equal(webMain(listener).getAttribute("data-can-publish"), "true", "a roster promotion grants publishing");
-    assert.equal(listener.f.broadcastArgs.canPublish, true);
-  } finally { await listener.close(); }
+  } finally { await member.close(); }
 });
 
 test("web stage keeps one tile per keyed card across reordering", async () => {

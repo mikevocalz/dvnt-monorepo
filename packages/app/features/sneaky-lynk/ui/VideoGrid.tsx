@@ -2,7 +2,7 @@
  * VideoGrid Component
  * Zoom-like adaptive video grid for all participants.
  * Layout adapts: 1=full, 2=split, 3-4=2x2, 5-6=3x2, etc.
- * Shows live MoQ media for camera-on participants, avatar placeholder otherwise.
+ * Shows conference video for camera-on participants, avatar placeholder otherwise.
  */
 
 import React, { memo, useMemo, useEffect } from "react";
@@ -51,11 +51,7 @@ export interface VideoParticipant {
   isLocal: boolean;
   isCameraOn: boolean;
   isMicOn: boolean;
-  /** Remote participant's live MoQ `BroadcastInfo`. */
-  broadcast?: unknown;
-  /** Local participant's own capture track (`CameraTrack`, MoQ rooms). */
-  localCamera?: any;
-  /** Conference rooms: the camera `MediaStream`, ours or the remote peer's. */
+  /** Camera `MediaStream`, ours or the remote peer's. */
   stream?: unknown;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
@@ -136,7 +132,7 @@ export const VideoTile = memo(function VideoTile({
   onPress?: () => void;
   /**
    * Past the phone decode cap (07-handoff section 12): the camera is on but
-   * this viewer draws the avatar. Audio plays through RemoteAudioLayer.
+   * this viewer draws the avatar. Fishjam plays the subscribed audio with no view mounted.
    */
   videoPaused?: boolean;
 }) {
@@ -144,8 +140,6 @@ export const VideoTile = memo(function VideoTile({
     user,
     isCameraOn,
     isMicOn,
-    broadcast,
-    localCamera,
     stream,
     isLocal,
     role,
@@ -153,10 +147,8 @@ export const VideoTile = memo(function VideoTile({
     isFrontCamera,
     objectFit,
   } = participant;
-  // Conference rooms render a camera stream (ours or theirs). MoQ rooms render
-  // our capture track locally and the live broadcast remotely. Camera-off
-  // falls through to the avatar.
-  const showVideo = isCameraOn && !videoPaused && !!(stream || (isLocal ? localCamera : broadcast));
+  // A camera stream (ours or theirs); camera-off falls through to the avatar.
+  const showVideo = isCameraOn && !videoPaused && !!stream;
   const isAnon = user.isAnonymous;
   const label = getSneakyUserLabel(user);
   const showHostIdentityPill = role === "host";
@@ -255,8 +247,6 @@ export const VideoTile = memo(function VideoTile({
           {showVideo ? (
             <RoomVideo
               stream={stream}
-              broadcast={broadcast}
-              camera={isLocal ? localCamera : null}
               mirror={isLocal && isFrontCamera !== false}
               objectFit={objectFit}
             />

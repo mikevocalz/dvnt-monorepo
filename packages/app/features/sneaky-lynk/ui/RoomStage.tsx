@@ -14,7 +14,6 @@ import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoTile, type VideoParticipant } from "./VideoGrid";
-import { RoomVideoPlaybackProvider } from "./RoomVideoPlayback";
 import { GAP, VIEW_LABELS, PIN_LIMIT, type LayoutOutput, type LayoutPlatform, type SimulcastLayer, type ViewName } from "./room-layout";
 import { EMPTY_SPEECH, nextChipSpeaker, nextMainSpeaker, recentSpeakerIds, recordSpeech, type SpeechState } from "./speech-hold";
 import {
@@ -53,11 +52,7 @@ interface RoomStageProps {
 }
 
 export const RoomStage = memo(function RoomStage(props: RoomStageProps) {
-  return (
-    <RoomVideoPlaybackProvider participants={props.participants}>
-      <RoomStageLayout {...props} />
-    </RoomVideoPlaybackProvider>
-  );
+  return <RoomStageLayout {...props} />;
 });
 
 /** How often speech holds are re-read; they expire with time, not events. */

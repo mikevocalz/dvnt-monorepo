@@ -6,7 +6,8 @@
  * that used to be asserted on source text:
  *   - the live room passes captureBroadcast.notifyLocalScreenshot to
  *     useSneakyLynkCaptureProtection, so an OS screenshot reaches the room;
- *   - it mounts RoomStage with every participant and RemoteAudioLayer;
+ *   - it mounts RoomStage with every participant; remote audio plays through
+ *     the Fishjam conference (docs/adr/005), so no MoQ RemoteAudioLayer;
  *   - it shows no removed platform warning.
  * react-native, Expo, the SDKs, services and the Lynk UI leaves are replaced at
  * the import boundary. Modules not listed below get an inert stub, so this is a
@@ -209,12 +210,12 @@ const stubModule = (name) => `
     onScreenshot();
     assert.equal(f.screenshots.length, 1, 'an OS screenshot reaches the room broadcast');
 
-    // Media: every participant reaches the stage and the remote audio layer.
+    // Media: every participant reaches the stage. Audio is the conference's.
     const everyone = ['host-user', ...peers.map((p) => p.userId)];
     assert.deepEqual([...node.querySelectorAll('[data-participant]')].map((e) => e.getAttribute('data-participant')).sort(), [...everyone].sort(), 'RoomStage gets every participant');
     assert.equal(f.stageProps.isHost, true);
-    assert.ok(node.querySelector('[data-remote-audio]'), 'RemoteAudioLayer is mounted');
-    assert.deepEqual([...f.audioLayers.at(-1)].sort(), [...everyone].sort(), 'RemoteAudioLayer gets every participant');
+    assert.equal(node.querySelector('[data-remote-audio]'), null, 'no MoQ RemoteAudioLayer');
+    assert.deepEqual(f.audioLayers, [], 'RemoteAudioLayer is never rendered');
     assert.doesNotMatch(node.textContent, /Web viewers in room|capture protection limited on web/i, 'no removed platform warning');
 
     // Report: the native room files the same row the web room files
@@ -235,7 +236,7 @@ const stubModule = (name) => `
     assert.deepEqual(f.toasts.at(-1).slice(0, 3), ['error', 'Report not sent', 'Check your connection and try again.']);
     assert.doesNotMatch(JSON.stringify(f.toasts), /SECRET/);
     f.reportError = null;
-    console.log('PASS native room: pre-join to live room, capture protection wired to notifyLocalScreenshot, RoomStage and RemoteAudioLayer receive all 4 participants, no platform warning, report files the shared reports_video_rooms row without a channel. Boundaries are fakes; no device, native renderer or media.');
+    console.log('PASS native room: pre-join to live room, capture protection wired to notifyLocalScreenshot, RoomStage receives all 4 participants with no MoQ audio layer, no platform warning, report files the shared reports_video_rooms row without a channel. Boundaries are fakes; no device, native renderer or media.');
   } finally {
     await act(() => root.unmount());
     console.error = originalError;
