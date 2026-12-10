@@ -165,9 +165,43 @@ Deno.serve(async (req) => {
     if (leaveError && !isCall) {
       return errorResponse("internal_error", "Could not leave the room. Try again.");
     }
+    const provider = {
+      baseUrl: `https://fishjam.io/api/v1/connect/${Deno.env.get("FISHJAM_APP_ID")}`,
+      apiKey: Deno.env.get("FISHJAM_API_KEY") ?? "",
+    };
+    // Revoke the caller's media peer and record it, so a retry can tell a
+    // revoked peer from one whose revoke failed.
+    const revokePeer = async (memberId: number, peerId: string): Promise<boolean> => {
+      const mediaRoom = await supabase.from("video_rooms").select("fishjam_room_id")
+        .eq("id", internalRoomId).maybeSingle();
+      if (mediaRoom.error || !await revokeLynkRtcPeer(
+        provider, mediaRoom.data?.fishjam_room_id, peerId,
+      )) return false;
+      const { error: ackError } = await supabase.from("video_room_members")
+        .update({ rtc_revoked_at: new Date().toISOString() })
+        .eq("id", memberId).eq("rtc_peer_id", peerId);
+      return !ackError;
+    };
+
     if (!left && !isCall) {
       // No active membership changed, so nobody left: no recount, no event,
-      // no token revocation and no auto-end.
+      // no token revocation and no auto-end. The one thing a retry still does
+      // is finish a media revoke that failed on the first leave.
+      if (rtc) {
+        const { data: prior, error: priorError } = await supabase
+          .from("video_room_members")
+          .select("id, status, rtc_peer_id, rtc_revoked_at")
+          .eq("room_id", internalRoomId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (priorError) {
+          return errorResponse("internal_error", "Video disconnect could not be confirmed");
+        }
+        if (prior?.status === "left" && prior.rtc_peer_id && !prior.rtc_revoked_at &&
+            !await revokePeer(prior.id, prior.rtc_peer_id)) {
+          return errorResponse("internal_error", "Video disconnect could not be confirmed");
+        }
+      }
       return jsonResponse({
         ok: true,
         data: {
@@ -177,17 +211,9 @@ Deno.serve(async (req) => {
         },
       });
     }
-    const provider = {
-      baseUrl: `https://fishjam.io/api/v1/connect/${Deno.env.get("FISHJAM_APP_ID")}`,
-      apiKey: Deno.env.get("FISHJAM_API_KEY") ?? "",
-    };
     let rtcRevocationFailed = false;
     if (rtc && left?.rtc_peer_id) {
-      const mediaRoom = await supabase.from("video_rooms").select("fishjam_room_id")
-        .eq("id", internalRoomId).maybeSingle();
-      rtcRevocationFailed = !!mediaRoom.error || !await revokeLynkRtcPeer(
-        provider, mediaRoom.data?.fishjam_room_id, left.rtc_peer_id,
-      );
+      rtcRevocationFailed = !await revokePeer(left.id, left.rtc_peer_id);
     }
     // Recompute participant_count from actual active members
     const { data: activeCount } = await supabase.rpc(
@@ -254,10 +280,12 @@ Deno.serve(async (req) => {
         .eq("id", internalRoomId)
         .eq("status", "open"); // CAS guard
 
-      const { data: ended, error: endError } = rtc
-        ? await end.select("fishjam_room_id").maybeSingle()
-        : { data: null, error: (await end).error };
-      if (!endError && (!rtc || ended)) {
+      // Only the call whose update moved the room from open to ended reports
+      // the end and writes room_ended; a concurrent leave sees no row.
+      const { data: ended, error: endError } = await end
+        .select("id, fishjam_room_id")
+        .maybeSingle();
+      if (!endError && ended) {
         roomEnded = true;
         if (rtc) rtcRevocationFailed = !await closeLynkRtcRoom(provider, ended?.fishjam_room_id);
 

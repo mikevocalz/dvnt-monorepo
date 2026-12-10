@@ -12,11 +12,11 @@ const transpile = (file) => ts.transpileModule(fs.readFileSync(file, 'utf8'), {
 const code = transpile(`${__dirname}/index.ts`);
 const rateLimitCode = transpile(`${__dirname}/../_shared/rate-limit.ts`);
 
-function fixture({ roomKind = 'lynk', members, participantCount = 2 } = {}) {
+function fixture({ roomKind = 'lynk', members, participantCount = 2, transport = 'moq' } = {}) {
   const state = {
-    actor: 'guest', trace: [],
+    actor: 'guest', trace: [], revokes: [], revokeResults: [], closes: [], beforeRoomEnd: null,
     tables: {
-      video_rooms: [{ id: 5, uuid: ROOM_ID, status: 'open', room_kind: roomKind, media_transport: 'moq', participant_count: participantCount }],
+      video_rooms: [{ id: 5, uuid: ROOM_ID, status: 'open', room_kind: roomKind, media_transport: transport, fishjam_room_id: 'fixture-media-room', participant_count: participantCount }],
       video_room_members: members ?? [
         { id: 1, room_id: 5, user_id: 'host', role: 'host', status: 'active' },
         { id: 2, room_id: 5, user_id: 'guest', role: 'participant', status: 'active' },
@@ -34,6 +34,13 @@ function fixture({ roomKind = 'lynk', members, participantCount = 2 } = {}) {
       const run = () => {
         state.trace.push(`${operation}:${table}`);
         const matches = state.tables[table].filter((row) => filters.every((match) => match(row)));
+        if (operation === 'update' && table === 'video_rooms' && patch.status === 'ended' && state.beforeRoomEnd) {
+          state.beforeRoomEnd();
+          state.beforeRoomEnd = null;
+          const stillOpen = state.tables[table].filter((row) => filters.every((match) => match(row)));
+          stillOpen.forEach((row) => Object.assign(row, patch));
+          return Promise.resolve({ data: stillOpen[0] ? { ...stillOpen[0] } : null, error: null });
+        }
         if (operation === 'update') matches.forEach((row) => Object.assign(row, patch));
         if (operation === 'insert') {
           state.tables[table].push({ ...patch });
@@ -78,8 +85,11 @@ function fixture({ roomKind = 'lynk', members, participantCount = 2 } = {}) {
     if (name.includes('lynk-rtc-media')) {
       return {
         LYNK_RTC_TRANSPORT: 'fishjam-webrtc',
-        revokeLynkRtcPeer: async () => { throw new Error('no media calls in a MoQ fixture'); },
-        closeLynkRtcRoom: async () => { throw new Error('no media calls in a MoQ fixture'); },
+        revokeLynkRtcPeer: async (_provider, roomId, peerId) => {
+          state.revokes.push([roomId, peerId]);
+          return state.revokeResults.length ? state.revokeResults.shift() : true;
+        },
+        closeLynkRtcRoom: async (_provider, roomId) => { state.closes.push(roomId); return true; },
       };
     }
     if (name.includes('zod')) return require('zod');
@@ -156,4 +166,43 @@ test('personal calls keep the earlier leave behaviour', async () => {
   assert.equal(result.ok, true);
   assert.equal(result.data.roomEnded, true, 'an empty call is still ended by a leave');
   assert.equal(room.state.tables.video_rooms[0].status, 'ended');
+});
+
+test('only the leave that ended the room writes room_ended', async () => {
+  const room = fixture({
+    members: [{ id: 1, room_id: 5, user_id: 'host', role: 'host', status: 'active' }],
+    participantCount: 1,
+  });
+  // Another request ends the room between this leave's recount and its end.
+  room.state.beforeRoomEnd = () => { room.state.tables.video_rooms[0].status = 'ended'; };
+  const result = await room.leave('host');
+  assert.equal(result.data.left, true);
+  assert.equal(result.data.roomEnded, false);
+  assert.deepEqual(room.state.tables.video_room_events.map((e) => e.type), ['member_left']);
+});
+
+test('a failed media revoke is retried by the next leave, then not again', async () => {
+  const room = fixture({
+    transport: 'fishjam-webrtc',
+    members: [
+      { id: 1, room_id: 5, user_id: 'host', role: 'host', status: 'active', rtc_peer_id: 'peer-host' },
+      { id: 2, room_id: 5, user_id: 'guest', role: 'participant', status: 'active', rtc_peer_id: 'peer-guest' },
+    ],
+  });
+  room.state.revokeResults.push(false);
+  const first = await room.leave('guest');
+  assert.equal(first.ok, false);
+  assert.equal(first.error.code, 'internal_error');
+  assert.equal(room.state.tables.video_room_members[1].status, 'left');
+  assert.equal(room.state.tables.video_room_members[1].rtc_revoked_at, undefined);
+
+  const retry = await room.leave('guest');
+  assert.equal(retry.ok, true);
+  assert.equal(retry.data.left, false);
+  assert.deepEqual(room.state.revokes, [['fixture-media-room', 'peer-guest'], ['fixture-media-room', 'peer-guest']]);
+  assert.ok(room.state.tables.video_room_members[1].rtc_revoked_at, 'the confirmed revoke is recorded');
+  assert.equal(room.state.tables.video_room_events.length, 1, 'the retry writes no second member_left');
+
+  await room.leave('guest');
+  assert.equal(room.state.revokes.length, 2, 'a recorded revoke is not repeated');
 });
