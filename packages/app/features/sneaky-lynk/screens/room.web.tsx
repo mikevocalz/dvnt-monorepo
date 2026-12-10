@@ -148,6 +148,7 @@ import { eventsApi } from "@dvnt/app/lib/api/events";
 import { isPublisherRole } from "../publish-roles";
 import { RoomViewport } from "../ui/web/RoomViewport";
 import { RoomStage } from "../ui/web/RoomStage";
+import { isEventRoom, parseHostDefault } from "../ui/room-stage-model";
 import { encodeQualityPlan, speakingTileKeys } from "../ui/web/stage-wiring";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
@@ -854,6 +855,13 @@ function RoomInner({
     },
     onRefused: (message) => setClosed(message),
   });
+  // Event rooms open in the Hosts view (resolveView rule 3). The waiting room
+  // learns it before admission; the room snapshot carries it when listed.
+  // A latch, not state: the hook clears its event once admitted.
+  const eventRoomSeenRef = useRef(false);
+  if (eventWaiting.event.sneakyLynkEvent) eventRoomSeenRef.current = true;
+  const stageIsEvent = eventRoomSeenRef.current || isEventRoom(roomSnapshot);
+  const stageHostDefault = parseHostDefault(roomSnapshot?.hostDefaultView);
 
   // ── Go live ───────────────────────────────────────────────────────────────
   // Publishing starts once we hold BOTH a publish-capable role and a minted
@@ -1691,7 +1699,7 @@ function RoomInner({
                  </button>
                </div>
              ) : null}
-             <RoomStage tiles={stageTiles} selfUserId={localUserId} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => showPanel("video", key)} onReceivePlan={onReceivePlan} onSeeEveryone={() => showPanel("participants")} />
+             <RoomStage tiles={stageTiles} selfUserId={localUserId} isEvent={stageIsEvent} hostDefault={stageHostDefault} videoPanelKey={videoPanelShown ? videoPanelKey : null} onVideoPanelChange={key => showPanel("video", key)} onReceivePlan={onReceivePlan} onSeeEveryone={() => showPanel("participants")} />
            </section>
 
           {/* Listener row — TanStack Virtual (horizontal) */}

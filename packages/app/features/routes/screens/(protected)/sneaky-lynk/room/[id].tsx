@@ -112,6 +112,8 @@ import {
   GPU_REACTION_CAP,
 } from "@dvnt/app/features/sneaky-lynk";
 import { RoomTimer } from "@dvnt/ui";
+import { isEventRoom, parseHostDefault } from "@dvnt/app/features/sneaky-lynk/ui/room-stage-model";
+import type { ViewName } from "@dvnt/app/features/sneaky-lynk/ui/room-layout";
 import { HOST_MUTE_COPY } from "@dvnt/app/lib/video/host-mute";
 import { useRoomSession } from "@dvnt/app/features/sneaky-lynk/session/useRoomSession";
 import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-room";
@@ -1358,6 +1360,10 @@ function ServerRoom({
       markRoomClosed(null, message);
     },
   });
+  // Event rooms open in the Hosts view (resolveView rule 3). A latch: the
+  // hook clears its event once admitted.
+  const eventRoomSeenRef = useRef(false);
+  if (eventWaiting.event.sneakyLynkEvent) eventRoomSeenRef.current = true;
 
   // When anonymous, use the anon label from the server response instead of real profile
   const localAnonLabel = normalizeSneakyAnonLabel(
@@ -2365,6 +2371,8 @@ function ServerRoom({
         participantCount={totalParticipants}
         allParticipants={allParticipants}
         hostUserId={roomSnapshot?.host?.id ?? null}
+        stageIsEvent={eventRoomSeenRef.current || isEventRoom(roomSnapshot)}
+        stageHostDefault={parseHostDefault(roomSnapshot?.hostDefaultView)}
         activeSpeakers={activeSpeakerIds}
         effectiveMuted={effectiveMuted}
         effectiveVideoOn={effectiveVideoOn}
@@ -2582,6 +2590,8 @@ function RoomLayout({
   participantCount,
   allParticipants,
   hostUserId,
+  stageIsEvent,
+  stageHostDefault,
   activeSpeakers,
   effectiveMuted,
   effectiveVideoOn,
@@ -2643,6 +2653,8 @@ function RoomLayout({
   participantCount: number;
   allParticipants: VideoParticipant[];
   hostUserId?: string | null;
+  stageIsEvent?: boolean;
+  stageHostDefault?: ViewName | null;
   activeSpeakers: Set<string>;
   effectiveMuted: boolean;
   effectiveVideoOn: boolean;
@@ -2764,6 +2776,8 @@ function RoomLayout({
             activeSpeakers={activeSpeakers}
             isHost={isHost}
             hostUserId={hostUserId}
+            isEvent={stageIsEvent}
+            hostDefault={stageHostDefault}
             onParticipantPress={onParticipantPress}
             onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}

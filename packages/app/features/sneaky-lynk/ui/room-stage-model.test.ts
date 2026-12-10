@@ -143,3 +143,22 @@ test("a stage with no size lays out nothing instead of throwing", () => {
     }
   }
 });
+
+test("event rooms open in the Hosts view unless the person or host chose another", async () => {
+  const { isEventRoom, parseHostDefault } = await import("./room-stage-model.ts");
+  assert.equal(isEventRoom({ eventId: 42 }), true);
+  assert.equal(isEventRoom({ sneakyLynkEvent: true }), true);
+  assert.equal(isEventRoom({ eventId: 0 }), false);
+  assert.equal(isEventRoom(null), false);
+  const event = buildStageModel(input({ people: people(12, 1), isEvent: isEventRoom({ eventId: 42 }) }));
+  assert.equal(event.view, "stage", "an event with 12 people on a phone opens in Hosts, not Speaker");
+  assert.equal(event.viewSource, "auto");
+  const plain = buildStageModel(input({ people: people(12, 1) }));
+  assert.equal(plain.view, "speaker");
+  const chosen = buildStageModel(input({ people: people(12, 1), isEvent: true, prefs: { ...DEFAULT_VIEW_PREFS, view: "grid" } }));
+  assert.equal(chosen.view, "grid", "a guest's own choice wins in events too");
+  const host = buildStageModel(input({ people: people(12, 1), isEvent: true, hostDefault: parseHostDefault("speaker") }));
+  assert.equal(host.view, "speaker");
+  assert.equal(host.viewSource, "host");
+  assert.equal(parseHostDefault("gallery"), null);
+});

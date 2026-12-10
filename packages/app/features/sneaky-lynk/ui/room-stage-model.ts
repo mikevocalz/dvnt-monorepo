@@ -159,3 +159,24 @@ export function layerRequests(
   const layers = receiveLayers(layout);
   return remoteIds.map((id) => ({ id, layer: layers.get(id) ?? "low" }));
 }
+
+/** The parts of a room that say it belongs to an event (DiscoveryEventFields). */
+export interface EventRoomFields {
+  readonly eventId?: number | null;
+  readonly sneakyLynkEvent?: boolean | null;
+}
+
+/**
+ * A Lynk event room opens in the Hosts view unless the person chose another
+ * (resolveView rule 3). A room bound to an event carries its event id.
+ */
+export function isEventRoom(room: EventRoomFields | null | undefined): boolean {
+  if (!room) return false;
+  if (room.sneakyLynkEvent === true) return true;
+  return typeof room.eventId === "number" && Number.isSafeInteger(room.eventId) && room.eventId > 0;
+}
+
+/** A host's "Use this view for everyone" value, or null when it is not a view. */
+export function parseHostDefault(value: unknown): ViewName | null {
+  return value === "stage" || value === "speaker" || value === "grid" ? value : null;
+}

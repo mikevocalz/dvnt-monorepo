@@ -6,7 +6,7 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { mmkvStorage } from "@dvnt/app/lib/mmkv-zustand";
+import { roomViewStorage } from "./room-view-storage";
 import type { Density, ViewName } from "../ui/room-layout";
 import { DEFAULT_VIEW_PREFS, type ViewPrefs } from "../ui/room-stage-model";
 import { pinPerson, setPrefs } from "./room-view-state";
@@ -44,7 +44,7 @@ export const useRoomViewStore = create<RoomViewStore>()(
     }),
     {
       name: "lynk-room-view",
-      storage: mmkvStorage,
+      storage: roomViewStorage,
       partialize: (s) => ({ byUser: s.byUser }),
     },
   ),

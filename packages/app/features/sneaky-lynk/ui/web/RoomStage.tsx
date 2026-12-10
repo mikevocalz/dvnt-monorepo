@@ -94,8 +94,12 @@ function placements(layout: LayoutOutput, top: number): Map<string, Placed> {
  * hides cards and never remounts a video element. Remote audio plays from the
  * conference's own <audio> elements, so hiding a card never silences anyone.
  */
-export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange, onReceivePlan, onSeeEveryone }: {
+export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange, onReceivePlan, onSeeEveryone, isEvent = false, hostDefault = null }: {
   tiles: Tile[];
+  /** A Sneaky Lynk event room: opens in the Hosts view unless the person chose another. */
+  isEvent?: boolean;
+  /** The host's "Use this view for everyone" choice, if any. */
+  hostDefault?: ViewName | null;
   /** Signed-in user id. View choices are remembered per user. */
   selfUserId?: string | null;
   videoPanelKey?: string | null;
@@ -146,8 +150,8 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
     people,
     selfId: selfKey,
     prefs,
-    hostDefault: null,
-    isEvent: false,
+    hostDefault,
+    isEvent,
     page,
     pins,
     spotlight: [],
@@ -158,7 +162,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
     // The last committed model, so speech alone never reorders tiles.
     previousOrder: previous.current?.order ?? null,
     previousView: previous.current?.view ?? null,
-  }), [measured.width, measured.height, topBar, people, selfKey, prefs, page, pins, held]);
+  }), [measured.width, measured.height, topBar, people, selfKey, prefs, hostDefault, isEvent, page, pins, held]);
   useEffect(() => { previous.current = model; }, [model]);
   const { layout, view } = model;
   const pages = layout.pages;
