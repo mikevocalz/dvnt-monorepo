@@ -64,6 +64,8 @@ export type Tile = {
 export const TILE_CONTROL_REVEAL =
   "opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[controls=open]/tile:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:group-focus-within/tile:pointer-events-auto [@media(hover:none)]:group-data-[controls=open]/tile:pointer-events-auto";
 
+export const TILE_CONTROL_SURFACE = "border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
+
 export const REACTION_EMOJIS = ["❤️", "🔥", "👏", "😮", "😂", "🙌"];
 
 export function VideoTile({
@@ -473,7 +475,7 @@ export function StageTile({
             aria-pressed={fitVideo}
             title="Show whole picture · only changes your view"
             onClick={() => toggleWholePicture(roomId, tile.key)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}
           >
             <Scan size={16} aria-hidden="true" />
           </button>
@@ -531,7 +533,7 @@ export function StageTile({
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
+            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}>
               <Ellipsis size={16} aria-hidden="true" />
             </span>
           </button>

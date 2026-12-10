@@ -31,6 +31,7 @@ import {
   MicOff,
   Search,
   Send,
+  Smile,
   UserMinus,
   Users,
   UserX,
@@ -46,6 +47,16 @@ import type { RoomComment } from "../../api/comments";
 const ACCENT = "#379ED8";
 const MAGENTA = "#FF5BFC";
 const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]";
+
+const CHAT_LIMIT = 500;
+const CHAT_EMOJI_COLUMNS = 6;
+// Frequently used DVNT reactions plus conversation staples. The input also
+// accepts the device’s complete emoji keyboard, including composed sequences.
+const CHAT_EMOJIS = [
+  ["❤️", "Heart"], ["🔥", "Fire"], ["👏", "Clapping"], ["😮", "Surprised"], ["😂", "Laughing"], ["🙌", "Raised hands"],
+  ["😊", "Smile"], ["😢", "Sad"], ["😈", "Smiling devil"], ["🥵", "Hot"], ["💝", "Heart with ribbon"], ["👍", "Thumbs up"],
+  ["👎", "Thumbs down"], ["👀", "Eyes"], ["🎉", "Party popper"], ["💯", "One hundred"], ["✨", "Sparkles"], ["👩🏽‍💻", "Technologist, medium skin tone"],
+] as const;
 
 // Reference-count background isolation so overlapping panels can close in
 // either order without unlocking the room beneath the remaining dialog.
@@ -182,18 +193,23 @@ export function SidePanel({
   title,
   icon,
   children,
+  onEscape,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   icon?: React.ReactNode;
   children: React.ReactNode;
+  /** Return true to dismiss an inner disclosure before closing the panel. */
+  onEscape?: () => boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const onEscapeRef = useRef(onEscape);
   onCloseRef.current = onClose;
+  onEscapeRef.current = onEscape;
   const docked = useDockedRoomPanels();
   useEffect(() => {
     if (!open) return;
@@ -209,10 +225,10 @@ export function SidePanel({
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
       ) ?? panel).focus({ preventScroll: true });
       const onPanelKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
         if (document.querySelector('[data-secure-capture-overlay-root] [role="dialog"]')) return;
         event.preventDefault();
-        onCloseRef.current();
+        if (!onEscapeRef.current?.()) onCloseRef.current();
       };
       panel.addEventListener("keydown", onPanelKeyDown);
       return () => {
@@ -258,8 +274,9 @@ export function SidePanel({
       const targetDialog = (event.target as HTMLElement | null)?.closest?.('[role="dialog"], [role="alertdialog"]');
       if (targetDialog && targetDialog !== panel) return;
       if (event.key === "Escape") {
+        if (event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
-        onCloseRef.current();
+        if (!onEscapeRef.current?.()) onCloseRef.current();
       } else if (event.key === "Tab") {
         const items = focusable();
         const first = items[0];
@@ -372,6 +389,12 @@ export function ChatPanel({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [draftLength, setDraftLength] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiIndex, setEmojiIndex] = useState(0);
+  const [emojiHint, setEmojiHint] = useState<string | null>(null);
+  const emojiTrayId = useId();
+  const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const emojiButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const draftRef = useRef("");
   const sendingRef = useRef(false);
   const composingRef = useRef(false);
@@ -397,9 +420,50 @@ export function ChatPanel({
     setSending(false);
     setSendError(null);
     setDraftLength(0);
+    setEmojiOpen(false);
+    setEmojiHint(null);
   }, [draftScope]);
 
-  useEffect(() => { if (!open) composingRef.current = false; }, [open]);
+  useEffect(() => {
+    if (!open) composingRef.current = false;
+    if (!open || disabled) {
+      setEmojiOpen(false);
+      setEmojiHint(null);
+    }
+  }, [open, disabled]);
+
+  useEffect(() => {
+    if (emojiOpen) emojiButtons.current[0]?.focus({ preventScroll: true });
+  }, [emojiOpen]);
+
+  const closeEmoji = () => {
+    setEmojiOpen(false);
+    setEmojiHint(null);
+    emojiTriggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    if (!input || disabled || composingRef.current) return;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const next = input.value.slice(0, start) + emoji + input.value.slice(end);
+    // The existing input limit counts UTF-16 units. Reject the whole emoji
+    // rather than clipping a multi-code-point or skin-tone sequence.
+    if (next.length > CHAT_LIMIT) {
+      setEmojiHint("This emoji won't fit. Shorten your message or replace some text.");
+      return;
+    }
+    input.value = next;
+    draftRef.current = next;
+    setDraftLength(next.length);
+    setSendError(null);
+    setEmojiOpen(false);
+    setEmojiHint(null);
+    input.focus({ preventScroll: true });
+    const cursor = start + emoji.length;
+    input.setSelectionRange(cursor, cursor);
+  };
 
   const jumpToLatest = useCallback(() => {
     pinnedToLatest.current = true;
@@ -462,7 +526,12 @@ export function ChatPanel({
   );
 
   return (
-    <SidePanel open={open} onClose={onClose} title="Chat" icon={<MessageCircle size={18} color={ACCENT} />}>
+    <SidePanel open={open} onClose={onClose} title="Chat" icon={<MessageCircle size={18} color={ACCENT} />}
+      onEscape={() => {
+        if (!emojiOpen) return false;
+        closeEmoji();
+        return true;
+      }}>
       <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
         <p className="text-xs leading-5 text-white/60">Messages are visible to everyone in this Lynk.</p>
       </div>
@@ -545,7 +614,49 @@ export function ChatPanel({
         className="shrink-0 border-t border-white/10 px-4 pt-3"
         style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 12px)" }}
       >
+        {emojiOpen && !disabled ? (
+          <div id={emojiTrayId} role="group" aria-label="Choose an emoji"
+            className="mb-2 max-h-[min(12rem,30dvh)] overflow-y-auto overscroll-contain rounded-lg border border-white/15 bg-[#151a25] p-1.5">
+            <div className="grid grid-cols-6 gap-0.5">
+              {CHAT_EMOJIS.map(([emoji, label], index) => (
+                <button key={label} type="button" aria-label={label}
+                  ref={(node) => { emojiButtons.current[index] = node; }}
+                  tabIndex={emojiIndex === index ? 0 : -1}
+                  onFocus={() => setEmojiIndex(index)}
+                  onClick={() => insertEmoji(emoji)}
+                  onKeyDown={(event) => {
+                    const count = CHAT_EMOJIS.length;
+                    const next = event.key === "Home" ? 0
+                      : event.key === "End" ? count - 1
+                      : event.key === "ArrowLeft" ? (index + count - 1) % count
+                      : event.key === "ArrowRight" ? (index + 1) % count
+                      : event.key === "ArrowUp" ? (index + count - CHAT_EMOJI_COLUMNS) % count
+                      : event.key === "ArrowDown" ? (index + CHAT_EMOJI_COLUMNS) % count
+                      : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    emojiButtons.current[next]?.focus();
+                  }}
+                  className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg text-xl hover:bg-white/10 focus-visible:bg-white/10 ${FOCUS_RING}`}>
+                  <span aria-hidden="true">{emoji}</span>
+                </button>
+              ))}
+            </div>
+            {emojiHint ? <p role="status" className="px-2 py-1 text-xs text-white/75">{emojiHint}</p> : null}
+          </div>
+        ) : null}
         <div className="flex items-center gap-2">
+          <button ref={emojiTriggerRef} type="button" aria-label="Add emoji"
+            aria-expanded={emojiOpen && !disabled} aria-controls={emojiOpen && !disabled ? emojiTrayId : undefined}
+            disabled={disabled}
+            onClick={() => {
+              setEmojiIndex(0);
+              setEmojiHint(null);
+              setEmojiOpen((value) => !value);
+            }}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-white/85 hover:text-white disabled:opacity-40 ${emojiOpen ? "border-[#379ED8]/45 bg-[#379ED8]/15" : "border-white/10 bg-white/[0.06] hover:bg-white/10"} ${FOCUS_RING}`}>
+            <Smile size={19} aria-hidden="true" />
+          </button>
           <input
             ref={inputRef}
             defaultValue={draftRef.current}
@@ -568,7 +679,7 @@ export function ChatPanel({
             aria-label="Message"
             aria-describedby={`${composerHintId}${error || sendError ? ` ${sendErrorId}` : ""}`}
             disabled={disabled}
-            maxLength={500}
+            maxLength={CHAT_LIMIT}
             autoComplete="off"
             className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-base text-white placeholder:text-white/50 focus:border-[#379ED8]/60 focus:outline-none focus:ring-1 focus:ring-[#379ED8]/60 disabled:cursor-not-allowed disabled:opacity-50"
           />
@@ -589,7 +700,7 @@ export function ChatPanel({
         </div>
         <div className="mt-2 flex min-h-4 items-center justify-between gap-2 text-[11px] text-white/50">
           <p id={composerHintId} role="status">{disabled ? "Chat is not ready. Your draft stays here." : sending ? "Sending message…" : "Send a message to the room."}</p>
-          {draftLength >= 400 ? <span className="shrink-0 font-mono" aria-label={`${500 - draftLength} characters remaining`}>{draftLength}/500</span> : null}
+          {draftLength >= 400 ? <span className="shrink-0 font-mono" aria-label={`${CHAT_LIMIT - draftLength} characters remaining`}>{draftLength}/{CHAT_LIMIT}</span> : null}
         </div>
       </form>
     </SidePanel>

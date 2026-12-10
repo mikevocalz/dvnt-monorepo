@@ -849,6 +849,14 @@ async function panelCases(browser,url) {
       await page.mouse.click(micBox.x+micBox.width/2,micBox.y+micBox.height/2);await tick(page);
       assert.deepEqual(await actions(page),before,c.name+': the microphone cannot be toggled through an open dialog');
       if(await chat.count()===0){await chatToggle.click();await chat.waitFor();}
+      // The pointer can hit a composer control in the owning sheet on a
+      // phone. That may open the emoji disclosure, but never the room mic.
+      const emojiTray=chat.getByRole('group',{name:'Choose an emoji',exact:true});
+      if(await emojiTray.count()){
+        await page.keyboard.press('Escape');
+        await emojiTray.waitFor({state:'detached'});
+        assert.equal(await chat.count(),1,c.name+': Escape closes the inner disclosure first');
+      }
       // Escape closes from anywhere, because the dialog owns the keyboard.
       await page.evaluate(()=>document.activeElement?.blur());
       await page.keyboard.press('Escape');
@@ -2429,6 +2437,59 @@ async function roomReportCases(browser,url) {
   }
 }
 
+async function chatEmojiCases(browser,url) {
+  const sizes=[
+    {name:'emoji-short-phone',width:320,height:568,touch:true},
+    {name:'emoji-notched-phone',width:390,height:844,touch:true,insets:{top:47,bottom:34,left:0,right:0}},
+    {name:'emoji-desktop',width:1440,height:900},
+  ];
+  for(const c of sizes) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'host');
+    try {
+      await page.getByRole('button',{name:'Chat',exact:true}).click();
+      const panel=roomPanel(page,{name:'Chat',exact:true});
+      await panel.waitFor();
+      const input=panel.getByRole('textbox',{name:'Message'});
+      const trigger=panel.getByRole('button',{name:'Add emoji',exact:true});
+      const emoji='👩🏽‍💻';
+      const body='Hi '+emoji+'team!';
+      await input.fill('Hi team!');
+      await input.evaluate(element=>element.setSelectionRange(3,3));
+      await trigger.click();
+      const tray=panel.getByRole('group',{name:'Choose an emoji'});
+      await tray.waitFor();
+      assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+      await assertReachable(trigger,c.name+' emoji trigger');
+      for(const control of [trigger,input,panel.getByRole('button',{name:'Send message',exact:true})]){
+        const [box]=await dimensions(control);const [within]=await dimensions(panel);
+        assertContained([box],{left:within.x,top:within.y,right:within.right,bottom:within.bottom},c.name+' composer');
+        assert.ok(box.height>=44,c.name+' composer touch target');
+      }
+      assert.equal(await tray.getByRole('button',{name:'Heart',exact:true}).evaluate(el=>el===document.activeElement),true,'opening puts focus in the picker');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await tray.getByRole('button',{name:'Fire',exact:true}).evaluate(el=>el===document.activeElement),true,'arrows move palette focus');
+      await page.keyboard.press('Escape');
+      await tray.waitFor({state:'detached'});
+      assert.equal(await panel.count(),1,'Escape closes emoji without closing Chat');
+      assert.equal(await trigger.evaluate(el=>el===document.activeElement),true,'Escape returns focus');
+      await trigger.click();
+      await evidence(page,'web-'+c.name+'-picker');
+      await tray.getByRole('button',{name:'Technologist, medium skin tone',exact:true}).click();
+      assert.equal(await input.inputValue(),body,'complete emoji inserted at cursor');
+      assert.equal(await input.evaluate(el=>el===document.activeElement),true,'focus returns to composer');
+      assert.deepEqual(await page.evaluate(()=>window.fixture.sent),[],'emoji selection does not send');
+      await panel.getByRole('button',{name:'Send message',exact:true}).click();
+      await page.waitForFunction((body)=>window.fixture.sent.includes(body),body);
+      assert.deepEqual(await page.evaluate(()=>window.fixture.sent),[body],'same Unicode sequence sent once');
+      await panel.getByText(body,{exact:true}).waitFor();
+      await evidence(page,'web-'+c.name+'-sent');
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS chat emoji '+c.name+': bounds, focus, cursor insertion, whole glyph and one send');
+    } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error);}
+    finally {await context.close();}
+  }
+}
+
 async function main() {
   const assets=await buildFixture();
   if(process.argv.includes('--build-only')) {
@@ -2481,7 +2542,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
