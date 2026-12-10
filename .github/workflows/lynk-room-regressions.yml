@@ -61,6 +61,12 @@ on:
       - 'apps/mobile/supabase/migrations/*lynk_atomic_member_admission.sql'
       - 'scripts/test-subscription-owner-rls.cjs'
       - 'scripts/test-lynk-atomic-admission.cjs'
+      - 'apps/mobile/supabase/migrations/*lynk_seat_model.sql'
+      - 'apps/mobile/supabase/migrations/*lynk_release_stale_seats.sql'
+      - 'apps/mobile/supabase/functions/video_change_role/**'
+      - 'apps/mobile/supabase/functions/video_leave_room/**'
+      - 'apps/mobile/supabase/functions/video_heartbeat/**'
+      - 'scripts/test-lynk-seat-model.cjs'
       - 'scripts/test-lynk-stale-seat-recovery.cjs'
       - 'scripts/test-lynk-room-browser.cjs'
       - 'scripts/test-lynk-native-capture.cjs'
@@ -159,6 +165,12 @@ on:
       - 'apps/mobile/supabase/migrations/*lynk_atomic_member_admission.sql'
       - 'scripts/test-subscription-owner-rls.cjs'
       - 'scripts/test-lynk-atomic-admission.cjs'
+      - 'apps/mobile/supabase/migrations/*lynk_seat_model.sql'
+      - 'apps/mobile/supabase/migrations/*lynk_release_stale_seats.sql'
+      - 'apps/mobile/supabase/functions/video_change_role/**'
+      - 'apps/mobile/supabase/functions/video_leave_room/**'
+      - 'apps/mobile/supabase/functions/video_heartbeat/**'
+      - 'scripts/test-lynk-seat-model.cjs'
       - 'scripts/test-lynk-stale-seat-recovery.cjs'
       - 'scripts/test-lynk-native-capture.cjs'
       - 'scripts/test-lynk-native-polish.cjs'
@@ -223,6 +235,7 @@ jobs:
           node --test packages/app/features/sneaky-lynk/*.test.ts packages/app/features/sneaky-lynk/api/*.test.ts packages/app/features/sneaky-lynk/hooks/*.test.ts packages/app/features/sneaky-lynk/session/*.test.ts packages/app/features/sneaky-lynk/ui/*.test.ts packages/app/features/sneaky-lynk/ui/web/*.test.ts packages/app/lib/video/*.test.ts packages/app/lib/events/event-lynk.test.ts packages/app/features/video/room-lifecycle.test.ts packages/app/features/video/stores/*.test.ts packages/app/lib/lynk/*.test.ts packages/ui/src/video/moqPlayerHtml.test.ts packages/app/lib/lynk/genesis-room-admission.fixture.ts packages/app/lib/subscription/*.test.ts apps/mobile/supabase/functions/video_create_room/subscription.test.cjs apps/mobile/supabase/functions/video_end_room/index.test.cjs apps/mobile/supabase/functions/video_change_role/index.test.cjs apps/mobile/supabase/functions/video_leave_room/index.test.cjs apps/mobile/supabase/functions/_shared/lynk-moq-access.test.cjs apps/mobile/supabase/functions/_shared/adult-gate-personas.test.cjs
           node --test apps/mobile/supabase/functions/video_list_rooms/index.test.cjs apps/mobile/supabase/functions/_shared/read-all-rows.test.cjs apps/mobile/supabase/functions/_shared/event-access.test.cjs
           node --test scripts/test-subscription-owner-rls.cjs scripts/test-lynk-atomic-admission.cjs scripts/test-lynk-stale-seat-recovery.cjs scripts/test-lynk-rejoin.cjs
+          node --test apps/mobile/supabase/functions/video_leave_room/seat-model.test.cjs apps/mobile/supabase/functions/video_change_role/seat-model.test.cjs
           node --test apps/mobile/supabase/functions/lynk-livestream-token/index.test.cjs
           node scripts/test-lynk-room-browser.cjs --dom
           node scripts/test-lynk-web-capture-ui.cjs
@@ -266,3 +279,28 @@ jobs:
           LYNK_PGLITE_MODULE="$NODE_PATH/@electric-sql/pglite/dist/index.js" node --test apps/mobile/supabase/functions/_shared/lynk-rtc-media.test.mjs
           node --test apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node scripts/verify-lynk.mjs
+  seat-model:
+    # Seat rule SQL (docs/adr/006-lynk-seat-model.md). The concurrent cases need
+    # real connections, so they run against a throwaway Postgres service.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: lynk_seat_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install isolated SQL fixture tools
+        run: npm install --prefix "$RUNNER_TEMP/seat-tests" --no-package-lock --no-save @electric-sql/pglite@0.3.14 pg@8.16.3
+      - name: Seat model, including concurrent accepts and joins
+        env:
+          NODE_PATH: ${{ runner.temp }}/seat-tests/node_modules
+          LYNK_SEAT_PG_URL: postgres://postgres:fixture@localhost:5432/lynk_seat_test
+        run: node --test scripts/test-lynk-seat-model.cjs

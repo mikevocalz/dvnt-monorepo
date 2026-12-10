@@ -1,7 +1,12 @@
 // Runs the real video_change_role handler (index.ts, transpiled) against an
 // in-memory video_rooms / video_room_members / video_room_events store.
-// Session verification and member-handle resolution are replaced at their
-// module boundary. No network, no live database.
+// Session verification, member-handle resolution and the shared rate limiter
+// are replaced at their module boundary. lynk_change_role_atomic is an
+// in-memory stand-in that follows the SQL in
+// migrations/20261210023309_lynk_seat_model.sql; the SQL itself, including
+// the concurrent cases, is tested in scripts/test-lynk-seat-model.cjs.
+// seat-model.test.cjs next to this file covers the rate limiter with the real
+// helper. No network, no live database.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -71,18 +76,51 @@ function fakeDb(state) {
       return query;
     },
     rpc: async (name, args) => {
-      assert.equal(name, 'get_user_room_role');
-      const member = state.tables.video_room_members.find((row) =>
-        row.user_id === args.p_user_id && row.room_id === args.p_room_id && row.status === 'active');
-      return { data: member?.role ?? null, error: null };
+      assert.equal(name, 'lynk_change_role_atomic');
+      const key = `rpc:${name}`;
+      state.touched.push(key);
+      state.rpcs.push([name, { ...args }]);
+      if (state.throws.has(key)) throw new Error(`fixture throw ${key}`);
+      if (state.failures.has(key)) return { data: null, error: { message: `fixture failure ${key}` } };
+      return { data: changeRoleAtomic(state.tables, args), error: null };
     },
   };
+}
+
+// Mirrors public.lynk_change_role_atomic: host check, one co-host seat (a
+// co-host who left still holds it; kicked or banned frees it) and the write,
+// in one call under the room lock.
+function changeRoleAtomic(tables, { p_room_id, p_actor_id, p_target_id, p_new_role }) {
+  if (p_actor_id === p_target_id) return { ok: false, reason: 'self_target' };
+  const room = tables.video_rooms.find((r) => r.id === p_room_id);
+  if (!room) return { ok: false, reason: 'room_not_found' };
+  if (room.status !== 'open') return { ok: false, reason: 'room_ended' };
+  const members = tables.video_room_members.filter((m) => m.room_id === p_room_id);
+  if (!members.some((m) => m.user_id === p_actor_id && m.status === 'active' && m.role === 'host')) {
+    return { ok: false, reason: 'not_host' };
+  }
+  const target = members.find((m) => m.user_id === p_target_id);
+  if (!target || ['kicked', 'banned'].includes(target.status)) return { ok: false, reason: 'target_not_member' };
+  if (target.role === 'host') return { ok: false, reason: 'target_is_host' };
+  if (target.role === p_new_role) return { ok: true, changed: false, oldRole: target.role, newRole: p_new_role };
+  if (p_new_role === 'co-host') {
+    if (target.status !== 'active') return { ok: false, reason: 'target_not_active' };
+    if (members.some((m) => m.role === 'co-host' && !['kicked', 'banned'].includes(m.status) && m.user_id !== p_target_id)) {
+      return { ok: false, reason: 'cohost_taken' };
+    }
+  } else if (target.status !== 'active' && target.role !== 'co-host') {
+    return { ok: false, reason: 'target_not_active' };
+  }
+  const oldRole = target.role;
+  target.role = p_new_role;
+  return { ok: true, changed: true, oldRole, newRole: p_new_role };
 }
 
 function fixture({ actor = 'host-auth', session } = {}) {
   const state = {
     session: session ?? { ok: true, userId: actor },
-    failures: new Set(), throws: new Set(), hooks: {}, touched: [], resolverCalls: [],
+    failures: new Set(), throws: new Set(), hooks: {}, touched: [], resolverCalls: [], rpcs: [], rateCalls: [],
+    rateAllowed: true,
     tables: {
       video_rooms: [{ id: 3, uuid: ROOM, status: 'open' }],
       video_room_members: [
@@ -110,6 +148,14 @@ function fixture({ actor = 'host-auth', session } = {}) {
     if (name.includes('supabase-js')) return { createClient: () => db };
     if (name.includes('verify-session')) return { verifySessionDetailed: async () => state.session };
     if (name.includes('room-member-handle')) return { resolveRoomMemberTarget };
+    if (name.includes('db-rate-limit')) {
+      return {
+        consumeDbRateLimit: async (_db, actorId, bucket, max, windowSeconds) => {
+          state.rateCalls.push({ actorId, bucket, max, windowSeconds });
+          return { allowed: state.rateAllowed, error: null };
+        },
+      };
+    }
     if (name.includes('zod')) return zod;
     throw new Error(`Unexpected import: ${name}`);
   };
@@ -272,6 +318,7 @@ test('asking for the role a member already has returns changed false and writes 
 
 test('promoting a participant to co-host updates the row and records one role_changed event', async () => {
   const room = fixture();
+  room.member('cohost-auth').role = 'participant'; // the one co-host seat is free
   const got = await room.call(promote('guest-auth'));
   assert.deepEqual(got.body, { ok: true, data: { changed: true, targetUserId: 'guest-auth', role: 'co-host' } });
   assert.equal(room.member('guest-auth').role, 'co-host');
@@ -304,39 +351,58 @@ test('demoting a co-host to participant updates the row and records the old and 
 
 test('a failed role update is internal_error and records no event', async () => {
   const room = fixture();
-  room.state.failures.add('update:video_room_members');
+  room.state.failures.add('rpc:lynk_change_role_atomic');
   refusal(await room.call(promote('guest-auth')), 'internal_error', 'Failed to change role');
   assert.equal(room.member('guest-auth').role, 'participant');
   assert.deepEqual(room.events(), []);
 });
 
 test('an exception anywhere in the handler is internal_error', async () => {
-  for (const key of ['select:video_rooms', 'select:video_room_members', 'update:video_room_members']) {
+  for (const key of ['select:video_rooms', 'rpc:lynk_change_role_atomic', 'insert:video_room_events']) {
     const room = fixture();
+    room.member('cohost-auth').role = 'participant'; // reach the event insert
     room.state.throws.add(key);
     refusal(await room.call(promote('guest-auth')), 'internal_error', 'An unexpected error occurred');
     assert.deepEqual(room.events(), [], key);
   }
 });
 
-// Current behaviour that WS-3 is expected to change. These pin what the
-// handler does today so the change shows up as a deliberate test edit.
+// WS-3 (seat model) changed these. They were pinned as "WS-3 will flip" in
+// WS-7a; each now asserts the fixed behaviour.
 
-test('WS-3 will flip: the role update has no status guard, so a target who leaves after the check is still promoted', async () => {
-  // audit.md line 191: video_change_role updates with no status guard.
+test('a target who has left cannot be made co-host: the status check and the write are one locked call', async () => {
+  // audit.md line 191: the old handler checked membership, then updated with
+  // no status guard. The check and the write now run in lynk_change_role_atomic.
   const room = fixture();
-  room.state.hooks['update:video_room_members'] = () => { room.member('guest-auth').status = 'left'; };
-  const got = await room.call(promote('guest-auth'));
-  assert.deepEqual(got.body, { ok: true, data: { changed: true, targetUserId: 'guest-auth', role: 'co-host' } });
-  assert.deepEqual({ status: room.member('guest-auth').status, role: room.member('guest-auth').role }, { status: 'left', role: 'co-host' });
-  assert.equal(room.events().length, 1);
+  room.member('cohost-auth').role = 'participant';
+  room.member('guest-auth').status = 'left';
+  const before = snapshot(room);
+  refusal(await room.call(promote('guest-auth')), 'not_found', 'User is not an active member of this room');
+  assert.equal(snapshot(room), before);
+  assert.deepEqual(room.state.rpcs.map(([name]) => name), ['lynk_change_role_atomic']);
+  assert.ok(!room.state.touched.includes('video_room_members'), 'the handler writes no member row itself');
 });
 
-test('WS-3 will flip: nothing counts co-hosts, so a room that has one gets a second and a third', async () => {
-  // audit.md line 47: video_change_role promotes without counting.
+test('one co-host per Lynk: a second promotion is a conflict, a co-host who left keeps the seat', async () => {
+  // audit.md line 47: the old handler promoted without counting.
   const room = fixture();
-  assert.equal((await room.call(promote('guest-auth'))).body.data.changed, true);
-  assert.equal((await room.call(promote('anon-auth'))).body.data.changed, true);
+  const before = snapshot(room);
+  refusal(await room.call(promote('guest-auth')), 'conflict', 'This Lynk already has a co-host');
+  assert.equal(snapshot(room), before);
+
+  room.member('cohost-auth').status = 'left';
+  refusal(await room.call(promote('anon-auth')), 'conflict', 'This Lynk already has a co-host');
+
+  room.member('cohost-auth').status = 'kicked';
+  assert.equal((await room.call(promote('anon-auth'))).body.data.changed, true, 'a removed co-host frees the seat');
   const cohosts = room.state.tables.video_room_members.filter((m) => m.status === 'active' && m.role === 'co-host');
-  assert.deepEqual(cohosts.map((m) => m.user_id), ['cohost-auth', 'guest-auth', 'anon-auth']);
+  assert.deepEqual(cohosts.map((m) => m.user_id), ['anon-auth']);
+});
+
+test('a rate-limited host is refused before the room is read', async () => {
+  const room = fixture();
+  room.state.rateAllowed = false;
+  refusal(await room.call(promote('guest-auth')), 'rate_limited', 'Too many role changes. Try again in a minute.');
+  assert.deepEqual(room.state.rateCalls, [{ actorId: 'host-auth', bucket: 'lynk_change_role', max: 20, windowSeconds: 60 }]);
+  assert.deepEqual(room.state.touched, []);
 });

@@ -100,7 +100,8 @@ function fakeDb(state) {
 function fixture({ actor = 'guest-auth', session, rtc = false, members } = {}) {
   const state = {
     session: session ?? { ok: true, userId: actor },
-    failures: new Map(), throws: new Set(), hooks: {}, touched: [], countCalls: [], fetches: [],
+    failures: new Map(), throws: new Set(), hooks: {}, touched: [], countCalls: [], fetches: [], rateCalls: [],
+    rateAllowed: true,
     providerStatus: () => 204,
     countOverride: undefined,
     tables: {
@@ -137,6 +138,14 @@ function fixture({ actor = 'guest-auth', session, rtc = false, members } = {}) {
     if (name.includes('supabase-js')) return { createClient: () => db };
     if (name.includes('verify-session')) return { verifySessionDetailed: async () => state.session };
     if (name.includes('lynk-rtc-media')) return rtcModule;
+    if (name.includes('/rate-limit')) {
+      return {
+        checkRateLimit: (key, bucket, options) => {
+          state.rateCalls.push({ key, bucket, ...options });
+          return { allowed: state.rateAllowed };
+        },
+      };
+    }
     if (name.includes('zod')) return zod;
     throw new Error(`Unexpected import: ${name}`);
   };
@@ -296,18 +305,19 @@ test('the end is guarded on status open: an RTC room ended by someone else in be
     'the leaver is revoked, the room is not closed a second time');
 });
 
-test('WS-3 will flip: on a non-RTC room the CAS keeps ended_at but a second room_ended event is still written', async () => {
-  // Without .select() on the update the handler cannot see that zero rows
-  // matched, so it reports roomEnded and inserts room_ended again.
+test('on a non-RTC room a leave that loses the end race writes no second room_ended', async () => {
+  // Flipped by WS-3 (pinned as "WS-3 will flip" in WS-7a). The auto-end now
+  // reads back the row it changed for every transport, so only the call that
+  // moved the room from open to ended reports the end and writes room_ended.
   const room = fixture({ actor: 'host-auth', members: [member(20, 'host-auth', 'host')] });
   room.state.hooks['update:video_rooms'] = (patch) => {
     if (patch.status !== 'ended') return;
     Object.assign(room.room(), { status: 'ended', ended_at: '2026-12-01T00:00:00.000Z' });
     room.state.tables.video_room_events.push({ id: 99, room_id: 4, type: 'room_ended', actor_id: 'other-auth', payload: { reason: 'host_ended' } });
   };
-  assert.deepEqual((await room.leave()).body, left(0, true));
+  assert.deepEqual((await room.leave()).body, left(0, false));
   assert.equal(room.room().ended_at, '2026-12-01T00:00:00.000Z', 'the guarded update did not rewrite the room');
-  assert.equal(room.events('room_ended').length, 2);
+  assert.deepEqual(room.events('room_ended').map((e) => e.actor_id), ['other-auth'], 'only the winning end is recorded');
 });
 
 test('RTC room: the leaver\'s peer is revoked at the provider with the server key', async () => {
@@ -356,12 +366,16 @@ test('RTC room: a failed provider room close on auto-end is internal_error, with
   assert.equal(room.events('room_ended').length, 1);
 });
 
-test('RTC room: a failed membership update is internal_error and no provider call is made', async () => {
+test('RTC room: a failed membership update is internal_error and nothing else runs', async () => {
+  // WS-3: a Lynk leave whose membership write failed stops before the recount,
+  // the event, the token revoke and the provider call, so the client retries.
   const room = fixture({ rtc: true });
   room.state.failures.set('update:video_room_members', () => true);
   assert.deepEqual((await room.leave()).body,
-    { ok: false, error: { code: 'internal_error', message: 'Video disconnect could not be confirmed' } });
+    { ok: false, error: { code: 'internal_error', message: 'Could not leave the room. Try again.' } });
   assert.deepEqual(room.state.fetches, []);
+  assert.deepEqual(room.state.countCalls, []);
+  assert.deepEqual(room.events('member_left'), []);
 });
 
 test('a non-RTC room never calls the media provider', async () => {
@@ -377,19 +391,37 @@ test('an exception in the handler is internal_error', async () => {
     { ok: false, error: { code: 'internal_error', message: 'An unexpected error occurred' } });
 });
 
-test('WS-3 will flip: a caller who is not a member can post leave and the handler still writes member_left', async () => {
-  // audit.md line 191: no check that a membership row changed before the
-  // recount and the member_left event.
+test('a caller who is not a member gets left false and nothing is written', async () => {
+  // Flipped by WS-3. audit.md line 191: the old handler recounted and wrote
+  // member_left without checking that a membership row changed.
   const room = fixture({ actor: 'stranger-auth' });
-  assert.deepEqual((await room.leave()).body, left(3));
-  assert.deepEqual(room.events('member_left').map((e) => [e.actor_id, e.payload]), [['stranger-auth', { remainingParticipants: 3 }]]);
-  assert.equal(room.room().participant_count, 3, 'the stranger also rewrites participant_count');
+  const got = (await room.leave()).body;
+  assert.deepEqual(got, { ok: true, data: { left: false, roomEnded: false, remainingParticipants: 9 } });
+  assert.deepEqual(room.events(), []);
+  assert.equal(room.room().participant_count, 9, 'participant_count is untouched');
+  assert.deepEqual(room.state.countCalls, [], 'no recount');
   assert.ok(room.state.tables.video_room_members.every((m) => m.status === 'active'), 'no membership changed');
 });
 
-test('WS-3 will flip: a non-member posting leave to a room with no active host ends it', async () => {
+test('a non-member posting leave to a room with no active host does not end it', async () => {
+  // Flipped by WS-3.
   const room = fixture({ actor: 'stranger-auth', members: [member(21, 'guest-auth', 'participant')] });
-  assert.deepEqual((await room.leave()).body, left(1, true));
-  assert.equal(room.room().status, 'ended');
-  assert.deepEqual(room.events('room_ended').map((e) => [e.actor_id, e.payload]), [['stranger-auth', { reason: 'no_active_host' }]]);
+  assert.deepEqual((await room.leave()).body.data.roomEnded, false);
+  assert.equal(room.room().status, 'open');
+  assert.deepEqual(room.events(), []);
+});
+
+test('a Lynk leave is rate limited per member and room; a personal call is not', async () => {
+  const room = fixture();
+  room.state.rateAllowed = false;
+  assert.deepEqual((await room.leave()).body,
+    { ok: false, error: { code: 'rate_limited', message: 'Too many leave requests. Try again shortly.' } });
+  assert.deepEqual(room.state.rateCalls, [{ key: `guest-auth:${ROOM}`, bucket: 'video_leave_room', maxRequests: 10, windowMs: 60_000 }]);
+  assert.ok(room.state.tables.video_room_members.every((m) => m.status === 'active'));
+
+  const call = fixture();
+  call.room().room_kind = 'call';
+  call.state.rateAllowed = false;
+  assert.equal((await call.leave()).body.ok, true);
+  assert.deepEqual(call.state.rateCalls, []);
 });
