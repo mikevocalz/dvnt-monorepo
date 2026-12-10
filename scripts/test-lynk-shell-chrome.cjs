@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { build } = require('esbuild');
-const ts = require('typescript');
 const ROOT = path.resolve(__dirname, '..');
 const ROOMS = ['/feed/sneaky-lynk/room/fixture-room', '/feed/lynk/fixture-room'];
 const NORMAL = ['/feed/messages', '/feed/sneaky-lynk/create', '/feed/sneaky-lynk/billing'];
@@ -93,36 +92,158 @@ async function loadComposition() {
   return module.exports;
 }
 
-// Native navigator contracts are checked from the real TSX AST, never a copied
-// route list. This does not pretend to run UIKit/Expo Router in a DOM fixture.
-function checkNativeStack() {
-  const read=p=>fs.readFileSync(path.join(ROOT,p),'utf8');
-  const parse=p=>ts.createSourceFile(p,read(p),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-  const nodes=(node,predicate)=>{const out=[];function visit(n){if(predicate(n))out.push(n);ts.forEachChild(n,visit)}visit(node);return out};
-  const attr=(el,name)=>el.attributes.properties.find(p=>ts.isJsxAttribute(p)&&p.name.text===name);
-  const objectAttr=(el,name)=>{const a=attr(el,name);assert.ok(a?.initializer&&ts.isJsxExpression(a.initializer)&&ts.isObjectLiteralExpression(a.initializer.expression),name+' must remain an inspectable config object');return a.initializer.expression};
-  const booleanProp=(obj,name)=>{const p=obj.properties.find(p=>ts.isPropertyAssignment(p)&&p.name.getText()===name);assert.ok(p,name+' must be explicit');assert.ok([ts.SyntaxKind.TrueKeyword,ts.SyntaxKind.FalseKeyword].includes(p.initializer.kind),name+' must be boolean');return p.initializer.kind===ts.SyntaxKind.TrueKeyword};
-  const shared='packages/app/features/routes/screens/(protected)/';
-  const outer=parse(shared+'_layout.tsx');
-  const stacks=nodes(outer,n=>ts.isJsxOpeningElement(n)&&n.tagName.getText()==='Stack');
-  assert.equal(stacks.length,1);assert.equal(booleanProp(objectAttr(stacks[0],'screenOptions'),'headerShown'),false);
-  const transitionConfig=nodes(outer,n=>ts.isVariableDeclaration(n)&&n.name.getText()==='screenTransitionConfig')[0];
-  assert.ok(transitionConfig);assert.equal(nodes(transitionConfig,n=>ts.isPropertyAssignment(n)&&n.name.getText()==='headerShown').length,0,'platform transition spread cannot override header visibility');
-  const screens=nodes(outer,n=>(ts.isJsxOpeningElement(n)||ts.isJsxSelfClosingElement(n))&&n.tagName.getText()==='Stack.Screen');
-  const tabs=screens.find(n=>attr(n,'name')?.initializer?.text==='(tabs)');
-  assert.ok(tabs);assert.equal(booleanProp(objectAttr(tabs,'options'),'headerShown'),true);assert.match(objectAttr(tabs,'options').getText(),/header:\s*\(\)\s*=>\s*<TabsHeader\s*\/>/);
-  for(const screen of screens.filter(n=>/^sneaky-lynk(?:\/|$)|^lynk(?:\/|$)/.test(attr(n,'name')?.initializer?.text||''))){
-    const options=attr(screen,'options');if(options)assert.equal(booleanProp(objectAttr(screen,'options'),'headerShown'),false);
+// TransitionStack must be expo-router's own Stack, not a second navigator
+// (a separate native stack desyncs from the router's navigation context).
+// Bundle the real module with expo-router replaced by a sentinel and compare
+// identities; the header contracts below read that Stack's props.
+async function checkTransitionStackIsRouterStack() {
+  const bundle = await build({
+    entryPoints: [path.join(ROOT, 'packages/app/lib/navigation/transition-stack.tsx')],
+    bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
+    tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } },
+    plugins: [{ name: 'expo-router-boundary', setup(b) {
+      b.onResolve({ filter: /^expo-router$/ }, () => ({ path: 'expo-router', namespace: 'boundary' }));
+      b.onLoad({ filter: /.*/, namespace: 'boundary' }, () => ({ loader: 'js', contents: 'module.exports=globalThis.__expoRouterBoundary;' }));
+    } }],
+  });
+  const routerStack = Object.assign(function Stack() { return null; }, { Screen: function StackScreen() { return null; } });
+  const otherStack = Object.assign(function Stack() { return null; }, { Screen: function StackScreen() { return null; } });
+  const load = (Stack) => {
+    globalThis.__expoRouterBoundary = { Stack };
+    const loaded = { exports: {} };
+    new Function('require', 'module', 'exports', bundle.outputFiles[0].text)((name) => { throw Error('Unexpected runtime import ' + name); }, loaded, loaded.exports);
+    delete globalThis.__expoRouterBoundary;
+    return loaded.exports.TransitionStack;
+  };
+  const TransitionStack = load(routerStack);
+  assert.equal(TransitionStack, routerStack, 'TransitionStack is the Stack exported by expo-router');
+  assert.equal(TransitionStack.Screen, routerStack.Screen, 'its screens are the router Stack.Screen');
+  assert.equal(load(otherStack), otherStack, 'the export follows the boundary, it is not a copy');
+  console.log('PASS TransitionStack is expo-router Stack itself (bundled module, boundary identity).');
+}
+
+// The Expo Router files under apps/mobile must hand the router the shared
+// layouts checked above. Bundle each route file with its shared layout swapped
+// for a sentinel and compare the default export the router would mount.
+async function checkMobileRoutesUseSharedLayouts() {
+  for (const suffix of ['_layout', 'sneaky-lynk/_layout']) {
+    const shared = '@dvnt/app/features/routes/screens/(protected)/' + suffix;
+    const bundle = await build({
+      entryPoints: [path.join(ROOT, 'apps/mobile/app/(protected)', suffix + '.tsx')],
+      bundle: true, write: false, platform: 'node', format: 'cjs',
+      plugins: [{ name: 'shared-layout-sentinel', setup(b) {
+        b.onResolve({ filter: /.*/ }, (args) => args.path === shared ? { path: shared, namespace: 'sentinel' } : args.kind === 'entry-point' ? undefined : { errors: [{ text: 'Unexpected import ' + args.path }] });
+        b.onLoad({ filter: /.*/, namespace: 'sentinel' }, () => ({ loader: 'js', contents: 'module.exports=globalThis.__sharedLayout;' }));
+      } }],
+    });
+    const layout = function SharedLayout() { return null; };
+    globalThis.__sharedLayout = { __esModule: true, default: layout, unstable_settings: { initialRouteName: suffix } };
+    const loaded = { exports: {} };
+    new Function('require', 'module', 'exports', bundle.outputFiles[0].text)((name) => { throw Error('Unexpected runtime import ' + name); }, loaded, loaded.exports);
+    delete globalThis.__sharedLayout;
+    assert.equal(loaded.exports.default, layout, suffix + ': the mobile route mounts the shared layout');
+    assert.deepEqual(loaded.exports.unstable_settings, { initialRouteName: suffix }, suffix + ': route settings come from the shared layout');
   }
-  const nested=parse(shared+'sneaky-lynk/_layout.tsx');
-  const stack=nodes(nested,n=>ts.isJsxOpeningElement(n)&&n.tagName.getText()==='Stack')[0];
-  assert.ok(stack);assert.equal(booleanProp(objectAttr(stack,'screenOptions'),'headerShown'),false);
-  const room=nodes(nested,n=>ts.isJsxSelfClosingElement(n)&&n.tagName.getText()==='Stack.Screen').find(n=>attr(n,'name')?.initializer?.text==='room/[id]');
-  assert.ok(room);assert.equal(booleanProp(objectAttr(room,'options'),'gestureEnabled'),false);
-  assert.doesNotMatch(objectAttr(room,'options').getText(),/headerShown\s*:\s*true/);
-  assert.match(read('packages/app/lib/navigation/transition-stack.tsx'),/export const TransitionStack = Stack;/);
-  for(const suffix of ['_layout','sneaky-lynk/_layout'])assert.ok(read('apps/mobile/app/(protected)/'+suffix+'.tsx').includes(`export { default } from '@dvnt/app/features/routes/screens/(protected)/${suffix}'`));
-  console.log('PASS native source/config contract: app and room stacks hide global headers; only tabs restore TabsHeader; room gestures stay guarded.');
+  console.log('PASS apps/mobile (protected) and sneaky-lynk routes export the shared layouts (bundled, sentinel identity).');
+}
+
+// Native navigator contracts: render the shared Expo Router layouts with a
+// Stack sentinel that records the options each screen receives, then check the
+// recorded options. Services, icons and leaf components are inert stubs; this
+// does not run UIKit or Expo Router itself. Platform.select runs at module
+// load, so each layout is evaluated once per platform.
+const stackStubNames = new Map();
+const STACK_FAKES = {
+  'stack-sentinel': `
+    const f = globalThis.__stackProbe;
+    export function Stack({ screenOptions, children }) { f.stacks.push({ screenOptions }); return children ?? null; }
+    Stack.Screen = function StackScreen({ name, options }) { f.screens.push({ name, options, hasOptions: options !== undefined }); return null; };
+    export const usePathname = () => '/', useRouter = () => ({ push() {}, replace() {}, back() {} });`,
+  // The real transition-stack module runs, so the app stack gets the router
+  // Stack only through TransitionStack (its identity is checked separately).
+  'expo-router': `export * from 'stack-sentinel';`,
+  'react-native': `
+    const f = globalThis.__stackProbe;
+    export const Platform = { get OS() { return f.os; }, select: (o) => (f.os in o ? o[f.os] : o.default) };
+    export const View = ({ children }) => children ?? null, Text = View, Pressable = View;`,
+  // Signed out, so the layout's account effects and selectors have nothing to do.
+  '@dvnt/app/lib/stores/auth-store': `
+    const state = { user: null, isAuthenticated: false, _hasHydrated: true, authStatus: 'unauthenticated' };
+    export const useAuthStore = (select) => select(state); useAuthStore.getState = () => state; useAuthStore.subscribe = () => () => {};`,
+};
+const stackStub = (name) => `
+  // Wrappers such as AppDrawerHost must still render the Stack they wrap.
+  const component = ({ children }) => (typeof children === 'function' ? null : children ?? null);
+  const inert = () => new Proxy(function () {}, { get: (_t, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : inert(), apply: () => inert() });
+  ${[...(stackStubNames.get(name) || [])].map((n) => `export const ${n} = ${/^[A-Z]/.test(n) ? 'component' : 'inert()'};`).join('\n')}
+  export default component;
+`;
+async function renderLayout(file) {
+  const React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const make = () => build({
+    entryPoints: [path.join(ROOT, file)], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', logLevel: 'silent',
+    tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } },
+    plugins: [{ name: 'stack-sentinel', setup(b) {
+      b.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, (args) => ({ path: require.resolve(args.path), external: true }));
+      b.onResolve({ filter: /.*/ }, (args) => {
+        if (args.kind === 'entry-point' || (args.path.startsWith('.') && args.namespace !== 'fake')) return undefined;
+        if (args.path === '@dvnt/app/lib/navigation/transition-stack') return { path: path.join(ROOT, 'packages/app/lib/navigation/transition-stack.tsx') };
+        if (Object.hasOwn(STACK_FAKES, args.path)) return { path: args.path, namespace: 'fake' };
+        return { path: args.path, namespace: 'stub' };
+      });
+      b.onLoad({ filter: /.*/, namespace: 'fake' }, (args) => ({ loader: 'jsx', contents: STACK_FAKES[args.path] }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, (args) => ({ loader: 'jsx', contents: stackStub(args.path) }));
+    } }],
+  });
+  let output;
+  for (let attempt = 0; !output; attempt++) {
+    try { output = (await make()).outputFiles[0].text; } catch (error) {
+      const missing = (error.errors || []).map((e) => /No matching export in "stub:(.+)" for import "(.+)"/.exec(e.text)).filter(Boolean);
+      if (!missing.length || attempt > 5) throw error;
+      for (const [, mod, name] of missing) stackStubNames.set(mod, new Set([...(stackStubNames.get(mod) || []), name]));
+    }
+  }
+  const results = {};
+  for (const os of ['ios', 'android', 'web']) {
+    const probe = globalThis.__stackProbe = { os, stacks: [], screens: [] };
+    const loaded = { exports: {} };
+    new Function('require', 'module', 'exports', output)(require, loaded, loaded.exports);
+    renderToStaticMarkup(React.createElement(loaded.exports.default));
+    results[os] = probe;
+  }
+  delete globalThis.__stackProbe;
+  return results;
+}
+async function checkNativeStack() {
+  const React = require('react');
+  const shared = 'packages/app/features/routes/screens/(protected)/';
+  const outer = await renderLayout(shared + '_layout.tsx');
+  for (const [os, { stacks, screens }] of Object.entries(outer)) {
+    assert.equal(stacks.length, 1, os + ': one app stack');
+    // headerShown:false precedes the platform transition spread, so a spread
+    // that set headerShown would change this value.
+    assert.equal(stacks[0].screenOptions.headerShown, false, os + ': the app stack hides the global header, transition config included');
+    assert.ok(Object.keys(stacks[0].screenOptions).length > 2, os + ': the transition config is applied');
+    const tabs = screens.find((s) => s.name === '(tabs)');
+    assert.ok(tabs, os + ': the tabs screen is registered');
+    assert.equal(tabs.options.headerShown, true, os + ': only the tabs screen restores a header');
+    assert.equal(typeof tabs.options.header, 'function', os + ': the tabs header is a render function');
+    const header = tabs.options.header();
+    assert.ok(React.isValidElement(header) && /^TabsHeader\d*$/.test(header.type.name), os + ': the tabs header renders TabsHeader');
+    for (const screen of screens.filter((s) => /^sneaky-lynk(?:\/|$)|^lynk(?:\/|$)/.test(s.name))) {
+      if (screen.hasOptions) assert.equal(screen.options.headerShown, false, os + ': ' + screen.name + ' hides the header');
+    }
+  }
+  const nested = await renderLayout(shared + 'sneaky-lynk/_layout.tsx');
+  for (const [os, { stacks, screens }] of Object.entries(nested)) {
+    assert.equal(stacks.length, 1, os + ': one Lynk stack');
+    assert.equal(stacks[0].screenOptions.headerShown, false, os + ': the Lynk stack hides headers');
+    const room = screens.find((s) => s.name === 'room/[id]');
+    assert.ok(room, os + ': the room screen is registered');
+    assert.equal(room.options.gestureEnabled, false, os + ': the room screen disables the back gesture');
+    assert.equal(room.options.headerShown ?? stacks[0].screenOptions.headerShown, false, os + ': the room screen shows no header');
+  }
+  console.log('PASS native stacks (rendered with a Stack sentinel on ios, android and web): app and room stacks hide global headers; only tabs restore TabsHeader; room gestures stay guarded.');
 }
 
 (async()=>{
@@ -218,7 +339,7 @@ function checkNativeStack() {
     chromeAbsent('confirmed session');assert.equal(f.mounts,1);assert.equal(f.state().auth.authStatus,'authenticated');
     await act(()=>f.auth({isAuthenticated:false,authStatus:'anonymous',user:null}));chromeAbsent('logout in room');assert.equal(document.querySelectorAll('[data-page-probe]').length,0);
     console.log('PASS canonical session bootstrap: no room before verified fixture session; logout unmounts protected content without showing global chrome.');
-    checkNativeStack();assert.equal(networkRequests,0,'no fixture attempted network IO');assert.deepEqual(errors,[],'no render, hydration or runtime errors');
+    await checkNativeStack();await checkTransitionStackIsRouterStack();await checkMobileRoutesUseSharedLayouts();assert.equal(networkRequests,0,'no fixture attempted network IO');assert.deepEqual(errors,[],'no render, hydration or runtime errors');
   } finally {
     if(root)await act(()=>root.unmount());console.error=originalError;await window.happyDOM.close();
     for(const [name,descriptor] of originals){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name]}

@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { checkBrowserBundle, checkInstalledPublisher, withOrientationCache } = require('./lynk-orientation-build.cjs');
 const root = path.resolve(__dirname, '..');
+function execGit(cwd, args) { const r = require('node:child_process').spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } }); if (r.status !== 0) throw new Error(r.stderr); return r.stdout; }
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-orientation-build-'));
 const markers = ['Video orientation normalization needs a 2D canvas', 'Video capture needs a 2D canvas', 'Video element has no current frame'];
 const publisherWarning = 'Using MediaStreamTrackProcessor polyfill; performance might suffer.';
@@ -91,12 +92,90 @@ test('warm webpack cache must not preserve same-version unpatched hoisted depend
   assert.match(await build('revision-two'), /PATCHED_AGAIN/);
 });
 
-test('web builds and Vercel patch-only changes cannot bypass the guards', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'apps/web/package.json'), 'utf8'));
-  assert.match(manifest.scripts.build, /^node .*lynk-orientation-build\.cjs && tsc/);
-  assert.match(manifest.scripts.build, /next build --webpack && node .*lynk-orientation-build\.cjs --bundle$/);
-  assert.match(fs.readFileSync(path.join(root, 'apps/web/next.config.ts'), 'utf8'), /withOrientationCache\(config, checkInstalledPublisher\(\)\)/);
-  assert.match(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).ignoreCommand, /:\/pnpm-patches/);
+const { spawnSync } = require('node:child_process');
+const realPublisher = () => fs.realpathSync(path.dirname(require.resolve('@moq/publish', { paths: [path.join(root, 'packages/app')] })));
+
+// A copy of the repo layout the build script expects, with the real guard, the
+// real patch and the installed publisher, and tsc/next replaced by recorders.
+function buildTree(publisherDir, chunk) {
+  const dir = temp();
+  for (const rel of ['scripts/lynk-orientation-build.cjs', 'pnpm-patches/@moq__publish@0.5.2.patch']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(root, rel), path.join(dir, rel));
+  }
+  fs.mkdirSync(path.join(dir, 'packages/app/node_modules/@moq'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'packages/app/package.json'), '{}');
+  fs.symlinkSync(publisherDir, path.join(dir, 'packages/app/node_modules/@moq/publish'), 'dir');
+  fs.mkdirSync(path.join(dir, 'apps/web'), { recursive: true });
+  const bin = path.join(dir, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'tsc'), '#!/bin/sh\necho "ran: tsc $*"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'next'), `#!/bin/sh\necho "ran: next $*"\nmkdir -p .next/static/chunks\ncat > .next/static/chunks/publisher.js <<'CHUNK'\n${chunk}\nCHUNK\n`, { mode: 0o755 });
+  return { dir, bin };
+}
+function runBuild({ dir, bin }) {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'apps/web/package.json'), 'utf8'));
+  return spawnSync('sh', ['-c', scripts.build], { cwd: path.join(dir, 'apps/web'), encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+}
+const patchedChunk = [publisherWarning, ...markers].map(s => JSON.stringify(s)).join(';');
+
+test('the web build checks the installed publisher before compiling and the emitted bundle after', () => {
+  const ok = runBuild(buildTree(realPublisher(), patchedChunk));
+  assert.equal(ok.status, 0, ok.stderr);
+  const steps = ok.stdout.split('\n').filter(line => /^ran: |^\[lynk-orientation\]/.test(line)).map(line => line.replace(/patch [a-f0-9]+/, 'patch').replace(/\d+ emitted/, 'N emitted'));
+  assert.deepEqual(steps, [
+    '[lynk-orientation] Verified installed publisher, patch',
+    'ran: tsc --noEmit',
+    'ran: next build --webpack',
+    '[lynk-orientation] Verified N emitted publisher chunk(s), patch',
+  ]);
+
+  const unpatchedBundle = runBuild(buildTree(realPublisher(), JSON.stringify(publisherWarning)));
+  assert.notEqual(unpatchedBundle.status, 0, 'a bundle without the orientation correction fails the build');
+  assert.match(unpatchedBundle.stderr, /missing Lynk orientation correction/);
+
+  const stale = temp(); fs.cpSync(realPublisher(), stale, { recursive: true });
+  const capture = path.join(stale, 'video-B0t1PcDc.js');
+  fs.writeFileSync(capture, fs.readFileSync(capture, 'utf8').replace('createVideoElementProcessor(t)', 'new ReadableStream()'));
+  const unpatchedInstall = runBuild(buildTree(stale, patchedChunk));
+  assert.notEqual(unpatchedInstall.status, 0, 'an unpatched install fails before anything compiles');
+  assert.doesNotMatch(unpatchedInstall.stdout, /^ran: /m, 'neither tsc nor next ran');
+});
+
+test('Next loads a webpack cache version bound to the installed publisher patch', async () => {
+  const web = path.join(root, 'apps/web');
+  const { default: loadConfig } = require(require.resolve('next/dist/server/config', { paths: [web] }));
+  const { PHASE_PRODUCTION_BUILD } = require(require.resolve('next/constants', { paths: [web] }));
+  const webpack = require(require.resolve('next/dist/compiled/webpack/webpack-lib', { paths: [web] }));
+  // Next resolves next.config.ts imports from the app directory, as `next build` does.
+  const cwd = process.cwd(); process.chdir(web);
+  let config; try { config = await loadConfig(PHASE_PRODUCTION_BUILD, web); } finally { process.chdir(cwd); }
+  const result = await config.webpack(
+    { cache: { type: 'filesystem', version: 'next-original' }, module: { rules: [] }, resolve: { alias: {}, extensions: ['.js'] }, plugins: [], output: {}, optimization: {}, entry: async () => ({}) },
+    { webpack, isServer: false, dev: false, buildId: 'orientation-test', dir: web, config, defaultLoaders: { babel: {} }, nextRuntime: undefined, totalPages: 0 },
+  );
+  const { hash, patchFile } = checkInstalledPublisher();
+  assert.equal(result.cache.version, `next-original|lynk-orientation:${hash}`);
+  assert.equal(result.cache.buildDependencies.lynkOrientation[0], patchFile);
+});
+
+test('Vercel rebuilds for a patch-only or guard-only commit and skips unrelated ones', () => {
+  const { ignoreCommand } = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  const repo = temp();
+  const git = (...args) => execGit(repo, args);
+  git('init', '-q'); git('config', 'user.email', 'fixture@invalid'); git('config', 'user.name', 'fixture');
+  const commit = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.writeFileSync(path.join(repo, rel), text); git('add', '-A'); git('commit', '-qm', rel);
+    return spawnSync('sh', ['-c', ignoreCommand], { cwd: repo }).status;
+  };
+  commit('README.md', 'one');
+  assert.equal(commit('pnpm-patches/@moq__publish@0.5.2.patch', 'patch two'), 1, 'patch-only change builds');
+  assert.equal(commit('scripts/lynk-orientation-build.cjs', 'guard two'), 1, 'guard-only change builds');
+  assert.equal(commit('docs/notes.md', 'unrelated'), 0, 'unrelated change is skipped');
+});
+
+test('the app resolves the pinned publisher version', () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')).dependencies['@moq/publish'], '0.5.2');
-  assert.match(fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'), /'@moq\/publish':\n        specifier: 0\.5\.2\n/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(realPublisher(), 'package.json'), 'utf8')).version, '0.5.2');
 });
