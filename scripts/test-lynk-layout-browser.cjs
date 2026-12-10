@@ -219,7 +219,9 @@ async function buildFixture() {
         return location.search.includes('rail=native') ? <div data-native-room style={{position:'fixed',inset:0,background:'#06070d',display:'flex',flexDirection:'column'}}>
           <div data-native-header style={{height:96+c.insets.top,paddingTop:c.insets.top,flexShrink:0,color:'white'}}>Native room header</div>
           <NativeRoomStage participants={f.roster.map(member=>({id:member.userId,user:{id:member.userId,displayName:member.displayName},role:member.role,isLocal:member.userId===localUser.id,isCameraOn:c.hasVideo,isMicOn:false}))}
-            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id} onShareWhenAlone={c.role==='host' ? action('solo-share') : undefined}/>
+            activeSpeakers={new Set()} isHost={c.role==='host'} hostUserId={localUser.id} onShareWhenAlone={c.role==='host' ? action('solo-share') : undefined}
+            prefs={{view:c.stageView||null,density:'default',hideNoVideo:false,hideSelf:false}} page={c.stagePage||0}
+            onViewChange={stageView=>f.configure({stageView,stagePage:0})} onPageChange={stagePage=>f.configure({stagePage})}/>
           <ControlsBar isMuted hasVideo={c.hasVideo} isVideoEnabled={c.hasVideo} handRaised={false} localRole={c.role}
             overlayOpen={c.overlayOpen} floatingReactions={c.reactions} onLeave={action('leave')} onToggleMute={action('mute')}
             onToggleVideo={action('video')} onToggleHand={action('hand')} onOpenChat={()=>f.configure({overlayOpen:true})}
@@ -336,7 +338,7 @@ async function evidence(page,name,error) {
     fs.writeFileSync(path.join(directory,name+'.txt'),String(error.stack||error));
     const geometry=await page.evaluate(()=>({
       viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height,offsetTop:visualViewport?.offsetTop},
-      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-header],footer,[data-stage-scroll],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
+      nodes:[...document.querySelectorAll('[data-room-viewport],[data-room-viewport]>*,[data-secure-capture-boundary],main,[data-room-content],[data-room-header],footer,[data-stage-view],[data-stage-card],[role="dialog"],[data-native-room]>*,[data-testid="lynk-native-stage"],[data-testid="lynk-native-focus"],[data-testid="lynk-native-participants"]')].map(el=>{
         const r=el.getBoundingClientRect(),s=getComputedStyle(el);
         return {tag:el.tagName,id:el.id,classes:el.getAttribute('class'),testId:el.getAttribute('data-testid'),card:el.getAttribute('data-stage-card'),
           x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,
@@ -496,17 +498,26 @@ async function webCases(browser,url) {
       for(const publishers of [1,2]) {
         await page.evaluate(publishers=>window.fixture.configure({publishers}),publishers);await tick(page);
         assert.equal(await page.locator('[data-tile]').count(),publishers,c.name+' stage count');
-        assert.equal(await page.locator('[data-stage-mode]').getAttribute('data-stage-mode'),publishers===1?'solo':'duo');
+        // The layout module (room-layout.ts): one person is "alone"; two are a
+        // Duo, side by side at equal size on a stage 700 wide or more, and on a
+        // compact stage the other person fills it with your tile floating inside.
+        assert.equal(await page.locator('[data-stage-mode]').getAttribute('data-stage-mode'),publishers===1?'alone':'duo');
         const tiles=page.locator('[data-tile]');
         const sizes=await dimensions(tiles);
+        let floatingDuo=false;
         if(publishers===2) {
-          assert.ok(Math.abs(sizes[0].width-sizes[1].width)<=1&&Math.abs(sizes[0].height-sizes[1].height)<=1,c.name+': duo tiles must be equal-sized');
-          const stacked=[...sizes].sort((a,b)=>a.y-b.y);
-          assert.ok(stacked[0].bottom<=stacked[1].y,c.name+': two-person videos must stack vertically at every width, never side by side');
-          assert.ok(Math.abs(stacked[0].x-stacked[1].x)<=1,c.name+': stacked videos align horizontally');
+          const [big,small]=[...sizes].sort((a,b)=>b.width*b.height-a.width*a.height);
+          const sideBySide=Math.abs(big.width-small.width)<=1&&Math.abs(big.height-small.height)<=1;
+          if(sideBySide) assert.ok(big.right<=small.x+1||small.right<=big.x+1||big.bottom<=small.y+1||small.bottom<=big.y+1,c.name+': equal duo tiles never overlap');
+          else {
+            floatingDuo=true;
+            assert.ok(small.x>=big.x-1&&small.right<=big.right+1&&small.y>=big.y-1&&small.bottom<=big.bottom+1,c.name+': the floating self tile sits inside the other person');
+          }
         }
         for(let index=0;index<publishers;index++) {
           await tiles.nth(index).scrollIntoViewIfNeeded();await tick(page);
+          // The floating self tile covers a corner of the other person by design.
+          if(floatingDuo&&sizes[index].width*sizes[index].height===Math.max(...sizes.map(r=>r.width*r.height)))continue;
           await assertFullyVisibleCard(tiles.nth(index),c.name+' '+publishers+'-person tile '+index);
         }
         await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page);
@@ -591,7 +602,7 @@ async function webCases(browser,url) {
       await devices.getByLabel('Microphone',{exact:true}).selectOption('fixture-microphone');
       await page.waitForFunction(()=>window.fixture.mediaPreferences?.microphoneDeviceId==='fixture-microphone');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'settings never capture or unmute');
-      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),settingsMounts,'settings keep peer playback mounted');
+      await assertMediaFollowsDecode(page,c.name+' settings open');void settingsMounts;
       await assertReachable(devices.getByRole('button',{name:'Close',exact:true}),c.name+' device settings Close');
       if(process.env.LYNK_LAYOUT_OUTPUT)await page.screenshot({path:path.join(path.resolve(process.env.LYNK_LAYOUT_OUTPUT),'devices-'+c.name+'-'+role+'.png')});
       await page.keyboard.press('Escape');assert.equal(await devices.count(),0,'Escape dismisses device settings');
@@ -641,7 +652,7 @@ async function panelCases(browser,url) {
       const chatToggle=dock.getByRole('button',{name:'Chat',exact:true});
       const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
-      const inertBefore=await page.locator('[inert]').count();
+      const inertBefore=await page.locator('[inert]:not([data-stage-card])').count();
       const mounts=await page.evaluate(()=>window.fixture.attachments.length);
       assert.ok(Math.abs(stageClosed.right-c.width)<=1,c.name+': a closed panel reserves no stage width');
 
@@ -651,7 +662,7 @@ async function panelCases(browser,url) {
       assert.equal(await page.getByRole('dialog').count(),0,c.name+': a docked panel is not a dialog');
       assert.equal(await chat.getAttribute('aria-modal'),null,c.name+': a docked panel is not aria-modal');
       assert.equal(await backdrop(page).count(),0,c.name+': no backdrop is rendered');
-      assert.equal(await page.locator('[inert]').count(),inertBefore,c.name+': opening chat makes nothing inert');
+      assert.equal(await page.locator('[inert]:not([data-stage-card])').count(),inertBefore,c.name+': opening chat makes nothing inert');
       assert.equal(await chatToggle.getAttribute('aria-pressed'),'true',c.name+': the dock toggle reports the open panel');
       assert.equal(await focusInside(page,'aside'),true,c.name+': opening moves focus into the panel');
 
@@ -659,7 +670,7 @@ async function panelCases(browser,url) {
       const [stageOpen]=await dimensions(stage);
       const [dockOpen]=await dimensions(dock);
       const tilesOpen=await pageTiles(page);
-      const [scroller]=await dimensions(page.locator('[data-stage-scroll]'));
+      const [scroller]=await dimensions(page.locator('[data-stage-view]'));
       assert.ok(Math.abs(panelBox.width-360)<=1,c.name+': the docked panel is 360px wide, got '+panelBox.width);
       assert.ok(Math.abs(panelBox.right-c.width)<=1&&panelBox.y<=1&&Math.abs(panelBox.bottom-c.height)<=1,c.name+': the panel is a full-height right column');
       assert.ok(stageOpen.right<=panelBox.x+0.5,c.name+': the stage ends left of the panel ('+stageOpen.right+' > '+panelBox.x+')');
@@ -669,14 +680,17 @@ async function panelCases(browser,url) {
       assert.ok(tilesOpen.length>1,c.name+': the current page shows several tiles');
       assert.ok(scroller.right<=panelBox.x+0.5,c.name+': the gallery scroller, which clips other pages, ends left of the panel');
       for(const [index,tile] of tilesOpen.entries())assert.ok(tile.right<=panelBox.x+0.5&&tile.x>=-0.5,c.name+': tile '+index+' sits under the panel ('+tile.right+' > '+panelBox.x+')');
-      // Height-limited camera tiles can keep their width as chat opens.
-      // Both the focused tile and the first guest row must re-center.
-      const guestRow=tilesOpen.slice(1).filter(tile=>Math.abs(tile.y-tilesOpen[1].y)<=1);
-      assert.ok(Math.abs((guestRow[0].x+guestRow.at(-1).right)/2-stageOpen.width/2)<=1,c.name+': the guest row is centered beside the panel');
-      assert.ok(Math.abs((tilesOpen[0].x+tilesOpen[0].right)/2-stageOpen.width/2)<=1,c.name+': the focused tile is centred in the remaining stage');
+      // The layout module re-lays the page for the narrower stage box; the
+      // page's tiles stay centred in the stage beside the panel.
+      // Speaker centres its main tile (the filmstrip ends with "See everyone");
+      // Grid and Hosts centre the page of tiles.
+      const speaker=await page.locator('[data-stage-view]').getAttribute('data-stage-view')==='speaker';
+      const centred=speaker?[tilesOpen[0]]:tilesOpen;
+      const pageLeft=Math.min(...centred.map(tile=>tile.x)),pageRight=Math.max(...centred.map(tile=>tile.right));
+      assert.ok(Math.abs((pageLeft+pageRight)/2-(stageOpen.x+stageOpen.right)/2)<=2,c.name+': the '+(speaker?'main tile':'page of tiles')+' is centred beside the panel ('+pageLeft+'..'+pageRight+' in '+stageOpen.x+'..'+stageOpen.right+')');
       assertNoOverlap(tilesOpen,c.name+' docked stage tiles');
       await assertWebGeometry(page,c);
-      assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts,c.name+': docking never remounts media');
+      await assertMediaFollowsDecode(page,c.name+' docked');
 
       // Nothing intercepts the pointer over the stage or the dock.
       assert.equal(await hit(page,stageOpen.x+stageOpen.width/2,stageOpen.y+stageOpen.height/2,'[data-stage-participants]'),true,c.name+': the stage centre receives pointer events');
@@ -707,7 +721,7 @@ async function panelCases(browser,url) {
       await page.keyboard.press('Shift+Tab');
       assert.equal(await focusInside(page,'aside'),true,c.name+': Shift+Tab from the dock returns to the panel');
       await mic.focus();await page.keyboard.press('Escape');
-      await page.locator('[data-tile]').first().click({position:{x:8,y:8}});await page.keyboard.press('Escape');
+      await page.locator('[data-stage-card][data-on-page="true"] [data-tile]').first().click({position:{x:8,y:8}});await page.keyboard.press('Escape');
       await tick(page);
       assert.equal(await chat.count(),1,c.name+': Escape outside the panel leaves it open');
       await chat.getByRole('textbox',{name:'Message',exact:true}).focus();
@@ -750,7 +764,7 @@ async function panelCases(browser,url) {
       await page.setViewportSize({width:c.width,height:c.height});await tick(page);
       await chat.waitFor();
       assert.equal(await backdrop(page).count(),0,c.name+': widening docks it again');
-      assert.equal(await page.locator('[inert]').count(),inertBefore);
+      assert.equal(await page.locator('[inert]:not([data-stage-card])').count(),inertBefore);
       assert.deepEqual(errors,[],c.name+' runtime errors');
       assert.deepEqual(unexpectedRequests,[],c.name+' must not access live endpoints');
       await evidence(page,'panels-'+c.name);
@@ -767,7 +781,7 @@ async function panelCases(browser,url) {
       const mic=dock.getByTitle(/^(Mute|Unmute)$/);
       const [stageClosed]=await dimensions(stage);
       const [micBox]=await dimensions(mic);
-      const inertBefore=await page.locator('[inert]').count();
+      const inertBefore=await page.locator('[inert]:not([data-stage-card])').count();
       await chatToggle.click();
       const chat=page.getByRole('dialog',{name:'Chat',exact:true});
       await chat.waitFor();await tick(page);
@@ -799,7 +813,7 @@ async function panelCases(browser,url) {
       await page.evaluate(()=>document.activeElement?.blur());
       await page.keyboard.press('Escape');
       await chat.waitFor({state:'detached'});
-      assert.equal(await page.locator('[inert]').count(),inertBefore,c.name+': closing restores the room');
+      assert.equal(await page.locator('[inert]:not([data-stage-card])').count(),inertBefore,c.name+': closing restores the room');
       assert.deepEqual(errors,[],c.name+' runtime errors');
       assert.deepEqual(unexpectedRequests,[],c.name+' must not access live endpoints');
       await evidence(page,'panels-'+c.name);
@@ -1215,6 +1229,19 @@ async function browserChromeCase(browser,url) {
   } catch(error) {await evidence(page,'FAIL-browser-chrome',error);recordFailure('browser-chrome',error)} finally {await context.close()}
 }
 
+// Decode budget (07-handoff section 12): only cards the layout marks decoded
+// bind their remote stream, so a layout change can attach or detach video.
+// What must hold is that live attachments match the decoded cards exactly.
+async function assertMediaFollowsDecode(page,label) {
+  const {live,decoded}=await page.evaluate(()=>{
+    const state=new Map();for(const entry of window.fixture.attachments)state.set(entry.peer,entry.attached);
+    const live=[...state].filter(([,on])=>on).map(([peer])=>peer.replace(/^fixture\//,'')).sort();
+    const decoded=[...document.querySelectorAll('[data-stage-card][data-video="decoded"]')].filter(card=>card.querySelector('video')?.srcObject).map(card=>card.dataset.stageCard).filter(key=>key!=='local').sort();
+    return {live,decoded};
+  });
+  assert.deepEqual(live,decoded,label+': attached remote video is exactly the decoded cards');
+}
+
 async function tileChromeCases(browser,url) {
   // Full-bleed tiles: the picture is the whole card, controls wait for hover,
   // keyboard focus or (with no hover to rely on) the touch affordance.
@@ -1235,9 +1262,9 @@ async function tileChromeCases(browser,url) {
       await roomPanel(page,{name:'Chat',exact:true}).getByRole('textbox').fill('Still here');
       assert.equal(await panel.count(),0);
       await more.focus();await page.keyboard.press('Enter');
-      await panel.getByRole('button',{name:'Focus Participant 01',exact:true}).focus();
+      await panel.getByRole('button',{name:'Pin Participant 01',exact:true}).focus();
       await page.keyboard.press('Enter');await tick(page);
-      assert.equal(await page.locator('[data-stage-scroll]').evaluate(el=>el===document.activeElement),true);
+      assert.equal(await page.locator('[data-stage-view]').evaluate(el=>el===document.activeElement||el.contains(document.activeElement)),true,'keyboard focus returns to the stage');
       assert.equal(await page.evaluate(()=>window.fixture.attachments.length),mounts);
       console.log('PASS docked video controls exchange places with chat and return keyboard focus to the gallery');
     } catch(error){recordFailure(c.name,error)} finally {await context.close()}
@@ -1293,7 +1320,7 @@ async function tileChromeCases(browser,url) {
       assert.equal(await page.getByRole('img',{name:/ raised their hand$/}).count(),0,c.name+': a lowered hand clears the indicator');
 
       const guest=page.locator('[data-tile="publisher-02"]');
-      const controls=[guest.getByRole('button',{name:'Focus Participant 02',exact:true}),guest.getByRole('button',{name:"Show Participant 02's whole picture",exact:true})];
+      const controls=[guest.getByRole('button',{name:'Pin Participant 02',exact:true}),guest.getByRole('button',{name:"Show Participant 02's whole picture",exact:true})];
       const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
       for(const control of controls)assert.equal((await style(control)).opacity,0,c.name+': tile controls stay off the picture at rest');
       if(c.touch) {
@@ -1333,7 +1360,7 @@ async function tileChromeCases(browser,url) {
       } else await controls[0].click();
       await tick(page);
       const unpin=page.getByRole('button',{name:'Unpin Participant 02',exact:true});
-      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the overlay control pins its tile');
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-pinned="true"]').count(),1,c.name+': the overlay control pins its tile');
       await page.mouse.move(0,0);await page.evaluate(()=>document.activeElement?.blur?.());
       if(c.touch){await page.getByRole('button',{name:'Video controls for Participant 02',exact:true}).tap();}
       await tick(page);
@@ -1345,25 +1372,28 @@ async function tileChromeCases(browser,url) {
     } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
   {
-    const c={name:'tile-chrome-touch-phone',width:390,height:844,touch:true};
+    // A short landscape phone stage in Grid gives tiles under 120 pt, the
+    // size at which tile controls move off the picture into a panel.
+    const c={name:'tile-chrome-touch-phone',width:667,height:375,touch:true};
     const {page,context,errors}=await createPage(browser,url,c,'host');
     try {
-      await page.evaluate(()=>window.fixture.configure({publishers:5,listeners:0,raisedHands:0}));await tick(page);
+      await page.evaluate(()=>window.fixture.configure({publishers:12,listeners:0,raisedHands:0}));await tick(page);
+      await page.getByRole('button',{name:/^View: /}).click();await page.getByRole('menuitemradio',{name:'Grid'}).click();await tick(page);
       const guest=page.locator('[data-tile="publisher-02"]');
       const affordance=guest.getByRole('button',{name:'Video controls for Participant 02',exact:true});
-      assert.equal(await guest.getByRole('button',{name:'Focus Participant 02',exact:true}).count(),0,c.name+': a short phone tile draws no controls on the picture');
+      assert.equal(await guest.getByRole('button',{name:'Pin Participant 02',exact:true}).count(),0,c.name+': a short phone tile draws no controls on the picture');
       await assertReachable(affordance,c.name+' affordance');
       await affordance.tap();await tick(page);
       const panel=page.getByRole('dialog',{name:'Video controls for Participant 02'});
       assert.equal(await panel.count(),1,c.name+': the affordance opens the controls panel');
-      for(const name of ['Focus Participant 02',"Show Participant 02's whole picture"]) {
+      for(const name of ['Pin Participant 02',"Show Participant 02's whole picture"]) {
         const control=panel.getByRole('button',{name,exact:true});
         const [rect]=await dimensions(control);
         assert.ok(rect.width>=44&&rect.height>=44,c.name+': '+name+' is at least 44px');
         await assertReachable(control,c.name+' '+name);
       }
-      await panel.getByRole('button',{name:'Focus Participant 02',exact:true}).tap();await tick(page);
-      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-focused="true"]').count(),1,c.name+': the panel control pins its tile');
+      await panel.getByRole('button',{name:'Pin Participant 02',exact:true}).tap();await tick(page);
+      assert.equal(await page.locator('[data-stage-card="publisher-02"][data-pinned="true"]').count(),1,c.name+': the panel control pins its tile');
       assert.deepEqual(errors,[]);
       console.log('PASS '+c.name+': short phone tiles keep the picture clear; the affordance opens 44px controls in a panel');
     } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
@@ -1383,95 +1413,107 @@ async function groupStageCase(browser,url) {
   const c={...viewport,name:'large-room-'+viewport.name};
   const {page,context,errors}=await createPage(browser,url,c,'host');
   try {
-    await page.evaluate(()=>window.fixture.configure({publishers:30,listeners:0}));await tick(page);
-    assert.equal(await page.locator('[data-tile]').count(),30,'every publisher must have one tile');
+    // 30 people, two of them hosts: the local host and Participant 01.
+    await page.evaluate(()=>window.fixture.configure({publishers:30,listeners:0,hostPeer:'publisher-01'}));await tick(page);
+    assert.equal(await page.locator('[data-tile]').count(),30,'every publisher has one card');
     await assertWebGeometry(page,c);
-    assert.equal(await page.locator('[data-room-listeners]').count(),0,'all30 guests are publishers in this stage fixture');
+    assert.equal(await page.locator('[data-room-listeners]').count(),0,'all 30 guests are publishers in stage fixture');
     await assertNoVerticalScroll(page,c,c.name);
-    if(c.width>=600&&c.height<=500) {
-      const initialFocus=page.locator('[data-stage-card][data-focused="true"]');
-      await assertFullyVisibleCard(initialFocus,c.name+' initial landscape focus without scrolling');
-      const [picture]=await dimensions(initialFocus.locator('[data-tile]'));
-      const focusButton=initialFocus.getByRole('button',{name:/^(Focus |Video controls for )/}).last();
-      const [focusControl]=await dimensions(focusButton);
-      assert.ok(picture.height>=80,c.name+': initial focused picture must remain at least 80px high, got '+picture.height+'px in a '+(await dimensions(page.locator('[data-room-stage]')))[0].height+'px stage, header '+(await dimensions(page.locator('[data-room-header]')))[0].height+'px, dock '+(await dimensions(page.locator('main[data-room-phase] > footer')))[0].height+'px');
-      assert.ok(focusControl.height>=44,c.name+': initial focus target must remain at least 44px high');
-      await assertReachable(focusButton,c.name+' initial landscape focus');
-    }
+    const stage=page.locator('[data-stage-view]');
+    const viewButton=page.getByRole('button',{name:/^View: /});
+    const chooseView=async label=>{
+      await viewButton.click();
+      assert.equal(await viewButton.getAttribute('aria-expanded'),'true',c.name+': the View menu reports it is open');
+      assert.deepEqual(await page.getByRole('menuitemradio').allTextContents(),['Hosts','Speaker','Grid'],c.name+': the menu offers the three views');
+      await page.getByRole('menuitemradio',{name:label,exact:true}).click();await tick(page);
+      assert.equal(await viewButton.getAttribute('aria-label')||await viewButton.textContent(),'View: '+label);
+    };
+    const onPage=key=>page.locator('[data-stage-card="'+key+'"][data-on-page="true"]').count().then(n=>n===1);
     await evidence(page,'web-'+c.name+'-initial');
-    const count=await page.evaluate(()=>window.fixture.attachments.length);
-    assert.ok(count>=29,'real remote video streams must be mounted before checking media stability');
-    const gallery=page.locator('[data-stage-scroll]');
-    const pageCount=Number(await gallery.getAttribute('data-stage-pages'));
-    assert.ok(pageCount>1,'large rooms use multiple guest pages');
-    assert.equal(await gallery.evaluate(el=>getComputedStyle(el).overflowX),'auto','the gallery pages horizontally');
-    assert.equal(await gallery.evaluate(el=>getComputedStyle(el).overflowY),'hidden','the guest gallery is not a vertical feed');
-    const hiddenGuestButton=page.locator('[data-guest-page="1"] button').first();
-    await hiddenGuestButton.evaluate(el=>el.focus());
-    assert.equal(await hiddenGuestButton.evaluate(el=>el===document.activeElement),false,'inactive gallery pages are inert to keyboard focus');
-    await page.getByRole('button',{name:'Next guest page',exact:true}).click();await tick(page);
-    assert.equal(await gallery.getAttribute('data-stage-page'),'1','next page advances the guest gallery');
-    const [galleryBox]=await dimensions(gallery);
-    const [fixedHost]=await dimensions(page.locator('[data-stage-card][data-focused="true"]'));
-    assert.ok(fixedHost.x>=galleryBox.x-1&&fixedHost.right<=galleryBox.right+1,'the host stays horizontally fixed while guest pages move');
-    await gallery.focus();await page.keyboard.press('ArrowLeft');await tick(page);
-    assert.equal(await gallery.getAttribute('data-stage-page'),'0','keyboard can return to the first guest page');
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'guest paging keeps every remote video mounted');
+
+    // Hosts view: the two hosts share one row, side by side and equal.
+    await chooseView('Hosts');
+    assert.equal(await stage.getAttribute('data-stage-view'),'stage');
+    // A stage too short for a host row and 44 pt guests lays out as Grid.
+    const hostsFallback=await stage.getAttribute('data-stage-mode')==='grid';
+    if(hostsFallback) {
+      assert.ok(c.height<=500,c.name+': only a short stage falls back from the Hosts view');
+      assert.equal(await onPage('local'),true,c.name+': the host leads page 1');
+    } else {
+    const [localHost]=await dimensions(page.locator('[data-stage-card="local"]'));
+    const [remoteHost]=await dimensions(page.locator('[data-stage-card="publisher-01"]'));
+    assert.ok(Math.abs(localHost.y-remoteHost.y)<=1,c.name+': both hosts sit in one row');
+    assert.ok(Math.abs(localHost.width-remoteHost.width)<=1&&Math.abs(localHost.height-remoteHost.height)<=1,c.name+': the two hosts are the same size');
+    assert.ok(localHost.right<=remoteHost.x+1||remoteHost.right<=localHost.x+1,c.name+': the hosts are side by side, not stacked');
+    await assertFullyVisibleCard(page.locator('[data-stage-card="local"]'),c.name+' host');
+    await assertFullyVisibleCard(page.locator('[data-stage-card="publisher-01"]'),c.name+' co-host');
+    const hostsBand=page.locator('[data-stage-page-band] [aria-live="polite"]');
+    if(await hostsBand.count())assert.match(await hostsBand.textContent(),/^Guests 1 to \d+ of 28$/,c.name+': the Hosts view pages guests');
+    }
+    await assertMediaFollowsDecode(page,c.name+' Hosts view');
+    await evidence(page,'web-'+c.name+'-hosts');
+
+    // Grid: pages with "People 1 to n of 30", buttons, keys and inert pages.
+    await chooseView('Grid');
+    assert.equal(await stage.getAttribute('data-stage-view'),'grid');
+    const pageCount=Number(await stage.getAttribute('data-stage-pages'));
+    assert.ok(pageCount>1,c.name+': 30 people page in Grid');
+    const band=page.locator('[data-stage-page-band] [aria-live="polite"]');
+    assert.equal(await band.getAttribute('aria-atomic'),'true');
+    assert.match(await band.textContent(),/^People 1 to \d+ of 30$/,c.name+': page text');
+    const previous=page.getByRole('button',{name:'Previous page',exact:true}),next=page.getByRole('button',{name:'Next page',exact:true});
+    assert.equal(await previous.isDisabled(),true,c.name+': previous is disabled on page 1, never hidden');
+    assert.equal(Number((await previous.evaluate(el=>getComputedStyle(el).opacity))),0.3,c.name+': a disabled page button is dimmed to 30%');
+    for(const button of [previous,next]) {const [rect]=await dimensions(button);assert.ok(rect.width>=44&&rect.height>=44,c.name+': page buttons are 44px');}
+    const offPageCard=page.locator('[data-stage-card][data-on-page="false"]').first();
+    assert.equal(await offPageCard.getAttribute('inert'),'',c.name+': cards on other pages are inert');
+    assert.equal(await offPageCard.getAttribute('data-video'),'avatar',c.name+': cards on other pages are outside the decode list');
+    await assertMediaFollowsDecode(page,c.name+' Grid page 1');
+    const cards=new Map();for(const key of await page.locator('[data-stage-card]').evaluateAll(els=>els.map(el=>el.dataset.stageCard)))cards.set(key,await page.locator('[data-stage-card="'+key+'"]').elementHandle());
+    await next.click();await tick(page);
+    assert.equal(await stage.getAttribute('data-stage-page'),'1',c.name+': next page advances');
+    assert.match(await band.textContent(),/^People \d+ to \d+ of 30$/);
+    await assertMediaFollowsDecode(page,c.name+' Grid page 2');
+    await stage.focus();await page.keyboard.press('Home');await tick(page);
+    assert.equal(await stage.getAttribute('data-stage-page'),'0',c.name+': Home returns to page 1');
+    await page.keyboard.press('End');await tick(page);
+    assert.equal(await stage.getAttribute('data-stage-page'),String(pageCount-1),c.name+': End reaches the last page');
+    assert.equal(await next.isDisabled(),true,c.name+': next is disabled on the last page');
+    for(const [key,handle] of cards)assert.equal(await handle.evaluate(el=>el.isConnected),true,key+': paging never remounts a card');
+
+    // The last participant is reachable, and a pin brings them to page 1.
     const lastCard=page.locator('[data-stage-card="publisher-29"]');
-    await gallery.focus();await page.keyboard.press('End');await tick(page);
-    assert.equal(await gallery.getAttribute('data-stage-page'),String(pageCount-1),'End reaches the last guest page');
-    await lastCard.scrollIntoViewIfNeeded();await tick(page);
+    for(let turn=0;turn<pageCount&&!(await onPage('publisher-29'));turn++){await page.keyboard.press('ArrowLeft');await tick(page);}
+    assert.equal(await onPage('publisher-29'),true,c.name+': the last participant is on some page');
     await assertFullyVisibleCard(lastCard,c.name+' last participant');
     await evidence(page,'web-'+c.name+'-last-participant');
-    const last=await groupTileAction(page,lastCard,'Focus Participant 29');
-    await assertReachable(last,c.name+' last participant');await last.click();await tick(page);
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'scrolling/focusing cannot detach or recreate remote videos');
-    await assertWebGeometry(page,c,{top:0,height:c.height},false);
-    const focused=page.locator('[data-stage-card="publisher-29"][data-focused="true"]');
-    assert.equal(await focused.count(),1,'clicked participant becomes focused');
-    await assertFullyVisibleCard(focused,c.name+' newly focused participant');
-    await evidence(page,'web-'+c.name+'-focused-participant');
-    // Pinning exposes Reset focus, which must not steal enough height to trap
-    // another thumbnail underneath the sticky featured participant.
-    const nextCard=page.locator('[data-stage-card="publisher-28"]');
-    await nextCard.scrollIntoViewIfNeeded();await tick(page);
-    await assertFullyVisibleCard(nextCard,c.name+' participant after pinning');
-    const next=await groupTileAction(page,nextCard,'Focus Participant 28');
-    await assertReachable(next,c.name+' focus after pinning');
+    const pin=await groupTileAction(page,lastCard,'Pin Participant 29');
+    await assertReachable(pin,c.name+' pin last participant');await pin.click();await tick(page);
     const videoPanel=roomPanel(page,{name:/^Video controls for /});
     if(await videoPanel.count())await videoPanel.getByRole('button',{name:'Close',exact:true}).click();
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'browsing after pinning must preserve media mounts');
-    // A pinned card has an explicit Unpin action. Toggling it and pinning
-    // again changes the view without changing any media ownership.
-    await (await groupTileAction(page,focused,'Unpin Participant 29')).click();await tick(page);
-    assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'unpin restores host view');
-    await lastCard.scrollIntoViewIfNeeded();await tick(page);await (await groupTileAction(page,lastCard,'Focus Participant 29')).click();await tick(page);
-    await assertFullyVisibleCard(focused,c.name+' repinned participant');
-    assert.equal(await page.evaluate(()=>window.fixture.attachments.length),count,'unpin/repin preserves media mounts');
-    await nextCard.scrollIntoViewIfNeeded();await tick(page);
+    assert.equal(await page.locator('[data-stage-card="publisher-29"][data-pinned="true"]').count(),1,c.name+': the pin is recorded on the card');
+    await stage.focus();await page.keyboard.press('Home');await tick(page);
+    assert.equal(await onPage('publisher-29'),true,c.name+': a pinned person comes to page 1');
+    await assertFullyVisibleCard(lastCard,c.name+' pinned participant');
+    await (await groupTileAction(page,lastCard,'Unpin Participant 29')).click();await tick(page);
+    if(await videoPanel.count())await videoPanel.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal(await page.locator('[data-stage-card][data-pinned="true"]').count(),0,c.name+': unpin clears the pin');
+
+    // Leave from the last page down to two people: no stranded empty pages.
+    await stage.focus();await page.keyboard.press('End');await tick(page);
     await page.evaluate(()=>window.fixture.configure({publishers:29}));await tick(page);
     assert.equal(await page.locator('[data-tile]').count(),29,'departed publisher is removed');
-    assert.equal(await page.locator('[data-stage-card="local"][data-focused="true"]').count(),1,'departed focus falls back to the host');
-    await assertFullyVisibleCard(page.locator('[data-stage-card="local"][data-focused="true"]'),c.name+' fallback focus after departure');
-    await page.evaluate(()=>window.fixture.configure({publishers:30}));await tick(page);
-    assert.equal(await page.locator('[data-tile]').count(),30,'new participant joins without duplicates');
-    // Leave from the last guest page all the way back to a two-person call.
-    // The survivor remains mounted and the gallery must not retain blank pages.
-    await gallery.evaluate(el=>{el.scrollLeft=el.scrollWidth;el.dispatchEvent(new Event('scroll'))});await tick(page);
-    await page.evaluate(()=>window.fixture.configure({publishers:2,listeners:0}));await tick(page);
-    assert.equal(await gallery.getAttribute('data-stage-pages'),'1');
-    assert.equal(await gallery.getAttribute('data-stage-page'),'0');
-    assert.equal(await gallery.evaluate(el=>el.scrollLeft),0,'departed final pages reset the scroll offset');
-    const duo=await dimensions(page.locator('[data-stage-card]'));
-    assert.ok(duo[0].bottom<=duo[1].y,'group-to-duo transition restores the vertical stack');
+    await page.evaluate(()=>window.fixture.configure({publishers:2,listeners:0,hostPeer:null}));await tick(page);
+    assert.equal(await stage.getAttribute('data-stage-mode'),'duo',c.name+': two people are a Duo');
+    assert.equal(await page.locator('[data-stage-page-band]').count(),0,c.name+': no page band for two people');
+    await assertMediaFollowsDecode(page,c.name+' duo');
     await page.evaluate(()=>window.fixture.configure({publishers:30,listeners:0}));await tick(page);
-    // A separate default-view capture avoids presenting the intentional
-    // roster-browsing scroll position as the room's initial composition.
-    await page.locator('[data-room-content]').evaluate(el=>{el.scrollTop=0});await tick(page);
+    assert.equal(await page.locator('[data-tile]').count(),30,'new participants join without duplicates');
+    await showRoomTop(page);
     await assertWebGeometry(page,c,{top:0,height:c.height},false);
     assert.deepEqual(errors,[]);
     await evidence(page,'web-'+c.name);
-    console.log('PASS 30-person rendered stage '+c.name+': full last tile visible, focus, stable video mounts, leave fallback, rejoin');
+    console.log('PASS 30-person rendered stage '+c.name+': View menu, two hosts side by side, Grid pages "People 1 to n of 30", page buttons and keys, inert off-page cards, media follows the decode list, pin to page 1, leave to Duo, rejoin');
   } catch(error) {await evidence(page,'FAIL-'+c.name,error);recordFailure(c.name,error)} finally {await context.close()}
   }
 }
@@ -1482,26 +1524,26 @@ async function groupStageCase(browser,url) {
 // call: no backend, no media and no second browser is involved.
 const partyViewports=[
   {name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024},
-  // perPage is how many guests one gallery page holds at that size.
-  {name:'phone',width:390,height:844,perPage:4},{name:'small-phone',width:320,height:568,perPage:2},
-  {name:'phone-landscape',width:844,height:390,perPage:4},{name:'phone-landscape-667',width:667,height:375,perPage:4},
-  {name:'small-phone-landscape',width:568,height:320,perPage:3},
+  {name:'phone',width:390,height:844},{name:'small-phone',width:320,height:568},
+  {name:'phone-landscape',width:844,height:390},{name:'phone-landscape-667',width:667,height:375},
+  {name:'small-phone-landscape',width:568,height:320},
 ];
 const readPartyStage=page=>page.evaluate(()=>{
-  const gallery=document.querySelector('[data-stage-scroll]'),box=gallery.getBoundingClientRect();
+  const stage=document.querySelector('[data-stage-view]'),box=stage.getBoundingClientRect();
   const pager=label=>document.querySelector('[data-room-stage] button[aria-label="'+label+'"]');
-  return {page:Number(gallery.dataset.stagePage),pages:Number(gallery.dataset.stagePages),overflow:gallery.scrollWidth-gallery.clientWidth,
-    box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},previous:pager('Previous guest page')?.disabled,next:pager('Next guest page')?.disabled,
+  return {view:stage.dataset.stageView,mode:stage.dataset.stageMode,page:Number(stage.dataset.stagePage),pages:Number(stage.dataset.stagePages),
+    box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},previous:pager('Previous page')?.disabled,next:pager('Next page')?.disabled,
+    band:document.querySelector('[data-stage-page-band] [aria-live="polite"]')?.textContent||null,
     cards:[...document.querySelectorAll('[data-stage-card]')].map(card=>{
       const r=card.getBoundingClientRect(),name=card.querySelector('[data-tile] span[title]')?.textContent||'';
-      return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,focused:card.dataset.focused==='true',guestPage:card.dataset.guestPage,inert:card.inert,role:card.getAttribute('role'),spoken:card.getAttribute('aria-label')||'',
-        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&!!card.querySelector('button[aria-label="Focus '+name+'"],button[aria-label="Unpin '+name+'"],button[aria-label="Video controls for '+name+'"]'),
+      return {key:card.dataset.stageCard,name,label:name||card.dataset.stageCard,onPage:card.dataset.onPage==='true',inert:card.inert,role:card.getAttribute('role'),spoken:card.getAttribute('aria-label')||'',
+        named:!!name&&card.querySelector('[data-tile] span[title]').title===name&&(card.dataset.stageCard==='local'||!!card.querySelector('button[aria-label="Pin '+name+'"],button[aria-label="Unpin '+name+'"],button[aria-label="Video controls for '+name+'"]')),
         x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};
     })};
 });
 async function turnGuestPage(page,label,target) {
   await page.locator('[data-room-stage]').getByRole('button',{name:label,exact:true}).click();
-  await page.waitForFunction(target=>{const gallery=document.querySelector('[data-stage-scroll]');return gallery.dataset.stagePage===String(target)&&Math.abs(gallery.scrollLeft-target*gallery.clientWidth)<=1},target);
+  await page.waitForFunction(target=>document.querySelector('[data-stage-view]').dataset.stagePage===String(target),target);
 }
 // Room content may still scroll for extras such as a listener row; resetting it
 // keeps every check on the room's opening composition. The frames let the
@@ -1515,16 +1557,23 @@ async function assertNoVerticalScroll(page,c,context) {
   assert.ok(scroll.content<=1,context+': the room content fits '+c.width+'x'+c.height+' without scrolling, overflow '+scroll.content+'px');
   assert.ok(scroll.page<=1,context+': the page does not scroll at '+c.width+'x'+c.height+', overflow '+scroll.page+'px');
 }
-// people[0] is the host. Checks the stage holds exactly these people, laid out
-// on one page (tablet and up) or in whole pages that reach everyone (phone),
-// and that the dock is clear of them.
+// people[0] is the host. Checks the stage holds exactly these people in the
+// Hosts view (layout module): the host in the host row on every page, the
+// guests in pages that reach everyone once, and the dock clear of them.
 async function assertPartyStage(page,c,context,people) {
   const inside=(r,b)=>r.x>=b.left-1&&r.right<=b.right+1&&r.y>=b.top-1&&r.bottom<=b.bottom+1;
   const apart=(r,b)=>Math.min(r.right,b.right)-Math.max(r.x,b.left)<=1||Math.min(r.bottom,b.bottom)-Math.max(r.y,b.top)<=1;
   const guests=people.slice(1).map(person=>person.key).sort();
   // A roster that never settles is reported by the comparison below, with the tiles it left.
-  await page.waitForFunction(count=>document.querySelectorAll('[data-tile]').length===count&&document.querySelector('[data-stage-scroll]').dataset.stagePage==='0',people.length).catch(()=>{});await tick(page);
+  await page.waitForFunction(count=>document.querySelectorAll('[data-tile]').length===count,people.length).catch(()=>{});await tick(page);
   let stage=await readPartyStage(page);
+  if(stage.view!=='stage') {
+    await page.getByRole('button',{name:/^View: /}).click();
+    await page.getByRole('menuitemradio',{name:'Hosts',exact:true}).click();await tick(page);
+  }
+  if(stage.page!==0&&stage.pages>1){await page.locator('[data-stage-view]').focus();await page.keyboard.press('Home');await tick(page);}
+  stage=await readPartyStage(page);
+  assert.equal(stage.view,'stage',context+': the Hosts view is on');
   assert.deepEqual(stage.cards.map(card=>card.key).sort(),people.map(person=>person.key).sort(),context+': one tile per person, none stale and none duplicated');
   for(const person of people) {
     const card=stage.cards.find(card=>card.key===person.key);
@@ -1534,53 +1583,36 @@ async function assertPartyStage(page,c,context,people) {
     assert.ok(card.spoken.startsWith(person.name),context+': the tile announces '+person.name+', got "'+card.spoken+'"');
     assert.equal(card.spoken.endsWith(', host'),person===people[0],context+': only the host tile announces the host role, got "'+card.spoken+'"');
   }
-  assert.deepEqual(stage.cards.filter(card=>card.focused).map(card=>card.key),[people[0].key],context+': the host, and only the host, leads the stage');
-  if(!c.perPage) {
-    assert.equal(stage.pages,1,context+': everyone fits one page');
-    assert.ok(stage.overflow<=1,context+': the stage does not scroll sideways');
-    // The row keeps the guest count so the host tile holds its size; with nowhere to page, it offers no arrows.
-    assert.deepEqual([stage.previous,stage.next],[undefined,undefined],context+': a single page offers no page control');
-    assert.ok(await page.locator('[data-room-stage]').getByText(new RegExp(' '+(people.length-1)+' guests$')).count()>=1,context+': the guest count stays');
-    assert.equal(await page.locator('[data-room-stage]').getByText('Swipe or use ← →',{exact:true}).count(),0,context+': no paging hint on a single page');
-    for(const card of stage.cards) {
-      assert.ok(inside(card,stage.box),context+': '+card.name+' is inside the stage '+JSON.stringify({card,stage:stage.box}));
-      assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
-      assert.equal(card.inert,false,context+': '+card.name+' is reachable');
+  const pages=Math.max(1,stage.pages),forward=[];
+  const shownOn=async index=>{
+    stage=await readPartyStage(page);
+    // A stage too short for a host row and 44 pt guests falls back to Grid,
+    // where the host leads page 1 only.
+    const grid=stage.mode==='grid';
+    const host=stage.cards.find(card=>card.key===people[0].key);
+    const shown=stage.cards.filter(card=>card.onPage&&card.key!==people[0].key);
+    if(!grid||index===0)assert.ok(host.onPage&&inside(host,stage.box),context+': the host is on stage on page '+(index+1));
+    for(const card of shown) {
+      assert.ok(inside(card,stage.box),context+': '+card.name+' is inside the stage on page '+(index+1));
+      assert.equal(card.inert,false,context+': '+card.name+' is reachable on its own page');
+      assert.ok(card.width>=44&&card.height>=44,context+': '+card.name+' holds a 44px control, got '+card.width+'x'+card.height);
     }
-    assertNoOverlap(stage.cards,context+' tiles');
-  } else {
-    const pages=Math.ceil(guests.length/c.perPage),forward=[];
-    assert.equal(stage.pages,pages,context+': '+guests.length+' guests page '+c.perPage+' at a time');
-    const shownOn=async index=>{
-      stage=await readPartyStage(page);
-      const host=stage.cards.find(card=>card.focused),shown=stage.cards.filter(card=>!card.focused&&inside(card,stage.box));
-      for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.ok(apart(card,stage.box),context+': '+card.name+' is cut by the edge of page '+(index+1));
-      assert.equal(shown.length,Math.min(c.perPage,guests.length-index*c.perPage),context+': guests on page '+(index+1));
-      for(const card of shown) {
-        assert.equal(card.inert,false,context+': '+card.name+' is reachable on its own page');
-        assert.equal(card.guestPage,String(index),context+': '+card.name+' is announced on the page it is drawn on');
-        // WS-2: a phone stage (under 700 wide, compact clamp: portrait or square
-        // tiles) or a landscape phone follows the stage's clamp, and each tile
-        // holds a 44px control (room-fit.test.ts; 10-feature-decisions.md WS-2
-        // row 1). Wider, taller stages keep the 140px floor.
-        if(stage.box.right-stage.box.left<700||(c.width>c.height&&c.height<=430))assert.ok(card.width>=44&&card.height>=44,context+': '+card.name+' holds a 44px control, got '+card.width+'x'+card.height);
-        else assert.ok(card.width>=140,context+': '+card.name+' is at least 140px wide, got '+card.width);
-      }
-      for(const card of stage.cards.filter(card=>!card.focused&&!shown.includes(card)))assert.equal(card.inert,true,context+': '+card.name+' is inert while off the page');
-      assert.ok(inside(host,stage.box),context+': the host stays on page '+(index+1));
-      assertNoOverlap([host,...shown],context+' page '+(index+1));
+    for(const card of stage.cards.filter(card=>!card.onPage))assert.equal(card.inert,true,context+': '+card.name+' is inert while off the page');
+    assertNoOverlap(host.onPage?[host,...shown]:shown,context+' page '+(index+1));
+    if(pages>1) {
       assert.deepEqual([stage.previous,stage.next],[index===0,index===pages-1],context+': page controls on page '+(index+1));
-      return shown.map(card=>card.key).sort();
-    };
-    for(let index=0;index<pages;index++) {
-      if(index)await turnGuestPage(page,'Next guest page',index);
-      forward.push(await shownOn(index));
-    }
-    assert.deepEqual(forward.flat().sort(),guests,context+': paging forward reaches every guest exactly once');
-    for(let index=pages-2;index>=0;index--) {
-      await turnGuestPage(page,'Previous guest page',index);
-      assert.deepEqual(await shownOn(index),forward[index],context+': paging back shows the same guests on page '+(index+1));
-    }
+      assert.match(stage.band,grid?new RegExp('^People \\d+ to \\d+ of '+people.length+'$'):new RegExp('^Guests \\d+ to \\d+ of '+guests.length+'$'),context+': page text on page '+(index+1)+', got '+stage.band);
+    } else assert.deepEqual([stage.previous,stage.next],[undefined,undefined],context+': a single page offers no page control');
+    return shown.map(card=>card.key).sort();
+  };
+  for(let index=0;index<pages;index++) {
+    if(index)await turnGuestPage(page,'Next page',index);
+    forward.push(await shownOn(index));
+  }
+  assert.deepEqual(forward.flat().sort(),guests,context+': paging forward reaches every guest exactly once');
+  for(let index=pages-2;index>=0;index--) {
+    await turnGuestPage(page,'Previous page',index);
+    assert.deepEqual(await shownOn(index),forward[index],context+': paging back shows the same guests on page '+(index+1));
   }
   await showRoomTop(page);
   await assertNoVerticalScroll(page,c,context);
@@ -1653,14 +1685,16 @@ async function partyOfSevenCases(browser,url) {
       await configure({hands:[raiser.id]});
       await page.waitForFunction(()=>document.querySelector('[data-tile] [aria-label$=" raised their hand"]'));
       assert.deepEqual(await raisedTiles(),[[raiser.id,raisedLabel]],name+': the hand shows on that guest’s tile and on nobody else’s');
-      const raiserPage=Number(await page.locator('[data-stage-card="'+raiser.id+'"]').getAttribute('data-guest-page'));
-      for(let index=1;index<=raiserPage;index++)await turnGuestPage(page,'Next guest page',index);
+      // A raised hand moves its guest up the order (room-order.ts); page to them if needed.
+      const raiserCard=page.locator('[data-stage-card="'+raiser.id+'"]');
+      let raiserPage=0;
+      while(await raiserCard.getAttribute('data-on-page')!=='true'){raiserPage++;await turnGuestPage(page,'Next page',raiserPage);}
       const mark=page.getByRole('img',{name:raisedLabel,exact:true});
       assert.equal(await mark.count(),1,name+': the raised hand is exposed once its tile is on the page');
       const [markBox]=await dimensions(mark),[raiserTile]=await dimensions(page.locator('[data-tile="'+raiser.id+'"]'));
       assertContained([markBox],{left:raiserTile.x,right:raiserTile.right,top:raiserTile.y,bottom:raiserTile.bottom},name+' raised hand inside its tile');
       await evidence(page,'web-'+name+'-raised-hand');
-      for(let index=raiserPage-1;index>=0;index--)await turnGuestPage(page,'Previous guest page',index);
+      for(let index=raiserPage-1;index>=0;index--)await turnGuestPage(page,'Previous page',index);
       await showRoomTop(page);
       if(seat==='host') {
         if(phone) await page.getByRole('button',{name:'Review 1 raised hand',exact:true}).click();
@@ -1711,17 +1745,20 @@ async function partyOfSevenCases(browser,url) {
       const leaver=others[2],leaverPath='fixture/'+leaver.id;
       const mounts=()=>page.evaluate(path=>({steady:window.fixture.attachments.filter(entry=>entry.peer!==path).length,theirs:window.fixture.attachments.filter(entry=>entry.peer===path).map(entry=>entry.attached)}),leaverPath);
       const before=await mounts();
-      assert.deepEqual(before.theirs,[true],name+': the guest’s media is attached once before they leave');
+      // Paging attaches and detaches video by the decode list, so the checks
+      // here are the leaver's last state and that media matches the decode list.
+      await assertMediaFollowsDecode(page,name+' before a guest leaves');
       await page.evaluate(id=>{window.fixture.departed=[id];window.fixture.configure({})},leaver.id);
+      assert.equal((await mounts()).theirs.at(-1)??false,false,name+': a guest who leaves has no attached media');
       await assertPartyStage(page,c,name+' six after '+leaver.name+' leaves',without(leaver.id));
       await headcount(6);
       await evidence(page,'web-'+name+'-six');
       await page.evaluate(()=>{window.fixture.departed=[];window.fixture.configure({})});
       await assertPartyStage(page,c,name+' seven after '+leaver.name+' rejoins',people);
       await headcount(7);
-      const after=await mounts();
-      assert.equal(after.steady,before.steady,name+': nobody else’s media is torn down by a leave or a rejoin');
-      assert.deepEqual(after.theirs,[true,false,true],name+': the returning guest is detached once and attached once');
+      await assertMediaFollowsDecode(page,name+' after a guest rejoins');
+      if(await page.locator('[data-stage-card="'+leaver.id+'"][data-video="decoded"]').count())assert.equal((await mounts()).theirs.at(-1),true,name+': the returning guest, on the page, plays again');
+      void before;
 
       if(seat==='host') {
         // 6. Host actions: mute one guest, remove one guest, mute everyone.
@@ -1799,7 +1836,7 @@ async function partyOfSevenCases(browser,url) {
       }
       assert.deepEqual(errors,[],name+' runtime errors');
       assert.deepEqual(unexpectedRequests,[],name+' must not access live endpoints');
-      console.log('PASS host plus six '+c.name+' '+seat+' seat: '+(c.perPage?'guests paged '+c.perPage+' at a time, each reached once':'seven tiles on one page')+', roster of seven with one host, raised hand, chat from all seven, leave and rejoin, '
+      console.log('PASS host plus six '+c.name+' '+seat+' seat: '+'Hosts view with guests paged, each reached once'+', roster of seven with one host, raised hand, chat from all seven, leave and rejoin, '
         +(seat==='host'?'mute, confirmed removal to six, confirmed mute-everyone, end-for-everyone prompt':'no host controls, report, leave to the Lynks list')+', dock clear');
     } catch(error) {await evidence(page,'FAIL-'+name,error);recordFailure(name,error)} finally {await context.close()}
   }
@@ -1810,7 +1847,7 @@ async function nativeCases(browser,url) {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','native');
     try {
       await page.evaluate(()=>window.fixture.configure({role:'host',publishers:1}));await tick(page);
-      const share=page.getByRole('button',{name:'Share room link',exact:true});
+      const share=page.getByRole('button',{name:'Share link',exact:true});
       await share.click();
       assert.ok(await page.evaluate(()=>window.fixture.actions.includes('solo-share')),'solo host can share from the stage');
       await page.evaluate(()=>window.fixture.configure({role:'participant'}));await tick(page);
@@ -1825,10 +1862,28 @@ async function nativeCases(browser,url) {
       assert.ok(stageRect.height>0&&stageRect.bottom<=dockRect.y+1,c.name+': measured native stage stays above dock');
       const nativeMounts=await page.evaluate(()=>window.fixture.nativeMounts.length);
       assert.ok(nativeMounts>=30,'real native stage must mount every media boundary');
-      const last=page.getByTestId('native-tile-publisher-19');
-      await last.scrollIntoViewIfNeeded();await tick(page);
-      await assertFullyVisibleCard(last,c.name+' native last participant');
-      assert.equal(await page.evaluate(()=>window.fixture.nativeMounts.length),nativeMounts,'native crowd scrolling must not remount media tiles');
+      // The stage pages its people (layout module): choose Grid, then page to
+      // the last participant. Paging moves boxes and never remounts media.
+      // The app is portrait-locked (apps/mobile/app.config.js orientation
+      // "portrait"), so a landscape phone stage never reaches the app. There
+      // the stage is too short for the View row and a tile; the room still
+      // renders and the dock stays clear, which the checks below cover.
+      const nativeLandscapePhone=c.width>c.height&&c.height<=500;
+      const viewControl=page.getByRole('button',{name:/^View: /});
+      assert.equal(await viewControl.count(),nativeLandscapePhone?0:1,c.name+': the View control shows when the stage has room for it');
+      if(!nativeLandscapePhone) {
+        await viewControl.click();await tick(page);
+        await page.getByRole('radio',{name:'Grid',exact:true}).click();await tick(page);
+        const last=page.getByTestId('native-tile-publisher-19');
+        const next=page.getByRole('button',{name:'Next page',exact:true});
+        for(let turn=0;turn<30&&(await dimensions(last))[0].width<=1;turn++){
+          assert.equal(await next.count(),1,c.name+': a page band appears while someone is off the page');
+          await next.click();await tick(page);
+        }
+        await assertFullyVisibleCard(last,c.name+' native last participant');
+        assert.match(await page.getByTestId('lynk-native-page-text').textContent(),/^People \d+ to \d+ of 30$/,c.name+': page text');
+      }
+      assert.equal(await page.evaluate(()=>window.fixture.nativeMounts.length),nativeMounts,'native paging must not remount media tiles');
       const buttons=page.locator('[data-native-room] [role="button"]');
       const insets={...zeroInsets,...c.insets};
       const bounds={left:insets.left,right:c.width-insets.right,top:insets.top,bottom:c.height-insets.bottom};

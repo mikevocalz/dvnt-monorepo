@@ -3,7 +3,7 @@
 // The web-only package name pins the patched React SDK and its own client.
 // The native SDK has a different version and may occupy the workspace root.
 import { FishjamClient, FishjamProvider, useConnection, usePeers, useVAD, Variant, type PeerId } from "@dvnt/fishjam-web-sdk";
-import { decodeQualityPlan, variantForPeer } from "@dvnt/app/features/sneaky-lynk/ui/web/stage-wiring";
+import { decodeQualityPlan, variantForPeer } from "../../features/sneaky-lynk/ui/web/stage-wiring";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseLynkBroadcastResult } from "./useLynkBroadcast.web";
 import type { AudioOutputRouter } from "./audio-output-router";

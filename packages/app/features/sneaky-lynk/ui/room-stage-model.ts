@@ -126,8 +126,10 @@ export function buildStageModel(input: StageModelInput): StageModel {
  * Page band text: Grid "People 1 to 8 of 50", Hosts view "Guests 1 to 6 of 48"
  * (07-handoff section 6).
  */
-export function pageText(pages: PageInfo, view: ViewName): string {
-  const noun = view === "stage" ? "Guests" : "People";
+export function pageText(pages: PageInfo, mode: ViewName | LayoutOutput["mode"]): string {
+  // By the mode laid out, not the view chosen: a Hosts view too short for its
+  // host row falls back to Grid, which pages everyone.
+  const noun = mode === "stage" ? "Guests" : "People";
   return `${noun} ${pages.first} to ${pages.last} of ${pages.total}`;
 }
 

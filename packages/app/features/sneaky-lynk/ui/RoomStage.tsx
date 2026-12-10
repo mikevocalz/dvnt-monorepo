@@ -57,6 +57,10 @@ export const RoomStage = memo(function RoomStage(props: RoomStageProps) {
 
 /** How often speech holds are re-read; they expire with time, not events. */
 const SPEECH_TICK_MS = 250;
+/** Row above the tiles for the View control: a 44 pt button and a 4 pt gap. */
+const VIEW_BAR_HEIGHT = 48;
+/** Smallest stage that keeps the View row: the row, a 44 pt page band and a 96 pt tile. */
+const VIEW_BAR_MIN_STAGE = VIEW_BAR_HEIGHT + 52 + 96;
 
 function useSpeechHold(speaking: ReadonlySet<string>, present: readonly string[], selfId: string, fallback: string | null) {
   const speechRef = useRef<SpeechState>(EMPTY_SPEECH);
@@ -142,9 +146,15 @@ function RoomStageLayout({
   const held = useSpeechHold(speakingIds, presentIds, selfId, fallbackHost);
 
   const sideInsets = (insets?.left || 0) + (insets?.right || 0);
+  // The View control gets its own row above the tiles, so it never covers a
+  // tile or the page band, however short the stage.
+  // A stage too short for that row and a tile (only a landscape phone, and the
+  // app is portrait-locked) keeps the tiles and the page band instead.
+  const fullHeight = measured?.height ?? (stageHeight > 0 ? stageHeight : Math.max(0, screenHeight - 280));
+  const viewBar = onViewChange && participants.length > 2 && fullHeight >= VIEW_BAR_MIN_STAGE ? VIEW_BAR_HEIGHT : 0;
   const stage = {
     width: Math.max(0, (measured?.width ?? screenWidth) - sideInsets),
-    height: measured?.height ?? (stageHeight > 0 ? stageHeight : Math.max(0, screenHeight - 280)),
+    height: Math.max(0, fullHeight - viewBar),
   };
   const orderRef = useRef<StableOrder | null>(null);
   const viewRef = useRef<ViewName | null>(null);
@@ -188,7 +198,7 @@ function RoomStageLayout({
     if (page > pageCount - 1) onPageChange?.(Math.max(0, pageCount - 1));
   }, [page, pageCount, onPageChange]);
 
-  const pageLabel = layout.pages ? pageText(layout.pages, view) : null;
+  const pageLabel = layout.pages ? pageText(layout.pages, layout.mode) : null;
   useEffect(() => {
     // Android reads the live region; iOS needs one announcement per change.
     if (pageLabel && Platform?.OS === "ios") AccessibilityInfo?.announceForAccessibility?.(pageLabel);
@@ -211,6 +221,39 @@ function RoomStageLayout({
       }}
       style={[styles.root, { paddingLeft: insets?.left || 0, paddingRight: insets?.right || 0 }]}
     >
+      {onViewChange && viewBar > 0 ? (
+        <View style={[styles.viewControl, { width: stage.width }]} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View: ${VIEW_LABELS[view]}`}
+            accessibilityState={{ expanded: viewMenuOpen }}
+            onPress={() => setViewMenuOpen((open) => !open)}
+            style={styles.viewButton}
+          >
+            <Text style={styles.viewButtonText}>View: {VIEW_LABELS[view]}</Text>
+          </Pressable>
+          {viewMenuOpen ? (
+            <View accessibilityRole="radiogroup" style={styles.viewMenu}>
+              {(["stage", "speaker", "grid"] as const).map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityLabel={VIEW_LABELS[option]}
+                  accessibilityState={{ checked: option === view }}
+                  onPress={() => {
+                    setViewMenuOpen(false);
+                    onViewChange(option);
+                  }}
+                  style={styles.viewRow}
+                >
+                  <Text style={[styles.viewRowText, option === view ? styles.viewRowChecked : null]}>{VIEW_LABELS[option]}</Text>
+                </Pressable>
+              ))}
+              {model.viewSource === "host" ? <Text style={styles.viewSubtitle}>The host chose this view</Text> : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       <View testID="lynk-native-participants" style={{ width: stage.width, height: stage.height }}>
         {participants.map((participant) => {
           const tile = boxes.get(participant.id);
@@ -308,40 +351,6 @@ function RoomStageLayout({
             ) : null}
           </View>
         ) : null}
-
-        {onViewChange && participants.length > 2 ? (
-          <View style={styles.viewControl} pointerEvents="box-none">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`View: ${VIEW_LABELS[view]}`}
-              accessibilityState={{ expanded: viewMenuOpen }}
-              onPress={() => setViewMenuOpen((open) => !open)}
-              style={styles.viewButton}
-            >
-              <Text style={styles.viewButtonText}>View: {VIEW_LABELS[view]}</Text>
-            </Pressable>
-            {viewMenuOpen ? (
-              <View accessibilityRole="radiogroup" style={styles.viewMenu}>
-                {(["stage", "speaker", "grid"] as const).map((option) => (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityLabel={VIEW_LABELS[option]}
-                    accessibilityState={{ checked: option === view }}
-                    onPress={() => {
-                      setViewMenuOpen(false);
-                      onViewChange(option);
-                    }}
-                    style={styles.viewRow}
-                  >
-                    <Text style={[styles.viewRowText, option === view ? styles.viewRowChecked : null]}>{VIEW_LABELS[option]}</Text>
-                  </Pressable>
-                ))}
-                {model.viewSource === "host" ? <Text style={styles.viewSubtitle}>The host chose this view</Text> : null}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -380,10 +389,10 @@ const styles = StyleSheet.create({
   emptyTitle: { color: "rgba(255,255,255,0.72)", fontSize: 13, fontWeight: "600" },
   shareButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#252631" },
   shareText: { color: "#fff", fontSize: 14, fontWeight: "600" },
-  viewControl: { position: "absolute", top: 4, right: 4, alignItems: "flex-end", zIndex: 40 },
+  viewControl: { height: VIEW_BAR_HEIGHT, alignItems: "flex-end", zIndex: 40 },
   viewButton: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, borderRadius: 22, justifyContent: "center", backgroundColor: "rgba(8,10,18,0.72)" },
   viewButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600" },
-  viewMenu: { marginTop: 4, borderRadius: 16, backgroundColor: "#0D1019", paddingVertical: 4, minWidth: 160 },
+  viewMenu: { position: "absolute", top: 46, right: 0, borderRadius: 16, backgroundColor: "#0D1019", paddingVertical: 4, minWidth: 160 },
   viewRow: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
   viewRowText: { color: "#FFFFFF", fontSize: 15 },
   viewRowChecked: { color: "#379ED8", fontWeight: "700" },

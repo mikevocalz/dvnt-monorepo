@@ -493,6 +493,8 @@ function layoutGrid(ctx: Context): Placement {
     const page = pageShape(ctx.shape, ctx.viewer.density);
     shape = count > page.cols * page.rows ? page : bestRegularShape(count, page, ctx.stage, ctx.clamp);
   }
+  // Short stages (a landscape phone) page fewer tiles rather than draw any under 44 pt.
+  shape = fitGuestShape(shape, { x: 0, y: 0, width, height }, count, ctx.clamp);
   const perPage = shape.cols * shape.rows;
   const pages = paginate(shown, perPage, ctx.selfId);
   const { info, current } = pageInfo(pages, ctx.viewer.page);
@@ -615,6 +617,32 @@ function hostRowBoxes(ctx: Context, ids: readonly string[], row: Box): Box[] {
   return placeGrid(ids, 4, 1, size, row);
 }
 
+/** Smallest Grid or Hosts-view guest tile side: one 44 pt touch target (07-handoff section 13). */
+export const MIN_GUEST_TILE = 44;
+
+/**
+ * Drop rows, then columns, from the guest page shape until each cell holds a
+ * 44 pt target. Only short stages (a landscape phone) ever shrink: the
+ * planned shapes already clear it everywhere else. Never below 1 x 1.
+ */
+function fitGuestShape<T extends { cols: number; rows: number }>(
+  shape: T,
+  area: Box,
+  guestCount: number,
+  clamp: AspectClamp,
+): T {
+  let { cols, rows } = shape;
+  const fits = (c: number, r: number) => {
+    const paged = guestCount > c * r;
+    const height = paged ? area.height - PAGE_BAND : area.height;
+    const size = clampSize(cellLength(area.width, c), cellLength(height, r), clamp);
+    return size.width >= MIN_GUEST_TILE && size.height >= MIN_GUEST_TILE;
+  };
+  while (!fits(cols, rows) && rows > 1) rows -= 1;
+  while (!fits(cols, rows) && cols > 1) cols -= 1;
+  return cols === shape.cols && rows === shape.rows ? shape : { ...shape, cols, rows };
+}
+
 function layoutHosts(ctx: Context): Placement {
   const { width, height } = ctx.stage;
   const rowMembers = [...ctx.hosts, ...ctx.spotlight].slice(0, HOST_ROW_LIMIT);
@@ -644,7 +672,7 @@ function layoutHosts(ctx: Context): Placement {
     const size = clampSize(cellLength(fullArea.width, 2), fullArea.height, ctx.clamp);
     guestBoxes = placeGrid(guests, 2, 1, size, fullArea);
   } else if (guests.length > 2) {
-    const shape = guestPageShape(ctx.shape, width);
+    const shape = fitGuestShape(guestPageShape(ctx.shape, width), fullArea, guests.length, ctx.clamp);
     pages = paginate(guests, shape.cols * shape.rows, ctx.selfId);
     const paged = pageInfo(pages, ctx.viewer.page);
     info = paged.info;
@@ -653,6 +681,9 @@ function layoutHosts(ctx: Context): Placement {
     const size = clampSize(cellLength(area.width, shape.cols), cellLength(area.height, shape.rows), ctx.clamp);
     guestBoxes = placeGrid(onPage, shape.cols, shape.rows, size, area);
   }
+  // A stage too short for a host row and 44 pt guests (a landscape phone)
+  // lays everyone out in the Grid instead, hosts first.
+  if (guestBoxes.some((box) => box.width < MIN_GUEST_TILE || box.height < MIN_GUEST_TILE)) return layoutGrid(ctx);
   const guestLayer: SimulcastLayer = onPage.length >= HOSTS_LOW_LAYER_MIN_GUESTS ? "low" : "medium";
   const rowSet = new Set(rowIds);
   return {

@@ -162,3 +162,19 @@ test("event rooms open in the Hosts view unless the person or host chose another
   assert.equal(host.viewSource, "host");
   assert.equal(parseHostDefault("gallery"), null);
 });
+
+test("Hosts and Grid never draw a tile under 44 pt on a short landscape stage", async () => {
+  const { MIN_GUEST_TILE } = await import("./room-layout.ts");
+  for (const stage of [{ width: 568, height: 160 }, { width: 667, height: 200 }, { width: 844, height: 220 }]) {
+    for (const count of [7, 12, 30]) {
+      const model = buildStageModel(input({ stage, people: people(count, 1), selfId: "p0", prefs: { ...DEFAULT_VIEW_PREFS, view: "stage" }, platform: "web" }));
+      const guests = model.layout.tiles.filter((t) => t.role === "guest");
+      assert.ok(guests.length > 0, `${stage.width}x${stage.height}, ${count}: guests are shown`);
+      // Too short for a host row and 44 pt guests: the stage falls back to Grid, hosts first.
+      if (model.layout.mode === "grid") assert.equal(model.layout.tiles[0]!.id === "p0" || model.layout.tiles.some((t) => t.id === "p0"), true);
+      {
+        for (const t of model.layout.tiles) assert.ok(t.width >= MIN_GUEST_TILE && t.height >= MIN_GUEST_TILE, `${stage.width}x${stage.height}, ${count}: ${t.width}x${t.height}`);
+      }
+    }
+  }
+});

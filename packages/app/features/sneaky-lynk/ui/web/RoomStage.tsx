@@ -274,6 +274,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
               data-stage-card={tile.key}
               data-on-page={spot.onPage ? "true" : "false"}
               data-video={decoded ? "decoded" : "avatar"}
+              data-pinned={pinned ? "true" : undefined}
               inert={spot.onPage ? undefined : true}
               aria-hidden={spot.onPage ? undefined : true}
               className={`overflow-hidden bg-[#0b0d14] ${spot.onPage ? RADIUS_CLASS[spot.radius] : ""}`}
@@ -294,7 +295,15 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
                     aria-pressed={pinned}
                     aria-describedby={helpId}
                     title={pinned ? "Unpin" : "Pin · only for you"}
-                    onClick={() => togglePin(tile.key, PIN_LIMIT.web)}
+                    onClick={() => {
+                      togglePin(tile.key, PIN_LIMIT.web);
+                      // Pinning from the docked controls panel closes it and
+                      // gives keyboard focus back to the stage, not the body.
+                      if (videoPanelKey) {
+                        onVideoPanelChange?.(null);
+                        requestAnimationFrame(() => stageRef.current?.focus({ preventScroll: true }));
+                      }
+                    }}
                     className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${pinned ? "border-[#379ED8]/50 bg-[#06070D]/90 px-2.5 text-[#379ED8]" : `border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
                   >
                     {pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
@@ -337,7 +346,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
             <span aria-live="polite" aria-atomic="true" className="min-w-0 truncate text-center text-xs tabular-nums text-white/70">
-              {pageText(pages, view)}
+              {pageText(pages, layout.mode)}
             </span>
             <button type="button" aria-label="Next page" disabled={currentPage >= pageCount - 1} onClick={() => goToPage(currentPage + 1)}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8]">
