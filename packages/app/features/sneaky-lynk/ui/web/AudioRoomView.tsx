@@ -1,26 +1,13 @@
 "use client";
 
 /**
- * Sneaky Lynk, audio-only preview (web). Presentation only.
- *
- * Renders inside `RoomInner`, below the Fishjam conference that owns the
- * session. Remote audio plays from the conference's own <audio> elements
- * (lib/lynk/FishjamConference.web.tsx), never from a tile, so this view can
- * replace the stage without touching who is heard. Every action is a handler
- * `RoomInner` already had: toggleMic, toggleHand, the chat panel, and
- * requestLeave, which already asks a host before ending the Lynk.
- *
- * Layout follows the brief's anchors: Irwan Aditama's room screen for the
- * hierarchy (bigger people on stage, a denser audience, the speak control
- * docked wide on the left) and X Spaces for the interaction (role under every
- * name, the request state in the same slot, Leave always in reach). Colours
- * are the Sneaky Lynk web room's own (room.web.tsx, room-panels.tsx): #379ED8
- * accent, #090b15 dock, signal red to leave, magenta for raised hands, gold
- * for a host-held mute. Copy follows docs/04-glossary.md.
+ * Audio Lynk presentation. The room still owns admission, roles and mic
+ * intent; Fishjam still owns playback. Tiles never open or play devices.
  */
-
-import { useMemo, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { AudioLines, Hand, LogOut, MessageCircle, Mic, MicOff, PhoneOff, Users } from "lucide-react";
+
+import { createGradientFlowAnimation, createGradientFlowKeyframes, createGradientFlowStyles } from "@dvnt/app/components/create-gradient.web";
 
 import { SquareAvatar } from "./room-panels";
 import { ReactionsPicker, type Tile } from "./room-stage";
@@ -28,67 +15,131 @@ import { audioDock, orderOnStage, peopleCount, type AudioDockInput } from "../au
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]";
 
-// ── On stage and listening ─────────────────────────────────────────────────
+const STAGE_STYLE = `
+${createGradientFlowKeyframes}
+@keyframes dvntAudioArrival {
+  from { opacity: 0; transform: translateY(5px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dvntAudioVoice {
+  0%, 100% { transform: scaleY(.52); }
+  50% { transform: scaleY(1); }
+}
+.lynk-audio-tile { animation: dvntAudioArrival 220ms cubic-bezier(.22,1,.36,1) both; }
+.lynk-audio-photo { width: var(--lynk-avatar-size); height: var(--lynk-avatar-size); }
+.lynk-audio-photo > :first-child {
+  width: 100% !important;
+  height: 100% !important;
+  font-size: calc(var(--lynk-avatar-size) * .39) !important;
+}
+.lynk-audio-host-frame {
+  ${createGradientFlowStyles}
+  animation: ${createGradientFlowAnimation};
+  box-shadow: 0 0 17px rgba(138,64,207,.28);
+}
+.lynk-audio-voice-outline {
+  opacity: 0;
+  outline: 2px solid #9DEBFF;
+  outline-offset: 3px;
+  transition: opacity 130ms ease-out;
+}
+[data-speaking="true"] .lynk-audio-voice-outline { opacity: 1; }
+.lynk-audio-meter > span { animation: dvntAudioVoice 680ms ease-in-out infinite; }
+.lynk-audio-meter > span:nth-child(2) { animation-delay: -220ms; }
+.lynk-audio-meter > span:nth-child(3) { animation-delay: -400ms; }
+.lynk-audio-room-stage { container-type: inline-size; }
+.lynk-audio-tile[data-audio-role="host"],
+.lynk-audio-tile[data-audio-role="co-host"] { --lynk-avatar-size: 70px; width: 92px; }
+.lynk-audio-tile[data-audio-role="speaker"] { --lynk-avatar-size: 58px; width: 82px; }
+.lynk-audio-tile[data-audio-role="listener"] { --lynk-avatar-size: 44px; width: 63px; }
+@container (min-width: 380px) {
+  .lynk-audio-tile[data-audio-role="host"],
+  .lynk-audio-tile[data-audio-role="co-host"] { --lynk-avatar-size: 82px; width: 104px; }
+  .lynk-audio-tile[data-audio-role="speaker"] { --lynk-avatar-size: 68px; width: 92px; }
+  .lynk-audio-tile[data-audio-role="listener"] { --lynk-avatar-size: 48px; width: 68px; }
+}
+@container (min-width: 620px) {
+  .lynk-audio-tile[data-audio-role="host"],
+  .lynk-audio-tile[data-audio-role="co-host"] { --lynk-avatar-size: 92px; width: 120px; }
+  .lynk-audio-tile[data-audio-role="speaker"] { --lynk-avatar-size: 74px; width: 104px; }
+  .lynk-audio-tile[data-audio-role="listener"] { --lynk-avatar-size: 52px; width: 76px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lynk-audio-tile, .lynk-audio-host-frame, .lynk-audio-meter > span { animation: none; }
+  .lynk-audio-voice-outline { transition: none; }
+}
+@media (forced-colors: active) {
+  .lynk-audio-host-frame { outline: 1px solid ButtonText; }
+  .lynk-audio-voice-outline { outline-color: Highlight; }
+  .lynk-audio-meter > span { background: ButtonText; forced-color-adjust: none; }
+}
+`;
+
+function SpeakingMeter() {
+  return (
+    <span data-lynk-audio-meter aria-hidden="true" className="lynk-audio-meter flex h-3 items-center gap-[2px]">
+      <span className="h-[7px] w-[2px] rounded-full bg-current" />
+      <span className="h-3 w-[2px] rounded-full bg-current" />
+      <span className="h-[9px] w-[2px] rounded-full bg-current" />
+    </span>
+  );
+}
 
 function Speaker({ tile }: { tile: Tile }) {
-  const speaking = !!tile.isSpeaking;
-  const role = tile.isHost ? "Host" : tile.isCoHost ? "Co-host" : "Speaker";
   const muted = !tile.isMicOn;
+  // Ignore lingering activity after mute, stream loss, or a role change.
+  const speaking = !muted && !!tile.isSpeaking;
+  const role = tile.isHost ? "host" : tile.isCoHost ? "co-host" : "speaker";
+  const leadership = role !== "speaker";
   return (
     <li
       data-tile={tile.isLocal ? "local" : tile.key}
+      data-audio-role={role}
       data-speaking={speaking ? "true" : "false"}
-      className="flex w-[6.5rem] flex-col items-center text-center sm:w-[7.5rem]"
+      className="lynk-audio-tile flex min-w-0 flex-col items-center text-center"
     >
-      {/* Speaking: a 2px outline outside the photo, so nothing pulses and the
-          layout never moves when the speaker changes. */}
       <span
-        className={`relative block rounded-xl outline outline-2 outline-offset-[3px] motion-safe:transition-[outline-color] motion-safe:duration-200 ${
-          speaking ? "outline-[#379ED8] forced-colors:outline-[Highlight]" : "outline-transparent"
-        }`}
+        aria-hidden="true"
+        className={`relative isolate rounded-[16px] p-[2px] ${leadership ? "lynk-audio-host-frame" : "bg-white/12"}`}
       >
-        <span className="block sm:hidden">
-          <SquareAvatar uri={tile.avatar} name={tile.name} size={88} />
+        <span className="lynk-audio-voice-outline pointer-events-none absolute inset-0 rounded-[16px]" />
+        <span className="lynk-audio-photo relative block overflow-hidden rounded-[14px] border-2 border-[#111320] bg-[#111320]">
+          <SquareAvatar uri={tile.avatar} name={tile.name} size={92} />
         </span>
-        <span className="hidden sm:block">
-          <SquareAvatar uri={tile.avatar} name={tile.name} size={100} />
-        </span>
+        {speaking || muted ? (
+          <span className={`absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-[8px] border-2 border-[#111320] ${speaking ? "bg-[#9DEBFF] text-[#06212e]" : "bg-[#292c3c] text-white/90"}`}>
+            {speaking ? <SpeakingMeter /> : <MicOff size={13} strokeWidth={2.2} />}
+          </span>
+        ) : null}
       </span>
-      <span className="mt-2.5 flex w-full min-w-0 items-center justify-center gap-1">
-        <span title={tile.name} className="truncate text-[15px] font-semibold leading-tight text-white">
-          {tile.name}
-        </span>
-        {muted ? <MicOff aria-hidden size={13} className="shrink-0 text-white/60" /> : null}
+      <span title={tile.name} className="mt-2.5 line-clamp-2 w-full min-w-0 text-[13px] font-semibold leading-[1.25] text-white [overflow-wrap:anywhere]">
+        {tile.name}
       </span>
-      <span className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/60">
-        {speaking ? <AudioLines aria-hidden size={12} className="text-[#379ED8]" /> : null}
-        {role}
-        {/* Read with the name, never announced: a live region here would talk
-            over the Lynk on every change of speaker. */}
-        <span className="sr-only">
-          {speaking ? ", speaking" : ""}
-          {muted ? ", microphone off" : ""}
-        </span>
+      <span className={`mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4 ${leadership ? "bg-[#9DEBFF]/10 text-[#C3F2FF]" : "text-white/70"}`}>
+        {role === "host" ? "Host" : role === "co-host" ? "Co-host" : "Speaker"}
+        {/* Not a live region: speech updates must not interrupt the room. */}
+        <span className="sr-only">{speaking ? ", speaking" : muted ? ", microphone off" : ", microphone on"}</span>
       </span>
     </li>
   );
 }
 
 function Listener({ tile }: { tile: Tile }) {
-  const handRaised = !!tile.isHandRaised;
   return (
-    <li data-listener={tile.key} className="flex w-[4.25rem] flex-col items-center gap-1.5 text-center sm:w-[4.75rem]">
-      <span aria-hidden className="relative block">
-        <SquareAvatar uri={tile.avatar} name={tile.name} size={56} />
-        {handRaised ? (
-          <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#06070d] bg-[#FF5BFC] text-[#06070d]">
-            <Hand size={12} />
+    <li data-listener={tile.key} data-audio-role="listener" className="lynk-audio-tile flex min-w-0 flex-col items-center gap-1.5 text-center">
+      <span aria-hidden="true" className="relative block">
+        <span className="lynk-audio-photo block overflow-hidden rounded-xl">
+          <SquareAvatar uri={tile.avatar} name={tile.name} size={52} />
+        </span>
+        {tile.isHandRaised ? (
+          <span className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-md border-2 border-[#111320] bg-[#FF5BFC] text-[#111320]">
+            <Hand size={11} />
           </span>
         ) : null}
       </span>
-      <span title={tile.name} className="w-full truncate text-xs text-white/70">
+      <span title={tile.name} className="line-clamp-2 w-full text-xs leading-4 text-white/75 [overflow-wrap:anywhere]">
         {tile.name}
-        {handRaised ? <span className="sr-only">, hand raised</span> : null}
+        {tile.isHandRaised ? <span className="sr-only">, hand raised</span> : null}
       </span>
     </li>
   );
@@ -96,49 +147,58 @@ function Listener({ tile }: { tile: Tile }) {
 
 function SectionHeading({ id, icon, label, count }: { id: string; icon: ReactNode; label: string; count: number }) {
   return (
-    <h2 id={id} className="mb-4 flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/60">
-      {icon}
-      <span className="whitespace-nowrap">{label}</span>
-      <span className="whitespace-nowrap font-normal normal-case tracking-normal text-white/60">{peopleCount(count)}</span>
+    <h2 id={id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-white">
+      <span className="text-[#9DEBFF]">{icon}</span>
+      {label}
+      <span className="ml-auto shrink-0 rounded-md bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-white/75">
+        {peopleCount(count)}
+      </span>
     </h2>
   );
 }
 
-/**
- * The people in the Lynk: on stage (can speak) and listening. Fixed tile
- * widths in a centred wrap, so 1, 2, 3 or a partial last row stay balanced
- * and nothing stretches.
- */
-export function AudioRoomStage({
-  onStage,
-  listening,
-}: {
-  onStage: readonly Tile[];
-  listening: readonly Tile[];
-}) {
-  const ordered = useMemo(() => orderOnStage(onStage), [onStage]);
+export function AudioRoomStage({ onStage, listening }: { onStage: readonly Tile[]; listening: readonly Tile[] }) {
+  const ordered = orderOnStage(onStage);
+  const hosts = ordered.filter((tile) => tile.isHost || tile.isCoHost);
+  const speakers = ordered.filter((tile) => !tile.isHost && !tile.isCoHost);
   return (
-    <section aria-label="People in this Lynk" data-audio-room="stage" className="flex-1 px-4 pb-8 pt-6">
-      <div className="mx-auto w-full max-w-3xl">
-        <div role="group" aria-labelledby="audio-on-stage">
-          <SectionHeading id="audio-on-stage" icon={<AudioLines aria-hidden size={13} />} label="On stage" count={ordered.length} />
-          <ul className="flex flex-wrap justify-center gap-x-3 gap-y-6 sm:gap-x-6">
-            {ordered.map((tile) => (
-              <Speaker key={tile.key} tile={tile} />
-            ))}
-          </ul>
+    <section aria-label="People in this Lynk" data-audio-room="stage" className="flex-1 pb-6 pt-3 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] sm:pt-5">
+      <style>{STAGE_STYLE}</style>
+      <div className="lynk-audio-room-stage mx-auto flex w-full max-w-3xl flex-col gap-3">
+        <div role="group" aria-labelledby="audio-on-stage" className="rounded-[20px] border border-white/10 bg-[#10121d] px-3 py-3 sm:px-5 sm:py-4">
+          <SectionHeading id="audio-on-stage" icon={<AudioLines aria-hidden size={17} />} label="On stage" count={ordered.length} />
+          {hosts.length > 0 ? (
+            <div role="group" aria-labelledby="audio-hosts" className="mt-3 rounded-xl border border-[#9DEBFF]/10 bg-linear-to-br from-[#292343] via-[#1c1d30] to-[#141d2c] px-1 pb-3 pt-2.5 sm:pb-4">
+              <h3 id="audio-hosts" className="text-center text-[10px] font-semibold uppercase tracking-[.16em] text-[#C3F2FF]">
+                {hosts.length === 1 ? "Room host" : "Room hosts"}
+              </h3>
+              <ul className="mt-2.5 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-3">
+                {hosts.map((tile) => <Speaker key={tile.key} tile={tile} />)}
+              </ul>
+            </div>
+          ) : null}
+          <div role="group" aria-labelledby="audio-speakers" className="mt-3">
+            <h3 id="audio-speakers" className="text-[11px] font-semibold uppercase tracking-[.12em] text-white/70">Speakers</h3>
+            {speakers.length > 0 ? (
+              <ul className="mt-2.5 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-3">
+                {speakers.map((tile) => <Speaker key={tile.key} tile={tile} />)}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs leading-5 text-white/65">No guest speakers yet.</p>
+            )}
+          </div>
         </div>
 
-        {listening.length > 0 ? (
-          <div role="group" aria-labelledby="audio-listening" className="mt-9 border-t border-white/8 pt-6">
-            <SectionHeading id="audio-listening" icon={<Users aria-hidden size={13} />} label="Listening" count={listening.length} />
-            <ul className="flex flex-wrap justify-center gap-x-2 gap-y-4 sm:gap-x-3">
-              {listening.map((tile) => (
-                <Listener key={tile.key} tile={tile} />
-              ))}
+        <div role="group" aria-labelledby="audio-listening" className="rounded-[20px] border border-white/[0.08] bg-white/[0.025] px-3 py-3 sm:px-5 sm:py-4">
+          <SectionHeading id="audio-listening" icon={<Users aria-hidden size={17} />} label="Listening" count={listening.length} />
+          {listening.length > 0 ? (
+            <ul className="mt-3 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-2">
+              {listening.map((tile) => <Listener key={tile.key} tile={tile} />)}
             </ul>
-          </div>
-        ) : null}
+          ) : (
+            <p className="mt-2 text-xs leading-5 text-white/65">No listeners yet.</p>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -146,7 +206,7 @@ export function AudioRoomStage({
 
 // ── Dock ──────────────────────────────────────────────────────────────────
 
-const SECONDARY = `flex min-h-14 min-w-14 flex-1 min-[400px]:flex-none flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-[11px] font-medium transition-colors disabled:opacity-60 ${FOCUS}`;
+const SECONDARY = `flex min-h-14 min-w-14 flex-1 min-[480px]:flex-none flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-[11px] font-medium transition-colors disabled:opacity-60 ${FOCUS}`;
 
 /**
  * The left control shows state first, then what a tap does ("Mic on / Tap to
@@ -209,7 +269,7 @@ export function AudioRoomDock({
         paddingRight: "max(12px, env(safe-area-inset-right))",
       }}
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-stretch gap-2 min-[400px]:flex-nowrap">
+      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-stretch gap-2 min-[480px]:flex-nowrap">
         <button
           type="button"
           // The accessible name is the visible text ("Mic on, Tap to mute").
@@ -217,7 +277,7 @@ export function AudioRoomDock({
           onClick={primary.kind === "mic" ? onToggleMic : onToggleHand}
           disabled={isLeaving}
           data-audio-primary={primary.kind}
-          className={`flex min-h-14 min-w-0 basis-full items-center gap-3 min-[400px]:flex-1 min-[400px]:basis-0 rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60 ${FOCUS}`}
+          className={`flex min-h-14 min-w-0 basis-full items-center gap-3 min-[480px]:flex-1 min-[480px]:basis-0 rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60 ${FOCUS}`}
         >
           <span aria-hidden className={`flex size-11 shrink-0 items-center justify-center rounded-full ${disc}`}>
             {icon}
@@ -239,7 +299,7 @@ export function AudioRoomDock({
           <MessageCircle aria-hidden size={18} />
           Chat
         </button>
-        <span className="flex flex-1 justify-center min-[400px]:flex-none">
+        <span className="flex min-w-14 flex-1 justify-center min-[480px]:flex-none [&>div]:w-full [&>div>button]:min-h-14 [&>div>button]:w-full">
           <ReactionsPicker onSend={onReact} overlayOpen={overlayOpen} />
         </span>
         <button
