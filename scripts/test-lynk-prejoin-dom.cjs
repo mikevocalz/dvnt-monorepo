@@ -15,20 +15,50 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
     const requests = h.f.cameraRequests;
     h.f.search = search; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo: lookupHasVideo};
     h.f.renderScreen();
-    await h.waitFor(() => h.button('Join Lynk'), 'prejoin did not appear');
+    await h.waitFor(() => h.button(lookupHasVideo ? 'Join Lynk' : 'Join Audio Lynk'), 'prejoin did not appear');
     return {h, requests};
   };
-  // The server says audio-only while the link claims video: the room is audio-only.
+  // Audio follows the persisted room mode and only host-approved grants.
   {
-    const {h, requests} = await enter({search:'hasVideo=1', lookupHasVideo:false});
+    const {h, requests} = await enter({search:'hasVideo=1&isHost=1', lookupHasVideo:false});
     try {
-      assert.match(h.text(), /An audio-only room\. Your camera stays off\./, 'server audio-only mode wins over hasVideo=1');
-      assert.equal(h.button('Turn camera on'), undefined, 'no camera choice in an audio-only room');
-      assert.equal(requests.length, 0, 'an audio-only room never asks the browser for a camera');
-      await h.click('Join Lynk');
-      await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
-      assert.equal(h.button('Cam off. Turn camera on'), undefined, 'the room has no camera control either');
-      assert.ok(h.f.callsOf('setCameraEnabled').every(([, value]) => value === false), 'the room never opens the camera');
+      h.f.role = 'participant';
+      assert.match(h.text(), /Guests start as listeners/);
+      assert.equal(h.window.document.querySelector('video'), null);
+      assert.equal(h.button('Unmute microphone'), undefined);
+      assert.equal(requests.length, 0, 'audio entry never asks for any device');
+      await h.click('Join Audio Lynk');
+      const room = () => h.window.document.querySelector('main[data-room-phase="connected"]');
+      const primary = () => h.window.document.querySelector('[data-audio-primary]');
+      await h.waitFor(room, 'room did not admit');
+      assert.equal(room().dataset.canPublish,'false','a room link does not confer speaking permission');
+      const host = {...h.f.member('Host', 'host'), rtcPeerId:'peer-host'};
+      const me = h.f.member('fixture-user', 'participant');
+      const other = {...h.f.member('Other listener'), rtcPeerId:'peer-other'};
+      await h.waitFor(() => h.f.membersSync);
+      h.f.deliverMembers([host,me,other]);
+      await h.waitFor(() => primary()?.dataset.audioPrimary === 'hand' && h.f.authorizedPeerIds === 'peer-host');
+      assert.equal(h.f.authorizedPeerIds, 'peer-host', 'only the stage is audible to this viewer');
+      assert.match(h.window.document.querySelector('#audio-listening').textContent, /2 people/);
+      assert.match(h.window.document.querySelector('#audio-on-stage').textContent, /1 person/);
+      primary().click();
+      await h.waitFor(() => /Hand raised/.test(primary().textContent));
+      assert.equal(h.f.callsOf('setMicEnabled').some(([,value])=>value),false);
+      assert.equal(h.f.role,'participant');
+      // Listener can reconnect without receiving microphone permission.
+      h.f.refreshMedia();
+      await h.waitFor(() => h.f.joins.length === 2);
+      assert.equal(room().dataset.canPublish,'false');
+      h.f.deliverMembers([host,{...me,role:'speaker'},other]);
+      await h.waitFor(() => primary()?.dataset.audioPrimary === 'mic');
+      assert.equal(h.f.callsOf('setMicEnabled').some(([,value])=>value),false,'grant does not turn on the microphone');
+      primary().click();
+      await h.waitFor(() => h.f.callsOf('setMicEnabled').some(([, value])=>value));
+      h.f.setMedia({micEnabled:true,microphoneActive:true});
+      h.f.deliverMembers([host,me,other]);
+      await h.waitFor(() => primary()?.dataset.audioPrimary === 'hand');
+      assert.equal(h.f.callsOf('setMicEnabled').at(-1)[1],false,'demotion clears the mic intent');
+      assert.equal(h.f.joins.length,2,'stage changes never rejoin');
       assert.deepEqual(h.errors, []);
     } finally { await h.close(); }
   }

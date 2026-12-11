@@ -41,6 +41,7 @@ import {
 import { getSneakyUserLabel } from "@dvnt/app/lib/user-label";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../hand-queue";
 import { participantModeration } from "../moderation-permissions";
+import { isAudioRoomSpeaker } from "../audio-room";
 import type { RoomComment } from "../../api/comments";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
@@ -715,6 +716,7 @@ export function HandQueuePanel({
   localUserId,
   externalPending,
   onInviteToSpeak,
+  audioOnly = false,
   onLowerHand,
   onLowerAll,
 }: {
@@ -725,7 +727,7 @@ export function HandQueuePanel({
   localUserId?: string;
   /** Room-wide in-flight targets, retained across panel switches. "*" is bulk. */
   externalPending?: ReadonlySet<string>;
-  /** Existing room callback grants co-host; the action names that authority. */
+  audioOnly?: boolean;
   onInviteToSpeak: (userId: string) => RoomActionResult;
   onLowerHand: (userId: string) => void;
   onLowerAll: () => void;
@@ -757,7 +759,7 @@ export function HandQueuePanel({
       {queue.length > 0 ? (
         <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
           <p className="text-sm font-medium text-white/80">{waiting} {waiting === 1 ? "person" : "people"} waiting to speak</p>
-          <p className="mt-1 text-xs leading-5 text-white/60">Oldest hand first. Co-hosts help moderate this Lynk. {HAND_QUEUE_COPY.dismissalHint}</p>
+          <p className="mt-1 text-xs leading-5 text-white/60">Oldest hand first. {audioOnly ? "Allowing someone to speak does not turn their mic on." : "Co-hosts help moderate this Lynk."} {HAND_QUEUE_COPY.dismissalHint}</p>
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
@@ -769,7 +771,7 @@ export function HandQueuePanel({
           <ol className="space-y-3" aria-label="Raised hands, oldest first">
             {queue.map((entry) => {
               const member = members.find((member) => member.userId === entry.userId && member.status === "active");
-              const canPromote = !!member && member.role !== "co-host" && participantModeration(actorRole, localUserId, member.userId, member.role).changeRole;
+              const canPromote = !!member && (audioOnly ? member.role === "participant" : member.role !== "co-host") && participantModeration(actorRole, localUserId, member.userId, member.role).changeRole;
               const busy = actions.isPending(entry.userId);
               return (
                 <li key={entry.userId} aria-busy={busy} className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
@@ -792,10 +794,10 @@ export function HandQueuePanel({
                         type="button"
                         disabled={busy}
                         onClick={() => void actions.run(entry.userId, () => onInviteToSpeak(entry.userId))}
-                        aria-label={`Make ${entry.label} a co-host`}
+                        aria-label={audioOnly ? `Allow ${entry.label} to speak` : `Make ${entry.label} a co-host`}
                         className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8]/10 px-3 py-2 text-xs font-semibold text-[#379ED8] hover:bg-[#379ED8]/20 disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`}
                       >
-                        {busy ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Crown size={15} aria-hidden="true" />} {busy ? "Updating…" : HAND_QUEUE_COPY.invite}
+                        {busy ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : audioOnly ? <Mic size={15} aria-hidden="true" /> : <Crown size={15} aria-hidden="true" />} {busy ? "Updating…" : audioOnly ? "Allow to speak" : HAND_QUEUE_COPY.invite}
                       </button> : null}
                       <button
                         type="button"
@@ -848,6 +850,8 @@ export function ParticipantsPanel({
   externalPending,
   onPromote,
   onDemote,
+  onAllowSpeaker,
+  onReturnListener,
   onKick,
   onMute,
   onUnmute,
@@ -862,6 +866,8 @@ export function ParticipantsPanel({
   externalPending?: ReadonlySet<string>;
   onPromote: (userId: string) => RoomActionResult;
   onDemote: (userId: string) => RoomActionResult;
+  onAllowSpeaker?: (userId: string) => RoomActionResult;
+  onReturnListener?: (userId: string) => RoomActionResult;
   onKick: (userId: string) => RoomActionResult;
   onMute: (userId: string) => RoomActionResult;
   onUnmute: (userId: string) => RoomActionResult;
@@ -880,8 +886,10 @@ export function ParticipantsPanel({
   const query = search.trim().toLocaleLowerCase();
   const matches = (member: WebMember) => getSneakyUserLabel(member).toLocaleLowerCase().includes(query);
   const roleRank = (role: string) => role === "host" ? 0 : role === "co-host" ? 1 : role === "moderator" ? 2 : 3;
-  const onStage = active.filter((member) => member.role !== "listener" && matches(member)).sort((a, b) => roleRank(a.role) - roleRank(b.role));
-  const listening = active.filter((member) => member.role === "listener" && matches(member));
+  const audioOnly = !!onAllowSpeaker;
+  const isOnStage = (member: WebMember) => audioOnly ? isAudioRoomSpeaker(member.role) : member.role !== "listener";
+  const onStage = active.filter((member) => isOnStage(member) && matches(member)).sort((a, b) => roleRank(a.role) - roleRank(b.role));
+  const listening = active.filter((member) => !isOnStage(member) && matches(member));
   const matchCount = onStage.length + listening.length;
   const controlClass = `flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg bg-white/[0.06] px-1 py-2 text-[10px] font-medium text-white/80 hover:bg-white/10 hover:text-white disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`;
 
@@ -890,8 +898,9 @@ export function ParticipantsPanel({
     const isSelf = member.userId === localUserId;
     const isRoomHost = member.role === "host";
     const name = getSneakyUserLabel(member);
-    const speaking = member.role !== "listener" && !!speakingByUserId?.[member.userId];
-    const roleLabel = isRoomHost ? "Host" : member.role === "co-host" ? "Co-host" : member.role === "moderator" ? "Moderator" : member.role === "listener" ? "Listening" : "On stage";
+    const onStage = isOnStage(member);
+    const speaking = onStage && !!speakingByUserId?.[member.userId];
+    const roleLabel = isRoomHost ? "Host" : member.role === "co-host" ? "Co-host" : !onStage ? "Listening" : member.role === "moderator" ? "Moderator" : audioOnly ? "Speaker" : "On stage";
     return (
       <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#379ED8]/30 bg-[#379ED8]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
         <div className="flex items-center gap-3">
@@ -910,15 +919,27 @@ export function ParticipantsPanel({
           {isRoomHost ? <Crown size={16} color={ACCENT} aria-hidden="true" /> : null}
         </div>
         {canModerate && !isSelf && !isRoomHost ? (
-          <div role="group" aria-label={`Manage ${name}`} className="mt-3 grid grid-flow-col auto-cols-fr gap-1.5 border-t border-white/[0.06] pt-3">
+          <div role="group" aria-label={`Manage ${name}`} className={`mt-3 grid gap-1.5 border-t border-white/[0.06] pt-3 ${audioOnly ? "grid-cols-2" : "grid-flow-col auto-cols-fr"}`}>
+            {isHost && onAllowSpeaker && member.role === "participant" ? (
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onAllowSpeaker(member.userId))} aria-label={`Allow ${name} to speak`} className={`${controlClass} !text-[#79C5F0]`}>
+                <Mic size={16} aria-hidden="true" /> Allow to speak
+              </button>
+            ) : null}
+            {isHost && onReturnListener && member.role === "speaker" ? (
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onReturnListener(member.userId))} aria-label={`Move ${name} to listeners`} className={controlClass}>
+                <UserMinus size={16} aria-hidden="true" /> Move to listeners
+              </button>
+            ) : null}
+            {(!audioOnly || onStage) ? <>
             <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onUnmute(member.userId))} aria-label={`Let ${name} unmute`} title="Allow them to unmute their own microphone" className={controlClass}>
               <Mic size={16} aria-hidden="true" /> Allow mic
             </button>
             <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onMute(member.userId))} aria-label={`Mute ${name}`} title={`Mute ${name}`} className={controlClass}>
               <MicOff size={16} aria-hidden="true" /> Mute
             </button>
+            </> : null}
             {isHost && member.role === "co-host" ? (
-              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onDemote(member.userId))} aria-label={`Remove co-host from ${name}`} title="Remove co-host role; keep them on stage" className={controlClass}>
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onDemote(member.userId))} aria-label={`Remove co-host from ${name}`} title={audioOnly ? "Remove co-host role and move them to listeners" : "Remove co-host role; keep them on stage"} className={controlClass}>
                 <UserMinus size={16} aria-hidden="true" /> Remove role
               </button>
             ) : null}

@@ -19,8 +19,9 @@ async function sneakyLynkRoomFollowsCapture() {
     const h = await openRoomWindow();
     h.f.role = role; h.f.lookupRoom = {...h.f.lookupRoom, hasVideo};
     h.f.renderScreen();
-    await h.waitFor(() => h.button('Join Lynk'));
-    await h.click('Join Lynk');
+    const join = hasVideo ? "Join Lynk" : "Join Audio Lynk";
+    await h.waitFor(() => h.button(join));
+    await h.click(join);
     await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
     await h.waitFor(() => h.f.membersSync);
     h.f.deliverMembers([h.f.member('fixture-user', rosterRole)]);
@@ -79,13 +80,28 @@ async function sneakyLynkRoomFollowsCapture() {
       assert.equal(cameraOn(h), false, 'a listener is never shown with the camera on');
     } finally { await h.close(); }
   }
-  // An audio-only room never shows the camera on, even if the transport reports it.
+  // Audio entry and dock don't even present a camera. Requesting a mic
+  // does not mean the track is being sent yet.
   {
     const h = await enter({hasVideo:false});
     try {
-      h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:true, cameraActive:true}); await h.settle();
+      const primary = () => h.window.document.querySelector('[data-audio-primary="mic"]');
+      const listeningOnly = () => h.window.document.querySelector('[data-audio-primary="hand"]');
+      h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:false, cameraActive:true}); await h.settle();
+      assert.match(primary().textContent, /Opening microphone….*Tap to cancel/s);
+      assert.equal(micOn(h), false, 'an audio mic request is not active capture');
+      h.f.setMedia({microphoneActive:true}); await h.settle();
+      assert.match(primary().textContent, /Mic on/);
       assert.equal(micOn(h), true);
       assert.equal(cameraOn(h), false, 'an audio-only room never shows the camera on');
+      h.f.setMedia({microphoneError:'Microphone permission denied', captureError:'Microphone permission denied'}); await h.settle();
+      assert.match(primary().textContent, /Mic unavailable/);
+      assert.equal(micOn(h), false, 'the audio mic error never claims a live track');
+      assert.equal(h.button('Retry camera and microphone'), undefined);
+      await h.click('Retry microphone');
+      assert.equal(h.f.callsOf('retryCapture').length, 1);
+      assert.equal(listeningOnly(), null, 'a host keeps their stage role through a mic failure');
+      assert.deepEqual(h.errors, []);
     } finally { await h.close(); }
   }
 }

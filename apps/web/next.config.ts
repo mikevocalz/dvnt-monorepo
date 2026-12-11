@@ -82,7 +82,6 @@ const nextConfig: NextConfig = {
     // Optional DVNT ingress for Lynk WebRTC signaling (infra/lynk-rtc-ingress).
     EXPO_PUBLIC_LYNK_RTC_ORIGIN: process.env.EXPO_PUBLIC_LYNK_RTC_ORIGIN,
     // Audio-only Sneaky Lynk view (ui/audio-room.ts). Unset means off.
-    EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW: process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW,
     // Next doesn't inline EXPO_PUBLIC_* by default. Without this flag, the
     // shared Better Auth client falls back to a cross-origin Supabase endpoint,
     // so /admin cannot see the app session cookie. The Next /api/auth rewrite

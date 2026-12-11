@@ -5,28 +5,14 @@
  * order on stage and the dock mapping without a browser.
  */
 
-/**
- * Default-off preview switch. A static member read on purpose: Metro inlines
- * `process.env.EXPO_PUBLIC_*` only when written out like this, and the web
- * build defines it in `apps/web/next.config.ts`. The dynamic lookup inside
- * `isFeatureEnabled` is not inlined into a browser bundle, so it always reads
- * as off there.
- */
-export const AUDIO_ROOM_PREVIEW_FLAG =
-  process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW === "true" ||
-  process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW === "1";
+/** Only server-confirmed audio rooms omit the camera and use a moderated stage. */
+export function shouldUseAudioRoomView(serverHasVideo: boolean | undefined): boolean {
+  return serverHasVideo === false;
+}
 
-/**
- * The audio view needs the flag AND the server's `video_rooms.has_video`
- * saying false. `undefined` (snapshot not loaded) stays on the legacy view, so
- * the `hasVideo` URL param, cameras being off, or no video tracks never choose
- * this view.
- */
-export function shouldUseAudioRoomView(
-  flag: boolean,
-  serverHasVideo: boolean | undefined,
-): boolean {
-  return flag && serverHasVideo === false;
+/** RTC admission is shared with video; audio participation alone never grants a mic. */
+export function isAudioRoomSpeaker(role: string | null | undefined): boolean {
+  return role === "host" || role === "co-host" || role === "speaker";
 }
 
 type StageRoleFields = { isHost: boolean; isCoHost: boolean };
@@ -47,6 +33,8 @@ export function orderOnStage<T extends StageRoleFields>(tiles: readonly T[]): T[
 export type AudioDockInput = {
   canPublish: boolean;
   isMicOn: boolean;
+  /** A requested mic may still be waiting on permission or publishing. */
+  micRequested?: boolean;
   hostMuteLocked: boolean;
   isHandRaised: boolean;
   isHost: boolean;
@@ -69,12 +57,13 @@ export type AudioDockModel = {
  * does now.
  */
 export function audioDock(input: AudioDockInput): AudioDockModel {
+  const micRequested = input.micRequested ?? input.isMicOn;
   const primary: AudioDockModel["primary"] = input.canPublish
     ? {
         kind: "mic",
         label: input.hostMuteLocked
           ? "Muted by host"
-          : input.isMicOn
+          : micRequested
             ? "Mute"
             : "Unmute",
         pressed: input.isMicOn,
@@ -87,14 +76,14 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
             ? "Mic unavailable"
             : input.isMicOn
               ? "Mic on"
-              : "Muted",
+              : micRequested ? "Opening microphone…" : "Muted",
         hint: input.hostMuteLocked
           ? "Wait for the host"
           : input.micUnavailable
-            ? "Check your audio settings"
+            ? micRequested ? "Tap to turn off" : "Check your audio settings"
             : input.isMicOn
               ? "Tap to mute"
-              : "Tap to unmute",
+              : micRequested ? "Tap to cancel" : "Tap to unmute",
       }
     : {
         kind: "hand",

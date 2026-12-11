@@ -64,3 +64,27 @@ test('event-window read failure and account switch cannot return misleading pend
     await assert.rejects(api.listPending('auth-a'), switched ? /account changed/ : /load co-host invitations/);
   }
 });
+
+test("audio stage commands never route through the video co-host endpoint", async () => {
+  const calls = [];
+  const video = load("packages/app/features/video/api.ts", {
+    "@dvnt/app/lib/supabase/client": {
+      supabase: { functions: { invoke: async (name, args) => {
+        calls.push({ name, body: args.body, auth: args.headers.Authorization });
+        return { data: { ok: true } };
+      } } },
+    },
+    "@dvnt/app/lib/auth/identity": { requireBetterAuthToken: async () => "fixture-token" },
+  }).videoApi;
+  for (const newRole of ["co-host", "participant", "speaker", "listener"]) {
+    const params = { roomId: "room-1", targetUserId: "member:4", newRole };
+    const result = await video.changeRole(params);
+    assert.equal(result.ok, true);
+  }
+  assert.deepEqual(calls.map(c => [c.name, c.body.newRole, c.auth]), [
+    ["video_change_role", "co-host", "Bearer fixture-token"],
+    ["video_change_role", "participant", "Bearer fixture-token"],
+    ["lynk_audio_stage", "speaker", "Bearer fixture-token"],
+    ["lynk_audio_stage", "listener", "Bearer fixture-token"],
+  ]);
+});

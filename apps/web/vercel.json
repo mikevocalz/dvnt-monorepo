@@ -1,7 +1,7 @@
 {
   "framework": "nextjs",
   "regions": ["iad1"],
-  "git": { "deploymentEnabled": { "fix/lynk-public-webrtc": false, "fix/lynk-wait-for-peer-identity": false, "fix/lynk-publish-device-tracks": false, "fix/restore-attendee-privacy-control": false, "fix/guest-birthday-checkout": false, "fix/lynk-web-prejoin-preview": false, "fix/lynk-default-private-preview": false } },
+  "git": { "deploymentEnabled": { "fix/lynk-audio-listener-stage": false, "fix/lynk-public-webrtc": false, "fix/lynk-wait-for-peer-identity": false, "fix/lynk-publish-device-tracks": false, "fix/restore-attendee-privacy-control": false, "fix/guest-birthday-checkout": false, "fix/lynk-web-prejoin-preview": false, "fix/lynk-default-private-preview": false } },
   "headers": [
     {"source": "/(.*)", "headers": [
       {"key": "X-Content-Type-Options", "value": "nosniff"},

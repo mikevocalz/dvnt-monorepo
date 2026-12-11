@@ -32,6 +32,7 @@ import {
   Plus,
 } from "lucide-react";
 import Logo from "@dvnt/app/components/logo";
+import { createGradientFlowAnimation, createGradientFlowKeyframes, createGradientFlowStyles } from "./create-gradient.web";
 import { WebTabBar } from "./web-tab-bar.web";
 import { WebTopBar } from "./web-top-bar.web";
 import { UnreadBadge } from "./unread-badge";
@@ -50,15 +51,14 @@ const MENU_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Aria
 // the marketing Login button (HeaderLoginButton.web), so the two read as one
 // family. Pure CSS on a real <button>; respects prefers-reduced-motion.
 const CREATE_CSS = `
-@keyframes dvntCreateFlow { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+${createGradientFlowKeyframes}
 @keyframes dvntCreateGlow {
   0%,100%{ box-shadow:0 4px 14px rgba(138,64,207,0.38),0 0 7px rgba(255,91,252,0.24) }
   50%{ box-shadow:0 6px 18px rgba(138,64,207,0.55),0 0 11px rgba(63,220,255,0.40) }
 }
 .dvnt-create-btn {
-  background-image: linear-gradient(120deg,#3FDCFF 0%,#FF5BFC 33%,#8A40CF 66%,#3FDCFF 100%);
-  background-size: 300% 300%;
-  animation: dvntCreateFlow 4s ease infinite, dvntCreateGlow 2.4s ease-in-out infinite;
+  ${createGradientFlowStyles}
+  animation: ${createGradientFlowAnimation}, dvntCreateGlow 2.4s ease-in-out infinite;
   transition: transform 180ms cubic-bezier(0.22,1,0.36,1);
 }
 .dvnt-create-btn:hover { transform: translateY(-1px) scale(1.03); }

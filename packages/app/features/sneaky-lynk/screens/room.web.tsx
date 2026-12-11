@@ -68,6 +68,7 @@ import { FishjamConference, pendingConference, type ConferenceGrant, type Confer
 import { DeviceSelectors } from "../ui/web/DeviceSelectors";
 import { useRoomAudioOutput } from "../hooks/use-room-audio-output.web";
 import { PreJoinSetup } from "../ui/web/PreJoinSetup";
+import { AudioRoomEntry } from "../ui/web/AudioRoomEntry";
 import { CaptureErrorBanner } from "../ui/web/CaptureErrorBanner";
 import { RoomRejoinAction } from "../ui/web/RoomRejoinAction";
 import { useSpeakingDetection } from "@dvnt/app/lib/lynk/useSpeakingDetection.web";
@@ -124,7 +125,7 @@ import {
   type Tile,
 } from "../ui/web/room-stage";
 import { AudioRoomDock, AudioRoomStage } from "../ui/web/AudioRoomView";
-import { AUDIO_ROOM_PREVIEW_FLAG, shouldUseAudioRoomView } from "../ui/audio-room";
+import { isAudioRoomSpeaker, shouldUseAudioRoomView } from "../ui/audio-room";
 import {
   applyHostMuteEvent,
   canSelfUnmute,
@@ -409,10 +410,13 @@ function RoomInner({
   const joinCameraOn = useRoomUIStore((s) => s.joinCameraOn);
   const joinMicOn = useRoomUIStore((s) => s.joinMicOn);
   const localRole = useRoomUIStore((s) => s.localRole);
-  // `participant`, the role every joiner gets, publishes; camera and mic still
-  // start from the pre-join choice.
+  // Connect every admitted participant to Fishjam, but only the
+  // authoritative host/co-host/speaker can open a microphone in audio mode.
   const { members, ready: rosterReady, error: rosterError } = useRoomMembersSync(id, admission?.user.id, admitted);
-  const canPublish = admitted && isPublisherRole(localRole);
+  const roomSnapshot = useRoomUIStore((s) => s.roomSnapshot);
+  const audioRoomView = shouldUseAudioRoomView(roomSnapshot?.hasVideo);
+  const canSpeak = audioRoomView ? isAudioRoomSpeaker : isPublisherRole;
+  const canPublish = admitted && canSpeak(localRole);
   const cameraDeviceId = useRoomUIStore(s => s.cameraDeviceId);
   const microphoneDeviceId = useRoomUIStore(s => s.microphoneDeviceId);
   const isDeviceSettingsOpen = useRoomUIStore(s => s.isDeviceSettingsOpen);
@@ -481,7 +485,6 @@ function RoomInner({
   const closedReason = useRoomUIStore((s) => s.closedReason);
   const isMicOn = useRoomUIStore((s) => s.isMicOn);
   const isCameraOn = useRoomUIStore((s) => s.isCameraOn);
-  const roomSnapshot = useRoomUIStore((s) => s.roomSnapshot);
   const setInitStarted = useRoomUIStore((s) => s.setInitStarted);
   const setPhase = useRoomUIStore((s) => s.setPhase);
   const setRoomSnapshot = useRoomUIStore((s) => s.setRoomSnapshot);
@@ -627,19 +630,17 @@ function RoomInner({
   });
   const { comments, send: sendChat, error: chatError, loading: chatLoading } = useRoomChat({ roomId: id, currentUser, enabled: admitted });
 
-  // ── Role changes reach us on the ROSTER, not in the join response ─────────
-  // `localRole` is what gates `canPublish`, and it was only ever set once, from
-  // `video_join_room`. So a listener the host promoted to co-host stayed a
-  // listener on this client forever: no publish token, camera and mic still
-  // shut, and the only way out was to leave and rejoin. Fishjam never showed
-  // this because publishing there was not gated on the role at all.
-  //
-  // `videoApi.subscribeToMembers` already delivers the updated row, so the fix
-  // is to treat the roster as the source of truth for our own role too.
+  // The roster carries host decisions without making the listener rejoin.
+  // On demotion forget all mic intent, so another invitation can't reopen it.
   useEffect(() => {
-    const me = members.find((m) => m.userId === localUserId);
-    if (me?.role && me.role !== localRole) setLocalRole(me.role);
-  }, [members, localUserId, localRole, setLocalRole]);
+    const me = members.find((m) => m.userId === localUserId && m.status === "active");
+    if (!me?.role || me.role === localRole) return;
+    if (audioRoomView) {
+      if (!isAudioRoomSpeaker(me.role)) lynkRef.current.setMicEnabled(false);
+      if (isAudioRoomSpeaker(me.role)) setIsHandRaised(false);
+    }
+    setLocalRole(me.role);
+  }, [members, localUserId, localRole, audioRoomView, setIsHandRaised, setLocalRole]);
   const captureBroadcast = useSneakyLynkCaptureBroadcast({
     roomId: id,
     roomTitle: roomSnapshot?.title || paramTitle || undefined,
@@ -878,11 +879,11 @@ function RoomInner({
     if (!canPublish || (conference && !rtcMedia) || joinPrefsAppliedRef.current) return;
     joinPrefsAppliedRef.current = true;
     lynkRef.current.setCameraEnabled(joinPrefsRef.current.camera && roomHasVideo);
-    lynkRef.current.setMicEnabled(joinPrefsRef.current.mic && !hostMuteLocked);
+    lynkRef.current.setMicEnabled(!audioRoomView && joinPrefsRef.current.mic && !hostMuteLocked);
     // RoomInner is keyed by room/account. Within that lifetime, role changes
     // must preserve the user's latest intent, not replay the pre-join choices.
     // Device reconstruction retains the hook flags; it needs no preference reset.
-  }, [canPublish, roomHasVideo, hostMuteLocked, conference, rtcMedia]);
+  }, [canPublish, roomHasVideo, audioRoomView, hostMuteLocked, conference, rtcMedia]);
 
   // ── Room phase ────────────────────────────────────────────────────────────
   // Being IN the room is a Supabase fact (`video_join_room` resolved a role),
@@ -962,6 +963,7 @@ function RoomInner({
     // Muting yourself is always allowed. Turning the microphone back ON is not,
     // while the host is holding the mute — otherwise the lock is decoration.
     const turningOn = !lynkRef.current.micEnabled;
+    if (audioRoomView && turningOn && !canPublish) return;
     if (
       turningOn &&
       !canSelfUnmute({ locked: hostMuteLocked }, isHostRef.current)
@@ -970,7 +972,7 @@ function RoomInner({
       return;
     }
     lynkRef.current.setMicEnabled(turningOn);
-  }, [hostMuteLocked, showToast]);
+  }, [audioRoomView, canPublish, hostMuteLocked, showToast]);
 
   const toggleCamera = useCallback(() => {
     lynkRef.current.setCameraEnabled(!lynkRef.current.cameraEnabled);
@@ -1062,7 +1064,7 @@ function RoomInner({
   }, []);
   const rtcRefreshInFlight = useRef(false);
   const refreshConferenceGrant = useCallback(() => {
-    if (!conference || !admission || rtcRefreshInFlight.current || leavingRef.current || !canPublish) return;
+    if (!conference || !admission || rtcRefreshInFlight.current || leavingRef.current) return;
     const epoch = leaveLifetimeRef.current.epoch;
     const owner = admission.owner;
     const isCurrent = () => leaveLifetimeRef.current.active && leaveLifetimeRef.current.epoch === epoch &&
@@ -1078,16 +1080,16 @@ function RoomInner({
       if (!data || data.room.id !== id || data.room.mediaTransport !== "fishjam-webrtc" ||
           data.room.fishjamRoomId !== conference.roomId || data.room.fishjamAppId !== conference.appId ||
           !data.peer.id || !data.token || !isPublisherRole(data.peer.role) || data.user.id !== admission.user.id) {
-        showToast("error", "Couldn’t reconnect video", "The room did not grant a new video connection.");
+        showToast("error", audioRoomView ? "Couldn’t reconnect audio" : "Couldn’t reconnect video", "The room did not reconnect. Try again.");
         return;
       }
       setAdmission(previous => previous?.owner === owner && previous.conference?.peerId === conference.peerId
         ? { ...previous, conference: { ...conference, peerId: data.peer.id, token: data.token } }
         : previous);
     }).catch(() => {
-      if (isCurrent()) showToast("error", "Couldn’t reconnect video", "Try reconnecting again.");
+      if (isCurrent()) showToast("error", audioRoomView ? "Couldn’t reconnect audio" : "Couldn’t reconnect video", "Try reconnecting again.");
     }).finally(() => { rtcRefreshInFlight.current = false; });
-  }, [admission, conference, canPublish, id, joinAnonymous, showToast]);
+  }, [admission, audioRoomView, conference, id, joinAnonymous, showToast]);
   const queueGuestLeave = useCallback(() => {
     const owner = useAuthStore.getState().user?.authId || useAuthStore.getState().user?.id || "";
     if (!owner || owner !== accountKey) return Promise.resolve();
@@ -1196,7 +1198,7 @@ function RoomInner({
   moderationContextRef.current = { members, localUserId, admitted, eject };
   const moderationPendingRef = useRef(new Set<string>());
   const [moderationPending, setModerationPending] = useState<ReadonlySet<string>>(() => new Set());
-  type ModerationAction = "promote" | "demote" | "remove" | "mute" | "unmute" | "muteAll" | "unmuteAll";
+  type ModerationAction = "speaker" | "listener" | "promote" | "demote" | "remove" | "mute" | "unmute" | "muteAll" | "unmuteAll";
   const runModeration = useCallback(async (action: ModerationAction, targetId?: string): Promise<boolean> => {
     const ownerEpoch = accountEpochRef.current;
     const leaveEpoch = leaveLifetimeRef.current.epoch;
@@ -1216,6 +1218,10 @@ function RoomInner({
       const capabilities = participantModeration(actor.role, actor.userId, target.userId, target.role);
       if (action === "promote") return capabilities.changeRole && target.role !== "co-host";
       if (action === "demote") return capabilities.changeRole && target.role === "co-host";
+      if (action === "speaker" || action === "listener") {
+        return audioRoomView && capabilities.changeRole &&
+          target.role === (action === "speaker" ? "participant" : "speaker");
+      }
       return action === "remove" ? capabilities.remove : capabilities.mute;
     };
     if (!allowed() || moderationPendingRef.current.has(lock) || moderationPendingRef.current.has("*") || (bulk && moderationPendingRef.current.size > 0)) return false;
@@ -1223,8 +1229,9 @@ function RoomInner({
     setModerationPending(new Set(moderationPendingRef.current));
     const options = { isCurrent: allowed };
     try {
-      const result = action === "promote" || action === "demote"
-        ? await videoApi.changeRole({ roomId: id, targetUserId: targetId!, newRole: action === "promote" ? "co-host" : "participant" }, options)
+      const result = action === "promote" || action === "demote" || action === "speaker" || action === "listener"
+        ? await videoApi.changeRole({ roomId: id, targetUserId: targetId!, newRole:
+            action === "promote" ? "co-host" : action === "demote" ? "participant" : action }, options)
         : action === "remove" ? await videoApi.kickUser({ roomId: id, targetUserId: targetId! }, options)
         : action === "mute" ? await videoApi.mutePeer({ roomId: id, targetUserId: targetId! }, options)
         : action === "unmute" ? await videoApi.unmutePeer({ roomId: id, targetUserId: targetId! }, options)
@@ -1237,7 +1244,7 @@ function RoomInner({
       }
       // No guessed co-host state. The authoritative roster updates the badge
       // and permissions. A failed promotion leaves its raised-hand entry intact.
-      if (action === "promote" && targetId) setRaisedHand(targetId, false);
+      if ((action === "promote" || action === "speaker") && targetId) setRaisedHand(targetId, false);
       if (action === "muteAll") showToast("success", "Muted everyone", "Participants are muted. They can turn their microphones off at any time.");
       if (action === "unmuteAll") showToast("success", "Microphone controls restored", "Participants can choose to unmute themselves.");
       return true;
@@ -1248,8 +1255,10 @@ function RoomInner({
       moderationPendingRef.current.delete(lock);
       if (roomMountedRef.current) setModerationPending(new Set(moderationPendingRef.current));
     }
-  }, [accountKey, id, setRaisedHand, showToast]);
+  }, [accountKey, audioRoomView, id, setRaisedHand, showToast]);
   const promote = useCallback((userId: string) => runModeration("promote", userId), [runModeration]);
+  const allowSpeaker = useCallback((userId: string) => runModeration("speaker", userId), [runModeration]);
+  const returnListener = useCallback((userId: string) => runModeration("listener", userId), [runModeration]);
   const demote = useCallback((userId: string) => runModeration("demote", userId), [runModeration]);
   // Removing someone and muting the whole room are confirmed first: one stray
   // tap should not throw a guest out or silence everyone.
@@ -1336,8 +1345,8 @@ function RoomInner({
   ));
   const speakingByUserId: Record<string, boolean> = {};
   for (const member of members) {
-    speakingByUserId[member.userId] = vadSpeaking.has(member.userId) ||
-      !!remoteSpeaking[peerIdForMember(member.userId, member.anonLabel)];
+    speakingByUserId[member.userId] = (!audioRoomView || canSpeak(member.role)) &&
+      (vadSpeaking.has(member.userId) || !!remoteSpeaking[peerIdForMember(member.userId, member.anonLabel)]);
   }
   // Simulcast layer per remote camera, from the stage's decode list.
   const rtcPeerByUserId = new Map(members.map((member) => [member.userId, member.rtcPeerId] as const));
@@ -1359,7 +1368,7 @@ function RoomInner({
   const remoteTiles: Tile[] = members
     .filter((m) => m.status === "active" && m.userId !== localUserId)
     .map((member) => {
-      const rtc = conference && member.rtcPeerId && isPublisherRole(member.role)
+      const rtc = conference && member.rtcPeerId && canSpeak(member.role)
         ? rtcMedia?.remote.get(member.rtcPeerId) : undefined;
       return {
         key: member.userId,
@@ -1373,7 +1382,7 @@ function RoomInner({
         isMicOn: !!rtc?.audio,
         isSpeaking: !!speakingByUserId[member.userId],
         isHandRaised: member.handRaised,
-        isPublisher: isPublisherRole(member.role),
+        isPublisher: canSpeak(member.role),
       } satisfies Tile;
     });
 
@@ -1421,11 +1430,6 @@ function RoomInner({
 
   // Listener grid (TanStack Virtual). For an audio room the remote peers list
   // can grow large; virtualize it. Rendered as a horizontal row of avatars.
-  // Audio-only preview view, chosen once per session (see the latch next to
-  // `connecting`). A ref, so a later snapshot, reconnect or resize can't swap
-  // the mounted view.
-  const audioRoomViewRef = useRef<boolean | null>(null);
-
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const rowVirtualizer = useVirtualizer({
     count: listenerTiles.length,
@@ -1552,16 +1556,6 @@ function RoomInner({
 
   const connecting = !admitted && (phase === "joining" || phase === "connecting");
 
-  // Latched on the first render that has the server's `video_rooms.has_video`
-  // (the join sets the snapshot). Flag off, any video Lynk, or an unknown mode
-  // keeps the layout below exactly as it is.
-  if (roomSnapshot && audioRoomViewRef.current === null) {
-    audioRoomViewRef.current = shouldUseAudioRoomView(
-      AUDIO_ROOM_PREVIEW_FLAG,
-      roomSnapshot.hasVideo,
-    );
-  }
-  const audioRoomView = audioRoomViewRef.current === true;
   // A listening guest is drawn with the people listening, not on stage.
   const audioOnStage = canPublish ? stageTiles : stageTiles.filter((t) => !t.isLocal);
   const audioListening = canPublish
@@ -1612,6 +1606,7 @@ function RoomInner({
       <RoomHeader
         title={roomTitle}
         connection={connectionFeedback}
+        audioOnly={audioRoomView}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
         recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={() => onRejoin(lynkRef.current.cameraEnabled)} /> : undefined}
         anonymous={joinAnonymous}
@@ -1644,9 +1639,9 @@ function RoomInner({
       {/* Keep room controls outside the scroll pane so the title and status
           stay reachable without covering the video or moving the dock. */}
       <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
+      <CaptureErrorBanner error={lynk.captureError} audioOnly={audioRoomView} onRetry={lynk.retryCapture} />
       {conference ? <FishjamConference grant={conference}
-        authorizedPeerIds={members.filter(member => member.status === "active" && member.userId !== localUserId && isPublisherRole(member.role))
+        authorizedPeerIds={members.filter(member => member.status === "active" && member.userId !== localUserId && canSpeak(member.role))
           .map(member => member.rtcPeerId).filter(Boolean).sort().join("\n")}
         canPublish={canPublish && !eject && !isLeaving} hostMuteLocked={hostMuteLocked && !isHost}
         cameraDeviceId={cameraDeviceId} microphoneDeviceId={microphoneDeviceId}
@@ -1672,7 +1667,7 @@ function RoomInner({
         <div className="flex min-h-32 flex-1 flex-col items-center justify-center gap-4">
           <div aria-hidden="true" className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#379ED8] animate-spin motion-reduce:animate-none" />
           <p role="status" className="font-semibold">Joining your Lynk…</p>
-          <p className="max-w-sm px-5 text-center text-sm text-white/60">Checking your place in the room. Camera and microphone controls remain available below.</p>
+          <p className="max-w-sm px-5 text-center text-sm text-white/60">{audioRoomView ? "Checking who is on stage. Guests join as listeners." : "Checking your place in the room. Camera and microphone controls remain available below."}</p>
         </div>
       ) : audioRoomView ? (
         <AudioRoomStage onStage={audioOnStage} listening={audioListening} />
@@ -1747,7 +1742,7 @@ function RoomInner({
 
       {/* Side panels sit before the dock in the document so that, when one is
           docked beside the stage, Tab leaves it straight into the controls. */}
-      <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title="Audio & camera">
+      <SidePanel open={isDeviceSettingsOpen} onClose={() => setDeviceSettingsOpen(false)} title={audioRoomView ? "Audio settings" : "Audio & camera"}>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
           <DeviceSelectors roomHasVideo={roomHasVideo} refreshKey={`${lynk.cameraActive}:${lynk.microphoneActive}`} />
           <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm">
@@ -1781,7 +1776,8 @@ function RoomInner({
         externalPending={moderationPending}
         localUserId={localUserId}
         members={members}
-        onInviteToSpeak={promote}
+        audioOnly={audioRoomView}
+        onInviteToSpeak={audioRoomView ? allowSpeaker : promote}
         onLowerHand={dismissHand}
         onLowerAll={dismissAllHands}
       />
@@ -1795,6 +1791,8 @@ function RoomInner({
         localUserId={localUserId}
         onPromote={promote}
         onDemote={demote}
+        onAllowSpeaker={audioRoomView ? allowSpeaker : undefined}
+        onReturnListener={audioRoomView ? returnListener : undefined}
         onKick={kick}
         onMute={muteOne}
         onUnmute={unmuteOne}
@@ -1807,7 +1805,8 @@ function RoomInner({
         <AudioRoomDock
           state={{
             canPublish,
-            isMicOn: lynk.micEnabled,
+            isMicOn: lynk.microphoneActive && !lynk.microphoneError,
+            micRequested: lynk.micEnabled,
             hostMuteLocked,
             isHandRaised,
             isHost,
@@ -2240,7 +2239,9 @@ export function SneakyLynkRoomScreen() {
   if (shouldGateJoin && phase === "prejoin") {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
-        <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />
+        {shouldUseAudioRoomView(roomSnapshot?.hasVideo)
+          ? <AudioRoomEntry roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />
+          : <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
       </RoomShell>
     );
   }

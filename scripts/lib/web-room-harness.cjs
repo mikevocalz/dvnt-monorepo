@@ -58,8 +58,9 @@ const fixture = `
     localStream:null, localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0,
     goLive:async()=>{}, end:noop, retryCapture:noop, retryMedia:noop, attachCanvas:noop,
     registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop };
-  export function FishjamConference({ grant, canPublish, onMedia }) {
+  export function FishjamConference({ grant, canPublish, onMedia, refreshGrant, authorizedPeerIds }) {
     const state = useMedia();
+    f.refreshMedia = refreshGrant; f.authorizedPeerIds = authorizedPeerIds;
     f.broadcastArgs = { roomId: grant.roomId.replace(/^fj-/, ''), canPublish };
     useEffect(() => { onMedia?.({ ...state, ...mediaActions, remote: new Map(), viewerCount: 0,
       registerLocalPresentation: () => noop }); }, [state, onMedia]);
@@ -71,7 +72,7 @@ const fixture = `
     subscribeToMembers:(roomId, _change, options) => { f.memberSubscriptions++; f.membersRoom=roomId; f.membersSync=options.onSync; f.membersError=options.onError; return () => { f.membersSync=null; f.membersError=null; }; },
     subscribeToRoomEvents:(_room, _user, callback) => { f.roomEvent=callback; return () => { f.roomEvent=null; }; },
     muteAll:async()=>({ok:true}), unmuteAll:async()=>({ok:true}), mutePeer:async()=>({ok:true}), unmutePeer:async()=>({ok:true}),
-    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async()=>({ok:true}),
+    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async params=>{call("changeRole", params);return {ok:true}},
   };
   f.deliverMembers = rows => f.membersSync?.(rows);
   f.failMembers = () => f.membersError?.(new Error('fixture roster unavailable'));
@@ -88,7 +89,7 @@ const fixture = `
       if (f.deferJoin) return new Promise(resolve => f.pendingJoins.push(resolve));
       return Promise.resolve(f.joinResult ?? admitted()); },
     leaveRoom:(id, options)=>{ call('leaveRoom', id); return f.deferLeave ? new Promise(resolve => { f.finishLeave = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); }, endRoom:()=>{ call('endRoom'); return f.deferEnd ? new Promise(resolve => { f.finishEnd = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); },
-    toggleHand:async()=>({ok:true}),
+    toggleHand:async (...args)=>{call("toggleHand", ...args);return {ok:true}},
   };
   f.admitted = admitted;
   export const getRoomEntryIdentity = async () => f.identity;

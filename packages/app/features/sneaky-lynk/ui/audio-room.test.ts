@@ -5,23 +5,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  AUDIO_ROOM_PREVIEW_FLAG,
+  isAudioRoomSpeaker,
   audioDock,
   orderOnStage,
   peopleCount,
   shouldUseAudioRoomView,
 } from "./audio-room.ts";
 
-test("the preview flag is off when the env var is unset", () => {
-  assert.equal(process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW, undefined);
-  assert.equal(AUDIO_ROOM_PREVIEW_FLAG, false);
+test("only the server saying that the Lynk has no video picks the audio view", () => {
+  assert.equal(shouldUseAudioRoomView(false), true);
+  assert.equal(shouldUseAudioRoomView(true), false, "a video Lynk with every camera off stays on the video view");
+  assert.equal(shouldUseAudioRoomView(undefined), false, "no snapshot yet is not audio-only");
 });
 
-test("the audio view needs the flag and the server saying the Lynk has no video", () => {
-  assert.equal(shouldUseAudioRoomView(true, false), true);
-  assert.equal(shouldUseAudioRoomView(false, false), false, "flag off keeps the legacy view");
-  assert.equal(shouldUseAudioRoomView(true, true), false, "a video Lynk with every camera off stays on the video view");
-  assert.equal(shouldUseAudioRoomView(true, undefined), false, "no snapshot yet is not audio-only");
+test("joining as a participant does not grant the audio stage", () => {
+  for (const role of ["host", "co-host", "speaker"]) assert.equal(isAudioRoomSpeaker(role), true, role);
+  for (const role of ["participant", "listener", "moderator", null, undefined]) {
+    assert.equal(isAudioRoomSpeaker(role), false, String(role));
+  }
 });
 
 test("host, then co-host, then everyone else, in arrival order within each", () => {
@@ -51,6 +52,13 @@ test("someone who can speak gets the microphone in the main slot, labelled with 
   assert.equal(audioDock({ ...base, isMicOn: false }).primary.status, "Muted");
   assert.equal(audioDock({ ...base, isMicOn: false }).primary.label, "Unmute");
   assert.equal(audioDock({ ...base, isMicOn: false, hostMuteLocked: true }).primary.label, "Muted by host");
+});
+
+test("pending capture does not claim that an audio mic is already sending", () => {
+  const primary = audioDock({ ...base, isMicOn: false, micRequested: true }).primary;
+  assert.equal(primary.status, "Opening microphone…");
+  assert.equal(primary.hint, "Tap to cancel");
+  assert.equal(primary.pressed, false);
 });
 
 test("someone listening gets the hand in the same slot, never a microphone", () => {
