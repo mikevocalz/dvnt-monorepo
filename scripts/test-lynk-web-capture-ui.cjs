@@ -80,6 +80,23 @@ async function sneakyLynkRoomFollowsCapture() {
       assert.equal(cameraOn(h), false, 'a listener is never shown with the camera on');
     } finally { await h.close(); }
   }
+  // Use the actual signed-in entry through the verification guard; the
+  // membership and media boundaries are fixtures, not production accounts.
+  {
+    const h=await openRoomWindow({width:390,height:820});
+    try {
+      h.f.role='participant'; h.f.lookupRoom={...h.f.lookupRoom,hasVideo:false}; h.f.renderScreen();
+      await h.waitFor(() => h.button('Join anonymously'));
+      assert.equal(h.button('Join anonymously').getAttribute('role'),null,'a visible, direct join action, not a switch');
+      await h.click('Join anonymously');
+      await h.waitFor(() => h.f.joins.length === 1);
+      assert.equal(h.f.joins[0].anonymous,true,'the room requests anonymous admission');
+      assert.equal(h.f.cameraRequests.length,0,'no camera on anonymous entry');
+      await h.waitFor(() => h.window.document.querySelector('[data-audio-primary="hand"]'));
+      assert.equal(main(h).getAttribute('data-can-publish'),'false','anonymity cannot grant a microphone');
+      assert.deepEqual(h.errors,[]);
+    } finally { await h.close(); }
+  }
   // Audio entry and dock don't even present a camera. Requesting a mic
   // does not mean the track is being sent yet.
   {
@@ -89,6 +106,12 @@ async function sneakyLynkRoomFollowsCapture() {
       const listeningOnly = () => h.window.document.querySelector('[data-audio-primary="hand"]');
       h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:false, cameraActive:true}); await h.settle();
       assert.match(primary().textContent, /Opening microphone….*Tap to cancel/s);
+      h.f.setMedia({state:'error',isLive:false}); await h.settle();
+      assert.equal(primary(),null,'failed audio cannot report a permission request');
+      const recovery=h.window.document.querySelector('[data-audio-primary="retry"]');
+      assert.match(recovery.textContent,/Audio disconnected.*Tap to reconnect/s);
+      recovery.click(); await h.settle(); assert.equal(h.f.callsOf('retryMedia').length,1);
+      h.f.setMedia({state:'live',isLive:true}); await h.settle();
       assert.equal(micOn(h), false, 'an audio mic request is not active capture');
       h.f.setMedia({microphoneActive:true}); await h.settle();
       assert.match(primary().textContent, /Mic on/);

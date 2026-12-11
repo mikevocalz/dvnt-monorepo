@@ -125,7 +125,7 @@ export function RoomHeader(props: RoomHeaderProps) {
         <span className="flex w-full min-w-0 items-center gap-1 text-xs text-white/60">
           <span id={statusId} data-room-connection={connection.tone} role="status" aria-live="polite" aria-atomic="true"
             className={`min-w-0 shrink truncate text-[10px] ${failure ? "text-rose-300" : ""}`} title={failure ? connection.detail : connection.label}>
-            {props.onRetryMedia ? <><span aria-hidden="true" className="font-semibold text-cyan-200">Retry media</span><span className="sr-only">Media connection unavailable.</span></> : connection.label}{props.anonymous ? " · Anon" : ""}
+            {props.onRetryMedia ? <><span aria-hidden="true" className="font-semibold text-cyan-200">{props.audioOnly ? "Retry audio" : "Retry media"}</span><span className="sr-only">Media connection unavailable.</span></> : connection.label}{props.anonymous ? " · Anon" : ""}
             {failure ? <span className="sr-only">. {connection.detail}</span> : null}
           </span>
           {isHost ? <span className="shrink-0 text-[9px] font-extrabold text-blue-200 sm:hidden">HOST</span> : null}

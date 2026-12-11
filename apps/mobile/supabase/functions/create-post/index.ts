@@ -11,6 +11,7 @@ import { resolveAdultVerificationState } from "../_shared/verification-state.ts"
 import { resolveSpicyEligibility } from "../_shared/spicy-eligibility.ts";
 import { spicyPostRefusal } from "../_shared/spicy-post-refusal.ts";
 import { firstPostRefusal } from "../_shared/first-post-gate.ts";
+import { parsePostLink } from "../_shared/post-link.ts";
 import { validatePostCaption } from "../_shared/post-caption.ts";
 
 const corsHeaders = {
@@ -50,6 +51,7 @@ interface CreatePostBody {
   operationId?: string;
   expectedAuthorId?: string;
   content?: string;
+  linkUrl?: unknown;
   kind?: "media" | "text";
   textTheme?: "graphite" | "deviant" | "cobalt" | "ember" | "sage";
   slides?: string[];
@@ -240,6 +242,12 @@ Deno.serve(async (req) => {
       }
     }
 
+    const link = parsePostLink(body.linkUrl);
+    if (!link.valid) return errorResponse("validation_error", link.error, 400);
+    if (link.href && !body.operationId) {
+      return errorResponse("validation_error", "An operation ID is required for posts with a link.", 400);
+    }
+
     // Validate each media item has a valid URL
     for (const m of media || []) {
       if (!m.url || typeof m.url !== "string" || !m.url.startsWith("http")) {
@@ -284,6 +292,7 @@ Deno.serve(async (req) => {
         p_operation_id: body.operationId,
         p_payload: {
           content: normalizedContent,
+          ...(link.href ? { link_url: link.href } : {}),
           post_kind: postKind,
           text_theme: normalizedTheme,
           location: normalizedLocationValue,
@@ -398,6 +407,7 @@ Deno.serve(async (req) => {
           id: String(post.id),
           authorId: String(userId),
           content: post.content,
+          linkUrl: post.link_url ?? null,
           location: post.location,
           kind: post.post_kind,
           textTheme: post.text_theme,
