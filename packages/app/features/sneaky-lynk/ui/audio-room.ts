@@ -33,6 +33,8 @@ export function orderOnStage<T extends StageRoleFields>(tiles: readonly T[]): T[
 export type AudioDockInput = {
   canPublish: boolean;
   isMicOn: boolean;
+  /** A requested mic may still be waiting on permission or publishing. */
+  micRequested?: boolean;
   hostMuteLocked: boolean;
   isHandRaised: boolean;
   isHost: boolean;
@@ -55,12 +57,13 @@ export type AudioDockModel = {
  * does now.
  */
 export function audioDock(input: AudioDockInput): AudioDockModel {
+  const micRequested = input.micRequested ?? input.isMicOn;
   const primary: AudioDockModel["primary"] = input.canPublish
     ? {
         kind: "mic",
         label: input.hostMuteLocked
           ? "Muted by host"
-          : input.isMicOn
+          : micRequested
             ? "Mute"
             : "Unmute",
         pressed: input.isMicOn,
@@ -73,14 +76,14 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
             ? "Mic unavailable"
             : input.isMicOn
               ? "Mic on"
-              : "Muted",
+              : micRequested ? "Opening microphone…" : "Muted",
         hint: input.hostMuteLocked
           ? "Wait for the host"
           : input.micUnavailable
-            ? "Check your audio settings"
+            ? micRequested ? "Tap to turn off" : "Check your audio settings"
             : input.isMicOn
               ? "Tap to mute"
-              : "Tap to unmute",
+              : micRequested ? "Tap to cancel" : "Tap to unmute",
       }
     : {
         kind: "hand",

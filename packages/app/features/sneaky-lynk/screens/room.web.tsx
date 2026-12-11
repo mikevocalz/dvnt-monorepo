@@ -1639,7 +1639,7 @@ function RoomInner({
       {/* Keep room controls outside the scroll pane so the title and status
           stay reachable without covering the video or moving the dock. */}
       <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      <CaptureErrorBanner error={lynk.captureError} onRetry={lynk.retryCapture} />
+      <CaptureErrorBanner error={lynk.captureError} audioOnly={audioRoomView} onRetry={lynk.retryCapture} />
       {conference ? <FishjamConference grant={conference}
         authorizedPeerIds={members.filter(member => member.status === "active" && member.userId !== localUserId && canSpeak(member.role))
           .map(member => member.rtcPeerId).filter(Boolean).sort().join("\n")}
@@ -1805,7 +1805,8 @@ function RoomInner({
         <AudioRoomDock
           state={{
             canPublish,
-            isMicOn: lynk.micEnabled,
+            isMicOn: lynk.microphoneActive && !lynk.microphoneError,
+            micRequested: lynk.micEnabled,
             hostMuteLocked,
             isHandRaised,
             isHost,

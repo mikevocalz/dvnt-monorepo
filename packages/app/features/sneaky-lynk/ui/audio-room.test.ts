@@ -54,6 +54,13 @@ test("someone who can speak gets the microphone in the main slot, labelled with 
   assert.equal(audioDock({ ...base, isMicOn: false, hostMuteLocked: true }).primary.label, "Muted by host");
 });
 
+test("pending capture does not claim that an audio mic is already sending", () => {
+  const primary = audioDock({ ...base, isMicOn: false, micRequested: true }).primary;
+  assert.equal(primary.status, "Opening microphone…");
+  assert.equal(primary.hint, "Tap to cancel");
+  assert.equal(primary.pressed, false);
+});
+
 test("someone listening gets the hand in the same slot, never a microphone", () => {
   const listening = { ...base, canPublish: false, isMicOn: false };
   assert.deepEqual(audioDock(listening).primary, {
