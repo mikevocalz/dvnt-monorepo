@@ -84,7 +84,7 @@ const fixture = `
   export const sneakyLynkApi = {
     getRoomById:(id, options) => { f.lookups.push({ id, options }); call('getRoomById', id);
       if (f.deferLookup) return new Promise((resolve, reject) => f.pendingLookups.push({ resolve, reject }));
-      return Promise.resolve(f.lookupRoom); },
+      return Promise.resolve(f.privateRoomReadDenied ? null : f.lookupRoom); },
     joinRoom:(id, anonymous, options) => { f.joins.push({ id, anonymous, options }); call('joinRoom', id, anonymous);
       if (f.deferJoin) return new Promise(resolve => f.pendingJoins.push(resolve));
       return Promise.resolve(f.joinResult ?? admitted()); },
@@ -110,7 +110,7 @@ const boundaries = new Map([
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:null},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify.push(callback);else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
-  ['@dvnt/app/lib/api/events', `export const eventsApi={getEventByLynkRoom:async()=>null};`],
+  ['@dvnt/app/lib/api/events', `import {f} from 'fixture';export const eventsApi={getLynkEventDoor:async(id,actor,current)=>{f.calls.push(['eventDoor',id,actor]);if(f.deferDoor)await new Promise(resolve=>{f.finishDoor=resolve});return current()?f.eventDoor??null:null},getLynkEventRoomPreview:async(id,actor,current)=>{f.calls.push(['eventPreview',id,actor]);return current()?f.eventPreview??null:null},getEventByLynkRoom:async()=>null};`],
   ['@dvnt/observability', `export const addSentryBreadcrumb=()=>{};`],
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   // The real boundary renders; this wrapper only records the props the room passes.

@@ -110,6 +110,27 @@ module.exports = async function assertCreation(browser, base) {
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
 
+    f = await first(viewport); p = f.page;
+    try {
+      await paid(p);
+      await p.getByRole("radio", { name: "Audio only", exact: true }).check();
+      assert.equal(await p.getByLabel("Sell tickets", { exact: true }).count(), 0);
+      assert.equal(await p.getByRole("heading", { name: "Ticket add-ons" }).count(), 0);
+      await p.getByText(/Always free/).waitFor();
+      await p.evaluate(() => { window.editorFixture.planCapacity = 10; });
+      await pub(p);
+      await p.waitForURL(/\/events\/42$/);
+      const calls = await result(p);
+      assert.deepEqual(calls.map((call) => call.kind), ["room", "event", "tier"]);
+      assert.equal(calls[0].value.hasVideo, false);
+      assert.equal(calls[1].value.price, 0);
+      assert.equal(calls[1].value.ticketingEnabled, false);
+      assert.equal(calls[2].value.priceCents, 0);
+      assert.equal(calls[2].value.quantityTotal, 9);
+      assert.deepEqual(f.errors, []);
+      console.log(`PASS ${viewport.width}px: audio-only created as free, stale paid choices ignored`);
+    } finally { await f.context.close(); }
+
     for (const failure of ["payouts", "room", "ticket"]) {
       f = await first(viewport); p = f.page;
       try {

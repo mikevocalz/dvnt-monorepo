@@ -160,6 +160,7 @@ interface DraftFields {
   maxAttendees: string;
   youtubeUrl: string;
   attachLynkRoom: boolean;
+  eventLynkAudioOnly: boolean;
   /** Explicit organizer opt-in; missing and null legacy values stay off. */
   showAttendees: boolean | null;
   hideAttendees: boolean;
@@ -259,6 +260,7 @@ interface CreateEventActions {
   setMaxAttendees: (v: string) => void;
   setYoutubeUrl: (v: string) => void;
   setAttachLynkRoom: (v: boolean) => void;
+  setEventLynkAudioOnly: (v: boolean) => void;
   setShowAttendees: (v: boolean) => void;
   setAttendeeListVisible: (v: boolean) => void;
   setTicketingEnabled: (v: boolean) => void;
@@ -358,6 +360,7 @@ const DRAFT_DEFAULTS: DraftFields = {
   maxAttendees: "",
   youtubeUrl: "",
   attachLynkRoom: false,
+  eventLynkAudioOnly: false,
   showAttendees: false,
   hideAttendees: false,
   ticketingEnabled: false,
@@ -438,6 +441,10 @@ export const useCreateEventStore = create<CreateEventState>()(
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) && v
           ? { showAttendees: false } : {}),
       })),
+      setEventLynkAudioOnly: (v) => set((s) => ({
+        eventLynkAudioOnly: v,
+        ...(s.eventLynkAudioOnly !== v ? { preparedLynkRoom: null } : {}),
+      })),
       setShowAttendees: (v) => set({ showAttendees: v === true }),
       setAttendeeListVisible: (v) => set((s) => isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
         ? { showAttendees: v === true, ...(v === true ? { hideAttendees: false } : {}) }
@@ -447,7 +454,10 @@ export const useCreateEventStore = create<CreateEventState>()(
       setIsHidden: (v) => set({ isHidden: v }),
       setPublishAt: (v) => set({ publishAt: v }),
       setAgeRestriction: (v) => set({ ageRestriction: v }),
-      setIsOnline: (v) => set({ isOnline: v }),
+      setIsOnline: (v) => set((s) => ({
+        isOnline: v,
+        ...(s.eventLynkAudioOnly && s.isOnline !== v ? { preparedLynkRoom: null } : {}),
+      })),
       setDressCode: (v) => set({ dressCode: v }),
       setDoorPolicy: (v) => set({ doorPolicy: v }),
       setLineup: (v) => set((s) => ({ lineup: resolve(v, s.lineup) })),
@@ -676,6 +686,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         maxAttendees: state.maxAttendees,
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
+        eventLynkAudioOnly: state.eventLynkAudioOnly === true,
         showAttendees: state.showAttendees === true,
         hideAttendees: state.hideAttendees === true,
         ticketingEnabled: state.ticketingEnabled,

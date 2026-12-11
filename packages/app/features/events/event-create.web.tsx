@@ -189,7 +189,18 @@ export function CreateEventScreen() {
     screenMounted.current = true;
     return () => { screenMounted.current = false; };
   }, []);
-  const s = useCreateEventStore();
+  const draftState = useCreateEventStore();
+  const audioEvent = draftState.eventLynkAudioOnly === true && isSneakyLynkEventDraft(draftState);
+  // Keep the previous video settings in the draft if the organizer switches
+  // back. They must never leak into an audio-only publish request.
+  const s = audioEvent ? {
+    ...draftState,
+    ticketingEnabled: false,
+    ticketPrice: "",
+    maxAttendees: "",
+    ticketTiers: [],
+    addons: [],
+  } : draftState;
   useEventMediaPreupload();
   const createEvent = useCreateEvent();
   // Verified-only: hosting needs a verified account.
@@ -221,6 +232,7 @@ export function CreateEventScreen() {
         maxAttendees: state.maxAttendees,
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
+        eventLynkAudioOnly: state.eventLynkAudioOnly,
         showAttendees: state.showAttendees === true,
         hideAttendees: state.hideAttendees === true,
         ticketingEnabled: state.ticketingEnabled,
@@ -463,7 +475,7 @@ export function CreateEventScreen() {
               title: (s.title.trim() || "Event Lynk").slice(0, 100),
               topic: s.eventType || "",
               description: s.description.trim().slice(0, 500),
-              hasVideo: true,
+              hasVideo: !audioEvent,
               isPublic: false,
             }),
           })
@@ -652,7 +664,7 @@ export function CreateEventScreen() {
       // Promoters copied by Duplicate Event are fresh invitations/configuration.
       // Historical earnings, attributed orders and acceptance state are never
       // part of the draft.
-      if (id && s.promoterTemplates.length > 0) {
+      if (id && !audioEvent && s.promoterTemplates.length > 0) {
         const failed: string[] = [];
         for (const promoter of s.promoterTemplates) {
           try {
@@ -677,7 +689,7 @@ export function CreateEventScreen() {
 
       // Standalone promo codes from the duplicated event. Copied on the
       // server, idempotent, inactive codes stay inactive.
-      if (id && s.draftSourceEventId) {
+      if (id && !audioEvent && s.draftSourceEventId) {
         try {
           const { eventDraftsApi } = await import("@dvnt/app/lib/api/event-drafts");
           const res = await eventDraftsApi.copyPromoCodes(Number(id), s.draftSourceEventId);
@@ -1152,6 +1164,20 @@ export function CreateEventScreen() {
 
               <Field label="Sneaky Lynk room">
                 <EventLynkSetup enabled={s.attachLynkRoom} onChange={s.setAttachLynkRoom} />
+                {s.attachLynkRoom && s.isOnline ? (
+                  <fieldset disabled={publishing} className="mt-3 flex flex-wrap gap-3 rounded-xl border border-white/10 p-3">
+                    <legend className="px-1 text-xs font-semibold text-white/80">Room format</legend>
+                    <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg bg-white/5 px-3 text-sm">
+                      <input type="radio" name="event-lynk-mode" checked={!audioEvent} onChange={() => s.setEventLynkAudioOnly(false)} />
+                      Video
+                    </label>
+                    <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg bg-white/5 px-3 text-sm">
+                      <input type="radio" name="event-lynk-mode" checked={audioEvent} onChange={() => s.setEventLynkAudioOnly(true)} />
+                      Audio only
+                    </label>
+                    {audioEvent ? <p className="w-full text-xs text-white/65">Always free. Guests get a free RSVP ticket. Your hosting plan sets the room size.</p> : null}
+                  </fieldset>
+                ) : null}
               </Field>
 
               <Field label="YouTube video (optional)">
@@ -1170,14 +1196,14 @@ export function CreateEventScreen() {
                 ? "Leave ticket sales off for free RSVP. Free events use your hosting plan's room limits; only paid tickets require payouts."
                 : "Leave off for a free RSVP event."}
             >
-              <label className="flex items-center gap-2 text-sm text-white/75">
+              {audioEvent ? <p className="text-sm text-white/75">Free RSVP only. No paid tickets or add-ons.</p> : <label className="flex items-center gap-2 text-sm text-white/75">
                 <input
                   type="checkbox"
                   checked={s.ticketingEnabled}
                   onChange={(e) => s.setTicketingEnabled(e.target.checked)}
                 />
                 Sell tickets
-              </label>
+              </label>}
               {s.ticketingEnabled ? (
                 <>
                   {s.ticketTiers.length === 0 ? (
@@ -1290,7 +1316,7 @@ export function CreateEventScreen() {
               ) : null}
             </Section>
 
-            <Section
+            {!audioEvent ? <Section
               title="Ticket add-ons"
               subtitle="To sell an extra with admission, choose Per ticket, then select the admission tier under Who can buy it."
             >
@@ -1302,7 +1328,7 @@ export function CreateEventScreen() {
                   name: tier.name,
                 }))}
               />
-            </Section>
+            </Section> : null}
 
             <Section title="Visibility & audience">
               <Field label="Who can see this">
