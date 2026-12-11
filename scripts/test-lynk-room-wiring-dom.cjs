@@ -89,7 +89,7 @@ const boundaries = new Map([
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `export const useVerifiedGate=()=>(_reason,callback)=>{callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
-  ['@dvnt/app/lib/api/events', `export const eventsApi={getEventByLynkRoom:async()=>null};`],
+  ['@dvnt/app/lib/api/events', `export const eventsApi={getLynkEventDoor:async()=>null,getEventByLynkRoom:async()=>null};`],
   ['@dvnt/observability', `export const addSentryBreadcrumb=()=>{};`],
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   ['@dvnt/app/lib/secure-capture', `export {SecureCaptureBoundary} from '${source('packages/app/lib/secure-capture/SecureCaptureBoundary.tsx')}';`],

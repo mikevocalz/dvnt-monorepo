@@ -37,6 +37,7 @@ const fixtures = new Map([
   ['@dvnt/app/lib/auth/supabase-jwt', `export const ensureSupabaseJwt=async()=>{};`],
   ['@dvnt/app/lib/auth/review-return', `export const clearReviewReturnOutsideSetup=()=>{};`],
   ['@dvnt/app/lib/auth-client', `import {f} from 'fixture';export const getSession=()=>{f.sessionReads++;return new Promise(resolve=>f.pendingSessions.push(resolve))};export const resumeAuthSession=async()=>{throw Error('Unexpected session resume')};`],
+  ['@dvnt/app/lib/api/events', `export const eventsApi={getLynkEventDoor:async()=>null};`],
   ['@dvnt/app/lib/api/privileged', `export const syncAuthUser=async()=>{throw Error('Unexpected profile request')};`],
   ['@dvnt/app/lib/auth/hydrate-auth-profile', `export const hydrateAuthProfile=user=>user;`],
   ['@dvnt/app/lib/auth/continuation-guard', `export const captureAuthContinuation=()=>({isCurrent:()=>true,release(){}});`],

@@ -31,7 +31,7 @@ import {
 } from "../_shared/tier-visibility.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
 import { tierSaleAvailabilityError } from "../_shared/tier-sale-availability.ts";
-import { isUnpublished } from "../_shared/event-access.ts";
+import { isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { deliverTicketBundleEmail } from "../_shared/ticket-email-delivery.ts";
 import { unwrapWebTicketContactRequest, checkFullName, checkPhone, isWebTicketContactRequest, parseCheckoutProfileFields, parseWebGuestTicketContact } from "../_shared/checkout-profile-fields.ts";
@@ -221,12 +221,13 @@ Deno.serve(async (req) => {
     // Enforce guest eligibility here before quotes, holds, orders or payments.
     const { data: ev } = await supabase
       .from("events")
-      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at")
+      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at, location_type, lynk_room_id")
       .eq("id", eventId)
       .single();
     // A guest has no account, so no relationship can open a hidden or
     // not-yet-published event: it reads as missing, like a private one.
     if (!ev || ev.visibility !== "public" || ev.nsfw === true || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (isSneakyLynkEvent(ev)) return err("sign_in_required", "Sign in to get tickets for this Sneaky Lynk.", 401);
     if (ev.status === "cancelled" || ev.status === "canceled") return err("event_cancelled", "This event was cancelled.");
     if (ev.status !== "active")
       return err("event_unavailable", "Tickets aren't available for this event.", 409);

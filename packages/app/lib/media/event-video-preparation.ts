@@ -15,20 +15,21 @@ export interface EventVideoMetadata {
   audioTrackCount: number;
 }
 
-export function eventVideoEncodePlan(sizeBytes: number, metadata: EventVideoMetadata) {
+type EventVideoKind = "event-video" | "event-moment-video";
+export function eventVideoEncodePlan(sizeBytes: number, metadata: EventVideoMetadata, kind: EventVideoKind = "event-video") {
   if (sizeBytes > EVENT_VIDEO_INPUT_MAX_BYTES) {
-    throw new Error("Choose a video under 150MB to prepare a 50MB flyer.");
+    throw new Error("Choose a video under 150MB to prepare a 50MB clip.");
   }
   if (![metadata.durationSec, metadata.width, metadata.height, metadata.fps, metadata.frameCount]
     .every((value) => Number.isFinite(value) && value > 0)) {
     throw new Error("Couldn't read this video's timing and resolution. Export an MP4 and try again.");
   }
   if (Math.round(metadata.durationSec) > MAX_VIDEO_DURATION_SEC) {
-    throw new Error(`Video flyers can be up to ${MAX_VIDEO_DURATION_SEC} seconds.`);
+    throw new Error(`Event videos can be up to ${MAX_VIDEO_DURATION_SEC} seconds.`);
   }
   const plan = planVideoUpload({
     sizeBytes,
-    budgetBytes: sizeLimitForKind("event-video"),
+    budgetBytes: sizeLimitForKind(kind),
     durationSec: metadata.durationSec,
     width: metadata.width,
     height: metadata.height,
@@ -46,8 +47,9 @@ export function validatePreparedEventVideo(
   sizeBytes: number,
   source: EventVideoMetadata,
   output: EventVideoMetadata,
+  kind: EventVideoKind = "event-video",
 ): void {
-  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > sizeLimitForKind("event-video")) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > sizeLimitForKind(kind)) {
     throw new Error("The prepared video is still over 50MB. Trim it or export a smaller MP4.");
   }
   if (output.width !== source.width || output.height !== source.height) {
