@@ -77,7 +77,7 @@ const fixture = `
       }
       srcObject.set.call(this, value);
     } });
-  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), retryCapture:noop, setMicEnabled:value=>f.actions.push('mic:'+value), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas:noop, registerLocalPresentation:()=>noop };
+  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), retryCapture:noop, setMicEnabled:value=>{f.actions.push('mic:'+value);if(useFixture.getState().micStateful)f.configure({micEnabled:value})}, pauseMicForHost:()=>f.actions.push('mic:host-pause'), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas:noop, registerLocalPresentation:()=>noop };
   export const pendingConference = { ...mediaActions, state:'connecting', error:null, isLive:false, cameraEnabled:false, micEnabled:false,
     cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false, localStream:null,
     localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0 };
@@ -92,7 +92,7 @@ const fixture = `
       const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
         .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: null }]));
       onMedia?.({ ...pendingConference, state: c.transport || 'live', isLive: true,
-        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled,
+        error: c.transport === 'error' ? 'SECRET relay error' : null, cameraEnabled: !!c.cameraEnabled, micEnabled: !!c.micEnabled,
         localStream: c.localPreview ? streamFor(localUser.id) : null, remote });
     }, [c, onMedia]);
     return null;
@@ -978,6 +978,41 @@ async function consentCases(browser,url) {
       }
       assert.deepEqual(await page.evaluate(()=>window.fixture.actions),[], 'promotion must not reset camera/mic intent or override host mute');
       console.log('PASS capture consent across repeated demotion/promotion from '+initialRole);
+    } finally {await context.close()}
+  }
+  for (const c of new Set([cases[0], cases.find(c => c.width >= 1200) ?? cases[0]])) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant');
+    try {
+      await page.waitForFunction(()=>typeof window.fixture.roomEvent==='function');
+      const controls=page.locator('[data-room-controls]');
+      await page.evaluate(()=>window.fixture.configure({micStateful:true}));
+      await controls.locator('button[title="Unmute"]').click();
+      await controls.locator('button[title="Mute"]').waitFor();
+      await page.evaluate(()=>{
+        const f=window.fixture;f.actions=[];f.toasts=[];
+        f.roomEvent({type:'unmute_peer',targetId:'fixture-host'});
+        f.roomEvent({type:'mute_peer',targetId:'publisher-01'});
+      });
+      assert.deepEqual(await page.evaluate(()=>({actions:window.fixture.actions,toasts:window.fixture.toasts})),{actions:[],toasts:[]});
+      await page.evaluate(()=>{
+        const f=window.fixture;
+        f.roomEvent({type:'mute_peer',targetId:'fixture-host'});
+        f.roomEvent({type:'mute_peer',targetId:'fixture-host'});
+      });
+      const stayOff=controls.getByRole('button',{name:'Stay muted after the host lifts mute'});
+      await stayOff.waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),['mic:host-pause'],'one transition should pause without clearing mic intent');
+      await page.evaluate(()=>window.fixture.roomEvent({type:'unmute_peer',targetId:'fixture-host'}));
+      await controls.locator('button[title="Mute"]').waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),['mic:host-pause'],'release must not force local intent on or off');
+      await page.evaluate(()=>window.fixture.roomEvent({type:'mute_peer',targetId:'fixture-host'}));
+      await stayOff.click();
+      await controls.locator('button[title="Muted by host"]').waitFor();
+      await page.evaluate(()=>window.fixture.roomEvent({type:'unmute_peer',targetId:'fixture-host'}));
+      await controls.locator('button[title="Unmute"]').waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),['mic:host-pause','mic:host-pause','mic:false']);
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS host mute / release / Stay off on '+c.name);
     } finally {await context.close()}
   }
 }

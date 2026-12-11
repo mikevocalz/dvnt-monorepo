@@ -84,9 +84,14 @@ const root = path.resolve(__dirname, "..");
       publish(t, metadata) {
         f.published.push([t, metadata]);
         if (f.deferPublish) return new Promise(resolve => { f.finishPublish = () => resolve(t.id); });
+        f.onTrackAvailable?.(t, metadata);
         return Promise.resolve(t.id);
       },
-      withdraw(publishedId) { f.withdrawn.push(publishedId); return Promise.resolve(); },
+      withdraw(publishedId) {
+        f.withdrawn.push(publishedId);
+        f.onTrackWithdrawn?.(publishedId);
+        return Promise.resolve();
+      },
     };
     Object.defineProperty(w.navigator,"mediaDevices",{ value: { getUserMedia(constraints) {
       const kind = constraints.video ? "video" : "audio";
@@ -187,17 +192,72 @@ const root = path.resolve(__dirname, "..");
     host.finishCamera();
     await until(() => host.lastCamera.readyState === "ended" && !host.media.localStream, "late camera survived explicit OFF");
     const guest = clients[1];
+    // Relay this one microphone through the provider double to the actual host
+    // playback component, rather than only checking the guest's local badge.
+    const routeMic = (track) => host.update({ remotePeers: host.read().remotePeers.map(
+      peer => peer.id === ids[1] ? { ...peer, microphoneTrack: track ? { track } : null } : peer,
+    ) });
+    const hostAudio = () => [...host.registered].filter(audio =>
+      !audio.muted && audio.srcObject?.getAudioTracks().some(t => t.source === ids[1] && t.readyState === "live"),
+    );
+    let routedMic;
+    guest.onTrackAvailable = (track, metadata) => {
+      if (metadata.type === "microphone") { routedMic = track; routeMic(track); }
+    };
+    guest.onTrackWithdrawn = id => {
+      if (routedMic?.id === id) { routedMic = undefined; routeMic(null); }
+    };
+    routeMic(null);
+    await until(() => hostAudio().length === 0, "host still has the synthetic baseline audio");
     guest.media.setMicEnabled(true);
     await until(() => !!guest.media.localAudioStream, "explicit microphone did not start");
+    const firstGuestMic = guest.lastMic;
+    await until(() => hostAudio().length === 1 && hostAudio()[0].srcObject.getAudioTracks()[0] === firstGuestMic,
+      "host never received guest microphone before mute");
+    const otherGuestTrack = host.media.remote.get(ids[2]).audio;
+    guest.media.pauseMicForHost();
+    assert.equal(firstGuestMic.readyState, "ended", "host mute must stop input before the next render");
+    assert.equal(guest.media.micEnabled, true, "moderation must not erase the participant's mic choice");
     guest.props.hostMuteLocked = true; guest.render();
     await until(() => !guest.media.localAudioStream && guest.lastMic.readyState === "ended", "host mute did not release the microphone");
+    await until(() => guest.withdrawn.includes(firstGuestMic.id) && hostAudio().length === 0, "the host did not lose the muted microphone");
+    assert.equal(host.media.remote.get(ids[2]).audio, otherGuestTrack, "another guest's audio was disrupted");
+    assert.equal(guest.media.micEnabled, true, "guest mic intent did not survive the moderation update");
+    guest.props.hostMuteLocked = false; guest.render();
+    await until(() => !!guest.media.localAudioStream, "release must revive an already-on microphone");
+    const resumedGuestMic = guest.lastMic;
+    assert.notEqual(resumedGuestMic, firstGuestMic, "release must not reuse a stopped microphone");
+    await until(() => hostAudio().length === 1 && hostAudio()[0].srcObject.getAudioTracks()[0] === resumedGuestMic,
+      "host did not receive exactly one fresh guest microphone after release");
+    // A quick mute plus release can be batched with no locked React render.
+    guest.media.pauseMicForHost();
+    const stoppedMic = guest.lastMic;
+    await until(() => !!guest.media.localAudioStream && guest.lastMic !== stoppedMic &&
+      hostAudio().length === 1 && hostAudio()[0].srcObject.getAudioTracks()[0] === guest.lastMic,
+      "batched release did not restore the track without a rejoin");
+    const finalGuestMic = guest.lastMic;
+    guest.media.pauseMicForHost();
+    guest.props.hostMuteLocked = true; guest.render();
+    await until(() => !guest.media.localAudioStream, "second host mute was not applied");
+    guest.media.setMicEnabled(false);
+    await until(() => guest.media.micEnabled === false, "the guest could not choose to stay muted");
+    guest.props.hostMuteLocked = false; guest.render();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(guest.media.localAudioStream, null, "release ignored the guest's stay-muted choice");
+    assert.equal(hostAudio().length, 0, "host received a microphone that the guest chose to keep off");
+    host.props.hostMuteLocked = true; host.render();
+    await new Promise(r => setTimeout(r, 20));
+    host.props.hostMuteLocked = false; host.render();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(host.media.localAudioStream, null, "unmute must not open a previously-off microphone");
+    assert.equal(host.captureCalls.some(([kind]) => kind === "mic"), false);
     guest.props.authorizedPeerIds = ids[0]; guest.render();
     await until(() => guest.media.remote.size === 1 && guest.registered.size === 1, "removed peer media still playing");
     guest.media.retryMedia();
     await until(() => guest.refreshes === 1, "rejoin must request a fresh admitted backend grant");
     assert.equal(guest.joinCalls.length, 1, "old provider token must not be reissued locally");
-    assert.equal(guest.published.filter(([,m])=>m.type==="microphone").length,1);
-    assert.deepEqual(guest.withdrawn,[guest.lastMic.id]);
+    assert.equal(guest.published.filter(([,m])=>m.type==="microphone").length,3);
+    assert.deepEqual(guest.withdrawn,[firstGuestMic.id,resumedGuestMic.id,finalGuestMic.id]);
     host.deferCamera = false;
     host.deferPublish = true;
     host.media.setCameraEnabled(true);
@@ -213,7 +273,7 @@ const root = path.resolve(__dirname, "..");
     host.media.end();
     await until(() => host.media.state === "ended" && host.media.remote.size === 0 && !host.registered.size, "leave did not stop tracks and playback");
     for (const f of clients) assert.deepEqual(f.errors, []);
-    console.log("PASS Fishjam web: three peers / six authorized source→viewer pairs, no duplicate audio, explicit capture, late permission cleanup, moderator mute, fresh-grant retry and leave. Provider and devices simulated; no live call.");
+    console.log("PASS Fishjam web: three peers / six authorized source→viewer pairs, no duplicate audio, explicit capture, late permission cleanup, host mute/release preserves guest mic choice, fresh-grant retry and leave. Provider and devices simulated; no live call.");
   } finally {
     for (const f of clients) { f.dispose(); f.dom.window.close(); }
   }

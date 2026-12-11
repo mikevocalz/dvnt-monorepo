@@ -45,7 +45,7 @@ const fixture = `
   f.setMedia = patch => useMedia.setState(patch);
   const mediaActions = {
     goLive:async()=>call('goLive'), end:()=>call('end'), retryMedia:()=>call('retryMedia'),
-    retryCapture:()=>call('retryCapture'), setMicEnabled:value=>call('setMicEnabled', value),
+    retryCapture:()=>call('retryCapture'), pauseMicForHost:()=>call('pauseMicForHost'), setMicEnabled:value=>call('setMicEnabled', value),
     setCameraEnabled:value=>call('setCameraEnabled', value), attachCanvas:noop,
   };
   // Stands in for FishjamConference.web (docs/adr/005). The room mounts it only
@@ -57,7 +57,7 @@ const fixture = `
     cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false,
     localStream:null, localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0,
     goLive:async()=>{}, end:noop, retryCapture:noop, retryMedia:noop, attachCanvas:noop,
-    registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop };
+    registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop, pauseMicForHost:noop };
   export function FishjamConference({ grant, canPublish, onMedia }) {
     const state = useMedia();
     f.broadcastArgs = { roomId: grant.roomId.replace(/^fj-/, ''), canPublish };

@@ -126,7 +126,6 @@ import {
 import {
   applyHostMuteEvent,
   canSelfUnmute,
-  shouldStopMic,
   HOST_MUTE_COPY,
 } from "@dvnt/app/lib/video/host-mute";
 import { EjectModal } from "../ui/EjectModal";
@@ -244,9 +243,8 @@ function useRoomModerationWatcher(
   // Structured, not pre-flattened: kick, ban and room-ended are three
   // different facts and the modal renders each differently.
   onEject: (kind: EjectKind, reason?: string) => void,
-  /** Host moderation of the local microphone. `locked` is the host holding the
-   *  mute; `stopMic` is whether this event also stops publishing. */
-  onHostMute: (locked: boolean, stopMic: boolean) => void,
+  /** Called only when the local participant's host lock changes. */
+  onHostMute: (locked: boolean) => void,
 ) {
   const onEjectRef = useRef(onEject);
   onEjectRef.current = onEject;
@@ -269,8 +267,8 @@ function useRoomModerationWatcher(
         // Host moderation. Web listened for none of these, so a host muting a
         // web participant was silently a no-op — the host was told it worked
         // and the microphone kept running. The lock rule is shared with native
-        // (lib/video/host-mute): mute stops publishing AND blocks self-unmute;
-        // unmute lifts the block without opening the microphone.
+        // (lib/video/host-mute): mute stops publishing AND blocks self-unmute.
+        // Release never changes the guest's own on/off choice.
         if (
           event.type === "mute_peer" ||
           event.type === "mute_all" ||
@@ -278,12 +276,12 @@ function useRoomModerationWatcher(
           event.type === "unmute_all"
         ) {
           const ctx = { isHost: isHostRef.current, targetsSelf: event.targetId === userId };
-          const next = applyHostMuteEvent(
-            { locked: hostMuteLockedRef.current },
-            event.type,
-            ctx,
-          );
-          onHostMuteRef.current(next.locked, shouldStopMic(event.type, ctx));
+          const previous = { locked: hostMuteLockedRef.current };
+          const next = applyHostMuteEvent(previous, event.type, ctx);
+          if (next !== previous) {
+            hostMuteLockedRef.current = next.locked;
+            onHostMuteRef.current(next.locked);
+          }
           return;
         }
         // ONLY these three are ejections. This used to be a catch-all — any
@@ -672,19 +670,20 @@ function RoomInner({
     }
     setEject({ kind, reason });
   },
-  (locked, stopMic) => {
-    // Lifting the lock restores control; it never starts publishing.
+  (locked) => {
+    // The host lock pauses sending, not the guest's mic choice. Releasing it
+    // cannot turn on a mic the guest left off or turned off while paused.
     setHostMuteLocked(locked);
-    if (stopMic) {
-      try {
-        lynkRef.current.setMicEnabled(false);
-      } catch {
-        // ignore
-      }
+    if (locked) {
+      lynkRef.current.pauseMicForHost();
       setMicOn(false);
-      showToast("info", "Muted", HOST_MUTE_COPY.mutedByHost);
-    } else if (!locked) {
-      showToast("info", "Unmuted", HOST_MUTE_COPY.released);
+      showToast("info", "Muted by host", lynkRef.current.micEnabled
+        ? "Your mic is paused. Tap Stay off if it shouldn’t resume when the host lifts mute."
+        : HOST_MUTE_COPY.mutedByHost);
+    } else {
+      showToast("info", "Host mute lifted", lynkRef.current.micEnabled
+        ? "Your mic will resume when it’s available."
+        : HOST_MUTE_COPY.released);
     }
   });
 
@@ -897,8 +896,8 @@ function RoomInner({
   // The transport owns capture; mirror it into the UI store so the mic/camera
   // buttons can never drift from what is actually being published.
   useEffect(() => {
-    setMicOn(lynk.microphoneActive && !lynk.microphoneError && canPublish);
-  }, [lynk.microphoneActive, lynk.microphoneError, canPublish, setMicOn]);
+    setMicOn(!hostMuteLocked && lynk.microphoneActive && !lynk.microphoneError && canPublish);
+  }, [hostMuteLocked, lynk.microphoneActive, lynk.microphoneError, canPublish, setMicOn]);
 
   useEffect(() => {
     setCameraOn(lynk.cameraActive && !lynk.cameraError && canPublish && roomHasVideo);
@@ -968,6 +967,9 @@ function RoomInner({
       return;
     }
     lynkRef.current.setMicEnabled(turningOn);
+    if (!turningOn && hostMuteLocked) {
+      showToast("info", "Mic stays off", "You’ll stay muted when the host lifts mute.");
+    }
   }, [hostMuteLocked, showToast]);
 
   const toggleCamera = useCallback(() => {
@@ -1237,7 +1239,7 @@ function RoomInner({
       // and permissions. A failed promotion leaves its raised-hand entry intact.
       if (action === "promote" && targetId) setRaisedHand(targetId, false);
       if (action === "muteAll") showToast("success", "Muted everyone", "Participants are muted. They can turn their microphones off at any time.");
-      if (action === "unmuteAll") showToast("success", "Microphone controls restored", "Participants can choose to unmute themselves.");
+      if (action === "unmuteAll") showToast("success", "Host mute lifted", "Guests’ own microphone choices still apply.");
       return true;
     } catch {
       if (ownsAction()) showToast("error", "Change not saved", "Check your connection and try again.");
@@ -1727,7 +1729,7 @@ function RoomInner({
           <DeviceSelectors roomHasVideo={roomHasVideo} refreshKey={`${lynk.cameraActive}:${lynk.microphoneActive}`} />
           <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm">
             <p className="font-semibold">Your microphone</p>
-            <p role="status" className="mt-1 text-white/70">{!canPublish ? "You are listening. Raise your hand to speak." : hostMuteLocked ? "Muted by host" : !lynk.micEnabled ? "Muted" : lynk.microphoneError ? "Unavailable. Check permissions or choose another device." : isMicOn ? "Connected" : "Waiting for microphone access or audio"}</p>
+            <p role="status" className="mt-1 text-white/70">{!canPublish ? "You are listening. Raise your hand to speak." : hostMuteLocked ? (lynk.micEnabled ? "Paused by host. Resumes when host lifts mute." : "Muted by host. Your mic is off.") : !lynk.micEnabled ? "Muted" : lynk.microphoneError ? "Unavailable. Check permissions or choose another device." : isMicOn ? "Connected" : "Waiting for microphone access or audio"}</p>
             <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#379ED8]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
             <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
           </div>
@@ -1782,13 +1784,13 @@ function RoomInner({
         <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
             onClick={toggleMic}
-            caption={hostMuteLocked ? "Locked" : !canPublish || lynk.microphoneError ? "Mic" : isMicOn ? "Mic on" : !lynk.micEnabled ? "Muted" : "Mic"}
+            caption={hostMuteLocked ? (lynk.micEnabled ? "Stay off" : "Locked") : !canPublish || lynk.microphoneError ? "Mic" : isMicOn ? "Mic on" : !lynk.micEnabled ? "Muted" : "Mic"}
             active={isMicOn}
             off={canPublish && !lynk.micEnabled && !hostMuteLocked}
             disabled={!canPublish}
             label={
               hostMuteLocked
-                ? "Muted by host"
+                ? (lynk.micEnabled ? "Stay muted after the host lifts mute" : "Muted by host")
                 : !canPublish ? "Microphone unavailable in listener mode"
                 : lynk.micEnabled ? "Mute" : "Unmute"
             }
@@ -1835,7 +1837,7 @@ function RoomInner({
         </div>
         <p role="status" className="max-w-full px-2 text-center text-[11px] leading-4 text-white/60 [@media(max-height:500px)_and_(orientation:landscape)]:max-w-[180px] [@media(max-height:500px)_and_(orientation:landscape)]:text-left">
           {isLeaving ? "Leaving · " : ""}
-          {!canPublish ? "Listening · Raise your hand to speak" : hostMuteLocked ? "Microphone muted by host" : !lynk.micEnabled ? "Microphone muted" : lynk.microphoneError ? "Microphone unavailable" : isMicOn ? "Microphone on" : "Waiting for microphone"}
+          {!canPublish ? "Listening · Raise your hand to speak" : hostMuteLocked ? (lynk.micEnabled ? "Mic paused by host · resumes when released" : "Microphone muted by host") : !lynk.micEnabled ? "Microphone muted" : lynk.microphoneError ? "Microphone unavailable" : isMicOn ? "Microphone on" : "Waiting for microphone"}
           {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
         </p>
       </footer>

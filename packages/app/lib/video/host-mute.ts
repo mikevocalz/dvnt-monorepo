@@ -6,14 +6,14 @@
  *   - A participant can mute themselves. They cannot mute anyone else.
  *   - While the host holds the mute, a participant CANNOT unmute themselves.
  *     They stay locked until the host lifts it.
- *   - Lifting the mute restores the participant's control. It does not turn
- *     their microphone on. Who speaks next is their decision.
+ *   - Lifting the mute restores the participant's control. It never changes
+ *     their own mic switch. Web can resume an existing on choice; a guest
+ *     must be able to turn that choice off while paused.
  *
  * That last clause is the whole point of this module. The native client used to
  * treat `unmute_peer` / `unmute_all` as `setMicEnabled(true)`, so a host could
- * remotely open any participant's microphone — in rooms that are anonymous by
- * design. A host granting permission to speak is not the same as a host taking
- * the microphone.
+ * remotely open a participant's previously off microphone, even in anonymous
+ * rooms. Granting permission to speak is not the same as taking the microphone.
  *
  * The host is never locked; they are the one holding the lock.
  */
