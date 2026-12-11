@@ -169,6 +169,7 @@ import {
   isEventShareToken,
   resolveEventByPathSegment,
   slugResolvesOnlyToHiddenEvent,
+  webEventShareAction,
 } from "@dvnt/app/lib/events/event-discovery";
 import {
   resolvePosterUrl,
@@ -1037,12 +1038,14 @@ export function EventDetailScreen() {
         ? `https://maps.google.com/maps?q=${encodeURIComponent(e.location)}&z=14&output=embed`
         : null;
 
+  const shareAction = webEventShareAction(e);
   const share = async () => {
     setMenuOpen(false);
+    const currentShareAction = webEventShareAction(e);
     // A private event has no shareable link: can_view_event refuses anyone
     // without an event_invites row, so a copied URL opens a refusal for every
     // recipient. The host shares by inviting guests instead.
-    if (e?.visibility === "private") {
+    if (currentShareAction === "invite") {
       if (isHost) {
         setInviteOpen(true);
       } else {
@@ -1052,6 +1055,18 @@ export function EventDetailScreen() {
           "Only the host can invite guests to this event.",
         );
       }
+      return;
+    }
+    if (currentShareAction !== "link") {
+      showToast(
+        "info",
+        currentShareAction === "hidden" ? "Hidden event" : "Event page unavailable",
+        currentShareAction === "hidden"
+          ? isHost
+            ? "Turn off Hide event to share the event page. You can leave Link only selected."
+            : "The organizer has hidden the event page. Ask them for an invite."
+          : "The event page can’t be shared until it’s published and available.",
+      );
       return;
     }
     // Canonical path, not the route we happen to be mounted on: this screen
@@ -1299,9 +1314,11 @@ export function EventDetailScreen() {
                 <MenuItem
                   Icon={Share2}
                   label={
-                    e?.visibility === "private" && isHost
+                    shareAction === "invite" && isHost
                       ? "Invite guests"
-                      : "Share event"
+                      : shareAction === "hidden" || shareAction === "not-published"
+                        ? "Event link unavailable"
+                        : "Share event"
                   }
                   onClick={share}
                 />
