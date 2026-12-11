@@ -123,6 +123,8 @@ import {
   VideoTile,
   type Tile,
 } from "../ui/web/room-stage";
+import { AudioRoomDock, AudioRoomStage } from "../ui/web/AudioRoomView";
+import { AUDIO_ROOM_PREVIEW_FLAG, shouldUseAudioRoomView } from "../ui/audio-room";
 import {
   applyHostMuteEvent,
   canSelfUnmute,
@@ -1419,6 +1421,11 @@ function RoomInner({
 
   // Listener grid (TanStack Virtual). For an audio room the remote peers list
   // can grow large; virtualize it. Rendered as a horizontal row of avatars.
+  // Audio-only preview view, chosen once per session (see the latch next to
+  // `connecting`). A ref, so a later snapshot, reconnect or resize can't swap
+  // the mounted view.
+  const audioRoomViewRef = useRef<boolean | null>(null);
+
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const rowVirtualizer = useVirtualizer({
     count: listenerTiles.length,
@@ -1544,6 +1551,22 @@ function RoomInner({
   }
 
   const connecting = !admitted && (phase === "joining" || phase === "connecting");
+
+  // Latched on the first render that has the server's `video_rooms.has_video`
+  // (the join sets the snapshot). Flag off, any video Lynk, or an unknown mode
+  // keeps the layout below exactly as it is.
+  if (roomSnapshot && audioRoomViewRef.current === null) {
+    audioRoomViewRef.current = shouldUseAudioRoomView(
+      AUDIO_ROOM_PREVIEW_FLAG,
+      roomSnapshot.hasVideo,
+    );
+  }
+  const audioRoomView = audioRoomViewRef.current === true;
+  // A listening guest is drawn with the people listening, not on stage.
+  const audioOnStage = canPublish ? stageTiles : stageTiles.filter((t) => !t.isLocal);
+  const audioListening = canPublish
+    ? listenerTiles
+    : [{ ...localTile, isHandRaised }, ...listenerTiles];
   const connectionFeedback = webConnectionFeedback(lynk.state, bannerPhaseFor(session), relaySlow);
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
@@ -1651,6 +1674,8 @@ function RoomInner({
           <p role="status" className="font-semibold">Joining your Lynk…</p>
           <p className="max-w-sm px-5 text-center text-sm text-white/60">Checking your place in the room. Camera and microphone controls remain available below.</p>
         </div>
+      ) : audioRoomView ? (
+        <AudioRoomStage onStage={audioOnStage} listening={audioListening} />
       ) : (
         <>
            {/* Host above a single guest or swipeable guest pages. Two people
@@ -1778,6 +1803,26 @@ function RoomInner({
       />
 
       {/* Controls bar */}
+      {audioRoomView ? (
+        <AudioRoomDock
+          state={{
+            canPublish,
+            isMicOn: lynk.micEnabled,
+            hostMuteLocked,
+            isHandRaised,
+            isHost,
+            micUnavailable: !!lynk.microphoneError,
+          }}
+          isChatOpen={isChatOpen}
+          isLeaving={isLeaving}
+          overlayOpen={sidePanelOpen || showEndConfirm || showTimeUp}
+          onToggleMic={toggleMic}
+          onToggleHand={toggleHand}
+          onToggleChat={isChatOpen ? closeChat : () => showPanel("chat")}
+          onLeave={requestLeave}
+          onReact={sendReaction}
+        />
+      ) : (
       <footer data-room-controls className="relative z-30 flex shrink-0 flex-col items-center gap-1 [@media(max-height:500px)_and_(orientation:landscape)]:flex-row border-t border-white/8 bg-[#090b15]/95 pt-1 sm:gap-2" style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 8px)", paddingLeft: "max(8px, env(safe-area-inset-left))", paddingRight: "max(8px, env(safe-area-inset-right))" }}>
         <div className="flex w-full items-center justify-center gap-1 min-[360px]:gap-2 sm:gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:w-auto [@media(max-height:500px)_and_(orientation:landscape)]:flex-1">
           <ControlButton
@@ -1839,6 +1884,7 @@ function RoomInner({
           {roomHasVideo && canPublish ? ` · ${!lynk.cameraEnabled ? "Camera off" : lynk.cameraError ? "Camera unavailable" : isCameraOn ? "Camera on" : "Waiting for camera"}` : ""}
         </p>
       </footer>
+      )}
 
       {/* Free-host duration-limit paywall */}
       <TimeUpDialog open={showTimeUp} onUpgrade={onUpgrade} onLeave={doLeave} />
