@@ -45,7 +45,7 @@ const root = path.resolve(__dirname, "..");
     throw Error(message);
   }
   const ids = ["host-peer", "guest-one-peer", "guest-two-peer"];
-  function client(id) {
+  function client(id, audioOnly = false) {
     const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: "https://fixture.invalid", runScripts: "outside-only", pretendToBeVisual: true });
     const w = dom.window, listeners = new Set(), errors = [];
     let latest = { peerStatus: "idle", reconnectionStatus: "idle", localPeer: null, remotePeers: [], cameraStream: null, microphoneStream: null };
@@ -67,7 +67,7 @@ const root = path.resolve(__dirname, "..");
     };
     const f = w.fixture = {
       props: { grant: { appId: "fixture-app", roomId: "same-conference", peerId: id, token: "fixture-" + id },
-        canPublish: true, hostMuteLocked: false, authorizedPeerIds: ids.filter(p => p !== id).join("\n"), cameraDeviceId: "fixture-camera" },
+        canPublish: true, hostMuteLocked: false, authorizedPeerIds: ids.filter(p => p !== id).join("\n"), cameraDeviceId: "fixture-camera", audioOnly },
       joinCalls: [], captureCalls: [], published: [], withdrawn: [], registered: new Set(), refreshes: 0, errors, dom, track,
       read: () => latest,
       update(delta) {
@@ -77,7 +77,8 @@ const root = path.resolve(__dirname, "..");
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       join({ peerToken }) {
         f.joinCalls.push(peerToken);
-        f.update({ peerStatus: "connected", localPeer: { id: f.props.grant.peerId } });
+        if (!f.rejectNextJoin) f.update({ peerStatus: "connected", localPeer: { id: f.props.grant.peerId }, reconnectionStatus: "idle" });
+        else { f.rejectNextJoin = false; return Promise.reject(Error("fixture signaling failed")); }
         return Promise.resolve();
       },
       leave() { f.update({ peerStatus: "idle", localPeer: null }); },
@@ -95,14 +96,68 @@ const root = path.resolve(__dirname, "..");
       f.captureCalls.push([kind === "video" ? "camera" : "mic", selected.deviceId?.exact]);
       if (kind === "video") f.lastCamera = t; else f.lastMic = t;
       if (kind === "video" && f.deferCamera) return new Promise(resolve => { f.finishCamera = () => resolve(new w.MediaStream([t])); });
+      if (kind === "audio" && f.deferMic) return new Promise(resolve => { f.finishMic = () => resolve(new w.MediaStream([t])); });
       return Promise.resolve(new w.MediaStream([t]));
     } } });
     w.addEventListener("error", e => errors.push(e.message));
+    if (audioOnly) {
+      f.props.canPublish = id === "audio-host";
+      f.rejectNextJoin = id === "audio-host";
+      const setTimeout = w.setTimeout.bind(w);
+      w.setTimeout = (fn, ms, ...args) => setTimeout(fn, ms === 15_000 ? 100 : ms, ...args);
+    }
     w.eval(bundle.outputFiles[0].text);
     return f;
   }
-  const clients = ids.map(client);
+  const clients = ids.map(id => client(id));
+  const audioIds = ["audio-host", ...Array.from({length:5}, (_,i) => "audio-listener-" + i)];
+  const audio = audioIds.map(id => client(id, true));
   try {
+    const [speakingHost, ...listeners] = audio;
+    await until(() => speakingHost.refreshes === 1, "audio startup failure must request one fresh seat grant");
+    assert.equal(speakingHost.captureCalls.length, 0, "never acquire a microphone on join or automatically retry");
+    assert.equal(speakingHost.joinCalls.length, 1, "never replay the failed token");
+    speakingHost.props.grant = {...speakingHost.props.grant, peerId: "audio-host-new", token: "audio-host-fresh"};
+    speakingHost.render();
+    await until(() => audio.every(f => f.media?.state === "live"), "all six audio peers must connect in the same room");
+    assert.equal(new Set(audio.map(f => f.props.grant.roomId)).size, 1);
+    for (const f of audio) f.media.setCameraEnabled(true);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.ok(audio.every(f => !f.media.cameraEnabled && !f.captureCalls.length), "audio room must not start a camera");
+    assert.deepEqual(speakingHost.joinCalls, ["fixture-audio-host", "audio-host-fresh"]);
+
+    speakingHost.deferMic = true;
+    speakingHost.media.setMicEnabled(true);
+    await until(() => !!speakingHost.finishMic, "host mic prompt did not start");
+    await until(() => /permission didn’t respond/.test(speakingHost.media.microphoneError), "ignored mic prompt must time out visibly");
+    speakingHost.finishMic();
+    await until(() => speakingHost.lastMic.readyState === "ended", "late permission must not start broadcasting");
+    assert.equal(speakingHost.published.length, 0);
+    speakingHost.deferMic = false;
+    speakingHost.media.retryCapture();
+    await until(() => !!speakingHost.media.localAudioStream, "host could not speak after an explicit mic retry");
+    const hostId = speakingHost.props.grant.peerId;
+    const hostTrack = speakingHost.lastMic;
+    for (const listener of listeners) {
+      listener.props.authorizedPeerIds = hostId;
+      listener.render();
+      listener.update({remotePeers:[{id: hostId, microphoneTrack:{track:hostTrack},
+        cameraTrack:{track:listener.track("video",hostId)}}, {id:"outsider",microphoneTrack:{track:listener.track("audio")}}]});
+      await until(() => listener.registered.size === 1, "speaker must be routed to each listener");
+      assert.deepEqual([...listener.media.remote.keys()],[hostId]);
+      assert.equal(listener.media.remote.get(hostId).audio.getAudioTracks()[0],hostTrack);
+      assert.equal(listener.media.remote.get(hostId).video,null);
+      assert.equal(listener.captureCalls.length,0);
+    }
+    const leaving = listeners[0];
+    leaving.media.end();
+    await until(() => !leaving.registered.size && listeners.slice(1).every(f=>f.registered.size===1), "one listener leaving cannot interrupt everyone");
+    speakingHost.update({peerStatus:"idle",localPeer:null,reconnectionStatus:"error"});
+    await until(() => speakingHost.media.state === "error" && hostTrack.readyState === "ended", "broken signaling must release the mic");
+    assert.equal(speakingHost.refreshes,1,"no automatic admission loop, and no extra retry after becoming live");
+    assert.ok(audio.every(f => f.errors.length === 0));
+    console.log("PASS six audio peers in one simulated provider room: startup recovery, host mic timeout/retry, five listeners, no video, individual departure");
+
     for (let i = 0; i < clients.length; i++) {
       const f = clients[i];
       await until(() => f.media?.state === "live", "never joined conference");
@@ -215,7 +270,7 @@ const root = path.resolve(__dirname, "..");
     for (const f of clients) assert.deepEqual(f.errors, []);
     console.log("PASS Fishjam web: three peers / six authorized source→viewer pairs, no duplicate audio, explicit capture, late permission cleanup, moderator mute, fresh-grant retry and leave. Provider and devices simulated; no live call.");
   } finally {
-    for (const f of clients) { f.dispose(); f.dom.window.close(); }
+    for (const f of [...clients,...audio]) { f.dispose(); f.dom.window.close(); }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 

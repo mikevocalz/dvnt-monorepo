@@ -966,7 +966,7 @@ function RoomInner({
     // Muting yourself is always allowed. Turning the microphone back ON is not,
     // while the host is holding the mute — otherwise the lock is decoration.
     const turningOn = !lynkRef.current.micEnabled;
-    if (audioRoomView && turningOn && !canPublish) return;
+    if (audioRoomView && turningOn && (!canPublish || lynkRef.current.state !== "live")) return;
     if (
       turningOn &&
       !canSelfUnmute({ locked: hostMuteLocked }, isHostRef.current)
@@ -1066,7 +1066,7 @@ function RoomInner({
     };
   }, []);
   const rtcRefreshInFlight = useRef(false);
-  const refreshConferenceGrant = useCallback(() => {
+  const refreshConferenceGrant = useCallback(async () => {
     if (!conference || !admission || rtcRefreshInFlight.current || leavingRef.current) return;
     const epoch = leaveLifetimeRef.current.epoch;
     const owner = admission.owner;
@@ -1075,7 +1075,7 @@ function RoomInner({
       isPublisherRole(useRoomUIStore.getState().localRole);
     if (!isCurrent()) return;
     rtcRefreshInFlight.current = true;
-    void withRoomAdmissionLock(owner, id, async () => {
+    return withRoomAdmissionLock(owner, id, async () => {
       if (!isCurrent()) return;
       const result = await sneakyLynkApi.joinRoom(id, joinAnonymous, { isCurrent, mediaTransportVersion: 1 });
       if (!isCurrent()) return;
@@ -1645,7 +1645,7 @@ function RoomInner({
           stay reachable without covering the video or moving the dock. */}
       <div data-room-content className="relative isolate z-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
       <CaptureErrorBanner error={lynk.captureError} audioOnly={audioRoomView} onRetry={lynk.retryCapture} />
-      {conference ? <FishjamConference grant={conference}
+      {conference ? <FishjamConference grant={conference} audioOnly={audioRoomView}
         authorizedPeerIds={members.filter(member => member.status === "active" && member.userId !== localUserId && canSpeak(member.role))
           .map(member => member.rtcPeerId).filter(Boolean).sort().join("\n")}
         canPublish={canPublish && !eject && !isLeaving} hostMuteLocked={hostMuteLocked && !isHost}
@@ -1816,11 +1816,13 @@ function RoomInner({
             isHandRaised,
             isHost,
             micUnavailable: !!lynk.microphoneError,
+            audioConnection: lynk.state === "live" ? "ready" : connectionFeedback.tone === "failed" ? "failed" : "pending",
           }}
           isChatOpen={isChatOpen}
           isLeaving={isLeaving}
           overlayOpen={sidePanelOpen || showEndConfirm || showTimeUp}
           onToggleMic={toggleMic}
+          onRetryAudio={relayUnhealthy ? retryMedia : undefined}
           onToggleHand={toggleHand}
           onToggleChat={isChatOpen ? closeChat : () => showPanel("chat")}
           onLeave={requestLeave}

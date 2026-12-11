@@ -5,7 +5,7 @@
  * intent; Fishjam still owns playback. Tiles never open or play devices.
  */
 import { type ReactNode } from "react";
-import { AudioLines, Hand, LogOut, MessageCircle, Mic, MicOff, PhoneOff, Users } from "lucide-react";
+import { AudioLines, Hand, LogOut, MessageCircle, Mic, MicOff, PhoneOff, RotateCcw, Users } from "lucide-react";
 
 import { createGradientFlowAnimation, createGradientFlowKeyframes, createGradientFlowStyles } from "@dvnt/app/components/create-gradient.web";
 
@@ -219,6 +219,7 @@ export function AudioRoomDock({
   isLeaving,
   overlayOpen,
   onToggleMic,
+  onRetryAudio,
   onToggleHand,
   onToggleChat,
   onLeave,
@@ -229,6 +230,7 @@ export function AudioRoomDock({
   isLeaving: boolean;
   overlayOpen: boolean;
   onToggleMic: () => void;
+  onRetryAudio?: () => void;
   onToggleHand: () => void;
   onToggleChat: () => void;
   /** RoomInner's requestLeave: a host gets its End this Lynk? dialog. */
@@ -241,7 +243,10 @@ export function AudioRoomDock({
   let disc: string;
   let icon: ReactNode;
   let statusTone = "text-white";
-  if (primary.kind === "hand") {
+  if (primary.kind === "retry") {
+    disc = "bg-[#379ED8] text-[#06070d]";
+    icon = <RotateCcw size={22} />;
+  } else if (primary.kind === "hand") {
     disc = primary.pressed ? "bg-[#FF5BFC] text-[#06070d]" : "bg-[#379ED8] text-[#06070d]";
     statusTone = primary.pressed ? "text-[#FF5BFC]" : "text-white";
     icon = <Hand size={22} />;
@@ -274,8 +279,9 @@ export function AudioRoomDock({
           type="button"
           // The accessible name is the visible text ("Mic on, Tap to mute").
           // No aria-pressed: the status line already says what is true.
-          onClick={primary.kind === "mic" ? onToggleMic : onToggleHand}
-          disabled={isLeaving}
+          onClick={primary.kind === "mic" ? onToggleMic : primary.kind === "retry" ? onRetryAudio : onToggleHand}
+          disabled={isLeaving || (primary.kind === "retry" && !onRetryAudio) ||
+            (primary.kind === "mic" && state.audioConnection === "pending" && !state.micRequested)}
           data-audio-primary={primary.kind}
           className={`flex min-h-14 min-w-0 basis-full items-center gap-3 min-[480px]:flex-1 min-[480px]:basis-0 rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60 ${FOCUS}`}
         >
