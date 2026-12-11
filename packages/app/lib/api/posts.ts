@@ -1,3 +1,4 @@
+import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { validatePostCaption } from "@dvnt/app/lib/posts/post-caption";
 import { supabase } from "../supabase/client";
 import { DB } from "../supabase/db-map";
@@ -270,6 +271,7 @@ export function transformPost(
     media,
     kind: postKind,
     textTheme: normalizeTextPostTheme(dbPost?.[DB.posts.textTheme]),
+    linkUrl: dbPost.isSpicyLocked ? undefined : dbPost.link_url ?? undefined,
     caption: postKind === "text" ? textPresentation.caption : previewText,
     textSlides: postKind === "text" ? textSlides : undefined,
     textSlideCount: postKind === "text" ? textSlideCount : undefined,
@@ -474,6 +476,7 @@ export const postsApi = {
     operationId?: string;
     expectedAuthorId?: string;
     content?: string;
+    linkUrl?: string;
     kind?: "media" | "text";
     textTheme?: import("@dvnt/app/lib/types").TextPostThemeKey;
     slides?: string[];
@@ -490,6 +493,8 @@ export const postsApi = {
     firstPostEventId?: number;
   }): Promise<Post> {
     try {
+      const link = parsePostLink(data.linkUrl);
+      if (!link.valid) throw new Error(link.error);
       console.log("[Posts] createPost via Edge Function");
 
       const postKind: Post["kind"] = data.kind === "text" ? "text" : "media";
@@ -530,6 +535,7 @@ export const postsApi = {
             operationId: data.operationId,
             expectedAuthorId: data.expectedAuthorId,
             content: data.content,
+            ...(link.href ? { linkUrl: link.href } : {}),
             kind: postKind,
             textTheme: data.textTheme,
             slides: normalizedSlides,
@@ -582,6 +588,7 @@ export const postsApi = {
         })) as import("@dvnt/app/lib/types").PostMediaItem[],
         kind: postKind,
         textTheme: normalizeTextPostTheme(data.textTheme),
+        linkUrl: post.linkUrl ?? undefined,
         caption:
           postKind === "text" ? textPresentation.caption : data.content || "",
         textSlides:

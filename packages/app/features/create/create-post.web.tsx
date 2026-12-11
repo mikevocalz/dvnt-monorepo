@@ -20,6 +20,8 @@ import { withLeasedHandoffScan } from "@dvnt/app/lib/media/handoff-upload-lease"
 import { clearReviewReturn, consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 
+import { PostLinkField } from "@dvnt/app/components/post/post-link-field.web";
+import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { getCaptionMetrics, validatePostCaption, MAX_CAPTION_LENGTH, MAX_CAPTION_RAW_LENGTH } from "@dvnt/app/lib/posts/post-caption";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -125,6 +127,8 @@ export function CreatePostScreen() {
     setSelectedMedia,
     caption,
     setCaption,
+    linkUrl,
+    setLinkUrl,
     textSlides,
     activeTextSlideIndex,
     setActiveTextSlideIndex,
@@ -187,7 +191,7 @@ export function CreatePostScreen() {
         slide.content.trim().length > 0 &&
         slide.content.trim().length <= TEXT_POST_MAX_LENGTH,
     );
-  const isValid = isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid;
+  const isValid = parsePostLink(linkUrl).valid && (isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid);
   const busy = ui.isSubmitLocked;
 
   // ---- Media intake (file input → object-URL MediaAssets) ----
@@ -484,6 +488,8 @@ export function CreatePostScreen() {
           </div>
         ) : null}
 
+        {isTextPost ? <PostLinkField value={linkUrl} onChange={setLinkUrl} disabled={busy} /> : null}
+
         {/* Text-card tags belong directly below the text, not above the editor. */}
         {isTextPost ? (
           <div className="mt-4">
@@ -583,6 +589,8 @@ export function CreatePostScreen() {
             {!captionValidation.valid ? <p role="alert" className="mt-1 text-xs text-red-400">{captionValidation.error}</p> : null}
           </div>
         ) : null}
+        {!isTextPost ? <PostLinkField value={linkUrl} onChange={setLinkUrl} disabled={busy} /> : null}
+
         {/* Publish after reviewing the draft, without returning to the header.
             Bottom content padding keeps this above the mobile navigation. */}
         <div className="mt-6" data-testid="composer-publish-footer">
