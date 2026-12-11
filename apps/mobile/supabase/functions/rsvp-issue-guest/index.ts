@@ -21,6 +21,7 @@ import {
   sendResendEmail,
   ticketConfirmation,
 } from "../_shared/send-resend-email.ts";
+import { isSneakyLynkEvent } from "../_shared/event-access.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
 import { unwrapWebTicketContactRequest, isWebTicketContactRequest, parseCheckoutProfileFields, parseWebGuestTicketContact } from "../_shared/checkout-profile-fields.ts";
 import { provisionCheckoutProfile } from "../_shared/checkout-profile.ts";
@@ -150,9 +151,10 @@ Deno.serve(async (req) => {
     // exception after that. The event row is also reused for the email below.
     const { data: ev } = await supabase
       .from("events")
-      .select("title, date, location, flyer_image_url, dominant_color, end_date, start_date")
+      .select("title, date, location, flyer_image_url, dominant_color, end_date, start_date, location_type, lynk_room_id")
       .eq("id", eventId)
       .single();
+    if (ev && isSneakyLynkEvent(ev)) return err("sign_in_required", "Sign in to get tickets for this Sneaky Lynk.", 401);
     if (isSalesClosed(ev)) return err("sales_closed", "Ticket sales have ended for this event.");
 
     const { data, error } = await supabase.rpc(

@@ -613,6 +613,29 @@ test('Sneaky Lynk event ended or cancelled: a statement, no action, and a no-sho
   assert.equal(lynkCard().querySelectorAll('button').length, 0);
 });
 
+test('a shared free RSVP Lynk opens its exact event and offers $0 admission, not payment', async () => {
+  const token = 'aa11bb22cc33dd44ee55ff6677889900';
+  scenario.params = { slug: token };
+  scenario.tokenQuery = query({ id: 42 });
+  scenario.eventQuery = query({ ...fixtureEvent, lynkRoomId: 'fixture-room', visibility: 'link_only',
+    locationType: 'virtual', ticketingEnabled: false, price: 0, shareSlug: token, ticketTiers: [free] });
+  scenario.tiersQuery = query([free]);
+  await render();
+  assert.ok(scenario.resolvedIds.includes('42'));
+  assert.equal(lynkCard().dataset.guestState, 'buy');
+  assert.match(lynkCard().textContent, /No payment or subscription required/);
+  const acquire = button('Get a free ticket');
+  assert.ok(acquire);
+  await click(acquire);
+  assert.ok(scenario.scrolls.includes('event-tickets'));
+  assert.match(document.querySelector('[data-testid="event-purchase-action"]').textContent, /Sign in for a free ticket/);
+  await click(document.querySelector('[data-testid="event-purchase-action"]'));
+  assert.equal(decodeURIComponent(scenario.navigation.at(-1)), `/auth/login?returnTo=/events/${token}`);
+  scenario.navigation = [];
+  assertNoPurchase();
+  assert.ok(button('Have a ticket? Sign in'));
+});
+
 test('events that are not ticketed Sneaky Lynk events keep the companion-Lynk card', async () => {
   scenario.auth = member;
   for (const event of [{ lynkRoomId: 'fixture-room' }, { lynkRoomId: 'fixture-room', locationType: 'physical' },

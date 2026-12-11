@@ -96,6 +96,7 @@ import {
 import { completePreJoin } from "../session/complete-prejoin";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "../api/room-entry-identity";
 import { roomShareCopy, shareRoomLink } from "../room-sharing";
+import { isEventDoorRoomId } from "../event-door";
 import { lynkRoomAppUrl, lynkRoomShareUrl, normalizeLynkRoomId } from "../room-links";
 import { authenticatedLynkAccount } from "../room-entry-auth";
 import { leaveRoomSafely } from "../session/leave-room";
@@ -378,12 +379,14 @@ function RoomInner({
   paramTitle,
   roomHasVideo,
   isCreator,
+  eventSharePath,
   onRejoin,
 }: {
   id: string;
   paramTitle?: string;
   roomHasVideo: boolean;
   isCreator: boolean;
+  eventSharePath?: string;
   onRejoin: (cameraOn: boolean) => boolean;
 }) {
   const router = useRouter();
@@ -1150,14 +1153,16 @@ function RoomInner({
       currentAccountKeyRef.current === accountKey && shareContextRef.current.admitted && !shareContextRef.current.eject &&
       shareContextRef.current.status !== "ended";
     if (shareInFlightRef.current || !isCurrent()) return;
-    const url = lynkRoomShareUrl(id);
+    const url = eventSharePath ? `https://dvntapp.live${eventSharePath}` : lynkRoomShareUrl(id);
     if (!url) {
       showToast("info", "This space cannot be shared", "Create a Lynk to invite people into a shared room.");
       return;
     }
     shareInFlightRef.current = true;
     const title = roomSnapshot?.title || paramTitle || getLynkDisplayName();
-    const copy = roomShareCopy(title, roomSnapshot?.isPublic);
+    const copy = eventSharePath
+      ? { text: `Get your ticket for ${title} on DVNT.`, confirmation: "The event link opens its ticket page." }
+      : roomShareCopy(title, roomSnapshot?.isPublic);
     try {
       const result = await shareRoomLink({ title, text: copy.text, url, isCurrent,
         share: navigator.share ? data => navigator.share(data) : undefined,
@@ -1165,7 +1170,7 @@ function RoomInner({
       if (result === "copied") showToast("success", "Lynk link copied", copy.confirmation);
       if (result === "failed") showToast("error", "Couldn't share this Lynk", "Try sharing again from a supported browser.");
     } finally { shareInFlightRef.current = false; }
-  }, [accountKey, id, roomSnapshot?.title, roomSnapshot?.isPublic, paramTitle, showToast]);
+  }, [accountKey, id, eventSharePath, roomSnapshot?.title, roomSnapshot?.isPublic, paramTitle, showToast]);
 
   // ── Free-host timer gate: entitlements + start time ───────────────────────
   // Mirrors the native room — a host on the free plan gets a 5-min countdown
@@ -2093,6 +2098,9 @@ export function SneakyLynkRoomScreen() {
   const [lookupAttempt, setLookupAttempt] = useState(0);
   const [lookupFailed, setLookupFailed] = useState(false);
   const [entryIdentity, setEntryIdentity] = useState<RoomEntryIdentity>({ kind: "choice" });
+  const [eventDoor, setEventDoor] = useState<{ scope: string; path: string; needsTicket: boolean; canShare: boolean } | null>(null);
+  const activeDoor = eventDoor?.scope === scopeKey ? eventDoor : null;
+  const canLookUpDoor = isEventDoorRoomId(id);
 
   const phase = useRoomUIStore((s) => s.phase);
   const roomSnapshot = useRoomUIStore((s) => s.roomSnapshot);
@@ -2111,8 +2119,9 @@ export function SneakyLynkRoomScreen() {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     setLookupFailed(false);
     setEntryIdentity({ kind: "choice" });
+    setEventDoor(null);
     const cleanup = () => { cancelled = true; clearTimeout(timeout); useRoomUIStore.getState().reset(); };
-    if (!accountKey) {
+    if (!authSettled || (!accountKey && !canLookUpDoor)) {
       setPhase("looking-up");
       return cleanup;
     }
@@ -2131,8 +2140,28 @@ export function SneakyLynkRoomScreen() {
       setLookupFailed(true);
     }, 20000);
     (async () => {
+      if (canLookUpDoor) {
+        // Don't preview, prompt for media, or try to join until we've checked
+        // whether this shared room link should open the public ticket page.
+        const current = () => !cancelled && isCurrentEntry();
+        const door = await eventsApi.getLynkEventDoor(id, accountKey, current).catch(() => null);
+        if (!current()) return;
+        if (door) {
+          setEventDoor({ scope: scopeKey, ...door });
+          if (door.needsTicket) {
+            clearTimeout(timeout);
+            router.replace(door.path);
+            return;
+          }
+        }
+      }
+      if (!accountKey) { clearTimeout(timeout); return; }
       const [room, identity] = await Promise.all([
-        sneakyLynkApi.getRoomById(id, { throwOnError: true }),
+        (async () => {
+          const normalRoom = await sneakyLynkApi.getRoomById(id, { throwOnError: true });
+          if (normalRoom || !canLookUpDoor || cancelled || !isCurrentEntry()) return normalRoom;
+          return eventsApi.getLynkEventRoomPreview(id, accountKey, () => !cancelled && isCurrentEntry());
+        })(),
         getRoomEntryIdentity(id, { isCurrent: () => !cancelled && isCurrentEntry() }),
       ]);
       if (cancelled || !isCurrentEntry()) return;
@@ -2160,7 +2189,7 @@ export function SneakyLynkRoomScreen() {
     });
     return cleanup;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, shouldGateJoin, accountKey, accountGeneration, entryScope.initialize, isCurrentEntry, lookupAttempt]);
+  }, [id, shouldGateJoin, authSettled, accountKey, accountGeneration, canLookUpDoor, scopeKey, entryScope.initialize, isCurrentEntry, lookupAttempt]);
 
   // Verified-only: joining a Lynk needs a verified account. The pre-join
   // screen stays up behind the popup.
@@ -2188,6 +2217,15 @@ export function SneakyLynkRoomScreen() {
     setLookupAttempt(value => value + 1);
     return true;
   }, [isCurrentEntry, setPhase]);
+
+  if (activeDoor?.needsTicket) {
+    return <RoomShell title="Event Lynk" onBack={handleBack}>
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 className="text-xl font-semibold">Opening the event’s ticket page</h1>
+        <a href={activeDoor.path} className="min-h-12 rounded-xl bg-[#379ED8] px-6 py-3 font-semibold text-black">Get a ticket</a>
+      </div>
+    </RoomShell>;
+  }
 
   if (!accountKey) {
     return <RoomShell title={getLynkDisplayName()} onBack={handleBack}>
@@ -2254,6 +2292,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      eventSharePath={activeDoor?.canShare ? activeDoor.path : undefined}
       onRejoin={handleRejoin}
     />
   );

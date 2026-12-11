@@ -8,6 +8,7 @@ const denied = [
   ['cancelled', {status:'cancelled'}], ['canceled', {status:'canceled'}],
   ['unknown status', {status:'unknown'}], ['missing status', {status:null}],
   ['paid ticketing disabled', {ticketing_enabled:false}], ['ticketing unset', {ticketing_enabled:null}],
+  ['Sneaky Lynk', {location_type:'virtual', lynk_room_id:'fixture-room'}],
   ['spicy', {nsfw:true}], ['private', {visibility:'private'}],
   ['link only', {visibility:'link_only'}], ['hidden', {is_hidden:true}],
   ['future publication', {publish_at:'2099-01-01'}],

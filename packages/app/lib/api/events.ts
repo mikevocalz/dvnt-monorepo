@@ -1,3 +1,4 @@
+import { decodeLynkEventDoor, isEventDoorRoomId } from "../../features/sneaky-lynk/event-door";
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
@@ -981,6 +982,36 @@ export const eventsApi = {
    * call with a familiar title and no way back to the thing it is for.
    * Read-only and failure-tolerant: no event just means no chip.
    */
+  async getLynkEventDoor(roomUuid: string, accountKey: string, isCurrent: () => boolean) {
+    if (!isEventDoorRoomId(roomUuid) || !isCurrent()) return null;
+    // An anonymously evaluated response must not redirect an already signed-in
+    // ticket holder. If the bridge is unavailable, keep the normal join gate.
+    if (accountKey) {
+      const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
+      if (!await ensureSupabaseJwt(accountKey) || !isCurrent()) return null;
+    }
+    const { data, error } = await supabase.rpc("get_lynk_event_door", { p_room_id: roomUuid });
+    if (error || !isCurrent()) return null; // safely compatible with older deployments
+    return decodeLynkEventDoor(Array.isArray(data) ? data[0] : null);
+  },
+
+  async getLynkEventRoomPreview(roomUuid: string, accountKey: string, isCurrent: () => boolean) {
+    if (!isEventDoorRoomId(roomUuid) || !accountKey || !isCurrent()) return null;
+    const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
+    if (!await ensureSupabaseJwt(accountKey) || !isCurrent()) return null;
+    const { data, error } = await supabase.rpc("get_lynk_event_room_preview", { p_room_id: roomUuid });
+    if (error || !isCurrent()) return null;
+    const row = Array.isArray(data) ? data[0] : null;
+    if (typeof row?.has_video !== "boolean" || !["open", "ended", "closed"].includes(row?.room_status)) return null;
+    return {
+      id: roomUuid, createdBy: "", title: "Event Lynk", topic: "", description: "",
+      isLive: false, hasVideo: row.has_video as boolean, isPublic: false,
+      status: row.room_status === "open" ? "open" as const : "ended" as const, createdAt: "",
+      host: { id: "", username: "", displayName: "", avatar: "", isVerified: false },
+      speakers: [], listeners: 0,
+    };
+  },
+
   async getEventByLynkRoom(roomUuid: string) {
     if (!roomUuid) return null;
     const { data, error } = await supabase

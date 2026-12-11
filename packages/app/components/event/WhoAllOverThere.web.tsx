@@ -2,7 +2,7 @@
 /**
  * WhoAllOverThere (web) — "Who All Over There 👀" ephemeral event-moment tray,
  * the web port of ../deviant/src/events/ui/WhoAllOverThere.tsx. Ticket holders +
- * hosts post photo/≤30s-video moments that expire 24h after the event; everyone
+ * hosts post photo/≤60s-video moments that expire 24h after the event; everyone
  * sees the tray and a fullscreen viewer.
  *
  * Backend is shared with native: reads `event_moments` directly (RLS-visible),
@@ -17,10 +17,11 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { browserFileMime } from "@dvnt/app/lib/media/browser-file-mime";
+import { prepareEventVideoFile } from "@dvnt/app/lib/media/prepare-event-video.web";
+import { MAX_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
+import { validateVideoPick } from "@dvnt/app/lib/media/video-pick-policy";
 
 const THUMB = 80;
-// Matches the media-upload edge fn's MAX_VIDEO_DURATION_SEC — keep in sync.
-const MAX_VIDEO_SECONDS = 60;
 
 interface Moment {
   id: number;
@@ -74,7 +75,7 @@ function useMoments(eventId: string) {
 }
 
 /** Upload a File through the media-upload edge fn → returns the public URL. */
-async function uploadMomentMedia(file: File | Blob, isVideo: boolean): Promise<string> {
+async function uploadMomentMedia(file: File | Blob, isVideo: boolean, durationSec?: number): Promise<string> {
   const token = await requireBetterAuthToken();
   if (!token) throw new Error("Sign in to post a moment.");
   const fd = new FormData();
@@ -83,6 +84,7 @@ async function uploadMomentMedia(file: File | Blob, isVideo: boolean): Promise<s
   fd.append("file", file, name);
   fd.append("kind", isVideo ? "event-moment-video" : "event-moment-photo");
   fd.append("mime", mime);
+  if (durationSec != null) fd.append("durationSec", String(durationSec));
   const { data, error } = await supabase.functions.invoke("media-upload", {
     body: fd,
     headers: { Authorization: `Bearer ${token}`, "x-auth-token": token },
@@ -102,14 +104,26 @@ function readVideoMeta(
     const video = document.createElement("video");
     video.preload = "metadata";
     video.muted = true;
-    video.src = url;
-    const fail = () => {
+    let duration = 0;
+    let settled = false;
+    const done = (thumb: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onseeked = null;
+      video.onerror = null;
       URL.revokeObjectURL(url);
-      reject(new Error("Couldn't read that video."));
+      video.removeAttribute("src");
+      if (duration <= 0) reject(new Error("Couldn't read that video. Choose another MP4 or MOV."));
+      else resolve({ duration, thumb });
     };
+    const timer = setTimeout(() => done(null), 6000);
+    const fail = () => done(null);
     video.onerror = fail;
     video.onloadedmetadata = () => {
-      const duration = video.duration || 0;
+      duration = Number.isFinite(video.duration) && video.videoWidth > 0 && video.videoHeight > 0 ? video.duration : 0;
+      if (duration <= 0 || Math.round(duration) > MAX_VIDEO_DURATION_SEC) { done(null); return; }
       // Seek a touch in for a non-black frame, then snapshot to canvas.
       const grab = () => {
         try {
@@ -121,16 +135,12 @@ function readVideoMeta(
           const ctx = canvas.getContext("2d");
           if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
           canvas.toBlob(
-            (blob) => {
-              URL.revokeObjectURL(url);
-              resolve({ duration, thumb: blob });
-            },
+            done,
             "image/jpeg",
             0.7,
           );
         } catch {
-          URL.revokeObjectURL(url);
-          resolve({ duration, thumb: null });
+          done(null);
         }
       };
       video.onseeked = grab;
@@ -140,6 +150,7 @@ function readVideoMeta(
         grab();
       }
     };
+    video.src = url;
   });
 }
 
@@ -312,12 +323,14 @@ export function WhoAllOverThere({
       try {
         let durationSec: number | undefined;
         let thumbnailUrl: string | undefined;
+        let mediaFile = file;
         if (isVideo) {
           const { duration, thumb } = await readVideoMeta(file);
-          if (duration > MAX_VIDEO_SECONDS + 1) {
-            throw new Error(`Videos must be ${MAX_VIDEO_SECONDS}s or less.`);
-          }
+          const check = validateVideoPick({ kind: "event-moment-video", mimeType: browserFileMime(file), fileName: file.name,
+            sizeBytes: file.size, durationSec: duration, canReencode: true });
+          if (!check.ok) throw new Error(check.message);
           durationSec = Math.round(duration);
+          mediaFile = await prepareEventVideoFile(file, { kind: "event-moment-video" });
           if (thumb) {
             try {
               thumbnailUrl = await uploadMomentMedia(thumb, false);
@@ -326,7 +339,7 @@ export function WhoAllOverThere({
             }
           }
         }
-        const mediaUrl = await uploadMomentMedia(file, isVideo);
+        const mediaUrl = await uploadMomentMedia(mediaFile, isVideo, durationSec);
         await createMoment.mutateAsync({
           mediaUrl,
           mediaType: isVideo ? "video" : "photo",
@@ -370,6 +383,7 @@ export function WhoAllOverThere({
             <button
               onClick={() => !uploading && fileRef.current?.click()}
               disabled={uploading}
+              aria-label={uploading ? "Uploading moment" : "Add a photo or up-to-60-second video"}
               className="flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#8A40CF]/60 bg-[#8A40CF]/10 text-[#cba6ef] disabled:opacity-60"
               style={{ width: THUMB, height: THUMB }}
             >

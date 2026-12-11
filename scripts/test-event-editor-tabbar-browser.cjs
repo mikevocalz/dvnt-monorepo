@@ -17,6 +17,7 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 function options(file) {
   return [...read(file).matchAll(/export const [A-Z_]+[^=]*= \[[\s\S]*?\n\];/g)].map(m => m[0]).join('\n');
 }
+const testCreation = process.argv.includes("--lynk-creation");
 const mocks = {
   // Layout-only cache boundary. Publishing is forbidden by the mutation fixture.
   '@tanstack/react-query': `const client={invalidateQueries:async()=>{}};export const useQueryClient=()=>client;`,
@@ -28,18 +29,18 @@ const mocks = {
   '@dvnt/supabase': `export const supabase={};`,
   'solito/navigation': `export const usePathname = () => window.editorFixture?.path || '/feed/events/create'; export const useParams=()=>({id:'fixture-event'}); export const useRouter=()=>({push:path=>window.editorFixture.navigate(path),replace:path=>window.editorFixture.navigate(path),back:()=>history.back()});`,
   '@dvnt/app/lib/stores/auth-store': `const state={user:{id:'fixture-owner',username:'member'},isAuthenticated:true,_hasHydrated:true}; export const useAuthStore=selector=>selector(state); useAuthStore.getState=()=>state; useAuthStore.subscribe=()=>()=>{};`,
-  '@dvnt/app/lib/stores/ui-store': `export const useUIStore=selector=>selector({showToast:()=>{}});`,
+  '@dvnt/app/lib/stores/ui-store': `export const useUIStore=selector=>selector({showToast:(...args)=>window.editorFixture.toasts.push(args)});`,
   '@dvnt/app/lib/mmkv-zustand': `export const mmkvStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};`,
   '@dvnt/app/lib/hooks/use-event-role': `export const useEventRole=()=>({role:'owner',hasResolved:true,isPending:false,isPaused:false,isError:false,refetch:async()=>{}});`,
-  '@dvnt/app/lib/hooks/use-events': `const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2026-12-31T20:00:00Z',event_tz:'America/New_York',location:'Test venue',category:'party',price:0,visibility:'public'}; export const useEvent=()=>({data:event,isLoading:false}); export const useCreateEvent=()=>({isPending:false,mutateAsync:async()=>{throw Error('publishing forbidden in layout test')}}); export const useUpdateEvent=useCreateEvent;`,
-  '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=>(action)=>{window.editorFixture.guards=(window.editorFixture.guards||[]).concat(action)};`,
+  '@dvnt/app/lib/hooks/use-events': `const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2026-12-31T20:00:00Z',event_tz:'America/New_York',location:'Test venue',category:'party',price:0,visibility:'public'}; export const useEvent=()=>({data:event,isLoading:false}); export const useCreateEvent=()=>({isPending:false,mutateAsync:async value=>{if(!window.editorFixture.testCreation)throw Error('publishing forbidden in layout test');window.editorFixture.writes.push({kind:'event',value});return {id:'42'}}}); export const useUpdateEvent=useCreateEvent;`,
+  '@dvnt/app/lib/hooks/use-verified-gate': `export const useVerifiedGate=()=>(action,fn)=>{window.editorFixture.guards=(window.editorFixture.guards||[]).concat(action);if(window.editorFixture.testCreation)return fn()};`,
   '@dvnt/app/lib/hooks/use-places-autocomplete': `export const usePlacesAutocomplete=()=>({predictions:[],isLoading:false,onChangeText:()=>{},onSelectPrediction:()=>{}});`,
   '@dvnt/app/lib/hooks/use-event-media-preupload': `export const useEventMediaPreupload=()=>{};`,
   '@dvnt/app/lib/media/use-event-flyer-preparation.web': `export const useEventFlyerPreparation=()=>({isPreparing:false,isBusy:()=>false,prepare:async()=>null,cancel:()=>{}});`,
-  '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} export const ticketTypesApi={getByEvent:async()=>[]};`,
+  '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} export const ticketTypesApi={getByEvent:async()=>[], create: async value=>{const f=window.editorFixture;if(!f.testCreation)throw Error('layout fixture');f.writes.push({kind:'tier',value});if(f.failure==='ticket')throw Error('synthetic ticket write failed');return {id:'synthetic-tier'}}};`,
   '@dvnt/app/lib/api/addons': `${options('packages/app/lib/api/addons.ts')} ${read('packages/app/lib/api/addons.ts').match(/export const VARIANT_ADDON_TYPES[^;]+;/)[0]} ${read('packages/app/lib/api/addons.ts').match(/export const REDEEMABLE_DEFAULTS[^=]+= \{[\s\S]*?\n\};/)[0]} export const addonsApi={getByEvent:async()=>[]};`,
-  '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>({})};`,
-  '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={};`,
+  '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>{const f=window.editorFixture;const ready=f.failure!=='payouts';f.writes.push({kind:'payouts',ready});return {connected:ready,charges_enabled:ready,payouts_enabled:ready}}};`,
+  '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={createRoom:async value=>{const f=window.editorFixture;const id='00000000-0000-4000-8000-000000000042';f.writes.push({kind:'room',value,id});return f.failure==='room'?{ok:false,error:{message:'Synthetic room creation failed'}}:{ok:true,data:{room:{id,maxParticipants:f.planCapacity||50}}}}};`,
   '@dvnt/app/lib/server-upload': `export const uploadToServer=()=>{throw Error('upload forbidden')};`,
   '@dvnt/app/lib/api/privileged': `export const inviteEventGuests=()=>{}; export const syncAuthUser=()=>{throw Error('auth sync forbidden in editor layout test')};`,
   '@dvnt/app/lib/api/users': `export const usersApi={searchUsers:async()=>[]};`,
@@ -74,7 +75,7 @@ const mocks = {
         import {WebAppShell} from './packages/app/components/web-app-shell.web';
         import {CreateEventScreen} from './packages/app/features/events/event-create.web';
         import {EventEditScreen} from './packages/app/features/events/event-edit.web';
-        const fixture=window.editorFixture={path:'/feed/events/create',mounts:0};
+        const fixture=window.editorFixture={path:'/feed/events/create',mounts:0,testCreation:location.search === "?fixture=lynk-create",writes:[],toasts:[]};
         function App(){const [path,setPath]=useState(location.pathname); fixture.path=path;fixture.navigate=path=>{history.pushState({},'',path);setPath(path)};
           useEffect(()=>{const pop=()=>setPath(location.pathname);addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop)},[]);
           useEffect(()=>{fixture.mounts++},[]);
@@ -99,6 +100,10 @@ const mocks = {
     if(process.argv.includes('--serve')) {console.log(`Fixture: http://127.0.0.1:${server.address().port}/feed/events/create`); await new Promise(()=>{});}
     const engine=process.env.TABBAR_BROWSER==='webkit'?webkit:chromium;
     browser=await engine.launch({headless:true,...(engine===chromium?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||(fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}: {})});
+    if (testCreation) {
+      await require('./assert-sneaky-lynk-event-creation.cjs')(browser, `http://127.0.0.1:${server.address().port}`);
+      return;
+    }
     page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,deviceScaleFactor:1});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/feed/events/create`);
@@ -242,5 +247,6 @@ const mocks = {
     await pinned('back to create');
     console.log('PASS complete create/edit screens: real Tailwind, 320–1440px + landscape, scroll, expanded tickets/add-ons, publication field, focus fonts, viewport divergence/recovery, real Chromium zoom + safe area, route cleanup/back draft retention, edit savebar recovery + hit testing. Physical iOS keyboard remains a device check. Evidence:',dir);
     assert.deepEqual(errors,[]);
+    await require('./assert-sneaky-lynk-event-creation.cjs')(browser, `http://127.0.0.1:${server.address().port}`);
   }catch(error){if(page){console.error('Failure page:',await page.locator('body').innerText().catch(()=>''));await page.screenshot({path:path.join(dir,'failure.png')}).catch(()=>{});}throw error;}finally{await browser?.close();await new Promise(resolve=>server?server.close(resolve):resolve());}
 })().catch(e=>{console.error(e);process.exitCode=1});
