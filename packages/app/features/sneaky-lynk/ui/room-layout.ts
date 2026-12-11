@@ -26,7 +26,7 @@ export const VIEW_LABELS: Readonly<Record<ViewName, string>> = {
 
 export type Tier = "compact" | "regular" | "wide";
 export type Density = "default" | "more";
-/** Decides the decode cap only; the tier comes from the stage box. */
+/** Selects platform-specific behavior; the tier comes from the stage box. */
 export type LayoutPlatform = "phone" | "tablet" | "web";
 export type PersonRole = "host" | "co-host" | "guest";
 export type SimulcastLayer = "low" | "medium" | "high";
@@ -643,6 +643,22 @@ function fitGuestShape<T extends { cols: number; rows: number }>(
   return cols === shape.cols && rows === shape.rows ? shape : { ...shape, cols, rows };
 }
 
+/** A single web guest row follows the visible host tiles, not the unused
+ * second half of the canvas. The small cap keeps the host prominent on wide
+ * stages. Keep the original layout if the host footprint is too narrow. */
+function placeWebGuestRail(ctx: Context, ids: readonly string[], hosts: readonly Box[], area: Box): Box[] | null {
+  if (!hosts.length) return null;
+  const left = Math.min(...hosts.map((box) => box.x));
+  const right = Math.max(...hosts.map((box) => box.x + box.width));
+  const top = Math.max(...hosts.map((box) => box.y + box.height)) + GAP;
+  const width = right - left;
+  const height = area.y + area.height - top;
+  const ratio = ctx.tier === "compact" ? COMPACT_CLAMP.max : REGULAR_CLAMP.min;
+  const size = fitRatio(Math.min(176, cellLength(width, ids.length)), height, ratio, ctx.clamp);
+  if (size.width < MIN_GUEST_TILE || size.height < MIN_GUEST_TILE) return null;
+  return placeGrid(ids, ids.length, 1, size, { x: left, y: top, width, height: size.height });
+}
+
 function layoutHosts(ctx: Context): Placement {
   const { width, height } = ctx.stage;
   const rowMembers = [...ctx.hosts, ...ctx.spotlight].slice(0, HOST_ROW_LIMIT);
@@ -679,7 +695,10 @@ function layoutHosts(ctx: Context): Placement {
     onPage = pages[paged.current]!;
     const area: Box = info ? { ...fullArea, height: fullArea.height - PAGE_BAND } : fullArea;
     const size = clampSize(cellLength(area.width, shape.cols), cellLength(area.height, shape.rows), ctx.clamp);
-    guestBoxes = placeGrid(onPage, shape.cols, shape.rows, size, area);
+    const rail = ctx.input.platform === "web" && !info && onPage.length <= shape.cols
+      ? placeWebGuestRail(ctx, onPage, rowBoxes, area)
+      : null;
+    guestBoxes = rail ?? placeGrid(onPage, shape.cols, shape.rows, size, area);
   }
   // A stage too short for a host row and 44 pt guests (a landscape phone)
   // lays everyone out in the Grid instead, hosts first.

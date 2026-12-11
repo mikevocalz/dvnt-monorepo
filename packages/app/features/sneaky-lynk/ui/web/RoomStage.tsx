@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Pin, PinOff, Users } from "lucide-react";
-import { PIN_LIMIT, VIEW_LABELS, type LayoutOutput, type SimulcastLayer, type TileRadius, type ViewName } from "../room-layout";
+import { PIN_LIMIT, VIEW_LABELS, type LayoutOutput, type SimulcastLayer, type TileRadius, type TileRole, type ViewName } from "../room-layout";
 import { buildStageModel, layerRequests, pageText, videoIds, type StageModel } from "../room-stage-model";
 import { EMPTY_SPEECH, nextChipSpeaker, nextMainSpeaker, recentSpeakerIds, recordSpeech, type SpeechState } from "../speech-hold";
 import { useRoomUIStore } from "../../stores/room-ui-store";
@@ -21,7 +21,7 @@ const SWIPE_PX = 60;
 const SPEECH_TICK_MS = 250;
 
 type Rect = { x: number; y: number; width: number; height: number };
-type Placed = { box: CSSProperties; radius: TileRadius; onPage: true; floating: boolean } | { onPage: false };
+type Placed = { box: CSSProperties; radius: TileRadius; role: TileRole; onPage: true; floating: boolean } | { onPage: false };
 
 /**
  * Speaker view's main tile and the off-page chip, from the speaking flags on
@@ -77,12 +77,12 @@ function stripRect(layout: LayoutOutput, x: number): Rect | null {
 function placements(layout: LayoutOutput, top: number): Map<string, Placed> {
   const out = new Map<string, Placed>();
   for (const tile of layout.tiles) {
-    out.set(tile.id, { box: boxStyle(tile, top), radius: tile.radius, onPage: true, floating: tile.role === "self-float" });
+    out.set(tile.id, { box: boxStyle(tile, top), radius: tile.radius, role: tile.role, onPage: true, floating: tile.role === "self-float" });
   }
   for (const item of layout.filmstrip?.items ?? []) {
     if (item.kind !== "person" || item.showsAvatar || out.has(item.id)) continue;
     const rect = stripRect(layout, item.x);
-    if (rect) out.set(item.id, { box: boxStyle(rect, top), radius: "md", onPage: true, floating: false });
+    if (rect) out.set(item.id, { box: boxStyle(rect, top), radius: "md", role: "guest", onPage: true, floating: false });
   }
   return out;
 }
@@ -282,6 +282,8 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
           const shown: Tile = decoded || !tile.videoStream ? tile : { ...tile, videoStream: null };
           const floating = spot.onPage && spot.floating;
           const controlsOpen = tileControlsKey === tile.key || videoPanelKey === tile.key;
+          const guestThumbnail = layout.mode === "stage" && spot.onPage && spot.role === "guest";
+          const compactPin = pinned && guestThumbnail && videoPanelKey !== tile.key;
           const toggleControls = (compact: boolean) => {
             if (compact && onVideoPanelChange) onVideoPanelChange(videoPanelKey === tile.key ? null : tile.key);
             else setTileControlsKey(tileControlsKey === tile.key ? null : tile.key);
@@ -321,6 +323,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
                 panelOpen={videoPanelKey === tile.key}
                 controlsOpen={controlsOpen}
                 controlsOutside={floating}
+                guestThumbnail={guestThumbnail}
                 onToggleControls={toggleControls}
                 actions={group && !tile.isLocal ? (
                   <button
@@ -338,10 +341,14 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
                         requestAnimationFrame(() => stageRef.current?.focus({ preventScroll: true }));
                       }
                     }}
-                    className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${pinned ? "border-[#379ED8]/50 bg-[#06070D]/90 px-2.5 text-[#379ED8]" : `border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
+                    className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactPin ? "w-11 text-[#379ED8]" : pinned ? "border border-[#379ED8]/50 bg-[#06070D]/90 px-2.5 text-[#379ED8]" : `border border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
                   >
-                    {pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
-                    {pinned ? <span className="truncate">Pinned for you</span> : null}
+                    {compactPin ? (
+                      <span className="flex size-6 items-center justify-center rounded-md border border-[#379ED8]/50 bg-[#06070D]/90">
+                        <Pin size={13} aria-hidden="true" />
+                      </span>
+                    ) : pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+                    {pinned ? <span className={compactPin ? "sr-only" : "truncate"}>Pinned for you</span> : null}
                   </button>
                 ) : undefined}
               />
