@@ -279,7 +279,7 @@ function Listener({ tile, handRaised }: { tile: Tile; handRaised: boolean }) {
 
 function SectionHeading({ id, icon, label, count }: { id: string; icon: ReactNode; label: string; count: number }) {
   return (
-    <h2 id={id} className="mb-4 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-white/60">
+    <h2 id={id} className="mb-4 flex items-center justify-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-white/60">
       {icon}
       <span className="whitespace-nowrap">{label}</span>
       <span className="whitespace-nowrap normal-case tracking-normal text-white/60">{peopleCount(count)}</span>
@@ -310,7 +310,7 @@ export function AudioRoomStage({
           <SectionHeading id="audio-on-stage" icon={<AudioLines aria-hidden size={13} />} label="On stage" count={ordered.length} />
           {/* Fixed tile widths in a centred wrap: a partial last row stays
               centred and nothing stretches, at 1, 2, 3 or 12 people. */}
-          <ul className="flex flex-wrap justify-center gap-x-3 gap-y-6 sm:justify-start sm:gap-x-5">
+          <ul className="flex flex-wrap justify-center gap-x-3 gap-y-6 sm:gap-x-6">
             {ordered.map((tile) => (
               <Speaker key={tile.key} tile={tile} />
             ))}
@@ -320,7 +320,7 @@ export function AudioRoomStage({
         {listening.length > 0 ? (
           <div role="group" aria-labelledby="audio-listening" className="mt-9 border-t border-white/8 pt-6">
             <SectionHeading id="audio-listening" icon={<Users aria-hidden size={13} />} label="Listening" count={listening.length} />
-            <ul className="flex flex-wrap justify-center gap-x-2 gap-y-4 sm:justify-start sm:gap-x-3">
+            <ul className="flex flex-wrap justify-center gap-x-2 gap-y-4 sm:gap-x-3">
               {listening.map((tile) => (
                 <Listener key={tile.key} tile={tile} handRaised={raisedHandIds.has(tile.key)} />
               ))}
