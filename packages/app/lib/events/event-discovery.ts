@@ -217,6 +217,22 @@ export function eventSharePath(event: {
   return `/e/${event.id}`;
 }
 
+/** Match the event-page access boundary before offering a copyable URL. The
+ * organizer's private-invite flow is separate and must still be available. */
+export function webEventShareAction(event: {
+  visibility?: string | null;
+  isHidden?: boolean | null;
+  publishAt?: string | null;
+}, now: number = Date.now()): "invite" | "hidden" | "not-published" | "link" {
+  if (event.visibility === "private") return "invite";
+  if (event.isHidden === true) return "hidden";
+  if (!isPublishedEvent({
+    is_hidden: event.isHidden,
+    publish_at: event.publishAt,
+  }, now)) return "not-published";
+  return "link";
+}
+
 /**
  * True when a slug matches events but the discovery gate hides all of them.
  *

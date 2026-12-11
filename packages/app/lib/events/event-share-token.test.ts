@@ -5,6 +5,7 @@ import {
   resolveEventByPathSegment,
   resolveEventByShareToken,
   resolveEventBySlug,
+  webEventShareAction,
 } from "./event-discovery.ts";
 
 /**
@@ -64,4 +65,14 @@ test("nothing opens a private event or a hidden status, by token or by title", (
   // falling through to the title lane.
   assert.equal(resolveEventByShareToken([linkOnly], OTHER_TOKEN), undefined);
   assert.equal(resolveEventByShareToken([linkOnly], "abc"), undefined);
+});
+
+test("event sharing never offers a dead link for a hidden or unpublished event", () => {
+  const now = Date.parse("2026-12-11T01:10:00Z");
+  assert.equal(webEventShareAction(linkOnly, now), "link");
+  assert.equal(webEventShareAction(publicEvent, now), "link");
+  assert.equal(webEventShareAction({ ...linkOnly, isHidden: true }, now), "hidden");
+  assert.equal(webEventShareAction({ ...linkOnly, publishAt: "2026-12-11T02:00:00Z" }, now), "not-published");
+  assert.equal(webEventShareAction({ ...linkOnly, publishAt: "2026-12-11T01:10:00Z" }, now), "link");
+  assert.equal(webEventShareAction({ ...privateEvent, isHidden: true }, now), "invite");
 });
