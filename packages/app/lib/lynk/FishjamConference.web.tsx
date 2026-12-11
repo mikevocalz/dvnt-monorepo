@@ -151,7 +151,12 @@ function usePublishedDevice(
       setError(`${label} couldn’t be sent. Try again.`);
     };
     const timer = setTimeout(cannotPublish, 12_000);
-    void client.addTrack(track, { type: kind, paused: false }, kind === "camera" ? videoSimulcast : undefined).then((id) => {
+    // The SDK can throw synchronously if the connection closes between the
+    // render and publication. Treat that as a capture failure, not a room crash.
+    void Promise.resolve().then(() => current
+      ? client.addTrack(track, { type: kind, paused: false }, kind === "camera" ? videoSimulcast : undefined)
+      : undefined).then((id) => {
+      if (!id) return;
       // A closed socket already drops all its tracks. Local privacy never waits
       // for this signaling request, nor for a delayed addTrack response.
       if (!current) { void Promise.resolve().then(() => client.removeTrack(id)).catch(noop); return; }
@@ -386,7 +391,7 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     close();
     setConnectionError(`${mediaName} connection unavailable. Try reconnecting.`);
     setRefreshingGrant(true);
-    void Promise.resolve().then(refreshGrant).catch(noop).finally(() => {
+    void Promise.resolve().then(() => refreshGrant()).catch(noop).finally(() => {
       reauth.current = false;
       if (alive.current) setRefreshingGrant(false);
     });

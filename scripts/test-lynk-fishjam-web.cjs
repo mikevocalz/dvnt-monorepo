@@ -83,6 +83,7 @@ const root = path.resolve(__dirname, "..");
       },
       leave() { f.update({ peerStatus: "idle", localPeer: null }); },
       publish(t, metadata) {
+        if (f.throwPublish) throw new Error("SDK connection closed before publish");
         f.published.push([t, metadata]);
         if (f.deferPublish) return new Promise(resolve => { f.finishPublish = () => resolve(t.id); });
         return Promise.resolve(t.id);
@@ -134,6 +135,11 @@ const root = path.resolve(__dirname, "..");
     await until(() => speakingHost.lastMic.readyState === "ended", "late permission must not start broadcasting");
     assert.equal(speakingHost.published.length, 0);
     speakingHost.deferMic = false;
+    speakingHost.throwPublish = true;
+    speakingHost.media.retryCapture();
+    await until(() => /couldn’t be sent/.test(speakingHost.media.microphoneError), "a synchronous SDK failure must not crash the room");
+    assert.equal(speakingHost.lastMic.readyState, "ended");
+    speakingHost.throwPublish = false;
     speakingHost.media.retryCapture();
     await until(() => !!speakingHost.media.localAudioStream, "host could not speak after an explicit mic retry");
     const hostId = speakingHost.props.grant.peerId;
