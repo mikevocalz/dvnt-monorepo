@@ -30,8 +30,8 @@ test('host and accepted coorganizer privileges remain independent of tickets',as
  const pending=fixture({coorganizers:[{event_id:7,user_id:'buyer',accepted:false}]});assert.equal((await pending.call()).status,403);
 });
 
-test('60-second event moment videos now save intact for authorized members',async()=>{
- for(const durationSec of [30,31,45,59.99,60,60.2]) {
+test('the original 30-second event moment limit is separate from regular posts',async()=>{
+ for(const durationSec of [15,29.99,30,30.2]) {
   const f=fixture({tickets:[ticket()]});
   const r=await f.call({mediaUrl:'https://fixture.test/clip.mp4',mediaType:'video',durationSec});
   assert.equal(r.status,200,String(durationSec));assert.equal(f.writes.length,1);
@@ -41,14 +41,14 @@ test('60-second event moment videos now save intact for authorized members',asyn
  assert.equal((await missing.call({mediaType:'video'})).status,200,'older clients may omit unreadable duration');
 });
 test('overlength or invalid video duration never writes a moment',async()=>{
- for (const durationSec of [60.5,61,90,-1,'60',{},[]]) {
+ for (const durationSec of [30.5,31,45,60,90,-1,'30',{},[]]) {
   const f=fixture({tickets:[ticket()]});
   const r=await f.call({mediaUrl:'https://fixture.test/clip.mp4',mediaType:'video',durationSec});
   assert.equal(r.status,400,JSON.stringify(durationSec));assert.equal(f.writes.length,0);
  }
 });
-test('a 60-second video does not change who may upload',async()=>{
+test('a compliant event video does not change who may upload',async()=>{
  const f=fixture({tickets:[ticket('product')]});
- assert.equal((await f.call({mediaType:'video',durationSec:60})).status,403);
+ assert.equal((await f.call({mediaType:'video',durationSec:30})).status,403);
  assert.equal(f.writes.length,0);
 });

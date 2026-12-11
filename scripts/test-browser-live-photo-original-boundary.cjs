@@ -54,7 +54,7 @@ assert.equal(`~${expoPackage.version}`, pinnedExpo, 'exercise the encoder versio
       '@dvnt/app/lib/media/image-fit-deps': `export const imageFitDeps = {};`,
       '@dvnt/app/lib/media/getVideoThumbnail': `export const getVideoThumbnail = () => { throw Error('Unrelated thumbnail'); };`,
       '@dvnt/app/lib/media/image-processor': `export const generateBlurPlaceholder = async () => undefined;`,
-      '@dvnt/app/lib/video-compression': `export const compressVideo = () => { throw Error('Unexpected standalone video'); }; export const validateVideo = compressVideo; export const cleanupCompressedVideo = compressVideo;`,
+      '@dvnt/app/lib/video-compression': `export const compressVideo = () => { throw Error('Unexpected standalone video'); }; export const validateVideo = compressVideo; export const cleanupCompressedVideo = compressVideo; export const prepareRegularPostVideo = compressVideo;`,
       '@dvnt/app/lib/video-thumbnail': `export const generateVideoThumbnail = () => { throw Error('Unexpected thumbnail'); }; export const cleanupThumbnail = generateVideoThumbnail;`,
       'expo-image-manipulator': `import { manipulateAsync as encode, SaveFormat } from 'actual-expo-image-manipulator'; export { SaveFormat }; export async function manipulateAsync(uri, actions, options) { const result = await encode(uri, actions, options); window.encoderCalls.push({uri, actions, options, result}); return result; }`,
     };

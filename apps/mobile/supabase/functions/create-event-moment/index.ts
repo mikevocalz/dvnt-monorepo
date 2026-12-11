@@ -1,6 +1,6 @@
 /**
  * Edge Function: create-event-moment
- * Save a "Who All Over There" moment (photo or ≤60s video) for an event.
+ * Save a "Who All Over There" moment (photo or ≤30s video) for an event.
  * Only admission holders and hosts/co-hosts may upload.
  */
 
@@ -9,7 +9,7 @@ import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-s
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 import { checkRateLimit, WRITE_LIMIT } from "../_shared/rate-limit.ts";
 
-const MAX_VIDEO_DURATION_SEC = 60;
+const MAX_VIDEO_DURATION_SEC = 30;
 
 function json(req: Request, data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
