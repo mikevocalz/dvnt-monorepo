@@ -33,6 +33,7 @@ export interface PlacedPostTag {
 interface CreatePostState {
   selectedMedia: MediaAsset[];
   caption: string;
+  linkUrl: string;
   textSlides: TextPostSlide[];
   activeTextSlideIndex: number;
   location: string;
@@ -51,6 +52,7 @@ interface CreatePostState {
   removeMedia: (id: string) => void;
   toggleMedia: (media: MediaAsset) => void;
   setCaption: (caption: string) => void;
+  setLinkUrl: (linkUrl: string) => void;
   setTextSlides: (slides: TextPostSlide[]) => void;
   setActiveTextSlideIndex: (index: number) => void;
   updateTextSlide: (index: number, content: string) => void;
@@ -84,6 +86,7 @@ interface CreatePostState {
 const initialState = {
   selectedMedia: [] as MediaAsset[],
   caption: "",
+  linkUrl: "",
   textSlides: [createTextPostSlide()],
   activeTextSlideIndex: 0,
   location: "",
@@ -130,6 +133,7 @@ export const useCreatePostStore = create<CreatePostState>()(
       },
 
       setCaption: (caption) => set({ caption }),
+      setLinkUrl: (linkUrl) => set({ linkUrl }),
       setTextSlides: (slides) =>
         set({
           textSlides: normalizeTextPostSlides(slides),
@@ -249,6 +253,7 @@ export const useCreatePostStore = create<CreatePostState>()(
       storage: createJSONStorage(() => storage),
       partialize: (state) => ({
         caption: state.caption,
+        linkUrl: state.linkUrl,
         postKind:
           state.postKind === "text" &&
           state.textSlides.some((slide) => slide.content.trim().length > 0)
@@ -275,6 +280,7 @@ export const useCreatePostStore = create<CreatePostState>()(
           // A saved composer draft is still a new post, not a published post.
           // Rehydrate its content without reviving the retired color choices.
           textTheme: useBrandedDraft ? DEFAULT_TEXT_POST_THEME : merged.textTheme,
+          linkUrl: typeof merged.linkUrl === "string" ? merged.linkUrl : "",
           caption: typeof merged.caption === "string" ? merged.caption : "",
           tags: Array.isArray(merged.tags) ? merged.tags.filter((tag) => typeof tag === "string") : [],
           textSlides: normalizeTextPostSlides(merged.textSlides),
