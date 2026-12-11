@@ -1,6 +1,6 @@
 /**
  * Edge Function: create-event-moment
- * Save a "Who All Over There" moment (photo or ≤30s video) for an event.
+ * Save a "Who All Over There" moment (photo or ≤60s video) for an event.
  * Only admission holders and hosts/co-hosts may upload.
  */
 
@@ -8,6 +8,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 import { checkRateLimit, WRITE_LIMIT } from "../_shared/rate-limit.ts";
+
+const MAX_VIDEO_DURATION_SEC = 60;
 
 function json(req: Request, data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -41,8 +43,13 @@ Deno.serve(async (req) => {
   const { eventId, mediaUrl, mediaType, durationSec, thumbnailUrl } = body;
   if (!eventId || !mediaUrl || !mediaType) return json(req, { ok: false, error: "Missing fields" }, 400);
   if (!["photo", "video"].includes(mediaType)) return json(req, { ok: false, error: "Invalid mediaType" }, 400);
-  if (mediaType === "video" && durationSec != null && durationSec > 31) {
-    return json(req, { ok: false, error: "Video must be ≤30 seconds" }, 400);
+  if (mediaType === "video" && durationSec != null) {
+    if (typeof durationSec !== "number" || !Number.isFinite(durationSec) || durationSec < 0) {
+      return json(req, { ok: false, error: "Invalid video duration" }, 400);
+    }
+    if (Math.round(durationSec) > MAX_VIDEO_DURATION_SEC) {
+      return json(req, { ok: false, error: `Videos must be ${MAX_VIDEO_DURATION_SEC}s or less.` }, 400);
+    }
   }
 
   const userData = await resolveOrProvisionUser(db, authUserId, "id");

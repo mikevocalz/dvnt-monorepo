@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "git": { "deploymentEnabled": { "fix/lynk-audio-listener-stage": false, "fix/lynk-fishjam-conference-web-ui": false, "fix/lynk-public-webrtc": false, "fix/lynk-wait-for-peer-identity": false, "fix/lynk-publish-device-tracks": false, "fix/restore-attendee-privacy-control": false, "fix/guest-birthday-checkout": false, "fix/lynk-web-prejoin-preview": false, "fix/lynk-default-private-preview": false } },
+  "git": { "deploymentEnabled": { "fix/event-moment-video-60s": false, "fix/lynk-audio-listener-stage": false, "fix/lynk-fishjam-conference-web-ui": false, "fix/lynk-public-webrtc": false, "fix/lynk-wait-for-peer-identity": false, "fix/lynk-publish-device-tracks": false, "fix/restore-attendee-privacy-control": false, "fix/guest-birthday-checkout": false, "fix/lynk-web-prejoin-preview": false, "fix/lynk-default-private-preview": false } },
   "installCommand": "pnpm install",
   "buildCommand": "pnpm --filter web build",
   "outputDirectory": "apps/web/.next",

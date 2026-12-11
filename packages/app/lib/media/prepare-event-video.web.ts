@@ -13,7 +13,11 @@ import { browserFileMime, isGenericMime } from "./browser-file-mime";
 
 const UNSUPPORTED = "This browser can't prepare this video. Try a browser with H.264 video encoding support, or export an MP4 under 50MB.";
 
-type PreparationOptions = { signal?: AbortSignal; onProgress?: (percentage: number) => void };
+type PreparationOptions = {
+  signal?: AbortSignal;
+  onProgress?: (percentage: number) => void;
+  kind?: "event-video" | "event-moment-video";
+};
 
 async function metadataFor(input: Input): Promise<EventVideoMetadata> {
   const tracks = await input.getVideoTracks();
@@ -28,27 +32,28 @@ async function metadataFor(input: Input): Promise<EventVideoMetadata> {
 }
 
 /**
- * Prepare only an over-budget event flyer. The lazy codec library uses the
+ * Prepare only an over-budget event flyer or moment. The lazy codec library uses the
  * browser's WebCodecs; there is no server transcode, canvas resize or WASM
  * download. Frame timing and dimensions are left to the original track.
  * Re-encoding is lossy: keeping resolution is not a promise of identical pixels.
  */
 export async function prepareEventVideoFile(file: File, options: PreparationOptions = {}): Promise<File> {
-  const { signal, onProgress } = options;
+  const { signal, onProgress, kind = "event-video" } = options;
+  const budget = sizeLimitForKind(kind);
   signal?.throwIfAborted();
   const mime = browserFileMime(file);
-  const check = validateVideoPick({ kind: "event-video", mimeType: mime,
+  const check = validateVideoPick({ kind, mimeType: mime,
     fileName: file.name, sizeBytes: file.size, canReencode: true });
   if (!check.ok) throw new Error(check.message);
   if (file.size === 0) throw new Error("This video file is empty. Choose another MP4 or MOV.");
   if (file.size > EVENT_VIDEO_INPUT_MAX_BYTES) {
-    throw new Error("Choose a video under 150MB to prepare a 50MB flyer.");
+    throw new Error("Choose a video under 150MB to prepare a 50MB clip.");
   }
   // Do not load the encoder or touch bytes that already fit.
-  if (file.size <= sizeLimitForKind("event-video")) {
+  if (file.size <= budget) {
     const durationSec = await readVideoDurationSec(file);
     signal?.throwIfAborted();
-    const durationCheck = validateVideoPick({ kind: "event-video", mimeType: mime,
+    const durationCheck = validateVideoPick({ kind, mimeType: mime,
       fileName: file.name, durationSec, sizeBytes: file.size });
     if (!durationCheck.ok) throw new Error(durationCheck.message);
     // Some pickers omit MIME despite a known .mp4/.mov extension. Keep the
@@ -91,10 +96,10 @@ export async function prepareEventVideoFile(file: File, options: PreparationOpti
     if (await video.hasHighDynamicRange() || await video.canBeTransparent()) {
       throw new Error("This video uses HDR or transparency. Export a standard-color MP4 under 50MB to preserve how it looks.");
     }
-    const plan = eventVideoEncodePlan(file.size, source);
+    const plan = eventVideoEncodePlan(file.size, source, kind);
     // Bound output memory and abort an encoder that overshoots its bitrate
     // target. BlobSource reads the original by range, never as one ArrayBuffer.
-    const bytes = new Uint8Array(sizeLimitForKind("event-video"));
+    const bytes = new Uint8Array(budget);
     let written = 0;
     const output = new Output({
       format: new Mp4OutputFormat({ fastStart: false }),
@@ -123,9 +128,10 @@ export async function prepareEventVideoFile(file: File, options: PreparationOpti
     conversion.onProgress = (fraction) => onProgress?.(Math.min(95, Math.round(fraction * 95)));
     await conversion.execute();
     if (interruption) throw interruption;
-    const result = new File([bytes.subarray(0, written)], `${file.name.replace(/\.[^.]+$/, "")}-flyer.mp4`, { type: "video/mp4" });
+    const suffix = kind === "event-moment-video" ? "moment" : "flyer";
+    const result = new File([bytes.subarray(0, written)], `${file.name.replace(/\.[^.]+$/, "")}-${suffix}.mp4`, { type: "video/mp4" });
     verified = new Input({ source: new BlobSource(result), formats: ALL_FORMATS });
-    validatePreparedEventVideo(result.size, source, await metadataFor(verified));
+    validatePreparedEventVideo(result.size, source, await metadataFor(verified), kind);
     if (interruption) throw interruption;
     onProgress?.(100);
     return result;
