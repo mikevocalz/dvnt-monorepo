@@ -84,8 +84,8 @@ const fixture = `
   // Stands in for FishjamConference.web: the room mounts it once admitted with
   // a grant. f.mediaPreferences records the devices it was asked to use and
   // f.publishRequests counts renders that were asked to publish.
-  export function FishjamConference({ grant, canPublish, onMedia, cameraDeviceId, microphoneDeviceId }) {
-    f.mediaPreferences = { cameraDeviceId, microphoneDeviceId };
+  export function FishjamConference({ grant, canPublish, onMedia, cameraDeviceId, microphoneDeviceId, authorizedPeerIds }) {
+    f.mediaPreferences = { cameraDeviceId, microphoneDeviceId }; f.audioPeers = authorizedPeerIds;
     if (grant && canPublish) f.publishRequests = (f.publishRequests || 0) + 1;
     const c = useFixture();
     useEffect(() => {
@@ -115,7 +115,7 @@ const fixture = `
   f.joinMode=params.get('join');f.joinCalls=0;f.joinArgs=[];f.lookupCalls=0;f.lookupArgs=[];
   const lookupRoom=()=>({id:'fixture-room',title:'Friends',hasVideo:params.get('preview')==='live',status:'open',isLive:true});
   const success=()=>({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
-    room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:true,endsAt:f.deadline,
+    room:{id:'fixture-room',title:'A very long Lynk title that must not push host controls outside the phone',hasVideo:params.get('rail')==='entry' ? lookupRoom().hasVideo : true,endsAt:f.deadline,
       mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async(...args)=>{f.joinCalls++;f.joinArgs.push(args);if(f.joinMode==='throw')throw new Error('SECRET server failure');if(f.joinMode==='full')return {ok:false,error:{code:'conflict',message:'Room is full'}};if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveJoin=()=>resolve(success()));return success()},
     getRoomById:async(id)=>{f.lookupCalls++;f.lookupArgs.push(id);if(f.joinMode==='throw')throw new Error('SECRET lookup failure');if(f.joinMode==='timeout')return new Promise(resolve=>f.resolveLookup=()=>resolve(lookupRoom()));return lookupRoom()},
@@ -2150,7 +2150,7 @@ async function recoveryCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
       if(mode==='timeout'){await page.evaluate(()=>window.fixture.resolveLookup());await tick(page);await retry.waitFor();}
       await page.evaluate(()=>window.fixture.joinMode=null);await retry.click();
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'retried audio-room lookup must not capture video');
       assert.equal(await page.evaluate(()=>window.fixture.lookupCalls),2);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -2169,7 +2169,7 @@ async function entryIdentityCases(browser,url) {
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
       if(auth==='signed-out'){await page.getByRole('button',{name:'Sign in',exact:true}).click();assert.equal(await page.evaluate(()=>window.fixture.routes.at(-1)),'/auth/login?returnTo=%2Ffeed%2Fsneaky-lynk%2Froom%2Ffixture-room');}
       await page.evaluate(()=>window.fixture.setAuthState({_hasHydrated:true,isAuthenticated:true,authStatus:'authenticated'}));
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),['fixture-room']);
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0);assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -2197,7 +2197,7 @@ async function entryIdentityCases(browser,url) {
         await page.evaluate(()=>window.fixture.identityRecovered=true);
         await page.getByRole('button',{name:'Try again',exact:true}).click();
       }
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'hints never admit or grant media consent');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'authoritative audio-only mode suppresses camera preview');
       if(hint==='identity=named'||hint==='identity=anonymous') {
@@ -2205,14 +2205,14 @@ async function entryIdentityCases(browser,url) {
         assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Joining as Anon 07/:/Joining with your profile/);
       } else {
         await page.evaluate(()=>window.fixture.deferVerify=true);
-        await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+        await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).click();
         await page.getByRole('switch',{name:'Join anonymously'}).click();
         await page.evaluate(()=>window.fixture.pendingVerify());
         await tick(page);
         assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
         await page.evaluate(()=>window.fixture.deferVerify=false);
       }
-      await page.getByRole('button',{name:hint==='identity=named'?'Join Lynk':'Join Anonymously',exact:true}).click();
+      await page.getByRole('button',{name:hint==='identity=named'?'Join Audio Lynk':'Join Audio Lynk Anonymously',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);
@@ -2288,12 +2288,12 @@ async function entryCancellationCases(browser,url) {
   {
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
     try {
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       await page.evaluate(()=>{window.fixture.joinMode='timeout';window.fixture.publishRequests=0;});
-      await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+      await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1&&window.fixture.resolveJoin);
       await page.evaluate(()=>{const f=window.fixture;f.joinMode=null;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.resolveJoin();});
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       assert.equal(await page.evaluate(()=>window.fixture.publishRequests),0,'cached identity cannot revive admission after status-only sign-out');
       assert.equal(await page.locator('main[data-room-phase="connected"]').count(),0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -2302,13 +2302,14 @@ async function entryCancellationCases(browser,url) {
   }
 
   for(const cancel of ['back','account-roundtrip','auth-roundtrip','identity-roundtrip','microphone-roundtrip']) {
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant','entry');
+    const video = cancel==='microphone-roundtrip';
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant',video?'entry&preview=live':'entry');
     try {
-      await page.getByRole('region',{name:'Set up your Lynk'}).waitFor();
+      await page.getByRole('region',{name:video?'Set up your Lynk':'Join an audio Lynk'}).waitFor();
       await page.evaluate(()=>window.fixture.deferVerify=true);
       // Prejoin starts with the microphone off; this case is a person who turned it on before joining.
       if(cancel==='microphone-roundtrip')await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();
-      await page.getByRole('button',{name:'Join Lynk',exact:true}).click();
+      await page.getByRole('button',{name:video?'Join Lynk':'Join Audio Lynk',exact:true}).click();
       if(cancel==='back')await page.getByRole('button',{name:'Back',exact:true}).click();
       if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});
       if(cancel==='auth-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.pendingVerify();});
@@ -2316,10 +2317,68 @@ async function entryCancellationCases(browser,url) {
       if(cancel==='microphone-roundtrip'){await page.getByRole('button',{name:'Mute microphone',exact:true}).click();await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();}
       await page.evaluate(()=>window.fixture.pendingVerify());await tick(page);
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'cancelled verification must not admit');
-      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0);
+      assert.equal(await page.evaluate(()=>window.fixture.previewRequests),video?1:0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
       console.log('PASS actual web entry '+cancel+': synchronous stale-consent revocation');
     }catch(error){recordFailure('entry-cancel-'+cancel,error)}finally{await context.close()}
+  }
+}
+
+// These are two views of the production web room backed by isolated fixture rosters.
+async function audioRoomCases(browser,url) {
+  for (const c of cases.filter(c=>['small-phone','notched-phone','desktop'].includes(c.name))) {
+    const guest=await createPage(browser,url,c,'participant','entry&hasVideo=1');
+    const host=await createPage(browser,url,c,'host','entry');
+    const main='main[data-room-phase="connected"]';
+    const dock='[data-audio-room="dock"]';
+    try {
+      for(const peer of [guest,host]) {
+        const entry=peer.page.getByRole('region',{name:'Join an audio Lynk'});
+        await entry.waitFor();
+        const join=entry.getByRole('button',{name:'Join Audio Lynk',exact:true});
+        await assertReachable(join,c.name+' audio Join');
+        assert.equal(await entry.locator('video').count(),0);
+        assert.equal(await entry.getByRole('button',{name:'Unmute microphone',exact:true}).count(),0);
+        assert.equal(await peer.page.evaluate(()=>window.fixture.previewRequests),0);
+        await join.click();
+        await peer.page.locator(main).waitFor();
+      }
+      await guest.page.evaluate(()=>window.fixture.configure({hostPeer:'publisher-01'}));
+      await host.page.evaluate(()=>window.fixture.configure({raisedHands:1}));
+      const guestPrimary=guest.page.locator(dock+' [data-audio-primary]');
+      await guestPrimary.filter({hasText:'Listening'}).waitFor();
+      assert.equal(await guest.page.locator(main).getAttribute('data-can-publish'),'false');
+      assert.match(await guest.page.locator('#audio-on-stage').textContent(),/1 person/);
+      assert.match(await guest.page.locator('#audio-listening').textContent(),/1 person/);
+      await assertReachable(guestPrimary,c.name+' Raise hand');
+      await guestPrimary.click();
+      await guestPrimary.filter({hasText:'Hand raised'}).waitFor();
+      if(process.env.LYNK_LAYOUT_OUTPUT) await evidence(guest.page,'audio-listening-'+c.name);
+      await host.page.getByRole('button',{name:/^(Review 1 raised hand|1 raised hands)$/}).click();
+      await host.page.getByRole('button',{name:'Allow Participant 01 to speak',exact:true}).click();
+      await host.page.waitForFunction(()=>window.fixture.actions.includes('speaker:publisher-01'));
+      // Feed the authoritative role update into both clients without re-entering.
+      await host.page.evaluate(()=>{const f=window.fixture;f.roster[1]={...f.roster[1],role:'speaker',handRaised:false};f.deliverRoster()});
+      await guest.page.evaluate(()=>window.fixture.configure({role:'speaker'}));
+      await guestPrimary.filter({hasText:'Tap to unmute'}).waitFor();
+      assert.equal(await guest.page.evaluate(()=>window.fixture.actions.includes('mic:true')),false,'host grant is not a mic consent');
+      await guestPrimary.click();
+      await guest.page.waitForFunction(()=>window.fixture.actions.includes('mic:true'));
+      await host.page.getByRole('button',{name:'Close',exact:true}).click();
+      await host.page.getByRole('button',{name:'Participants',exact:true}).click();
+      await host.page.getByRole('button',{name:'Move Participant 01 to listeners',exact:true}).click();
+      await host.page.waitForFunction(()=>window.fixture.actions.includes('listener:publisher-01'));
+      await guest.page.evaluate(()=>window.fixture.configure({role:'participant'}));
+      await guestPrimary.filter({hasText:'Listening'}).waitFor();
+      assert.equal(await guest.page.evaluate(()=>window.fixture.actions.filter(a=>a.startsWith('mic:')).at(-1)), 'mic:false');
+      for(const peer of [guest,host]) {
+        assert.equal(await peer.page.evaluate(()=>window.fixture.joinCalls),1);
+        assert.equal(await peer.page.locator(main+' video').count(),0);
+        assert.deepEqual(peer.errors,[]);assert.deepEqual(peer.unexpectedRequests,[]);
+      }
+      console.log('PASS audio room '+c.name+': no prejoin devices; listener, raise hand, host approves, self unmute, demotion without rejoining');
+    } catch(error) { await evidence(guest.page,'FAIL-audio-'+c.name,error);recordFailure('audio-'+c.name,error) }
+    finally {await guest.context.close();await host.context.close()}
   }
 }
 
@@ -2542,7 +2601,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={audio:audioRoomCases,chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');

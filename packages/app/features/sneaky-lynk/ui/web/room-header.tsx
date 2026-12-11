@@ -8,6 +8,7 @@ import type { ConnectionFeedback } from "./room-status";
 type RoomHeaderProps = {
   title: string;
   connection: ConnectionFeedback;
+  audioOnly?: boolean;
   onRetryMedia?: () => void;
   recoveryAction?: ReactNode;
   anonymous?: boolean;
@@ -131,8 +132,8 @@ export function RoomHeader(props: RoomHeaderProps) {
           {event ? <button type="button" data-lynk-event={event.id} onClick={props.onEvent} title={`Go to ${event.title}`}
             className="relative z-10 min-w-0 max-w-[32vw] truncate rounded-md bg-[#8A40CF]/25 px-1 py-0.5 text-[10px] font-semibold text-[#D9B8FF] hover:bg-[#8A40CF]/40">{event.title}</button> : null}
         </span>
-        {props.onRetryMedia ? <button type="button" onClick={props.onRetryMedia} aria-label="Retry audio and video" aria-describedby={statusId}
-          title="Retry audio and video. If it still fails, try another network." className="absolute inset-x-0 -inset-y-1 min-h-11 w-full rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200" /> : null}
+        {props.onRetryMedia ? <button type="button" onClick={props.onRetryMedia} aria-label={props.audioOnly ? "Retry audio" : "Retry audio and video"} aria-describedby={statusId}
+          title={props.audioOnly ? "Retry audio" : "Retry audio and video. If it still fails, try another network."} className="absolute inset-x-0 -inset-y-1 min-h-11 w-full rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200" /> : null}
       </div>
       <div data-room-header-actions className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
         {isHost && <button type="button" onClick={props.onHandQueue}
@@ -145,7 +146,7 @@ export function RoomHeader(props: RoomHeaderProps) {
         </button>
         <>
           <div className="hidden items-center gap-1.5 sm:flex">
-            <button type="button" onClick={props.onDevices} aria-label="Audio and camera settings" aria-expanded={expanded("devices")} title="Audio and camera settings" className={buttonStyle}><Settings2 size={18} /></button>
+            <button type="button" onClick={props.onDevices} aria-label={props.audioOnly ? "Audio settings" : "Audio and camera settings"} aria-expanded={expanded("devices")} title={props.audioOnly ? "Audio settings" : "Audio and camera settings"} className={buttonStyle}><Settings2 size={18} /></button>
             {isHost ? <>
             {raisedHandCount > 0 ? <button type="button" onClick={props.onHandQueue} aria-label={`${raisedHandCount} raised hands`} aria-expanded={expanded("hands")} className={`${buttonStyle} gap-0.5 text-[#FF5BFC]`}><Hand size={14} /><span className="text-xs font-bold">{raisedHandCount}</span></button> : null}
             <button type="button" onClick={props.onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${buttonStyle} text-[#FC253A]`}><VolumeX size={16} /></button>
