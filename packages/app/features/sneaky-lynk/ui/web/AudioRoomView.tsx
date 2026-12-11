@@ -19,8 +19,11 @@
  * on stage, a denser audience, the speak action docked bottom left) and X
  * Spaces for the interaction (role under every name, request state in the
  * same slot, Leave always in reach). DVNT tokens: rounded-square photos, Space
- * Grotesk display, mono for counts, the Deviant Gradient on the one primary
- * action only. Copy follows docs/04-glossary.md.
+ * Grotesk display, mono for counts. Colours are the ones the Sneaky Lynk web
+ * room already uses (screens/room.web.tsx, ui/web/room-panels.tsx): ink
+ * ground, cyan for the primary action and speaking, signal red for leaving,
+ * magenta for raised hands, gold for a host-held mute. Copy follows
+ * docs/04-glossary.md.
  */
 
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
@@ -28,7 +31,6 @@ import {
   ArrowLeft,
   AudioLines,
   Check,
-  Crown,
   Hand,
   LogOut,
   MessageCircle,
@@ -43,8 +45,7 @@ import {
 import { ReactionBar, type Tile } from "./room-stage";
 import { audioDock, callOnce, orderOnStage, peopleCount, type AudioDockInput } from "../audio-room";
 
-/** docs/dvnt-design-system.md §1 */
-const GRADIENT = "linear-gradient(100deg, #3FDCFF 0%, #8A40CF 52%, #FF5BFC 100%)";
+/** Sneaky Lynk web room tokens (room.web.tsx, room-panels.tsx). */
 const INK = "#06070d";
 const DISPLAY = { fontFamily: "SpaceGrotesk-Bold, 'Space Grotesk', system-ui, sans-serif" } as const;
 const DISPLAY_SEMI = { fontFamily: "SpaceGrotesk-SemiBold, 'Space Grotesk', system-ui, sans-serif" } as const;
@@ -53,15 +54,15 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
 /** Bordered so the shape survives Windows High Contrast. */
 const ICON_BUTTON = `flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 font-mono text-xs text-white hover:bg-white/[0.08] ${FOCUS}`;
 
-/** A photo that fills its box, or the first letter on violet when there is
- *  none (anonymous guests). Decorative: the name is printed next to it. */
+/** A photo that fills its box, or the first letter when someone has no photo
+ *  (SquareAvatar's fallback). Decorative: the name is printed next to it. */
 function Face({ uri, name, radius }: { uri?: string; name: string; radius: string }) {
   return uri ? (
     <img src={uri} alt="" draggable={false} className={`block size-full object-cover ${radius}`} />
   ) : (
     <span
       style={DISPLAY}
-      className={`flex size-full items-center justify-center bg-[#8A40CF]/25 text-[#D9B8FF] [font-size:clamp(0.9rem,38cqw,2.25rem)] ${radius}`}
+      className={`flex size-full items-center justify-center bg-white/10 text-white [font-size:clamp(0.9rem,38cqw,2.25rem)] ${radius}`}
     >
       {(name?.[0] ?? "?").toUpperCase()}
     </span>
@@ -127,7 +128,7 @@ export function AudioRoomHeader({
           </button>
           {isHost ? (
             <>
-              <button type="button" onClick={onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${ICON_BUTTON} text-[#FF6B7A]`}>
+              <button type="button" onClick={onMuteAll} aria-label="Mute everyone" title="Mute everyone" className={`${ICON_BUTTON} text-[#FC253A]`}>
                 <VolumeX size={16} />
               </button>
               <button type="button" onClick={onUnmuteAll} aria-label="Let everyone unmute" title="Let everyone unmute" className={ICON_BUTTON}>
@@ -232,7 +233,6 @@ function Speaker({ tile }: { tile: Tile }) {
         ) : null}
       </span>
       <span className="mt-2.5 flex w-full min-w-0 items-center justify-center gap-1">
-        {tile.isHost ? <Crown aria-hidden size={13} className="shrink-0 text-[#F5C518]" /> : null}
         <span style={DISPLAY_SEMI} title={tile.name} className="truncate text-[15px] leading-tight text-white">
           {tile.name}
         </span>
@@ -240,7 +240,7 @@ function Speaker({ tile }: { tile: Tile }) {
           tile.isMicOn ? (
             <Mic aria-hidden size={13} className="shrink-0 text-[#3FDCFF]" />
           ) : (
-            <MicOff aria-hidden size={13} className="shrink-0 text-[#FF6B7A]" />
+            <MicOff aria-hidden size={13} className="shrink-0 text-white/60" />
           )
         ) : null}
       </span>
@@ -264,7 +264,7 @@ function Listener({ tile, handRaised }: { tile: Tile; handRaised: boolean }) {
       <span aria-hidden className="relative block size-14 [container-type:inline-size] sm:size-[3.75rem]">
         <Face uri={tile.avatar} name={tile.name} radius="rounded-[14px]" />
         {handRaised ? (
-          <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#06070d] bg-[#F5C518] text-[#06070d]">
+          <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#06070d] bg-[#FF5BFC] text-[#06070d]">
             <Hand size={12} />
           </span>
         ) : null}
@@ -373,19 +373,17 @@ export function AudioRoomDock({
 
   const primary = model.primary;
   let primaryClass: string;
-  let primaryStyle: React.CSSProperties | undefined;
   let primaryIcon: ReactNode;
   let primaryText = primary.label;
   if (primary.kind === "hand") {
     if (primary.pressed) {
       // X Spaces' "Request sent": the pending state lives in the same slot,
       // and a second tap lowers it.
-      primaryClass = "border-[#F5C518]/55 bg-[#F5C518]/10 text-[#F5C518]";
+      primaryClass = "border-[#3FDCFF]/60 bg-[#3FDCFF]/10 text-[#3FDCFF]";
       primaryIcon = <Check size={18} />;
       primaryText = "Hand raised";
     } else {
-      primaryClass = "border-transparent text-[#06070d]";
-      primaryStyle = { background: GRADIENT };
+      primaryClass = "border-transparent bg-[#3FDCFF] text-[#06070d] hover:opacity-90";
       primaryIcon = <Hand size={18} />;
     }
   } else if (primary.pressed) {
@@ -418,7 +416,6 @@ export function AudioRoomDock({
             aria-label={primary.kind === "hand" && primary.pressed ? "Hand raised. Lower hand" : undefined}
             onClick={primary.kind === "mic" ? onToggleMic : onToggleHand}
             className={`${PRIMARY} ${primaryClass}`}
-            style={primaryStyle}
           >
             {primaryIcon}
             {primaryText}
@@ -436,7 +433,7 @@ export function AudioRoomDock({
             type="button"
             onClick={() => (model.exit.confirm ? dialogRef.current?.showModal() : exitOnce())}
             aria-label={model.exit.confirm ? "End for everyone" : "Leave"}
-            className={`${SECONDARY} border-[#FC253A]/55 bg-transparent text-[#FF6B7A] hover:bg-[#FC253A]/10`}
+            className={`${SECONDARY} border-[#FC253A] bg-[#FC253A] text-[#06070d] hover:opacity-90`}
           >
             {model.exit.confirm ? <PhoneOff aria-hidden size={18} /> : <LogOut aria-hidden size={18} />}
             {model.exit.confirm ? "End" : "Leave"}
@@ -452,7 +449,7 @@ export function AudioRoomDock({
           id={AUDIO_END_DIALOG_ID}
           aria-labelledby="audio-end-title"
           aria-describedby="audio-end-body"
-          className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-white/10 bg-[#11131c] p-6 text-white backdrop:bg-black/75"
+          className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-white/10 bg-[#0b0d14] p-6 text-white backdrop:bg-black/75"
         >
           <h2 id="audio-end-title" style={DISPLAY} className="text-xl">
             End this Lynk?
