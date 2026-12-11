@@ -64,6 +64,10 @@ interface ControlsBarProps {
   onSwitchCamera?: () => void;
   onSendReaction?: (emoji: string) => void;
   onReport?: () => void;
+  /** Audio-only preview dock (ui/AudioRoomStage). Unset keeps the bar below
+   *  exactly as it was; set, it replaces the control rows while keeping the
+   *  bar's position, chat-sheet hiding and floating reactions. */
+  audioDock?: ReactNode;
 }
 
 function FloatingReaction({
@@ -319,6 +323,7 @@ export function ControlsBar({
   onSwitchCamera,
   onSendReaction,
   onReport,
+  audioDock,
 }: ControlsBarProps) {
   const insets = useSafeAreaInsets();
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -392,6 +397,39 @@ export function ControlsBar({
       onShare,
     ],
   );
+
+  // Audio-only preview: a separate branch after every hook above, so the
+  // legacy return below is untouched when `audioDock` is unset.
+  if (audioDock) {
+    return (
+      <Animated.View
+        pointerEvents={overlayOpen ? "none" : "box-none"}
+        accessibilityElementsHidden={overlayOpen}
+        importantForAccessibility={overlayOpen ? "no-hide-descendants" : "yes"}
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingBottom: insets.bottom + 10,
+          paddingHorizontal: 14,
+          zIndex: overlayOpen ? 0 : 60,
+          elevation: overlayOpen ? 0 : 60,
+          opacity: dockVisibility,
+          transform: [{ translateY: controlsTranslateY }],
+        }}
+      >
+        {floatingReactions.map((reaction) => (
+          <FloatingReaction
+            key={reaction.id}
+            reaction={reaction}
+            onComplete={() => {}}
+          />
+        ))}
+        <View pointerEvents="auto">{audioDock}</View>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View

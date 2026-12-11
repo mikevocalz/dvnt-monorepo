@@ -61,6 +61,11 @@ import {
   RemoteAudioLayer,
 } from "@dvnt/app/features/sneaky-lynk/ui";
 import type { VideoParticipant } from "@dvnt/app/features/sneaky-lynk/ui";
+import {
+  AudioRoomDock,
+  AudioRoomStage,
+  useLatchedAudioRoomView,
+} from "@dvnt/app/features/sneaky-lynk/ui";
 import type {
   SneakyRoom,
   SneakyUser,
@@ -2277,6 +2282,7 @@ function ServerRoom({
         // The server decides whether this session is limited (video_rooms
         // .ends_at); the entitlement read is only the fallback for a backend
         // that predates the gate and returns no field at all.
+        serverHasVideo={roomSnapshot?.hasVideo}
         hideTimer={
           videoRoom.serverEndsAt !== undefined
             ? videoRoom.serverEndsAt === null
@@ -2488,7 +2494,11 @@ function RoomLayout({
   hideTimer,
   timerDurationMs,
   timerStartedAt,
+  serverHasVideo,
 }: {
+  /** Server `video_rooms.has_video` (ServerRoom's roomSnapshot). Audio-only
+   *  preview gate only; LocalRoom leaves it unset. */
+  serverHasVideo?: boolean;
   insets: any;
   connectionState: "connecting" | "connected" | "reconnecting" | "disconnected";
   /** Host is holding the local participant muted — the mic control says so
@@ -2565,6 +2575,11 @@ function RoomLayout({
   // controlsClearance padding). Passed to RoomStage so crowd tiles
   // can be sized accurately without relying on inner onLayout timing.
   const [stageContentHeight, setStageContentHeight] = useState(0);
+
+  // Audio-only preview: flag on AND server `video_rooms.has_video === false`,
+  // latched on this first render; unknown then means legacy for the session. False for every video Lynk and whenever the flag
+  // is off, so the RoomStage and ControlsBar paths below render as before.
+  const audioRoomView = useLatchedAudioRoomView(serverHasVideo);
 
   return (
     <View className="flex-1 bg-background">
@@ -2847,6 +2862,26 @@ function RoomLayout({
               Replaces the old adaptive VideoGrid. Layering with the
               controls dock is preserved via the existing controlsClearance
               padding above (dock stays absolute, zIndex 60). */}
+          {audioRoomView ? (
+            <AudioRoomStage
+              participants={allParticipants}
+              activeSpeakers={activeSpeakers}
+              isHost={isHost}
+              hostUserId={hostUserId}
+              localRole={localRole}
+              onParticipantPress={onParticipantPress}
+              header={
+                !hideTimer && timerStartedAt != null ? (
+                  <RoomTimer
+                    key={timerStartedAt}
+                    onTimeUp={onTimeUp ?? onLeave}
+                    startedAt={timerStartedAt}
+                    durationMs={timerDurationMs}
+                  />
+                ) : null
+              }
+            />
+          ) : (
           <RoomStage
             participants={allParticipants}
             activeSpeakers={activeSpeakers}
@@ -2868,6 +2903,7 @@ function RoomLayout({
               ) : null
             }
           />
+          )}
         </View>
 
         <RemoteAudioLayer participants={allParticipants} />
@@ -2894,6 +2930,23 @@ function RoomLayout({
           onSwitchCamera={onSwitchCamera}
           onSendReaction={sendReaction}
           onReport={onReport}
+          audioDock={
+            audioRoomView ? (
+              <AudioRoomDock
+                localRole={localRole}
+                isMuted={effectiveMuted}
+                hostMuteLocked={hostMuteLocked}
+                isHandRaised={isHandRaised}
+                onToggleMic={onToggleMic}
+                onToggleHand={onToggleHand}
+                onOpenChat={onChat}
+                onLeave={onLeave}
+                onSendReaction={sendReaction}
+                onShare={onShare}
+                onReport={onReport}
+              />
+            ) : undefined
+          }
         />
 
         {/* Mount unconditionally so the sheet can run its close

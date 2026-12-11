@@ -19,3 +19,8 @@ export { VideoThumbnailRow } from "./VideoThumbnailRow";
 export { ChatSheet } from "./ChatSheet";
 export { RemoteAudioLayer } from "./RemoteAudioLayer";
 export { CaptureDisclosureChip } from "./CaptureDisclosureChip";
+export {
+  AudioRoomDock,
+  AudioRoomStage,
+  useLatchedAudioRoomView,
+} from "./AudioRoomStage";

@@ -314,6 +314,10 @@ const nextConfig: NextConfig = {
         'process.env.EXPO_PUBLIC_AUTH_SAME_ORIGIN': JSON.stringify(
           process.env.EXPO_PUBLIC_AUTH_SAME_ORIGIN ?? 'true',
         ),
+        // Audio-only Lynk preview view. Unset means off (audio-room.ts).
+        'process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW': JSON.stringify(
+          process.env.EXPO_PUBLIC_FF_SNEAKY_LYNK_AUDIO_ROOM_PREVIEW ?? '',
+        ),
       }),
     ];
     return config;

@@ -117,6 +117,8 @@ import {
   VideoTile,
   type Tile,
 } from "../ui/web/room-stage";
+import { AudioRoomDock, AudioRoomStage } from "../ui/web/AudioRoomView";
+import { AUDIO_ROOM_PREVIEW_FLAG, shouldUseAudioRoomView } from "../ui/audio-room";
 import {
   applyHostMuteEvent,
   canSelfUnmute,
@@ -1267,6 +1269,11 @@ function RoomInner({
 
   // Listener grid (TanStack Virtual). For an audio room the remote peers list
   // can grow large; virtualize it. Rendered as a horizontal row of avatars.
+  // Audio-only preview view, chosen once per session (see the latch below the
+  // phase gates). A ref, so a later snapshot, reconnect or resize can't swap
+  // the mounted view.
+  const audioRoomViewRef = useRef<boolean | null>(null);
+
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const rowVirtualizer = useVirtualizer({
     count: listenerTiles.length,
@@ -1369,6 +1376,26 @@ function RoomInner({
   }
 
   const connecting = phase === "joining" || phase === "connecting";
+
+  // Latched on the first in-Lynk render that has the server's
+  // `video_rooms.has_video`. The join sets the snapshot in the same batch as
+  // `setPhase("connecting")`, and the body is unmounted while connecting, so a
+  // mounted view never swaps. Hosts and invitees render here in "prejoin"
+  // with no snapshot yet; that render stays legacy and decides nothing. Flag
+  // off, or any video Lynk, keeps the legacy layout below untouched.
+  if (!connecting && roomSnapshot && audioRoomViewRef.current === null) {
+    audioRoomViewRef.current = shouldUseAudioRoomView(
+      AUDIO_ROOM_PREVIEW_FLAG,
+      roomSnapshot?.hasVideo,
+    );
+  }
+  const audioRoomView = audioRoomViewRef.current === true;
+  // A listening guest is drawn with the people listening, not on stage. Only
+  // the local tile moves; it carries no canvas, so no subscription changes.
+  const audioOnStage = canPublish
+    ? stageTiles
+    : stageTiles.filter((t) => !t.isLocal);
+  const audioListening = canPublish ? listenerTiles : [localTile, ...listenerTiles];
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
   // The server decides whether this session is limited; the client displays it.
@@ -1446,6 +1473,7 @@ function RoomInner({
             <span className="flex items-center gap-1">
               <Users size={12} /> {participantCount}
             </span>
+            {audioRoomView ? <span data-audio-room="label">Audio only</span> : null}
             {lynkEvent ? (
               <button
                 type="button"
@@ -1531,6 +1559,8 @@ function RoomInner({
           <div className="h-8 w-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin" />
           <p className="text-white/60">Connecting…</p>
         </div>
+      ) : audioRoomView ? (
+        <AudioRoomStage onStage={audioOnStage} listening={audioListening} localHandRaised={isHandRaised} />
       ) : (
         <>
           {/* Speaker / video stage — host (+ co-hosts) own the top, large. */}
@@ -1605,6 +1635,17 @@ function RoomInner({
       <FloatingReactions reactions={reactions} />
 
       {/* Controls bar */}
+      {audioRoomView ? (
+        <AudioRoomDock
+          state={{ canPublish, isMicOn, hostMuteLocked, isHandRaised, isHost }}
+          isChatOpen={isChatOpen}
+          onToggleMic={toggleMic}
+          onToggleHand={toggleHand}
+          onToggleChat={isChatOpen ? closeChat : openChat}
+          onExit={leave}
+          onReact={sendReaction}
+        />
+      ) : (
       <footer className="relative z-10 flex flex-col items-center gap-3 pb-8 pt-2">
         <ReactionBar onSend={sendReaction} />
         <div className="flex items-center justify-center gap-4">
@@ -1656,6 +1697,7 @@ function RoomInner({
           </ControlButton>
         </div>
       </footer>
+      )}
 
       {/* Chat (side-panel) */}
       <ChatPanel
