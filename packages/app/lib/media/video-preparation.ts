@@ -1,9 +1,7 @@
-import { videoDurationLimitForKind, sizeLimitForKind } from "./upload-policy.ts";
+import { VIDEO_INPUT_MAX_BYTES, videoDurationLimitForKind, sizeLimitForKind } from "./upload-policy.ts";
 import { planVideoUpload } from "./video-quality.ts";
 
-// This is an input/processing ceiling, not the upload ceiling. The original
-// stays on the device; only a verified copy under the surface's cap is sent.
-export const VIDEO_INPUT_MAX_BYTES = 150 * 1024 * 1024;
+// Bound local processing; only a verified copy under the upload cap is sent.
 export const VIDEO_PREPARATION_TIMEOUT_MS = 5 * 60_000;
 
 export interface UploadVideoMetadata {

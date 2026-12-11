@@ -31,7 +31,7 @@ const functions = new FunctionsClient('https://fixture.invalid/functions/v1', {c
   const encoded = new Request(url,init);
   const request = new Request(url,{method:encoded.method,headers:encoded.headers,body:await encoded.arrayBuffer()});
   const form = await request.formData();
-  sent.push({bytes:Buffer.from(await form.get('file').arrayBuffer()),mime:form.get('mime'),kind:form.get('kind')});
+  sent.push({bytes:Buffer.from(await form.get('file').arrayBuffer()),mime:form.get('mime'),kind:form.get('kind'),duration:form.get('durationSec')});
   return new Response(JSON.stringify({ok:true,media:{url:`https://fixture.invalid/${sent.length}`,key:String(sent.length)}}),{headers:{'Content-Type':'application/json'}});
 }});
 const uploader = load('packages/app/lib/server-upload.ts', {
@@ -45,6 +45,9 @@ const uploader = load('packages/app/lib/server-upload.ts', {
 });
 const derivative = Buffer.from('synthetic JPEG derivative, not original metadata or motion');
 const derivativeUri = blobURL(derivative,'image/jpeg');
+const preparedPostBytes = Buffer.from("synthetic MP4 prepared by the separate browser codec test boundary");
+const preparedPostUri = blobURL(preparedPostBytes, "video/mp4");
+const cleaned = [];
 const unexpected = () => { throw Error('Unrelated media branch'); };
 const {useMediaUpload} = load('packages/app/lib/hooks/use-media-upload.ts', {
   react:{useState:value=>[value,()=>{}],useCallback:fn=>fn}, 'react-native':{Platform:{OS:'web'}},
@@ -55,11 +58,15 @@ const {useMediaUpload} = load('packages/app/lib/hooks/use-media-upload.ts', {
   '@dvnt/app/lib/media/image-fit-deps':{imageFitDeps:{}},
   '@dvnt/app/lib/auth-client':{getAuthToken:async ()=>'fixture-token'},
   '@dvnt/app/lib/server-upload':uploader,
-  '@dvnt/app/lib/media/getVideoThumbnail':{getVideoThumbnail:unexpected},
+  '@dvnt/app/lib/media/getVideoThumbnail':{getVideoThumbnail:async()=>null},
   '@dvnt/app/lib/media/image-processor':{generateBlurPlaceholder:async()=>undefined},
   'expo-image-manipulator':{SaveFormat:{JPEG:'jpeg'},manipulateAsync:async(uri,actions,options)=>{calls.push({uri,actions,options});return {uri:derivativeUri};}},
-  '@dvnt/app/lib/video-compression':{compressVideo:unexpected,validateVideo:unexpected,cleanupCompressedVideo:unexpected},
-  '@dvnt/app/lib/video-thumbnail':{generateVideoThumbnail:unexpected,cleanupThumbnail:unexpected},
+  '@dvnt/app/lib/video-compression':{compressVideo:unexpected,validateVideo:unexpected,
+    prepareRegularPostVideo:async (uri, progress, mime)=>{
+      assert.equal(mime,"video/quicktime"); assert.notEqual(uri,preparedPostUri);
+      progress({percentage:50}); return {success:true,outputPath:preparedPostUri,reencoded:true,durationSec:60,width:1080,height:1920};
+    },cleanupCompressedVideo:async(uri)=>{cleaned.push(uri);}},
+  '@dvnt/app/lib/video-thumbnail':{generateVideoThumbnail:async()=>({success:false}),cleanupThumbnail:unexpected},
   'expo-file-system/legacy':{},
 });
 (async()=>{
@@ -96,5 +103,11 @@ const {useMediaUpload} = load('packages/app/lib/hooks/use-media-upload.ts', {
   assert.equal(invalid.assets.length,0); assert.equal(invalid.errors.length,3);
   const refused = await uploader.uploadToServer(blobURL(await oversized.arrayBuffer(),'image/jpeg'),'posts');
   assert.equal(refused.success,false); assert.equal(sent.length,6,'size refusal occurs before multipart invocation');
+  const post = [{type:"video",kind:"video",mimeType:"video/quicktime",uri:blobURL("unmodified camera source","video/quicktime")}];
+  const posted = await useMediaUpload({folder:"posts"}).uploadMultiple(post);
+  assert.equal(posted[0].success,true);
+  assert.equal(posted[0].reencoded,true);
+  assert.deepEqual(sent[6],{bytes:preparedPostBytes,mime:"video/mp4",kind:"post-video",duration:"60"});
+  assert.deepEqual(cleaned,[preparedPostUri],"only the prepared upload copy is released");
   console.log('PASS production boundary contract: MIME-only intake preserves originals; ordinary hook substitutes encoder output before real multipart serialization; direct uploads and known pairs preserve originals; size/type gates remain enforced. Encoder is a deterministic adapter, not browser playback proof.');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>urls.forEach(URL.revokeObjectURL));

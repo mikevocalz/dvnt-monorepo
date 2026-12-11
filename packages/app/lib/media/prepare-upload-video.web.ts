@@ -1,8 +1,7 @@
-import { sizeLimitForKind } from "./upload-policy.ts";
+import { VIDEO_INPUT_MAX_BYTES, sizeLimitForKind } from "./upload-policy.ts";
 import { readVideoDurationSec } from "./video-duration.web.ts";
 import { validateVideoPick } from "./video-pick-policy.ts";
 import {
-  VIDEO_INPUT_MAX_BYTES,
   VIDEO_PREPARATION_TIMEOUT_MS,
   videoEncodePlan,
   validatePreparedUploadVideo,

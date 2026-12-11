@@ -1,8 +1,7 @@
 /** Browser media validation and scoped, on-device preparation for ordinary posts. */
 import { browserFileMime, isGenericMime } from "./media/browser-file-mime.ts";
-import { sizeLimitForKind } from "./media/upload-policy.ts";
+import { VIDEO_INPUT_MAX_BYTES, sizeLimitForKind } from "./media/upload-policy.ts";
 import { isWithinVideoLimit } from "./media/video-duration.web.ts";
-import { VIDEO_INPUT_MAX_BYTES } from "./media/video-preparation.ts";
 export interface VideoMetadata { duration: number; width: number; height: number; bitrate: number; codec: string; fileSize: number; fps: number; }
 export interface ValidationResult { valid: boolean; errors: string[]; metadata?: VideoMetadata; }
 export interface CompressionResult { success: boolean; outputPath?: string; originalSize?: number; compressedSize?: number; compressionRatio?: number; error?: string;

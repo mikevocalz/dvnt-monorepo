@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { videoEncodePlan, validatePreparedUploadVideo, VIDEO_INPUT_MAX_BYTES } from "./video-preparation.ts";
+import { videoEncodePlan, validatePreparedUploadVideo } from "./video-preparation.ts";
+
+import { VIDEO_INPUT_MAX_BYTES } from "./upload-policy.ts";
 
 const MB = 1024 * 1024;
 const source = { width: 1080, height: 1920, durationSec: 60, fps: 30, frameCount: 1800, audioTrackCount: 1 };

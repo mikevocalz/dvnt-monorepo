@@ -1,6 +1,5 @@
 import type { MediaAsset } from "../../lib/hooks/use-media-picker";
-import { sizeLimitForKind } from "../../lib/media/upload-policy.ts";
-import { VIDEO_INPUT_MAX_BYTES } from "../../lib/media/video-preparation.ts";
+import { VIDEO_INPUT_MAX_BYTES, sizeLimitForKind } from "../../lib/media/upload-policy.ts";
 import { readVideoDurationSec } from "../../lib/media/video-duration.web.ts";
 import { validateVideoPick } from "../../lib/media/video-pick-policy.ts";
 import { browserFileMime } from "../../lib/media/browser-file-mime.ts";
