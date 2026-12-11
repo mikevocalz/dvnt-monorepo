@@ -18,6 +18,9 @@ export type ConferenceGrant = {
 export type ConferenceStreams = ReadonlyMap<string, { video: MediaStream | null; audio: MediaStream | null }>;
 export interface ConferenceMedia extends UseLynkBroadcastResult {
   remote: ConferenceStreams;
+  /** Immediately stop microphone capture for a moderator lock, retaining
+   * the participant's own mic choice. Only lifting the lock can resume it. */
+  pauseMicForHost: () => void;
   /** Remote Fishjam peer ids with voice activity now (server VAD), sorted. */
   speakingPeerIds?: readonly string[];
 }
@@ -29,7 +32,7 @@ export const pendingConference: ConferenceMedia = {
   cameraError: null, microphoneError: null, captureError: null, cameraActive: false, microphoneActive: false,
   localStream: null, localAudioStream: null, coPublishers: [], remote: new Map(), viewerCount: 0,
   goLive: noopAsync, end: noop, retryCapture: noop, retryMedia: noop, attachCanvas: noop,
-  registerLocalPresentation: () => noop, setCameraEnabled: noop, setMicEnabled: noop,
+  registerLocalPresentation: () => noop, setCameraEnabled: noop, setMicEnabled: noop, pauseMicForHost: noop,
 };
 
 type Props = {
@@ -360,6 +363,12 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     if (!enabled) stopDevices.current.microphone();
     setMicEnabled(enabled);
   }, []);
+  const pauseMicForHost = useCallback(() => {
+    stopDevices.current.microphone();
+    // Even if mute and release are batched in one render, reacquire instead
+    // of trying to reuse the track we just stopped. The lock gates capture.
+    setMicRetry((value) => value + 1);
+  }, []);
   const offlineRecovery = useRef<{ sawInterruption: boolean; onlineAt: number | null } | null>(null);
   const retryMedia = useCallback(() => {
     if (!alive.current || terminated.current) return;
@@ -436,8 +445,8 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     ...pendingConference, state, error: connectionError, isLive: state === "live", cameraEnabled, micEnabled,
     cameraError, microphoneError, localStream, localAudioStream, remote, speakingPeerIds,
     captureError: cameraError ?? microphoneError, cameraActive: !!camera.stream, microphoneActive: !!localAudioStream,
-    end, retryMedia, retryCapture, setCameraEnabled: applyCameraIntent, setMicEnabled: applyMicIntent,
-  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, camera.stream, localAudioStream, remote, speakingPeerIds, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent]);
+    end, retryMedia, retryCapture, setCameraEnabled: applyCameraIntent, setMicEnabled: applyMicIntent, pauseMicForHost,
+  }), [state, connectionError, cameraEnabled, micEnabled, cameraError, microphoneError, localStream, camera.stream, localAudioStream, remote, speakingPeerIds, end, retryMedia, retryCapture, applyCameraIntent, applyMicIntent, pauseMicForHost]);
   useEffect(() => { onMedia(media); }, [onMedia, media]);
   return <>
     {[...remote].map(([peerId, value]) => value.audio ? <RemoteAudio key={peerId} stream={value.audio} output={audioOutput} reportBlocked={reportBlocked} /> : null)}
