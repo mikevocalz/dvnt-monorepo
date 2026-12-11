@@ -75,6 +75,7 @@ function usePublishedDevice(
   // Don't overlap a new permission request with one that hasn't settled yet.
   // Negotiation does not block subsequent permission requests or release.
   const acquisition = useRef<Promise<void>>(Promise.resolve());
+  const browserMicPrompt = useRef(false);
   const [preview, setPreview] = useState<MediaStream | null>(null);
   const [published, setPublished] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,12 @@ function usePublishedDevice(
     setError(null);
     setPreview(null);
     if (!run) return;
+    if (kind === "microphone" && browserMicPrompt.current) {
+      // getUserMedia cannot dismiss a browser-owned prompt. Don't queue a
+      // hidden second capture that could start when the first sheet closes.
+      setError("Finish the browser’s open microphone prompt, then try again.");
+      return;
+    }
     let current = true;
     let captured: MediaStream | null = null;
     let track: MediaStreamTrack | undefined;
@@ -103,15 +110,19 @@ function usePublishedDevice(
       setError(`${label} stopped. Try turning it on again.`);
     }
     cancel.current = dispose;
-    // A dismissed/ignored permission sheet is not a permanent "Opening
-    // microphone" state. A late success is still stopped by the same owner.
-    const timeout = kind === "microphone" ? setTimeout(() => {
-      if (!current || captured) return;
-      dispose();
-      setError("Microphone permission didn’t respond. Check the browser prompt, then try again.");
-    }, 15_000) : undefined;
+    let ownsMicRequest = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     const acquire = acquisition.current.then(async () => {
       if (!current) return null;
+      if (kind === "microphone") {
+        ownsMicRequest = true;
+        browserMicPrompt.current = true;
+        timeout = setTimeout(() => {
+          if (!current || captured) return;
+          dispose();
+          setError("Microphone permission didn’t respond. Check the browser prompt, then try again.");
+        }, 15_000);
+      }
       const selected = device ? { deviceId: { exact: device } } : {};
       const constraints: MediaStreamConstraints = kind === "camera"
         ? { video: { width: { max: 1280, ideal: 1280 }, height: { max: 720, ideal: 720 },
@@ -119,9 +130,12 @@ function usePublishedDevice(
         : { audio: device ? selected : true };
       return navigator.mediaDevices.getUserMedia(constraints);
     });
-    acquisition.current = acquire.then(noop, noop);
-    void acquire.then((result) => {
+    const settle = () => {
       clearTimeout(timeout);
+      if (ownsMicRequest) browserMicPrompt.current = false;
+    };
+    acquisition.current = acquire.then(settle, settle);
+    void acquire.then((result) => {
       if (!current) { stopTracks(result); return; }
       captured = result;
       track = (kind === "camera" ? captured?.getVideoTracks() : captured?.getAudioTracks())?.[0];
@@ -129,7 +143,6 @@ function usePublishedDevice(
       track.addEventListener("ended", ended);
       setPreview(captured);
     }).catch(() => {
-      clearTimeout(timeout);
       if (!current) return;
       dispose();
       setError(`${label} unavailable. Check browser permissions and try again.`);
