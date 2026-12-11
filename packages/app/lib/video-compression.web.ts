@@ -1,20 +1,21 @@
-/** Browser media validation. Compatible files pass through; no native compressor is loaded. */
+/** Browser media validation and scoped, on-device preparation for ordinary posts. */
+import { browserFileMime, isGenericMime } from "./media/browser-file-mime.ts";
+import { sizeLimitForKind } from "./media/upload-policy.ts";
+import { isWithinVideoLimit } from "./media/video-duration.web.ts";
+import { VIDEO_INPUT_MAX_BYTES } from "./media/video-preparation.ts";
 export interface VideoMetadata { duration: number; width: number; height: number; bitrate: number; codec: string; fileSize: number; fps: number; }
 export interface ValidationResult { valid: boolean; errors: string[]; metadata?: VideoMetadata; }
 export interface CompressionResult { success: boolean; outputPath?: string; originalSize?: number; compressedSize?: number; compressionRatio?: number; error?: string;
-  /** Always false on web — the browser path has never re-encoded anything. */
+  /** True only for a separately prepared upload copy. */
   reencoded?: boolean;
+  durationSec?: number | null;
   width?: number | null;
   height?: number | null;
 }
 export interface CompressionProgress { percentage: number; timeElapsed: number; estimatedTimeRemaining?: number; }
 
-export async function getVideoMetadata(uri: string): Promise<VideoMetadata | null> {
-  try {
-    const response = await fetch(uri, { signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) return null;
-    const blob = await response.blob();
-    return await new Promise((resolve) => {
+function readMetadata(uri: string, fileSize: number): Promise<VideoMetadata | null> {
+  return new Promise((resolve) => {
       const video = document.createElement("video");
       const finish = (metadata: VideoMetadata | null) => {
         clearTimeout(timer);
@@ -26,13 +27,19 @@ export async function getVideoMetadata(uri: string): Promise<VideoMetadata | nul
       };
       const timer = setTimeout(() => finish(null), 15_000);
       video.preload = "metadata";
-      video.onloadedmetadata = () => finish(Number.isFinite(video.duration) && video.duration > 0 ? {
+      video.onloadedmetadata = () => finish(Number.isFinite(video.duration) && video.duration > 0 && video.videoWidth > 0 && video.videoHeight > 0 ? {
         duration: video.duration, width: video.videoWidth, height: video.videoHeight,
-        bitrate: 0, codec: "browser-supported", fileSize: blob.size, fps: 0,
+        bitrate: 0, codec: "browser-supported", fileSize, fps: 0,
       } : null);
       video.onerror = () => finish(null);
       video.src = uri;
-    });
+  });
+}
+export async function getVideoMetadata(uri: string): Promise<VideoMetadata | null> {
+  try {
+    const response = await fetch(uri, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) return null;
+    return await readMetadata(uri, (await response.blob()).size);
   } catch { return null; }
 }
 export async function validateVideo(uri: string): Promise<ValidationResult> {
@@ -62,12 +69,60 @@ export async function compressVideo(uri: string, onProgress?: (progress: Compres
   // Do not pretend this browser has transcoded the file or shrunk it.
   return { success: true, outputPath: uri, originalSize: validation.metadata!.fileSize,
     compressedSize: validation.metadata!.fileSize, compressionRatio: 0,
-    // Web has always uploaded the selected file as-is; it now says so, and
+    // The legacy, non-post path uploads the selected file as-is and
     // reports the dimensions the browser measured so the stored row has them.
     reencoded: false,
     width: validation.metadata?.width ?? null,
     height: validation.metadata?.height ?? null };
 }
-export async function cleanupCompressedVideo(_uri: string): Promise<void> { /* The draft owns the original blob URL. */ }
+const uploadCopies = new Set<string>();
+
+/** Never replace the draft's original. Only the bytes sent to upload may change. */
+export async function prepareRegularPostVideo(
+  uri: string,
+  onProgress?: (progress: CompressionProgress) => void,
+  sourceMime?: string,
+): Promise<CompressionResult> {
+  const start = performance.now();
+  let lastPercentage = -1;
+  const progress = (percentage: number) => {
+    if (percentage <= lastPercentage) return;
+    lastPercentage = percentage;
+    onProgress?.({ percentage, timeElapsed: performance.now() - start });
+  };
+  try {
+    const response = await fetch(uri, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new Error("Couldn’t read the selected video. Please choose it again.");
+    const blob = await response.blob();
+    if (!blob.size || blob.size > VIDEO_INPUT_MAX_BYTES) throw new Error("Choose a nonempty video up to 150MB.");
+    const metadata = await readMetadata(uri, blob.size);
+    if (!metadata) throw new Error("DVNT couldn’t read this video. Try exporting it as an MP4.");
+    if (!isWithinVideoLimit(metadata.duration)) throw new Error("Post videos can be up to 60 seconds.");
+    const media = { durationSec: metadata.duration, width: metadata.width, height: metadata.height, originalSize: blob.size };
+    if (blob.size <= sizeLimitForKind("post-video")) {
+      progress(100);
+      return { ...media, success: true, outputPath: uri, compressedSize: blob.size, compressionRatio: 0, reencoded: false };
+    }
+    const { prepareBrowserVideoFile } = await import("./media/prepare-upload-video.web.ts");
+    const reported = isGenericMime(sourceMime) ? blob.type : sourceMime!;
+    const name = /\.mov(?:[?#]|$)/i.test(uri) ? "post.mov" : "post.mp4";
+    const mime = browserFileMime(new File([], name, { type: reported }));
+    const prepared = await prepareBrowserVideoFile(new File([blob],
+      mime === "video/quicktime" || mime === "video/mov" ? "post.mov" : "post.mp4", { type: mime }),
+      "post-video", { onProgress: value => progress(Math.min(99, value)) });
+    progress(100);
+    const url = URL.createObjectURL(prepared);
+    uploadCopies.add(url);
+    return { ...media, success: true, outputPath: url, compressedSize: prepared.size,
+      compressionRatio: Math.round((1 - prepared.size / blob.size) * 100), reencoded: true };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Couldn’t prepare this video. Try a smaller MP4." };
+  }
+}
+
+export async function cleanupCompressedVideo(uri: string): Promise<void> {
+  // Draft URLs are owned by the composer/publish queue, not by this encoder.
+  if (uploadCopies.delete(uri)) URL.revokeObjectURL(uri);
+}
 export function shouldCompress(_metadata: VideoMetadata): boolean { return false; }
 export function estimateCompressedSize(metadata: VideoMetadata): number { return metadata.fileSize; }

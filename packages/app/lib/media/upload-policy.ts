@@ -35,6 +35,10 @@ export const MEDIA_SIZE_LIMITS: Record<string, number> = {
  */
 export const ALLOWED_VIDEO_MIMES = ["video/mp4", "video/quicktime", "video/mov"] as const;
 export const MAX_VIDEO_DURATION_SEC = 60;
+export const MAX_EVENT_MOMENT_VIDEO_DURATION_SEC = 30;
+export function videoDurationLimitForKind(kind: string): number {
+  return kind === "event-moment-video" ? MAX_EVENT_MOMENT_VIDEO_DURATION_SEC : MAX_VIDEO_DURATION_SEC;
+}
 export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 export function sizeLimitForKind(kind: string): number {
   return MEDIA_SIZE_LIMITS[kind] ?? MEDIA_SIZE_LIMITS["post-image"];

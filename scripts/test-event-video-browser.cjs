@@ -18,9 +18,13 @@ const source = path.join(DIR, 'source.mp4');
 const small = path.join(DIR, 'small.mp4');
 const output = path.join(DIR, 'prepared.mp4');
 const MB = 1024 * 1024;
-const kind = process.env.EVENT_VIDEO_KIND === "event-moment-video" ? "event-moment-video" : "event-video";
-const fixtureSeconds = kind === "event-moment-video" ? "60" : "30";
-const fixtureBitrate = kind === "event-moment-video" ? "15.5M" : "31M";
+const kind = ({ "post-video": "post-video", "event-moment-video": "event-moment-video" })[process.env.EVENT_VIDEO_KIND] || "event-video";
+const isPost = kind === "post-video";
+const maxMB = isPost ? 25 : 50;
+const long = path.join(DIR, "over-60.mp4");
+const smallPost = path.join(DIR, "small-full-post.mp4");
+const fixtureSeconds = isPost ? "60" : "30";
+const fixtureBitrate = isPost ? "15.5M" : "31M";
 
 function probe(filename) {
   return JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', filename], { encoding: 'utf8' }));
@@ -37,15 +41,29 @@ function probe(filename) {
     '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', source]);
   assert.ok(fs.statSync(source).size > 100 * MB && fs.statSync(source).size < 120 * MB, 'real input around 111MiB');
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', source, '-t', '1', '-c', 'copy', '-y', small]);
+  if (isPost) {
+    for (const [file, seconds] of [[long, "61"], [smallPost, "60"]]) {
+      execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=blue:size=160x90:rate=10",
+        "-t", seconds, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", file]);
+    }
+  }
   await build({ stdin: { contents: `import {prepareEventVideoFile} from './packages/app/lib/media/prepare-event-video.web.ts';
-    window.prepareEventVideoFile=prepareEventVideoFile;`, resolveDir: ROOT, sourcefile: 'flyer-test.ts' },
+    import { prepareBrowserVideoFile } from './packages/app/lib/media/prepare-upload-video.web.ts';
+    import { readBrowserMediaFiles, releaseUnselectedBrowserMedia } from './packages/app/features/create/browser-media-intake.ts';
+    import { prepareRegularPostVideo, cleanupCompressedVideo } from './packages/app/lib/video-compression.web.ts';
+    window.prepareEventVideoFile=prepareEventVideoFile;
+    window.prepareBrowserVideoFile=prepareBrowserVideoFile;
+    window.readBrowserMediaFiles=readBrowserMediaFiles;
+    window.releaseUnselectedBrowserMedia=releaseUnselectedBrowserMedia;
+    window.prepareRegularPostVideo=prepareRegularPostVideo;
+    window.cleanupCompressedVideo=cleanupCompressedVideo;`, resolveDir: ROOT, sourcefile: 'flyer-test.ts' },
     bundle: true, format: 'esm', platform: 'browser', outfile: path.join(DIR, 'app.js'),
     alias: { mediabunny: path.resolve(path.dirname(require.resolve('mediabunny')), '../modules/src/index.js') }, tsconfigRaw: { compilerOptions: { target: 'ES2022' } } });
   const server = http.createServer((req, res) => {
     if (req.url === '/output' && req.method === 'POST') {
       const file = fs.createWriteStream(output); req.pipe(file); file.on('finish', () => res.end('ok')); return;
     }
-    const filename = req.url === '/source.mp4' ? source : req.url === '/small.mp4' ? small : req.url === '/app.js' ? path.join(DIR, 'app.js') : null;
+    const filename = req.url === '/source.mp4' ? source : req.url === '/small.mp4' ? small : req.url === '/over-60.mp4' ? long : req.url === '/small-full-post.mp4' ? smallPost : req.url === '/app.js' ? path.join(DIR, 'app.js') : null;
     if (filename) {
       res.setHeader('Content-Type', filename.endsWith('.js') ? 'application/javascript' : 'video/mp4');
       res.setHeader('Content-Length', fs.statSync(filename).size);
@@ -62,35 +80,61 @@ function probe(filename) {
     page.on('console', (m) => { if (m.type() === 'error') console.error('browser:', m.text()); });
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(() => typeof window.prepareEventVideoFile === 'function');
-    const result = await page.evaluate(async (kind) => {
+    const result = await page.evaluate(async ({ kind, maxMB, isPost }) => {
       const assert = (ok, message) => { if (!ok) throw new Error(message); };
       const load = async (url) => new File([await (await fetch(url)).blob()], url.slice(1), { type: 'video/mp4' });
       const original = await load('/source.mp4'); const small = await load('/small.mp4');
-      assert(await window.prepareEventVideoFile(small, { kind }) === small, 'under-limit input passes through byte-identically');
+      const encode = (file, options) => isPost ? window.prepareBrowserVideoFile(file, kind, options) : window.prepareEventVideoFile(file, { ...options, kind });
+      assert(await encode(small) === small, 'under-limit input passes through byte-identically');
       const originalSize = original.size;
       const encoder = window.VideoEncoder;
       Object.defineProperty(window, 'VideoEncoder', { configurable: true, writable: true, value: undefined });
-      try { await window.prepareEventVideoFile(original, { kind }); throw new Error('unsupported browser accepted'); }
+      try { await encode(original); throw new Error('unsupported browser accepted'); }
       catch (error) { assert(error.message.includes("browser can't prepare"), 'actionable unsupported-browser fallback'); }
       finally { Object.defineProperty(window, 'VideoEncoder', { configurable: true, writable: true, value: encoder }); }
       const cancelled = new AbortController(); cancelled.abort();
-      try { await window.prepareEventVideoFile(original, { kind, signal: cancelled.signal }); throw new Error('cancelled encode accepted'); }
+      try { await encode(original, { signal: cancelled.signal }); throw new Error('cancelled encode accepted'); }
       catch (error) { assert(error.name === 'AbortError', 'cancel before encode rejects'); }
       const progress = [];
       const started = performance.now();
-      const prepared = await window.prepareEventVideoFile(original, { kind, onProgress: (p) => progress.push(p) });
+      let prepared;
+      if (isPost) {
+        const compact = await load("/small-full-post.mp4");
+        const overlong = await load("/over-60.mp4");
+        const compactSelection = await window.readBrowserMediaFiles([compact]);
+        const compactUri = compactSelection.assets[0]?.uri;
+        assert(compactUri && compactSelection.assets[0].duration === 60, "file intake accepts an exact 60-second MP4");
+        const unchanged = await window.prepareRegularPostVideo(compactUri);
+        assert(unchanged.outputPath === compactUri && unchanged.reencoded === false, "within-budget 60s uploads the exact original");
+        await window.cleanupCompressedVideo(compactUri);
+        assert((await fetch(compactUri)).ok, "cleanup never revokes the draft source");
+        window.releaseUnselectedBrowserMedia(compactSelection.assets, []);
+        const longer = await window.readBrowserMediaFiles([overlong]);
+        assert(longer.assets.length === 0 && longer.errors[0]?.includes("60s"), "61 seconds is refused before upload");
+        const selection = await window.readBrowserMediaFiles([original]);
+        assert(selection.assets.length === 1 && selection.errors.length === 0 && selection.assets[0].duration === 60, "oversized full-length post reaches the draft");
+        const choice = selection.assets[0];
+        const preparedPost = await window.prepareRegularPostVideo(choice.uri, (p) => progress.push(p.percentage), choice.mimeType);
+        assert(preparedPost.success && preparedPost.reencoded && preparedPost.durationSec === 60, preparedPost.error || "post preparation succeeded");
+        prepared = await (await fetch(preparedPost.outputPath)).blob();
+        await window.cleanupCompressedVideo(preparedPost.outputPath);
+        assert((await fetch(choice.uri)).ok, "oversize draft still owns the original");
+        window.releaseUnselectedBrowserMedia(selection.assets, []);
+      } else {
+        prepared = await encode(original, { onProgress: (p) => progress.push(p) });
+      }
       assert(prepared !== original && prepared.type === 'video/mp4', 'real separate MP4 copy');
-      assert(prepared.size > 0 && prepared.size <= 50 * 1024 * 1024, 'output fits 50MiB');
+      assert(prepared.size > 0 && prepared.size <= maxMB * 1024 * 1024, 'output fits upload budget');
       assert(original.size === originalSize, 'original remains untouched');
       assert(progress[0] === 0 && progress.at(-1) === 100 && progress.some(p => p > 0 && p < 100), 'real progress and verified completion');
       await fetch('/output', { method: 'POST', body: prepared });
       const mid = new AbortController();
       try {
-        await window.prepareEventVideoFile(original, { kind, signal: mid.signal, onProgress: (p) => { if (p > 0) mid.abort(); } });
+        await encode(original, { signal: mid.signal, onProgress: (p) => { if (p > 0) mid.abort(); } });
         throw new Error('mid-encode cancellation accepted');
       } catch (error) { assert(error.name === 'AbortError', 'cancel during encode rejects instead of returning a partial copy'); }
-      return { originalBytes: original.size, outputBytes: prepared.size, elapsedMs: Math.round(performance.now()-started), checks: 8 };
-    }, kind);
+      return { originalBytes: original.size, outputBytes: prepared.size, elapsedMs: Math.round(performance.now()-started), checks: isPost ? 15 : 8 };
+    }, { kind, maxMB, isPost });
     const inputProbe = probe(source), outputProbe = probe(output);
     const srcVideo = inputProbe.streams.find(s => s.codec_type === 'video');
     const outVideo = outputProbe.streams.find(s => s.codec_type === 'video');
@@ -109,6 +153,6 @@ function probe(filename) {
     const evidence = { ...result, kind, durationSec: Number(fixtureSeconds), width: outVideo.width, height: outVideo.height, frameRate: outVideo.r_frame_rate,
       frames: outVideo.nb_frames, audioPreserved: true };
     fs.writeFileSync(path.join(DIR, 'result.json'), JSON.stringify(evidence, null, 2));
-    console.log('PASS real browser event video compression:', JSON.stringify(evidence));
+    console.log('PASS real browser video compression:', JSON.stringify(evidence));
   } finally { await browser?.close(); server.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

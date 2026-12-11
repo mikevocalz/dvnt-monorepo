@@ -35,6 +35,7 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import {
   compressVideo,
   validateVideo,
+  prepareRegularPostVideo,
   cleanupCompressedVideo,
 } from "@dvnt/app/lib/video-compression";
 import {
@@ -269,18 +270,11 @@ export function useMediaUpload(options: UseMediaUploadOptions = {}) {
         }
 
         if (file.type === "video" && file.kind !== "animated_video") {
-          // ========== VIDEO: PUBLISHED AS SELECTED ==========
-          // No encoder runs here. `compressVideo` defaults to `original`, which
-          // validates and hands the same file back. Publishing a video is not a
-          // reason to change it.
-          console.log(
-            "[useMediaUpload] ========== VIDEO PIPELINE (original) ==========",
-          );
-
-          // Step 1: Validate video
+          const prepareWebPost = Platform.OS === "web" && folder === "posts" && !file.pairedVideoUri && file.kind !== "livePhoto";
+          // Regular web posts validate in the prepare step (one read of the source).
           reportStatus("Validating video...");
-          const validation = await validateVideo(file.uri);
-          if (!validation.valid) {
+          const validation = prepareWebPost ? null : await validateVideo(file.uri);
+          if (validation && !validation.valid) {
             console.error(
               "[useMediaUpload] Video validation failed:",
               validation.errors,
@@ -296,22 +290,20 @@ export function useMediaUpload(options: UseMediaUploadOptions = {}) {
             setProgress(Math.round((completedSteps / totalSteps) * 100));
             continue;
           }
-          updateProgress("Video validated");
+          updateProgress(prepareWebPost ? "Preparing video..." : "Video validated");
 
-          // Step 2: prepare — original mode, so this is a pass-through. The
-          // status says "Preparing", not "Compressing": nothing is being
-          // compressed, and the old label described work that no longer
-          // happens (and, when it did happen, was the bug).
+          // Only an over-budget ordinary post needs a lossy copy. Keep the
+          // draft's source and the other media surfaces on their existing paths.
           reportStatus("Preparing video...");
-          const compressionResult = await compressVideo(
-            file.uri,
-            (p) => setCompressionProgress(p.percentage),
-            // The budget belongs to the surface: a story is 18MiB, a post
-            // 25MiB. Passing it here is what lets a clip that already fits be
-            // uploaded untouched, and a larger one be encoded to fit at its
-            // own resolution.
-            videoBudgetForFolder(folder),
-          );
+          const reportPreparation = (p: { percentage: number }) => {
+            setCompressionProgress(p.percentage);
+            if (prepareWebPost && p.percentage < 100) {
+              reportStatus(`Preparing video… ${p.percentage}%`);
+            }
+          };
+          const compressionResult = prepareWebPost
+            ? await prepareRegularPostVideo(file.uri, reportPreparation, file.mimeType)
+            : await compressVideo(file.uri, reportPreparation, videoBudgetForFolder(folder));
 
           if (!compressionResult.success || !compressionResult.outputPath) {
             console.error(
@@ -339,7 +331,7 @@ export function useMediaUpload(options: UseMediaUploadOptions = {}) {
             ),
             reduction: compressionResult.compressionRatio + "%",
           });
-          updateProgress("Video compressed");
+          updateProgress("Video ready");
 
           let thumbnailAssetUri: string | undefined;
           let thumbnailUrl: string | undefined;
@@ -374,29 +366,30 @@ export function useMediaUpload(options: UseMediaUploadOptions = {}) {
             );
           }
 
-          // Step 4: Upload COMPRESSED video (never raw)
           reportStatus("Uploading video...");
-          const uploadResult = await serverUpload(
-            compressionResult.outputPath,
-            folder,
-            reportBytes,
-            {
-              onStatus: reportStatus,
-              expectedAuthToken,
-              mimeType: uploadMimeForVideo(
-                file.uri,
-                file.mimeType,
-                compressionResult.reencoded,
-              ),
-              // Measured — or absent. Sent so the stored row records the real
-              // resolution instead of the NULL every existing video row has.
-              width: compressionResult.width ?? file.width ?? null,
-              height: compressionResult.height ?? file.height ?? null,
-            },
-          );
-
-          // Clean up compressed file after upload
-          await cleanupCompressedVideo(compressionResult.outputPath);
+          const upload = async () => {
+            assertOwner?.();
+            return serverUpload(
+              compressionResult.outputPath!,
+              folder,
+              reportBytes,
+              {
+                onStatus: reportStatus,
+                expectedAuthToken,
+                mimeType: uploadMimeForVideo(
+                  file.uri,
+                  file.mimeType,
+                  compressionResult.reencoded,
+                ),
+                // Measured — or absent. Sent so the stored row records the real
+                // resolution instead of the NULL every existing video row has.
+                width: compressionResult.width ?? file.width ?? null,
+                height: compressionResult.height ?? file.height ?? null,
+                ...(prepareWebPost ? { durationSec: compressionResult.durationSec } : {}),
+              },
+            );
+          };
+          const uploadResult = await upload().finally(() => cleanupCompressedVideo(compressionResult.outputPath!));
 
           if (!uploadResult.success) {
             console.error(

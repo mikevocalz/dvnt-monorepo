@@ -2,7 +2,7 @@
 /**
  * WhoAllOverThere (web) — "Who All Over There 👀" ephemeral event-moment tray,
  * the web port of ../deviant/src/events/ui/WhoAllOverThere.tsx. Ticket holders +
- * hosts post photo/≤60s-video moments that expire 24h after the event; everyone
+ * hosts post photo/≤30s-video moments that expire 24h after the event; everyone
  * sees the tray and a fullscreen viewer.
  *
  * Backend is shared with native: reads `event_moments` directly (RLS-visible),
@@ -18,7 +18,7 @@ import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { browserFileMime } from "@dvnt/app/lib/media/browser-file-mime";
 import { prepareEventVideoFile } from "@dvnt/app/lib/media/prepare-event-video.web";
-import { MAX_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
+import { MAX_EVENT_MOMENT_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
 import { validateVideoPick } from "@dvnt/app/lib/media/video-pick-policy";
 
 const THUMB = 80;
@@ -123,7 +123,7 @@ function readVideoMeta(
     video.onerror = fail;
     video.onloadedmetadata = () => {
       duration = Number.isFinite(video.duration) && video.videoWidth > 0 && video.videoHeight > 0 ? video.duration : 0;
-      if (duration <= 0 || Math.round(duration) > MAX_VIDEO_DURATION_SEC) { done(null); return; }
+      if (duration <= 0 || Math.round(duration) > MAX_EVENT_MOMENT_VIDEO_DURATION_SEC) { done(null); return; }
       // Seek a touch in for a non-black frame, then snapshot to canvas.
       const grab = () => {
         try {

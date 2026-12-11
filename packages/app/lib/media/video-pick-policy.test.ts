@@ -123,3 +123,10 @@ test("copy that is already readable passes through untouched", () => {
   assert.equal(friendlyUploadError(""), "Media upload failed. Try again.");
   assert.equal(friendlyUploadError(undefined), "Media upload failed. Try again.");
 });
+
+test("a 60-second post is not a 60-second event moment", () => {
+  const video = { mimeType: "video/mp4", sizeBytes: MB, durationSec: 60 };
+  assert.equal(validateVideoPick({ ...video, kind: "post-video" }).ok, true);
+  assert.equal(validateVideoPick({ ...video, kind: "event-moment-video" }).ok, false);
+  assert.equal(validateVideoPick({ ...video, kind: "event-video" }).ok, true);
+});

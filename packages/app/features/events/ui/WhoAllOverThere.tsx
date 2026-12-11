@@ -27,7 +27,7 @@ import { useEventDetailScreenStore } from "@dvnt/app/lib/stores/event-detail-scr
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { MAX_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
+import { MAX_EVENT_MOMENT_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
 import { validateVideoPick } from "@dvnt/app/lib/media/video-pick-policy";
 
 const THUMB_SIZE = 80;
@@ -433,7 +433,7 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
           picked = await ImagePicker.launchCameraAsync({
             mediaTypes: ["images", "videos"],
             quality: 0.85,
-            videoMaxDuration: MAX_VIDEO_DURATION_SEC,
+            videoMaxDuration: MAX_EVENT_MOMENT_VIDEO_DURATION_SEC,
             videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
           });
         } else {
@@ -445,7 +445,7 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
           picked = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ["images", "videos"],
             quality: 0.85,
-            videoMaxDuration: MAX_VIDEO_DURATION_SEC,
+            videoMaxDuration: MAX_EVENT_MOMENT_VIDEO_DURATION_SEC,
             videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
           });
         }
