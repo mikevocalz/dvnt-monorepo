@@ -98,6 +98,10 @@ import {
   resolveEventSchedule,
   hasPaidTier,
   defaultTierQuantity,
+  hasPaidLynkAdmission,
+  isSneakyLynkEventDraft,
+  lynkGuestLimit,
+  SNEAKY_LYNK_EVENT_MAX_TICKETS,
   sneakyLynkEventInventoryError,
   describePromoTemplate,
   sortPromoTemplates,
@@ -192,6 +196,7 @@ export function CreateEventScreen() {
   const guardVerified = useVerifiedGate();
   const showToast = useUIStore((st) => st.showToast);
   const [attempted, setAttempted] = useState(false);
+  const [recoveredRoomLimit, setRecoveredRoomLimit] = useState<{ roomId: string; limit: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const publishLock = useRef(false);
   const flyerPreparation = useEventFlyerPreparation();
@@ -464,6 +469,31 @@ export function CreateEventScreen() {
           })
         : undefined;
 
+      // A free Lynk keeps the verified capacity of its host's plan. Don't
+      // advertise 49 guest spots if the server prepared a smaller room.
+      let freeLynkGuestLimit: number | null = null;
+      if (lynkRoomId && isSneakyLynkEventDraft(s) && !hasPaidLynkAdmission(s)) {
+        const prepared = useCreateEventStore.getState().preparedLynkRoom;
+        if (prepared?.requestId === publishingRequestId && prepared.authId === publishingAuthId && prepared.roomId === lynkRoomId) {
+          freeLynkGuestLimit = lynkGuestLimit(prepared.maxParticipants);
+        }
+        // Drafts saved before capacity was cached can recover the same room.
+        if (freeLynkGuestLimit === null) {
+          const room = await withTimeout(sneakyLynkApi.getRoomById(lynkRoomId, { throwOnError: true }), 15000, "room-capacity");
+          if (room && room.createdBy === publishingAuthId && room.id === lynkRoomId) {
+            freeLynkGuestLimit = lynkGuestLimit(room.maxParticipants);
+          }
+        }
+        if (freeLynkGuestLimit === null) {
+          throw new Error("Couldn't confirm your hosting plan's room capacity. Your event has not been published. Please retry.");
+        }
+        setRecoveredRoomLimit({ roomId: lynkRoomId, limit: freeLynkGuestLimit });
+        const capacityError = sneakyLynkEventInventoryError(s, freeLynkGuestLimit);
+        if (capacityError) {
+          showToast("error", "Your hosting plan has fewer seats", capacityError);
+          return;
+        }
+      }
       const payload = buildEventInsert(s, {
         image,
         flyerImageUrl,
@@ -471,6 +501,16 @@ export function CreateEventScreen() {
         lynkRoomId,
         images: galleryUrls.map((url) => ({ type: "image", url })),
       });
+      if (freeLynkGuestLimit !== null) {
+        payload.price = 0;
+        if (!s.ticketingEnabled || !s.maxAttendees.trim() || s.ticketTiers.length > 0) {
+          payload.maxAttendees = s.ticketingEnabled && s.ticketTiers.length > 0
+            ? s.ticketTiers
+                .filter((tier) => (tier.category ?? "admission") === "admission")
+                .reduce((sum, tier) => sum + tier.quantity, 0)
+            : freeLynkGuestLimit;
+        }
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const created = await withTimeout(
         createEvent.mutateAsync({ ...payload, clientRequestId: publishingRequestId, expectedAuthId: publishingAuthId } as any),
@@ -508,7 +548,7 @@ export function CreateEventScreen() {
       const createdTierIdByLocalId = new Map<string, string>();
       if (id) {
         try {
-          if (s.ticketTiers.length > 0) {
+          if (s.ticketingEnabled && s.ticketTiers.length > 0) {
             // Sequential creation keeps tier order deterministic.
             for (const tier of s.ticketTiers) {
               const createdTier = await withTimeout(
@@ -540,8 +580,10 @@ export function CreateEventScreen() {
               }
             }
           } else {
-            const priceCents = Math.round((parseFloat(s.ticketPrice) || 0) * 100);
-            const qty = s.maxAttendees ? parseInt(s.maxAttendees, 10) : defaultTierQuantity(s);
+            const priceCents = s.ticketingEnabled ? Math.round((parseFloat(s.ticketPrice) || 0) * 100) : 0;
+            const qty = s.ticketingEnabled && s.maxAttendees.trim()
+              ? parseInt(s.maxAttendees, 10)
+              : freeLynkGuestLimit ?? defaultTierQuantity(s);
             await withTimeout(
               ticketTypesApi.create({
                 eventId: String(id),
@@ -692,9 +734,15 @@ export function CreateEventScreen() {
       if (ticketSetupFailed) {
         showToast(
           "warning",
-          "Published",
-          "Your event is live, but ticket setup needs a retry from the event dashboard.",
+          "Ticket setup needs attention",
+          "The event was saved. Review its tickets and add-ons before sharing.",
         );
+        if (screenMounted.current && id) router.push(`/feed/events/${id}/edit`);
+        return;
+      } else if (s.isHidden) {
+        showToast("success", "Event saved", "Hide event is on. New guests can't open a share link.");
+      } else if (payload.publishAt) {
+        showToast("success", "Event scheduled", "The guest link will work once the event is published.");
       } else {
         showToast("success", "Published", "Your event is live.");
       }
@@ -763,6 +811,11 @@ export function CreateEventScreen() {
 
   const isVideo = s.flyerMediaType === "video";
   const publishing = busy || createEvent.isPending;
+  const isHostedLynk = isSneakyLynkEventDraft(s);
+  const knownGuestLimit = hasPaidLynkAdmission(s) ? SNEAKY_LYNK_EVENT_MAX_TICKETS
+    : recoveredRoomLimit && recoveredRoomLimit.roomId === s.preparedLynkRoom?.roomId
+      ? recoveredRoomLimit.limit : lynkGuestLimit(s.preparedLynkRoom?.maxParticipants);
+  const displayedInventoryIssue = sneakyLynkEventInventoryError(s, knownGuestLimit ?? undefined);
 
   return (
     <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
@@ -1113,7 +1166,9 @@ export function CreateEventScreen() {
 
             <Section
               title="Tickets"
-              subtitle="Leave off for a free RSVP event."
+              subtitle={isHostedLynk
+                ? "Leave ticket sales off for free RSVP. Free events use your hosting plan's room limits; only paid tickets require payouts."
+                : "Leave off for a free RSVP event."}
             >
               <label className="flex items-center gap-2 text-sm text-white/75">
                 <input
@@ -1137,17 +1192,22 @@ export function CreateEventScreen() {
                             onChange={(e) => s.setTicketPrice(e.target.value)}
                           />
                         </Field>
-                        <Field label="Capacity">
+                        <Field label="Capacity" error={displayedInventoryIssue ?? undefined}>
                           <input
                             className={inputCls}
                             inputMode="numeric"
-                            placeholder="Unlimited"
+                            placeholder={isHostedLynk
+                              ? knownGuestLimit === null ? "Hosting plan" : String(knownGuestLimit)
+                              : "Unlimited"}
                             value={s.maxAttendees}
                             onChange={(e) => s.setMaxAttendees(e.target.value)}
                           />
                         </Field>
                       </div>
-                      <p className="text-xs text-white/40">
+                      <p className="text-xs text-white/55">
+                        {isHostedLynk && hasPaidLynkAdmission(s)
+                          ? `Up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} guest tickets; one seat is reserved for the host. `
+                          : null}
                         Paid tickets must be at least $2.00.
                       </p>
                       <button
@@ -1188,7 +1248,10 @@ export function CreateEventScreen() {
                       </button>
                     </>
                   ) : (
-                    <TicketTiersEditor />
+                    <>
+                      <TicketTiersEditor />
+                      {displayedInventoryIssue ? <p className={errCls} role="alert">{displayedInventoryIssue}</p> : null}
+                    </>
                   )}
 
                   <Field label="Max tickets per person">
@@ -1293,6 +1356,11 @@ export function CreateEventScreen() {
                 eventTz={s.eventTz}
                 error={errors.publishAt}
               />
+              {isHostedLynk && s.visibility === "link_only" && s.isHidden ? (
+                <p className="text-xs text-amber-200" role="status">
+                  Turn off Hide event to let new guests open the link. Link only still keeps the event out of discovery.
+                </p>
+              ) : null}
               {/* Private only. A link-only event lets anyone holding the URL in,
                   so a guest list there would grant a permission everyone
                   already has while implying a restriction. */}

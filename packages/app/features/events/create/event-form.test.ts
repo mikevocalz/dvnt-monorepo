@@ -9,6 +9,8 @@ import {
   buildEventInsert,
   becomesSneakyLynkEvent,
   defaultTierQuantity,
+  hasPaidLynkAdmission,
+  lynkGuestLimit,
   sneakyLynkConversionError,
   sneakyLynkEventInventoryError,
   type EventFormDraft,
@@ -134,12 +136,37 @@ test("add-on tiers do not take seats, and the single default tier follows capaci
   assert.match(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: "lots" }))!, /whole number/);
 });
 
+test("an online RSVP Lynk uses the room ceiling rather than the generic 200 fallback", () => {
+  const rsvp = lynkEvent({ ticketingEnabled: false, ticketTiers: [tier(5000)], maxAttendees: "5000" });
+  assert.equal(defaultTierQuantity(rsvp), 49);
+  assert.equal(sneakyLynkEventInventoryError(rsvp), null, "old paid settings are ignored");
+  assert.equal(buildEventInsert(rsvp).maxAttendees, undefined, "old paid capacity does not leak into the free event");
+});
+test("a ticketed Lynk needs admission and interprets capacity exactly as it will save", () => {
+  assert.match(sneakyLynkEventInventoryError(lynkEvent({ ticketTiers: [tier(50, "product")] }))!, /admission tier/);
+  for (const quantity of ["1e1", "4.0", "0x20"]) {
+    assert.match(sneakyLynkEventInventoryError(lynkEvent({ maxAttendees: quantity }))!, /whole number/);
+  }
+});
+test("free admissions use host plan capacity, not the paid room ceiling", () => {
+  for (const [participants, roomSeats] of [[5, 4], [10, 9], [20, 19], [25, 24], [50, 49]]) {
+    assert.equal(lynkGuestLimit(participants), roomSeats);
+    const free = lynkEvent({ ticketPrice: "0", maxAttendees: String(roomSeats) });
+    assert.equal(hasPaidLynkAdmission(free), false);
+    assert.equal(sneakyLynkEventInventoryError(free, roomSeats), null);
+    assert.match(sneakyLynkEventInventoryError({ ...free, maxAttendees: String(roomSeats + 1) }, roomSeats)!, /Lower the capacity/);
+  }
+  assert.equal(lynkGuestLimit(undefined), null);
+  assert.equal(lynkGuestLimit(1), null);
+  assert.equal(hasPaidLynkAdmission(lynkEvent({ ticketPrice: "10" })), true);
+  assert.equal(hasPaidLynkAdmission(lynkEvent({ ticketTiers: [tier(20, "product"), { ...tier(5), priceCents: 0 }] })), false);
+});
+
 test("every other event keeps its ticket rules", () => {
   for (const other of [
     draft({ ticketingEnabled: true, ticketTiers: [tier(5000)] }),
     lynkEvent({ isOnline: false, ticketTiers: [tier(5000)] }),
     lynkEvent({ attachLynkRoom: false, ticketTiers: [tier(5000)] }),
-    lynkEvent({ ticketingEnabled: false, ticketTiers: [tier(5000)] }),
   ]) {
     assert.equal(sneakyLynkEventInventoryError(other), null);
     assert.equal(defaultTierQuantity(other), 200);

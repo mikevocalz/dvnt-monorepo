@@ -134,7 +134,7 @@ interface TicketTier {
 // Fields that persist as a draft
 interface DraftFields {
   clientRequestId: string | null;
-  preparedLynkRoom: { requestId: string; authId: string; roomId: string } | null;
+  preparedLynkRoom: { requestId: string; authId: string; roomId: string; maxParticipants?: number } | null;
   /** Server-backed named draft identity; null means this is only the local autosave. */
   serverDraftId: string | null;
   serverDraftRevision: number | null;
