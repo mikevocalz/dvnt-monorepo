@@ -115,8 +115,16 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     }
     const tileOf = name => card(name).querySelector('[data-tile]');
     const controls = name => button(`Video controls for ${name}`);
+    const assertTouchAffordance = (name, markSize) => {
+      const trigger = controls(name);
+      assert.ok(trigger.classList.contains('h-11') && trigger.classList.contains('w-11'), `${name}: 44px touch target`);
+      const mark = trigger.querySelector('span');
+      assert.ok(mark.classList.contains(markSize), `${name}: expected visual mark ${markSize}`);
+      assert.ok(!mark.classList.contains(markSize === 'size-6' ? 'size-8' : 'size-6'), `${name}: only one visual mark size`);
+    };
     assert.equal(controls('guest-1').getAttribute('aria-expanded'), 'false');
-    assert.ok(controls('guest-1').className.includes('h-11') && controls('guest-1').querySelector('span').className.includes('h-8'), 'touch affordance: 44px target, 32px mark');
+    assert.notEqual(scroller().dataset.stageView, 'stage');
+    assertTouchAffordance('guest-1', 'size-8');
     await click('Video controls for guest-1');
     assert.equal(controls('guest-1').getAttribute('aria-expanded'), 'true');
     assert.equal(tileOf('guest-1').dataset.controls, 'open');
@@ -209,7 +217,18 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     assert.equal(restarted.srcObject, stream);
     assert.equal(playback.at(-1).video === restarted, true);
     assert.equal(card('guest-1').querySelector('video'), guestVideo, 'camera changes never detach a remote player');
-    console.log('PASS stage polish: self-view start/retry/cleanup, fit/fill preserves source/ref identity, conference video in <video> tiles with no canvas or rotate, truthful media states, full-bleed tiles, raised hands, 44px overlay controls, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
+    // Switch the same mounted stage to Hosts: only guests get the smaller
+    // mark. Keep the host's original mark and the actual tap target unchanged.
+    await act(async () => { width = 390; height = 650; for (const observer of observers) observer.callback(); });
+    await render([host, ...guests.slice(0, 3)]);
+    await act(async () => [...node.querySelectorAll('button')].find(b => b.getAttribute('aria-haspopup') === 'menu').click());
+    await act(async () => [...node.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.trim() === 'Hosts').click());
+    assert.equal(scroller().dataset.stageMode, 'stage');
+    assertTouchAffordance('guest-1', 'size-6');
+    assertTouchAffordance('host', 'size-8');
+    await click('Video controls for guest-1');
+    assert.equal(controls('guest-1').getAttribute('aria-expanded'), 'true');
+    console.log('PASS stage polish: self-view start/retry/cleanup, fit/fill preserves source/ref identity, conference video in <video> tiles with no canvas or rotate, truthful media states, full-bleed tiles, raised hands, 44px overlay controls with a smaller Hosts guest mark, explicit pin/unpin, page keyboard hints and focus recovery. Device/browser pixel acceptance remains deferred.');
   } finally {
     if (renderer) await fixture.act(async () => renderer.unmount());
     await window.happyDOM.close();

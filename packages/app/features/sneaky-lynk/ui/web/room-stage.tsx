@@ -410,6 +410,7 @@ export function StageTile({
   controlsOpen = false,
   panelOpen = false,
   controlsOutside = false,
+  guestThumbnail = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -420,6 +421,8 @@ export function StageTile({
   panelOpen?: boolean;
   /** The floating self-view uses a trigger beside the tile. */
   controlsOutside?: boolean;
+  /** Use a smaller visual mark on the Hosts rail, not a smaller hit target. */
+  guestThumbnail?: boolean;
   onToggleControls?: (compact: boolean) => void;
 }) {
   const tileRef = useRef<HTMLDivElement | null>(null);
@@ -533,8 +536,8 @@ export function StageTile({
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}>
-              <Ellipsis size={16} aria-hidden="true" />
+            <span className={`flex items-center justify-center border ${guestThumbnail ? "size-6 rounded-md" : "size-8 rounded-lg"} ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}>
+              <Ellipsis size={guestThumbnail ? 14 : 16} aria-hidden="true" />
             </span>
           </button>
         ) : null}
