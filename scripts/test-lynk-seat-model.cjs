@@ -18,7 +18,7 @@ const MIGRATIONS = [
   '20261015031100_lynk_atomic_member_admission.sql',
   '20261107150000_event_lynk_atomic_admission_window.sql',
   '20261202220000_lynk_release_stale_seats.sql',
-  ...(process.env.LYNK_SEAT_BASELINE ? [] : ['20261210023309_lynk_seat_model.sql', '20261211092500_lynk_audio_stage.sql']),
+  ...(process.env.LYNK_SEAT_BASELINE ? [] : ['20261210023309_lynk_seat_model.sql', '20261211104706_lynk_audio_stage.sql']),
 ];
 const SCHEMA = `
   DO $$ BEGIN

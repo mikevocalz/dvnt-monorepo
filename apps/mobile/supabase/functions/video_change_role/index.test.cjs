@@ -76,13 +76,13 @@ function fakeDb(state) {
       return query;
     },
     rpc: async (name, args) => {
-      assert.ok(['lynk_change_role_atomic','lynk_set_audio_speaker'].includes(name));
+      assert.equal(name, 'lynk_change_role_atomic');
       const key = `rpc:${name}`;
       state.touched.push(key);
       state.rpcs.push([name, { ...args }]);
       if (state.throws.has(key)) throw new Error(`fixture throw ${key}`);
       if (state.failures.has(key)) return { data: null, error: { message: `fixture failure ${key}` } };
-      return { data: name === 'lynk_set_audio_speaker' ? state.stageResult : changeRoleAtomic(state.tables, args), error: null };
+      return { data: changeRoleAtomic(state.tables, args), error: null };
     },
   };
 }
@@ -232,7 +232,7 @@ test('a bad room uuid, an empty target or an unknown role is refused and nothing
     { roomId: 'room-3', targetUserId: 'guest-auth', newRole: 'co-host' },
     { roomId: ROOM, targetUserId: '', newRole: 'co-host' },
     { roomId: ROOM, targetUserId: 'guest-auth', newRole: 'host' },
-    { roomId: ROOM, targetUserId: 'guest-auth', newRole: 'moderator' },
+    { roomId: ROOM, targetUserId: 'guest-auth', newRole: 'speaker' },
     { roomId: ROOM, newRole: 'co-host' },
   ]) {
     const room = fixture();
@@ -405,17 +405,4 @@ test('a rate-limited host is refused before the room is read', async () => {
   refusal(await room.call(promote('guest-auth')), 'rate_limited', 'Too many role changes. Try again in a minute.');
   assert.deepEqual(room.state.rateCalls, [{ actorId: 'host-auth', bucket: 'lynk_change_role', max: 20, windowSeconds: 60 }]);
   assert.deepEqual(room.state.touched, []);
-});
-
-test('audio speak and return-to-audience use the stage RPC and publish the resulting role', async () => {
-  const room = fixture();
-  for (const [command, oldRole, newRole] of [['speaker','participant','speaker'], ['listener','speaker','participant']]) {
-    room.state.stageResult = {ok:true, changed:true, oldRole, newRole};
-    const response = await room.call({ roomId: ROOM, targetUserId: 'member:13', newRole: command });
-    assert.deepEqual(response.body, {ok:true,data:{changed:true,targetUserId:'member:13',role:newRole}});
-    assert.deepEqual(room.state.rpcs.at(-1),['lynk_set_audio_speaker',{
-      p_room_id:3,p_actor_id:'host-auth',p_target_id:'anon-auth',p_allow:command==='speaker',
-    }]);
-    assert.deepEqual(room.state.tables.video_room_events.at(-1).payload,{oldRole,newRole});
-  }
 });

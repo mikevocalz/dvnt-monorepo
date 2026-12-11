@@ -1,6 +1,6 @@
 /**
  * Edge Function: video_change_role
- * Host can manage co-hosts and the audio-only speaker stage
+ * Host can promote/demote users (co-host, participant)
  * Broadcasts role_changed event via Supabase realtime
  */
 
@@ -20,7 +20,7 @@ const corsHeaders = {
 const ChangeRoleSchema = z.object({
   roomId: z.string().uuid(),
   targetUserId: z.string().min(1),
-  newRole: z.enum(["co-host", "participant", "speaker", "listener"]),
+  newRole: z.enum(["co-host", "participant"]),
 });
 
 type ErrorCode =
@@ -140,22 +140,17 @@ Deno.serve(async (req: any) => {
       return errorResponse("validation_error", "Cannot change your own role");
     }
 
-    const stageChange = newRole === "speaker" || newRole === "listener";
-    // Both procedures verify the active host and serialize with admission.
-    // Audio stage permission never grants moderator privileges.
-    const { data: result, error: changeError } = stageChange
-      ? await supabase.rpc("lynk_set_audio_speaker", {
-        p_room_id: internalRoomId,
-        p_actor_id: actorId,
-        p_target_id: targetUserId,
-        p_allow: newRole === "speaker",
-      })
-      : await supabase.rpc("lynk_change_role_atomic", {
+    // Host check, the one-co-host rule and the write run under the room lock
+    // (lynk_change_role_atomic, migration 20261210023309_lynk_seat_model.sql).
+    const { data: result, error: changeError } = await supabase.rpc(
+      "lynk_change_role_atomic",
+      {
         p_room_id: internalRoomId,
         p_actor_id: actorId,
         p_target_id: targetUserId,
         p_new_role: newRole,
-      });
+      },
+    );
     if (changeError) {
       console.error("[video_change_role] Role change failed:", changeError.message);
       return errorResponse("internal_error", "Failed to change role");
@@ -166,10 +161,6 @@ Deno.serve(async (req: any) => {
           return errorResponse("conflict", "Room is no longer open");
         case "not_host":
           return errorResponse("forbidden", "Only the host can change roles");
-        case "not_audio_room":
-          return errorResponse("validation_error", "Speaking permission only applies to audio Lynks");
-        case "not_stage_guest":
-          return errorResponse("validation_error", "Only a listener or speaker can change audio stage roles");
         case "target_is_host":
           return errorResponse("forbidden", "Cannot change the host's role");
         case "self_target":
@@ -186,11 +177,10 @@ Deno.serve(async (req: any) => {
       }
     }
 
-    const role = result.newRole ?? newRole;
     if (!result.changed) {
       return jsonResponse({
         ok: true,
-        data: { changed: false, role, message: "User already has this role" },
+        data: { changed: false, role: newRole, message: "User already has this role" },
       });
     }
 
@@ -200,16 +190,16 @@ Deno.serve(async (req: any) => {
       type: "role_changed",
       actor_id: actorId,
       target_id: targetUserId,
-      payload: { oldRole: result.oldRole, newRole: role },
+      payload: { oldRole: result.oldRole, newRole },
     });
 
     console.log(
-      `[video_change_role] ${targetUserId} role changed to ${role} in room ${roomId} by ${actorId}`,
+      `[video_change_role] ${targetUserId} role changed to ${newRole} in room ${roomId} by ${actorId}`,
     );
 
     return jsonResponse({
       ok: true,
-      data: { changed: true, targetUserId: targetHandle, role },
+      data: { changed: true, targetUserId: targetHandle, role: newRole },
     });
   } catch (err) {
     console.error("[video_change_role] Unexpected error:", err);
