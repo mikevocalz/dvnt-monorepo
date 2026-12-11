@@ -117,7 +117,12 @@ import {
   VideoTile,
   type Tile,
 } from "../ui/web/room-stage";
-import { AudioRoomDock, AudioRoomStage } from "../ui/web/AudioRoomView";
+import {
+  AudioRoomDock,
+  AudioRoomHeader,
+  AudioRoomStage,
+  openAudioEndConfirm,
+} from "../ui/web/AudioRoomView";
 import { AUDIO_ROOM_PREVIEW_FLAG, shouldUseAudioRoomView } from "../ui/audio-room";
 import {
   applyHostMuteEvent,
@@ -1383,7 +1388,7 @@ function RoomInner({
   // mounted view never swaps. Hosts and invitees render here in "prejoin"
   // with no snapshot yet; that render stays legacy and decides nothing. Flag
   // off, or any video Lynk, keeps the legacy layout below untouched.
-  if (!connecting && roomSnapshot && audioRoomViewRef.current === null) {
+  if (roomSnapshot && audioRoomViewRef.current === null) {
     audioRoomViewRef.current = shouldUseAudioRoomView(
       AUDIO_ROOM_PREVIEW_FLAG,
       roomSnapshot?.hasVideo,
@@ -1396,6 +1401,12 @@ function RoomInner({
     ? stageTiles
     : stageTiles.filter((t) => !t.isLocal);
   const audioListening = canPublish ? listenerTiles : [localTile, ...listenerTiles];
+  // Raised hands from the roster useRoomMembersSync already keeps; your own
+  // tile is keyed "local".
+  const audioRaisedHandIds = new Set(
+    members.filter((m) => m.handRaised).map((m) => m.userId),
+  );
+  if (isHandRaised) audioRaisedHandIds.add("local");
   const isHost = isHostRef.current;
   const raisedHandCount = raisedHandOrder.length;
   // The server decides whether this session is limited; the client displays it.
@@ -1444,6 +1455,40 @@ function RoomInner({
       <CaptureNotificationBannerWeb />
 
       {/* Header */}
+      {audioRoomView ? (
+        <AudioRoomHeader
+          title={roomTitle}
+          connecting={connecting}
+          isHost={isHost}
+          onStageCount={audioOnStage.length}
+          listeningCount={audioListening.length}
+          timer={
+            showTimer ? (
+              <RoomTimer
+                startedAt={timerStartedAt}
+                durationMs={timerDurationMs}
+                onTimeUp={() => {
+                  setShowTimeUp(true);
+                  lynkRef.current.setCameraEnabled(false);
+                  lynkRef.current.setMicEnabled(false);
+                }}
+              />
+            ) : null
+          }
+          event={
+            lynkEvent
+              ? { title: lynkEvent.title, onOpen: () => router.push(`/feed/events/${lynkEvent.id}`) }
+              : null
+          }
+          raisedHandCount={raisedHandCount}
+          // A host's leave ends the Lynk, so Back asks first, same dialog as End.
+          onBack={isHost ? openAudioEndConfirm : leave}
+          onOpenPeople={() => setParticipantsOpen(true)}
+          onOpenHands={openHandQueue}
+          onMuteAll={muteAll}
+          onUnmuteAll={unmuteAll}
+        />
+      ) : (
       <header
         className="relative z-10 flex items-center justify-between gap-2 px-4 py-3"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
@@ -1473,7 +1518,6 @@ function RoomInner({
             <span className="flex items-center gap-1">
               <Users size={12} /> {participantCount}
             </span>
-            {audioRoomView ? <span data-audio-room="label">Audio only</span> : null}
             {lynkEvent ? (
               <button
                 type="button"
@@ -1546,6 +1590,7 @@ function RoomInner({
           ) : null}
         </span>
       </header>
+      )}
 
       {/* Standing disclosure — own row so the copy is never truncated by
           the three-column header. Renders only while a web viewer is in
@@ -1560,7 +1605,11 @@ function RoomInner({
           <p className="text-white/60">Connecting…</p>
         </div>
       ) : audioRoomView ? (
-        <AudioRoomStage onStage={audioOnStage} listening={audioListening} localHandRaised={isHandRaised} />
+        <AudioRoomStage
+          onStage={audioOnStage}
+          listening={audioListening}
+          raisedHandIds={audioRaisedHandIds}
+        />
       ) : (
         <>
           {/* Speaker / video stage — host (+ co-hosts) own the top, large. */}
