@@ -30,7 +30,6 @@ import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import {
   ArrowLeft,
   AudioLines,
-  Check,
   Hand,
   LogOut,
   MessageCircle,
@@ -340,10 +339,12 @@ const SECONDARY =
   `flex min-h-12 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-[11px] font-medium transition-colors ${FOCUS}`;
 
 /**
- * Irwan's dock: the speak action is the wide control on the left; secondary
+ * Irwan's dock: the speak control is the wide one on the left; secondary
  * actions sit to its right as icons with their name under them. The left slot
  * changes with role (X Spaces): the microphone for people on stage, the hand
- * for people listening. Leave is the only red control; End for everyone asks
+ * for people listening. It shows state first, then the action, the way X
+ * Spaces ("Mic is off") and Telegram do, so it is never ambiguous whether a
+ * word is a state or a command. Leave is the only red control; End for everyone asks
  * first.
  */
 export function AudioRoomDock({
@@ -372,30 +373,27 @@ export function AudioRoomDock({
   const exitOnce = useMemo(() => callOnce(() => exitRef.current()), []);
 
   const primary = model.primary;
-  let primaryClass: string;
-  let primaryIcon: ReactNode;
-  let primaryText = primary.label;
+  // The disc carries the state at a glance (filled cyan = your mic is live,
+  // magenta = your hand is up, gold = held by the host, quiet = off); the two
+  // lines say what is true now and what a tap does.
+  let disc: string;
+  let icon: ReactNode;
+  let statusTone = "text-white";
   if (primary.kind === "hand") {
-    if (primary.pressed) {
-      // X Spaces' "Request sent": the pending state lives in the same slot,
-      // and a second tap lowers it.
-      primaryClass = "border-[#3FDCFF]/60 bg-[#3FDCFF]/10 text-[#3FDCFF]";
-      primaryIcon = <Check size={18} />;
-      primaryText = "Hand raised";
-    } else {
-      primaryClass = "border-transparent bg-[#3FDCFF] text-[#06070d] hover:opacity-90";
-      primaryIcon = <Hand size={18} />;
-    }
-  } else if (primary.pressed) {
-    primaryClass = "border-white/15 bg-white/[0.08] text-white hover:bg-white/[0.12]";
-    primaryIcon = <Mic size={18} />;
+    disc = primary.pressed ? "bg-[#FF5BFC] text-[#06070d]" : "bg-[#3FDCFF] text-[#06070d]";
+    statusTone = primary.pressed ? "text-[#FF5BFC]" : "text-white";
+    icon = <Hand size={22} />;
   } else if (primary.locked) {
-    primaryClass = "border-[#F5C518]/50 bg-[#F5C518]/10 text-[#F5C518]";
-    primaryIcon = <MicOff size={18} />;
+    disc = "bg-[#F5C518]/15 text-[#F5C518] ring-1 ring-[#F5C518]/50";
+    statusTone = "text-[#F5C518]";
+    icon = <MicOff size={22} />;
+  } else if (primary.pressed) {
+    disc = "bg-[#3FDCFF] text-[#06070d]";
+    statusTone = "text-[#3FDCFF]";
+    icon = <Mic size={22} />;
   } else {
-    // Mic off is neutral, not an alarm: a quiet surface with a clear label.
-    primaryClass = "border-white/15 bg-white/[0.08] text-white hover:bg-white/[0.12]";
-    primaryIcon = <MicOff size={18} />;
+    disc = "bg-white/10 text-white ring-1 ring-white/20";
+    icon = <MicOff size={22} />;
   }
 
   return (
@@ -411,14 +409,20 @@ export function AudioRoomDock({
         <div className="flex items-stretch gap-2">
           <button
             type="button"
-            // No aria-pressed: the label says what is true now ("Mute",
-            // "Hand raised"), and "Mute, pressed" would read as muted.
-            aria-label={primary.kind === "hand" && primary.pressed ? "Hand raised. Lower hand" : undefined}
+            // The accessible name is the visible text ("Mic on, Tap to mute"),
+            // so voice control and screen readers hear state and action.
+            // No aria-pressed: the status line already says what is true.
             onClick={primary.kind === "mic" ? onToggleMic : onToggleHand}
-            className={`${PRIMARY} ${primaryClass}`}
+            data-audio-primary={primary.kind}
+            className={`flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 text-left transition-colors hover:bg-white/[0.08] ${FOCUS}`}
           >
-            {primaryIcon}
-            {primaryText}
+            <span aria-hidden className={`flex size-11 shrink-0 items-center justify-center rounded-full ${disc}`}>
+              {icon}
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className={`truncate text-[15px] font-semibold leading-tight ${statusTone}`}>{primary.status}</span>
+              <span className="truncate text-xs text-white/60"><span className="sr-only">, </span>{primary.hint}</span>
+            </span>
           </button>
           <button
             type="button"

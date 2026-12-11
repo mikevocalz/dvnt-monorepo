@@ -55,8 +55,8 @@ export type AudioDockInput = {
 export type AudioDockModel = {
   /** The one slot that changes with role: the microphone or the hand. */
   primary:
-    | { kind: "mic"; label: string; pressed: boolean; locked: boolean }
-    | { kind: "hand"; label: string; pressed: boolean };
+    | { kind: "mic"; label: string; pressed: boolean; locked: boolean; status: string; hint: string }
+    | { kind: "hand"; label: string; pressed: boolean; status: string; hint: string };
   /** Host's leave runs `sneakyLynkApi.endRoom`, so it says so and confirms. */
   exit: { label: string; confirm: boolean };
 };
@@ -77,11 +77,21 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
             : "Unmute",
         pressed: input.isMicOn,
         locked: input.hostMuteLocked,
+        // What is true now, then what a tap does: "Mute" alone reads as a
+        // state ("I'm muted") when it is an action.
+        status: input.hostMuteLocked ? "Muted by host" : input.isMicOn ? "Mic on" : "Muted",
+        hint: input.hostMuteLocked
+          ? "Wait for the host"
+          : input.isMicOn
+            ? "Tap to mute"
+            : "Tap to unmute",
       }
     : {
         kind: "hand",
         label: input.isHandRaised ? "Lower hand" : "Raise hand",
         pressed: input.isHandRaised,
+        status: input.isHandRaised ? "Hand raised" : "Listening",
+        hint: input.isHandRaised ? "Tap to lower your hand" : "Raise your hand to speak",
       };
   return {
     primary,

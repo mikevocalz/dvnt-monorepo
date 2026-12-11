@@ -41,18 +41,34 @@ test("speaking never changes the order", () => {
 const base = { canPublish: true, isMicOn: true, hostMuteLocked: false, isHandRaised: false, isHost: false };
 
 test("someone who can speak gets the microphone in the main slot, labelled with what it does", () => {
-  assert.deepEqual(audioDock(base).primary, { kind: "mic", label: "Mute", pressed: true, locked: false });
+  assert.deepEqual(audioDock(base).primary, {
+    kind: "mic",
+    label: "Mute",
+    pressed: true,
+    locked: false,
+    status: "Mic on",
+    hint: "Tap to mute",
+  });
+  assert.equal(audioDock({ ...base, isMicOn: false }).primary.status, "Muted");
   assert.equal(audioDock({ ...base, isMicOn: false }).primary.label, "Unmute");
   assert.equal(audioDock({ ...base, isMicOn: false, hostMuteLocked: true }).primary.label, "Muted by host");
 });
 
 test("someone listening gets the hand in the same slot, never a microphone", () => {
   const listening = { ...base, canPublish: false, isMicOn: false };
-  assert.deepEqual(audioDock(listening).primary, { kind: "hand", label: "Raise hand", pressed: false });
+  assert.deepEqual(audioDock(listening).primary, {
+    kind: "hand",
+    label: "Raise hand",
+    pressed: false,
+    status: "Listening",
+    hint: "Raise your hand to speak",
+  });
   assert.deepEqual(audioDock({ ...listening, isHandRaised: true }).primary, {
     kind: "hand",
     label: "Lower hand",
     pressed: true,
+    status: "Hand raised",
+    hint: "Tap to lower your hand",
   });
 });
 
