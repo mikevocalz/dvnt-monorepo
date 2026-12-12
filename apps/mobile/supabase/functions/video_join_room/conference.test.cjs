@@ -18,7 +18,7 @@ const host = load('../_shared/event-lynk-host.ts');
 const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
 const rtcMedia = require('../_shared/lynk-rtc-media.ts');
 
-function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false } = {}) {
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', activeAlias = false, returnedAlias = false, body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false } = {}) {
   const calls = { provision: 0, start: 0, admit: 0, fetch: 0, steps: [] };
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
@@ -29,12 +29,13 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
     rpc: async name => {
       if (name === 'check_rate_limit') return { data: true };
       if (name === 'is_user_banned_from_room') return { data: false };
-      if (name === 'lynk_admit_member_atomic') { calls.admit++; return { data: { ok: true, memberRole: admittedRole, isAnonymous: false } }; }
+      if (name === 'lynk_admit_member_atomic') { calls.admit++; return { data: { ok: true, memberRole: admittedRole, isAnonymous: returnedAlias, anonLabel: returnedAlias ? "Anon 7" : null } }; }
       return { data: null };
     },
     from: table => {
       const filters = [];
-      const rows = table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : [];
+      const rows = table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : table === 'video_room_members' && activeAlias
+        ? [{ room_id: room.id, user_id: userId, status: 'active', role: admittedRole, is_anonymous: true }] : [];
       const result = async () => ({ data: rows.find(row => filters.every(f => f(row))) ?? null, error: null });
       const q = { select: () => q, limit: () => q, insert: async () => ({ error: null }),
         eq: (k, value) => { filters.push(row => !(k in row) || row[k] === value); return q; },
@@ -106,14 +107,48 @@ test('an audio-only, app-only room that no event links to still runs on the conf
   assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
 });
 
-test('host and guest joins on mobile web preserve the audio-only privacy choice', async () => {
+test('host and listener join audio over mobile web under their verified profile', async () => {
   for (const [userId, admittedRole] of [['event-owner', 'host'], ['guest', 'participant']]) {
     const h = fixture({ userId, admittedRole, hasVideo: false, appOnly: false, body: { platform: 'web', mediaTransportVersion: 1 } });
     const result = await h.run();
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.data.room.hasVideo, false, 'the joined snapshot must not turn an audio room into a camera room');
+    assert.equal(result.data.user.isAnonymous, false);
+    assert.equal(result.data.user.username, "sam");
     assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, userId === 'event-owner' ? 1 : 0]);
   }
+});
+
+test('stale clients cannot join an audio room anonymously or receive a provider grant', async () => {
+  for (const platform of ['web', 'ios']) {
+    const h = fixture({ userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false, body: { platform, mediaTransportVersion: 1, anonymous: true } });
+    const result = await h.run();
+    assert.equal(result.error.detail.reason, 'audio_profile_required');
+    assert.equal(result.data, undefined);
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [0, 0, 0]);
+  }
+});
+
+test('an existing anonymous audio seat cannot be silently unmasked or renewed', async () => {
+  for (const activeAlias of [true, false]) {
+    const h = fixture({ userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false,
+      activeAlias, returnedAlias: true, body: { platform: 'web', mediaTransportVersion: 1, anonymous: false } });
+    const result = await h.run();
+    assert.equal(result.error.detail.reason, 'audio_existing_alias');
+    assert.equal(result.data, undefined);
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [activeAlias ? 0 : 1, 0, 0]);
+  }
+});
+
+test('existing video Lynk anonymity is unchanged', async () => {
+  const h = fixture({ userId: 'member', admittedRole: 'participant', hasVideo: true, appOnly: false,
+    returnedAlias: true, body: { platform: 'web', mediaTransportVersion: 1, anonymous: true } });
+  const result = await h.run();
+  assert.equal(result.ok, true);
+  assert.equal(result.data.user.displayName, 'Anon 7');
+  assert.equal(result.data.user.avatar, null);
+  assert.equal(result.data.user.isAnonymous, true);
+  assert.deepEqual([h.calls.admit, h.calls.provision], [1, 1]);
 });
 
 test('direct-link paid host prepares ticket capacity before provisioning and starting', async () => {

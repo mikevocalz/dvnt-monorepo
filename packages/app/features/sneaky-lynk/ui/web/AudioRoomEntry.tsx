@@ -1,20 +1,22 @@
 "use client";
 
-import { EyeOff, Headphones, MicOff } from "lucide-react";
+import { Headphones, MicOff } from "lucide-react";
 import { useRoomUIStore } from "../../stores/room-ui-store";
 import type { RoomEntryIdentity } from "../../api/room-entry-identity";
 
 /** This entry never mounts device hooks. Only an in-room speaker can open a mic. */
-export function AudioRoomEntry({ roomTitle, identity, recovering, onJoin }: {
+export function AudioRoomEntry({ roomTitle, identity, recovering, onJoin, onCheckIdentity }: {
   roomTitle: string;
   identity: RoomEntryIdentity;
   recovering: boolean;
-  onJoin: (anonymous: boolean, prepareJoin: () => void) => void;
+  onJoin: (anonymous: false, prepareJoin: () => void) => void;
+  onCheckIdentity: () => void;
 }) {
-  const active = identity.kind === "active";
-  const join = (anonymous: boolean) => {
-    useRoomUIStore.getState().setJoinAnonymous(anonymous);
-    onJoin(anonymous, () => {
+  const previousAlias = identity.kind === "active" && identity.anonymous;
+  const join = () => {
+    if (previousAlias) return;
+    useRoomUIStore.getState().setJoinAnonymous(false);
+    onJoin(false, () => {
       const entry = useRoomUIStore.getState();
       entry.setJoinCameraOn(false);
       entry.setJoinMicOn(false);
@@ -30,34 +32,33 @@ export function AudioRoomEntry({ roomTitle, identity, recovering, onJoin }: {
         </span>
         <p className="text-xs font-semibold uppercase tracking-widest text-[#79C5F0]">Audio only</p>
         <h1 className="mt-2 break-words text-2xl font-bold sm:text-3xl">{roomTitle}</h1>
-        <p className="mt-2 text-sm leading-6 text-white/70">Guests start as listeners. Raise your hand if you want the host to let you speak.</p>
+        <p className="mt-2 text-sm leading-6 text-white/70">Listeners can raise a hand to ask to speak. The host can also bring you on stage.</p>
       </header>
 
-      {active ? (
-        <p role="status" className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/80">
-          {identity.anonymous ? `Joining as ${identity.anonLabel || "Anon"}` : "Joining with your profile"}
-        </p>
-      ) : null}
-      <p className="flex items-center gap-2 text-sm text-white/75">
-        <MicOff size={17} className="shrink-0" aria-hidden="true" />
-        Your microphone stays off until you choose to unmute.
-      </p>
-      <div className="flex min-w-0 flex-col gap-3">
-        <button type="button" className={`min-h-12 w-full rounded-xl bg-[#BF1839] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}
-          onClick={() => join(active && identity.anonymous)}>
-          {recovering ? "Rejoin Audio Lynk" : active && identity.anonymous ? "Join Audio Lynk Anonymously" : "Join Audio Lynk"}
-        </button>
-        {!active ? <>
-          <button type="button" aria-describedby="anonymous-audio-entry" onClick={() => join(true)}
-            className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-4 py-3 font-semibold hover:bg-white/10 ${focus}`}>
-            <EyeOff size={18} aria-hidden="true" /> Join anonymously
-          </button>
-          <p id="anonymous-audio-entry" className="text-center text-xs leading-5 text-white/70">
-            Listen without showing your name or profile photo. Your verified account is still required.
+      {previousAlias ? (
+        <div className="space-y-3 rounded-xl border border-white/15 px-4 py-3">
+          <p role="status" className="text-sm leading-6 text-white/80">
+            Audio Lynks require your verified profile. Leave your previous anonymous session before joining here. Your name and photo won't be revealed from that session.
           </p>
-        </> : null}
-      </div>
-      <p className="text-xs leading-5 text-white/60">Recording is prohibited. By joining, you agree to DVNT community guidelines. Anonymous mode does not hide your voice if you speak. Some screenshot attempts may notify the room.</p>
+          <button type="button" onClick={onCheckIdentity}
+            className={`min-h-11 rounded-xl border border-white/20 px-4 text-sm font-semibold hover:bg-white/10 ${focus}`}>
+            Check again
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm text-white/75">You’ll join with your verified profile.</p>
+          <p className="flex items-center gap-2 text-sm text-white/75">
+            <MicOff size={17} className="shrink-0" aria-hidden="true" />
+            Your microphone stays off until you choose to unmute.
+          </p>
+          <button type="button" className={`min-h-12 w-full rounded-xl bg-[#BF1839] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}
+            onClick={join}>
+            {recovering ? "Rejoin Audio Lynk" : "Join Audio Lynk"}
+          </button>
+        </>
+      )}
+      <p className="text-xs leading-5 text-white/60">Recording is prohibited. By joining, you agree to DVNT community guidelines. Some screenshot attempts may notify the room.</p>
     </section>
   );
 }
