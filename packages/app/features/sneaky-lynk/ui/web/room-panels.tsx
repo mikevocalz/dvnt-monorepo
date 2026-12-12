@@ -922,7 +922,7 @@ export function ParticipantsPanel({
           <div role="group" aria-label={`Manage ${name}`} className={`mt-3 grid gap-1.5 border-t border-white/[0.06] pt-3 ${audioOnly ? "grid-cols-2" : "grid-flow-col auto-cols-fr"}`}>
             {isHost && onAllowSpeaker && member.role === "participant" ? (
               <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onAllowSpeaker(member.userId))} aria-label={`Allow ${name} to speak`} className={`${controlClass} !text-[#79C5F0]`}>
-                <Mic size={16} aria-hidden="true" /> Allow to speak
+                <Mic size={16} aria-hidden="true" /> Make speaker
               </button>
             ) : null}
             {isHost && onReturnListener && member.role === "speaker" ? (

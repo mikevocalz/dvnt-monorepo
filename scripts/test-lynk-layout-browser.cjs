@@ -2200,24 +2200,19 @@ async function entryIdentityCases(browser,url) {
       await page.getByRole('region',{name:'Join an audio Lynk'}).waitFor();
       assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'hints never admit or grant media consent');
       assert.equal(await page.evaluate(()=>window.fixture.previewRequests),0,'authoritative audio-only mode suppresses camera preview');
-      if(hint==='identity=named'||hint==='identity=anonymous') {
-        assert.equal(await page.getByRole('button',{name:'Join anonymously',exact:true}).count(),0,'active identity cannot be deceptively changed');
-        assert.match(await page.locator('body').innerText(),hint==='identity=anonymous'?/Joining as Anon 07/:/Joining with your profile/);
-      } else {
-        await page.evaluate(()=>window.fixture.deferVerify=true);
-        await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).click();
-        await page.evaluate(()=>{window.fixture.oldConsent=window.fixture.pendingVerify;});
-        const anonymousButton=page.getByRole('button',{name:'Join anonymously',exact:true});
-        await assertReachable(anonymousButton,'anonymous audio entry');
-        await anonymousButton.click();
-        await page.evaluate(()=>window.fixture.oldConsent());
-        await tick(page);
-        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'changed identity cancels earlier verification acceptance');
-        await page.evaluate(()=>window.fixture.deferVerify=false);
+      assert.equal(await page.getByRole('button',{name:'Join anonymously',exact:true}).count(),0,'audio entry is profile-only');
+      if(hint==='identity=anonymous') {
+        await page.getByRole('button',{name:'Check again',exact:true}).waitFor();
+        assert.match(await page.locator('body').innerText(),/Leave your previous anonymous session/);
+        assert.equal(await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).count(),0);
+        assert.equal(await page.evaluate(()=>window.fixture.joinCalls),0,'preexisting alias is not unmasked');
+        assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+        console.log('PASS active audio alias cannot be unmasked or rejoin');
+        continue;
       }
-      await page.getByRole('button',{name:hint==='identity=named'?'Join Audio Lynk':hint==='identity=anonymous'?'Join Audio Lynk Anonymously':'Join anonymously',exact:true}).click();
+      await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).click();
       await page.waitForFunction(()=>window.fixture.joinCalls===1);
-      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),hint==='identity=named'?false:true);
+      assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][1]),false);
       assert.deepEqual(await page.evaluate(()=>window.fixture.lookupArgs),hint==='identity=error'?['fixture-room','fixture-room']:['fixture-room']);
       assert.equal(await page.evaluate(()=>window.fixture.joinArgs[0][0]),'fixture-room','the reviewed exact room reaches admission');
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
@@ -2305,7 +2300,7 @@ async function entryCancellationCases(browser,url) {
   }
 
   for(const cancel of ['back','account-roundtrip','auth-roundtrip','identity-roundtrip','microphone-roundtrip']) {
-    const video = cancel==='microphone-roundtrip';
+    const video = cancel==='microphone-roundtrip' || cancel==='identity-roundtrip';
     const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant',video?'entry&preview=live':'entry');
     try {
       await page.getByRole('region',{name:video?'Set up your Lynk':'Join an audio Lynk'}).waitFor();
@@ -2317,9 +2312,8 @@ async function entryCancellationCases(browser,url) {
       if(cancel==='account-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.switchAccount({id:'other',authId:'other'});f.switchAccount(f.originalUser);f.pendingVerify();});
       if(cancel==='auth-roundtrip')await page.evaluate(()=>{const f=window.fixture;f.setAuthState({isAuthenticated:false});f.setAuthState({isAuthenticated:true});f.pendingVerify();});
       if(cancel==='identity-roundtrip'){
-        await page.evaluate(()=>{window.fixture.oldConsent=window.fixture.pendingVerify;});
-        await page.getByRole('button',{name:'Join anonymously',exact:true}).click();
-        await page.getByRole('button',{name:'Join Audio Lynk',exact:true}).click();
+        await page.getByRole('switch',{name:'Join anonymously',exact:true}).click();
+        await page.getByRole('switch',{name:'Join anonymously',exact:true}).click();
       }
       if(cancel==='microphone-roundtrip'){await page.getByRole('button',{name:'Mute microphone',exact:true}).click();await page.getByRole('button',{name:'Unmute microphone',exact:true}).click();}
       await page.evaluate(()=>{const f=window.fixture;(f.oldConsent||f.pendingVerify)();});await tick(page);
@@ -2342,28 +2336,34 @@ async function audioRoomCases(browser,url) {
       for(const peer of [guest,host]) {
         const entry=peer.page.getByRole('region',{name:'Join an audio Lynk'});
         await entry.waitFor();
-        const join=entry.getByRole('button',{name:peer===guest?'Join anonymously':'Join Audio Lynk',exact:true});
+        assert.equal(await entry.getByRole('button',{name:'Join anonymously',exact:true}).count(),0);
+        const join=entry.getByRole('button',{name:'Join Audio Lynk',exact:true});
         await assertReachable(join,c.name+' audio Join');
         assert.equal(await entry.locator('video').count(),0);
         assert.equal(await entry.getByRole('button',{name:'Unmute microphone',exact:true}).count(),0);
         assert.equal(await peer.page.evaluate(()=>window.fixture.previewRequests),0);
         await join.click();
         await peer.page.locator(main).waitFor();
-        assert.equal(await peer.page.evaluate(()=>window.fixture.joinArgs[0][1]),peer===guest);
+        assert.equal(await peer.page.evaluate(()=>window.fixture.joinArgs[0][1]),false);
       }
       await guest.page.evaluate(()=>window.fixture.configure({hostPeer:'publisher-01'}));
-      await host.page.evaluate(()=>window.fixture.configure({raisedHands:1}));
+      await host.page.evaluate(()=>window.fixture.configure({raisedHands:0}));
       const guestPrimary=guest.page.locator(dock+' [data-audio-primary]');
       await guestPrimary.filter({hasText:'Listening'}).waitFor();
       assert.equal(await guest.page.locator(main).getAttribute('data-can-publish'),'false');
       assert.match(await guest.page.locator('#audio-on-stage').textContent(),/1 person/);
       assert.match(await guest.page.locator('#audio-listening').textContent(),/1 person/);
       await assertReachable(guestPrimary,c.name+' Raise hand');
-      await guestPrimary.click();
-      await guestPrimary.filter({hasText:'Hand raised'}).waitFor();
       if(process.env.LYNK_LAYOUT_OUTPUT) await evidence(guest.page,'audio-listening-'+c.name);
-      await host.page.getByRole('button',{name:/^(Review 1 raised hand|1 raised hands)$/}).click();
-      await host.page.getByRole('button',{name:'Allow Participant 01 to speak',exact:true}).click();
+      assert.equal(await guest.page.getByRole('button',{name:'Manage Participant 01',exact:true}).count(),0);
+      const listenerPhoto=host.page.getByRole('button',{name:'Manage Participant 01',exact:true});
+      await listenerPhoto.scrollIntoViewIfNeeded();
+      await assertReachable(listenerPhoto,c.name+' manage listener photo');
+      await listenerPhoto.click();
+      const stageAction=host.page.getByRole('dialog',{name:'Make Participant 01 a speaker?'});
+      await stageAction.waitFor();
+      assert.match(await stageAction.innerText(),/microphone stays off/);
+      await stageAction.getByRole('button',{name:'Make speaker',exact:true}).click();
       await host.page.waitForFunction(()=>window.fixture.actions.includes('speaker:publisher-01'));
       // Feed the authoritative role update into both clients without re-entering.
       await host.page.evaluate(()=>{const f=window.fixture;f.roster[1]={...f.roster[1],role:'speaker',handRaised:false};f.deliverRoster()});
@@ -2372,13 +2372,18 @@ async function audioRoomCases(browser,url) {
       assert.equal(await guest.page.evaluate(()=>window.fixture.actions.includes('mic:true')),false,'host grant is not a mic consent');
       await guestPrimary.click();
       await guest.page.waitForFunction(()=>window.fixture.actions.includes('mic:true'));
-      await host.page.getByRole('button',{name:'Close',exact:true}).click();
       await host.page.getByRole('button',{name:'Participants',exact:true}).click();
       await host.page.getByRole('button',{name:'Move Participant 01 to listeners',exact:true}).click();
       await host.page.waitForFunction(()=>window.fixture.actions.includes('listener:publisher-01'));
       await guest.page.evaluate(()=>window.fixture.configure({role:'participant'}));
       await guestPrimary.filter({hasText:'Listening'}).waitFor();
       assert.equal(await guest.page.evaluate(()=>window.fixture.actions.filter(a=>a.startsWith('mic:')).at(-1)), 'mic:false');
+      await guestPrimary.click();
+      await guestPrimary.filter({hasText:'Hand raised'}).waitFor();
+      if(c.name==='desktop'){
+        const mic=await host.page.locator(dock+' [data-audio-primary]').boundingBox();
+        assert.ok(mic.width<=200,'desktop mic control doesn’t grow into a banner');
+      }
       for(const peer of [guest,host]) {
         assert.equal(await peer.page.evaluate(()=>window.fixture.joinCalls),1);
         assert.equal(await peer.page.locator(main+' video').count(),0);

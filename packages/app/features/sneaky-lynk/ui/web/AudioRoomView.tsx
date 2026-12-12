@@ -5,7 +5,7 @@
  * intent; Fishjam still owns playback. Tiles never open or play devices.
  */
 import { type ReactNode } from "react";
-import { AudioLines, Hand, LogOut, MessageCircle, Mic, MicOff, PhoneOff, RotateCcw, Users } from "lucide-react";
+import { AudioLines, Hand, LogOut, MessageCircle, Mic, MicOff, MoreHorizontal, PhoneOff, RotateCcw, Users } from "lucide-react";
 
 import { createGradientFlowAnimation, createGradientFlowKeyframes, createGradientFlowStyles } from "@dvnt/app/components/create-gradient.web";
 
@@ -85,7 +85,22 @@ function SpeakingMeter() {
   );
 }
 
-function Speaker({ tile }: { tile: Tile }) {
+function StageProfile({ children, action, busy, name }: {
+  children: ReactNode; action?: () => void; busy: boolean; name: string;
+}) {
+  if (!action) return <>{children}</>;
+  return (
+    <button type="button" aria-label={`Manage ${name}`} aria-haspopup="dialog" disabled={busy}
+      onClick={action} className={`relative flex min-h-11 min-w-11 items-center justify-center rounded-[18px] transition hover:bg-white/10 disabled:opacity-60 ${FOCUS}`}>
+      {children}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-md border border-[#9DEBFF]/25 bg-[#242c3d] text-[#C3F2FF]">
+        <MoreHorizontal size={13} />
+      </span>
+    </button>
+  );
+}
+
+function Speaker({ tile, action, busy = false }: { tile: Tile; action?: () => void; busy?: boolean }) {
   const muted = !tile.isMicOn;
   // Ignore lingering activity after mute, stream loss, or a role change.
   const speaking = !muted && !!tile.isSpeaking;
@@ -98,6 +113,7 @@ function Speaker({ tile }: { tile: Tile }) {
       data-speaking={speaking ? "true" : "false"}
       className="lynk-audio-tile flex min-w-0 flex-col items-center text-center"
     >
+      <StageProfile action={action} busy={busy} name={tile.name}>
       <span
         aria-hidden="true"
         className={`relative isolate rounded-[16px] p-[2px] ${leadership ? "lynk-audio-host-frame" : "bg-white/12"}`}
@@ -112,6 +128,7 @@ function Speaker({ tile }: { tile: Tile }) {
           </span>
         ) : null}
       </span>
+      </StageProfile>
       <span title={tile.name} className="mt-2.5 line-clamp-2 w-full min-w-0 text-[13px] font-semibold leading-[1.25] text-white [overflow-wrap:anywhere]">
         {tile.name}
       </span>
@@ -124,9 +141,10 @@ function Speaker({ tile }: { tile: Tile }) {
   );
 }
 
-function Listener({ tile }: { tile: Tile }) {
+function Listener({ tile, action, busy = false }: { tile: Tile; action?: () => void; busy?: boolean }) {
   return (
     <li data-listener={tile.key} data-audio-role="listener" className="lynk-audio-tile flex min-w-0 flex-col items-center gap-1.5 text-center">
+      <StageProfile action={action} busy={busy} name={tile.name}>
       <span aria-hidden="true" className="relative block">
         <span className="lynk-audio-photo block overflow-hidden rounded-xl">
           <SquareAvatar uri={tile.avatar} name={tile.name} size={52} />
@@ -137,6 +155,7 @@ function Listener({ tile }: { tile: Tile }) {
           </span>
         ) : null}
       </span>
+      </StageProfile>
       <span title={tile.name} className="line-clamp-2 w-full text-xs leading-4 text-white/75 [overflow-wrap:anywhere]">
         {tile.name}
         {tile.isHandRaised ? <span className="sr-only">, hand raised</span> : null}
@@ -157,7 +176,12 @@ function SectionHeading({ id, icon, label, count }: { id: string; icon: ReactNod
   );
 }
 
-export function AudioRoomStage({ onStage, listening }: { onStage: readonly Tile[]; listening: readonly Tile[] }) {
+export function AudioRoomStage({ onStage, listening, onRequestStageRole, pendingRoleChanges }: {
+  onStage: readonly Tile[];
+  listening: readonly Tile[];
+  onRequestStageRole?: (tile: Tile, next: "speaker" | "listener") => void;
+  pendingRoleChanges?: ReadonlySet<string>;
+}) {
   const ordered = orderOnStage(onStage);
   const hosts = ordered.filter((tile) => tile.isHost || tile.isCoHost);
   const speakers = ordered.filter((tile) => !tile.isHost && !tile.isCoHost);
@@ -181,7 +205,9 @@ export function AudioRoomStage({ onStage, listening }: { onStage: readonly Tile[
             <h3 id="audio-speakers" className="text-[11px] font-semibold uppercase tracking-[.12em] text-white/70">Speakers</h3>
             {speakers.length > 0 ? (
               <ul className="mt-2.5 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-3">
-                {speakers.map((tile) => <Speaker key={tile.key} tile={tile} />)}
+                {speakers.map((tile) => <Speaker key={tile.key} tile={tile}
+                  action={onRequestStageRole && !tile.isLocal ? () => onRequestStageRole(tile, "listener") : undefined}
+                  busy={pendingRoleChanges?.has(tile.key)} />)}
               </ul>
             ) : (
               <p className="mt-1 text-xs leading-5 text-white/65">No guest speakers yet.</p>
@@ -192,9 +218,14 @@ export function AudioRoomStage({ onStage, listening }: { onStage: readonly Tile[
         <div role="group" aria-labelledby="audio-listening" className="rounded-[20px] border border-white/[0.08] bg-white/[0.025] px-3 py-3 sm:px-5 sm:py-4">
           <SectionHeading id="audio-listening" icon={<Users aria-hidden size={17} />} label="Listening" count={listening.length} />
           {listening.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-2">
-              {listening.map((tile) => <Listener key={tile.key} tile={tile} />)}
-            </ul>
+            <>
+              {onRequestStageRole ? <p className="mt-1.5 text-xs leading-5 text-white/70">Select a listener’s photo to make them a speaker.</p> : null}
+              <ul className="mt-3 flex flex-wrap justify-center gap-x-1 gap-y-3 sm:gap-x-2">
+                {listening.map((tile) => <Listener key={tile.key} tile={tile}
+                  action={onRequestStageRole && !tile.isLocal ? () => onRequestStageRole(tile, "speaker") : undefined}
+                  busy={pendingRoleChanges?.has(tile.key)} />)}
+              </ul>
+            </>
           ) : (
             <p className="mt-2 text-xs leading-5 text-white/65">No listeners yet.</p>
           )}
@@ -206,7 +237,7 @@ export function AudioRoomStage({ onStage, listening }: { onStage: readonly Tile[
 
 // ── Dock ──────────────────────────────────────────────────────────────────
 
-const SECONDARY = `flex min-h-14 min-w-14 flex-1 min-[480px]:flex-none flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-[11px] font-medium transition-colors disabled:opacity-60 ${FOCUS}`;
+const SECONDARY = `flex min-h-14 w-12 shrink-0 min-[480px]:w-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-[11px] font-medium transition-colors disabled:opacity-60 ${FOCUS}`;
 
 /**
  * The left control shows state first, then what a tap does ("Mic on / Tap to
@@ -274,7 +305,7 @@ export function AudioRoomDock({
         paddingRight: "max(12px, env(safe-area-inset-right))",
       }}
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-stretch gap-2 min-[480px]:flex-nowrap">
+      <div className="mx-auto flex w-full max-w-md items-stretch justify-center gap-1.5 min-[480px]:gap-2">
         <button
           type="button"
           // The accessible name is the visible text ("Mic on, Tap to mute").
@@ -283,14 +314,14 @@ export function AudioRoomDock({
           disabled={isLeaving || (primary.kind === "retry" && !onRetryAudio) ||
             (primary.kind === "mic" && state.audioConnection === "pending" && !state.micRequested)}
           data-audio-primary={primary.kind}
-          className={`flex min-h-14 min-w-0 basis-full items-center gap-3 min-[480px]:flex-1 min-[480px]:basis-0 rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60 ${FOCUS}`}
+          className={`flex min-h-14 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] p-1.5 min-[480px]:w-48 min-[480px]:flex-none min-[480px]:gap-3 min-[480px]:py-2 min-[480px]:pl-2 min-[480px]:pr-4 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60 ${FOCUS}`}
         >
-          <span aria-hidden className={`flex size-11 shrink-0 items-center justify-center rounded-full ${disc}`}>
+          <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-full min-[480px]:size-11 ${disc}`}>
             {icon}
           </span>
           <span className="flex min-w-0 flex-col">
-            <span className={`truncate text-[15px] font-semibold leading-tight ${statusTone}`}>{primary.status}</span>
-            <span className="truncate text-xs text-white/60">
+            <span className={`line-clamp-2 text-[13px] font-semibold leading-tight min-[480px]:text-[15px] ${statusTone}`}>{primary.status}</span>
+            <span className="sr-only min-[420px]:not-sr-only min-[420px]:line-clamp-1 text-xs text-white/60">
               <span className="sr-only">, </span>
               {primary.hint}
             </span>
@@ -305,7 +336,7 @@ export function AudioRoomDock({
           <MessageCircle aria-hidden size={18} />
           Chat
         </button>
-        <span className="flex min-w-14 flex-1 justify-center min-[480px]:flex-none [&>div]:w-full [&>div>button]:min-h-14 [&>div>button]:w-full">
+        <span className="flex w-12 shrink-0 justify-center min-[480px]:w-[4.25rem] [&>div]:w-full [&>div>button]:min-h-14 [&>div>button]:w-full">
           <ReactionsPicker onSend={onReact} overlayOpen={overlayOpen} />
         </span>
         <button
@@ -313,7 +344,9 @@ export function AudioRoomDock({
           onClick={onLeave}
           disabled={isLeaving}
           aria-label={isLeaving ? "Leaving Lynk" : state.isHost ? "End this Lynk" : "Leave Lynk"}
-          className={`${SECONDARY} border-[#FC253A] bg-[#FC253A] text-[#06070d] hover:opacity-90`}
+          className={`${SECONDARY} ${state.isHost
+            ? "border-[#FF6272]/35 bg-[#FF445A]/15 text-[#FFBEC6] hover:bg-[#FF445A]/25"
+            : "border-white/10 bg-white/[0.05] text-white/85 hover:bg-white/10"}`}
         >
           {state.isHost ? <PhoneOff aria-hidden size={18} /> : <LogOut aria-hidden size={18} />}
           {isLeaving ? "Leaving" : model.exit.label}
