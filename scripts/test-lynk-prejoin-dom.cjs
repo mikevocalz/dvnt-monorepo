@@ -23,7 +23,10 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
     const {h, requests} = await enter({search:'hasVideo=1&isHost=1', lookupHasVideo:false});
     try {
       h.f.role = 'participant';
-      assert.match(h.text(), /Guests start as listeners/);
+      assert.match(h.text(), /Listeners can raise a hand to ask to speak/);
+      assert.match(h.text(), /join with your verified profile/);
+      assert.equal(h.button('Join anonymously'), undefined, 'audio entries never offer an alias');
+      assert.equal(h.button('Join Anonymously'), undefined, 'no alternate anonymous admission action');
       assert.equal(h.window.document.querySelector('video'), null);
       assert.equal(h.button('Unmute microphone'), undefined);
       assert.equal(requests.length, 0, 'audio entry never asks for any device');
@@ -31,6 +34,7 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
       const room = () => h.window.document.querySelector('main[data-room-phase="connected"]');
       const primary = () => h.window.document.querySelector('[data-audio-primary]');
       await h.waitFor(room, 'room did not admit');
+      assert.equal(h.f.joins[0].anonymous, false, 'admission uses the verified profile');
       assert.equal(room().dataset.canPublish,'false','a room link does not confer speaking permission');
       const host = {...h.f.member('Host', 'host'), rtcPeerId:'peer-host'};
       const me = h.f.member('fixture-user', 'participant');
@@ -59,6 +63,33 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
       await h.waitFor(() => primary()?.dataset.audioPrimary === 'hand');
       assert.equal(h.f.callsOf('setMicEnabled').at(-1)[1],false,'demotion clears the mic intent');
       assert.equal(h.f.joins.length,2,'stage changes never rejoin');
+      assert.deepEqual(h.errors, []);
+    } finally { await h.close(); }
+  }
+  // A previous anonymous seat remains private even on an already-open link.
+  // This simulates a separately completed leave, not an automatic seat release.
+  {
+    const h = await openRoomWindow();
+    try {
+      h.f.lookupRoom = {...h.f.lookupRoom, hasVideo:false};
+      h.f.role = 'participant';
+      h.f.identity = {kind:'active', anonymous:true, anonLabel:'Anon 26'};
+      h.f.renderScreen();
+      await h.waitFor(() => h.button('Check again'), 'existing anonymous seat was not protected');
+      assert.equal(h.button('Join Audio Lynk'), undefined);
+      assert.doesNotMatch(h.text(), /Anon 26/);
+      await h.click('Check again');
+      await h.waitFor(() => h.button('Check again'));
+      assert.equal(h.f.joins.length, 0, 'checking never changes identity or requests a grant');
+      h.f.identity = {kind:'choice'};
+      await h.click('Check again');
+      await h.waitFor(() => h.button('Join Audio Lynk'), 'named entry was not restored after prior leave');
+      assert.match(h.text(), /join with your verified profile/);
+      assert.equal(h.f.joins.length, 0, 'named admission still needs an explicit Join');
+      await h.click('Join Audio Lynk');
+      await h.waitFor(() => h.f.joins.length === 1);
+      assert.equal(h.f.joins[0].anonymous, false);
+      assert.equal(h.f.cameraRequests.length, 0);
       assert.deepEqual(h.errors, []);
     } finally { await h.close(); }
   }
