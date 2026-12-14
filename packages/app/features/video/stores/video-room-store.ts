@@ -103,6 +103,9 @@ interface VideoRoomStoreState {
   /** The host is holding this participant muted. While true they cannot turn
    *  their own microphone on — see lib/video/host-mute. */
   hostMuteLocked: boolean;
+  /** The participant's mic was on when the host muted them and they have not
+   *  chosen Stay off since; their own client turns it back on at release. */
+  micResumesAfterHostMute: boolean;
   /** Server session deadline from the join response. `undefined` = backend
    *  predates the gate, `null` = unlimited. Display only — video_join_room
    *  enforces it. */
@@ -162,6 +165,7 @@ interface VideoRoomStoreActions {
   setCameraOn: (on: boolean) => void;
   setMicOn: (on: boolean) => void;
   setHostMuteLocked: (locked: boolean) => void;
+  setMicResumesAfterHostMute: (resume: boolean) => void;
   setServerEndsAt: (v: string | null) => void;
   setServerClockOffsetMs: (v: number) => void;
   toggleCamera: () => void;
@@ -216,6 +220,7 @@ const initialState: VideoRoomStoreState = {
   isCameraOn: false,
   isMicOn: false,
   hostMuteLocked: false,
+  micResumesAfterHostMute: false,
   serverEndsAt: undefined as string | null | undefined,
   serverClockOffsetMs: 0,
   isFrontCamera: true,
@@ -344,6 +349,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
   },
   setMicOn: (isMicOn) => set({ isMicOn }),
   setHostMuteLocked: (hostMuteLocked) => set({ hostMuteLocked }),
+  setMicResumesAfterHostMute: (micResumesAfterHostMute) => set({ micResumesAfterHostMute }),
   setServerEndsAt: (serverEndsAt) => set({ serverEndsAt }),
   setServerClockOffsetMs: (serverClockOffsetMs) => set({ serverClockOffsetMs }),
   toggleCamera: () => {

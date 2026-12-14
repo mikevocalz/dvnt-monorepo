@@ -69,7 +69,7 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
     ? {
         kind: "mic",
         label: input.hostMuteLocked
-          ? "Muted by host"
+          ? micRequested ? "Stay off" : "Muted by host"
           : micRequested
             ? "Mute"
             : "Unmute",
@@ -78,7 +78,7 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
         // What is true now, then what a tap does: "Mute" alone reads as a
         // state ("I'm muted") when it is an action.
         status: input.hostMuteLocked
-          ? "Muted by host"
+          ? micRequested ? "Paused by host" : "Muted by host"
           : pending
             ? "Connecting audio…"
           : input.micUnavailable
@@ -87,7 +87,7 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
               ? "Mic on"
               : micRequested ? "Opening microphone…" : "Muted",
         hint: input.hostMuteLocked
-          ? "Wait for the host"
+          ? micRequested ? "Tap to stay off" : "Wait for the host"
           : pending
             ? micRequested ? "Tap to cancel unmute" : "Microphone off until connected"
           : input.micUnavailable

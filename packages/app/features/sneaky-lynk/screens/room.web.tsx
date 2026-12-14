@@ -687,11 +687,11 @@ function RoomInner({
       lynkRef.current.pauseMicForHost();
       setMicOn(false);
       showToast("info", "Muted by host", lynkRef.current.micEnabled
-        ? "Your mic is paused. Tap Stay off if it shouldn’t resume when the host lifts mute."
+        ? HOST_MUTE_COPY.paused
         : HOST_MUTE_COPY.mutedByHost);
     } else {
       showToast("info", "Host mute lifted", lynkRef.current.micEnabled
-        ? "Your mic will resume when it’s available."
+        ? HOST_MUTE_COPY.resumed
         : HOST_MUTE_COPY.released);
     }
   });
@@ -985,7 +985,7 @@ function RoomInner({
     }
     lynkRef.current.setMicEnabled(turningOn);
     if (!turningOn && hostMuteLocked) {
-      showToast("info", "Mic stays off", "You’ll stay muted when the host lifts mute.");
+      showToast("info", "Mic stays off", HOST_MUTE_COPY.stayOff);
     }
   }, [audioRoomView, canPublish, hostMuteLocked, showToast]);
 

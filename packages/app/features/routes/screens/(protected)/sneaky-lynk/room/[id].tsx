@@ -1934,7 +1934,12 @@ function ServerRoom({
     const isCurrent = () => leaveLifetimeRef.current.active && leaveLifetimeRef.current.epoch === epoch && deviceIntentEpochRef.current === intentEpoch && !closedReasonRef.current && !videoRoomRef.current.isEjected && (!nextEnabled || !leavingRef.current);
     if (!isCurrent()) return;
     if (nextEnabled && videoRoomRef.current.hostMuteLocked) {
-      showToast("info", "Muted by host", HOST_MUTE_COPY.blocked);
+      if (videoRoomRef.current.keepMicOffAfterHostMute()) {
+        desiredMicEnabledRef.current = false;
+        showToast("info", "Mic stays off", HOST_MUTE_COPY.stayOff);
+      } else {
+        showToast("info", "Muted by host", HOST_MUTE_COPY.blocked);
+      }
       return;
     }
     micChangeInFlightRef.current = true;
@@ -2360,6 +2365,7 @@ function ServerRoom({
         insets={insets}
         connectionState={connectionState}
         hostMuteLocked={videoRoom.hostMuteLocked}
+        micResumesAfterHostMute={videoRoom.micResumesAfterHostMute}
         isHost={!!isHost}
         roomTitle={roomTitle}
         participantCount={totalParticipants}
@@ -2579,6 +2585,7 @@ function RoomLayout({
   insets,
   connectionState,
   hostMuteLocked,
+  micResumesAfterHostMute,
   isHost,
   roomTitle,
   participantCount,
@@ -2634,6 +2641,7 @@ function RoomLayout({
   /** Host is holding the local participant muted — the mic control says so
    *  rather than silently refusing (lib/video/host-mute). */
   hostMuteLocked?: boolean;
+  micResumesAfterHostMute?: boolean;
   rosterStatus?: string;
   isHost: boolean;
   localRole:
@@ -2785,6 +2793,7 @@ function RoomLayout({
           disabled={!admitted}
           isMuted={effectiveMuted}
           hostMuteLocked={hostMuteLocked}
+          micResumesAfterHostMute={micResumesAfterHostMute}
           isVideoEnabled={effectiveVideoOn}
           handRaised={isHandRaised}
           hasVideo={hasVideo ?? true}
