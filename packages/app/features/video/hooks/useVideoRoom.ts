@@ -288,10 +288,9 @@ export function useVideoRoom({
           notifyEnded();
           break;
         // Host mute is a LOCK, not a remote microphone switch: muting stops
-        // publishing and blocks self-unmute; lifting it restores the
-        // participant's control WITHOUT opening their mic. See
-        // lib/video/host-mute — this used to call setMicEnabled(true), which
-        // let a host open any participant's microphone.
+        // publishing and blocks self-unmute. Release only resumes a mic this
+        // participant had on when the lock arrived and did not choose Stay off
+        // for since (lib/video/host-mute). A mic that was off stays off.
         case "mute_peer":
         case "mute_all":
         case "unmute_peer":
@@ -306,12 +305,18 @@ export function useVideoRoom({
             event.type,
             ctx,
           );
+          const released = store.hostMuteLocked && !next.locked;
           if (next.locked !== store.hostMuteLocked) {
+            if (next.locked) store.setMicResumesAfterHostMute(store.isMicOn);
             store.setHostMuteLocked(next.locked);
           }
           if (shouldStopMic(event.type, ctx)) {
             console.log("[useVideoRoom] Muted by host");
             void setMicEnabled(false);
+          }
+          if (released && getStore().micResumesAfterHostMute) {
+            getStore().setMicResumesAfterHostMute(false);
+            if (isPublisherRole(getStore().localUser?.role)) void setMicEnabled(true);
           }
           break;
         }
@@ -323,6 +328,7 @@ export function useVideoRoom({
             const current = getStore().localUser;
             if (current && newRole) {
               getStore().setLocalUser({ ...current, role: newRole });
+              if (!isPublisherRole(newRole)) getStore().setMicResumesAfterHostMute(false);
             }
           }
           break;
@@ -504,6 +510,15 @@ export function useVideoRoom({
     return true;
   }, [getStore, setMicEnabled]);
 
+  /** Stay off: cancel the resume a host release would otherwise trigger.
+   *  Returns false when there was nothing to cancel. */
+  const keepMicOffAfterHostMute = useCallback(() => {
+    const store = getStore();
+    if (!store.hostMuteLocked || !store.micResumesAfterHostMute) return false;
+    store.setMicResumesAfterHostMute(false);
+    return true;
+  }, [getStore]);
+
   const switchCamera = useCallback(async () => {
     if (cameraSwitchInFlightRef.current || cameraToggleInFlightRef.current) {
       return;
@@ -636,6 +651,7 @@ export function useVideoRoom({
     isCameraOn: store.isCameraOn,
     isMicOn: store.isMicOn,
     hostMuteLocked: store.hostMuteLocked,
+    micResumesAfterHostMute: store.micResumesAfterHostMute,
     serverEndsAt: store.serverEndsAt,
     isFrontCamera: store.isFrontCamera,
     isEjected: store.isEjected,
@@ -646,6 +662,7 @@ export function useVideoRoom({
     toggleMic,
     setCameraEnabled,
     setMicEnabled,
+    keepMicOffAfterHostMute,
     switchCamera,
     kickUser,
     banUser,

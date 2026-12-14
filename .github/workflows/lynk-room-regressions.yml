@@ -70,6 +70,7 @@ on:
       - 'scripts/test-lynk-native-polish.cjs'
       - 'scripts/test-lynk-rejoin.cjs'
       - 'scripts/test-lynk-native-session.cjs'
+      - 'scripts/test-lynk-native-mic-toggle.cjs'
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
       - 'scripts/test-lynk-rtc-ingress-sdk.cjs'
@@ -167,6 +168,7 @@ on:
       - 'scripts/test-lynk-native-polish.cjs'
       - 'scripts/test-lynk-rejoin.cjs'
       - 'scripts/test-lynk-native-session.cjs'
+      - 'scripts/test-lynk-native-mic-toggle.cjs'
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
       - 'scripts/test-lynk-rtc-ingress-sdk.cjs'
@@ -254,6 +256,7 @@ jobs:
           node scripts/test-lynk-device-settings-dom.cjs
           node scripts/test-lynk-native-polish.cjs
           node scripts/test-lynk-native-session.cjs
+          node scripts/test-lynk-native-mic-toggle.cjs
           node scripts/test-lynk-fishjam-web.cjs
           node scripts/test-lynk-fishjam-handshake.cjs
           node scripts/test-lynk-fishjam-handshake.cjs --wire

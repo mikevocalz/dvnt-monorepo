@@ -48,7 +48,7 @@ const fixture = `
   f.deadline = new Date(Date.now() + 30 * 1000).toISOString();
   // Stands in for FishjamConference.web: reports conference media for the
   // granted room, one remote stream per roster publisher's rtcPeerId.
-  const media = { goLive:async()=>{}, end:noop, retryMedia:noop, retryCapture:noop, setMicEnabled:noop, setCameraEnabled:noop,
+  const media = { goLive:async()=>{}, end:noop, retryMedia:noop, retryCapture:noop, setMicEnabled:noop, pauseMicForHost:noop, setCameraEnabled:noop,
     attachCanvas:noop, registerLocalPresentation:()=>noop, state:'live', isLive:true, error:null, micEnabled:false, cameraEnabled:false,
     cameraActive:false, microphoneActive:false, cameraError:null, microphoneError:null, captureError:null, localStream:null,
     localAudioStream:null, coPublishers:[], viewerCount:0 };
