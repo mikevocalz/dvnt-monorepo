@@ -80,6 +80,53 @@ async function sneakyLynkRoomFollowsCapture() {
       assert.equal(cameraOn(h), false, 'a listener is never shown with the camera on');
     } finally { await h.close(); }
   }
+  // Audio prejoin can only reveal a profile after a fresh named opt-in.
+  {
+    const h=await openRoomWindow({width:390,height:820});
+    try {
+      h.f.role='participant'; h.f.lookupRoom={...h.f.lookupRoom,hasVideo:false};
+      h.f.identity={kind:'active',anonymous:true,anonLabel:'Anon 7'};
+      h.f.renderScreen(); await h.waitFor(() => h.button('Check again'));
+      assert.equal(h.button('Join anonymously'),undefined);
+      assert.equal(h.button('Join Audio Lynk'),undefined,'an existing alias cannot expose a profile by rejoining');
+      assert.equal(h.f.joins.length,0);
+      h.f.identity={kind:'choice'};
+      await h.click('Check again');
+      await h.waitFor(() => h.button('Join Audio Lynk'));
+      assert.equal(h.button('Join anonymously'),undefined);
+      assert.match(h.text(),/join with your verified profile/);
+      assert.equal(h.f.joins.length,0,'checking identity doesn’t join automatically');
+      await h.click('Join Audio Lynk');
+      await h.waitFor(() => h.f.joins.length === 1);
+      assert.equal(h.f.joins[0].anonymous,false);
+      assert.equal(h.f.cameraRequests.length,0,'no camera on audio entry');
+      await h.waitFor(() => h.window.document.querySelector('[data-audio-primary="hand"]'));
+      assert.equal(main(h).getAttribute('data-can-publish'),'false','a listener has not been granted a microphone');
+      assert.deepEqual(h.errors,[]);
+    } finally { await h.close(); }
+  }
+  {
+    const h=await enter({hasVideo:false});
+    try {
+      h.f.deliverMembers([h.f.member('fixture-user','host'),h.f.member('Ada','participant')]);
+      await h.waitFor(() => h.button('Manage Ada'));
+      await h.click('Manage Ada');
+      assert.ok(h.button('Make speaker'), 'No raised hand needed to open the stage action');
+      assert.match(h.text(),/microphone stays off/);
+      assert.equal(h.f.callsOf('changeRole').length,0);
+      await h.click('Make speaker');
+      assert.equal(h.f.callsOf('changeRole').length,1);
+      assert.equal(h.f.callsOf('changeRole')[0][1].targetUserId,'Ada');
+      assert.equal(h.f.callsOf('changeRole')[0][1].newRole,'speaker');
+      assert.equal(h.f.callsOf('setMicEnabled').some(([,value])=>value===true),false);
+      h.f.deliverMembers([h.f.member('fixture-user','host'),h.f.member('Ada','speaker')]);
+      await h.waitFor(() => h.window.document.querySelector('[data-audio-role="speaker"] button[aria-label="Manage Ada"]'));
+      await h.click('Manage Ada');
+      await h.click('Move to listeners');
+      assert.equal(h.f.callsOf('changeRole')[1][1].newRole,'listener');
+      assert.deepEqual(h.errors,[]);
+    } finally { await h.close(); }
+  }
   // Audio entry and dock don't even present a camera. Requesting a mic
   // does not mean the track is being sent yet.
   {
@@ -89,6 +136,12 @@ async function sneakyLynkRoomFollowsCapture() {
       const listeningOnly = () => h.window.document.querySelector('[data-audio-primary="hand"]');
       h.f.setMedia({micEnabled:true, cameraEnabled:true, microphoneActive:false, cameraActive:true}); await h.settle();
       assert.match(primary().textContent, /Opening microphone….*Tap to cancel/s);
+      h.f.setMedia({state:'error',isLive:false}); await h.settle();
+      assert.equal(primary(),null,'failed audio cannot report a permission request');
+      const recovery=h.window.document.querySelector('[data-audio-primary="retry"]');
+      assert.match(recovery.textContent,/Audio disconnected.*Tap to reconnect/s);
+      recovery.click(); await h.settle(); assert.equal(h.f.callsOf('retryMedia').length,1);
+      h.f.setMedia({state:'live',isLive:true}); await h.settle();
       assert.equal(micOn(h), false, 'an audio mic request is not active capture');
       h.f.setMedia({microphoneActive:true}); await h.settle();
       assert.match(primary().textContent, /Mic on/);

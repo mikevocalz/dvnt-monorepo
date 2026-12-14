@@ -51,3 +51,9 @@ test("verified copy must fit and preserve dimensions, duration, every frame and 
   assert.throws(() => validatePreparedEventVideo(45 * MB, source, { ...source, audioTrackCount: 0 }), /complete video and audio/);
   assert.throws(() => validatePreparedEventVideo(45 * MB, source, { ...source, durationSec: 20 }), /complete video and audio/);
 });
+
+test("event moments still cap at 30 seconds; event flyers retain their existing rule", () => {
+  assert.equal(eventVideoEncodePlan(111 * MB, source, "event-moment-video").action, "encode");
+  assert.throws(() => eventVideoEncodePlan(111 * MB, { ...source, durationSec: 60 }, "event-moment-video"), /30 seconds/);
+  assert.equal(eventVideoEncodePlan(111 * MB, { ...source, durationSec: 60 }).action, "encode");
+});

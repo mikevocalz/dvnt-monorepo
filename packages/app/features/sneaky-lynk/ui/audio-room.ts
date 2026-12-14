@@ -32,6 +32,7 @@ export function orderOnStage<T extends StageRoleFields>(tiles: readonly T[]): T[
 
 export type AudioDockInput = {
   canPublish: boolean;
+  audioConnection?: "pending" | "failed" | "ready";
   isMicOn: boolean;
   /** A requested mic may still be waiting on permission or publishing. */
   micRequested?: boolean;
@@ -46,7 +47,8 @@ export type AudioDockModel = {
   /** The one slot that changes with role: the microphone or the hand. */
   primary:
     | { kind: "mic"; label: string; pressed: boolean; locked: boolean; status: string; hint: string }
-    | { kind: "hand"; label: string; pressed: boolean; status: string; hint: string };
+    | { kind: "hand"; label: string; pressed: boolean; status: string; hint: string }
+    | { kind: "retry"; label: string; pressed: false; status: string; hint: string };
   /** A host's leave ends the Lynk for everyone (requestLeave confirms it). */
   exit: { label: string };
 };
@@ -58,6 +60,11 @@ export type AudioDockModel = {
  */
 export function audioDock(input: AudioDockInput): AudioDockModel {
   const micRequested = input.micRequested ?? input.isMicOn;
+  if (input.audioConnection === "failed") return {
+    primary: { kind: "retry", label: "Reconnect audio", pressed: false, status: "Audio disconnected", hint: "Tap to reconnect" },
+    exit: { label: input.isHost ? "End" : "Leave" },
+  };
+  const pending = input.audioConnection === "pending";
   const primary: AudioDockModel["primary"] = input.canPublish
     ? {
         kind: "mic",
@@ -72,6 +79,8 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
         // state ("I'm muted") when it is an action.
         status: input.hostMuteLocked
           ? "Muted by host"
+          : pending
+            ? "Connecting audio…"
           : input.micUnavailable
             ? "Mic unavailable"
             : input.isMicOn
@@ -79,6 +88,8 @@ export function audioDock(input: AudioDockInput): AudioDockModel {
               : micRequested ? "Opening microphone…" : "Muted",
         hint: input.hostMuteLocked
           ? "Wait for the host"
+          : pending
+            ? micRequested ? "Tap to cancel unmute" : "Microphone off until connected"
           : input.micUnavailable
             ? micRequested ? "Tap to turn off" : "Check your audio settings"
             : input.isMicOn

@@ -213,7 +213,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
       aria-describedby="browser-media-help" aria-busy={pending !== null} className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
       <ImagePlus size={20} />Add Photos or Videos
     </button>
-    <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")}. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
+    <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")} per upload. Larger videos can be prepared on supported browsers. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
     <p id="browser-media-help" className="mt-2 text-xs leading-5 text-white/60">
       {onIOS
         ? "On iPhone and iPad, browsers receive only the still of a Live Photo, so it posts as a photo."

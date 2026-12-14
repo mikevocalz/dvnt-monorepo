@@ -73,3 +73,25 @@ for (const category of ['service','coat_check','product']) test(`${category}-onl
     assert.equal(await canAccessEvent(db(tables),7,'service-buyer'),true,'separate admission still grants access');
   }
 });
+
+test('Lynk member checkout is required for virtual linked events only', async () => {
+  const policy = { memberOnlyLynkCheckout: true };
+  const linked = event({ location_type:'virtual', lynk_room_id:'fixture-room' });
+  const check = (ev, actor) => canAccessEvent(db({events:[ev],...related}), 7, actor, policy);
+  assert.equal(await check(linked, null), false);
+  assert.equal(await check(linked, 'member'), true, 'a signed-in non-holder can get a ticket');
+  assert.equal(await check({...linked,visibility:'private'}, 'member'), false);
+  assert.equal(await check({...linked,visibility:'private'}, 'invitee'), true, 'invite opens checkout, not the room');
+  assert.equal(await check({...linked,location_type:'physical'}, null), true, 'ordinary companion event remains unchanged');
+  assert.equal(await check({...linked,lynk_room_id:null}, null), true, 'virtual event without a Lynk remains unchanged');
+});
+
+test('an invite alone is not admission to a free Lynk; it still works for a companion room', () => {
+  const { hasEventRoomAdmission } = load();
+  const viewer = { organizer:false, ticket:false, invited:true };
+  const event = { location_type:'virtual', lynk_room_id:'fixture-room', ticketing_enabled:false };
+  assert.equal(hasEventRoomAdmission(event, viewer), false);
+  assert.equal(hasEventRoomAdmission(event, {...viewer,ticket:true}), true);
+  assert.equal(hasEventRoomAdmission(event, {...viewer,organizer:true}), true);
+  assert.equal(hasEventRoomAdmission({...event,location_type:'physical'}, viewer), true);
+});

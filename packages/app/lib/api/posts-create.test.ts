@@ -81,3 +81,15 @@ test("malformed links are refused before creating a post", async () => {
   const posts = loadPosts(async () => assert.fail("invalid link reached server"));
   await assert.rejects(posts.createPost({ kind: "text", content: "fixture", linkUrl: "https://user:pass@example.invalid" }), /Enter one complete/);
 });
+
+test("a regular post preserves both its prepared video and optional Link", async () => {
+  const clip = { type: "video", url: "https://example.invalid/regular-60s.mp4" };
+  const posts = loadPosts(async (_name, { body }) => {
+    assert.deepEqual(body.media, [clip]);
+    assert.equal(body.linkUrl, "https://example.invalid/news");
+    return { data: { ok: true, data: { post: { id: "video-link-post", linkUrl: body.linkUrl, media: body.media } } } };
+  });
+  const post = await posts.createPost({ kind: "media", content: "Regular video", media: [clip], linkUrl: "https://example.invalid/news" });
+  assert.equal(post.linkUrl, "https://example.invalid/news");
+  assert.equal(post.media[0].url, clip.url);
+});

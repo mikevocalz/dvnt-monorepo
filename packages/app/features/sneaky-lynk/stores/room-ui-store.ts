@@ -28,7 +28,8 @@ export type RoomPhase =
 
 export type ModerationConfirm =
   | { action: "remove"; userId: string; name: string }
-  | { action: "muteAll" };
+  | { action: "muteAll" }
+  | { action: "speaker" | "listener"; userId: string; name: string };
 
 /** "sending" keeps the report dialog open and locked until the server answers,
  *  so one report cannot be submitted twice. */
