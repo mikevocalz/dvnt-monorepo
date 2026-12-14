@@ -1,0 +1,59 @@
+name: Post link
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'apps/mobile/supabase/functions/_shared/post-link.ts'
+      - 'apps/mobile/supabase/functions/create-post/**'
+      - 'apps/mobile/supabase/functions/get-posts/**'
+      - 'apps/mobile/supabase/migrations/*post_link_url.sql'
+      - 'apps/mobile/supabase/migrations/*idempotent_post_publish.sql'
+      - 'packages/app/components/post/post-link*.web.tsx'
+      - 'packages/app/features/create/create-post.web.tsx'
+      - 'packages/app/features/post/post-detail.web.tsx'
+      - 'packages/app/lib/posts/post-link*'
+      - 'packages/app/lib/api/posts.ts'
+      - 'packages/app/lib/api/posts-create.test.ts'
+      - 'packages/app/lib/stores/create-post-store.ts'
+      - 'packages/app/lib/theme/tokens.ts'
+      - 'scripts/test-post-link-*'
+      - '.github/workflows/post-link.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'apps/mobile/supabase/functions/_shared/post-link.ts'
+      - 'packages/app/components/post/post-link*.web.tsx'
+      - 'packages/app/lib/posts/post-link*'
+      - 'packages/app/lib/stores/create-post-store.ts'
+      - 'scripts/test-post-link-*'
+      - '.github/workflows/post-link.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  post-link:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install isolated fixture tools
+        run: npm install --prefix "$RUNNER_TEMP/post-link" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 zustand@5.0.8 happy-dom@20.0.11 @electric-sql/pglite@0.3.14
+      - name: Parser parity between app and Edge, and the client publish path
+        run: node --test packages/app/lib/posts/post-link.test.ts packages/app/lib/api/posts-create.test.ts
+      - name: Migration, atomic publish, retries and privilege boundary in PostgreSQL
+        env:
+          NODE_PATH: ${{ runner.temp }}/post-link/node_modules
+        run: node scripts/test-post-link-postgres.mjs
+      - name: Composer field and post-detail anchor in a React DOM
+        env:
+          NODE_PATH: ${{ runner.temp }}/post-link/node_modules
+        run: node scripts/test-post-link-dom.cjs
