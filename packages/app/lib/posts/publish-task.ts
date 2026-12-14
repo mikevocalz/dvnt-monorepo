@@ -1,3 +1,4 @@
+import { parsePostLink } from "./post-link.ts";
 import { validatePostCaption } from "./post-caption.ts";
 import type {
   PublishDescriptor,
@@ -14,6 +15,7 @@ export interface PublishCreatePostInput {
   kind: "text" | "media";
   textTheme: PublishDescriptor["textTheme"];
   content: string;
+  linkUrl?: string;
   slides?: string[];
   location: string;
   isNSFW: boolean;
@@ -59,6 +61,8 @@ export function createPublishTask(
     };
     let job = descriptor;
     assertOwner();
+    const link = parsePostLink(job.linkUrl);
+    if (!link.valid) throw new Error(link.error);
     if (job.postKind === "media") {
       const validation = validatePostCaption(job.content);
       if (!validation.valid) throw new Error(validation.error);
@@ -103,6 +107,7 @@ export function createPublishTask(
       kind: job.postKind,
       textTheme: job.textTheme,
       content: job.content,
+      ...(link.href ? { linkUrl: link.href } : {}),
       slides: job.postKind === "text" ? job.slides : undefined,
       location: job.location,
       isNSFW: job.isNSFW,

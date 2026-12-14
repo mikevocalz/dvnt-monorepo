@@ -30,6 +30,7 @@ function snapshotCurrentDraft(): Record<string, unknown> {
     maxAttendees: s.maxAttendees,
     youtubeUrl: s.youtubeUrl,
     attachLynkRoom: s.attachLynkRoom,
+    eventLynkAudioOnly: s.eventLynkAudioOnly === true,
     showAttendees: s.showAttendees === true,
     hideAttendees: s.hideAttendees === true,
     ticketingEnabled: s.ticketingEnabled,
