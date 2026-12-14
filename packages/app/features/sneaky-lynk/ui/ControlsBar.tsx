@@ -46,6 +46,8 @@ interface ControlsBarProps {
    *  their microphone went — but it says who is holding it and why pressing
    *  does nothing. */
   hostMuteLocked?: boolean;
+  /** The held mic was on and resumes at release; a tap means Stay off. */
+  micResumesAfterHostMute?: boolean;
   isVideoEnabled: boolean;
   handRaised: boolean;
   hasVideo: boolean;
@@ -219,6 +221,7 @@ export function ControlsBar({
   isLeaving = false,
   isMuted,
   hostMuteLocked = false,
+  micResumesAfterHostMute = false,
   isVideoEnabled,
   handRaised,
   hasVideo,
@@ -446,12 +449,14 @@ export function ControlsBar({
         >
           <ControlButton
             diameter={dock.size}
-            displayLabel={hostMuteLocked ? "Host mute" : isMuted ? "Mic off" : "Mic on"}
+            displayLabel={hostMuteLocked ? (micResumesAfterHostMute ? "Stay off" : "Host mute") : isMuted ? "Mic off" : "Mic on"}
             // Ending on the server may be slow. Local shutoff is always available.
             disabled={disabled || (isLeaving && isMuted)}
             label={
               hostMuteLocked
-                ? "Muted by host — you can't unmute yet"
+                ? micResumesAfterHostMute
+                  ? "Paused by host. Stay muted after the host lifts mute"
+                  : "Muted by host. You can't unmute yet"
                 : isMuted
                   ? "Unmute microphone"
                   : "Mute microphone"
