@@ -552,12 +552,14 @@ test('Sneaky Lynk event, signed out: sign in before paying, never guest checkout
   assert.equal(lynkCard().querySelector('[data-testid="event-lynk-buy"]'), null);
   await click(button('Sign in to get a ticket'));
   assert.equal(scenario.navigation.length, 1);
-  assert.match(decodeURIComponent(scenario.navigation[0]), /\/public\/events\/42/);
+  // Sign-in returns through the event's share path (eventSharePath), which a
+  // link-only event needs and a public one opens as /e/<id>.
+  assert.equal(decodeURIComponent(scenario.navigation[0]), '/auth/login?returnTo=/e/42');
   const action = document.querySelector('[data-testid="event-purchase-action"]');
   assert.match(action.textContent, /Sign in to get a ticket/);
   await click(action);
   assert.equal(scenario.navigation.length, 2);
-  assert.match(decodeURIComponent(scenario.navigation[1]), /\/public\/events\/42/);
+  assert.equal(decodeURIComponent(scenario.navigation[1]), '/auth/login?returnTo=/e/42');
   assert.deepEqual(scenario.guestCheckouts, [], 'no guest checkout for a Sneaky Lynk event');
 });
 
@@ -624,16 +626,20 @@ test('a shared free RSVP Lynk opens its exact event and offers $0 admission, not
   assert.ok(scenario.resolvedIds.includes('42'));
   assert.equal(lynkCard().dataset.guestState, 'buy');
   assert.match(lynkCard().textContent, /No payment or subscription required/);
-  const acquire = button('Get a free ticket');
+  // Signed out, the card goes straight to sign-in and back to this exact
+  // link-only event; the ticket section offers the same.
+  assert.equal(button('Get a free ticket'), undefined, 'no buy action before sign-in');
+  const acquire = button('Sign in for a free ticket');
   assert.ok(acquire);
   await click(acquire);
-  assert.ok(scenario.scrolls.includes('event-tickets'));
+  assert.equal(decodeURIComponent(scenario.navigation.at(-1)), `/auth/login?returnTo=/events/${token}`);
   assert.match(document.querySelector('[data-testid="event-purchase-action"]').textContent, /Sign in for a free ticket/);
   await click(document.querySelector('[data-testid="event-purchase-action"]'));
   assert.equal(decodeURIComponent(scenario.navigation.at(-1)), `/auth/login?returnTo=/events/${token}`);
   scenario.navigation = [];
   assertNoPurchase();
-  assert.ok(button('Have a ticket? Sign in'));
+  assert.equal(lynkCard().querySelectorAll('[data-testid="event-lynk-sign-in"]').length, 1, 'one sign-in action serves buyers and holders');
+  assert.equal(button('Have a ticket? Sign in'), undefined);
 });
 
 test('events that are not ticketed Sneaky Lynk events keep the companion-Lynk card', async () => {
