@@ -67,7 +67,7 @@ function setup() {
 (async () => {
   const { state, uploadToServer } = setup();
   const { uploadLivePhotoPair } = load('packages/app/lib/media/live-photo-upload.ts');
-  const { createPublishTask } = load('packages/app/lib/posts/publish-task.ts', { './post-caption.ts': load('packages/app/lib/posts/post-caption.ts') });
+  const { createPublishTask } = load('packages/app/lib/posts/publish-task.ts', { './post-caption.ts': load('packages/app/lib/posts/post-caption.ts'), './post-link.ts': load('packages/app/lib/posts/post-link.ts') });
   const urls = [], originals = [], files = [];
   try {
     for (let index = 0; index < 10; index++) {

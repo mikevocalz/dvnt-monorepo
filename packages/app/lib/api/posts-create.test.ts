@@ -79,7 +79,7 @@ test("a text post sends one normalized link and uses the persisted value", async
 
 test("malformed links are refused before creating a post", async () => {
   const posts = loadPosts(async () => assert.fail("invalid link reached server"));
-  await assert.rejects(posts.createPost({ kind: "text", content: "fixture", linkUrl: "https://user:pass@example.invalid" }), /Enter one complete/);
+  await assert.rejects(posts.createPost({ kind: "text", content: "fixture", linkUrl: "https://user:pass@example.invalid" }), /Leave out any username or password/);
 });
 
 test("a regular post preserves both its prepared video and optional Link", async () => {

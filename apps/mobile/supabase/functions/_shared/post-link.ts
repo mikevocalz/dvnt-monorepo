@@ -1,5 +1,5 @@
 export const MAX_POST_LINK_LENGTH = 2048;
-export const POST_LINK_ERROR = "Enter one complete http:// or https:// link without sign-in details.";
+export const POST_LINK_ERROR = "Add one full link that starts with https:// or http://. Leave out any username or password.";
 
 export function parsePostLink(value: unknown): { valid: true; href: string | null } | { valid: false; error: string } {
   const invalid = { valid: false, error: POST_LINK_ERROR } as const;
