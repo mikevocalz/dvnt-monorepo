@@ -150,11 +150,17 @@ export function toClientComment(row: Record<string, unknown>): ClientComment {
   };
 }
 
-/** The author may delete their own message; otherwise room moderators only. */
+/**
+ * The author may delete their own message unless the host kicked or banned
+ * them; a removed member cannot erase what they posted. Otherwise room
+ * moderators only.
+ */
 export function mayDeleteComment(opts: {
   actorId: string;
   authorId: string;
   canModerate: boolean;
+  authorRemoved: boolean;
 }): boolean {
-  return opts.actorId === opts.authorId || opts.canModerate;
+  if (opts.canModerate) return true;
+  return opts.actorId === opts.authorId && !opts.authorRemoved;
 }
