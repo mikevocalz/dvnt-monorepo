@@ -170,6 +170,8 @@ import {
   resolveEventByPathSegment,
   slugResolvesOnlyToHiddenEvent,
 } from "@dvnt/app/lib/events/event-discovery";
+import { eventShareDecision } from "@dvnt/app/lib/events/event-share-action";
+import { MenuItem } from "./ui/event-menu-item.web";
 import {
   resolvePosterUrl,
   resolveRenderableMedia,
@@ -1048,21 +1050,18 @@ export function EventDetailScreen() {
         ? `https://maps.google.com/maps?q=${encodeURIComponent(e.location)}&z=14&output=embed`
         : null;
 
+  const shareDecision = eventShareDecision(e, { isHost, canEdit: mayEdit });
   const share = async () => {
     setMenuOpen(false);
-    // A private event has no shareable link: can_view_event refuses anyone
-    // without an event_invites row, so a copied URL opens a refusal for every
-    // recipient. The host shares by inviting guests instead.
-    if (e?.visibility === "private") {
-      if (isHost) {
-        setInviteOpen(true);
-      } else {
-        showToast(
-          "info",
-          "Private event",
-          "Only the host can invite guests to this event.",
-        );
-      }
+    // Recomputed at tap time: a scheduled event can go public while the page
+    // stays open, and the menu label alone must not decide the action.
+    const decision = eventShareDecision(e, { isHost, canEdit: mayEdit });
+    if (decision.kind === "invite") {
+      setInviteOpen(true);
+      return;
+    }
+    if (decision.notice) {
+      showToast("info", decision.notice.title, decision.notice.message);
       return;
     }
     // Canonical path, not the route we happen to be mounted on: this screen
@@ -1309,11 +1308,8 @@ export function EventDetailScreen() {
               <div className="absolute right-3 top-14 z-50 w-48 rounded-xl border border-white/12 bg-[#0b0d16] py-1 shadow-2xl">
                 <MenuItem
                   Icon={Share2}
-                  label={
-                    e?.visibility === "private" && isHost
-                      ? "Invite guests"
-                      : "Share event"
-                  }
+                  label={shareDecision.menuLabel}
+                  hint={shareDecision.menuHint}
                   onClick={share}
                 />
                 <ShareEventToStoryMenuItem event={e} onShared={() => setMenuOpen(false)} />
@@ -3086,29 +3082,5 @@ function TeaserRows({ kind }: { kind: "comment" | "avatar" }) {
         </div>
       ))}
     </div>
-  );
-}
-
-function MenuItem({
-  Icon,
-  label,
-  onClick,
-  destructive = false,
-}: {
-  Icon: typeof Share2;
-  label: string;
-  onClick: () => void;
-  destructive?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-white/5 ${
-        destructive ? "text-[#FC253A]" : "text-white"
-      }`}
-    >
-      <Icon size={16} color={destructive ? "#FC253A" : "#fff"} />
-      {label}
-    </button>
   );
 }

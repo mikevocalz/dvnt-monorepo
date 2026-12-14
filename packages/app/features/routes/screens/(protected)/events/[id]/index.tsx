@@ -50,6 +50,7 @@ import {
   EyeOff,
 } from "lucide-react-native";
 import { publicationBadge } from "@dvnt/app/lib/events/event-publication";
+import { eventShareDecision } from "@dvnt/app/lib/events/event-share-action";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Motion } from "@legendapp/motion";
@@ -1518,21 +1519,20 @@ function EventDetailScreenContent() {
   }, [eventData, router]);
 
   const handleShare = useCallback(async () => {
-    // A private event has no shareable link: can_view_event refuses anyone
-    // without an event_invites row, so a copied URL opens a refusal for every
-    // recipient. The only share that works is a guest-list invite — which the
-    // edge fn restricts to the owner/admin co-organizer, so a non-host invitee
-    // gets an explanation instead of a sheet that can only fail.
-    if (eventData?.visibility === "private") {
-      if (isHost) {
-        setShowShareSheet(true);
-      } else {
-        showToast(
-          "info",
-          "Private event",
-          "Only the host can invite guests to this event.",
-        );
-      }
+    // Decided at tap time, not from the menu label: a scheduled event can go
+    // public while the screen stays open. Private events share through
+    // invites; hidden and not-yet-public events explain why the link would
+    // not open instead of handing out one that lands on Not found.
+    const decision = eventShareDecision(eventData, {
+      isHost,
+      canEdit: mayEditEvent,
+    });
+    if (decision.kind === "invite") {
+      setShowShareSheet(true);
+      return;
+    }
+    if (decision.notice) {
+      showToast("info", decision.notice.title, decision.notice.message);
       return;
     }
     try {
@@ -1548,7 +1548,11 @@ function EventDetailScreenContent() {
       console.error("[EventDetail] Share error:", error);
       showToast("error", "Share Failed", "Unable to share event link.");
     }
-  }, [eventId, eventData?.title, eventData?.visibility, eventData?.shareSlug, showToast, setShowShareSheet, isHost]);
+  }, [eventId, eventData, showToast, setShowShareSheet, isHost, mayEditEvent]);
+  const shareDecision = eventShareDecision(eventData, {
+    isHost,
+    canEdit: mayEditEvent,
+  });
 
   const handleAddToCalendar = useCallback(async () => {
     if (!eventData) return;
@@ -3146,8 +3150,9 @@ function EventDetailScreenContent() {
         isLiked={isLiked}
         eventStatus={(eventData as any)?.status}
         shareLabel={
-          eventData?.visibility === "private" ? "Invite guests" : undefined
+          shareDecision.kind === "invite" ? shareDecision.menuLabel : undefined
         }
+        shareHint={shareDecision.menuHint}
         onShare={handleShare}
         onToggleLike={handleToggleLike}
         onAddToCalendar={handleAddToCalendar}
