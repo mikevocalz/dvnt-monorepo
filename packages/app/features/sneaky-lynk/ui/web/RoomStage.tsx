@@ -7,7 +7,7 @@ import { buildStageModel, layerRequests, pageText, videoIds, type StageModel } f
 import { EMPTY_SPEECH, nextChipSpeaker, nextMainSpeaker, recentSpeakerIds, recordSpeech, type SpeechState } from "../speech-hold";
 import { useRoomUIStore } from "../../stores/room-ui-store";
 import { useRoomViewStore, useViewPrefs } from "../../stores/room-view-store";
-import { StageTile, TILE_CONTROL_REVEAL, type Tile } from "./room-stage";
+import { STAGE_TOKEN_VARS, StageTile, TILE_CONTROL_REVEAL, type Tile } from "./room-stage";
 import { tileLabel } from "./tile-label";
 import { speakingIds, tilesToPeople } from "./stage-wiring";
 
@@ -251,7 +251,7 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
         // Leave vertical pan and pinch zoom to the browser. On a paged stage,
         // claiming horizontal drags prevents mobile browsers from cancelling
         // the pointer before the app can turn the page.
-        style={pages ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        style={pages ? { ...STAGE_TOKEN_VARS, touchAction: "pan-y pinch-zoom" } : STAGE_TOKEN_VARS}
         onPointerDown={(event) => {
           if (!pages || !event.isPrimary || event.pointerType === "mouse") return;
           if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
@@ -341,10 +341,10 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
                         requestAnimationFrame(() => stageRef.current?.focus({ preventScroll: true }));
                       }
                     }}
-                    className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactPin ? "w-11 text-[#379ED8]" : pinned ? "border border-[#379ED8]/50 bg-[#06070D]/90 px-2.5 text-[#379ED8]" : `border border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D] ${TILE_CONTROL_REVEAL}`}`}
+                    className={`flex h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--lynk-accent) ${compactPin ? "w-11 text-(--lynk-accent)" : pinned ? "border border-(--lynk-accent)/50 bg-(--lynk-ink)/90 px-2.5 text-(--lynk-accent)" : `border border-white/15 bg-(--lynk-ink)/80 text-white hover:bg-(--lynk-ink) ${TILE_CONTROL_REVEAL}`}`}
                   >
                     {compactPin ? (
-                      <span className="flex size-6 items-center justify-center rounded-md border border-[#379ED8]/50 bg-[#06070D]/90">
+                      <span className="flex size-6 items-center justify-center rounded-md border border-(--lynk-accent)/50 bg-(--lynk-ink)/90">
                         <Pin size={13} aria-hidden="true" />
                       </span>
                     ) : pinned ? <PinOff size={14} className="shrink-0" aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}

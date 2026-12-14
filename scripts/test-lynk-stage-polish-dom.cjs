@@ -224,6 +224,9 @@ const resolve = name => require.resolve(name, { paths: dependencyPaths });
     await act(async () => [...node.querySelectorAll('button')].find(b => b.getAttribute('aria-haspopup') === 'menu').click());
     await act(async () => [...node.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.trim() === 'Hosts').click());
     assert.equal(scroller().dataset.stageMode, 'stage');
+    // Rail controls colour from lib/theme/tokens.ts (color.cyan, color.ink).
+    assert.equal(scroller().style.getPropertyValue('--lynk-accent'), '#379ED8');
+    assert.equal(scroller().style.getPropertyValue('--lynk-ink'), '#06070D');
     assertTouchAffordance('guest-1', 'size-6');
     assertTouchAffordance('host', 'size-8');
     await click('Video controls for guest-1');

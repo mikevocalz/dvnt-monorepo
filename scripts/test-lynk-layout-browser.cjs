@@ -1546,6 +1546,8 @@ async function hostsRailCases(browser,url) {
         const hit=await unpin.boundingBox();
         assert.ok(hit.width===44&&hit.height===44,'pinned guest has a compact 44px hit target, not a large text badge');
         assert.equal(await unpin.getAttribute('aria-pressed'),'true');
+        // The accent resolves from the token variable through generated CSS.
+        assert.equal(await unpin.evaluate(el=>getComputedStyle(el).color),'rgb(55, 158, 216)','pinned mark uses color.cyan');
         await unpin.click();
         assert.equal(await guests[0].getAttribute('data-pinned'),null,'compact pin still unpins');
       }
