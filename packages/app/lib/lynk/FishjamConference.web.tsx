@@ -404,8 +404,9 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     stopDevices.current.microphone();
     // Even if mute and release are batched in one render, reacquire instead
     // of trying to reuse the track we just stopped. The lock gates capture.
-    setMicRetry((value) => value + 1);
-  }, []);
+    // A mic the guest left off has no track to replace.
+    if (micEnabled) setMicRetry((value) => value + 1);
+  }, [micEnabled]);
   const offlineRecovery = useRef<{ sawInterruption: boolean; onlineAt: number | null } | null>(null);
   const retryMedia = useCallback(() => {
     if (!alive.current || terminated.current || reauth.current) return;
