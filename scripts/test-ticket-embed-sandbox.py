@@ -5,6 +5,7 @@ Never writes raw API responses, card/client secrets, email or QR URLs to artifac
 Stripe test card reference: https://docs.stripe.com/testing#cards
 """
 import json, os, re, time, urllib.parse, urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from ticket_embed_sandbox_helpers import sandbox_buyer_email
 from playwright.sync_api import sync_playwright, expect
@@ -19,6 +20,7 @@ if os.environ.get('GITHUB_ACTIONS')=='true':print('::add-mask::'+email)
 production={'dvntapp.live','www.dvntapp.live','dvnt.live','www.dvnt.live'}
 assert re.fullmatch(r'(sk|rk)_test_[A-Za-z0-9]+',key),'Only a Stripe TEST key is permitted'
 assert re.fullmatch(r'[a-fA-F0-9-]{36}',embed_id),'A disposable embed ID is required'
+assert embed_id in Path(__file__).with_name('ticket-embed-sandbox-fixture.sql').read_text(),'TICKET_EMBED_SANDBOX_ID must be the embed kept on sale by ticket-embed-sandbox-fixture.sql'
 assert urllib.parse.urlparse(host_url).scheme=='https' and urllib.parse.urlparse(host_url).hostname not in production,'Never run acceptance on production'
 def stripe(method,path,params=None,idempotency_key=None):
     body=urllib.parse.urlencode(params).encode() if params is not None else None
@@ -76,6 +78,10 @@ with sync_playwright() as p:
         descriptor=json.loads(frame.locator('#dvnt-data').text_content())
         assert descriptor.get('testMode') is True,'Refusing to reserve live inventory: descriptor must confirm test mode'
         assert urllib.parse.urlparse(descriptor['siteOrigin']).hostname not in production,'Staging must use a non-production ticket platform'
+        # scripts/ticket-embed-sandbox-fixture.sql rolls this event 30 days ahead every day on the staging branch.
+        # A start date under a week away means that pg_cron job stopped; say so instead of failing at checkout.
+        days_left=(datetime.fromisoformat(descriptor['event']['startDate'].replace('Z','+00:00'))-datetime.now(timezone.utc)).days
+        assert days_left>=7,f'Sandbox fixture event starts in {days_left} days: the staging ticket-embed-sandbox-fixture cron job is not running'
         preview_hosts.add(urllib.parse.urlparse(descriptor['siteOrigin']).hostname)
         # The descriptor precedes the deferred widget script. Wait for tierChanged()
         # to populate quantity before filling attendee fields or clicking its button.
