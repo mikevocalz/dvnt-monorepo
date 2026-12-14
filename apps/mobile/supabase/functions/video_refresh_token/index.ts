@@ -198,8 +198,11 @@ Deno.serve(async (req) => {
       return errorResponse("forbidden", "You are banned from this room");
     }
 
-    if (room.media_transport === LYNK_RTC_TRANSPORT) {
-      return errorResponse("conflict", "Use DVNT web to join this room");
+    // Lynk peers are minted only by video_join_room, after admission and inside
+    // the seat lease (provisionLynkRtc); this covers legacy MoQ Lynks that still
+    // hold a fishjam_room_id. A reconnect rejoins there.
+    if (room.media_transport === LYNK_RTC_TRANSPORT || room.room_kind === "lynk") {
+      return errorResponse("conflict", "Rejoin this Lynk to reconnect");
     }
 
     // If currentJti provided, check it's not revoked
