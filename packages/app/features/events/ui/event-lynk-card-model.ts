@@ -7,6 +7,7 @@ import { EVENT_LYNK_HOST_NO_SHOW_GRACE_MIN, eventLynkStartsInLabel } from "../..
  */
 export interface EventLynkGuestContext {
   hasTicket: boolean;
+  freeAdmission?: boolean;
   /** Ownership is still loading: a holder must never be shown a buy action. */
   ticketUnknown: boolean;
   ticketLookupFailed?: boolean;
@@ -66,7 +67,9 @@ function guestPresentation(p: EventLynkCardProps, g: EventLynkGuestContext, now:
   });
   if (g.cancelled && g.hostNoShow) {
     return statement("no_show", "Event cancelled", "The host didn’t start this Lynk",
-      `The host didn’t start ${NO_SHOW_TERMS}, so the event was cancelled. ${g.hasTicket ? "Your ticket is" : "Tickets are"} refunded automatically.`);
+      g.freeAdmission
+        ? `The host didn’t start ${NO_SHOW_TERMS}, so the event was cancelled. You weren’t charged.`
+        : `The host didn’t start ${NO_SHOW_TERMS}, so the event was cancelled. ${g.hasTicket ? "Your ticket is" : "Tickets are"} refunded automatically.`);
   }
   if (g.cancelled) return statement("cancelled", "Event cancelled", "This event was cancelled", "This Lynk won’t open.");
   if (g.ended) return statement("ended", "Lynk ended", "This Lynk has ended", "The event is over.");
@@ -94,15 +97,17 @@ function guestPresentation(p: EventLynkCardProps, g: EventLynkGuestContext, now:
     return { guestState: "upcoming", badge: "You have a ticket", title: timing,
       description: "Your ticket is your seat. You can wait in the Lynk until the host starts.",
       action: p.isOpening ? "Opening Lynk…" : "Enter the waiting room", actionKind: "open",
-      guidance: `If the host doesn’t start ${NO_SHOW_TERMS}, the event is cancelled and your ticket is refunded automatically.`,
+      guidance: g.freeAdmission ? "Your ticket is free. Sign in with the account that holds it."
+        : `If the host doesn’t start ${NO_SHOW_TERMS}, the event is cancelled and your ticket is refunded automatically.`,
       when, secondaryAction: null, loading: false, liveBadge: false };
   }
   return { guestState: "buy", badge: g.live ? "Live now" : "Ticket required",
     title: g.live ? "The Lynk is live" : timing,
     description: g.live ? "Get a ticket to join now. Each ticket is a seat in the Lynk."
       : "Get a ticket to join. Each ticket is a seat in the Lynk.",
-    action: "Get a ticket", actionKind: "buy",
-    guidance: "You pay through this event. You don’t need a Sneaky Lynk subscription.",
+    action: g.freeAdmission ? "Get a free ticket" : "Get a ticket", actionKind: "buy",
+    guidance: g.freeAdmission ? "No payment or subscription required. Sign in before getting a ticket or joining."
+      : "You pay through this event. You don’t need a Sneaky Lynk subscription.",
     when: g.live ? null : when,
     secondaryAction: p.signedIn ? null : "Have a ticket? Sign in",
     loading: false, liveBadge: g.live };

@@ -107,6 +107,9 @@ verify_jwt = false
 [functions.video_change_role]
 verify_jwt = false
 
+[functions.lynk_audio_stage]
+verify_jwt = false
+
 [functions.video_mute_all]
 verify_jwt = false
 

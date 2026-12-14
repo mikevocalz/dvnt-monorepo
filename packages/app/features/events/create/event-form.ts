@@ -124,9 +124,9 @@ type InventoryDraft = Pick<
   "isOnline" | "attachLynkRoom" | "ticketingEnabled" | "maxAttendees" | "ticketTiers"
 >;
 
-/** A ticketed online event held in its Lynk room: every ticket is a seat in that room. */
+/** An online event held in its Lynk room: every admission uses a seat. */
 export function isSneakyLynkEventDraft(d: InventoryDraft): boolean {
-  return d.isOnline && d.attachLynkRoom && d.ticketingEnabled;
+  return d.isOnline && d.attachLynkRoom;
 }
 
 /** Quantity for the single default tier when the organizer leaves capacity blank. */
@@ -139,21 +139,45 @@ export function defaultTierQuantity(d: InventoryDraft): number {
  * guest pays and is turned away at a full room. Null when the draft is fine or
  * is not a Sneaky Lynk event.
  */
-export function sneakyLynkEventInventoryError(d: InventoryDraft): string | null {
-  if (!isSneakyLynkEventDraft(d)) return null;
-  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
+export function sneakyLynkEventInventoryError(
+  d: InventoryDraft,
+  guestLimit = SNEAKY_LYNK_EVENT_MAX_TICKETS,
+): string | null {
+  if (!isSneakyLynkEventDraft(d) || !d.ticketingEnabled) return null;
+  const limit = `A Sneaky Lynk event seats ${guestLimit + 1} people including you, so it can offer up to ${guestLimit} tickets.`;
+  const lower = `Lower the capacity to ${guestLimit} or fewer.`;
   const admission = d.ticketTiers.filter((tier) => (tier.category ?? "admission") === "admission");
   if (admission.length === 0) {
-    const flat = d.maxAttendees.trim() ? Number(d.maxAttendees) : defaultTierQuantity(d);
-    if (!Number.isInteger(flat) || flat <= 0) return `${limit} Enter a whole number of tickets.`;
-    return flat > SNEAKY_LYNK_EVENT_MAX_TICKETS ? `${limit} Lower the capacity to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.` : null;
+    if (d.ticketTiers.length > 0) return "Add an admission tier so guests can enter. Add-ons do not include entry.";
+    const capacity = d.maxAttendees.trim();
+    if (!capacity) return null;
+    const flat = Number(capacity);
+    if (!/^\d+$/.test(capacity) || !Number.isSafeInteger(flat) || flat <= 0) {
+      return `${limit} Enter a whole number of tickets.`;
+    }
+    return flat > guestLimit ? `${limit} ${lower}` : null;
   }
   if (admission.some((tier) => !Number.isInteger(tier.quantity) || tier.quantity! <= 0)) {
     return `${limit} Set a quantity on every ticket tier.`;
   }
   const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
-  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
-    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.`
+  return total > guestLimit
+    ? `${limit} Your tiers add up to ${total}; lower them to ${guestLimit} or fewer.`
+    : null;
+}
+
+/** Paid add-ons do not turn an otherwise free event into an expanded paid room. */
+export function hasPaidLynkAdmission(d: EventFormDraft): boolean {
+  if (!d.ticketingEnabled) return false;
+  return d.ticketTiers.length === 0
+    ? hasPaidTier(d)
+    : d.ticketTiers.some((tier) => (tier.category ?? "admission") === "admission" && tier.priceCents > 0);
+}
+
+/** The room API already applied the host subscription; reserve one seat for the host. */
+export function lynkGuestLimit(maxParticipants?: number): number | null {
+  return typeof maxParticipants === "number" && Number.isSafeInteger(maxParticipants) && maxParticipants >= 2
+    ? Math.min(SNEAKY_LYNK_EVENT_MAX_TICKETS, maxParticipants - 1)
     : null;
 }
 
@@ -309,7 +333,10 @@ export interface BuiltEventMedia {
 }
 
 export function buildEventInsert(d: EventFormDraft, media: BuiltEventMedia = {}) {
-  const maxAttendees = d.maxAttendees ? parseInt(d.maxAttendees, 10) : undefined;
+  const maxAttendees =
+    isSneakyLynkEventDraft(d) && !d.ticketingEnabled
+      ? undefined
+      : d.maxAttendees ? parseInt(d.maxAttendees, 10) : undefined;
   const price = d.ticketingEnabled ? parseFloat(d.ticketPrice) || 0 : 0;
   const schedule = resolveEventSchedule(d);
 

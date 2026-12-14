@@ -18,7 +18,7 @@ const MIGRATIONS = [
   '20261015031100_lynk_atomic_member_admission.sql',
   '20261107150000_event_lynk_atomic_admission_window.sql',
   '20261202220000_lynk_release_stale_seats.sql',
-  ...(process.env.LYNK_SEAT_BASELINE ? [] : ['20261210023309_lynk_seat_model.sql']),
+  ...(process.env.LYNK_SEAT_BASELINE ? [] : ['20261210023309_lynk_seat_model.sql', '20261211104706_lynk_audio_stage.sql']),
 ];
 const SCHEMA = `
   DO $$ BEGIN
@@ -26,7 +26,7 @@ const SCHEMA = `
   EXCEPTION WHEN duplicate_object THEN NULL; END $$;
   CREATE TABLE public.video_rooms (
     id serial PRIMARY KEY, uuid uuid NOT NULL DEFAULT gen_random_uuid(),
-    room_kind text NOT NULL DEFAULT 'lynk', status varchar DEFAULT 'open',
+    room_kind text NOT NULL DEFAULT 'lynk', has_video boolean DEFAULT true, status varchar DEFAULT 'open',
     max_participants integer DEFAULT 50, participant_count integer DEFAULT 0,
     created_at timestamptz DEFAULT now(), ends_at timestamptz
   );
@@ -35,7 +35,7 @@ const SCHEMA = `
   CREATE TABLE public.event_lynk_lifecycle (event_id integer, state text);
   CREATE TABLE public.video_room_members (
     id serial PRIMARY KEY, room_id integer NOT NULL, user_id text NOT NULL,
-    role varchar DEFAULT 'participant', status varchar DEFAULT 'active',
+    role varchar DEFAULT 'participant' CHECK(role IN ('host','co-host','moderator','speaker','participant')), status varchar DEFAULT 'active',
     joined_at timestamptz DEFAULT now(), left_at timestamptz, last_seen_at timestamptz,
     hand_raised boolean NOT NULL DEFAULT false, is_anonymous boolean NOT NULL DEFAULT false,
     anon_label text, UNIQUE (room_id, user_id)
@@ -411,4 +411,36 @@ test('concurrent accepts, joins and promotions (local Postgres)', { skip: !pgUrl
   } finally {
     await pool.end();
   }
+});
+
+if (!process.env.LYNK_SEAT_BASELINE) test("audio speakers keep the same seat and cannot grant or inherit co-host authority", async () => {
+  const h = await fixture();
+  try {
+    const room = await h.room();
+    const setSpeaker = async (id, actor, guest, allow) => (await h.db.query(
+      'select lynk_set_audio_speaker($1,$2,$3,$4) as result', [id, actor, guest, allow])).rows[0].result;
+    await h.admit(room, 'guest1', true);
+    await h.admit(room, 'guest2');
+    await h.admit(room, 'cohost');
+    assert.equal((await h.role(room,'cohost','co-host')).ok,true);
+    assert.equal((await setSpeaker(room,'host','guest1',true)).reason,'not_audio_room');
+    await h.db.query('update video_rooms set has_video=false where id=$1', [room]);
+    assert.equal((await h.admit(room, 'guest1')).memberRole, 'participant');
+    const before = await h.seats(room);
+    await h.db.query("update video_room_members set hand_raised=true where room_id=$1 and user_id='guest1'", [room]);
+    assert.deepEqual(await setSpeaker(room,'host','guest1',true),
+      {ok:true,changed:true,oldRole:'participant',newRole:'speaker'});
+    assert.equal((await h.admit(room,'guest1',true)).memberRole,'speaker','reconnect retains the host grant');
+    assert.deepEqual((await h.db.query("select role, hand_raised, is_anonymous from video_room_members where user_id='guest1'")).rows[0],
+      {role:'speaker',hand_raised:false,is_anonymous:true});
+    assert.equal((await setSpeaker(room,'host','guest1',true)).changed,false);
+    assert.equal((await setSpeaker(room,'host','cohost',false)).reason,'not_stage_guest');
+    assert.equal((await setSpeaker(room,'host','guest2',true)).newRole,'speaker','independent of other speakers and the co-host seat');
+    assert.equal((await setSpeaker(room,'host','guest1',false)).newRole,'participant');
+    assert.equal((await h.admit(room,'guest1',true)).memberRole,'participant','reconnect after demotion remains in audience');
+    assert.deepEqual(await h.seats(room),before);
+    assert.equal((await h.db.query("select has_function_privilege('authenticated','public.lynk_set_audio_speaker(integer,text,text,boolean)','EXECUTE') as allowed")).rows[0].allowed,false);
+    await h.db.query("update video_rooms set ends_at=now()-interval '1 second' where id=$1", [room]);
+    assert.equal((await setSpeaker(room,'host','guest1',true)).reason,'room_ended');
+  } finally { await h.db.close(); }
 });

@@ -218,9 +218,13 @@ export const videoApi = {
   async changeRole(params: {
     roomId: string;
     targetUserId: string;
-    newRole: "co-host" | "participant";
+    newRole: "co-host" | "participant" | "speaker" | "listener";
   }, options?: { isCurrent?: () => boolean }): Promise<ApiResponse<{ changed: boolean; role: string }>> {
-    return callEdgeFunction("video_change_role", params, options);
+    // The audio stage does not deploy or replace the video co-host endpoint.
+    const endpoint = params.newRole === "speaker" || params.newRole === "listener"
+      ? "lynk_audio_stage"
+      : "video_change_role";
+    return callEdgeFunction(endpoint, params, options);
   },
 
   /**

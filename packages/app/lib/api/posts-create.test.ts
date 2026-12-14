@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
+import { parsePostLink } from "../posts/post-link.ts";
 
 const source = readFileSync(new URL("./posts.ts", import.meta.url), "utf8");
 const compiled = stripTypeScriptTypes(source)
@@ -27,6 +28,7 @@ function loadPosts(invoke: Invoke) {
     supabase: { functions: { invoke } },
     requireBetterAuthToken: async () => "fixture-token",
     validatePostCaption: () => ({ valid: true }),
+    parsePostLink,
     resolveTextPostPresentation: () => ({ textSlides: [], caption: "fixture" }),
     normalizeTextPostTheme: () => "default",
     describeFunctionError: async (value: unknown) => value,
@@ -48,6 +50,7 @@ for (const input of [
       assert.equal(options.body.operationId, "fixture-operation");
       assert.equal(options.body.expectedAuthorId, "fixture-owner");
       assert.equal(options.body.firstPostEventId, 12);
+      assert.equal("linkUrl" in options.body, false);
       assert.equal(options.body.kind, input.kind);
       assert.equal(options.body.isNSFW, input.isNSFW);
       return { data: { ok: true, data: { post: { id: "fixture-post" } } } };
@@ -63,4 +66,30 @@ test("the same native-compatible request preserves a server refusal", async () =
     error: { status: 403, message: "Verify your ID to continue." },
   }));
   await assert.rejects(posts.createPost({ kind: "text", content: "fixture" }), /Verify your ID to continue/);
+});
+
+test("a text post sends one normalized link and uses the persisted value", async () => {
+  const posts = loadPosts(async (_name, { body }) => {
+    assert.equal(body.linkUrl, "https://example.invalid/news");
+    return { data: { ok: true, data: { post: { id: "fixture-post", linkUrl: body.linkUrl } } } };
+  });
+  const result = await posts.createPost({ kind: "text", content: "fixture", operationId: "post-fixture", linkUrl: " HTTPS://Example.invalid/news " });
+  assert.equal(result.linkUrl, "https://example.invalid/news");
+});
+
+test("malformed links are refused before creating a post", async () => {
+  const posts = loadPosts(async () => assert.fail("invalid link reached server"));
+  await assert.rejects(posts.createPost({ kind: "text", content: "fixture", linkUrl: "https://user:pass@example.invalid" }), /Enter one complete/);
+});
+
+test("a regular post preserves both its prepared video and optional Link", async () => {
+  const clip = { type: "video", url: "https://example.invalid/regular-60s.mp4" };
+  const posts = loadPosts(async (_name, { body }) => {
+    assert.deepEqual(body.media, [clip]);
+    assert.equal(body.linkUrl, "https://example.invalid/news");
+    return { data: { ok: true, data: { post: { id: "video-link-post", linkUrl: body.linkUrl, media: body.media } } } };
+  });
+  const post = await posts.createPost({ kind: "media", content: "Regular video", media: [clip], linkUrl: "https://example.invalid/news" });
+  assert.equal(post.linkUrl, "https://example.invalid/news");
+  assert.equal(post.media[0].url, clip.url);
 });

@@ -6,7 +6,7 @@
  */
 import {
   ALLOWED_VIDEO_MIMES,
-  MAX_VIDEO_DURATION_SEC,
+  videoDurationLimitForKind,
   sizeLimitForKind,
 } from "./upload-policy.ts";
 
@@ -21,7 +21,7 @@ export type VideoPickInput = {
   durationSec?: number | null;
   /**
    * Native encodes an oversized clip down to the budget before upload, so size
-   * is not a reason to refuse the pick there. Web uploads the file as picked.
+   * is not a reason to refuse the pick there. Only opt in for a surface with a preparation path.
    */
   canReencode?: boolean;
   /**
@@ -81,12 +81,13 @@ export function validateVideoPick(input: VideoPickInput): VideoPickResult {
   // not refused over a fraction the member cannot see. Unknown length passes
   // and the server reads it.
   const duration = input.durationSec;
-  if (duration != null && Number.isFinite(duration) && Math.round(duration) > MAX_VIDEO_DURATION_SEC) {
+  const maxSeconds = videoDurationLimitForKind(input.kind);
+  if (duration != null && Number.isFinite(duration) && Math.round(duration) > maxSeconds) {
     return {
       ok: false,
       reason: "duration",
       title: "Video too long",
-      message: `That video is ${Math.round(duration)}s long. Videos can be up to ${MAX_VIDEO_DURATION_SEC}s.`,
+      message: `That video is ${Math.round(duration)}s long. Videos can be up to ${maxSeconds}s.`,
     };
   }
 
@@ -107,7 +108,7 @@ export function validateVideoPick(input: VideoPickInput): VideoPickResult {
 
 /** One line for the composer, e.g. "Video up to 60s, 25MB, MP4 or MOV". */
 export function videoLimitsLabel(kind: string): string {
-  return `Video up to ${MAX_VIDEO_DURATION_SEC}s, ${wholeMb(sizeLimitForKind(kind))}MB, MP4 or MOV`;
+  return `Video up to ${videoDurationLimitForKind(kind)}s, ${wholeMb(sizeLimitForKind(kind))}MB, MP4 or MOV`;
 }
 
 const FALLBACK = "Media upload failed. Try again.";

@@ -436,6 +436,20 @@ Deno.serve(async (req) => {
         return errorResponse("conflict", "This Lynk has ended", { reason: "room_ended" });
       }
 
+      // Audio-only rooms admit verified profiles only. Refuse the request
+      // rather than exposing the profile of someone who chose anonymity.
+      const namedAudioRoom = room.room_kind === "lynk" && room.has_video === false;
+      if (namedAudioRoom && anonymous) {
+        return errorResponse("forbidden", "Audio Lynks require joining with your verified profile.", {
+          reason: "audio_profile_required",
+        });
+      }
+      if (namedAudioRoom && existingMember?.status === "active" && existingMember.is_anonymous === true) {
+        return errorResponse("forbidden", "Leave your previous anonymous session before joining with your profile.", {
+          reason: "audio_existing_alias",
+        });
+      }
+
       // Capacity, membership and anonymous identity are ONE database
       // transaction. The old count → insert → recount flow permitted two
       // concurrent joins to claim the last seat and reuse "Anon N".
@@ -478,6 +492,14 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Recheck the locked admission result: a legacy alias may have
+      // become active after the initial membership read. Don't mint media
+      // or rewrite identity on behalf of the member.
+      if (namedAudioRoom && admittedMember.isAnonymous === true) {
+        return errorResponse("forbidden", "Leave your previous anonymous session before joining with your profile.", {
+          reason: "audio_existing_alias",
+        });
+      }
       memberRole = admittedMember.memberRole || "participant";
       anonymous = admittedMember.isAnonymous === true;
       anonLabel = anonymous ? normalizeAnonLabel(admittedMember.anonLabel) : null;

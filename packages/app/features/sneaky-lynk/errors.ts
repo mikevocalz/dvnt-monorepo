@@ -182,7 +182,13 @@ export function classifySneakyLynkError(
   if (code === "forbidden") {
     let title = "You can't join this room";
     let body = "Your account doesn't have access to this Lynk right now. Check your account status or contact the host.";
-    if (detailReason === "invite_only") {
+    if (detailReason === "audio_profile_required") {
+      title = "Join with your profile";
+      body = "Audio Lynks require a verified profile. Reopen this room and choose Join Audio Lynk.";
+    } else if (detailReason === "audio_existing_alias") {
+      title = "Leave your previous session";
+      body = "Leave your previous anonymous session before joining with your profile. Your previous session won't reveal your identity.";
+    } else if (detailReason === "invite_only") {
       title = "This Lynk is invite-only";
       body = "A shared link doesn't grant access to a private room. Ask the host to invite your account.";
     } else if (detailReason === "event_ticket_required") {
