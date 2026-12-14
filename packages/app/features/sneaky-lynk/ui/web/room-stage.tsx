@@ -69,7 +69,7 @@ export const TILE_CONTROL_REVEAL =
  * such as `text-(--lynk-accent)` read `lib/theme/tokens.ts`, not a copied hex. */
 export const STAGE_TOKEN_VARS = { "--lynk-accent": color.cyan, "--lynk-ink": color.ink } as CSSProperties;
 
-export const TILE_CONTROL_SURFACE ="border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
+export const TILE_CONTROL_SURFACE = "border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
 
 export const REACTION_EMOJIS = ["❤️", "🔥", "👏", "😮", "😂", "🙌"];
 
