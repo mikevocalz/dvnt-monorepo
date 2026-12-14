@@ -12,12 +12,17 @@ const boundaries={
     export const update=patch=>{Object.assign(state,patch);revision++;for(const fn of listeners)fn()};
     window.fixture={navigations:[],roomServiceCalls:[],update,go:(path,patch={})=>{history.replaceState({},'',path);update({path:location.pathname,...patch})}};
     export const unexpectedRoomService=name=>{window.fixture.roomServiceCalls.push(name);throw new Error('Room-only service invoked on an event route: '+name)};
-    export const router={replace:path=>{window.fixture.navigations.push(path);history.replaceState({},'',path);update({path:location.pathname,publicRoute:location.pathname.startsWith('/public/events/')})}};`,
+    export const router={replace:path=>{window.fixture.navigations.push(path);history.replaceState({},'',path);update({path:location.pathname,publicRoute:location.pathname.startsWith('/public/events/')||location.pathname.startsWith('/events/')||location.pathname==='/auth/login'})}};`,
   'solito/navigation':`import {useValue,router} from 'route-fixture';export const usePathname=()=>useValue(s=>s.path);export const useRouter=()=>router;`,
   '@dvnt/app/lib/stores/auth-store':`import {useValue,state,unexpectedRoomService} from 'route-fixture';
     const snapshot=()=>({isAuthenticated:state.authenticated,_hasHydrated:state.hydrated,authStatus:state.authStatus,user:state.authenticated?{id:'fixture-member',authId:'fixture-auth'}:null});
     export const useAuthStore=Object.assign(select=>useValue(()=>select(snapshot())),{getState:snapshot,subscribe:()=>unexpectedRoomService('auth.subscribe')});`,
   '@dvnt/app/lib/auth-client':`import {unexpectedRoomService} from 'route-fixture';export const getSession=()=>unexpectedRoomService('getSession');export const resumeAuthSession=()=>unexpectedRoomService('resumeAuthSession');`,
+  '@dvnt/app/lib/api/events':`export const eventsApi={getLynkEventDoor:async(id,owner,current)=>{
+    window.fixture.doorLookups=(window.fixture.doorLookups||[]).concat({id,owner});
+    if(window.fixture.delayDoor)await new Promise(r=>{window.fixture.resolveDoor=r});
+    return current()?window.fixture.door:null;
+  }};`,
   '@dvnt/app/lib/api/privileged':`import {unexpectedRoomService} from 'route-fixture';export const syncAuthUser=()=>unexpectedRoomService('syncAuthUser');`,
   '@dvnt/app/lib/auth/hydrate-auth-profile':`import {unexpectedRoomService} from 'route-fixture';export const hydrateAuthProfile=()=>unexpectedRoomService('hydrateAuthProfile');`,
   '@dvnt/app/lib/auth/continuation-guard':`import {unexpectedRoomService} from 'route-fixture';export const captureAuthContinuation=()=>unexpectedRoomService('captureAuthContinuation');`,
@@ -27,7 +32,7 @@ const boundaries={
 };
 (async()=>{
  const built=await esbuild.build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {useValue,update} from 'route-fixture';import {WebAppShell} from './packages/app/components/web-app-shell.web';
-   function Fixture(){const s=useValue(s=>({...s}));return <><button onClick={()=>update({hydrated:true})}>Finish guest hydration</button><output id="path">{s.path}</output><WebAppShell requireAuth={!s.publicRoute}><h1>Fixture event route</h1></WebAppShell></>}
+   function Fixture(){const s=useValue(s=>({...s}));return <><button onClick={()=>update({hydrated:true})}>Finish guest hydration</button><output id="path">{s.path}</output><WebAppShell requireAuth={!s.publicRoute}><h1 data-fixture-event>Fixture event route</h1></WebAppShell></>}
    createRoot(document.getElementById('root')).render(<Fixture/>);`,resolveDir:ROOT,loader:'tsx'},
    bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},
    nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),define:{'process.env.NODE_ENV':'"test"'},
@@ -51,7 +56,7 @@ const boundaries={
      dom.window.eval(built.outputFiles[0].text);evaluate=async(fn,arg)=>dom.window.eval(`(${fn.toString()})(${JSON.stringify(arg)})`);
    }else{
      let chromium;try{({chromium}=require('playwright'))}catch{({chromium}=require('@playwright/test'))}
-     browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage();
+     browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage();
      await page.goto(origin+'/feed/events/82?ref=HOST10&promo=SAVE10');evaluate=(fn,arg)=>page.evaluate(fn,arg);
    }
    const wait=async(fn)=>{const start=Date.now();while(!await evaluate(fn)){if(Date.now()-start>5000)throw Error('Fixture timeout: '+fn);await new Promise(r=>setTimeout(r,5))}};
@@ -86,6 +91,30 @@ const boundaries={
    await update({authenticated:false});await wait(()=>location.pathname==='/public/events/82');
    assert.equal(await current(),'/public/events/82?promo=KEEP');
    await assertNoRoomServices('logout preserves public event');
+   // This is the actual signed-out app shell, not a standalone router mock:
+   // the room child must remain unmounted until access can be evaluated.
+   const roomId='00000000-0000-4000-8000-000000000042';
+   const linked='/feed/sneaky-lynk/room/'+roomId;
+   const token='/events/aa11bb22cc33dd44ee55ff6677889900';
+   await evaluate(path=>{window.fixture.door={path,needsTicket:true};window.fixture.delayDoor=true},token);
+   await go(linked,{publicRoute:false,authStatus:'unauthenticated'});
+   await wait(()=>typeof window.fixture.resolveDoor==='function');
+   assert.equal(await evaluate(()=>!!document.querySelector('h1[data-fixture-event]')),false,'the protected room child is never mounted');
+   await evaluate(()=>{window.fixture.delayDoor=false;window.fixture.resolveDoor()});
+   await wait(()=>location.pathname.startsWith('/events/'));assert.equal(await current(),token);
+   assert.deepEqual(await evaluate(()=>window.fixture.doorLookups),[{id:roomId,owner:''}]);
+   await evaluate(()=>{window.fixture.door=null});
+   await go(linked,{publicRoute:false,authStatus:'unauthenticated'});
+   await wait(()=>location.pathname==='/auth/login');
+   assert.equal(await current(),'/auth/login?returnTo='+encodeURIComponent(linked),'standalone/private room retains exact sign-in return');
+   await evaluate(()=>{window.fixture.delayDoor=true;window.fixture.resolveDoor=null});
+   await go(linked,{publicRoute:false,authStatus:'unauthenticated'});
+   await wait(()=>typeof window.fixture.resolveDoor==='function');
+   await go('/events/elsewhere',{publicRoute:true});
+   await evaluate(path=>{window.fixture.door={path,needsTicket:true};window.fixture.resolveDoor()},token);
+   await new Promise(r=>setTimeout(r,40));
+   assert.equal(await current(),'/events/elsewhere','a late door lookup must not reroute a new visit');
+   console.log('PASS real signed-out room shell: exact ticket page, private/standalone login fallback, no room mount, no stale redirect');
    console.log(`PASS: actual WebAppShell ${process.argv.includes('--dom')?'ReactDOM/jsdom':'Chromium'} hydration, legacy event recovery, query safety, new event navigation, member gates, logout and zero room-bootstrap services.`);
  }finally{await browser?.close();dom?.window.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(error=>{console.error(error);process.exitCode=1});

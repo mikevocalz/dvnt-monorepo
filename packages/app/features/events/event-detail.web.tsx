@@ -833,10 +833,15 @@ export function EventDetailScreen() {
   });
   const openEventLynk = lynkEntry.open;
 
-  // A ticketed Sneaky Lynk event: the ticket is the pass, so the card shows the
-  // guest their ticket, the start and whether the room is live. Every other
-  // event keeps the card it had.
-  const lynkGuestCard = !!e?.lynkRoomId && !mayHostLynk && isSneakyLynkEvent(e) && e.ticketingEnabled === true;
+  // RSVP Lynks issue a real $0 admission ticket. An invitation to a private
+  // event opens its event page, but does not replace that ticket.
+  const lynkAdmissionTiers = (ticketTypesQuery.data ?? e?.ticketTiers ?? [])
+    .filter((tier: { category?: string; is_active?: boolean }) =>
+      (tier.category ?? "admission") === "admission" && tier.is_active !== false);
+  const hasFreeLynkAdmission = Number(e?.price) === 0 && lynkAdmissionTiers.length > 0
+    && lynkAdmissionTiers.every((tier: Parameters<typeof tierDisplayPriceCents>[0]) => tierDisplayPriceCents(tier) === 0);
+  const lynkGuestCard = !!e?.lynkRoomId && !mayHostLynk && isSneakyLynkEvent(e)
+    && (e.ticketingEnabled === true || hasFreeLynkAdmission);
   const lynkStartsAt: string | null = e?.fullDate || null;
   const lynkLive = useEventLynkLive(e?.lynkRoomId, {
     enabled: lynkGuestCard && e?.status !== "cancelled" && !eventEnded(e),
@@ -952,6 +957,12 @@ export function EventDetailScreen() {
     void ticketTypesQuery.refetch();
   };
   const openGuestPurchase = (selectedId?: string) => {
+    if (isSneakyLynkEvent(e)) {
+      router.push(loginPathWithReturn(eventSharePath({
+        id: e.id, visibility: e.visibility, shareSlug: e.shareSlug,
+      })));
+      return;
+    }
     const purchase = resolveGuestPurchase({
       ...guestPurchaseInput,
       selectedTierId: selectedId,
@@ -1819,7 +1830,7 @@ export function EventDetailScreen() {
                 {isAuthenticated && isFreeRsvp ? <div className="mt-4"><CheckoutPhoneField /></div> : null}
                 <button
                   onClick={() => {
-                    // Public events, logged out → guest flow, NEVER /login.
+                    // Lynks are member-only; ordinary events retain guest checkout.
                     if (!isAuthenticated) {
                       openGuestPurchase(isFreeRsvp ? undefined : selectedCheckoutTier?.id);
                       return;
@@ -1848,7 +1859,9 @@ export function EventDetailScreen() {
                   data-testid="event-purchase-action"
                   className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
                 >
-                  {isFreeRsvp
+                  {!isAuthenticated && isSneakyLynkEvent(e)
+                    ? hasFreeLynkAdmission ? "Sign in for a free ticket" : "Sign in to get a ticket"
+                    : isFreeRsvp
                     ? "RSVP"
                     : !selectedCheckoutTier
                       ? "Select an available ticket"
@@ -1966,6 +1979,7 @@ export function EventDetailScreen() {
                 isOpening={lynkEntry.isOpening}
                 guest={lynkGuestCard ? {
                   hasTicket: hasAdmissionTicket,
+                  freeAdmission: hasFreeLynkAdmission,
                   ticketUnknown: !hasAdmissionTicket && (ticketsPending || identityPending || (ticketsFailed && ticketsFetching)),
                   ticketLookupFailed: ticketsFailed,
                   startsAt: lynkStartsAt,

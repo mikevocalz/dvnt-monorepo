@@ -38,7 +38,7 @@ function safeClientPayload(input: unknown): Record<string, unknown> | null {
   const allowed = [
     "title","description","location","locationData","eventImages","tags",
     "eventDate","endDate","ticketPrice","maxAttendees","youtubeUrl",
-    "attachLynkRoom","showAttendees","hideAttendees","ticketingEnabled","visibility","ageRestriction",
+    "attachLynkRoom","eventLynkAudioOnly","showAttendees","hideAttendees","ticketingEnabled","visibility","ageRestriction",
     "isOnline","dressCode","doorPolicy","lineup","perks","ticketTiers",
     "addons","coOrganizers","guests","flyerImage","flyerMediaType","flyerFallbackImage",
     "eventType","disclaimers","isNsfw","currentStep","scheduleNeedsReview",
@@ -46,6 +46,8 @@ function safeClientPayload(input: unknown): Record<string, unknown> | null {
   ];
   const out: Record<string, unknown> = {};
   for (const key of allowed) if (key in raw) out[key] = raw[key];
+
+  out.eventLynkAudioOnly = out.eventLynkAudioOnly === true;
 
   // Cross-device drafts can only retain hosted media. Device/browser local
   // URIs remain in the existing local MMKV draft and are intentionally omitted.
@@ -327,6 +329,7 @@ async function duplicatePayload(db: any, authId: string, eventId: number) {
     maxAttendees: event.max_attendees == null ? "" : String(event.max_attendees),
     youtubeUrl: event.youtube_video_url || "",
     attachLynkRoom: false,
+    eventLynkAudioOnly: false,
     // A duplicated event is new: never silently copy attendance disclosure.
     showAttendees: false,
     hideAttendees: event.hide_attendees === true,

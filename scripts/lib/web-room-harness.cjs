@@ -58,8 +58,9 @@ const fixture = `
     localStream:null, localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0,
     goLive:async()=>{}, end:noop, retryCapture:noop, retryMedia:noop, attachCanvas:noop,
     registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop, pauseMicForHost:noop };
-  export function FishjamConference({ grant, canPublish, onMedia }) {
+  export function FishjamConference({ grant, canPublish, onMedia, refreshGrant, authorizedPeerIds }) {
     const state = useMedia();
+    f.refreshMedia = refreshGrant; f.authorizedPeerIds = authorizedPeerIds;
     f.broadcastArgs = { roomId: grant.roomId.replace(/^fj-/, ''), canPublish };
     useEffect(() => { onMedia?.({ ...state, ...mediaActions, remote: new Map(), viewerCount: 0,
       registerLocalPresentation: () => noop }); }, [state, onMedia]);
@@ -71,7 +72,7 @@ const fixture = `
     subscribeToMembers:(roomId, _change, options) => { f.memberSubscriptions++; f.membersRoom=roomId; f.membersSync=options.onSync; f.membersError=options.onError; return () => { f.membersSync=null; f.membersError=null; }; },
     subscribeToRoomEvents:(_room, _user, callback) => { f.roomEvent=callback; return () => { f.roomEvent=null; }; },
     muteAll:async()=>({ok:true}), unmuteAll:async()=>({ok:true}), mutePeer:async()=>({ok:true}), unmutePeer:async()=>({ok:true}),
-    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async()=>({ok:true}),
+    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async params=>{call("changeRole", params);return {ok:true}},
   };
   f.deliverMembers = rows => f.membersSync?.(rows);
   f.failMembers = () => f.membersError?.(new Error('fixture roster unavailable'));
@@ -83,12 +84,12 @@ const fixture = `
   export const sneakyLynkApi = {
     getRoomById:(id, options) => { f.lookups.push({ id, options }); call('getRoomById', id);
       if (f.deferLookup) return new Promise((resolve, reject) => f.pendingLookups.push({ resolve, reject }));
-      return Promise.resolve(f.lookupRoom); },
+      return Promise.resolve(f.privateRoomReadDenied ? null : f.lookupRoom); },
     joinRoom:(id, anonymous, options) => { f.joins.push({ id, anonymous, options }); call('joinRoom', id, anonymous);
       if (f.deferJoin) return new Promise(resolve => f.pendingJoins.push(resolve));
       return Promise.resolve(f.joinResult ?? admitted()); },
     leaveRoom:(id, options)=>{ call('leaveRoom', id); return f.deferLeave ? new Promise(resolve => { f.finishLeave = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); }, endRoom:()=>{ call('endRoom'); return f.deferEnd ? new Promise(resolve => { f.finishEnd = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); },
-    toggleHand:async()=>({ok:true}),
+    toggleHand:async (...args)=>{call("toggleHand", ...args);return {ok:true}},
   };
   f.admitted = admitted;
   export const getRoomEntryIdentity = async () => f.identity;
@@ -109,7 +110,7 @@ const boundaries = new Map([
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:null},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify.push(callback);else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
-  ['@dvnt/app/lib/api/events', `export const eventsApi={getEventByLynkRoom:async()=>null};`],
+  ['@dvnt/app/lib/api/events', `import {f} from 'fixture';export const eventsApi={getLynkEventDoor:async(id,actor,current)=>{f.calls.push(['eventDoor',id,actor]);if(f.deferDoor)await new Promise(resolve=>{f.finishDoor=resolve});return current()?f.eventDoor??null:null},getLynkEventRoomPreview:async(id,actor,current)=>{f.calls.push(['eventPreview',id,actor]);return current()?f.eventPreview??null:null},getEventByLynkRoom:async()=>null};`],
   ['@dvnt/observability', `export const addSentryBreadcrumb=()=>{};`],
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   // The real boundary renders; this wrapper only records the props the room passes.

@@ -20,6 +20,7 @@ import { useFirstPostOfferStore } from "@dvnt/app/lib/stores/first-post-offer-st
 import { publishMediaFile } from "@dvnt/app/lib/media/live-photo-original";
 import { friendlyUploadError } from "@dvnt/app/lib/media/video-pick-policy";
 
+import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { validatePostCaption } from "@dvnt/app/lib/posts/post-caption";
 
 type Draft = ReturnType<typeof useCreatePostStore.getState>;
@@ -143,6 +144,8 @@ export function usePublishPost() {
     if (!ownerId) throw new Error("Please sign in before sharing a post.");
     const isText = draft.postKind === "text";
     const mediaCaption = draft.caption;
+    const link = parsePostLink(draft.linkUrl);
+    if (!link.valid) throw new Error(link.error);
     if (!isText) {
       const validation = validatePostCaption(mediaCaption);
       if (!validation.valid) throw new Error(validation.error);
@@ -161,6 +164,7 @@ export function usePublishPost() {
       operationId: `post-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
       postKind: isText ? "text" : "media",
       content: isText ? slides[0] : mediaCaption,
+      ...(link.href ? { linkUrl: link.href } : {}),
       slides: isText ? slides : [],
       textTheme: draft.textTheme,
       location: draft.location,
