@@ -54,6 +54,18 @@ test("someone who can speak gets the microphone in the main slot, labelled with 
   assert.equal(audioDock({ ...base, isMicOn: false, hostMuteLocked: true }).primary.label, "Muted by host");
 });
 
+test("a host-held mic says whether it resumes and offers Stay off", () => {
+  const paused = audioDock({ ...base, isMicOn: false, micRequested: true, hostMuteLocked: true }).primary;
+  assert.equal(paused.kind, "mic");
+  assert.equal(paused.status, "Paused by host");
+  assert.equal(paused.label, "Stay off");
+  assert.equal(paused.hint, "Tap to stay off");
+  assert.equal(paused.pressed, false, "a paused mic is not sending");
+  const off = audioDock({ ...base, isMicOn: false, micRequested: false, hostMuteLocked: true }).primary;
+  assert.equal(off.status, "Muted by host");
+  assert.equal(off.hint, "Wait for the host");
+});
+
 test("pending capture does not claim that an audio mic is already sending", () => {
   const primary = audioDock({ ...base, isMicOn: false, micRequested: true }).primary;
   assert.equal(primary.status, "Opening microphone…");
