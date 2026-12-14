@@ -19,4 +19,3 @@
  */
 
 export { LandingScreen } from "./landing/LandingScreen.web";
-export { default as LynkRoomWebScreen } from "./(protected)/lynk/[roomId]/web";

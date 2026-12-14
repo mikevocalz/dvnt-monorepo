@@ -99,7 +99,7 @@ test("waiting time reads in minutes, then hours", () => {
 });
 
 test("every Lynk path that hosts, joins or re-mints a token refuses a blocked verified-admission verdict", async () => {
-  for (const fn of ["video_create_room", "video_join_room", "video_refresh_token", "lynk-moq-token", "lynk-livestream-token"]) {
+  for (const fn of ["video_create_room", "video_join_room", "video_refresh_token"]) {
     for (const verdict of ["blocked", "allowed"] as const) {
       const asked: string[] = [];
       const touched: string[] = [];

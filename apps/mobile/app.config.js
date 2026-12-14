@@ -508,10 +508,6 @@ export default {
       // expo-build-properties' forceStaticLinking is a no-op when RN builds
       // from source (see the plugin header for the receipts).
       "./plugins/with-static-pods",
-      // Binary SPM xcframeworks (MoqFFI) get their signature collected once
-      // per consuming context; archive assembly flattens them and collides.
-      // Late app-target phase prunes the per-pod duplicates.
-      "./plugins/with-dedupe-xcframework-signatures",
       // Must run so its post_install pass lands in the generated Podfile.
       ["./plugins/with-ios-deployment-target", { target: "17.0" }],
       [
@@ -519,29 +515,11 @@ export default {
         {
           ios: {
             deploymentTarget: "17.0",
-            // PROBE (ws3a): does this app link dynamically at all?
-            //
-            // `react-native-moq` is only ever built by upstream under dynamic
-            // linkage — example/ios/Podfile line 2 is
-            // `ENV['USE_FRAMEWORKS'] = 'dynamic'`, set before anything else
-            // loads. The README documents plain `npm install` + `pod install`
-            // and never mentions linkage, which is why two nights of static
-            // builds produced bugs with no upstream issue to match:
-            //   - `MoQ/MoQ-Swift.h` not found — that umbrella header only
-            //     exists when the pod is a framework.
-            //   - duplicate `MoqFFI.xcframework-ios.signature` at archive —
-            //     with no dynamic framework owning the SPM binary xcframework,
-            //     more than one of our four targets embeds it.
-            // react-native/scripts/cocoapods/spm.rb says it outright: SPM +
-            // static linking "might cause linker errors. Consider using
-            // USE_FRAMEWORKS=dynamic".
-            //
-            // MoQ stays UNINSTALLED for this probe. The only question here is
-            // what the other ~494 Podfile.lock entries do under dynamic
-            // linkage across four targets. Pods shipping prebuilt static
-            // archives are the expected casualties (upstream's own example
-            // force-feeds RNAudioAPI and react-native-executorch back to
-            // static frameworks via pre_install).
+            // Dynamic linkage. Adopted in ws3a for the retired MoQ native
+            // client; the current pod graph (Fishjam WebRTC, AdMob, NitroModules)
+            // was built and archived under it, so it stays until a static build
+            // is verified. Pods shipping prebuilt static archives are pinned
+            // back to static frameworks in ./plugins/with-static-pods.js.
             useFrameworks: "dynamic",
             // ONLY genuinely broken-under-dynamic pods belong in this list.
             // The first two link failures (get-random-values, incall-manager)
@@ -562,9 +540,9 @@ export default {
             usePrecompiledModules: false,
           },
           android: {
-            // Raised 24 -> 30 deliberately, to clear the floor `react-native-moq`
-            // requires (iOS 16+ / Android API 30+) so Sneaky Lynk's native
-            // broadcast can move off the WHIP/WHEP workaround onto MoQ.
+            // Raised 24 -> 30 in ws3a for the retired MoQ native client. Kept at
+            // 30: every Android build since was made against it, and lowering
+            // it widens the install base to devices nobody has tested.
             //
             // Nothing set this before: expo-build-properties had only an `ios`
             // block, so Android fell through to Expo's default of 24 —
@@ -573,7 +551,7 @@ export default {
             //
             // THE COST, stated plainly because it is real: this drops Android
             // 7.0, 8.x, 9 and 10. Anyone below API 30 can no longer install or
-            // update. Mike made this call explicitly to unblock MoQ.
+            // update.
             //
             // Note the watch module already required 30 (android/wear/build.gradle),
             // so 30 is not new to this repo — it is new to the phone app.
@@ -587,7 +565,7 @@ export default {
           // Production already had it off and builds clean; development had it
           // on and errored. Prebuilt RN artifacts honour deploymentTarget above.
           //
-          // FLIPPED TO true FOR DYNAMIC LINKAGE (ws3a probe). The old reason
+          // FLIPPED TO true FOR DYNAMIC LINKAGE (ws3a). The old reason
           // above was a deployment-target clash, and it no longer applies:
           // ios.deploymentTarget is 17.0 and ./plugins/with-ios-deployment-target
           // raises every pod to 17.0 in post_install, so nothing compiles at

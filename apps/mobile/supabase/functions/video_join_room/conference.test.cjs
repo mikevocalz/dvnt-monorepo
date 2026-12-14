@@ -183,21 +183,12 @@ test('a build without the conference path is refused before it takes a seat or a
   }
 });
 
-test('a Sneaky Lynk client is told a MoQ room has ended, before any seat', async () => {
-  const h = fixture({ transport: 'moq', body: { platform: 'ios', mediaTransportVersion: 1 } });
-  const result = await h.run();
-  assert.equal(result.error.detail.reason, 'room_ended');
-  assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch], [0, 0, 0]);
-});
-
-test('the Lynk Live route is admitted to a MoQ room with no Fishjam room, peer or token', async () => {
-  const h = fixture({ transport: 'moq', userId: 'guest', admittedRole: 'participant', body: { platform: 'ios' } });
-  const result = await h.run();
-  assert.equal(result.ok, true, JSON.stringify(result));
-  assert.equal(result.data.room.mediaTransport, 'moq');
-  assert.equal(result.data.token, undefined);
-  assert.equal(result.data.room.fishjamRoomId, undefined);
-  assert.equal(result.data.peer.role, 'participant');
-  assert.equal(result.data.user.id, 'guest');
-  assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch, h.calls.start], [1, 0, 0, 0]);
+test('a room on the retired MoQ transport has ended for every client, before any seat', async () => {
+  for (const body of [{ platform: 'ios', mediaTransportVersion: 1 }, { platform: 'ios' }, { platform: 'web' }]) {
+    const h = fixture({ transport: 'moq', userId: 'guest', admittedRole: 'participant', appOnly: false, body });
+    const result = await h.run();
+    assert.equal(result.ok, false, JSON.stringify(body));
+    assert.equal(result.error.detail.reason, 'room_ended');
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch, h.calls.start], [0, 0, 0, 0]);
+  }
 });

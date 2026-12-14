@@ -6,7 +6,6 @@ import { routeIsImmersive, routeOwnsHeader, routeUsesVisualViewportBottom } from
 test("Sneaky Lynk live rooms hide the site sidebar and app chrome", () => {
   for (const route of [
     "/feed/sneaky-lynk/room/123",
-    "/feed/lynk/123",
     "/feed/call/123",
     "/video/room/123",
   ]) {
@@ -28,7 +27,7 @@ test("creating, browsing and billing for Lynks retain normal navigation", () => 
 });
 
 test("immersive room prefixes respect segment boundaries", () => {
-  for (const prefix of ["/feed/sneaky-lynk/room", "/feed/lynk", "/video/room"]) {
+  for (const prefix of ["/feed/sneaky-lynk/room", "/video/room"]) {
     for (const route of [prefix, `${prefix}/`, `${prefix}/room_123`, `${prefix}/room_123/`]) {
       assert.equal(routeIsImmersive(route), true, route);
     }

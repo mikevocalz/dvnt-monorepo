@@ -1,5 +1,5 @@
 /**
- * Camera switching for ordinary Fishjam web calls (not Sneaky Lynk/MoQ).
+ * Camera switching for ordinary Fishjam web calls (not Sneaky Lynk rooms).
  * Fishjam's cameraDevices can be stale after permission is granted on mobile.
  * Enumerate the live browser devices and pick the opposite-facing camera.
  */

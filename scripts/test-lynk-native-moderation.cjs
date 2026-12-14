@@ -115,7 +115,7 @@ async function productionRouteModeration() {
           build.onResolve(
             {
               filter:
-                /^(react-native|react-native-reanimated|react-native-safe-area-context|react-native-moq|lucide-react-native|@gorhom\/bottom-sheet|expo-router|@dvnt\/app\/components\/ui\/avatar|@dvnt\/app\/components\/list|@dvnt\/app\/lib\/hooks|\.\/VideoGrid)$/,
+                /^(react-native|react-native-reanimated|react-native-safe-area-context|lucide-react-native|@gorhom\/bottom-sheet|expo-router|@dvnt\/app\/components\/ui\/avatar|@dvnt\/app\/components\/list|@dvnt\/app\/lib\/hooks|\.\/VideoGrid)$/,
             },
             ({ path: n }) => ({ path: n, namespace: "boundary" }),
           );
@@ -141,9 +141,7 @@ async function productionRouteModeration() {
                     ? `import {View} from 'react-native';const animation={delay:()=>animation,duration:()=>animation,springify:()=>animation,damping:()=>animation};export const FadeInDown=animation;export default {View};`
                     : n === "react-native-safe-area-context"
                       ? `export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});`
-                      : n === "react-native-moq"
-                        ? `export const useVideoPlayer=()=>{throw new Error('No live broadcast is allowed in moderation geometry fixture')};`
-                        : n === "lucide-react-native"
+                      : n === "lucide-react-native"
                           ? `export const Users=()=>null,Mic=Users,MicOff=Users,Crown=Users,Hand=Users,UserMinus=Users,X=Users,EyeOff=Users,Shield=Users,Check=Users,Scan=Users;`
                           : n === "expo-router"
                             ? `export const useRouter=()=>({push:()=>{}});`

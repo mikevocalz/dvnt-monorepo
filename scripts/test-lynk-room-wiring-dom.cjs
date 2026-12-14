@@ -119,7 +119,6 @@ const boundaries = new Map([
     functions:{invoke:name=>{f.actions.push('report-invoke:'+name);return Promise.resolve({})}},
     rpc:name=>{f.actions.push('report-rpc:'+name);return Promise.resolve({})}};`],
   ['report-auth', `import {f,localUser} from 'fixture';export const getCurrentUserAuthId=async()=>f.reportMode==='signed-out'?null:localUser.authId;`],
-  ['react-native-moq', `export function useVideoPlayer(){throw new Error('Native playback is outside this fixture');}`],
 ]);
 
 async function buildFixture() {

@@ -1,6 +1,6 @@
 /** Deterministic native presentation contracts with React SSR adapters.
- * Covers labels/disabled affordances only; real capture lifecycle is tested in
- * test-lynk-native-capture.cjs. No hardware or physical device is exercised.
+ * Covers labels/disabled affordances only. No hardware or physical device is
+ * exercised.
  */
 const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript'),vm=require('vm'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const root=require('node:path').resolve(__dirname,'..');

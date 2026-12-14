@@ -5,8 +5,8 @@
  * packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx
  * (and the real useVideoRoom hook) with esbuild. Platform and network modules
  * are replaced at the module boundary by recording fakes: react-native,
- * expo-router, @react-navigation/native, vision-camera, react-native-moq, the
- * MoQ broadcast hook, the Supabase client and realtime channels, videoApi,
+ * expo-router, @react-navigation/native, vision-camera, the Fishjam conference
+ * SDK, the Supabase client and realtime channels, videoApi,
  * sneakyLynkApi, the auth and toast stores, audio session and entitlements.
  * Every other third-party package becomes an inert stub. Timers and Date inside
  * the bundle run on a fake clock that tests advance explicitly.
@@ -200,17 +200,6 @@ const permission = (kind) => () => ({ hasPermission: f.permissions[kind], reques
 module.exports = withFallback({ useCameraPermission: permission('camera'), useMicrophonePermission: permission('microphone'),
   useCameraDevice: () => null, useCameraDevices: () => [] });`,
 
-  'react-native-moq': `${FALLBACK}
-const f = globalThis.__nativeRoomHarness;
-function useCamera(options = {}) {
-  const enabled = !!options.enabled;
-  React.useEffect(() => { if (!enabled) return; f.preview.starts += 1; f.preview.active = true;
-    return () => { f.preview.active = false; }; }, [enabled]);
-  return React.useMemo(() => ({ kind: 'preview-camera', position: 'front', flip() {} }), []);
-}
-module.exports = withFallback({ useCamera, useMicrophone: () => ({ kind: 'preview-microphone' }), useVideoPlayer: () => null,
-  usePublisher: () => null, useSubscriber: () => null });`,
-
   // Fishjam WebRTC (WS-1 conference path, useLynkConference.native.ts). The
   // rooms these tests open carry no conference grant, so the SDK stays idle:
   // disconnected, no peers, camera and microphone off. Calls are recorded.
@@ -220,7 +209,7 @@ const record = (name) => (...args) => { (f.fishjamCalls ||= []).push(args.length
 const connection = { peerStatus: 'idle', reconnectionStatus: 'idle', joinRoom: record('joinRoom'), leaveRoom: record('leaveRoom') };
 const peers = { localPeer: null, remotePeers: [] };
 // The prejoin preview (useLocalMedia.native.ts) starts the SDK camera directly;
-// f.preview counts those starts, as it did for the react-native-moq preview.
+// f.preview counts those starts.
 const camera = { isCameraOn: false, cameraStream: null, currentCamera: { label: 'front' }, cameraDevices: [],
   selectCamera: record('selectCamera'), toggleCamera: record('toggleCamera'),
   startCamera: (...args) => { f.preview.starts += 1; f.preview.active = true; return record('startCamera')(...args); },

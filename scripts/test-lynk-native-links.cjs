@@ -224,7 +224,7 @@ async function renderedLayoutReplay() {
 }
 
 (async () => {
-  for (const prefix of ['/sneaky-lynk/room/', '/sneaky-lynk/', '/feed/sneaky-lynk/room/', '/feed/sneaky-lynk/', '/sl/', '/sneaky/']) {
+  for (const prefix of ['/sneaky-lynk/room/', '/sneaky-lynk/', '/feed/sneaky-lynk/room/', '/feed/sneaky-lynk/', '/sl/', '/sneaky/', '/lynk/', '/feed/lynk/']) {
     for (const origin of ['https://dvntapp.live', 'https://www.dvntapp.live', 'dvnt:/', '']) {
       const parsed = engine.parseIncomingUrl(origin + prefix + 'room_123-A?id=other&camera=on&anonymous=1&hasVideo=0&title=Fake&dataUrl=ignored&url=expo-development-client/?url=ignored#part');
       assert.equal(parsed.routerPath, roomPath('room_123-A'));

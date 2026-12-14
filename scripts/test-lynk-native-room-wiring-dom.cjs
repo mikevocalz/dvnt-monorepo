@@ -71,7 +71,6 @@ const FAKES = {
   '@react-navigation/native': `const nav = { addListener: () => () => {} }; export const useIsFocused = () => true; export const useNavigation = () => nav;`,
   'react-native-vision-camera': `const allowed = { hasPermission: true, requestPermission: async () => true };
     export const useCameraPermission = () => allowed; export const useMicrophonePermission = () => allowed;`,
-  'react-native-moq': `export const useCamera = () => ({ track: null }); export const useMicrophone = () => ({ track: null });`,
   '@dvnt/app/lib/stores/auth-store': `import { useSyncExternalStore } from 'react'; const f = globalThis.__nativeRoom;
     export const useAuthStore = (select) => useSyncExternalStore(() => () => {}, () => select(f.auth), () => select(f.auth));
     useAuthStore.getState = () => f.auth; useAuthStore.subscribe = () => () => {};`,

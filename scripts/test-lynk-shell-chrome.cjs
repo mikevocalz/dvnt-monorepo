@@ -11,7 +11,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { build } = require('esbuild');
 const ROOT = path.resolve(__dirname, '..');
-const ROOMS = ['/feed/sneaky-lynk/room/fixture-room', '/feed/lynk/fixture-room'];
+const ROOMS = ['/feed/sneaky-lynk/room/fixture-room'];
 const NORMAL = ['/feed/messages', '/feed/sneaky-lynk/create', '/feed/sneaky-lynk/billing'];
 
 const fixtures = new Map([

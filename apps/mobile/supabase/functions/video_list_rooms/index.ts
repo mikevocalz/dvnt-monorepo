@@ -149,6 +149,9 @@ Deno.serve(async (req: Request) => {
     const invited = new Set(invitedIds);
     const eligible = [];
     for (const room of rooms.values()) {
+      // Every Lynk runs on the Fishjam conference (docs/adr/005). A room on the
+      // retired MoQ transport cannot be joined, so it is never listed.
+      if (room.media_transport !== LYNK_RTC_TRANSPORT) continue;
       const link = resolveListEventLink(String(room.uuid ?? ""), events, lifecycles);
       if (link.kind === "invalid") continue;
       let sneakyLynkEvent = false;
@@ -217,8 +220,7 @@ Deno.serve(async (req: Request) => {
         },
         speakers: [], listeners: room.status === "ended" ? stats?.historicalCount ?? 0 : stats?.activeCount ?? 0,
         maxParticipants: room.max_participants || 50, fishjamRoomId: room.fishjam_room_id || undefined,
-        // Lets a client that cannot join a transport say so before it tries.
-        mediaTransport: room.media_transport === LYNK_RTC_TRANSPORT ? LYNK_RTC_TRANSPORT : "moq",
+        mediaTransport: LYNK_RTC_TRANSPORT,
         ...(link.kind === "linked" ? { eventId: link.event.id, scheduledStart: link.event.start_date, scheduledEnd: link.event.end_date } : {}),
         ...(sneakyLynkEvent ? { sneakyLynkEvent: true, ticketRequired } : {}),
       };

@@ -116,7 +116,7 @@ export function parseIncomingUrl(url: string): ParsedDeepLink | null {
 
     // Decode exactly one room segment, then validate the opaque ID. Query
     // fields never select the room or carry media/access/verification choices.
-    const roomPath = path.match(/^(\/(?:(?:feed\/)?sneaky-lynk\/room|(?:feed\/)?sneaky-lynk|sl|sneaky))\/([^/]+)$/i);
+    const roomPath = path.match(/^(\/(?:(?:feed\/)?sneaky-lynk\/room|(?:feed\/)?sneaky-lynk|(?:feed\/)?lynk|sl|sneaky))\/([^/]+)$/i);
     const isPaymentReturn = /^\/sneaky\/(success|cancel)$/i.test(path);
     if (roomPath && !isPaymentReturn) {
       const id = normalizeLynkRoomId(decodeURIComponent(roomPath[2]));
