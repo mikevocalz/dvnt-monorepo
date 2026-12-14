@@ -40,3 +40,14 @@ test("accepts the app's socket, which sends the ingress host as its origin", asy
     assert.equal((await forwardSignaling(req(path, { Origin: origin }), env, socket(calls))).status, 403, origin);
   }
 });
+
+test("never carries a peer token in the URL, and never relays to another provider host", async () => {
+  const calls = [];
+  for (const p of [path + "?peer_token=leaked", path + "/../../other", "/api/v1/connect/app123/socket/peer/websocket/extra"]) {
+    assert.equal((await forwardSignaling(req(p), env, socket(calls))).status, 404, p);
+  }
+  assert.equal(calls.length, 0);
+  await forwardSignaling(new Request("https://rtc.dvntapp.live" + path,
+    { headers: { Origin: "https://dvntapp.live", Upgrade: "websocket", Host: "evil.test" } }), env, socket(calls));
+  assert.equal(new URL(calls[0][0]).host, "fishjam.io");
+});

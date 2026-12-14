@@ -31,6 +31,10 @@ const reactAliases = Object.fromEntries(['react', 'react-dom'].map(name => [name
   import {useEventLynkHost} from './packages/app/lib/hooks/use-event-lynk-host';import {f,useAuthStore} from 'fixture';
   function App(){const user=useAuthStore(s=>s.user);const h=useEventLynkHost(Number(f.eventId),f.mayHost);
    const entry=useEventLynkEntry({eventId:f.eventId,roomId:f.roomId,viewerId:user?.id,mayHost:f.mayHost,start:h.start,navigate:id=>f.navigations.push(id),onError:m=>f.errors.push(m)});
+   // A tap can land after a commit but before React flushes passive effects. The
+   // scheduler yields once a slice passes 5 ms, so holding the commit 10 ms makes
+   // it yield, and the tap queued here runs first: the window a slow CI runner hits.
+   React.useLayoutEffect(()=>{if(!f.openAfterCommit)return;f.openAfterCommit=false;const t=performance.now();while(performance.now()-t<10);setTimeout(()=>{void entry.open();},0);});
    f.open=entry.open;f.view=h.view;f.refetch=h.refetch;f.hostStart=h.start;f.isOpening=entry.isOpening;
    return <button disabled={entry.isOpening} onClick={entry.open}>{h.view?.waiting[0]?.username||'no roster'}</button>;}
   const root=createRoot(document.getElementById('root'));const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
@@ -92,7 +96,9 @@ const reactAliases = Object.fromEntries(['react', 'react-dom'].map(name => [name
   const callsBeforeSignout=f.calls;f.setAuth(null);await until(()=>f.view===null);f.open();await new Promise(r=>setTimeout(r,20));assert.equal(f.calls,callsBeforeSignout,'signed-out entry cannot start');assert.equal(f.navigations.length,1);
   f.setAuth('host-c');await until(()=>f.view);f.eventId='43';f.roomId='room-43';f.render();await new Promise(r=>setTimeout(r,20));
   f.mayHost=false;f.render();await until(()=>f.view===null);f.open();await until(()=>f.navigations.length===2);assert.equal(f.calls,7,'guest does not start room');assert.equal(f.navigations[1],'room-43');
-  f.mayHost=true;f.render();await until(()=>f.view);f.open();await until(()=>f.calls===8);f.unmount();f.pending.shift().resolve({state:'live',roomId:'room-42'});await new Promise(r=>setTimeout(r,20));assert.equal(f.navigations.length,2,'no unmounted navigation');
+  const errorsBeforeCommitOpen=f.errors.length;f.openAfterCommit=true;f.mayHost=true;f.render();await until(()=>f.calls===8||f.errors.length>errorsBeforeCommitOpen);
+  assert.deepEqual([...f.errors.slice(errorsBeforeCommitOpen)],[],'host can start from the first render after mayHost turns on');assert.equal(f.calls,8);assert.deepEqual({...f.startArgs.at(-1)},{eventId:43,roomId:'room-43'});
+  f.unmount();f.pending.shift().resolve({state:'live',roomId:'room-42'});await new Promise(r=>setTimeout(r,20));assert.equal(f.navigations.length,2,'no unmounted navigation');
   console.log('PASS real event Lynk hooks: single flight, confirmed start, actionable error/retry, stale event/session/unmount, guest admission route, account-scoped/masked roster. Synthetic jsdom; not device or real-session acceptance.');
  } finally {dom.window.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

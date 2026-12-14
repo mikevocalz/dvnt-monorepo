@@ -18,7 +18,7 @@ const host = load('../_shared/event-lynk-host.ts');
 const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
 const rtcMedia = require('../_shared/lynk-rtc-media.ts');
 
-function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', activeAlias = false, returnedAlias = false, body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false } = {}) {
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', activeAlias = false, returnedAlias = false, body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false, authorization = 'Bearer fixture', sessions = null } = {}) {
   const calls = { provision: 0, start: 0, admit: 0, fetch: 0, steps: [] };
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
@@ -34,10 +34,11 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
     },
     from: table => {
       const filters = [];
-      const rows = table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : table === 'video_room_members' && activeAlias
+      const rows = table === 'session' ? Object.entries(sessions ?? {}).map(([token, owner]) => ({ token, userId: owner, expiresAt: '2999-01-01T00:00:00Z' }))
+        : table === 'video_rooms' ? [room] : table === 'users' ? [{ auth_id: userId, username: 'sam', avatar: null }] : table === 'video_room_members' && activeAlias
         ? [{ room_id: room.id, user_id: userId, status: 'active', role: admittedRole, is_anonymous: true }] : [];
       const result = async () => ({ data: rows.find(row => filters.every(f => f(row))) ?? null, error: null });
-      const q = { select: () => q, limit: () => q, insert: async () => ({ error: null }),
+      const q = { select: () => q, limit: () => q, order: () => q, insert: async () => ({ error: null }),
         eq: (k, value) => { filters.push(row => !(k in row) || row[k] === value); return q; },
         in: (k, values) => { filters.push(row => !(k in row) || values.includes(row[k])); return q; },
         single: result, maybeSingle: result };
@@ -51,7 +52,8 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
     require: name => {
       if (name.includes('supabase-js')) return { createClient: () => db };
       if (name.includes('/zod@')) return { z: { string: () => chain, boolean: () => chain, literal: () => chain, object: () => ({ safeParse: data => ({ success: true, data }) }) } };
-      if (name.includes('verify-session')) return { verifySessionDetailed: async () => ({ ok: true, userId }) };
+      if (name.includes('verify-session')) return sessions ? load('../_shared/verify-session.ts', { URL, Date })
+        : { verifySessionDetailed: async () => ({ ok: true, userId }) };
       if (name === '../_shared/lynk-rtc-media.ts') return {
         ...rtcMedia,
         provisionLynkRtc: async params => {
@@ -77,7 +79,7 @@ function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host',
     },
   });
   return { calls, run: async () => (await handler(new Request('http://fixture', { method: 'POST',
-    headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: room.uuid, ...body }) }))).json() };
+    headers: authorization ? { Authorization: authorization } : {}, body: JSON.stringify({ roomId: room.uuid, ...body }) }))).json() };
 }
 
 test('the app joins an event room on the conference and the host starts the event', async () => {
@@ -191,4 +193,25 @@ test('a room on the retired MoQ transport has ended for every client, before any
     assert.equal(result.error.detail.reason, 'room_ended');
     assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch, h.calls.start], [0, 0, 0, 0]);
   }
+});
+
+test('a request with no session, or a session token DVNT never issued, gets no seat and no peer token', async () => {
+  for (const authorization of [null, 'Bearer token-from-another-service']) {
+    const h = fixture({ userId: 'guest', admittedRole: 'participant', authorization, sessions: { 'guest-session': 'guest' },
+      body: { platform: 'ios', mediaTransportVersion: 1 } });
+    const result = await h.run();
+    assert.equal(result.ok, false, String(authorization));
+    assert.equal(result.error.code, 'unauthorized');
+    assert.equal(result.data, undefined);
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.fetch], [0, 0, 0]);
+  }
+});
+
+test('the same request with the member\'s own session is admitted and gets the one peer token', async () => {
+  const h = fixture({ userId: 'guest', admittedRole: 'participant', authorization: 'Bearer guest-session', sessions: { 'guest-session': 'guest' },
+    body: { platform: 'android', mediaTransportVersion: 1 } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.token, 'peer-token');
+  assert.deepEqual([h.calls.admit, h.calls.provision], [1, 1]);
 });

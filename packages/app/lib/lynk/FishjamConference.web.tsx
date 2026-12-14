@@ -7,6 +7,7 @@ import { decodeQualityPlan, variantForPeer } from "../../features/sneaky-lynk/ui
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AudioOutputRouter } from "./audio-output-router";
 import type { LynkState } from "./lynkState";
+import { configuredLynkRtcIngress, lynkConnectBase } from "./rtc-ingress";
 
 export type ConferenceGrant = {
   appId: string;
@@ -537,10 +538,9 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   </>;
 }
 
-// Signaling through a DVNT host (infra/lynk-rtc-ingress) for networks whose DNS
-// filters block fishjam.io. The SDK treats a full URL as the connect base.
-const rtcIngress = typeof process === "undefined" ? undefined : process.env.EXPO_PUBLIC_LYNK_RTC_ORIGIN;
-const connectBase = (appId: string) => rtcIngress ? `${rtcIngress}/api/v1/connect/${appId}` : appId;
+// Signalling goes through the DVNT ingress (infra/lynk-rtc-ingress) when one is
+// configured, for networks whose DNS filters block fishjam.io.
+const connectBase = (appId: string) => lynkConnectBase(appId, configuredLynkRtcIngress());
 
 export function FishjamConference(props: Props) {
   const [client] = useState(() => new FishjamClient({ reconnect }));

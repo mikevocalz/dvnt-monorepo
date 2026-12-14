@@ -17,6 +17,7 @@ function load(relative, adapters = {}) {
   return mod.exports;
 }
 const original = load('packages/app/lib/media/live-photo-original.ts');
+const postLink = load('packages/app/lib/posts/post-link.ts');
 const hook = load('packages/app/lib/hooks/use-publish-post.ts', {
   react: { useCallback: fn => fn, useEffect: () => {}, useMemo: fn => fn() },
   'react-native': { Platform: { OS: 'ios' } },
@@ -34,6 +35,7 @@ const hook = load('packages/app/lib/hooks/use-publish-post.ts', {
   '@dvnt/app/lib/media/video-pick-policy': {},
   '@dvnt/app/lib/media/live-photo-original': original,
   '@dvnt/app/lib/posts/post-caption': { validatePostCaption: () => ({ valid: true }) },
+  '@dvnt/app/lib/posts/post-link': postLink,
 });
 const publish = hook.usePublishPost();
 const pair = { uri: 'file:///crop.jpg', originalUri: 'file:///original.heic', editedUri: 'file:///crop.jpg', editorOpened: true, type: 'image', kind: 'livePhoto', mimeType: 'image/heic', pairedVideoUri: 'file:///original.mov' };
@@ -59,3 +61,13 @@ descriptor=undefined;
 assert.throws(()=>publish({...draft,selectedMedia:[{...remotePair,handoffUpload:{...handoffUpload,ownerId:'other'}}]}),/another account/);
 assert.equal(descriptor,undefined);
 console.log('PASS production publish hook: same-owner handoff pair reuses uploaded URLs; cross-account pair rejected before enqueue.');
+descriptor=undefined;
+publish({...draft,selectedMedia:[still],linkUrl:'  https://example.com/menu  '});
+assert.equal(descriptor.linkUrl,'https://example.com/menu');
+descriptor=undefined;
+publish({...draft,selectedMedia:[still],linkUrl:'   '});
+assert.equal('linkUrl' in descriptor,false);
+descriptor=undefined;
+assert.throws(()=>publish({...draft,selectedMedia:[still],linkUrl:'javascript:alert(1)'}),new RegExp(postLink.POST_LINK_ERROR.slice(0,20)));
+assert.equal(descriptor,undefined,'rejected link must not reach the queue');
+console.log('PASS production publish hook: trimmed link reaches the queue, blank link is omitted, unsafe link rejects before enqueue.');
