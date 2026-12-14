@@ -209,9 +209,13 @@ test('shared event room skips prejoin for members with no ticket, while the hold
       h.f.eventPreview = h.f.lookupRoom;
       h.f.renderScreen();
       if (needsTicket) {
+        // router.replace runs in the same continuation as setEventDoor, so the
+        // route is recorded before React commits the fallback page. Wait for both.
+        const ticketLink = () => h.window.document.querySelector('a[href="' + path + '"]');
         await h.waitFor(() => h.f.routes.includes(path), 'open the exact public ticket page');
+        await h.waitFor(ticketLink, 'the ticket page fallback link did not render');
         assert.equal(h.f.lookups.length, 0);
-        assert.equal(h.window.document.querySelector('a[href="' + path + '"]').textContent, 'Get a ticket');
+        assert.equal(ticketLink().textContent, 'Get a ticket');
       } else {
         await h.waitFor(() => h.button('Join Audio Lynk'), 'ticket holder gets audio prejoin');
         assert.equal(h.f.lookups.length, 1);

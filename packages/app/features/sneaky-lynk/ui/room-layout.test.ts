@@ -336,13 +336,13 @@ describe("Hosts view fixtures", () => {
     [PHONE, 50, "116 x 120", 8],
     [TABLET, 3, "533 x 300", 1],
     [TABLET, 4, "484 x 300", 1],
-    [TABLET, 7, "188 x 141", 1],
+    [TABLET, 7, "159 x 119", 1],
     [TABLET, 12, "188 x 141", 1],
     [TABLET, 25, "188 x 120", 3],
     [TABLET, 50, "188 x 120", 5],
     [DESKTOP, 3, "650 x 366", 1],
     [DESKTOP, 4, "650 x 366", 1],
-    [DESKTOP, 7, "225 x 168", 1],
+    [DESKTOP, 7, "176 x 132", 1],
     [DESKTOP, 12, "225 x 168", 1],
     [DESKTOP, 25, "225 x 153", 2],
     [DESKTOP, 50, "225 x 153", 4],
@@ -351,6 +351,23 @@ describe("Hosts view fixtures", () => {
     test(`two hosts, ${count} people on ${sizeOf(stage)}: guests ${size}, ${pages} page(s)`, () => {
       const out = layoutRoom(input(stage, room(count, { hosts: 2 }), "stage"));
       assert.deepEqual(shape(out, "guest"), { sizes: [size], pages });
+    });
+  }
+  for (const [stage, hosts] of [[PHONE, 2], [DESKTOP, 1]] as const) {
+    test(`web Hosts rail closes the gap under ${hosts} host(s) on ${sizeOf(stage)}`, () => {
+      const people = room(hosts + 3, { hosts });
+      const web = layoutRoom(input(stage, people, "stage", { platform: "web" }));
+      const native = layoutRoom(input(stage, people, "stage", { platform: "tablet" }));
+      const leaders = web.tiles.filter((tile) => tile.role === "host");
+      const guests = web.tiles.filter((tile) => tile.role === "guest");
+      const hostBottom = Math.max(...leaders.map((tile) => tile.y + tile.height));
+      assert.deepEqual(leaders, native.tiles.filter((tile) => tile.role === "host"));
+      assert.equal(guests.length, 3);
+      assert.equal(web.pages, null);
+      assert.ok(guests.every((tile) => tile.y === hostBottom + GAP));
+      assert.ok(guests[0]!.x >= Math.min(...leaders.map((tile) => tile.x)));
+      assert.ok(guests[2]!.x + guests[2]!.width <= Math.max(...leaders.map((tile) => tile.x + tile.width)));
+      assert.ok(guests.every((tile) => tile.width === guests[0]!.width && tile.height === guests[0]!.height));
     });
   }
   const spotlight: ReadonlyArray<readonly [Size, string]> = [

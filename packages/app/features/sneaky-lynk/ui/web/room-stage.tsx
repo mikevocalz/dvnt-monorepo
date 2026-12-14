@@ -16,7 +16,7 @@
  * use rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Crown, Ellipsis, Hand, Mic, MicOff, Scan, Smile, Zap } from "lucide-react";
 
 import { createPortal } from "react-dom";
@@ -24,6 +24,7 @@ import { SidePanel, SquareAvatar } from "./room-panels";
 import { useRoomUIStore } from "../../stores/room-ui-store";
 import { useShowsWholePicture, useVideoFitStore } from "../../stores/video-fit-store";
 import { PLANS } from "@dvnt/app/lib/subscription/plans";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -63,6 +64,10 @@ export type Tile = {
  */
 export const TILE_CONTROL_REVEAL =
   "opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[controls=open]/tile:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:group-focus-within/tile:pointer-events-auto [@media(hover:none)]:group-data-[controls=open]/tile:pointer-events-auto";
+
+/** Design-token colours as CSS variables on the stage root, so tile classes
+ * such as `text-(--lynk-accent)` read `lib/theme/tokens.ts`, not a copied hex. */
+export const STAGE_TOKEN_VARS = { "--lynk-accent": color.cyan, "--lynk-ink": color.ink } as CSSProperties;
 
 export const TILE_CONTROL_SURFACE = "border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
 
@@ -410,6 +415,7 @@ export function StageTile({
   controlsOpen = false,
   panelOpen = false,
   controlsOutside = false,
+  guestThumbnail = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -420,6 +426,8 @@ export function StageTile({
   panelOpen?: boolean;
   /** The floating self-view uses a trigger beside the tile. */
   controlsOutside?: boolean;
+  /** Use a smaller visual mark on the Hosts rail, not a smaller hit target. */
+  guestThumbnail?: boolean;
   onToggleControls?: (compact: boolean) => void;
 }) {
   const tileRef = useRef<HTMLDivElement | null>(null);
@@ -533,8 +541,8 @@ export function StageTile({
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}>
-              <Ellipsis size={16} aria-hidden="true" />
+            <span className={`flex items-center justify-center border ${guestThumbnail ? "size-6 rounded-md" : "size-8 rounded-lg"} ${controlsOpen ? "border-(--lynk-accent)/50 bg-(--lynk-ink)/90 text-(--lynk-accent)" : TILE_CONTROL_SURFACE}`}>
+              <Ellipsis size={guestThumbnail ? 14 : 16} aria-hidden="true" />
             </span>
           </button>
         ) : null}

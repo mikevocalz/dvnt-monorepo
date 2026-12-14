@@ -60,7 +60,14 @@ const fixture = `
   const streamFor = userId => {
     if (!streams.has(userId)) {
       const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
-      canvas.getContext('2d').fillRect(0, 0, 16, 16);
+      const ctx = canvas.getContext('2d');
+      if (useFixture.getState().proofMedia) {
+        // Anonymous color cards for visual proof, never real participant media.
+        const index = Number(userId.split('-').at(-1)) || 0;
+        const hues = ['#615268', '#1b695a', '#535183', '#ad6251', '#385d7b'];
+        ctx.fillStyle = hues[index % hues.length];ctx.fillRect(0,0,16,16);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';ctx.fillRect(10,0,6,16);
+      } else ctx.fillRect(0,0,16,16);
       const stream = canvas.captureStream ? canvas.captureStream(1) : new MediaStream();
       streams.set(userId, stream); f.streamOwners.set(stream, 'fixture/' + userId);
     }
@@ -1522,6 +1529,69 @@ async function groupTileAction(page,card,name) {
   return roomPanel(page,{name:/^Video controls for /}).getByRole('button',{name,exact:true});
 }
 
+async function hostsRailCases(browser,url) {
+  for(const c of [{name:'phone',width:390,height:760,touch:true}, {name:'desktop',width:1440,height:900}]) {
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,'participant');
+    try {
+      await page.evaluate(mobile=>window.fixture.configure({
+        publishers:mobile?5:4, hostPeer:'publisher-01', peerRoles:mobile?{'publisher-02':'co-host'}:{},
+        localPreview:true, proofMedia:true,
+      }),!!c.touch);
+      await page.getByRole('button',{name:/^View: /}).click();
+      await page.getByRole('menuitemradio',{name:'Hosts',exact:true}).click();
+      await tick(page);
+      const card=key=>page.locator('[data-stage-card="'+key+'"]');
+      const guests=[card(c.touch?'publisher-03':'publisher-02'),card(c.touch?'publisher-04':'publisher-03'),card('local')];
+      const hosts=c.touch?[card('publisher-01'),card('publisher-02')]:[card('publisher-01')];
+      if(!c.touch) {
+        await guests[0].hover();
+        await guests[0].getByRole('button',{name:'Pin Participant 02',exact:true}).click();
+        await page.mouse.move(0,0);
+        await page.evaluate(()=>document.activeElement?.blur?.());
+      }
+      await tick(page);
+      // Chromium may ask for a gesture the first time it paints synthetic video.
+      // Resume the mocked host video so the proof shows the stage, not that prompt.
+      const playHost=hosts[0].getByRole('button',{name:'Show my video',exact:true});
+      if(await playHost.isVisible()) {await playHost.click();await tick(page);}
+      await page.mouse.move(0,0);
+      await evidence(page,'hosts-rail-'+c.name);
+      const [hostBoxes,guestBoxes]=await Promise.all([
+        Promise.all(hosts.map(x=>x.boundingBox())),Promise.all(guests.map(x=>x.boundingBox())),
+      ]);
+      assert.ok([...hostBoxes,...guestBoxes].every(Boolean),'all hosts and guests have a tile');
+      const left=boxes=>Math.min(...boxes.map(b=>b.x));
+      const right=boxes=>Math.max(...boxes.map(b=>b.x+b.width));
+      const bottom=boxes=>Math.max(...boxes.map(b=>b.y+b.height));
+      const top=boxes=>Math.min(...boxes.map(b=>b.y));
+      assert.ok(left(guestBoxes)>=left(hostBoxes)-1&&right(guestBoxes)<=right(hostBoxes)+1,'guest strip must not extend past the host stage');
+      assert.ok(top(guestBoxes)-bottom(hostBoxes)>=7&&top(guestBoxes)-bottom(hostBoxes)<=9,'guest strip must sit one gap below the hosts');
+      assert.ok(guestBoxes.every(b=>b.width===guestBoxes[0].width&&b.height===guestBoxes[0].height&&b.y===guestBoxes[0].y),'equal guest thumbnails share a row');
+      const row=[...guestBoxes].sort((a,b)=>a.x-b.x);
+      for(let i=1;i<row.length;i++) assert.equal(Math.round(row[i].x-row[i-1].x-row[i-1].width),8,'thumbnail gaps are equal');
+      if(c.touch) {
+        const more=guests[0].getByRole('button',{name:/^Video controls for /});
+        const hit=await more.boundingBox(),mark=await more.locator('span').boundingBox();
+        assert.ok(hit.width>=44&&hit.height>=44,'thumb target remains 44px');
+        assert.ok(mark.width<=26&&mark.height<=26,'guest ellipsis has a compact surface');
+        await more.tap();await tick(page);
+        assert.equal(await more.getAttribute('aria-expanded'),'true');
+      } else {
+        const unpin=guests[0].getByRole('button',{name:'Unpin Participant 02',exact:true});
+        const hit=await unpin.boundingBox();
+        assert.ok(hit.width===44&&hit.height===44,'pinned guest has a compact 44px hit target, not a large text badge');
+        assert.equal(await unpin.getAttribute('aria-pressed'),'true');
+        // The accent resolves from the token variable through generated CSS.
+        assert.equal(await unpin.evaluate(el=>getComputedStyle(el).color),'rgb(55, 158, 216)','pinned mark uses color.cyan');
+        await unpin.click();
+        assert.equal(await guests[0].getAttribute('data-pinned'),null,'compact pin still unpins');
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
+      console.log('PASS Hosts guest rail on '+c.name);
+    } finally {await context.close();}
+  }
+}
+
 async function groupStageCase(browser,url) {
   for(const viewport of cases) {
   const c={...viewport,name:'large-room-'+viewport.name,touch:viewport.name==='notched-phone'};
@@ -2742,7 +2812,7 @@ async function main() {
     // system executable or change sandbox settings to circumvent a denied run.
     browser=await load('@playwright/test').chromium.launch({headless:true});
     const url='http://127.0.0.1:'+server.address().port;
-    const suites={audio:audioRoomCases,audioStage:audioStageCases,chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
+    const suites={audio:audioRoomCases,audioStage:audioStageCases,chatEmoji:chatEmojiCases,party:partyOfSevenCases,entry:entryIdentityCases,entryCancel:entryCancellationCases,sharing:roomShareCases,connectionStatus:connectionStatusCases,report:roomReportCases,recovery:recoveryCases,prejoin:prejoinCases,preview:livePreviewCases,consent:consentCases,countdown:countdownCases,fill:fillCases,moderation:moderationCases,web:webCases,panels:panelCases,roster:rosterNoticeCases,keyboard:keyboardCase,chrome:browserChromeCase,tiles:tileChromeCases,hostsRail:hostsRailCases,group:groupStageCase,time:timeUpCases,native:nativeCases};
     for(const name of (process.env.LYNK_LAYOUT_SUITES||Object.keys(suites).join(',')).split(','))await suites[name](browser,url);
     assert.equal(failures.length,0,'Rendered regression failures:\n'+JSON.stringify(failures,null,2));
     console.log('PASS all rendered Lynk viewport, room and control layout regressions');
