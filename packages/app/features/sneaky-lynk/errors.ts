@@ -47,7 +47,7 @@ const EARLY_START_MIN = 15;
 /** Glossary for Sneaky Lynk event refusals. One string per server reason. */
 export const EVENT_LYNK_REFUSAL_COPY = {
   event_seats_sold:
-    "Every ticket for this event is sold or held, so there’s no seat left for a co-host. Each Sneaky Lynk event has 49 seats besides the host.",
+    "Every ticket for this event is sold or held, so there’s no seat left for a co-host. A co-host takes one of the seats tickets would otherwise fill.",
   cohost_taken:
     "Someone else already holds the co-host seat. Get a ticket to join as a guest, or ask the host to free the seat.",
   sign_in_required:

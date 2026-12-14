@@ -567,6 +567,7 @@ test('a host join takes a seat, stores the token, then starts the room, in that 
   const res = await h.join();
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.data.token, 'peer-token');
+  assert.equal(res.data.room.maxParticipants, 2, 'the client sizes its room from the stored seats');
   // ed-auth is an accepted editor co-organizer, not the room's creator, so the
   // seat comes from the held co-host seat.
   const order = ['access', 'read:event_co_organizers', 'standing', 'rpc:lynk_admit_event_cohost_atomic',

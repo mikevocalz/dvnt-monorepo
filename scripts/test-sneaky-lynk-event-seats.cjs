@@ -7,14 +7,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PGlite } = require('@electric-sql/pglite');
 
-const { migration, WS5, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
+const { migration, WS5, SEAT_CAP, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
 
 async function fixture() {
   const db = new PGlite();
   await db.exec(SCHEMA);
   for (const name of MIGRATIONS) await db.exec(migration(name));
-  // Re-applying the WS-5 migration must be harmless.
-  if (!BASELINE) await db.exec(migration(WS5));
+  // Re-applying the WS-5 and seat cap migrations must be harmless.
+  if (!BASELINE) for (const name of [WS5, SEAT_CAP]) await db.exec(migration(name));
   const q = (sql, args) => db.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0];
   const val = async (sql, args) => Object.values(await one(sql, args))[0];
@@ -366,4 +366,66 @@ caseTest('a host whose app crashes 3 minutes after going live counts as gone for
   await h.q(`UPDATE video_room_members SET last_seen_at=now()-interval '20 seconds', joined_at=now()-interval '40 minutes'
     WHERE room_id=$1 AND user_id='owner'`, [steady.room]);
   assert.equal(await h.claim(steady.id), 'not_no_show');
+});
+
+test('one seat cap: lowering lynk_room_config.seat_cap to 12 moves every seat rule with it', async () => {
+  if (BASELINE) return;
+  const h = await fixture();
+  assert.equal(await h.val('SELECT lynk_room_seat_cap()'), 50);
+  await h.q('UPDATE lynk_room_config SET seat_cap=12');
+  assert.equal(await h.val('SELECT lynk_room_seat_cap()'), 12);
+
+  // Room rows: a Lynk is held to the cap as it is written; a call is not.
+  const big = await h.one(`INSERT INTO video_rooms(max_participants) VALUES (50) RETURNING id, max_participants`);
+  assert.equal(big.max_participants, 12);
+  assert.equal(await h.val(`UPDATE video_rooms SET max_participants=40 WHERE id=$1 RETURNING max_participants`, [big.id]), 12);
+  assert.equal(await h.val(`INSERT INTO video_rooms(room_kind,max_participants) VALUES ('call',20) RETURNING max_participants`), 20);
+  await h.q(`ALTER TABLE video_rooms DISABLE TRIGGER clamp_lynk_room_seats`);
+  await h.q(`UPDATE video_rooms SET max_participants=50 WHERE id=$1`, [big.id]);
+  await h.q(`ALTER TABLE video_rooms ENABLE TRIGGER clamp_lynk_room_seats`);
+  assert.deepEqual(await h.seats(big.id), { total_seats: 12, host_seats: 1, guest_seats: 11 },
+    'a row written before the cap changed still seats no more than the cap');
+
+  // Event tickets: cap - 1 with one host.
+  const e = await h.event({ total: 11, sold: 0 });
+  await rejects(h.q(`UPDATE ticket_types SET quantity_total=12 WHERE id=$1`, [e.tier]), /up to 11 guests; issued and available tickets add up to 12/);
+  assert.equal(await h.sized(e.id), 12);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 12);
+  assert.deepEqual(await h.seats(e.room), { total_seats: 12, host_seats: 1, guest_seats: 11 });
+
+  // A co-host: cap - 2 tickets, unsold inventory trimmed to fit.
+  await h.join(e, 'owner', 'host');
+  await h.join(e, 'buyer-x');
+  assert.equal((await h.val(`SELECT lynk_invite_cohost_atomic($1,'owner','buyer-x')`, [e.room])).ok, true);
+  assert.equal(await h.tierTotal(e.tier), 10);
+  assert.deepEqual(await h.seats(e.room), { total_seats: 12, host_seats: 2, guest_seats: 10 });
+
+  // Eleven sold leaves no seat for a co-host.
+  const full = await h.event({ total: 11, sold: 11 });
+  await h.join(full, 'owner', 'host');
+  await h.join(full, 'buyer-1');
+  await rejects(h.val(`SELECT lynk_invite_cohost_atomic($1,'owner','buyer-1')`, [full.room]),
+    /event_seats_sold: 11 tickets are sold or held/);
+
+  // Converting an event that already sells more than the cap allows is refused.
+  const ev = await h.one(`INSERT INTO events DEFAULT VALUES RETURNING id`);
+  await h.q(`INSERT INTO ticket_types(event_id,quantity_total) VALUES ($1,30)`, [ev.id]);
+  const room = await h.one(`INSERT INTO video_rooms DEFAULT VALUES RETURNING uuid`);
+  await rejects(h.q(`UPDATE events SET location_type='virtual', lynk_room_id=$2 WHERE id=$1`, [ev.id, room.uuid]), /up to 11 guests/);
+
+  await rejects(h.q('UPDATE lynk_room_config SET seat_cap=51'), /check/i);
+  await rejects(h.q('UPDATE lynk_room_config SET seat_cap=1'), /check/i);
+});
+
+test('the seat cap row is the only one and clients can read but never write it', async () => {
+  if (BASELINE) return;
+  const h = await fixture();
+  await rejects(h.q(`INSERT INTO lynk_room_config(id,seat_cap) VALUES (false,12)`), /check/i);
+  for (const role of ['anon', 'authenticated']) {
+    await h.q(`SET ROLE ${role}`);
+    assert.equal(await h.val('SELECT lynk_room_seat_cap()'), 50);
+    await rejects(h.q('SELECT seat_cap FROM lynk_room_config'), /permission denied/);
+    await rejects(h.q('UPDATE lynk_room_config SET seat_cap=12'), /permission denied/);
+    await h.q('RESET ROLE');
+  }
 });

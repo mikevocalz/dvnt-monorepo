@@ -57,9 +57,13 @@ test('a room on the host plan reports nothing applied', async () => {
   assert.deepEqual(await applyPaidEventLynkLimits(fixture(), { id: 9, lynk_room_id: null }), { applied: false });
 });
 
+// The upper bound is lynk_room_seat_cap(), enforced by
+// apply_paid_event_lynk_limits itself (scripts/test-sneaky-lynk-event-seats.cjs);
+// the helper refuses only what can never be a room size.
 test('applied seats are returned and checked', async () => {
   assert.deepEqual(await applyPaidEventLynkLimits(fixture({ seats: 50 }), event), { applied: true, seats: 50 });
-  for (const seats of [0, 51, 7.5, '7']) {
+  assert.deepEqual(await applyPaidEventLynkLimits(fixture({ seats: 12 }), event), { applied: true, seats: 12 });
+  for (const seats of [0, -1, 7.5, '7']) {
     await assert.rejects(applyPaidEventLynkLimits(fixture({ seats }), event), /Invalid event admission inventory/);
   }
 });

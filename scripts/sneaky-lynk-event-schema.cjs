@@ -8,6 +8,7 @@ const migration = (name) => readFileSync(resolve(
   __dirname, '../apps/mobile/supabase/migrations', name,
 ), 'utf8');
 const WS5 = '20261210180000_sneaky_lynk_event_seats.sql';
+const SEAT_CAP = '20261214230000_lynk_room_seat_cap_everywhere.sql';
 const BASELINE = !!process.env.LYNK_EVENT_SEATS_BASELINE;
 const MIGRATIONS = [
   '20261015031100_lynk_atomic_member_admission.sql',
@@ -20,7 +21,7 @@ const MIGRATIONS = [
   '20261207163000_event_lynk_refund_and_seat_entitlement.sql',
   '20261202220000_lynk_release_stale_seats.sql',
   '20261210023309_lynk_seat_model.sql',
-  ...(BASELINE ? [] : [WS5]),
+  ...(BASELINE ? [] : [WS5, SEAT_CAP]),
 ];
 const NEVER_STARTED = 'The host did not start this Sneaky Lynk within 15 minutes of its start time.';
 const SHORT_SESSION = 'The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.';
@@ -80,4 +81,4 @@ const SCHEMA = `
   CREATE POLICY lynk_cohost_invites_select ON public.lynk_cohost_invites FOR SELECT TO public USING (true);
 `;
 
-module.exports = { migration, WS5, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };
+module.exports = { migration, WS5, SEAT_CAP, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };

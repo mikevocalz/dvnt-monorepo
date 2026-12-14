@@ -10,11 +10,13 @@
 -- What this file does:
 -- 1. One seat rule for events. An event's host seats are lynk_room_seats'
 --    host seats, plus a seat held for an accepted admin/editor co-organizer.
---    Tickets sellable = 50 - host seats (49 or 48). The ticket cap triggers
---    and the paid room sizer both read it.
--- 2. A co-host can be named after sales start only while 48 or fewer tickets
---    are sold or held. Naming one trims unsold inventory to 48 and re-sizes a
---    paid room, under the room lock and the event inventory lock.
+--    Tickets sellable = room seat cap - host seats. The cap is one value,
+--    lynk_room_config.seat_cap, read through lynk_room_seat_cap(); the
+--    ticket cap triggers, the paid room sizer and the co-host hold read it.
+-- 2. A co-host can be named after sales start only while cap - 2 or fewer
+--    tickets are sold or held. Naming one trims unsold inventory to cap - 2
+--    and re-sizes a paid room, under the room lock and the event inventory
+--    lock.
 -- 3. An accepted admin/editor co-organizer who joins takes the co-host seat.
 -- 4. Start window: a host may start a Sneaky Lynk event from 15 minutes
 --    before its start time. A room is never auto-ended before its schedule
@@ -37,6 +39,41 @@ ALTER TABLE public.event_lynk_lifecycle
   ADD COLUMN IF NOT EXISTS no_show_refund_done_at timestamptz;
 
 -- ── 1. Seats ────────────────────────────────────────────────────────────────
+
+-- The room seat cap: the most seats any Sneaky Lynk room has, hosts included.
+-- One row. Every seat rule in SQL and every edge function reads it through
+-- lynk_room_seat_cap(); clients read the same function. 50 is the room
+-- layout's ceiling (one Grid page), so the check stops there.
+CREATE TABLE IF NOT EXISTS public.lynk_room_config (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  seat_cap integer NOT NULL CHECK (seat_cap BETWEEN 2 AND 50),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO public.lynk_room_config (id, seat_cap) VALUES (true, 50)
+  ON CONFLICT (id) DO NOTHING;
+ALTER TABLE public.lynk_room_config ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.lynk_room_config FROM PUBLIC, anon, authenticated;
+GRANT SELECT, UPDATE ON TABLE public.lynk_room_config TO service_role;
+
+CREATE OR REPLACE FUNCTION public.lynk_room_seat_cap()
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+  v_cap integer;
+BEGIN
+  SELECT c.seat_cap INTO v_cap FROM public.lynk_room_config c WHERE c.id;
+  IF v_cap IS NULL THEN
+    RAISE EXCEPTION 'lynk_room_config has no seat cap row' USING ERRCODE = '55000';
+  END IF;
+  RETURN v_cap;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.lynk_room_seat_cap() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lynk_room_seat_cap() TO anon, authenticated, service_role;
 
 -- Co-host claims, now including the accepted admin/editor co-organizers of a
 -- Sneaky Lynk event (virtual, the room is the venue). Such a co-organizer can
@@ -192,8 +229,8 @@ RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
     WHERE k.event_id=p_event_id AND k.category='admission'
       AND k.status IN ('active','scanned','transfer_pending')
       AND coalesce(k.purchase_amount_cents,t.price_cents,0)>0
-  ) THEN CASE WHEN x.open_ended>0 THEN 50
-    ELSE least(50, x.projected + public.sneaky_lynk_event_host_seats(p_event_id))::integer END
+  ) THEN CASE WHEN x.open_ended>0 THEN public.lynk_room_seat_cap()
+    ELSE least(public.lynk_room_seat_cap(), x.projected + public.sneaky_lynk_event_host_seats(p_event_id))::integer END
   ELSE NULL END FROM public.sneaky_lynk_projected_admissions(p_event_id) x;
 $$;
 REVOKE ALL ON FUNCTION public.paid_event_lynk_ticket_seats(integer) FROM PUBLIC, anon, authenticated;
@@ -229,7 +266,7 @@ BEGIN
   IF v_seats IS NULL THEN
     RETURN NULL;
   END IF;
-  IF v_seats < 1 OR v_seats > 50 THEN
+  IF v_seats < 1 OR v_seats > public.lynk_room_seat_cap() THEN
     RAISE EXCEPTION 'Invalid event admission inventory' USING ERRCODE = '22023';
   END IF;
   UPDATE public.video_rooms SET max_participants = v_seats, ends_at = NULL
@@ -241,7 +278,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.apply_paid_event_lynk_limits(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.apply_paid_event_lynk_limits(integer) TO service_role;
 
--- Ticket cap on conversion to a Sneaky Lynk event: 50 - host seats.
+-- Ticket cap on conversion to a Sneaky Lynk event: seat cap - host seats.
 CREATE OR REPLACE FUNCTION public.enforce_sneaky_lynk_event_conversion()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE exposure record; cap integer;
@@ -251,7 +288,7 @@ BEGIN
     RETURN NEW;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), NEW.id);
-  cap := 50 - public.sneaky_lynk_event_host_seats(NEW.id, NEW.lynk_room_id);
+  cap := public.lynk_room_seat_cap() - public.sneaky_lynk_event_host_seats(NEW.id, NEW.lynk_room_id);
   SELECT * INTO exposure FROM public.sneaky_lynk_projected_admissions(NEW.id);
   IF exposure.open_ended > 0 THEN
     RAISE EXCEPTION 'A Sneaky Lynk event needs a ticket quantity on every tier (up to % in total)', cap
@@ -265,7 +302,7 @@ BEGIN
 END;
 $$;
 
--- Ticket cap on tier edits: 50 - host seats. Reductions are still let through.
+-- Ticket cap on tier edits: seat cap - host seats. Reductions are still let through.
 CREATE OR REPLACE FUNCTION public.enforce_sneaky_lynk_event_inventory()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE is_lynk boolean; exposure record; cap integer;
@@ -281,7 +318,7 @@ BEGIN
     AND greatest(0,COALESCE(NEW.quantity_sold,0)) >= greatest(0,COALESCE(OLD.quantity_sold,0)) THEN
     RETURN NEW; -- permit reductions that cannot add projected admissions
   END IF;
-  cap := 50 - public.sneaky_lynk_event_host_seats(NEW.event_id);
+  cap := public.lynk_room_seat_cap() - public.sneaky_lynk_event_host_seats(NEW.event_id);
   SELECT * INTO exposure FROM public.sneaky_lynk_projected_admissions(
     NEW.event_id, NEW.id, NEW.quantity_total, NEW.quantity_sold);
   IF exposure.open_ended > 0 THEN
@@ -301,8 +338,9 @@ REVOKE ALL ON FUNCTION public.enforce_sneaky_lynk_event_inventory() FROM PUBLIC,
 -- ── 2. Naming a co-host ─────────────────────────────────────────────────────
 
 -- Hold the co-host seat for a ticketed Sneaky Lynk event: refuse while more
--- than 48 tickets are sold or held, otherwise lower unsold inventory until at
--- most 48 tickets can exist. The caller holds the room lock.
+-- than seat cap - 2 tickets are sold or held, otherwise lower unsold
+-- inventory until at most that many tickets can exist. The caller holds the
+-- room lock.
 CREATE OR REPLACE FUNCTION public.sneaky_lynk_hold_cohost_seat(p_event_id integer)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -317,6 +355,7 @@ DECLARE
   v_trimmed bigint := 0;
   t record;
   v_cut bigint;
+  v_tickets integer := public.lynk_room_seat_cap() - 2;
 BEGIN
   SELECT * INTO e FROM public.events WHERE id = p_event_id;
   IF NOT FOUND OR e.location_type IS DISTINCT FROM 'virtual' OR e.lynk_room_id IS NULL
@@ -329,14 +368,14 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), p_event_id);
 
   v_sold := public.sneaky_lynk_sold_or_held(p_event_id);
-  IF v_sold > 48 THEN
+  IF v_sold > v_tickets THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'event_seats_sold', 'soldOrHeld', v_sold);
   END IF;
   SELECT * INTO exposure FROM public.sneaky_lynk_projected_admissions(p_event_id);
   IF exposure.open_ended > 0 THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'event_seats_sold', 'soldOrHeld', v_sold);
   END IF;
-  v_excess := exposure.projected - 48;
+  v_excess := exposure.projected - v_tickets;
   -- Take unsold seats from the tiers with the most of them first.
   FOR t IN
     SELECT tt.id, tt.quantity_total,
@@ -374,7 +413,7 @@ GRANT EXECUTE ON FUNCTION public.sneaky_lynk_hold_cohost_seat(integer) TO servic
 -- Every way a co-host comes to exist goes through this: a co-host invite, a
 -- promotion, an accepted invite, a co-organizer accepting an admin/editor
 -- role. When nobody else already holds the co-host seat, the seat is held
--- (refused past 48 sold or held), then a paid room is re-sized.
+-- (refused past seat cap - 2 sold or held), then a paid room is re-sized.
 CREATE OR REPLACE FUNCTION public.sneaky_lynk_cohost_seat_guard(
   p_event_id integer,
   p_user_id text
@@ -547,7 +586,7 @@ BEGIN
       WHERE room_id = p_room_id AND invitee_id = p_user_id AND status = 'pending';
   EXCEPTION WHEN check_violation THEN
     -- Only an event oversold before the seat rule existed reaches this: the
-    -- seat guard found more than 48 tickets for a co-host who accepted earlier.
+    -- seat guard found more than seat cap - 2 tickets for a co-host who accepted earlier.
     RETURN jsonb_build_object('ok', false, 'reason', 'event_seats_sold');
   END;
   RETURN v_admission || jsonb_build_object('memberRole', 'co-host');

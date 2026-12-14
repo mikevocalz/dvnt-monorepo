@@ -210,8 +210,10 @@ test("ended and cancelled are the terminal lifecycle states", async () => {
   for (const state of ["scheduled", "ready", "live", null, undefined] as const) assert.equal(isEventLynkTerminalState(state), false);
 });
 
-test("a Sneaky Lynk event sells 49 tickets, 48 once a co-host is named", async () => {
+test("a Sneaky Lynk event sells the seat cap less the host, and one fewer once a co-host is named", async () => {
   const { eventLynkTicketLimit } = await import("./event-lynk.ts");
-  assert.equal(eventLynkTicketLimit(false), 49);
-  assert.equal(eventLynkTicketLimit(true), 48);
+  assert.equal(eventLynkTicketLimit(false, 50), 49);
+  assert.equal(eventLynkTicketLimit(true, 50), 48);
+  assert.equal(eventLynkTicketLimit(false, 12), 11);
+  assert.equal(eventLynkTicketLimit(true, 12), 10);
 });

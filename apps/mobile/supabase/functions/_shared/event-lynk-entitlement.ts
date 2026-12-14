@@ -19,7 +19,8 @@
  * rewriting the same values is harmless. apply_paid_event_lynk_limits
  * (20261210180000_sneaky_lynk_event_seats.sql) holds the whole rule: a
  * ticketed Sneaky Lynk event whose organizer can take payments and that has a
- * paid admission gets tickets + host seats (at most 50) and no plan deadline.
+ * paid admission gets tickets + host seats (at most lynk_room_seat_cap()) and
+ * no plan deadline; the SQL function refuses a size outside 1 to the cap.
  * Co-host naming calls the same function under the room lock. Failures throw
  * so a paid room never opens at five seats.
  */
@@ -31,6 +32,6 @@ export async function applyPaidEventLynkLimits(
   const { data: seats, error } = await db.rpc("apply_paid_event_lynk_limits", { p_event_id: event.id });
   if (error) throw new Error("Could not apply the event's room limits");
   if (seats === null) return { applied: false };
-  if (!Number.isInteger(seats) || seats < 1 || seats > 50) throw new Error("Invalid event admission inventory");
+  if (!Number.isInteger(seats) || seats < 1) throw new Error("Invalid event admission inventory");
   return { applied: true, seats };
 }

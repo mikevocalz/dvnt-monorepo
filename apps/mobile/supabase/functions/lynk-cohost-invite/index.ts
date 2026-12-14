@@ -23,9 +23,9 @@
  * public SELECT, which exposed who invited whom); "list" returns only the
  * caller's own pending invites.
  *
- * A co-host on a ticketed Sneaky Lynk event needs one of the 50 seats. With 49
- * tickets sold or held the seat guard refuses the invite or acceptance with a
- * check_violation whose message starts "event_seats_sold".
+ * A co-host on a ticketed Sneaky Lynk event takes a seat out of the room seat
+ * cap. When tickets fill every other seat, the seat guard refuses the invite
+ * or acceptance with a check_violation whose message starts "event_seats_sold".
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";

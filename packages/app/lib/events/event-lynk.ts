@@ -63,9 +63,13 @@ export function isEventLynkTerminalState(state: EventLynkState | null | undefine
   return state === "ended" || state === "cancelled";
 }
 
-/** Tickets a Sneaky Lynk event sells, comps included: one seat each, one for the host, one for a co-host. */
-export function eventLynkTicketLimit(hasCohost: boolean): number {
-  return hasCohost ? 48 : 49;
+/**
+ * Tickets a Sneaky Lynk event sells, comps included: one seat each out of the
+ * room seat cap (lynk_room_seat_cap()), less one for the host and one for a
+ * co-host. Mirrors sneaky_lynk_event_host_seats on the server.
+ */
+export function eventLynkTicketLimit(hasCohost: boolean, seatCap: number): number {
+  return seatCap - (hasCohost ? 2 : 1);
 }
 
 const LIVE_CHECK_LEAD_MS = 30 * 60_000;

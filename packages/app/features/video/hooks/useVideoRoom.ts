@@ -397,7 +397,7 @@ export function useVideoRoom({
         sweetSpicyMode: room.sweetSpicyMode || "sweet",
         isPublic: false,
         status: "open",
-        maxParticipants: 10,
+        maxParticipants: room.maxParticipants,
         fishjamRoomId: room.fishjamRoomId,
         createdBy: "",
         createdAt: "",

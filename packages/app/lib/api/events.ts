@@ -36,24 +36,27 @@ import type { TicketTypeCategory } from "./ticket-types";
 import type { TierType, TierVisibility } from "../tickets/pricing";
 import type { DraftAddon } from "../../features/events/create/addon-form";
 import { becomesSneakyLynkEvent, sneakyLynkConversionError } from "../../features/events/create/event-form";
+import { fetchLynkRoomSeatCap } from "./lynk-seat-cap";
 
 /**
  * Why an event cannot move into a Sneaky Lynk room, or null. A read that fails
  * answers null: the sneaky_lynk_event_conversion trigger makes the decision
- * either way, so an unreadable tier list must not block an edit that fits.
+ * either way, so an unreadable tier list or seat cap must not block an edit
+ * that fits.
  */
 async function sneakyLynkConversionCheck(eventId: number): Promise<string | null> {
-  const [tiers, sold] = await Promise.all([
+  const [tiers, sold, seatCap] = await Promise.all([
     supabase.from("ticket_types").select("category, quantity_total, is_active").eq("event_id", eventId),
     supabase.from("tickets").select("id", { count: "exact", head: true })
       .eq("event_id", eventId).eq("category", "admission").in("status", ["active", "scanned"]),
+    fetchLynkRoomSeatCap().catch(() => null),
   ]);
-  if (tiers.error || sold.error) return null;
+  if (tiers.error || sold.error || seatCap === null) return null;
   const rows: { category: string | null; quantity_total: number | null; is_active: boolean | null }[] = tiers.data ?? [];
   return sneakyLynkConversionError({
     tiers: rows.map((row) => ({ category: row.category, quantity: row.quantity_total, isActive: row.is_active })),
     ticketsSold: sold.count ?? 0,
-  });
+  }, seatCap);
 }
 
 /**

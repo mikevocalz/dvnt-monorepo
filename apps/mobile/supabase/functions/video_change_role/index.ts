@@ -151,7 +151,7 @@ Deno.serve(async (req: any) => {
         p_new_role: newRole,
       },
     );
-    // A ticketed Sneaky Lynk event with 49 tickets sold or held has no seat for
+    // A ticketed Sneaky Lynk event whose tickets fill every guest seat has no seat for
     // a co-host: sneaky_lynk_cohost_seat_guard refuses the promotion.
     if (changeError?.code === "23514" && String(changeError.message).startsWith("event_seats_sold")) {
       return errorResponse("conflict",

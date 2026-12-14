@@ -432,8 +432,9 @@ Deno.serve(async (req: Request) => {
           update = invite.invited_by ? update.eq("invited_by", invite.invited_by) : update.is("invited_by", null);
           const { data: updated, error: updErr } = await update.select("id").maybeSingle();
           // An admin or editor of a ticketed Sneaky Lynk event co-hosts its
-          // Lynk and needs one of the 50 seats; with 49 tickets sold or held
-          // sneaky_lynk_cohost_seat_guard refuses the acceptance.
+          // Lynk and takes a seat out of the room seat cap; when tickets fill
+          // every other seat, sneaky_lynk_cohost_seat_guard refuses the
+          // acceptance.
           if (updErr?.code === "23514" && String(updErr.message).startsWith("event_seats_sold")) {
             return json({
               error: "Every seat for this Sneaky Lynk event is sold or held, so there’s no seat for a co-host. Ask the host to change your role to scanner.",

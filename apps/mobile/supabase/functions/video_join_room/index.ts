@@ -571,6 +571,7 @@ Deno.serve(async (req) => {
           sweetSpicyMode: room.sweet_spicy_mode || "sweet",
           appOnly: false,
           endsAt: room.ends_at ?? null,
+          maxParticipants: room.max_participants,
           fishjamRoomId: grant.roomId,
           fishjamAppId,
           hasVideo: room.has_video === true,
