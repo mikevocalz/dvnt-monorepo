@@ -1,3 +1,4 @@
+# Deployed by hand from the Cloudflare dashboard; check the live Worker with probe.mjs.
 name = "dvnt-lynk-rtc-ingress"
 main = "worker.mjs"
 compatibility_date = "2026-10-01"
