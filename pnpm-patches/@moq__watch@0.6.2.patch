@@ -1,0 +1,109 @@
+diff --git a/lynk-avc-input.js b/lynk-avc-input.js
+new file mode 100644
+index 0000000..2d8d613
+--- /dev/null
++++ b/lynk-avc-input.js
+@@ -0,0 +1,38 @@
++// Normalize Annex B for the legacy H.264 browser decoder only. New AVCC is unchanged.
++export function lynkAvcInput(data, params) {
++  const units = [];
++  let start = -1, zeros = 0;
++  for (let offset = 0; offset < data.length; offset++) {
++    const byte = data[offset];
++    if (byte === 0) { zeros++; continue; }
++    if (byte === 1 && zeros >= 2) {
++      if (start >= 0 && offset - zeros > start) units.push(data.subarray(start, offset - zeros));
++      start = offset + 1;
++    }
++    zeros = 0;
++  }
++  if (start < 0) return;
++  if (data.length - zeros > start) units.push(data.subarray(start, data.length - zeros));
++  let sps = params.sps, pps = params.pps, size = 0, vcl = false;
++  for (const unit of units) {
++    const type = unit[0] & 31;
++    if (type === 7 && unit.length >= 4 && unit.length <= 65535) sps = unit;
++    else if (type === 8 && unit.length <= 65535) pps = unit;
++    if (type >= 1 && type <= 5) vcl = true;
++    size += 4 + unit.length;
++  }
++  params.sps = sps; params.pps = pps;
++  if (!vcl || !sps || !pps) return;
++  const description = new Uint8Array(11 + sps.length + pps.length);
++  const desc = new DataView(description.buffer);
++  description.set([1,sps[1],sps[2],sps[3],255,225]);
++  desc.setUint16(6, sps.length);
++  description.set(sps, 8);
++  description[8 + sps.length] = 1;
++  desc.setUint16(9 + sps.length, pps.length);
++  description.set(pps, 11 + sps.length);
++  const payload = new Uint8Array(size), out = new DataView(payload.buffer);
++  let cursor = 0;
++  for (const unit of units) { out.setUint32(cursor, unit.length); payload.set(unit,cursor+4); cursor += 4 + unit.length; }
++  return { description, payload };
++}
+diff --git a/player-DqpNnBDT.js b/player-DqpNnBDT.js
+index 8bdd2a0..051409e 100644
+--- a/player-DqpNnBDT.js
++++ b/player-DqpNnBDT.js
+@@ -1,3 +1,4 @@
++import { lynkAvcInput } from "./lynk-avc-input.js";
+ import { Announce as e, Error as t, Path as n, Time as r } from "@moq/net";
+ import { Effect as i, Signal as a, getter as o, readonlys as s } from "@moq/signals";
+ import * as c from "@moq/hang/catalog";
+@@ -1675,15 +1676,20 @@ var $e = r.Milli(500), Q = class {
+ 		e.cleanup(() => a.close()), e.run((e) => {
+ 			let t = e.get(a.buffered), n = e.get(this.#e);
+ 			this.buffered.update(() => u.mergeBufferedRanges(t, n));
+-		}), n.configure({
++		});
++        const legacyAvc = !this.config.description && this.config.container.kind === "legacy" &&
++          /^(avc1|avc3)\./.test(this.config.codec);
++        const params = {};
++        const decoderConfig = {
+ 			codec: this.config.codec,
+ 			description: this.config.description ? d.Hex.toBytes(this.config.description) : void 0,
+ 			displayAspectWidth: this.config.displayAspectWidth,
+ 			displayAspectHeight: this.config.displayAspectHeight,
+ 			optimizeForLatency: this.config.optimizeForLatency,
+ 			flip: !1
+-		});
+-		let o, s;
++		};
++        if (!legacyAvc) n.configure(decoderConfig);
++        let activeDescription, o, s;
+ 		e.spawn(async () => {
+ 			for (;;) {
+ 				let e = await v(a);
+@@ -1697,10 +1703,22 @@ var $e = r.Milli(500), Q = class {
+ 					bytesReceived: (e?.bytesReceived ?? 0) + t.payload.byteLength
+ 				})), i) continue;
+ 				let c = r.Milli.fromMicro(t.timestamp);
+-				this.sync.received(c, "video");
++				let payload = t.payload;
++                if (legacyAvc) {
++                  const input = lynkAvcInput(payload, params);
++                  if (!input) continue;
++                  if (!activeDescription || activeDescription.length !== input.description.length ||
++                      !activeDescription.every((byte, index) => byte === input.description[index])) {
++                    if (!t.keyframe) continue;
++                    n.configure({ ...decoderConfig, description: input.description });
++                    activeDescription = input.description;
++                  }
++                  payload = input.payload;
++                }
++                this.sync.received(c, "video");
+ 				let l = new EncodedVideoChunk({
+ 					type: t.keyframe ? "key" : "delta",
+-					data: t.payload,
++					data: payload,
+ 					timestamp: t.timestamp
+ 				});
+ 				o !== void 0 && e.continuous && this.#s(r.Milli.fromMicro(o), r.Milli.fromMicro(t.timestamp)), o = t.timestamp, s = e.group, n.decode(l);
+@@ -2166,4 +2184,4 @@ var ct = class {
+ //#endregion
+ export { Ae as _, J as a, G as c, W as d, V as f, N as g, Le as h, Q as i, H as l, R as m, ct as n, q as o, B as p, rt as r, K as s, lt as t, U as u, j as v };
+ 
+-//# sourceMappingURL=player-DqpNnBDT.js.map
+\ No newline at end of file
++//# sourceMappingURL=player-DqpNnBDT.js.map

@@ -26,8 +26,7 @@ import { LegendList } from "@dvnt/app/components/list";
 import { SheetHeader } from "@dvnt/app/components/ui/sheet-header";
 import { CommentComposerFooter } from "@dvnt/app/features/comments";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
-import { TrueSheet as TrueSheetComponent, type TrueSheet as TrueSheetType } from "@lodev09/react-native-true-sheet";
-const TrueSheet = TrueSheetComponent as unknown as React.ComponentType<any>;
+import { TrueSheet } from "@lodev09/react-native-true-sheet";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -53,12 +52,12 @@ import { useRoomChat } from "../hooks/useRoomChat";
 
 const REACTION_EMOJIS = ["😂", "😢", "😊", "😈", "🥵", "💝"];
 const BUBBLE_BG = "rgba(255,255,255,0.06)";
-const BUBBLE_OWN_BG = "rgba(63,220,255,0.10)";
+const BUBBLE_OWN_BG = "rgba(55,158,216,0.10)";
 const BORDER = "rgba(255,255,255,0.08)";
 const TEXT_PRIMARY = "#F9FAFB";
 const TEXT_SECONDARY = "#9CA3AF";
 const TEXT_TERTIARY = "#9BA1B2";
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 const PANEL_BG = "#1D1D21";
 const SHEET_BG = "#0D1019";
 
@@ -452,7 +451,7 @@ export function ChatSheet({
   participants = [],
   enabled = true,
 }: ChatSheetProps) {
-  const sheetRef = useRef<React.ComponentRef<typeof TrueSheetComponent>>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof TrueSheet>>(null);
   const inputRef = useRef<TextInput>(null);
   const listRef = useRef<any>(null);
 
@@ -535,15 +534,17 @@ export function ChatSheet({
 
   const threads = useMemo(() => buildCommentThreads(comments), [comments]);
 
-  const lastThreadCountRef = useRef(threads.length);
+  const lastServerId = useRef(0);
   useEffect(() => {
-    const prev = lastThreadCountRef.current;
-    const next = threads.length;
-    lastThreadCountRef.current = next;
-    if (next > prev && !isPinnedToBottom) {
-      setNewMessagesCount((n) => n + (next - prev));
-    }
-  }, [threads.length, isPinnedToBottom]);
+    // Replies and inserts into a full history window do not change the
+    // thread count. Ignore local echoes, deletions and older history.
+    const previous = lastServerId.current;
+    const latest = comments.reduce((id, comment) => Math.max(id, comment.id), previous);
+    lastServerId.current = latest;
+    if (!previous || isPinnedToBottom || !isOpen || latest === previous) return;
+    const incoming = comments.filter(comment => comment.id > previous && comment.authorId !== currentUser.id);
+    if (incoming.length) setNewMessagesCount(count => count + incoming.length);
+  }, [comments, currentUser.id, isOpen, isPinnedToBottom]);
 
   const handleJumpToLatest = useCallback(() => {
     try { listRef.current?.scrollToEnd({ animated: true }); } catch {}
@@ -686,7 +687,7 @@ export function ChatSheet({
 
   return (
     <TrueSheet
-      ref={sheetRef as any}
+      ref={sheetRef}
       detents={[0.72, 0.92]}
       cornerRadius={24}
       grabber
@@ -699,7 +700,7 @@ export function ChatSheet({
         } as any
       }
       backgroundColor={SHEET_BG}
-      onDismiss={onClose}
+      onDidDismiss={onClose}
       header={
         <View>
         {chatError ? <Text accessibilityRole="alert" style={{ color: "#FC253A", padding: 12 }}>{chatError}</Text> : null}
@@ -770,7 +771,7 @@ export function ChatSheet({
         </View>
       ) : threads.length === 0 ? (
         <View style={{ alignItems: "center", justifyContent: "center", minHeight: 280, paddingHorizontal: 40, paddingVertical: 48 }}>
-          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "rgba(63,220,255,0.10)", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "rgba(55,158,216,0.10)", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
             <MessageCircleMore size={30} color={ACCENT} />
           </View>
           <Text style={{ color: TEXT_PRIMARY, fontSize: 20, fontWeight: "700", textAlign: "center", marginBottom: 8 }}>

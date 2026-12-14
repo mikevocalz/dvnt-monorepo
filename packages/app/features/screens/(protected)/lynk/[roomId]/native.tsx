@@ -85,7 +85,7 @@ function BroadcasterStage({ roomId, session }: { roomId: string; session: Genesi
         style={{ bottom: insets.bottom + 16 }}
       >
         {!captureOptIn || !lynk.isLive ? (
-          <Pressable disabled={captureOptIn} onPress={() => { setCaptureError(null); setCaptureOptIn(true); }} className="rounded-full bg-[#3FDCFF] px-6 py-3">
+          <Pressable disabled={captureOptIn} onPress={() => { setCaptureError(null); setCaptureOptIn(true); }} className="rounded-full bg-[#379ED8] px-6 py-3">
             <Text className="text-sm font-bold text-black">{captureOptIn ? "Connecting…" : "Go Live"}</Text>
           </Pressable>
         ) : (
@@ -181,7 +181,7 @@ function AdmittedRoom({ roomId, requestedBroadcast }: { roomId: string; requeste
         <View className="flex-1 items-center justify-center gap-4 p-6">
           <Text accessibilityRole="text" className="text-center text-white">{session.message || (session.phase === "joining" ? "Joining Lynk…" : "Lynk paused")}</Text>
           {session.phase === "error" && <Pressable onPress={() => void session.join()}
-            className="rounded-full bg-[#3FDCFF] px-6 py-3"><Text className="font-bold text-black">Try again</Text></Pressable>}
+            className="rounded-full bg-[#379ED8] px-6 py-3"><Text className="font-bold text-black">Try again</Text></Pressable>}
           <Pressable onPress={() => void session.leave()} className="rounded-full bg-white/10 px-6 py-3"><Text className="text-white">Leave</Text></Pressable>
         </View>
       )}

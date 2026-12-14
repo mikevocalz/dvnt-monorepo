@@ -300,7 +300,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
       );
     }
 
-    if (!await canAccessEvent(supabase, Number(event_id), user_id)) {
+    if (!await canAccessEvent(supabase, Number(event_id), user_id, { memberOnlyLynkCheckout: true })) {
       return new Response(JSON.stringify({ error: "Event not found or invitation required" }), {
         status: 404, headers: { "Content-Type": "application/json" },
       });

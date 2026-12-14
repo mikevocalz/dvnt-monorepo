@@ -19,7 +19,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({ contents: name === '@moq/signals' ? `export const {Signal,Computed,Derived}=globalThis.__viewerSdk.Signals;` : name === './useMoqToken' ? `const f=globalThis.__viewerSdk;export const useMoqToken=room=>({authorizationScope:room,token:f.denied?null:{expiresAt:new Date(Date.now()+120000).toISOString(),relayUrl:'https://example.invalid/'+room+'?jwt='+f.tokenVersion,namespace:'lynk/'+room},error:f.denied?'Refused':null});` : name === '@moq/net' ? `
       const f=globalThis.__viewerSdk,{Signal}=f.Signals;
       export class Connection{constructor(props){this.props=props;this.status=new Signal('connected');this.error=new Signal(undefined);this.paths=new Signal(new Map());this.origin=new Signal({broadcasts:()=>this.paths});this.probe=new Signal(undefined);f.connections.push(this)}close(){this.closed=true}}
-      export const Time={Milli:{zero:0}};export const Path={from:p=>p};
+      export const Time={Milli:Object.assign(value=>value,{zero:0})};export const Path={from:p=>p};
     ` : `
       const f=globalThis.__viewerSdk,{Signal}=f.Signals;
       export class Player{constructor(props){this.props=props;this.closed=false;this.audio={out:{context:new Signal(undefined)}};this.video={source:{out:{config:new Signal(undefined)}},out:{frame:new Signal(undefined),stalled:new Signal(false)}};f.players.push(this)}close(){this.closed=true}}
@@ -97,7 +97,11 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
     await act(() => player.video.out.stalled.set(true));
     assert.equal(f.latest.publishers[0].videoAvailable, true, 'brief decoder jitter does not flash avatar');
     await act(() => player.video.source.out.config.set({ codec: 'avc1', stalled: true }));
-    assert.equal(f.latest.publishers[0].videoAvailable, false, 'publisher-signaled stalled capture falls back');
+    assert.equal(f.latest.publishers[0].videoAvailable, true, 'a stalled catalog hint does not cover fresh video');
+    await act(() => new Promise(r => setTimeout(r, 800)));
+    assert.equal(f.latest.publishers[0].videoAvailable, false, 'stall without decoded frames becomes an avatar');
+    await act(() => player.video.out.frame.set({ timestamp: 20 }));
+    assert.equal(f.latest.publishers[0].videoAvailable, true, 'a fresh decoded frame restores video even before the catalog hint clears');
     await act(() => connection.paths.set(new Map()));
     assert.equal(player.closed, true); assert.equal(f.latest.publishers.length, 0);
     await act(() => player.video.out.frame.set({ timestamp: 2 }));

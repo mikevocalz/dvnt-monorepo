@@ -1,4 +1,4 @@
-// Test client: generated pixels only. No camera, microphone, relay or accounts.
+// Test client: generated pixels and optional oscillator audio. No camera, microphone, relay or accounts.
 import * as Publish from '@moq/publish';
 import * as Watch from '@moq/watch';
 import * as Moq from '@moq/net';
@@ -17,8 +17,9 @@ const until = async (check, label, timeout = 12000) => {
 class StreamTransport {
   protocol = 'moq-lite-03';
   ready = Promise.resolve();
-  constructor(port, protocol = 'moq-lite-03') {
+  constructor(port, protocol = 'moq-lite-03', varyDelivery = false) {
     this.protocol = protocol;
+    this.varyDelivery = varyDelivery;
     this.port = port;
     this.closed = new Promise(resolve => { this.resolveClose = resolve; });
     this.incomingBidirectionalStreams = new ReadableStream({ start: c => { this.bidi = c; } });
@@ -31,8 +32,13 @@ class StreamTransport {
     };
     port.start();
   }
-  stream() {
-    return new TransformStream({ transform(chunk, c) { c.enqueue(new Uint8Array(chunk)); } }, { highWaterMark: 256 }, { highWaterMark: 256 });
+  stream(media = false) {
+    let chunks = 0;
+    const vary = media && this.varyDelivery;
+    return new TransformStream({ async transform(chunk, c) {
+      if (vary && ++chunks % 7 === 0) await sleep(25);
+      c.enqueue(new Uint8Array(chunk));
+    } }, { highWaterMark: 256 }, { highWaterMark: 256 });
   }
   async createBidirectionalStream() {
     const outgoing = this.stream(), incoming = this.stream();
@@ -40,7 +46,7 @@ class StreamTransport {
     return { readable: incoming.readable, writable: outgoing.writable };
   }
   async createUnidirectionalStream() {
-    const outgoing = this.stream();
+    const outgoing = this.stream(true);
     this.port.postMessage({ kind: 'uni', readable: outgoing.readable }, [outgoing.readable]);
     return outgoing.writable;
   }
@@ -72,11 +78,11 @@ function dimensions(frame) {
 }
 window.addEventListener('message', async ({ data, ports }) => {
   if (data.type !== 'start') return;
-  const { role, codec, captureMode, hiddenOrientation, missingOrientation, wireVersion = 3 } = data;
+  const { role, codec, captureMode, hiddenOrientation, missingOrientation, wireVersion = 3, audioProbe = false } = data;
   let publication, backend, connection, timer, inputStream, capture, encoder, frameObserver, latestFrame, origin;
   try {
     const endpoint = new URL('https://loopback.invalid/generated-video-only');
-    const transport = new StreamTransport(ports[0], wireVersion === 3 ? 'moq-lite-03' : 'moql');
+    const transport = new StreamTransport(ports[0], wireVersion === 3 ? 'moq-lite-03' : 'moql', audioProbe);
     origin = new Moq.Origin.Producer();
     connection = role === 'sender'
       ? await Moq.Connection.accept({ transport, url: endpoint, publish: origin.consume(), ...(wireVersion < 3 ? {version: 0xff0dad00 + wireVersion} : {}) })
@@ -86,7 +92,20 @@ window.addEventListener('message', async ({ data, ports }) => {
     if (role === 'receiver') {
       const canvas = document.querySelector('#remote');
       backend = new Watch.Player({ origin, probe: connection.probe, name, enabled: true, canvas,
-        delay: Moq.Time.Milli.zero, visible: 'always', paused: false, muted: true });
+        delay: "auto", visible: 'always', paused: false, muted: !audioProbe });
+      let analyser;
+      window.readAudio = () => {
+        const root = backend.audio.out.root.peek();
+        if (!root) return { bytes: 0, rms: 0 };
+        if (!analyser) {
+          analyser = root.context.createAnalyser();
+          root.connect(analyser);
+        }
+        const samples = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(samples);
+        return { bytes: backend.audio.out.stats.peek()?.bytesReceived ?? 0,
+          rms: Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length) };
+      };
       window.readRemote = () => ({ wireVersion: connection.version, canvas: { width: canvas.width, height: canvas.height, colors: colors(canvas) },
         catalog: backend.broadcast.out.catalog.peek(), decodedCount: backend.video.out.stats.peek()?.frameCount ?? 0,
         decodedFrame: dimensions(backend.video.out.frame.peek()), display: backend.video.out.display.peek(),
@@ -163,6 +182,19 @@ window.addEventListener('message', async ({ data, ports }) => {
     await local.play();
     capture = new Publish.Video.Capture({ source: inputStream.getVideoTracks()[0] });
     publication = new Publish.Broadcast({ origin, enabled: true, name, display: capture.out.display });
+    let toneContext, oscillator, audioCapture, audioEncoder, audioTrack;
+    if (audioProbe) {
+      toneContext = new AudioContext();
+      await toneContext.resume();
+      const destination = toneContext.createMediaStreamDestination();
+      oscillator = toneContext.createOscillator();
+      oscillator.frequency.value = 440;
+      oscillator.connect(destination);
+      oscillator.start();
+      audioTrack = destination.stream.getAudioTracks()[0];
+      audioCapture = new Publish.Audio.Capture({source: audioTrack});
+      audioEncoder = new Publish.Audio.Encoder('audio', {broadcast: publication, capture: audioCapture, enabled: true});
+    }
     encoder = new Publish.Video.Encoder('video/hd', { broadcast: publication, capture, enabled: true,
       config: { codec, keyframeInterval: 100 } });
     frameObserver = new Publish.Signals.Effect();
@@ -190,7 +222,7 @@ window.addEventListener('message', async ({ data, ports }) => {
         frame: dimensions(latestFrame), display: capture.out.display.peek(), catalog: encoder.out.catalog.peek(), resolved: encoder.out.resolved.peek() };
     };
     parent.postMessage({ type: 'started', role, resolved }, '*');
-    window.stopClient = () => { clearInterval(timer); frameObserver.close(); latestFrame?.close(); latestFrame = undefined; encoder.close(); publication.close(); capture.close(); inputStream.getTracks().forEach(t => t.stop()); connection.close(); origin.close(); window.MediaStreamTrackProcessor = NativeProcessor; window.Worker = NativeWorker; };
+    window.stopClient = () => { clearInterval(timer); audioEncoder?.close(); audioCapture?.close(); oscillator?.stop(); audioTrack?.stop(); void toneContext?.close(); frameObserver.close(); latestFrame?.close(); latestFrame = undefined; encoder.close(); publication.close(); capture.close(); inputStream.getTracks().forEach(t => t.stop()); connection.close(); origin.close(); window.MediaStreamTrackProcessor = NativeProcessor; window.Worker = NativeWorker; };
   } catch (error) { parent.postMessage({ type: 'error', role, error: error.stack || String(error) }, '*'); }
 });
 parent.postMessage({ type: 'ready' }, '*');

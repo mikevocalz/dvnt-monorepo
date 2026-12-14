@@ -19,7 +19,7 @@
  * className only, no <View>/<Text>. Avatars are rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -31,6 +31,7 @@ import {
   MicOff,
   Search,
   Send,
+  Smile,
   UserMinus,
   Users,
   UserX,
@@ -40,17 +41,55 @@ import {
 import { getSneakyUserLabel } from "@dvnt/app/lib/user-label";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../hand-queue";
 import { participantModeration } from "../moderation-permissions";
+import { isAudioRoomSpeaker } from "../audio-room";
 import type { RoomComment } from "../../api/comments";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 const MAGENTA = "#FF5BFC";
-const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3FDCFF]";
+const FOCUS_RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#379ED8]";
+
+const CHAT_LIMIT = 500;
+const CHAT_EMOJI_COLUMNS = 6;
+// Frequently used DVNT reactions plus conversation staples. The input also
+// accepts the device’s complete emoji keyboard, including composed sequences.
+const CHAT_EMOJIS = [
+  ["❤️", "Heart"], ["🔥", "Fire"], ["👏", "Clapping"], ["😮", "Surprised"], ["😂", "Laughing"], ["🙌", "Raised hands"],
+  ["😊", "Smile"], ["😢", "Sad"], ["😈", "Smiling devil"], ["🥵", "Hot"], ["💝", "Heart with ribbon"], ["👍", "Thumbs up"],
+  ["👎", "Thumbs down"], ["👀", "Eyes"], ["🎉", "Party popper"], ["💯", "One hundred"], ["✨", "Sparkles"], ["👩🏽‍💻", "Technologist, medium skin tone"],
+] as const;
 
 // Reference-count background isolation so overlapping panels can close in
 // either order without unlocking the room beneath the remaining dialog.
 const isolatedBranches = new WeakMap<HTMLElement, { count: number; wasInert: boolean }>();
 const panelStack: Array<{ root: HTMLElement; panel: HTMLElement }> = [];
+
+// Tailwind's `lg` breakpoint, in rem so the role switch and the `lg:` layout
+// classes flip at the same width even when the reader has enlarged root text.
+const DOCKED_QUERY = "(min-width: 64rem)";
+/** Stage-side inset that makes room for a docked panel; pairs with the panel's `lg:w-[360px]`. */
+export const DOCKED_PANEL_INSET = "lg:pr-[360px]";
+/** Same inset for absolutely positioned room layers, which padding does not move. */
+export const DOCKED_PANEL_OFFSET = "lg:right-[360px]";
+
+const dockedQuery = () => typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(DOCKED_QUERY) : null;
+function subscribeDocked(onChange: () => void) {
+  const query = dockedQuery();
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+const readDocked = () => dockedQuery()?.matches ?? false;
+// The server cannot know the width. Rendering the modal form there and letting
+// React re-read after hydration keeps the two passes identical.
+const readDockedOnServer = () => false;
+
+/**
+ * Whether side panels dock beside the stage instead of covering it. The one
+ * place that decides between the dialog and the complementary region.
+ */
+export function useDockedRoomPanels(): boolean {
+  return useSyncExternalStore(subscribeDocked, readDocked, readDockedOnServer);
+}
 
 type RoomActionResult = void | boolean | Promise<void | boolean>;
 
@@ -88,6 +127,7 @@ function useParticipantActions(externalPending?: ReadonlySet<string>) {
 
 export interface WebMember {
   userId: string;
+  rtcPeerId?: string;
   role: string;
   status: string;
   handRaised: boolean;
@@ -141,7 +181,7 @@ function PanelEmptyState({ icon, title, children }: {
 }) {
   return (
     <div className="mx-auto flex max-w-xs flex-col items-center px-4 py-10 text-center">
-      <span aria-hidden="true" className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#3FDCFF]">{icon}</span>
+      <span aria-hidden="true" className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#379ED8]">{icon}</span>
       <p className="text-base font-semibold text-white">{title}</p>
       <p className="mt-2 text-sm leading-6 text-white/60">{children}</p>
     </div>
@@ -154,24 +194,55 @@ export function SidePanel({
   title,
   icon,
   children,
+  onEscape,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   icon?: React.ReactNode;
   children: React.ReactNode;
+  /** Return true to dismiss an inner disclosure before closing the panel. */
+  onEscape?: () => boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const onEscapeRef = useRef(onEscape);
   onCloseRef.current = onClose;
+  onEscapeRef.current = onEscape;
+  const docked = useDockedRoomPanels();
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const root = rootRef.current;
     if (!panel || !root) return;
+    if (docked) {
+      // Beside the stage the room stays live: nothing is made inert, Tab walks
+      // on into the dock, and Escape belongs to the panel only while focus is
+      // in it, so it cannot close chat from under someone using the stage.
+      (panel.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) ?? panel).focus({ preventScroll: true });
+      const onPanelKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (document.querySelector('[data-secure-capture-overlay-root] [role="dialog"]')) return;
+        event.preventDefault();
+        if (!onEscapeRef.current?.()) onCloseRef.current();
+      };
+      panel.addEventListener("keydown", onPanelKeyDown);
+      return () => {
+        panel.removeEventListener("keydown", onPanelKeyDown);
+        // Hand focus back only when closing dropped it; a person who has
+        // already moved on to the dock or another panel's toggle keeps theirs.
+        const active = document.activeElement;
+        const dropped = !active || active === document.body || panel.contains(active);
+        if (dropped && previousFocus?.isConnected && !previousFocus.closest("[inert]")) {
+          previousFocus.focus({ preventScroll: true });
+        }
+      };
+    }
     panelStack.push({ root, panel });
     for (const entry of panelStack) entry.root.inert = entry.panel !== panel;
     // Make aria-modal real: hide every background branch from pointer,
@@ -204,8 +275,9 @@ export function SidePanel({
       const targetDialog = (event.target as HTMLElement | null)?.closest?.('[role="dialog"], [role="alertdialog"]');
       if (targetDialog && targetDialog !== panel) return;
       if (event.key === "Escape") {
+        if (event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
-        onCloseRef.current();
+        if (!onEscapeRef.current?.()) onCloseRef.current();
       } else if (event.key === "Tab") {
         const items = focusable();
         const first = items[0];
@@ -239,24 +311,26 @@ export function SidePanel({
         restoreFocus.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, docked]);
   if (!open) return null;
   return (
-    <div ref={rootRef} data-room-side-panel-root className="contents">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={onClose}
-        className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
-      />
+    <div ref={rootRef} data-room-side-panel-root data-room-side-panel-docked={docked ? "" : undefined} className="contents">
+      {docked ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={onClose}
+          className="absolute inset-0 z-40 cursor-default bg-black/60 sm:bg-black/40"
+        />
+      )}
       <aside
         ref={panelRef}
         tabIndex={-1}
-        aria-modal="true"
+        aria-modal={docked ? undefined : "true"}
         style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
-        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0"
-        role="dialog"
+        className="absolute inset-x-0 bottom-0 z-50 flex h-[85%] max-h-full w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0b0d14] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0 lg:w-[360px]"
+        role={docked ? "complementary" : "dialog"}
         aria-labelledby={titleId}
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-lg bg-white/25 sm:hidden" aria-hidden="true" />
@@ -316,6 +390,12 @@ export function ChatPanel({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [draftLength, setDraftLength] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiIndex, setEmojiIndex] = useState(0);
+  const [emojiHint, setEmojiHint] = useState<string | null>(null);
+  const emojiTrayId = useId();
+  const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const emojiButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const draftRef = useRef("");
   const sendingRef = useRef(false);
   const composingRef = useRef(false);
@@ -341,9 +421,50 @@ export function ChatPanel({
     setSending(false);
     setSendError(null);
     setDraftLength(0);
+    setEmojiOpen(false);
+    setEmojiHint(null);
   }, [draftScope]);
 
-  useEffect(() => { if (!open) composingRef.current = false; }, [open]);
+  useEffect(() => {
+    if (!open) composingRef.current = false;
+    if (!open || disabled) {
+      setEmojiOpen(false);
+      setEmojiHint(null);
+    }
+  }, [open, disabled]);
+
+  useEffect(() => {
+    if (emojiOpen) emojiButtons.current[0]?.focus({ preventScroll: true });
+  }, [emojiOpen]);
+
+  const closeEmoji = () => {
+    setEmojiOpen(false);
+    setEmojiHint(null);
+    emojiTriggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    if (!input || disabled || composingRef.current) return;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const next = input.value.slice(0, start) + emoji + input.value.slice(end);
+    // The existing input limit counts UTF-16 units. Reject the whole emoji
+    // rather than clipping a multi-code-point or skin-tone sequence.
+    if (next.length > CHAT_LIMIT) {
+      setEmojiHint("This emoji won't fit. Shorten your message or replace some text.");
+      return;
+    }
+    input.value = next;
+    draftRef.current = next;
+    setDraftLength(next.length);
+    setSendError(null);
+    setEmojiOpen(false);
+    setEmojiHint(null);
+    input.focus({ preventScroll: true });
+    const cursor = start + emoji.length;
+    input.setSelectionRange(cursor, cursor);
+  };
 
   const jumpToLatest = useCallback(() => {
     pinnedToLatest.current = true;
@@ -406,7 +527,12 @@ export function ChatPanel({
   );
 
   return (
-    <SidePanel open={open} onClose={onClose} title="Chat" icon={<MessageCircle size={18} color={ACCENT} />}>
+    <SidePanel open={open} onClose={onClose} title="Chat" icon={<MessageCircle size={18} color={ACCENT} />}
+      onEscape={() => {
+        if (!emojiOpen) return false;
+        closeEmoji();
+        return true;
+      }}>
       <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
         <p className="text-xs leading-5 text-white/60">Messages are visible to everyone in this Lynk.</p>
       </div>
@@ -465,7 +591,7 @@ export function ChatPanel({
                         {time ? <time dateTime={created.toISOString()} title={created.toLocaleString()} className="shrink-0 font-mono text-[10px] text-white/50">{time}</time> : null}
                       </div>
                     )}
-                    <p className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${isOwn ? "bg-[#3FDCFF]/15 text-white" : "bg-white/[0.06] text-white/90"} ${comment.isOptimistic ? "opacity-60" : ""}`}>
+                    <p className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${isOwn ? "bg-[#379ED8]/15 text-white" : "bg-white/[0.06] text-white/90"} ${comment.isOptimistic ? "opacity-60" : ""}`}>
                       {comment.body}
                     </p>
                     {comment.isOptimistic ? <p className="mt-1 text-[11px] text-white/50">Sending…</p> : null}
@@ -477,7 +603,7 @@ export function ChatPanel({
         )}
       </div>
       {hasNewMessages ? (
-        <button type="button" onClick={jumpToLatest} aria-label="Jump to latest messages" className={`mx-4 mb-3 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#3FDCFF]/25 bg-[#3FDCFF]/10 px-3 text-sm font-semibold text-[#3FDCFF] ${FOCUS_RING}`}>
+        <button type="button" onClick={jumpToLatest} aria-label="Jump to latest messages" className={`mx-4 mb-3 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#379ED8]/25 bg-[#379ED8]/10 px-3 text-sm font-semibold text-[#379ED8] ${FOCUS_RING}`}>
           <ArrowDown size={16} aria-hidden="true" /> New messages · Jump to latest
         </button>
       ) : null}
@@ -489,7 +615,49 @@ export function ChatPanel({
         className="shrink-0 border-t border-white/10 px-4 pt-3"
         style={{ paddingBottom: "calc(var(--lynk-safe-bottom, env(safe-area-inset-bottom)) + 12px)" }}
       >
+        {emojiOpen && !disabled ? (
+          <div id={emojiTrayId} role="group" aria-label="Choose an emoji"
+            className="mb-2 max-h-[min(12rem,30dvh)] overflow-y-auto overscroll-contain rounded-lg border border-white/15 bg-[#151a25] p-1.5">
+            <div className="grid grid-cols-6 gap-0.5">
+              {CHAT_EMOJIS.map(([emoji, label], index) => (
+                <button key={label} type="button" aria-label={label}
+                  ref={(node) => { emojiButtons.current[index] = node; }}
+                  tabIndex={emojiIndex === index ? 0 : -1}
+                  onFocus={() => setEmojiIndex(index)}
+                  onClick={() => insertEmoji(emoji)}
+                  onKeyDown={(event) => {
+                    const count = CHAT_EMOJIS.length;
+                    const next = event.key === "Home" ? 0
+                      : event.key === "End" ? count - 1
+                      : event.key === "ArrowLeft" ? (index + count - 1) % count
+                      : event.key === "ArrowRight" ? (index + 1) % count
+                      : event.key === "ArrowUp" ? (index + count - CHAT_EMOJI_COLUMNS) % count
+                      : event.key === "ArrowDown" ? (index + CHAT_EMOJI_COLUMNS) % count
+                      : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    emojiButtons.current[next]?.focus();
+                  }}
+                  className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg text-xl hover:bg-white/10 focus-visible:bg-white/10 ${FOCUS_RING}`}>
+                  <span aria-hidden="true">{emoji}</span>
+                </button>
+              ))}
+            </div>
+            {emojiHint ? <p role="status" className="px-2 py-1 text-xs text-white/75">{emojiHint}</p> : null}
+          </div>
+        ) : null}
         <div className="flex items-center gap-2">
+          <button ref={emojiTriggerRef} type="button" aria-label="Add emoji"
+            aria-expanded={emojiOpen && !disabled} aria-controls={emojiOpen && !disabled ? emojiTrayId : undefined}
+            disabled={disabled}
+            onClick={() => {
+              setEmojiIndex(0);
+              setEmojiHint(null);
+              setEmojiOpen((value) => !value);
+            }}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-white/85 hover:text-white disabled:opacity-40 ${emojiOpen ? "border-[#379ED8]/45 bg-[#379ED8]/15" : "border-white/10 bg-white/[0.06] hover:bg-white/10"} ${FOCUS_RING}`}>
+            <Smile size={19} aria-hidden="true" />
+          </button>
           <input
             ref={inputRef}
             defaultValue={draftRef.current}
@@ -512,15 +680,20 @@ export function ChatPanel({
             aria-label="Message"
             aria-describedby={`${composerHintId}${error || sendError ? ` ${sendErrorId}` : ""}`}
             disabled={disabled}
-            maxLength={500}
+            maxLength={CHAT_LIMIT}
             autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-base text-white placeholder:text-white/50 focus:border-[#3FDCFF]/60 focus:outline-none focus:ring-1 focus:ring-[#3FDCFF]/60 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-base text-white placeholder:text-white/50 focus:border-[#379ED8]/60 focus:outline-none focus:ring-1 focus:ring-[#379ED8]/60 disabled:cursor-not-allowed disabled:opacity-50"
           />
           <button
             type="submit"
             aria-label="Send message"
-            disabled={disabled || sending}
-            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold bg-[#3FDCFF] text-black transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS_RING}`}
+            disabled={disabled || sending || !draftRef.current.trim()}
+            onPointerDown={(event) => {
+              // Keep the mobile keyboard open for the next message. Keyboard
+              // users can still tab to Send and activate it normally.
+              if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
+            }}
+            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold bg-[#379ED8] text-black transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS_RING}`}
           >
             {sending ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
             <span>Send</span>
@@ -528,7 +701,7 @@ export function ChatPanel({
         </div>
         <div className="mt-2 flex min-h-4 items-center justify-between gap-2 text-[11px] text-white/50">
           <p id={composerHintId} role="status">{disabled ? "Chat is not ready. Your draft stays here." : sending ? "Sending message…" : "Send a message to the room."}</p>
-          {draftLength >= 400 ? <span className="shrink-0 font-mono" aria-label={`${500 - draftLength} characters remaining`}>{draftLength}/500</span> : null}
+          {draftLength >= 400 ? <span className="shrink-0 font-mono" aria-label={`${CHAT_LIMIT - draftLength} characters remaining`}>{draftLength}/{CHAT_LIMIT}</span> : null}
         </div>
       </form>
     </SidePanel>
@@ -543,6 +716,7 @@ export function HandQueuePanel({
   localUserId,
   externalPending,
   onInviteToSpeak,
+  audioOnly = false,
   onLowerHand,
   onLowerAll,
 }: {
@@ -553,7 +727,7 @@ export function HandQueuePanel({
   localUserId?: string;
   /** Room-wide in-flight targets, retained across panel switches. "*" is bulk. */
   externalPending?: ReadonlySet<string>;
-  /** Existing room callback grants co-host; the action names that authority. */
+  audioOnly?: boolean;
   onInviteToSpeak: (userId: string) => RoomActionResult;
   onLowerHand: (userId: string) => void;
   onLowerAll: () => void;
@@ -585,7 +759,7 @@ export function HandQueuePanel({
       {queue.length > 0 ? (
         <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
           <p className="text-sm font-medium text-white/80">{waiting} {waiting === 1 ? "person" : "people"} waiting to speak</p>
-          <p className="mt-1 text-xs leading-5 text-white/60">Oldest hand first. Co-hosts help moderate this Lynk. {HAND_QUEUE_COPY.dismissalHint}</p>
+          <p className="mt-1 text-xs leading-5 text-white/60">Oldest hand first. {audioOnly ? "Allowing someone to speak does not turn their mic on." : "Co-hosts help moderate this Lynk."} {HAND_QUEUE_COPY.dismissalHint}</p>
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
@@ -597,7 +771,7 @@ export function HandQueuePanel({
           <ol className="space-y-3" aria-label="Raised hands, oldest first">
             {queue.map((entry) => {
               const member = members.find((member) => member.userId === entry.userId && member.status === "active");
-              const canPromote = !!member && member.role !== "co-host" && participantModeration(actorRole, localUserId, member.userId, member.role).changeRole;
+              const canPromote = !!member && (audioOnly ? member.role === "participant" : member.role !== "co-host") && participantModeration(actorRole, localUserId, member.userId, member.role).changeRole;
               const busy = actions.isPending(entry.userId);
               return (
                 <li key={entry.userId} aria-busy={busy} className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
@@ -620,10 +794,10 @@ export function HandQueuePanel({
                         type="button"
                         disabled={busy}
                         onClick={() => void actions.run(entry.userId, () => onInviteToSpeak(entry.userId))}
-                        aria-label={`Make ${entry.label} a co-host`}
-                        className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#3FDCFF]/10 px-3 py-2 text-xs font-semibold text-[#3FDCFF] hover:bg-[#3FDCFF]/20 disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`}
+                        aria-label={audioOnly ? `Allow ${entry.label} to speak` : `Make ${entry.label} a co-host`}
+                        className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#379ED8]/10 px-3 py-2 text-xs font-semibold text-[#379ED8] hover:bg-[#379ED8]/20 disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`}
                       >
-                        {busy ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Crown size={15} aria-hidden="true" />} {busy ? "Updating…" : HAND_QUEUE_COPY.invite}
+                        {busy ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : audioOnly ? <Mic size={15} aria-hidden="true" /> : <Crown size={15} aria-hidden="true" />} {busy ? "Updating…" : audioOnly ? "Allow to speak" : HAND_QUEUE_COPY.invite}
                       </button> : null}
                       <button
                         type="button"
@@ -676,6 +850,8 @@ export function ParticipantsPanel({
   externalPending,
   onPromote,
   onDemote,
+  onAllowSpeaker,
+  onReturnListener,
   onKick,
   onMute,
   onUnmute,
@@ -690,6 +866,8 @@ export function ParticipantsPanel({
   externalPending?: ReadonlySet<string>;
   onPromote: (userId: string) => RoomActionResult;
   onDemote: (userId: string) => RoomActionResult;
+  onAllowSpeaker?: (userId: string) => RoomActionResult;
+  onReturnListener?: (userId: string) => RoomActionResult;
   onKick: (userId: string) => RoomActionResult;
   onMute: (userId: string) => RoomActionResult;
   onUnmute: (userId: string) => RoomActionResult;
@@ -708,8 +886,10 @@ export function ParticipantsPanel({
   const query = search.trim().toLocaleLowerCase();
   const matches = (member: WebMember) => getSneakyUserLabel(member).toLocaleLowerCase().includes(query);
   const roleRank = (role: string) => role === "host" ? 0 : role === "co-host" ? 1 : role === "moderator" ? 2 : 3;
-  const onStage = active.filter((member) => member.role !== "listener" && matches(member)).sort((a, b) => roleRank(a.role) - roleRank(b.role));
-  const listening = active.filter((member) => member.role === "listener" && matches(member));
+  const audioOnly = !!onAllowSpeaker;
+  const isOnStage = (member: WebMember) => audioOnly ? isAudioRoomSpeaker(member.role) : member.role !== "listener";
+  const onStage = active.filter((member) => isOnStage(member) && matches(member)).sort((a, b) => roleRank(a.role) - roleRank(b.role));
+  const listening = active.filter((member) => !isOnStage(member) && matches(member));
   const matchCount = onStage.length + listening.length;
   const controlClass = `flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg bg-white/[0.06] px-1 py-2 text-[10px] font-medium text-white/80 hover:bg-white/10 hover:text-white disabled:cursor-wait disabled:opacity-40 ${FOCUS_RING}`;
 
@@ -718,10 +898,11 @@ export function ParticipantsPanel({
     const isSelf = member.userId === localUserId;
     const isRoomHost = member.role === "host";
     const name = getSneakyUserLabel(member);
-    const speaking = member.role !== "listener" && !!speakingByUserId?.[member.userId];
-    const roleLabel = isRoomHost ? "Host" : member.role === "co-host" ? "Co-host" : member.role === "moderator" ? "Moderator" : member.role === "listener" ? "Listening" : "On stage";
+    const onStage = isOnStage(member);
+    const speaking = onStage && !!speakingByUserId?.[member.userId];
+    const roleLabel = isRoomHost ? "Host" : member.role === "co-host" ? "Co-host" : !onStage ? "Listening" : member.role === "moderator" ? "Moderator" : audioOnly ? "Speaker" : "On stage";
     return (
-      <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#3FDCFF]/30 bg-[#3FDCFF]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
+      <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#379ED8]/30 bg-[#379ED8]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
         <div className="flex items-center gap-3">
           <span aria-hidden="true"><SquareAvatar uri={member.isAnonymous ? undefined : member.avatar} name={name} size={40} /></span>
           <div className="min-w-0 flex-1">
@@ -729,8 +910,8 @@ export function ParticipantsPanel({
               {name}{isSelf ? <span className="font-normal text-white/50"> (you)</span> : null}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/60">
-              <span className={isRoomHost || member.role === "co-host" ? "text-[#3FDCFF]" : undefined}>{roleLabel}</span>
-              {speaking ? <span className="flex items-center gap-1 text-[#3FDCFF]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#3FDCFF]" /> Speaking</span> : null}
+              <span className={isRoomHost || member.role === "co-host" ? "text-[#379ED8]" : undefined}>{roleLabel}</span>
+              {speaking ? <span className="flex items-center gap-1 text-[#379ED8]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#379ED8]" /> Speaking</span> : null}
               {member.handRaised ? <span className="flex items-center gap-1 text-[#FF5BFC]"><Hand size={12} aria-hidden="true" /> Hand raised</span> : null}
               {busy ? <span role="status">Updating…</span> : null}
             </div>
@@ -738,20 +919,32 @@ export function ParticipantsPanel({
           {isRoomHost ? <Crown size={16} color={ACCENT} aria-hidden="true" /> : null}
         </div>
         {canModerate && !isSelf && !isRoomHost ? (
-          <div role="group" aria-label={`Manage ${name}`} className="mt-3 grid grid-flow-col auto-cols-fr gap-1.5 border-t border-white/[0.06] pt-3">
+          <div role="group" aria-label={`Manage ${name}`} className={`mt-3 grid gap-1.5 border-t border-white/[0.06] pt-3 ${audioOnly ? "grid-cols-2" : "grid-flow-col auto-cols-fr"}`}>
+            {isHost && onAllowSpeaker && member.role === "participant" ? (
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onAllowSpeaker(member.userId))} aria-label={`Allow ${name} to speak`} className={`${controlClass} !text-[#79C5F0]`}>
+                <Mic size={16} aria-hidden="true" /> Make speaker
+              </button>
+            ) : null}
+            {isHost && onReturnListener && member.role === "speaker" ? (
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onReturnListener(member.userId))} aria-label={`Move ${name} to listeners`} className={controlClass}>
+                <UserMinus size={16} aria-hidden="true" /> Move to listeners
+              </button>
+            ) : null}
+            {(!audioOnly || onStage) ? <>
             <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onUnmute(member.userId))} aria-label={`Let ${name} unmute`} title="Allow them to unmute their own microphone" className={controlClass}>
               <Mic size={16} aria-hidden="true" /> Allow mic
             </button>
             <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onMute(member.userId))} aria-label={`Mute ${name}`} title={`Mute ${name}`} className={controlClass}>
               <MicOff size={16} aria-hidden="true" /> Mute
             </button>
+            </> : null}
             {isHost && member.role === "co-host" ? (
-              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onDemote(member.userId))} aria-label={`Remove co-host from ${name}`} title="Remove co-host role; keep them on stage" className={controlClass}>
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onDemote(member.userId))} aria-label={`Remove co-host from ${name}`} title={audioOnly ? "Remove co-host role and move them to listeners" : "Remove co-host role; keep them on stage"} className={controlClass}>
                 <UserMinus size={16} aria-hidden="true" /> Remove role
               </button>
             ) : null}
             {isHost && member.role !== "co-host" ? (
-              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onPromote(member.userId))} aria-label={`Make ${name} a co-host`} title="Give co-host moderation controls" className={`${controlClass} !bg-[#3FDCFF]/10 !text-[#3FDCFF] hover:!bg-[#3FDCFF]/20`}>
+              <button type="button" disabled={busy} onClick={() => void actions.run(member.userId, () => onPromote(member.userId))} aria-label={`Make ${name} a co-host`} title="Give co-host moderation controls" className={`${controlClass} !bg-[#379ED8]/10 !text-[#379ED8] hover:!bg-[#379ED8]/20`}>
                 <Crown size={16} aria-hidden="true" /> Co-host
               </button>
             ) : null}
@@ -777,7 +970,7 @@ export function ParticipantsPanel({
     <SidePanel open={open} onClose={onClose} title={`In the room · ${active.length}`} icon={<Users size={18} color={ACCENT} />}>
       {active.length > 8 || search ? (
         <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
-          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 focus-within:border-[#3FDCFF]/60">
+          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 focus-within:border-[#379ED8]/60">
             <Search size={16} className="shrink-0 text-white/50" aria-hidden="true" />
             <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} aria-label="Search people in this Lynk" placeholder="Find someone" className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-white outline-none placeholder:text-white/50" />
           </label>

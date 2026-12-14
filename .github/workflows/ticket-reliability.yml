@@ -30,8 +30,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ticket-reliability-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ticket-contracts:
     runs-on: ubuntu-latest

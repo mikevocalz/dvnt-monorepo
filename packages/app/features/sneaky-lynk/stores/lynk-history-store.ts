@@ -9,8 +9,9 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { storage } from "@dvnt/app/lib/utils/storage";
 import type { SneakyUser } from "../types";
+import type { DiscoveryEventFields } from "../discovery-event-entry";
 
-export interface LynkRecord extends DiscoveryProof {
+export interface LynkRecord extends DiscoveryProof, DiscoveryEventFields {
   id: string;
   title: string;
   topic: string;

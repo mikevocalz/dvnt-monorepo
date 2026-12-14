@@ -14,6 +14,7 @@
 
 import { create } from "zustand";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
+import type { LynkConferenceGrant } from "@dvnt/app/lib/lynk/conference-grant";
 import type {
   VideoRoom,
   Participant,
@@ -111,6 +112,9 @@ interface VideoRoomStoreState {
   isFrontCamera: boolean;
   isSpeakerOn: boolean;
   localStream: MediaStream | null;
+  /** Sneaky Lynk only: the conference grant from video_join_room. Null until
+   *  admitted. */
+  lynkConference: LynkConferenceGrant | null;
 
   // PiP
   isPiPActive: boolean;
@@ -166,6 +170,7 @@ interface VideoRoomStoreActions {
   toggleFrontCamera: () => void;
   setSpeakerOn: (on: boolean) => void;
   setLocalStream: (stream: MediaStream | null) => void;
+  setLynkConference: (grant: LynkConferenceGrant | null) => void;
 
   // PiP
   setIsPiPActive: (active: boolean) => void;
@@ -216,6 +221,7 @@ const initialState: VideoRoomStoreState = {
   isFrontCamera: true,
   isSpeakerOn: true,
   localStream: null,
+  lynkConference: null,
   isPiPActive: false,
   error: null,
   errorCode: null,
@@ -241,17 +247,16 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
 
   setParticipants: (participants) => {
     const prev = get().participants;
-    // A reconnect can replace a MoQ BroadcastInfo without changing the peer or
-    // its audio/video flags. The tile must receive that new object, along with
-    // every displayed roster change. Keep the no-op only for equivalent rows,
-    // retaining the legacy Fishjam track/stream identity checks below.
+    // A reconnect can replace a conference stream without changing the peer or
+    // its audio/video flags. The tile must receive that new stream, along with
+    // every displayed roster change. Keep the no-op only for equivalent rows.
     if (
       prev.length === participants.length &&
       prev.every((p, i) => {
         const curr = participants[i];
         if (!curr) return false;
         if (PARTICIPANT_DISPLAY_KEYS.some((key) => p[key] !== curr[key])) return false;
-        if (p.broadcast !== curr.broadcast) return false;
+        if (p.videoStream !== curr.videoStream) return false;
 
         // CRITICAL: Detect ANY change in video/audio stream identity.
         // This catches: null→stream, undefined→stream, streamA→streamB
@@ -357,6 +362,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
   toggleFrontCamera: () => set((s) => ({ isFrontCamera: !s.isFrontCamera })),
   setSpeakerOn: (isSpeakerOn) => set({ isSpeakerOn }),
   setLocalStream: (localStream) => set({ localStream }),
+  setLynkConference: (lynkConference) => set({ lynkConference }),
 
   // PiP
   setIsPiPActive: (isPiPActive) => set({ isPiPActive }),

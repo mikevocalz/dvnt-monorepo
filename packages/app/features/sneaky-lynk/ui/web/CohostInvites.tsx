@@ -6,7 +6,7 @@ import { Radio } from "lucide-react";
 import { useMyAuthId, usePendingCohostInvites } from "@dvnt/app/lib/hooks/use-lynk-cohost-invites";
 import { useCohostInviteActions } from "../../hooks/useCohostInviteActions";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = "#379ED8";
 
 /** Toast dismissal is not a decline. The explicit choice remains in Activity. */
 export function CohostInviteToast() {
@@ -59,7 +59,7 @@ export function PendingCohostInvites() {
         <div role="status" className="rounded-2xl border border-white/10 p-4 text-sm text-white/70">
           <p>Co-host invitations couldn't refresh. Try again to see what's current.</p>
           <button type="button" onClick={() => { void query.refetch(); }} disabled={query.isFetching}
-            className="mt-2 min-h-11 rounded-xl px-3 font-semibold text-[#3FDCFF] focus-visible:outline focus-visible:outline-2 disabled:opacity-50">
+            className="mt-2 min-h-11 rounded-xl px-3 font-semibold text-[#379ED8] focus-visible:outline focus-visible:outline-2 disabled:opacity-50">
             {query.isFetching ? "Refreshing…" : "Retry invitations"}
           </button>
         </div>

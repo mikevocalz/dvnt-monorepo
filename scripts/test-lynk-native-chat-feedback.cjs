@@ -54,7 +54,7 @@ const resolve = (name) => require.resolve(name, { paths });
     "@dvnt/app/lib/supabase/client": `const channel={on(){return this},subscribe(){return this},send:async()=>{}};export const supabase={channel:()=>channel,removeChannel:()=>{}};`,
     "../api/comments": `
       export const buildCommentThreads=x=>x;
-      export function subscribeToRoomComments(roomId,onComment,{onSync}){onSync(globalThis.__chatTest.comments);return ()=>{}}
+      export function subscribeToRoomComments(roomId,onComment,{onSync}){globalThis.__chatTest.sync=onSync;onSync(globalThis.__chatTest.comments);return ()=>{}}
       export function postRoomComment(args){const state=globalThis.__chatTest;state.calls.push(args);return new Promise((resolve,reject)=>{state.reject=reject;state.resolve=ok=>resolve(ok?{...args,id:100+state.calls.length,createdAt:new Date().toISOString()}:null)})}
     `,
   };
@@ -191,6 +191,8 @@ const resolve = (name) => require.resolve(name, { paths });
   assert.ok(
     node.textContent.includes("Message wasn't sent. Please try again."),
   );
+  await React.act(async () => global.__chatTest.sync(global.__chatTest.comments));
+  assert.ok(node.textContent.includes("Message wasn't sent. Please try again."), "realtime refresh keeps the retry visible");
   await React.act(async () => sendButton().click());
   await React.act(async () => global.__chatTest.resolve(true));
   assert.equal(input().value, "", "successful retry clears draft");

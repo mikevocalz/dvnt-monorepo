@@ -1,5 +1,5 @@
 import type { MediaAsset } from "../../lib/hooks/use-media-picker";
-import { sizeLimitForKind } from "../../lib/media/upload-policy.ts";
+import { VIDEO_INPUT_MAX_BYTES, sizeLimitForKind } from "../../lib/media/upload-policy.ts";
 import { readVideoDurationSec } from "../../lib/media/video-duration.web.ts";
 import { validateVideoPick } from "../../lib/media/video-pick-policy.ts";
 import { browserFileMime } from "../../lib/media/browser-file-mime.ts";
@@ -71,10 +71,16 @@ export async function readBrowserMediaFiles(
       }
       if (file.size === 0) { errors.push(`${file.name}: this file is empty.`); continue; }
       let duration: number | null = null;
+      const needsVideoPreparation = video && file.size > sizeLimitForKind("post-video");
       let motionPhoto: MotionPhoto | null = null;
       if (video) {
-        const formatCheck = validateVideoPick({ kind: "post-video", mimeType: mime, fileName: file.name, sizeBytes: file.size });
+        const canReencode = typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined";
+        const pick = { kind: "post-video", mimeType: mime, fileName: file.name, sizeBytes: file.size, canReencode };
+        const formatCheck = validateVideoPick(pick);
         if (!formatCheck.ok) { errors.push(`${file.name}: ${formatCheck.message}`); continue; }
+        if (needsVideoPreparation && file.size > VIDEO_INPUT_MAX_BYTES) {
+          errors.push(`${file.name}: choose a video up to 150MB.`); continue;
+        }
         // A standalone clip only needs a readable timeline at pick time.
         // iOS may defer decoding frames until the member plays a visible video.
         const typedClip = file.type === mime ? file : new File([file], file.name, { type: mime, lastModified: file.lastModified });
@@ -83,7 +89,7 @@ export async function readBrowserMediaFiles(
         if (duration == null || !Number.isFinite(duration) || duration <= 0) {
           errors.push(`${file.name}: DVNT couldn’t read this video. Try exporting it as an MP4.`); continue;
         }
-        const check = validateVideoPick({ kind: "post-video", mimeType: mime, fileName: file.name, sizeBytes: file.size, durationSec: duration });
+        const check = validateVideoPick({ ...pick, durationSec: duration });
         if (!check.ok) { errors.push(`${file.name}: ${check.message}`); continue; }
       } else {
         if (MOTION_PHOTO_MIMES.includes(mime) && file.size <= MAX_MOTION_PHOTO_BYTES) {
@@ -95,7 +101,7 @@ export async function readBrowserMediaFiles(
           errors.push(`${file.name}: photos can be up to ${Math.round(sizeLimitForKind("post-image") / (1024 * 1024))}MB.`); continue;
         }
       }
-      let contentId = mime === "image/gif" ? null
+      let contentId = mime === "image/gif" || needsVideoPreparation ? null
         : await (options.readContentId ?? readAppleContentId)(file, video ? "motion" : "still");
       if (options.isCurrent && !options.isCurrent()) break;
       if (video && contentId) {

@@ -18,7 +18,7 @@ import { View, Text, Image } from "react-native";
 import { WebView } from "react-native-webview";
 // RTCView renders a native MediaStream; a video tile legitimately depends on the
 // video lib (the calling feature's tile uses the same import).
-import { RTCView } from "@fishjam-cloud/react-native-client";
+import { RTCView, type MediaStream as NativeMediaStream } from "@fishjam-cloud/react-native-client";
 import type { VideoTileProps } from "./VideoTile.types";
 import { buildMoqPlayerHtml } from "./moqPlayerHtml";
 
@@ -65,8 +65,10 @@ export function VideoTile({
     <View className={`relative overflow-hidden rounded-2xl bg-black ${ring} ${className ?? ""}`}>
       {stream ? (
         <RTCView
-          // @ts-expect-error - RTCView stream prop types vary between versions
-          stream={stream}
+          // Fishjam's RTCView reads `mediaStream` and hands its toURL() to the
+          // native view as streamURL. A prop named `stream` is dropped, so the
+          // view gets no streamURL and draws nothing.
+          mediaStream={stream as unknown as NativeMediaStream}
           style={{ flex: 1 }}
           objectFit={objectFit}
           mirror={mirror}

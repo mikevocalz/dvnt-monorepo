@@ -1,7 +1,7 @@
 "use client";
 /**
  * GuestCheckoutSheet (web) — signed-out ticket purchase (Phase 5.6.3).
- * Collects buyer email, full name, phone and quantity, calls guest-checkout
+ * Collects birthday for eligibility and buyer contact/quantity, calls guest-checkout
  * (which returns a hosted Stripe Checkout Session URL, or issues a free ticket
  * directly), and redirects the browser there. Card data never touches us; on
  * payment the stripe-webhook issues and emails the ticket(s). Account creation
@@ -9,7 +9,8 @@
  * State lives in useGuestCheckoutStore (Zustand, no useState).
  */
 import { checkFullName, parseWebGuestTicketContact } from "@dvnt/app/lib/checkout/profile-fields";
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
+import { isGuestBirthdayFieldError, parseGuestBirthday } from "@dvnt/app/lib/checkout/guest-birthday";
 import { Minus, Plus, Lock, CheckCircle2 } from "lucide-react";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { useGuestCheckoutStore } from "@dvnt/app/lib/stores/guest-checkout-store";
@@ -22,6 +23,8 @@ import { BottomSheet } from "@dvnt/app/components/bottom-sheet.web";
 
 export function GuestCheckoutSheet() {
   const s = useGuestCheckoutStore();
+  const birthdayRef = useRef<HTMLInputElement>(null);
+  const birthdayId = useId();
   useGuestCheckoutQuote();
   // Door time in the venue's zone, from the detail query the sheet opened on.
   const { data: event } = useEvent(s.eventId);
@@ -61,11 +64,29 @@ export function GuestCheckoutSheet() {
   const total = quote ? quote.total_cents / 100 : null;
   const ready = guestQuoteReady(s);
 
+  const showBirthdayError = (message: string) => {
+    s.patch({ birthdayError: message, error: null, loading: false });
+    const focusBirthday = () => {
+      const current = useGuestCheckoutStore.getState();
+      if (!current.open || current.requestKey !== requestKey || !current.birthdayError) return;
+      birthdayRef.current?.focus({ preventScroll: true });
+      birthdayRef.current?.scrollIntoView?.({ block: "center" });
+    };
+    // The input is disabled during submission; refocus after it re-enables.
+    if (birthdayRef.current?.disabled) requestAnimationFrame(focusBirthday);
+    else focusBirthday();
+  };
+
   const checkout = async () => {
     const current = useGuestCheckoutStore.getState();
     if (current.loading || !current.open || guestQuoteSelectionKey(current) !== guestQuoteSelectionKey(s)) return;
     if (!guestQuoteReady(current)) {
       s.patch({ error: "Apply your code and review the ticket total before paying." });
+      return;
+    }
+    const birthday = parseGuestBirthday(current.birthday);
+    if (!birthday.ok) {
+      showBirthdayError(birthday.message);
       return;
     }
     const contact = parseWebGuestTicketContact(s);
@@ -82,7 +103,7 @@ export function GuestCheckoutSheet() {
         }
       }
     }
-    s.patch({ loading: true, error: null });
+    s.patch({ loading: true, error: null, birthdayError: null });
     let result;
     try {
       result = await supabase.functions.invoke("guest-checkout", {
@@ -94,6 +115,7 @@ export function GuestCheckoutSheet() {
         guest_username: contact.username,
         guest_name: name.value,
         guest_phone: contact.phone,
+        guest_birthday: birthday.value,
         idempotency_key: s.requestKey,
         discount_code: s.discountCode,
         promoter_code: s.trackedPromoterCode,
@@ -116,6 +138,10 @@ export function GuestCheckoutSheet() {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const j = await (error as any).context?.json?.();
         if (j?.error?.message) message = j.error.message;
+        if (isGuestBirthdayFieldError(j?.error?.code)) {
+          showBirthdayError(message);
+          return;
+        }
         if (["quote_changed", "invalid_discount"].includes(j?.error?.code))
           s.patch({ quote: null, quoteRevision: s.quoteRevision + 1 });
       } catch {
@@ -131,14 +157,20 @@ export function GuestCheckoutSheet() {
       s.patch({
         loading: false,
         done: true,
+        birthday: "",
         resultCount: data.count ?? s.quantity,
         error: null,
       });
       return;
     } else if (data?.error?.message) {
       message = data.error.message;
+      if (isGuestBirthdayFieldError(data.error.code)) {
+        showBirthdayError(message);
+        return;
+      }
     }
     if (url) {
+      s.patch({ birthday: "" });
       // Redirect to Stripe's hosted checkout.
       window.location.href = url;
       return;
@@ -174,6 +206,27 @@ export function GuestCheckoutSheet() {
           <div className="font-bold">{s.tierName || "Ticket"}</div>
           <div className="text-sm text-white/50">{s.eventTitle}</div>
           {eventWhen ? <div className="text-sm text-white/50">{eventWhen}</div> : null}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={birthdayId} className="text-sm font-semibold text-white">Birthday <span className="text-xs font-medium text-white/65">(required)</span></label>
+          <input
+            id={birthdayId}
+            ref={birthdayRef}
+            disabled={s.loading}
+            type="text"
+            inputMode="numeric"
+            autoComplete="bday"
+            required
+            value={s.birthday}
+            aria-invalid={Boolean(s.birthdayError)}
+            aria-describedby={s.birthdayError ? `${birthdayId}-help ${birthdayId}-error` : `${birthdayId}-help`}
+            onChange={(e) => s.patch({ birthday: e.target.value, birthdayError: null, error: null })}
+            placeholder="MM/DD/YYYY"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-base text-white placeholder:text-white/45 outline-none focus:border-[#3FDCFF]"
+          />
+          <p id={`${birthdayId}-help`} className="text-xs text-white/65">Use MM/DD/YYYY or 8 digits. We use this to check age eligibility.</p>
+          {s.birthdayError ? <p id={`${birthdayId}-error`} role="alert" className="text-sm text-[#FC253A]">{s.birthdayError}</p> : null}
         </div>
 
         <label className="flex flex-col gap-1.5">

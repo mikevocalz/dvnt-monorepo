@@ -71,6 +71,7 @@ function fixture(overrides = {}) {
     };
     if (specifier.includes('event-access')) return { resolveEventRoomAccess: async () => state.event };
     if (specifier.includes('creator-standing')) return standing.exports;
+    if (specifier === '../_shared/lynk-rtc-media.ts') return require('../_shared/lynk-rtc-media.ts');
     if (specifier.includes('zod')) return require('zod');
     if (specifier === 'npm:@fishjam-cloud/js-server-sdk@0.30.0') return {
       FishjamClient: class {

@@ -46,6 +46,183 @@ function reset() {
   timers.clear(); navigations.length = 0;
   links.setState({ pendingLink: null, pendingAccountKey: null, pendingOnboarding: false, lastHandledUrl: null, lastHandledAt: 0 });
 }
+
+// The root layout, protected layout and login screen rendered for real in
+// happy-dom with the real link engine and deep-link store. Router, auth,
+// app boot state and the new-member progress read are fakes the test drives.
+const { bundle, createDom, reactNativeFake, installNativeState } = require('./lib/lynk-boundary-render.cjs');
+const layoutFakes = {
+  'react-native': reactNativeFake,
+  'expo-router': `
+    const f=()=>globalThis.__lynkLinks;
+    const router={push:(to)=>f().navigations.push(['push',to]),replace:(to)=>f().navigations.push(['replace',to]),back:()=>f().navigations.push(['back'])};
+    module.exports=globalThis.__lynkInert.module('expo-router',{router,useRouter:()=>router,usePathname:()=>f().pathname,useSegments:()=>f().segments});`,
+  'expo-font': `export const useFonts=()=>[true,null];`,
+  'packages/app/lib/sentry-boot': `export const wrapRoot=(component)=>component;export const bootSentry=()=>{};`,
+  'packages/app/lib/stores/auth-store': `
+    import {create} from 'zustand';
+    export const useAuthStore=create((set)=>({user:null,isAuthenticated:false,authStatus:'unauthenticated',_hasHydrated:true,hasSeenOnboarding:true,
+      loadAuthState:()=>{},setUser:(user)=>set({user,isAuthenticated:true,authStatus:'authenticated'})}));`,
+  'packages/app/lib/stores/app-store': `
+    import {create} from 'zustand';
+    export const useAppStore=create((set)=>({appReady:true,splashAnimationFinished:true,pendingShareIntentRoute:null,shareIntentReady:false,
+      setAppReady:()=>{},onAnimationFinish:()=>{},setSplashAnimationFinished:()=>{},setShareIntentReady:()=>{},
+      consumePendingNotificationRoute:()=>null,consumePendingShareIntentRoute:()=>null,setPendingNotificationRoute:()=>{}}));`,
+  'packages/app/lib/profile/new-member-progress': `export const fetchNewMemberProgress=()=>globalThis.__lynkLinks.progress();`,
+  '@tanstack/react-form': `export const useForm=({onSubmit})=>({handleSubmit:()=>onSubmit({value:{email:'alice@example.test',password:'secret'}}),getFieldValue:()=>'',Field:()=>null});`,
+  'packages/app/components/ui/button': `import React from 'react';export const Button=({onPress,children})=><button onClick={onPress}>{children}</button>;`,
+  'packages/app/features/auth': `import React from 'react';export const AppleButton=({onSuccess})=><button onClick={()=>onSuccess({id:'alice',authId:'auth-alice'})}>Sign in with Apple</button>;`,
+  'packages/app/lib/auth-client': `export const signIn={email:async()=>({data:{user:{id:'auth-alice',email:'alice@example.test'}},error:null})};export const setQueryClient=()=>{};`,
+  'packages/app/lib/api/privileged': `export const syncAuthUser=async()=>({id:'alice',authId:'auth-alice'});`,
+  'packages/app/lib/auth/hydrate-auth-profile': `export const hydrateAuthProfile=(profile)=>profile;`,
+  'packages/app/lib/stores/onboarding-v2-store': `export const useOnboardingV2Store={getState:()=>({steps:{welcome:'done'}})};`,
+};
+const layoutReal = (key) => key.startsWith('packages/app/lib/deep-linking/') || [
+  'packages/app/lib/stores/deep-link-store', 'packages/app/features/sneaky-lynk/room-links', 'packages/app/lib/branding/lynk-branding',
+  'packages/app/features/routes/screens/_layout', 'packages/app/features/routes/screens/(protected)/_layout', 'packages/app/features/routes/screens/(auth)/login',
+].includes(key);
+
+async function renderedLayoutReplay() {
+  const { exports: app } = await bundle({ real: layoutReal, fakes: layoutFakes, entry: `
+    export {default as RootLayout} from './packages/app/features/routes/screens/_layout';
+    export {default as ProtectedLayout} from './packages/app/features/routes/screens/(protected)/_layout';
+    export {default as LoginScreen} from './packages/app/features/routes/screens/(auth)/login';
+    export {useDeepLinkStore} from './packages/app/lib/stores/deep-link-store';
+    export {parseIncomingUrl} from './packages/app/lib/deep-linking/link-engine';
+    export {useAuthStore} from './packages/app/lib/stores/auth-store';` });
+  const f = globalThis.__lynkLinks = { navigations: [], pathname: '/edit-profile', segments: ['(protected)', 'edit-profile'], progressReads: 0, progress: async () => { f.progressReads++; return { step: 'complete' }; } };
+  installNativeState();
+  const quiet = { log: console.log, warn: console.warn, fetch: globalThis.fetch };
+  console.log = console.warn = () => {};
+  globalThis.fetch = async () => ({ status: 200 });
+  const dom = await createDom();
+  const { React, act } = dom;
+  const store = app.useDeepLinkStore, authStore = app.useAuthStore;
+  const signedIn = { user: { id: 'alice', authId: 'auth-alice' }, isAuthenticated: true, authStatus: 'authenticated', _hasHydrated: true };
+  const signedOut = { user: null, isAuthenticated: false, authStatus: 'unauthenticated', _hasHydrated: true };
+  const pending = (id, onboarding = false) => {
+    const link = app.parseIncomingUrl('https://dvntapp.live/sneaky-lynk/room/' + id);
+    store.getState().setPendingLink(link, authStore.getState().user?.authId ?? null, onboarding);
+    return link;
+  };
+  const wait = (ms = 220) => act(() => new Promise((done) => setTimeout(done, ms)));
+  const show = (Component) => act(() => dom.root.render(React.createElement(Component)));
+  const at = (pathname, segments) => { f.pathname = pathname; f.segments = segments; };
+  const reset = async (auth) => {
+    await act(() => dom.root.render(null));
+    f.navigations.length = 0; f.progressReads = 0; at('/edit-profile', ['(protected)', 'edit-profile']);
+    store.setState({ pendingLink: null, pendingAccountKey: null, pendingOnboarding: false });
+    authStore.setState(auth);
+  };
+  const roomPushes = () => f.navigations.filter(([kind, target]) => kind === 'push' && /sneaky-lynk\/room/.test(JSON.stringify(target)));
+  try {
+    // Root replay runs once, only after auth settles, and never re-runs when
+    // the destination arrives.
+    await reset(signedOut);
+    pending('after-auth');
+    await show(app.RootLayout); await wait();
+    assert.equal(roomPushes().length, 0, 'signed-out root does not replay');
+    await act(() => authStore.setState(signedIn));
+    await show(app.RootLayout); await wait();
+    assert.deepEqual(roomPushes().map(([, target]) => target.pathname), [roomPath('after-auth')], 'replay happens once after sign-in');
+    assert.equal(store.getState().pendingLink, null);
+    assert.equal(f.progressReads, 0, 'ordinary sign-in return lands without a progress read');
+    at('/sneaky-lynk/room/after-auth', ['(protected)', 'sneaky-lynk', 'room', '[id]']);
+    await show(app.RootLayout); await wait();
+    assert.equal(roomPushes().length, 1, 'arriving at the room does not replay again');
+
+    // Mandatory profile steps hold an onboarding continuation; other steps release it.
+    for (const [step, released] of [['photo', false], ['first_post', false], ['not_required', true], ['complete', true], ['pending_verification', true]]) {
+      await reset(signedIn);
+      f.progress = async () => { f.progressReads++; return { step }; };
+      pending('onboarding-' + step, true);
+      await show(app.RootLayout); await wait();
+      assert.equal(f.progressReads, 1, `${step}: an onboarding continuation reads progress`);
+      assert.equal(roomPushes().length, released ? 1 : 0, `${step}: room replay ${released ? 'proceeds' : 'waits'}`);
+      assert.equal(!!store.getState().pendingLink, !released, `${step}: the room intent is ${released ? 'consumed' : 'kept'}`);
+    }
+
+    // Auth and verification screens are never interrupted, and nothing replays
+    // before auth settles or while signed out.
+    for (const [auth, pathname, segments, label] of [
+      [signedIn, '/signup', ['(auth)', 'signup'], 'signup'], [signedIn, '/verify-email', ['(auth)', 'verify-email'], 'verify email'],
+      [signedIn, '/reset-password', ['(auth)', 'reset-password'], 'reset password'],
+      [{ ...signedIn, authStatus: 'loading' }, '/edit-profile', ['(protected)', 'edit-profile'], 'auth loading'],
+      [{ ...signedIn, _hasHydrated: false }, '/edit-profile', ['(protected)', 'edit-profile'], 'auth not hydrated'],
+      [signedOut, '/login', ['(auth)', 'login'], 'signed out'],
+    ]) {
+      await reset(auth);
+      at(pathname, segments);
+      pending('held-' + label.replace(/ /g, '-'));
+      await show(app.RootLayout); await wait();
+      assert.equal(roomPushes().length, 0, `${label}: no replay`);
+      assert.ok(store.getState().pendingLink, `${label}: the room intent is kept`);
+    }
+
+    // Back to Lynks during a pending replay cancels it.
+    await reset(signedIn);
+    f.progress = () => new Promise(() => {});
+    pending('slow-progress', true);
+    await show(app.RootLayout);
+    at('/messages', ['(protected)', 'messages']);
+    await show(app.RootLayout); await wait();
+    assert.equal(store.getState().pendingLink, null, 'Back to Lynks cancels a pending slow room replay');
+    assert.equal(roomPushes().length, 0, 'the manual destination wins');
+
+    // Login never replays the room itself; the root owns replay.
+    for (const signInLabel of ['Sign in', 'Sign in with Apple']) {
+      await reset(signedOut);
+      at('/login', ['(auth)', 'login']);
+      pending('login-' + signInLabel.length);
+      await show(app.LoginScreen);
+      const control = [...dom.node.querySelectorAll('button')].find((b) => b.textContent === signInLabel);
+      await dom.click(control);
+      await wait();
+      assert.equal(authStore.getState().isAuthenticated, true, `${signInLabel}: sign-in completed`);
+      assert.deepEqual(f.navigations, [], `${signInLabel}: login leaves the pending room to the root`);
+      assert.ok(store.getState().pendingLink, `${signInLabel}: the room intent survives login`);
+      store.setState({ pendingLink: null, pendingAccountKey: null });
+      await reset(signedOut);
+      await show(app.LoginScreen);
+      await dom.click([...dom.node.querySelectorAll('button')].find((b) => b.textContent === signInLabel));
+      assert.deepEqual(f.navigations.at(-1), ['replace', '/(protected)/(tabs)'], `${signInLabel}: without a pending room, login goes home`);
+    }
+
+    // Protected layout: required setup detours keep the exact room; account
+    // changes and Back during the progress read discard it.
+    let resolveProgress;
+    f.progress = () => new Promise((done) => { resolveProgress = done; });
+    await reset(signedIn);
+    at('/sneaky-lynk/room/gated-room', ['(protected)', 'sneaky-lynk', 'room', '[id]']);
+    await show(app.ProtectedLayout);
+    await act(() => resolveProgress({ step: 'photo' }));
+    assert.equal(store.getState().pendingLink?.params.id, 'gated-room');
+    assert.equal(store.getState().pendingOnboarding, true);
+    assert.deepEqual(f.navigations, [['replace', '/(protected)/edit-profile']]);
+    await reset(signedIn);
+    at('/sneaky-lynk/room/gated-room', ['(protected)', 'sneaky-lynk', 'room', '[id]']);
+    await show(app.ProtectedLayout);
+    await act(() => { authStore.setState({ user: { id: 'bob', authId: 'auth-bob' } }); authStore.setState(signedIn); });
+    await act(() => resolveProgress({ step: 'first_post' }));
+    assert.equal(store.getState().pendingLink, null, 'old account progress cannot recreate room intent');
+    assert.deepEqual(f.navigations, []);
+    await reset(signedIn);
+    at('/sneaky-lynk/room/gated-room', ['(protected)', 'sneaky-lynk', 'room', '[id]']);
+    await show(app.ProtectedLayout);
+    await act(() => dom.root.render(null));
+    await act(() => resolveProgress({ step: 'photo' }));
+    assert.equal(store.getState().pendingLink, null, 'Back during a progress read cannot recreate room continuation');
+    assert.deepEqual(f.navigations, []);
+    console.log = quiet.log;
+    console.log('PASS rendered root, protected and login layouts: one replay after auth, onboarding steps hold or release the room, auth screens and unsettled auth never replay, Back cancels, login never replays, protected detours keep the exact room and drop stale account/Back reads');
+  } finally {
+    await dom.close();
+    Object.assign(console, { log: quiet.log, warn: quiet.warn });
+    globalThis.fetch = quiet.fetch;
+    delete globalThis.__lynkLinks;
+  }
+}
+
 (async () => {
   for (const prefix of ['/sneaky-lynk/room/', '/sneaky-lynk/', '/feed/sneaky-lynk/room/', '/feed/sneaky-lynk/', '/sl/', '/sneaky/']) {
     for (const origin of ['https://dvntapp.live', 'https://www.dvntapp.live', 'dvnt:/', '']) {
@@ -193,61 +370,7 @@ function reset() {
 
   console.log('PASS actual native cold/warm intents, bootstrap, one-shot deferred login replay, duplicate events, newer destination, onboarding hold/retry and logout/account/cleanup races');
 
-  const rootSource = fs.readFileSync(path.join(root, 'packages/app/features/routes/screens/_layout.tsx'), 'utf8');
-  const rootAst = ts.createSourceFile('root.tsx', rootSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let replayEffect;
-  function visit(node) {
-    if (ts.isCallExpression(node) && node.expression.getText(rootAst) === 'useEffect' && node.arguments[0]?.getText(rootAst).includes('return replayPendingLink(')) replayEffect = node.arguments[0];
-    ts.forEachChild(node, visit);
-  }
-  visit(rootAst); assert.ok(replayEffect);
-  const effectText = ts.transpileModule('(' + replayEffect.getText(rootAst) + ')', { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, '');
-  let gate = 'photo'; const captured = [];
-  const scope = { splashAnimationFinished: true, authSettled: true, isAuthenticated: true, pendingDeepLink: engine.parseIncomingUrl(url('protected')), segments: ['(protected)', 'edit-profile'], pathname: '/edit-profile',
-    deepLinkReplayOrigin: { current: null }, useDeepLinkStore: links, replayPendingLink: options => { captured.push(options); return () => {}; }, isLynkRoomLink: engine.isLynkRoomLink, fetchNewMemberProgress: async () => ({ step: gate }) };
-  const actualEffect = overrides => { const values = { ...scope, ...overrides }; return new Function(...Object.keys(values), 'return ' + effectText)(...Object.values(values))(); };
-  actualEffect(); const canReplay = captured[0].canReplay;
-  const parsed = engine.parseIncomingUrl(url('protected'));
-  links.getState().setPendingLink(parsed, 'auth-alice');
-  assert.equal(await canReplay(parsed), true, 'ordinary sign-in return lands prejoin without waiting for a separate progress request');
-  links.getState().setPendingLink(parsed, 'auth-alice', true);
-  for (gate of ['photo', 'first_post']) assert.equal(await canReplay(parsed), false);
-  for (gate of ['not_required', 'complete', 'pending_verification']) assert.equal(await canReplay(parsed), true, 'prejoin remains accessible; admission is still independently guarded');
-  for (const segment of ['signup', 'verify-email', 'reset-password']) actualEffect({ segments: ['(auth)', segment] });
-  actualEffect({ authSettled: false }); actualEffect({ isAuthenticated: false });
-  assert.equal(captured.length, 1, 'auth/verification is never interrupted by queued link');
-  links.getState().setPendingLink(scope.pendingDeepLink, 'auth-alice');
-  actualEffect({ pathname: '/messages', segments: ['(protected)', 'messages'] });
-  assert.equal(links.getState().pendingLink, null, 'Back to Lynks cancels a pending slow room replay');
-  assert.equal(captured.length, 1, 'manual newer destination does not schedule another replay');
-  assert.match(rootSource, /pendingDeepLink, pathname, segments/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, 'packages/app/features/routes/screens/(auth)/login.tsx'), 'utf8'), /replayPendingLink\(/, 'login must not compete with root replay');
-  console.log('PASS actual root replay effect respects mandatory profile steps and signup/email/reset screens');
-
-  const protectedSource = fs.readFileSync(path.join(root, 'packages/app/features/routes/screens/(protected)/_layout.tsx'), 'utf8');
-  const protectedAst = ts.createSourceFile('protected.tsx', protectedSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let progressEffect;
-  function findProgress(node) {
-    if (ts.isCallExpression(node) && node.expression.getText(protectedAst) === 'useEffect' && node.arguments[0]?.getText(protectedAst).includes('fetchNewMemberProgress().then')) progressEffect = node.arguments[0];
-    ts.forEachChild(node, findProgress);
-  }
-  findProgress(protectedAst); assert.ok(progressEffect);
-  const progressText = ts.transpileModule('(' + progressEffect.getText(protectedAst) + ')', { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, '');
-  let resolveGate; const detourRoutes = [];
-  const progressScope = { memberAccountKey: 'auth-alice', memberPath: '/sneaky-lynk/room/gated-room', memberRouter: { replace: target => detourRoutes.push(target) },
-    fetchNewMemberProgress: () => new Promise(resolve => { resolveGate = resolve; }), deepLinkAccountKey: engine.deepLinkAccountKey, useAuthStore: auth,
-    parseIncomingUrl: engine.parseIncomingUrl, isLynkRoomLink: engine.isLynkRoomLink, useDeepLinkStore: links };
-  const runProgress = () => new Function(...Object.keys(progressScope), 'return ' + progressText)(...Object.values(progressScope))();
-  reset(); account('alice'); let cleanupProgress = runProgress();
-  resolveGate({ step: 'photo' }); await Promise.resolve();
-  assert.equal(links.getState().pendingLink.params.id, 'gated-room'); assert.equal(links.getState().pendingOnboarding, true);
-  assert.deepEqual(detourRoutes, ['/(protected)/edit-profile']); cleanupProgress();
-  reset(); detourRoutes.length = 0; cleanupProgress = runProgress();
-  account('bob'); account('alice'); resolveGate({ step: 'first_post' }); await Promise.resolve();
-  assert.equal(links.getState().pendingLink, null); assert.deepEqual(detourRoutes, [], 'old account progress cannot recreate cleared room intent'); cleanupProgress();
-  reset(); cleanupProgress = runProgress(); cleanupProgress(); resolveGate({ step: 'photo' }); await Promise.resolve();
-  assert.equal(links.getState().pendingLink, null, 'Back during a progress read cannot recreate room continuation');
-  console.log('PASS actual protected onboarding effect preserves exact room only for required detours, invalidates account epochs and Back/unmount');
+  await renderedLayoutReplay();
 
   const aasa = load('apps/web/src/app/.well-known/apple-app-site-association/route.ts', { 'next/server': { NextResponse: { json: data => data } } }).GET();
   const components = aasa.applinks.details.flatMap(detail => detail.components);

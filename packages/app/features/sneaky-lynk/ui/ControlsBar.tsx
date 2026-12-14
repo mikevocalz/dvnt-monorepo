@@ -22,11 +22,12 @@ import {
   VideoOff,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
+import { fireControlHaptic, type ControlHaptic } from "./control-haptics";
 import {
   DVNTLiquidGlass,
 } from "@dvnt/app/components/media/DVNTLiquidGlass";
 import Reanimated, { FadeInRight, FadeOutRight, useReducedMotion } from "react-native-reanimated";
-import { controlsLayout } from "./controls-layout";
+import { controlButtonSize, controlsLayout, MIN_TOUCH_TARGET } from "./controls-layout";
 import type { RoomReaction } from "../hooks/useRoomReactions";
 
 /**
@@ -178,6 +179,7 @@ function ControlButton({
   showLabel = true,
   diameter,
   disabled = false,
+  haptic = "light",
 }: {
   icon: ReactNode;
   label: string;
@@ -189,8 +191,9 @@ function ControlButton({
   showLabel?: boolean;
   diameter?: number;
   disabled?: boolean;
+  haptic?: ControlHaptic;
 }) {
-  const size = Math.max(44, diameter ?? (compact ? 44 : 52));
+  const size = controlButtonSize(diameter, compact);
   return (
     <Pressable
       accessibilityRole="button"
@@ -198,12 +201,12 @@ function ControlButton({
       accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       onPress={() => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        fireControlHaptic(haptic, Haptics);
         onPress();
       }}
       style={({ pressed }) => ({ width: size, minHeight: size + (showLabel ? 22 : 0), alignItems: "center", gap: 6, opacity: disabled ? 0.4 : pressed ? 0.65 : 1 })}
     >
-      <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: danger ? "rgba(252,37,58,0.35)" : active ? "rgba(63,220,255,0.24)" : "rgba(255,255,255,0.10)", backgroundColor: danger ? "rgba(252,37,58,0.14)" : active ? "rgba(63,220,255,0.10)" : "rgba(255,255,255,0.04)" }}>
+      <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: danger ? "rgba(252,37,58,0.35)" : active ? "rgba(55,158,216,0.24)" : "rgba(255,255,255,0.10)", backgroundColor: danger ? "rgba(252,37,58,0.14)" : active ? "rgba(55,158,216,0.10)" : "rgba(255,255,255,0.04)" }}>
         {icon}
       </View>
       {showLabel ? <Text numberOfLines={1} style={{ color: danger ? "#FF9CA8" : active ? "#E3FAFF" : "#B7B9C5", fontSize: 11, fontWeight: "600" }}>{displayLabel ?? label}</Text> : null}
@@ -372,14 +375,14 @@ export function ControlsBar({
                   accessibilityRole="button"
                   accessibilityLabel={`React ${emoji}`}
                   onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
                     onSendReaction?.(emoji);
                     setShowEmojiPicker(false);
                   }}
                   hitSlop={8}
                   style={{
-                    width: 44,
-                    height: 44,
+                    width: MIN_TOUCH_TARGET,
+                    height: MIN_TOUCH_TARGET,
                     borderRadius: 8,
                     alignItems: "center",
                     justifyContent: "center",
@@ -461,7 +464,7 @@ export function ControlsBar({
                 // muted is a state to understand, not a failure.
                 <MicOff size={21} color="#F5C518" />
               ) : isMuted ? (
-                <MicOff size={21} color="#F87171" />
+                <MicOff size={21} color="#B7B9C5" />
               ) : (
                 <Mic size={21} color="#F8FAFC" />
               )
@@ -480,7 +483,7 @@ export function ControlsBar({
                 isVideoEnabled ? (
                   <Video size={21} color="#F8FAFC" />
                 ) : (
-                  <VideoOff size={21} color="#F87171" />
+                  <VideoOff size={21} color="#B7B9C5" />
                 )
               }
             />
@@ -492,10 +495,7 @@ export function ControlsBar({
             disabled={disabled || isLeaving || !onSendReaction}
             label={showEmojiPicker ? "Close reactions" : "Open reactions"}
             active={showEmojiPicker}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setShowEmojiPicker((prev) => !prev);
-            }}
+            onPress={() => setShowEmojiPicker((prev) => !prev)}
             icon={<Heart size={21} color="#FF7BB8" />}
           />
 
@@ -514,12 +514,8 @@ export function ControlsBar({
             disabled={isLeaving}
             label={isLeaving ? "Leaving room" : "Leave room"}
             danger
-            onPress={() => {
-              Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Warning,
-              );
-              onLeave();
-            }}
+            haptic="warning"
+            onPress={onLeave}
             icon={<LogOut size={21} color="#FCA5A5" />}
           />
         </View>

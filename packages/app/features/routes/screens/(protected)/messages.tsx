@@ -1,6 +1,7 @@
 import {
   View,
   Text,
+  TextInput,
   Pressable,
   ScrollView,
   TouchableOpacity,
@@ -25,6 +26,7 @@ import {
   MessageSquare,
   Inbox,
   ShieldAlert,
+  Search,
   Users,
   Radio,
   Plus,
@@ -53,8 +55,11 @@ import PagerView from "react-native-pager-view";
 import {
   useLynkDiscovery,
   discoveryRoomState,
+  discoveryUnavailableReason,
+  discoveryEventEntry,
   type LynkRecord,
 } from "@dvnt/app/features/sneaky-lynk";
+import { filterDiscoveryRooms, roomFormats, type RoomFormat } from "@dvnt/app/features/sneaky-lynk/discovery-filter";
 import { LiveRoomCard } from "@dvnt/app/features/sneaky-lynk";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { useFocusEffect } from "expo-router";
@@ -512,9 +517,12 @@ function SneakyLynkContent({
 
   const { rooms: allRooms, isLoading, isFetching, isError, refetch } = useLynkDiscovery(isActive);
   const handleRefresh = useCallback(() => { void refetch(); }, [refetch]);
-  const liveRooms = allRooms.filter((room) => discoveryRoomState(room).live);
-  const waitingRooms = allRooms.filter((room) => { const state = discoveryRoomState(room); return !state.live && !state.ended; });
-  const endedRooms = allRooms.filter((room) => discoveryRoomState(room).ended);
+  const [search, setSearch] = useState("");
+  const [format, setFormat] = useState<RoomFormat>("All rooms");
+  const visibleRooms = filterDiscoveryRooms(allRooms, search, format);
+  const liveRooms = visibleRooms.filter((room) => discoveryRoomState(room).live);
+  const waitingRooms = visibleRooms.filter((room) => { const state = discoveryRoomState(room); return !state.live && !state.ended; });
+  const endedRooms = visibleRooms.filter((room) => discoveryRoomState(room).ended);
 
   const handleCreateLynk = useCallback(() => {
     router.push("/(protected)/sneaky-lynk/create" as any);
@@ -524,12 +532,14 @@ function SneakyLynkContent({
 
   const handleRoomPress = useCallback(
     (room: LynkRecord) => {
-      if (!discoveryRoomState(room).actionable) {
-        showToast(
-          "info",
-          "Room unavailable",
-          "Refresh Lynks to check the current room status.",
-        );
+      const unavailable = discoveryUnavailableReason(discoveryRoomState(room));
+      if (unavailable) {
+        showToast("info", unavailable.title, unavailable.body);
+        return;
+      }
+      const eventEntry = discoveryEventEntry(room);
+      if (eventEntry) {
+        router.push(`/(protected)/events/${eventEntry.eventId}` as any);
         return;
       }
       // Fresh discovery permits entry; the server remains authoritative for capacity.
@@ -549,19 +559,39 @@ function SneakyLynkContent({
     <View style={lynkStyles.container}>
       <View style={lynkStyles.header}>
         <View style={{ flex: 1 }}>
-          <View style={lynkStyles.headerLeft}><Radio size={24} color="#FC253A" /><Text style={lynkStyles.headerTitle}>Lynks</Text></View>
-          <Text style={{ color: "#9CA3AF", fontSize: 13, marginTop: 5 }}>Find your people. Join the conversation.</Text>
+          <Text style={lynkStyles.headerTitle}>Lynks</Text>
+
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start a Lynk" style={lynkStyles.createButton} onPress={handleCreateLynk}><Plus size={20} color="#fff" /></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start a Lynk" style={lynkStyles.createButton} onPress={handleCreateLynk}><Plus size={16} color="#fff" /><Text style={lynkStyles.createLynkText}>Start a Lynk</Text></TouchableOpacity>
       </View>
-      <ScrollView contentContainerStyle={allRooms.length ? lynkStyles.liveList : lynkStyles.emptyStateContainer}
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={allRooms.length || search || format !== "All rooms" ? lynkStyles.liveList : lynkStyles.emptyStateContainer}
         refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={handleRefresh} tintColor="#FC253A" colors={["#FC253A"]} />}>
+        {(allRooms.length > 0 || !!search || format !== "All rooms") && (
+          <View style={{ gap: 10 }}>
+            <View style={lynkStyles.search}>
+              <Search size={16} color="#9CA3AF" />
+              <TextInput value={search} onChangeText={setSearch} accessibilityLabel="Search Lynks"
+                placeholder="Search Lynks" placeholderTextColor="#9CA3AF" autoCapitalize="none"
+                clearButtonMode="while-editing" returnKeyType="search" style={lynkStyles.searchInput} />
+            </View>
+            <View style={lynkStyles.formats}>
+              {roomFormats.map((value) => (
+                <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: format === value }}
+                  onPress={() => setFormat(value)} style={[lynkStyles.format, format === value && lynkStyles.selectedFormat]}>
+                  <Text style={{ color: format === value ? "#fff" : "#B0B2BE", fontWeight: "600" }}>{value}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
         {isError && <View accessibilityRole="alert" style={lynkStyles.errorCard}>
           <Text style={{ color: "#FDE68A", fontSize: 14, lineHeight: 21 }}>{allRooms.length ? "Couldn’t refresh Lynks. Showing the last available rooms." : "Couldn’t load Lynks. Check your connection and try again."}</Text>
           <Pressable accessibilityRole="button" disabled={isFetching} onPress={handleRefresh} style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#fff", fontSize: 14, fontWeight: "600", textDecorationLine: "underline" }}>{isFetching ? "Trying again…" : "Try again"}</Text></Pressable>
         </View>}
-        {isLoading && !allRooms.length ? <View style={lynkStyles.emptyState} accessibilityLiveRegion="polite"><ActivityIndicator color="#FC253A" /><Text style={lynkStyles.emptyText}>Finding Lynks…</Text></View> : allRooms.length ? <>
-          {liveRooms.length > 0 ? <><Text style={lynkStyles.sectionTitle}>LIVE NOW · {liveRooms.length}</Text>{liveRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</> : !isError && <Text style={lynkStyles.emptyText}>No live conversations right now. Start a Lynk and invite your people.</Text>}
+        {isLoading && !allRooms.length ? <View style={lynkStyles.emptyState} accessibilityLiveRegion="polite"><ActivityIndicator color="#FC253A" /><Text style={lynkStyles.emptyText}>Finding Lynks…</Text></View> : (search.trim() || format !== "All rooms") && !visibleRooms.length && !isError ? (
+          <Text accessibilityLiveRegion="polite" style={lynkStyles.emptyText}>{search.trim() ? "No Lynks match your search." : `No ${format.toLowerCase()} rooms to show.`}</Text>
+        ) : visibleRooms.length ? <>
+          {liveRooms.length > 0 ? <><Text style={lynkStyles.sectionTitle}>LIVE NOW · {liveRooms.length}</Text>{liveRooms.map((room, index) => <LiveRoomCard key={room.id} space={room} lead={index === 0} onPress={() => handleRoomPress(room)} />)}</> : !isError && <Text style={lynkStyles.emptyText}>No live conversations right now. Start a Lynk and invite your people.</Text>}
           {waitingRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>YOUR ROOMS &amp; INVITATIONS</Text>{waitingRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
           {endedRooms.length > 0 && <><Text style={lynkStyles.sectionTitle}>RECENTLY ENDED</Text>{endedRooms.map((room) => <LiveRoomCard key={room.id} space={room} onPress={() => handleRoomPress(room)} />)}</>}
         </> : !isError ? <View style={lynkStyles.emptyState}>
@@ -589,25 +619,18 @@ const lynkStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#262626",
   },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#15171F" },
+  searchInput: { flex: 1, minHeight: 44, color: "#fff", fontSize: 15 },
+  formats: { flexDirection: "row", flexWrap: "wrap", alignSelf: "flex-start", gap: 4, borderRadius: 12, padding: 4, backgroundColor: "#11131A" },
+  format: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 8 },
+  selectedFormat: { backgroundColor: "#30323B" },
   headerTitle: {
     fontSize: 28,
     fontWeight: "800",
     color: "#fff",
     letterSpacing: -0.5,
   },
-  createButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
-    backgroundColor: "#FC253A",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  createButton: { flexDirection: "row", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: "#37353E", alignItems: "center", justifyContent: "center" },
   liveList: {
     paddingHorizontal: 16,
     paddingTop: 16,

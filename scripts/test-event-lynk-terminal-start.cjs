@@ -9,11 +9,23 @@ const { PGlite } = require('@electric-sql/pglite');
 const root = path.resolve(__dirname, '..');
 const migration = name => fs.readFileSync(path.join(root, 'apps/mobile/supabase/migrations', name), 'utf8');
 const source = migration('20261107151000_event_lynk_terminal_start.sql');
-const startModule = { exports: {} };
-new Function('exports', ts.transpileModule(fs.readFileSync(path.join(root,
-  'apps/mobile/supabase/functions/_shared/event-lynk-start.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText)(startModule.exports);
+const sharedModules = {};
+function loadShared(name) {
+  const file = path.basename(name);
+  if (!sharedModules[file]) {
+    const exports = sharedModules[file] = {};
+    new Function('exports', 'require', ts.transpileModule(fs.readFileSync(path.join(root,
+      'apps/mobile/supabase/functions/_shared', file), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText)(exports, loadShared);
+  }
+  return sharedModules[file];
+}
+const startModule = { exports: loadShared('event-lynk-start.ts') };
+// These events are in person with a companion Lynk, so the paid Sneaky Lynk
+// event limits never apply and the host's plan deadline is what is under test.
+const ticketing = (id) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({
+  data: { id, host_id: 'host', ticketing_enabled: false, location_type: 'physical', lynk_room_id: null }, error: null }) }) }) });
 const HOUR = 60 * 60 * 1000;
 
 async function fixture() {
@@ -48,7 +60,7 @@ async function fixture() {
   };
   const sync = async id => (await db.query('SELECT sync_event_lynk_lifecycle($1) AS result', [id])).rows[0].result;
   const state = async id => (await db.query('SELECT * FROM event_lynk_lifecycle WHERE event_id=$1', [id])).rows[0];
-  const client = { rpc: async (name, args) => {
+  const client = { from: (table) => { assert.equal(table, 'events'); return ticketing(0); }, rpc: async (name, args) => {
     assert.equal(name, 'start_event_lynk_atomic');
     try { return { data: (await db.query('SELECT start_event_lynk_atomic($1,$2,$3) AS result',
       [args.p_event_id,args.p_actor,args.p_room_uuid])).rows[0].result }; }
@@ -182,7 +194,7 @@ test('transaction rollback, repeated starts and SQL lock/privilege contracts hol
     // RPC absence or an ambiguous result must never fall back to direct writes.
     for (const result of [{ error: new Error('missing RPC') }, { data: null },
       { data: { ok: true } }, { data: { ok: false, reason: 'unknown', message: 'Unknown' } }]) {
-      await assert.rejects(() => startModule.exports.startEventLynk({ rpc: async () => result },e,'host'));
+      await assert.rejects(() => startModule.exports.startEventLynk({ from: () => ticketing(e.id), rpc: async () => result },e,'host'));
     }
   } finally { await h.db.close(); }
 });

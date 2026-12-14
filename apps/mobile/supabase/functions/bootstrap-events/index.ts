@@ -201,6 +201,7 @@ Deno.serve(async (req: Request) => {
         event_type: event.event_type || null,
         lynkRoomId: event.lynk_room_id || null,
         showAttendees: event.show_attendees === true,
+        hideAttendees: event.hide_attendees === true,
         description: event.description,
         date: d ? d.getDate().toString().padStart(2, "0") : "--",
         month: d

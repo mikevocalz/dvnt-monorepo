@@ -58,6 +58,7 @@ import { useColorScheme, useMediaPicker } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
+import { resolveEventContentRating } from "@dvnt/app/lib/events/event-spicy";
 import {
   EVENT_VISIBILITY_OPTIONS,
   eventVisibilityCopy,
@@ -119,6 +120,8 @@ import {
   describePromoTemplate,
   resolveEventSchedule,
   sortPromoTemplates,
+  defaultTierQuantity,
+  sneakyLynkEventInventoryError,
 } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
@@ -281,7 +284,7 @@ function CreateEventScreenContent() {
   const setPublishAt = useCreateEventStore((s) => s.setPublishAt);
   const ageRestriction = useCreateEventStore((s) => s.ageRestriction);
   const setAgeRestriction = useCreateEventStore((s) => s.setAgeRestriction);
-  const isNsfw = useCreateEventStore((s) => s.isNsfw);
+  const manuallySpicy = useCreateEventStore((s) => s.isNsfw);
   const setIsNsfw = useCreateEventStore((s) => s.setIsNsfw);
   const isOnline = useCreateEventStore((s) => s.isOnline);
   const setIsOnline = useCreateEventStore((s) => s.setIsOnline);
@@ -331,6 +334,7 @@ function CreateEventScreenContent() {
   const totalSteps = useCreateEventStore((s) => s.totalSteps);
   const resetDraft = useCreateEventStore((s) => s.resetDraft);
   const eventType = useCreateEventStore((s) => s.eventType);
+  const { isSpicy: isNsfw, requiredByCategory } = resolveEventContentRating(eventType, manuallySpicy);
   const setEventType = useCreateEventStore((s) => s.setEventType);
   const disclaimers = useCreateEventStore((s) => s.disclaimers);
   const setDisclaimers = useCreateEventStore((s) => s.setDisclaimers);
@@ -632,6 +636,14 @@ function CreateEventScreenContent() {
         }
       }
 
+      const inventoryError = sneakyLynkEventInventoryError({
+        isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers,
+      });
+      if (inventoryError) {
+        showToast("error", "Too many tickets for this Lynk", inventoryError);
+        return;
+      }
+
       // ── TIER PRICE FLOOR ─────────────────────────────────────────────
       // The fee policy is 2.5% + $1/ticket per side, so any tier priced
       // below $2 would result in a negative organizer transfer at checkout
@@ -891,7 +903,9 @@ function CreateEventScreenContent() {
           const priceCents = ticketPrice
             ? Math.round(parseFloat(ticketPrice) * 100)
             : 0;
-          const qty = maxAttendees ? parseInt(maxAttendees, 10) : 200;
+          const qty = maxAttendees
+            ? parseInt(maxAttendees, 10)
+            : defaultTierQuantity({ isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers });
           const tierName =
             ticketTierName.trim() ||
             (priceCents === 0 ? "Free" : "General Admission");
@@ -1593,15 +1607,16 @@ function CreateEventScreenContent() {
                   </View>
                   <View>
                     <Text className="text-sm font-semibold text-foreground">
-                      Spicy / 18+ Content
+                      Spicy content
                     </Text>
                     <Text className="text-xs text-muted-foreground">
-                      Marks event for mature audiences only
+                      {requiredByCategory ? "Required for this category" : "Separate from the event’s age requirement"}
                     </Text>
                   </View>
                 </View>
                 <Switch
                   value={isNsfw}
+                  disabled={requiredByCategory}
                   onValueChange={setIsNsfw}
                   trackColor={{ false: "#333", true: "#991b1b" }}
                   thumbColor="#fff"

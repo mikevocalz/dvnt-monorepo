@@ -126,6 +126,7 @@ function edgeFixture(overrides = {}) {
     if (specifier.includes('event-access')) return { resolveEventRoomAccess: async () => { fixture.eventChecks++; return fixture.event; } };
     if (specifier.includes('creator-standing')) return standingFixture.exports;
     if (specifier.includes('lynk-moq-access')) return moduleFixture.exports;
+    if (specifier === '../_shared/lynk-rtc-media.ts') return require('./lynk-rtc-media.ts');
     if (specifier.includes('zod')) return require('zod');
     if (specifier === 'npm:@fishjam-cloud/js-server-sdk@0.30.1') return {
       FishjamClient: class {
@@ -514,5 +515,17 @@ test('actual edge late join recovers with a bounded second mint, including concu
     assert.equal(results[i].ok, true);
     assert.ok(Date.parse(results[i].data.expiresAt) <= NOW + 47_000);
     assert.equal(callers[i].edge.fixture.mints, 2);
+  }
+});
+
+test("mixed web transports never mint MoQ credentials for a WebRTC room", async () => {
+  for (const intent of ["publish", "subscribe"]) {
+    const { fixture, invoke } = edgeFixture();
+    fixture.room.media_transport = "fishjam-webrtc";
+    const result = await invoke({ roomId, intent, platform: "web" });
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, "conflict");
+    assert.equal(result.error.detail.reason, "room_transport_conflict");
+    assert.equal(fixture.mints, 0);
   }
 });

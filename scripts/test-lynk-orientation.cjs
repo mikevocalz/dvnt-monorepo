@@ -3,17 +3,21 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const patch = readFileSync(path.join(__dirname, '../pnpm-patches/@moq__publish@0.5.2.patch'), 'utf8');
-const packageRoot = process.env.LYNK_PUBLISH_PACKAGE || path.dirname(require.resolve('@moq/publish', {
-  paths: [process.env.LYNK_PROBE_DEPS || process.cwd(), path.join(__dirname, '../apps/web')],
-}));
+const { execFileSync } = require('node:child_process');
+const { checkInstalledPublisher } = require('./lynk-orientation-build.cjs');
+const patchFile = path.join(__dirname, '../pnpm-patches/@moq__publish@0.5.2.patch');
+const patch = readFileSync(patchFile, 'utf8');
+const resolvePaths = [process.env.LYNK_PROBE_DEPS || process.cwd(), path.join(__dirname, '../apps/web')];
+const packageRoot = process.env.LYNK_PUBLISH_PACKAGE || path.dirname(require.resolve('@moq/publish', { paths: resolvePaths }));
 assert.equal(JSON.parse(readFileSync(path.join(packageRoot, 'package.json'))).version, '0.5.2');
 const processorName = patch.match(/^\+\+\+ b\/(video-[\w-]+\.js)$/m)[1];
 const processorSource = readFileSync(path.join(packageRoot, processorName), 'utf8');
 const helper = readFileSync(path.join(packageRoot, 'video/normalize-orientation.js'), 'utf8');
-const expectedHelper = patch.split('+++ b/video/normalize-orientation.js\n')[1].split('diff --git ')[0].split('\n')
-  .filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n') + '\n';
-assert.equal(helper, expectedHelper, 'installed orientation helper must match the committed patch');
+
+// Capture must transform the caller's frames only: it never opens a device,
+// reads the screen orientation or the camera facing, or stops the caller's track.
+const forbidden = [];
+const probe = name => new Proxy({}, { get(_, key) { forbidden.push(`${name}.${String(key)}`); return undefined; } });
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const bounded = promise => Promise.race([promise, new Promise((_, reject) => {
@@ -28,11 +32,13 @@ function harness(options = {}) {
   let attempts = 0, now = 100, capture;
   const track = new EventTarget();
   Object.assign(track, { readyState: 'live', stops: 0, clones: [],
-    getSettings: () => ({ frameRate: options.frameRate ?? 1000 }),
+    getSettings: () => new Proxy({ frameRate: options.frameRate ?? 1000 }, { get(settings, key) { if (key !== 'frameRate') forbidden.push(`settings.${String(key)}`); return settings[key]; } }),
     stop() { this.stops++; this.readyState = 'ended'; },
     clone() { const cloned = { stops: 0, stop() { this.stops++; } }; this.clones.push(cloned); return cloned; },
   });
-  const video = { readyState: options.readyState ?? 2, videoWidth: options.width ?? 64, videoHeight: 32, pauses: 0,
+  const video = { readyState: options.readyState ?? 2, videoWidth: options.width ?? 64, videoHeight: 32, pauses: 0, style: {}, attributes: {}, mounted: false,
+    setAttribute(name,value) { this.attributes[name] = value; },
+    remove() { this.mounted = false; },
     play() { return options.playPromise ?? (options.playError ? Promise.reject(options.playError) : Promise.resolve()); },
     pause() { this.pauses++; },
   };
@@ -56,13 +62,14 @@ function harness(options = {}) {
     if (!options.missingOrientation?.includes(key)) Object.defineProperty(Frame.prototype, key,
       { value, writable: true, configurable: true });
   }
-  const document = { createElement(name) {
+  const document = { body: { appendChild(el) { el.mounted = true; } }, createElement(name) {
     if (name === 'video') return video;
     assert.equal(name, 'canvas'); const result = canvas(300, 150); canvases.push(result); return result;
   } };
   const Canvas = class { constructor(width, height) { const result = canvas(width, height); canvases.push(result); return result; } };
   const environment = { document, VideoFrame: Frame, OffscreenCanvas: Canvas, MediaStream: class {}, ReadableStream, TransformStream,
     DOMException, performance: { now: () => ++now, timeOrigin: 100000 }, setTimeout, clearTimeout, console: { warn() {} },
+    navigator: probe('navigator'), screen: probe('screen'), window: { screen: probe('window.screen'), navigator: probe('window.navigator') },
   };
   const Worker = options.Worker || class {
     constructor() { workers.push(this); queueMicrotask(() => this.onmessage?.({ data: { type: 'ready', supported: options.workerSupported ?? true } })); }
@@ -75,7 +82,9 @@ function harness(options = {}) {
   };
   Object.assign(environment, { Worker, self: options.native ? { MediaStreamTrackProcessor: Processor } : {}, MediaStreamTrackProcessor: Processor });
   const names = Object.keys(environment), values = Object.values(environment);
-  const helpers = new Function(...names, helper.replaceAll('export function ', 'function ') + '\nreturn { createOrientationNormalizer, createVideoElementCapture, createVideoElementProcessor };')(...values);
+  const helpers = new Function(...names, helper.replaceAll('export function ', 'function ') + '\nreturn { createOrientationNormalizer, createVideoElementCapture, createVideoElementProcessor, registerCapturePresentation };')(...values);
+  const createProcessor = helpers.createVideoElementProcessor;
+  helpers.createVideoElementProcessor = track => createProcessor(track, options.presentationGraceMs ?? 0);
   const source = processorSource.replace(/^import .*;\n/gm, '')
     .replace(/^export \{.*\};$/m, 'return { createProcessor: a, Stamper: c, worker: u, port: f, fallback: p, deferred: m };');
   const processor = new Function(...names, ...Object.keys(helpers), 't', source)(...values, ...Object.values(helpers), { Hacks: { isSafari: false } });
@@ -84,28 +93,17 @@ function harness(options = {}) {
   };
 }
 
-test('patch has exact Git hunk lengths and both capture branches use the shared normalizer', () => {
-  const files = patch.split(/^diff --git /m).slice(1);
-  assert.equal(files.length, 2);
-  assert.match(files.find(file => file.startsWith('a/video/normalize-orientation.js ')), /\nnew file mode 100644\n/);
-  for (const file of files) {
-    const lines = file.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[i]);
-      if (!header) continue;
-      let oldCount = 0, newCount = 0;
-      for (let j = i + 1; j < lines.length && !lines[j].startsWith('@@'); j++) {
-        const line = lines[j]; if (!line || line.startsWith('\\ No newline')) continue;
-        assert.ok(/^[ +\-]/.test(line));
-        if (/^[ -]/.test(line)) oldCount++; if (/^[ +]/.test(line)) newCount++;
-      }
-      assert.equal(oldCount, Number(header[2] ?? 1)); assert.equal(newCount, Number(header[4] ?? 1));
-    }
-  }
-  assert.match(processorSource, /return this\.#normalize\(i\)/);
-  assert.match(processorSource, /n\.enqueue\(e\.stamp\(t, performance\.now\(\)\)\)/);
-  assert.match(processorSource, /e\.enqueue\(r\.stamp\(n\.frame, n\.at - performance\.timeOrigin\)\)/);
-  assert.doesNotMatch(helper, /getUserMedia|\.stop\(|screen\.orientation|facingMode/);
+test('installed publisher is exactly 0.5.2 with the committed patch applied, and the build guard accepts it', () => {
+  // git apply outside any repository, so the patch paths resolve against the package root.
+  const real = require('node:fs').realpathSync(packageRoot);
+  const apply = (...args) => execFileSync('git', ['apply', '--check', ...args, patchFile],
+    { cwd: real, env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(real) }, stdio: 'pipe' });
+  assert.doesNotThrow(() => apply('--reverse'), 'every hunk of the committed patch is present in the installed files');
+  assert.throws(() => apply(), 'the forward patch no longer applies because it is already applied');
+  const base = resolvePaths.find(dir => { try { return path.dirname(require.resolve('@moq/publish', { paths: [dir] })) === packageRoot; } catch { return false; } });
+  assert.ok(base, 'the package under test was resolved from one of the probe paths');
+  const importer = path.join(base, 'package.json');
+  assert.match(checkInstalledPublisher(path.join(__dirname, '..'), importer).hash, /^[a-f0-9]{64}$/);
 });
 
 test('normalizer preserves all eight explicit rotations/flips, consumes replacements, and reuses canvas', () => {
@@ -282,10 +280,36 @@ test('fallback cancellation or ended event detaches video while play is pending'
   for (const end of [false, true]) {
     let rejectPlay; const playPromise = new Promise((_, reject) => { rejectPlay = reject; });
     const h = harness({ playPromise }), reader = h.fallback(h.track).getReader(), pending = reader.read();
+    await delay(0);
     if (end) { h.track.readyState = 'ended'; h.track.dispatchEvent(new Event('ended')); } else await bounded(reader.cancel());
     assert.equal((await bounded(pending)).done, true); assert.equal(h.video.srcObject, null); assert.equal(h.attempts(), 0);
     rejectPlay(new DOMException('play interrupted', 'AbortError')); await delay(5);
   }
+});
+
+test('registered local presentation is borrowed and a stale ref cannot release its replacement', async () => {
+  const h = harness();
+  const original = { readyState: 2, videoWidth: 96, videoHeight: 64, srcObject: {} };
+  const current = { readyState: 2, videoWidth: 80, videoHeight: 48, srcObject: {} };
+  const releaseOriginal = h.registerCapturePresentation(h.track, original);
+  const releaseCurrent = h.registerCapturePresentation(h.track, current);
+  releaseOriginal();
+  const reader = h.fallback(h.track).getReader();
+  try {
+    const borrowed = (await bounded(reader.read())).value;
+    assert.equal(borrowed.displayWidth, 80);
+    assert.deepEqual(h.draws.at(-1), [current, 0, 0, 80, 48]);
+    assert.equal(h.video.mounted, false);
+    assert.ok(current.srcObject, 'the encoder does not change the owner’s preview');
+    borrowed.close();
+    releaseCurrent();
+    const fallback = (await bounded(reader.read())).value;
+    assert.deepEqual(h.draws.at(-1), [h.video, 0, 0, 64, 32]);
+    assert.equal(h.video.mounted, true);
+    fallback.close();
+  } finally { await reader.cancel(); }
+  assert.equal(h.video.mounted, false);
+  assert.equal(h.track.stops, 0);
 });
 
 test('fallback rasterizes live dimensions, reuses canvas, and keeps increasing timestamps', async () => {
@@ -333,4 +357,17 @@ test('deferred processor cancellation closes a frame delivered in the read/cance
   const reader = h.deferred(async () => source).getReader(), pending = reader.read(); await delay(0);
   await reader.cancel(); const raw = fakeFrame(); deliver({ value: raw }); await delay(0);
   assert.equal((await bounded(pending)).done, true); assert.equal(cancel, true); assert.equal(raw.closes, 1);
+});
+
+test('no capture branch touches devices, screen orientation, camera facing or the caller track', async () => {
+  forbidden.length = 0;
+  for (const options of [{ native: true }, {}, { workerSupported: false }]) {
+    const h = harness(options), reader = h.createProcessor(h.track).getReader();
+    if (options.native) { const pending = reader.read(); h.capture().enqueue(fakeFrame(90, true)); (await bounded(pending)).value.close(); }
+    else if (options.workerSupported === false) (await bounded(reader.read())).value.close();
+    else { const pending = reader.read(); await delay(0); h.workers[0]?.emit({ type: 'frame', frame: fakeFrame(270, true), at: 100025 }); (await bounded(pending)).value.close(); }
+    await reader.cancel(); await delay(0);
+    assert.equal(h.track.stops, 0, 'caller track is never stopped');
+  }
+  assert.deepEqual(forbidden, []);
 });

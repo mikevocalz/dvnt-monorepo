@@ -1,6 +1,7 @@
 name: Scanner staff isolation
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/supabase/functions/ticket-scan/**'
       - 'apps/mobile/supabase/functions/_shared/scan-rate-limit.ts'
@@ -23,8 +24,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   scanner-staff:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -40,6 +45,7 @@ jobs:
       - run: pnpm test:scanner-staff
       - run: pnpm verify:functions
   web-scanner-power:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

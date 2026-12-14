@@ -19,7 +19,7 @@ Every current subscribe/manage surface:
 | DVNT Membership paywall (tier ladder, "reader-app pattern" — sells nothing natively, CTA opens web `/pricing`) | `packages/app/features/screens/membership/MembershipScreen.tsx` | none in-app → web | **Web only** (`/settings/membership`); **no native route mounts it** |
 | Sneaky Lynk billing (plan card, manage → portal, upgrade → modal; iOS free users get a "visit dvntapp.live" notice per 3.1.1) | `packages/app/features/routes/screens/(protected)/sneaky-lynk/billing.tsx` | Stripe | Native + settings link — reachable |
 | Sneaky subscription modal (Free/$15/$25; iOS shows notice, no buy button) | `packages/app/features/sneaky-lynk/components/SneakySubscriptionModal.tsx` | Stripe (`sneaky-billing-checkout`) | Reachable (non-iOS actionable) |
-| Sneaky room-access paywall ($2.99 one-time; iOS disabled) | `packages/app/features/sneaky-lynk/components/SneakyPaywallModal.tsx` | Stripe (`sneaky-access-checkout`) | Only if `sneaky_paywall_enabled` flag on (defaults false) |
+| Sneaky room-access paywall ($2.99 one-time) | Client removed 2026-12-03; `sneaky-access-checkout`, the `sneaky_access` table and the webhook branch remain pending an owner decision | Stripe (`sneaky-access-checkout`) | Unreachable |
 | Web pricing page (membership + sneaky tiers) | `apps/web/src/components/pricing/pricing-page.tsx` | Stripe (`membership-checkout`) | `/pricing`, linked from header/footer |
 | Web sneaky billing | `packages/app/features/sneaky-lynk/screens/billing.web.tsx` | Stripe | `/feed/sneaky-lynk/billing` |
 

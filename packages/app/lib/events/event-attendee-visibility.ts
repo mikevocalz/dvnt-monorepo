@@ -7,6 +7,8 @@ export interface AttendanceEventSource {
   lynkRoomId?: unknown;
   show_attendees?: unknown;
   showAttendees?: unknown;
+  hide_attendees?: unknown;
+  hideAttendees?: unknown;
 }
 
 /** Sneaky Lynk is a linked room, not every virtual_session or NSFW event. */
@@ -19,9 +21,11 @@ export function isSensitiveAttendanceEvent(event: AttendanceEventSource | null |
   return type === "sex_party" || (typeof room === "string" && room.trim().length > 0);
 }
 
-/** Ordinary events retain their existing behavior; protected events opt in. */
+/** Explicit opt-out wins; otherwise protected events require opt-in. */
 export function canShowEventAttendees(event: AttendanceEventSource | null | undefined): boolean {
   if (!event) return false;
+  const hidden = event.hide_attendees !== undefined ? event.hide_attendees : event.hideAttendees;
+  if (hidden === true) return false;
   if (!isSensitiveAttendanceEvent(event)) return true;
   const setting = event.show_attendees !== undefined ? event.show_attendees : event.showAttendees;
   return setting === true;

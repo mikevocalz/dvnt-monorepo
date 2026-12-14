@@ -8,7 +8,7 @@ function schema() {
   const chain = new Proxy(function () {}, { get: () => chain, apply: () => chain });
   return { ...new Proxy({}, { get: () => () => chain }),
     string: () => chain, boolean: () => chain, number: () => chain,
-    array: () => chain, enum: () => chain,
+    array: () => chain, enum: () => chain, literal: () => chain,
     object: () => ({ safeParse: data => ({ success: true, data }) }) };
 }
 

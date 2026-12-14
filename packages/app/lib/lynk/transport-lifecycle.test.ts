@@ -178,7 +178,7 @@ const stubs: Record<string, string> = {
   "../observability": moduleUrl("export const enterRoomObservability = () => {}; export const exitRoomObservability = () => {};"),
   react: moduleUrl(["useState", "useRef", "useMemo", "useCallback", "useEffect", "useSyncExternalStore"].map((name) => `export const ${name} = (...args) => globalThis.__lynkHooks.${name}(...args);`).join("\n")),
   "@moq/signals": moduleUrl("export const Signal = globalThis.__lynkMocks.Signal; export const Computed = globalThis.__lynkMocks.Computed; export const Derived = globalThis.__lynkMocks.Derived;"),
-  "@moq/net": moduleUrl("export const Connection = globalThis.__lynkMocks.Connection; export const Path = { from: p => p }; export const Time = { Milli: { zero: 0 } };"),
+  "@moq/net": moduleUrl("export const Connection = globalThis.__lynkMocks.Connection; export const Path = { from: p => p }; export const Time = { Milli: Object.assign(value => value, { zero: 0 }) };"),
   "@moq/watch": moduleUrl("export const Player = globalThis.__lynkMocks.Player;"),
   "@moq/publish": moduleUrl("export const Broadcast = globalThis.__lynkMocks.Publication; export const Source = { Camera: globalThis.__lynkMocks.Device, Microphone: globalThis.__lynkMocks.Device }; export const Video = { Capture: globalThis.__lynkMocks.Capture, Encoder: globalThis.__lynkMocks.Encoder }; export const Audio = Video;"),
   "react-native-moq": moduleUrl("export const useSession = () => globalThis.__lynkMocks.nativeSession; export const usePublisher = () => globalThis.__lynkMocks.nativePublisher; export const useCamera = (options) => {globalThis.__lynkMocks.resources.cameraOptions.push(options);return globalThis.__lynkMocks.nativeCamera}; export const useMicrophone = (options) => {globalThis.__lynkMocks.resources.microphoneOptions.push(options);return globalThis.__lynkMocks.nativeMicrophone}; export const useBroadcasts = () => [];"),
@@ -195,7 +195,8 @@ const { useLynkViewer } = await import("./useLynkViewer.web.ts");
 const { useLynkBroadcast } = await import("./useLynkBroadcast.web.ts");
 const { useLynkBroadcast: useNativeBroadcast } = await import("./useLynkBroadcast.native.ts");
 const { useNativeMoqSession } = await import("./useNativeMoqSession.ts");
-const { useRoomSession } = await import("../../features/sneaky-lynk/session/useRoomSession.ts");
+const { useRoomSession, foldTransportStatus } = await import("../../features/sneaky-lynk/session/useRoomSession.ts");
+const { createSession, transition, isActive } = await import("../../features/sneaky-lynk/session/machine.ts");
 const { deriveLynkState } = await import("./lynkState.ts");
 after(() => { hooks.deregister(); delete (globalThis as any).window; });
 function reset() {
@@ -608,6 +609,24 @@ test("already-connected transport starts an active room session without an inter
   status = "connected"; h.render();
   assert.equal(h.value.state, "connected");
   h.unmount();
+});
+
+test("rejoining after reconnects are exhausted starts a new live session", () => {
+  let session = transition(transition(createSession(2), { type: "JOIN" }), { type: "JOIN_GRANTED" });
+  session = transition(session, { type: "TRANSPORT_LOST" });
+  session = transition(session, { type: "RECONNECT_FAILED" });
+  session = transition(session, { type: "RECONNECT_FAILED" });
+  assert.equal(session.endReason, "reconnect_exhausted");
+  assert.equal(foldTransportStatus(session, "disconnected"), session, "nothing restarts until the transport comes back");
+  const joining = foldTransportStatus(session, "connecting");
+  assert.equal(joining.state, "joining");
+  assert.equal(joining.endReason, null);
+  const back = foldTransportStatus(joining, "connected");
+  assert.equal(back.state, "connected");
+  assert.equal(isActive(back), true, "heartbeats resume after Rejoin");
+  assert.equal(foldTransportStatus(session, "connected").state, "connected", "a coalesced connecting → connected still rejoins");
+  const left = transition(transition(transition(createSession(), { type: "JOIN" }), { type: "JOIN_GRANTED" }), { type: "LEAVE" });
+  assert.equal(foldTransportStatus(left, "connected"), left, "a room the person left never revives itself");
 });
 
 test("explicit leave remains ended despite a late token/transport error", () => {

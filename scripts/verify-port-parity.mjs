@@ -182,7 +182,12 @@ const NATIVE_ONLY_WIRING = new Set([
 const PLATFORM_SPECIFIC_WIRING = {
   // Native Lynk Back clears an Expo pending-link replay; web uses URL and
   // auth return helpers. Other web routes still legitimately use this store.
-  "sneaky-lynk/screens/room.web.tsx": new Set(["deep-link-store", "useDeepLinkStore"]),
+  // Native capture goes through the Fishjam SDK's device hooks
+  // (lib/lynk/useLocalMedia.native.ts). On web the conference owns capture
+  // (lib/lynk/FishjamConference.web.tsx) and the prejoin preview is
+  // PreJoinSetup's useCameraPreview (docs/adr/005).
+  "sneaky-lynk/screens/room.web.tsx": new Set(["deep-link-store", "useDeepLinkStore",
+    "useLocalMedia", "useLocalCameraPreview", "useLocalMicrophone"]),
   // Native's app-store read selects a feed key for optimistic writes. The web
   // editor deliberately never writes unconfirmed updates to feed caches; after
   // server confirmation it invalidates all scoped post queries instead.

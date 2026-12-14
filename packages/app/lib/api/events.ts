@@ -1,6 +1,8 @@
+import { decodeLynkEventDoor, isEventDoorRoomId } from "../../features/sneaky-lynk/event-door";
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
 import { canShowEventAttendees } from "../events/event-attendee-visibility";
+import { EVENT_LYNK_HOST_NO_SHOW_REASON } from "../events/event-lynk";
 import { getSessionLifecycle } from "../auth/session-lifecycle";
 import { storedEventType, eventTypeUpdate } from "@dvnt/app/lib/events/event-type";
 import { supabase, getBridgeRequestEpoch } from "../supabase/client";
@@ -33,6 +35,26 @@ import { publishAtError } from "../events/event-publication";
 import type { TicketTypeCategory } from "./ticket-types";
 import type { TierType, TierVisibility } from "../tickets/pricing";
 import type { DraftAddon } from "../../features/events/create/addon-form";
+import { becomesSneakyLynkEvent, sneakyLynkConversionError } from "../../features/events/create/event-form";
+
+/**
+ * Why an event cannot move into a Sneaky Lynk room, or null. A read that fails
+ * answers null: the sneaky_lynk_event_conversion trigger makes the decision
+ * either way, so an unreadable tier list must not block an edit that fits.
+ */
+async function sneakyLynkConversionCheck(eventId: number): Promise<string | null> {
+  const [tiers, sold] = await Promise.all([
+    supabase.from("ticket_types").select("category, quantity_total, is_active").eq("event_id", eventId),
+    supabase.from("tickets").select("id", { count: "exact", head: true })
+      .eq("event_id", eventId).eq("category", "admission").in("status", ["active", "scanned"]),
+  ]);
+  if (tiers.error || sold.error) return null;
+  const rows: { category: string | null; quantity_total: number | null; is_active: boolean | null }[] = tiers.data ?? [];
+  return sneakyLynkConversionError({
+    tiers: rows.map((row) => ({ category: row.category, quantity: row.quantity_total, isActive: row.is_active })),
+    ticketsSold: sold.count ?? 0,
+  });
+}
 
 /**
  * A duplicated event's ticket-tier row, shaped for create-event-store's
@@ -352,6 +374,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           // Surface status so the feed card can render the CANCELLED
           // badge. RPC now returns this; we just pass it through.
           status: event.status || undefined,
@@ -451,6 +474,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
           event_tz: zone.event_tz,
@@ -542,6 +566,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -601,6 +626,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
@@ -685,6 +711,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
@@ -759,6 +786,13 @@ export const eventsApi = {
         .eq("id", parseInt(id))
         .maybeSingle();
 
+      // The detail RPC does not carry cancel_reason. Only a cancelled event
+      // needs it, and only to tell a host no-show (refunded automatically)
+      // from a cancellation by the host.
+      const { data: cancelRow } = ev.status === "cancelled"
+        ? await supabase.from("events").select("cancel_reason").eq("id", parseInt(id)).maybeSingle()
+        : { data: null };
+
       // Attendee avatars aren't in the detail RPC (it returns only the count) —
       // fetch the same top "going" avatars the feed uses so "Who's going"
       // shows faces, not an empty row.
@@ -790,6 +824,7 @@ export const eventsApi = {
         // Sneaky Lynk room this event is hosted in (video_rooms.uuid).
         lynkRoomId: ev.lynk_room_id || null,
         showAttendees: ev.show_attendees === true,
+        hideAttendees: ev.hide_attendees === true,
         price: Number(ev.price) || 0,
         likes: Number(data.likes_count) || 0,
         isLiked: data.is_liked || false,
@@ -829,6 +864,7 @@ export const eventsApi = {
         // cancelled-event takeover (banner + suppressed purchase CTAs).
         status: ev.status || undefined,
         cancelledAt: ev.cancelled_at || undefined,
+        hostNoShow: cancelRow?.cancel_reason === EVENT_LYNK_HOST_NO_SHOW_REASON,
         // Enrichment fields
         endDate: ev.end_date || undefined,
         dressCode: ev.dress_code || undefined,
@@ -946,6 +982,36 @@ export const eventsApi = {
    * call with a familiar title and no way back to the thing it is for.
    * Read-only and failure-tolerant: no event just means no chip.
    */
+  async getLynkEventDoor(roomUuid: string, accountKey: string, isCurrent: () => boolean) {
+    if (!isEventDoorRoomId(roomUuid) || !isCurrent()) return null;
+    // An anonymously evaluated response must not redirect an already signed-in
+    // ticket holder. If the bridge is unavailable, keep the normal join gate.
+    if (accountKey) {
+      const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
+      if (!await ensureSupabaseJwt(accountKey) || !isCurrent()) return null;
+    }
+    const { data, error } = await supabase.rpc("get_lynk_event_door", { p_room_id: roomUuid });
+    if (error || !isCurrent()) return null; // safely compatible with older deployments
+    return decodeLynkEventDoor(Array.isArray(data) ? data[0] : null);
+  },
+
+  async getLynkEventRoomPreview(roomUuid: string, accountKey: string, isCurrent: () => boolean) {
+    if (!isEventDoorRoomId(roomUuid) || !accountKey || !isCurrent()) return null;
+    const { ensureSupabaseJwt } = await import("../auth/supabase-jwt");
+    if (!await ensureSupabaseJwt(accountKey) || !isCurrent()) return null;
+    const { data, error } = await supabase.rpc("get_lynk_event_room_preview", { p_room_id: roomUuid });
+    if (error || !isCurrent()) return null;
+    const row = Array.isArray(data) ? data[0] : null;
+    if (typeof row?.has_video !== "boolean" || !["open", "ended", "closed"].includes(row?.room_status)) return null;
+    return {
+      id: roomUuid, createdBy: "", title: "Event Lynk", topic: "", description: "",
+      isLive: false, hasVideo: row.has_video as boolean, isPublic: false,
+      status: row.room_status === "open" ? "open" as const : "ended" as const, createdAt: "",
+      host: { id: "", username: "", displayName: "", avatar: "", isVerified: false },
+      speakers: [], listeners: 0,
+    };
+  },
+
   async getEventByLynkRoom(roomUuid: string) {
     if (!roomUuid) return null;
     const { data, error } = await supabase
@@ -1044,6 +1110,7 @@ export const eventsApi = {
         category: storedEventType(data),
         lynkRoomId: data.lynk_room_id || null,
         showAttendees: data.show_attendees === true,
+        hideAttendees: data.hide_attendees === true,
         likes: 0,
         host: {
           username: "You",
@@ -1087,10 +1154,22 @@ export const eventsApi = {
       const { data: beforeEvent } = await supabase
         .from(DB.events.table)
         .select(
-          "id, start_date, end_date, location, location_name, age_restriction, publish_at",
+          "id, start_date, end_date, location, location_name, age_restriction, publish_at, location_type, lynk_room_id",
         )
         .eq(DB.events.id, parseInt(eventId))
         .maybeSingle();
+
+      // Linking a room to an online event makes every ticket a seat in that
+      // room. The database refuses the link when the event has more on sale or
+      // sold than the room seats; say why before sending it.
+      if (beforeEvent && updates.lynkRoomId && becomesSneakyLynkEvent(
+        { locationType: beforeEvent.location_type, lynkRoomId: beforeEvent.lynk_room_id },
+        { locationType: beforeEvent.location_type, lynkRoomId: updates.lynkRoomId },
+      )) {
+        const conversionError = await sneakyLynkConversionCheck(parseInt(eventId));
+        assertIdentity();
+        if (conversionError) throw new Error(conversionError);
+      }
 
       // Same media guard as the create-event edge fn: only hosted http(s)
       // URLs may persist. blob:/data:/file: URLs are device-local — dead for
@@ -1125,6 +1204,10 @@ export const eventsApi = {
       if (typeof updates.isHidden === "boolean") updateData.is_hidden = updates.isHidden;
       if (updates.publishAt !== undefined)
         updateData.publish_at = updates.publishAt || null;
+      if (updates.hideAttendees !== undefined) {
+        if (typeof updates.hideAttendees !== "boolean") throw new Error("Attendee visibility must be a boolean");
+        updateData.hide_attendees = updates.hideAttendees;
+      }
       if (updates.showAttendees !== undefined) {
         if (typeof updates.showAttendees !== "boolean") throw new Error("Attendee visibility must be a boolean");
         updateData.show_attendees = updates.showAttendees;
@@ -1776,6 +1859,7 @@ export const eventsApi = {
           category: storedEventType(event),
           lynkRoomId: event.lynk_room_id || null,
           showAttendees: event.show_attendees === true,
+          hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {

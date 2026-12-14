@@ -61,8 +61,9 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
       const router={replace:path=>f.routes.push(path)},useRouter=()=>router;
       const useCameraPermission=()=>({hasPermission:f.cameraPermission,requestPermission:async()=>{const result=f.cameraPending?await f.cameraPending:true;f.cameraPermission=result;return result}});
       const useMicrophonePermission=()=>({hasPermission:f.micPermission,requestPermission:async()=>{const result=f.micPending?await f.micPending:true;f.micPermission=result;return result}});
-      const useCamera=({enabled})=>{useEffect(()=>{f.preview=enabled;if(enabled)f.cameraStarts++;return()=>{f.preview=false}},[enabled]);return {track:true}};
+      const useLocalCameraPreview=(enabled)=>{useEffect(()=>{f.preview=enabled;if(enabled)f.cameraStarts++;return()=>{f.preview=false}},[enabled]);return {stream:enabled?{id:'preview'}:null,isFront:true,flip:async()=>{}}};
       const RoomVideo=()=> <div data-camera-preview/>;
+      const LynkConferenceProvider=({children})=>children;
       const Linking={openSettings:async()=>{}};
       const getLynkDisplayName=()=> 'Lynk',normalizeSneakyAnonLabel=label=>label;
       const sneakyLynkApi={getRoomById:f.lookup},getRoomEntryIdentity=f.readIdentity;
@@ -133,11 +134,11 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
     await nextRoom('accepted-cohost');
     assert.equal(button('Hide my profile with an anonymous label'), null);
     assert.match(node.textContent, /profile remains visible/);
-    await click(button('Join Lynk')); assert.equal(f.server.anonymous, false); assert.equal(f.server.initialCameraOn, false);
+    await click(button('Rejoin Lynk')); assert.equal(f.server.anonymous, false); assert.equal(f.server.initialCameraOn, false);
     f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17' };
     await nextRoom('anonymous-reconnect');
     assert.equal(button('Hide my profile with an anonymous label'), null); assert.match(node.textContent, /Rejoining as Anon 17/);
-    await click(button('Join Lynk anonymously')); assert.equal(f.server.anonymous, true);
+    await click(button('Rejoin Lynk')); assert.equal(f.server.anonymous, true);
 
     f.identity = { kind: 'choice' }; f.hasVideo = false;
     await nextRoom('audio-only'); assert.equal(button('Turn camera on'), null);

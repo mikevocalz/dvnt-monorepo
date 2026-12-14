@@ -27,9 +27,9 @@
     "test:node": "node --test \"packages/app/**/*.test.ts\" \"packages/ui/**/*.test.ts\"",
     "test:observability": "pnpm --filter @dvnt/observability test",
     "test:calls": "node --test packages/app/features/call/group-call-layout.test.ts packages/app/features/call/join-effect-deps.test.ts packages/app/features/call/outgoing-signal.test.ts packages/app/lib/api/call-error-message.test.ts packages/app/components/feed/feed-media-mode.test.ts packages/app/components/feed/feed-sections.test.ts packages/app/components/feed/masonry-layout.test.ts",
-    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/session/moq-transport.test.ts packages/app/features/sneaky-lynk/ui/grid-layout.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts",
+    "test:lynk-session": "node --test packages/app/features/sneaky-lynk/session/machine.test.ts packages/ui/src/video/RoomTimer.countdown.test.ts packages/ui/src/video/ConnectionBanner.phase.test.ts packages/app/lib/user-label.test.ts packages/app/features/sneaky-lynk/ui/hand-queue.test.ts packages/app/lib/video/host-mute.test.ts packages/app/features/sneaky-lynk/ui/grid-layout.test.ts packages/app/features/sneaky-lynk/api/comment-anonymity.test.ts packages/app/features/sneaky-lynk/ui/stage-layout.test.ts packages/app/features/sneaky-lynk/ui/room-layout.test.ts packages/app/features/sneaky-lynk/ui/room-order.test.ts packages/app/features/sneaky-lynk/ui/speech-hold.test.ts packages/app/features/sneaky-lynk/ui/room-stage-model.test.ts packages/app/features/sneaky-lynk/ui/tile-aspect.test.ts packages/app/features/sneaky-lynk/ui/native-stage-layout.test.ts packages/app/features/sneaky-lynk/ui/guest-gallery-layout.test.ts scripts/test-lynk-video-fill.cjs packages/app/features/sneaky-lynk/ui/audio-room.test.ts",
     "verify:functions": "node scripts/verify-edge-functions.mjs",
-    "test:deno": "deno test --no-lock --allow-net --allow-env --allow-read apps/mobile/supabase/functions/_shared/",
+    "test:deno": "deno test --no-config --no-lock --allow-net --allow-env --allow-read apps/mobile/supabase/functions/_shared/",
     "verify:calls": "node scripts/verify-call-capacity.mjs",
     "verify:users-lockdown": "node scripts/verify-users-lockdown.mjs",
     "verify:content-lockdown": "node scripts/verify-content-lockdown.mjs",
@@ -95,6 +95,8 @@
   "pnpm": {
     "patchedDependencies": {
       "react-native-css@3.0.7": "pnpm-patches/react-native-css@3.0.7.patch",
+      "@moq/watch@0.6.2": "pnpm-patches/@moq__watch@0.6.2.patch",
+      "@moq/net@0.4.3": "pnpm-patches/@moq__net@0.4.3.patch",
       "@moq/publish@0.5.2": "pnpm-patches/@moq__publish@0.5.2.patch",
       "@fishjam-cloud/react-client@0.31.0": "pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch"
     },

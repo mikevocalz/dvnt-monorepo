@@ -3,8 +3,12 @@ export interface EventAttendanceFieldProps {
   eventType?: string | null;
   lynkRoomId?: string | null;
   showAttendees: boolean | null;
+  hideAttendees?: boolean;
   onChange: (value: boolean) => void;
 }
+
+export const EVENT_ATTENDANCE_GENERAL_HELP =
+  "Turn off to hide the Who’s Going section from guests. You can still manage attendees.";
 
 export const EVENT_ATTENDANCE_LABEL = "Who’s Going";
 export const EVENT_ATTENDANCE_HELP =

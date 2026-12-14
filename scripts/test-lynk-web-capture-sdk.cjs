@@ -71,7 +71,7 @@ const resolve = name => require.resolve(name, { paths: name.startsWith('@moq/') 
       ` : name === '@moq/net' ? `
         const f=globalThis.__webCaptureSdk;const{Signal}=f.Signals;
         export class Connection{constructor(props){this.props=props;this.closed=false;this.status=new Signal('connected');this.error=new Signal(undefined);this.origin=new Signal({});this.bandwidth=new Signal({});f.connections.push(this)}close(){this.closed=true}}
-        export const Time={Milli:{zero:0}};export const Path={from:p=>p};
+        export const Time={Milli:Object.assign(value=>value,{zero:0})};export const Path={from:p=>p};
       ` : `
         const f=globalThis.__webCaptureSdk;const{Signal}=f.Signals;
         function wrapped(Base,kind){return class extends Base{constructor(props){super(props);this.fixtureKind=kind;this.fixtureClosed=false;f.sources.push(this)}close(){this.fixtureClosed=true;super.close()}}}

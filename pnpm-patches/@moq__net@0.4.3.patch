@@ -1,0 +1,160 @@
+diff --git a/connection/connect.js b/connection/connect.js
+--- a/connection/connect.js
++++ b/connection/connect.js
+@@ -1,6 +1,6 @@
+ /* @ts-self-types="./connect.d.ts" */
+ import Session from "@moq/qmux";
+-import { error, fromClose } from "../error.js";
++import { error, fromClose, SessionCode, SessionError } from "../error.js";
+ import * as Ietf from "../ietf/index.js";
+ import * as Lite from "../lite/index.js";
+ import { Stream } from "../stream.js";
+@@ -60,6 +60,8 @@
+         void abort.then(() => transport.close());
+         return connectTransport(url, transport, wiring);
+     }
++    if (props.websocket?.setupRaceTimeout > 0)
++        return await connectReady(url, props, wiring, abort);
+     // Stop transports after one connects or the caller aborts.
+     const { promise: raced, resolve: done } = Promise.withResolvers();
+     const cancel = Promise.race([raced, abort]);
+@@ -99,7 +101,75 @@
+     // The remaining setup is identical whether the transport was raced or supplied.
+     return await connectTransport(url, session, wiring);
+ }
++// A transport being open is not enough: the relay still has to finish MoQ SETUP.
++async function connectReady(url, props, wiring, abort) {
++    const attempt = (dial) => {
++        const { promise: cancel, resolve: stop } = Promise.withResolvers();
++        let session;
++        let cancelled = false;
++        return {
++            stop() {
++                if (cancelled)
++                    return;
++                cancelled = true;
++                stop();
++                session?.close();
++            },
++            async ready() {
++                session = await dial(cancel);
++                if (cancelled || !session) {
++                    session?.close();
++                    throw new Error("relay attempt cancelled");
++                }
++                return { session, create: await prepareTransport(url, session, wiring) };
++            },
++        };
++    };
++    const wt = isWebTransportSupported()
++        ? attempt(cancel => connectWebTransport(url, cancel, props.webtransport)) : undefined;
++    const headstart = !wt || websocketWon.has(url.toString())
++        ? 0 : (props.websocket.delay ?? DEFAULT_WEBSOCKET_DELAY_MS);
++    const ws = props.websocket.enabled !== false
++        ? attempt(cancel => connectWebSocket(props.websocket.url ?? url, headstart, cancel)) : undefined;
++    const candidates = [wt, ws].filter(Boolean);
++    if (candidates.length === 0)
++        throw new Error("no transport available");
++    const { promise: refused, reject: rejectRefused } = Promise.withResolvers();
++    const aborting = abort.then(() => { throw new Error("relay setup cancelled"); });
++    let timer;
++    let winner;
++    try {
++        const result = await Promise.race([
++            Promise.any(candidates.map(candidate => candidate.ready().then(result => ({ candidate, ...result }), cause => {
++                // An authoritative session refusal must stop the whole sequence, not switch around it.
++                if (cause instanceof SessionError && cause.code === SessionCode.Unauthorized)
++                    rejectRefused(cause);
++                throw cause;
++            }))),
++            refused,
++            aborting,
++            new Promise((_, reject) => {
++                timer = setTimeout(() => reject(new Error("relay setup timed out")), props.websocket.setupRaceTimeout);
++            }),
++        ]);
++        // Only the winning session may attach the publish origin or start serving.
++        const connection = result.create();
++        winner = result.candidate;
++        if (result.session instanceof Session)
++            websocketWon.add(url.toString());
++        return connection;
++    }
++    finally {
++        clearTimeout(timer);
++        for (const candidate of candidates)
++            if (candidate !== winner)
++                candidate.stop();
++    }
++}
+ async function connectTransport(url, session, wiring) {
++    return (await prepareTransport(url, session, wiring))();
++}
++async function prepareTransport(url, session, wiring) {
+     const closed = session.closed.then(fromClose, error);
+     const terminal = closed.then((cause) => {
+         throw cause ?? new Error("session closed during SETUP");
+@@ -158,19 +228,19 @@
+         setupVersion = Ietf.Version.DRAFT_15;
+     }
+     else if (protocol === Lite.ALPN_07_WIP) {
+-        return new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_07, ...wiring });
++        return () => new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_07, ...wiring });
+     }
+     else if (protocol === Lite.ALPN_06) {
+-        return new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_06, ...wiring });
++        return () => new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_06, ...wiring });
+     }
+     else if (protocol === Lite.ALPN_05) {
+-        return new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_05, ...wiring });
++        return () => new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_05, ...wiring });
+     }
+     else if (protocol === Lite.ALPN_04) {
+-        return new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_04, ...wiring });
++        return () => new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_04, ...wiring });
+     }
+     else if (protocol === Lite.ALPN_03) {
+-        return new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_03, ...wiring });
++        return () => new Lite.Connection({ url, quic: session, version: Lite.Version.DRAFT_03, ...wiring });
+     }
+     else if (protocol === Lite.ALPN || protocol === "" || protocol === undefined) {
+         setupVersion = Ietf.Version.DRAFT_14;
+@@ -201,7 +271,7 @@
+     }
+     const server = await Ietf.ServerSetup.decode(stream.reader, setupVersion);
+     if (Object.values(Lite.Version).includes(server.version)) {
+-        return new Lite.Connection({
++        return () => new Lite.Connection({
+             url,
+             quic: session,
+             version: server.version,
+@@ -211,7 +281,7 @@
+     }
+     else if (Object.values(Ietf.Version).includes(server.version)) {
+         const maxRequestId = server.parameters.getVarint(Ietf.SetupOption.MaxRequestId) ?? 0n;
+-        return new Ietf.Connection({
++        return () => new Ietf.Connection({
+             ...wiring,
+             client: true,
+             url,
+@@ -233,7 +303,7 @@
+  */
+ async function handshakeAlpn(url, session, version, wiring) {
+     const { control, early, solicit, hidden, cluster } = await exchangeSetup(session, version, "moq-lite-js");
+-    return new Ietf.Connection({
++    return () => new Ietf.Connection({
+         ...wiring,
+         client: true,
+         url,
+diff --git a/connection/connect.d.ts b/connection/connect.d.ts
+--- a/connection/connect.d.ts
++++ b/connection/connect.d.ts
+@@ -12,6 +12,8 @@
+      * If WebSocket won the previous race for a given URL, this is 0.
+      */
+     delay?: Time.Milli;
++    /** Race through MoQ SETUP and bound each dial. Zero/unset preserves the default. */
++    setupRaceTimeout?: Time.Milli;
+ }
+ /**
+  * A server certificate hash used to pin a self-signed server, one entry of

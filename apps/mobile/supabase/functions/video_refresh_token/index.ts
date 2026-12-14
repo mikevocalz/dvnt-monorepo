@@ -7,6 +7,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
@@ -195,6 +196,10 @@ Deno.serve(async (req) => {
 
     if (isBanned) {
       return errorResponse("forbidden", "You are banned from this room");
+    }
+
+    if (room.media_transport === LYNK_RTC_TRANSPORT) {
+      return errorResponse("conflict", "Use DVNT web to join this room");
     }
 
     // If currentJti provided, check it's not revoked

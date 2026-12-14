@@ -41,6 +41,7 @@ function harness({ token = {}, failRevoke = false, failLookup = false, kick = fa
     if(name.includes('verify-session'))return {verifySessionDetailed:async()=>({ok:true,userId:'user'})};
     if(name.includes('verified-admission'))return {resolveVerifiedAdmission:async()=>({state:'allowed'})};
     if(name.includes('zod'))return {z};
+    if(name==='../_shared/lynk-rtc-media.ts')return require('../_shared/lynk-rtc-media.ts');
     throw Error(name);
   }});
   return {writes,get providerCalls(){return providerCalls;},async call(currentJti='old-jti'){return (await handler(new Request('https://test',{method:'POST',headers:{authorization:'Bearer synthetic'},body:JSON.stringify({roomId:'room',currentJti})}))).json();}};

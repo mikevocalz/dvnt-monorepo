@@ -16,7 +16,7 @@ export function PendingCohostInvites() {
         <Pressable accessibilityRole="button" accessibilityLabel="Retry invitations" disabled={query.isFetching}
           accessibilityState={{ disabled: query.isFetching, busy: query.isFetching }} onPress={() => { void query.refetch(); }}
           style={{ minHeight: 44, justifyContent: "center", marginTop: 8 }}>
-          <Text style={{ color: "#3FDCFF", fontWeight: "600" }}>{query.isFetching ? "Refreshing…" : "Retry invitations"}</Text>
+          <Text style={{ color: "#379ED8", fontWeight: "600" }}>{query.isFetching ? "Refreshing…" : "Retry invitations"}</Text>
         </Pressable>
       </View>}
       {invites.map((invite) => {
@@ -24,8 +24,8 @@ export function PendingCohostInvites() {
         const responding = pending && variables?.inviteId === invite.id;
         return <View key={invite.id} className="rounded-2xl border border-border bg-card p-4">
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: "rgba(63,220,255,0.12)", alignItems: "center", justifyContent: "center" }}>
-              <Radio size={18} color="#3FDCFF" />
+            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: "rgba(55,158,216,0.12)", alignItems: "center", justifyContent: "center" }}>
+              <Radio size={18} color="#379ED8" />
             </View>
             <View style={{ flex: 1 }}>
               <Text className="text-base font-semibold text-foreground">Invitation to co-host</Text>
@@ -37,7 +37,7 @@ export function PendingCohostInvites() {
             <Pressable accessibilityRole="button" accessibilityLabel={`Accept co-host invitation to ${title}`}
               accessibilityState={{ disabled: pending, busy: responding && variables?.action === "accept" }}
               disabled={pending} onPress={() => accept(invite)}
-              style={{ minHeight: 44, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12, justifyContent: "center", backgroundColor: "#3FDCFF", opacity: pending ? 0.5 : 1 }}>
+              style={{ minHeight: 44, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12, justifyContent: "center", backgroundColor: "#379ED8", opacity: pending ? 0.5 : 1 }}>
               <Text style={{ color: "#06070D", fontWeight: "700" }}>{responding && variables?.action === "accept" ? "Accepting…" : "Accept & review"}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Decline co-host invitation to ${title}`}

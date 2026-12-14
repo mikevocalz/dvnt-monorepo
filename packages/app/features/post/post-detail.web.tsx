@@ -1,3 +1,4 @@
+import { PostLink } from "@dvnt/app/components/post/post-link.web";
 import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
 import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
 import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
@@ -309,6 +310,10 @@ function UnlockedPostDetailScreen() {
               </button>
             ) : null}
           </div>
+        ) : null}
+
+        {post.linkUrl && !post.isSpicyLocked ? (
+          <div className="px-4 pb-2"><PostLink value={post.linkUrl} /></div>
         ) : null}
 
         {/* Tagged people (Instagram-style tap-to-reveal). */}

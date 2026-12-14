@@ -8,7 +8,9 @@
  *     A host who calls "wait" (opens their own room) starts it, as Zoom does
  *     when the host joins: same lifecycle change as "start", idempotent.
  *     Before the host starts, records the caller in event_lynk_waiting and
- *     answers { state: "scheduled", admitted: false }. Clients call it every
+ *     answers { state: "scheduled", admitted: false, sneakyLynkEvent, ticketed }
+ *     so the lobby can tell a ticket holder of a Sneaky Lynk event that the
+ *     ticket is a seat and a host no-show is refunded. Clients call it every
  *     WAIT_HEARTBEAT_MS while they sit in the waiting room. Once the room is
  *     live it answers { admitted: true } and the client calls video_join_room,
  *     which still applies bans, capacity and verified admission.
@@ -29,7 +31,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
-import { eventRelationships, decideEventRoomAccess } from "../_shared/event-access.ts";
+import { eventRelationships, decideEventRoomAccess, isSneakyLynkEvent } from "../_shared/event-access.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
@@ -43,7 +45,7 @@ export const WAIT_HEARTBEAT_MS = 5_000;
 /** A guest not seen for this long has left the waiting room. */
 export const WAITING_FRESH_MS = 30_000;
 const EVENT_COLUMNS =
-  "id,host_id,visibility,status,ticketing_enabled,start_date,end_date,lynk_room_id";
+  "id,host_id,visibility,status,ticketing_enabled,start_date,end_date,lynk_room_id,location_type";
 
 function json(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -118,6 +120,8 @@ async function handleWait(req: Request, db: any, actor: string, body: any) {
   return json(req, {
     ok: true, state, admitted: false, startsAt: event.start_date,
     pollMs: WAIT_HEARTBEAT_MS,
+    sneakyLynkEvent: isSneakyLynkEvent(event),
+    ticketed: event.ticketing_enabled === true,
   });
 }
 
