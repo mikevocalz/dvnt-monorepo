@@ -2,7 +2,7 @@
  * VideoGrid Component
  * Zoom-like adaptive video grid for all participants.
  * Layout adapts: 1=full, 2=split, 3-4=2x2, 5-6=3x2, etc.
- * Shows live MoQ media for camera-on participants, avatar placeholder otherwise.
+ * Shows conference video for camera-on participants, avatar placeholder otherwise.
  */
 
 import React, { memo, useMemo, useEffect } from "react";
@@ -28,6 +28,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { RoomVideo } from "./RoomVideo";
 import { getSneakyUserLabel } from "./user-labels";
 import { gridColumns } from "./stage-layout";
+import type { VideoObjectFit } from "./tile-aspect";
 import type { SneakyUser } from "../types";
 import { useSneakyLynkCaptureStore } from "@dvnt/app/lib/stores/sneaky-lynk-capture-store";
 import Animated, {
@@ -50,12 +51,14 @@ export interface VideoParticipant {
   isLocal: boolean;
   isCameraOn: boolean;
   isMicOn: boolean;
-  /** Remote participant's live MoQ `BroadcastInfo`. */
-  broadcast?: unknown;
-  /** Local participant's own capture track (`CameraTrack`). */
-  localCamera?: any;
+  /** Camera `MediaStream`, ours or the remote peer's. */
+  stream?: unknown;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
+  /** This viewer's fit for the person: cover unless "Show whole picture" is on. */
+  objectFit?: VideoObjectFit;
+  /** Conference rooms: the person's Fishjam peer id, for receive-layer requests. */
+  rtcPeerId?: string;
 }
 
 interface VideoGridProps {
@@ -119,6 +122,7 @@ export const VideoTile = memo(function VideoTile({
   tileHeight,
   isHost,
   onPress,
+  videoPaused = false,
 }: {
   participant: VideoParticipant;
   isSpeaking: boolean;
@@ -126,21 +130,25 @@ export const VideoTile = memo(function VideoTile({
   tileHeight: number;
   isHost: boolean;
   onPress?: () => void;
+  /**
+   * Past the phone decode cap (07-handoff section 12): the camera is on but
+   * this viewer draws the avatar. Fishjam plays the subscribed audio with no view mounted.
+   */
+  videoPaused?: boolean;
 }) {
   const {
     user,
     isCameraOn,
     isMicOn,
-    broadcast,
-    localCamera,
+    stream,
     isLocal,
     role,
     isHandRaised,
     isFrontCamera,
+    objectFit,
   } = participant;
-  // Local tile renders our own capture track; remote tiles render the
-  // participant's live MoQ broadcast. Camera-off falls through to the avatar.
-  const showVideo = isCameraOn && !!(isLocal ? localCamera : broadcast);
+  // A camera stream (ours or theirs); camera-off falls through to the avatar.
+  const showVideo = isCameraOn && !videoPaused && !!stream;
   const isAnon = user.isAnonymous;
   const label = getSneakyUserLabel(user);
   const showHostIdentityPill = role === "host";
@@ -229,8 +237,8 @@ export const VideoTile = memo(function VideoTile({
       >
         <Pressable
           accessibilityRole={onPress ? "button" : "text"}
-          accessibilityLabel={`${label}${isLocal ? ", you" : ""}, ${role}, ${isCameraOn ? showVideo ? "camera on" : "video connecting" : "camera off"}, ${isMicOn ? "microphone on" : "microphone muted"}${isHandRaised ? ", hand raised" : ""}`}
-          accessibilityHint={onPress ? "Open participant actions" : undefined}
+          accessibilityLabel={`${label}${isLocal ? ", you" : ""}, ${role}, ${isCameraOn ? videoPaused ? "video paused to save data" : showVideo ? "camera on" : "video connecting" : "camera off"}, ${isMicOn ? "microphone on" : "microphone muted"}${isHandRaised ? ", hand raised" : ""}`}
+          accessibilityHint={onPress ? "Opens options for this person" : undefined}
           onPress={onPress}
           onLongPress={onPress}
           delayLongPress={260}
@@ -238,9 +246,9 @@ export const VideoTile = memo(function VideoTile({
         >
           {showVideo ? (
             <RoomVideo
-              broadcast={broadcast}
-              camera={isLocal ? localCamera : null}
+              stream={stream}
               mirror={isLocal && isFrontCamera !== false}
+              objectFit={objectFit}
             />
           ) : (
             <LinearGradient

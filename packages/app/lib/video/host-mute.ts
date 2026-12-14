@@ -6,14 +6,15 @@
  *   - A participant can mute themselves. They cannot mute anyone else.
  *   - While the host holds the mute, a participant CANNOT unmute themselves.
  *     They stay locked until the host lifts it.
- *   - Lifting the mute restores the participant's control. It does not turn
- *     their microphone on. Who speaks next is their decision.
+ *   - Lifting the mute restores the participant's control. It never changes
+ *     their own mic choice. If their mic was on when the host muted them, their
+ *     own client resumes it on release; while paused they can choose Stay off.
+ *     A mic that was off stays off.
  *
  * That last clause is the whole point of this module. The native client used to
  * treat `unmute_peer` / `unmute_all` as `setMicEnabled(true)`, so a host could
- * remotely open any participant's microphone — in rooms that are anonymous by
- * design. A host granting permission to speak is not the same as a host taking
- * the microphone.
+ * remotely open a participant's previously off microphone, even in anonymous
+ * rooms. Granting permission to speak is not the same as taking the microphone.
  *
  * The host is never locked; they are the one holding the lock.
  */
@@ -79,4 +80,9 @@ export const HOST_MUTE_COPY = {
    *  rule and who can change it, rather than failing silently. */
   blocked: "You can't unmute until the host allows it.",
   released: "The host lifted the mute. You can unmute when you're ready.",
+  /** Mic was on when the host muted; it resumes on release unless the
+   *  participant taps Stay off. */
+  paused: "Your mic is paused. Tap Stay off if it shouldn’t resume when the host lifts mute.",
+  resumed: "Your mic is back on.",
+  stayOff: "You’ll stay muted when the host lifts mute.",
 } as const;

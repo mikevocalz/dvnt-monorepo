@@ -1,6 +1,7 @@
 name: Unread navigation badges
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/app/components/*badge*'
       - 'packages/app/components/*header*'
@@ -28,8 +29,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unread-badges:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # The pinned Playwright release supports Ubuntu 24.04.
     runs-on: ubuntu-24.04
     steps:

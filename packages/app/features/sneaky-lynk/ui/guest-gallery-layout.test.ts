@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clampGalleryPage, guestGalleryPosition, roomGalleryLayout } from "./guest-gallery-layout.ts";
+import { clampSize, COMPACT_CLAMP, holdsClamp, REGULAR_CLAMP } from "./tile-aspect.ts";
 
 test("two people stack with equal-height videos on phones, tablets, and desktop", () => {
   for (const [width, height] of [[296, 320], [366, 540], [740, 650], [1024, 420], [1400, 620], [700, 150]]) {
@@ -120,35 +121,53 @@ test("guest tiles never shrink below a readable width when more people join", ()
   }
 });
 
-test("two guests on a phone take whichever arrangement holds the larger 4:3 picture in a full-bleed tile", () => {
-  // The best arrangement depends on both the stage width and the height
-  // available to the guest row below the focused participant.
-  const expected: Array<[number, "stacked" | "side by side"]> = [
-    [300, "stacked"], [320, "stacked"], [390, "side by side"], [430, "side by side"],
-  ];
-  for (const [width, arrangement] of expected) {
+test("two guests on a phone take whichever arrangement holds the larger portrait or square picture", () => {
+  // Phone stages (under 700 wide) keep guest tiles between 3:4 and 1:1, so the
+  // picture is measured inside that clamp. The best arrangement depends on both
+  // the stage width and the height left below the focused participant.
+  for (const width of [300, 320, 390, 430]) {
     const layout = roomGalleryLayout(width, 650, 2);
-    const grid = arrangement === "stacked" ? [1, 2, 1] : [2, 1, 1];
-    assert.deepEqual([layout.columns, layout.rows, layout.pageCount], grid, `${width}px is ${arrangement}`);
-    const picture = (tileWidth: number, tileHeight: number) => Math.min(tileWidth, tileHeight * 4 / 3);
+    assert.equal(layout.pageCount, 1, `${width}px shows both guests`);
+    assert.ok(holdsClamp({ width: layout.tileWidth, height: layout.tileHeight }, COMPACT_CLAMP), `${width}px: ${layout.tileWidth}x${layout.tileHeight} is portrait or square`);
+    const area = (w: number, h: number) => { const box = clampSize(w, h, COMPACT_CLAMP); return box.width * box.height; };
     const half = (size: number) => (size - layout.gap) / 2;
-    const chosen = picture(layout.tileWidth, layout.tileHeight);
-    const other = arrangement === "stacked"
-      ? picture(half(width), layout.guestHeight)
-      : picture(width, half(layout.guestHeight));
-    assert.ok(chosen >= Math.floor(other), `${width}px: ${chosen}px picture beats ${other}px`);
-    assert.ok(chosen >= 180, `${width}px keeps a ${chosen}px-wide picture`);
+    const chosen = layout.tileWidth * layout.tileHeight;
+    const other = layout.columns === 1 ? area(half(width), layout.guestHeight) : area(width, half(layout.guestHeight));
+    assert.ok(chosen >= other, `${width}px: ${chosen}px² picture beats ${other}px²`);
+    assert.ok(layout.tileWidth >= 140, `${width}px keeps a ${layout.tileWidth}px-wide picture`);
   }
 });
 
-test("large screens cap camera tiles at 4:3 and center the guest row within its page", () => {
+test("large screens keep camera tiles landscape, 4:3 to 16:9, and center the guest row within its page", () => {
   for (const width of [768, 1120, 1920]) for (const guests of [0, 1, 2, 6, 12]) {
     const layout = roomGalleryLayout(width, 640, guests);
-    assert.ok(layout.host.width <= layout.host.height * 4 / 3);
+    assert.ok(holdsClamp(layout.host, REGULAR_CLAMP), `${width}px host ${layout.host.width}x${layout.host.height}`);
     if (guests === 0) continue;
-    assert.ok(layout.tileWidth <= layout.tileHeight * 4 / 3);
+    assert.ok(holdsClamp({ width: layout.tileWidth, height: layout.tileHeight }, REGULAR_CLAMP), `${width}px, ${guests} guests: ${layout.tileWidth}x${layout.tileHeight}`);
     const first = guestGalleryPosition(0, layout);
     const last = guestGalleryPosition(layout.columns - 1, layout);
     assert.equal(first.left, layout.width - last.left - layout.tileWidth);
   }
+});
+
+test("every box the web gallery returns holds its stage's clamp, both ways", () => {
+  // Phone stages: portrait or square. Tablet and desktop stages: landscape.
+  for (const [width, height] of [[296, 320], [320, 480], [366, 540], [390, 650], [430, 760], [579, 193], [700, 180], [740, 650], [1024, 420], [1024, 768], [1400, 620], [1440, 900]]) {
+    const clamp = width >= 700 ? REGULAR_CLAMP : COMPACT_CLAMP;
+    for (const guests of [0, 1, 2, 3, 6, 7, 12, 25, 49]) {
+      const layout = roomGalleryLayout(width, height, guests);
+      const where = `${width}x${height}, ${guests} guests`;
+      assert.ok(holdsClamp(layout.host, clamp), `${where}: host ${layout.host.width}x${layout.host.height}`);
+      if (guests > 0) assert.ok(holdsClamp({ width: layout.tileWidth, height: layout.tileHeight }, clamp), `${where}: guest ${layout.tileWidth}x${layout.tileHeight}`);
+      assert.ok(layout.host.height <= layout.contentHeight && layout.host.width <= layout.width, `${where}: host fits`);
+      assert.ok(layout.tileWidth <= layout.width && layout.guestTop + layout.rows * layout.tileHeight + (layout.rows - 1) * layout.gap <= layout.contentHeight || guests === 0, `${where}: guests fit`);
+    }
+  }
+});
+
+test("a phone gallery never draws a landscape guest tile; a desktop gallery never draws a portrait one", () => {
+  const phone = roomGalleryLayout(390, 650, 6);
+  assert.ok(phone.tileHeight >= phone.tileWidth, `phone guest ${phone.tileWidth}x${phone.tileHeight}`);
+  const desktop = roomGalleryLayout(1440, 760, 6);
+  assert.ok(desktop.tileWidth > desktop.tileHeight, `desktop guest ${desktop.tileWidth}x${desktop.tileHeight}`);
 });

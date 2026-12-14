@@ -67,6 +67,7 @@ export type Post = {
   kind?: PostKind;
   textTheme?: TextPostThemeKey;
   caption?: string;
+  linkUrl?: string;
   textSlides?: TextPostSlide[];
   textSlideCount?: number;
   likes: number;

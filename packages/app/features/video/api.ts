@@ -165,13 +165,15 @@ export const videoApi = {
   async joinRoom(
     roomId: string,
     anonymous = false,
-    options?: { isCurrent?: () => boolean },
+    options?: { isCurrent?: () => boolean; mediaTransportVersion?: 1 },
   ): Promise<ApiResponse<JoinRoomResponse>> {
     return callEdgeFunction<JoinRoomResponse>("video_join_room", {
       roomId,
       anonymous,
       platform: Platform.OS,
-    }, options);
+      // Declares the conference path; without it a fishjam-webrtc room refuses.
+      ...(options?.mediaTransportVersion ? { mediaTransportVersion: options.mediaTransportVersion } : {}),
+    }, { isCurrent: options?.isCurrent });
   },
 
   /**
@@ -216,9 +218,13 @@ export const videoApi = {
   async changeRole(params: {
     roomId: string;
     targetUserId: string;
-    newRole: "co-host" | "participant";
+    newRole: "co-host" | "participant" | "speaker" | "listener";
   }, options?: { isCurrent?: () => boolean }): Promise<ApiResponse<{ changed: boolean; role: string }>> {
-    return callEdgeFunction("video_change_role", params, options);
+    // The audio stage does not deploy or replace the video co-host endpoint.
+    const endpoint = params.newRole === "speaker" || params.newRole === "listener"
+      ? "lynk_audio_stage"
+      : "video_change_role";
+    return callEdgeFunction(endpoint, params, options);
   },
 
   /**
@@ -372,7 +378,7 @@ export const videoApi = {
         username: profile?.username,
         displayName: (profile as any)?.first_name || profile?.username,
         avatar: profile?.avatar?.url,
-        // Needed to derive the MoQ peer id — see `lynk-participants.ts`.
+        // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
       };

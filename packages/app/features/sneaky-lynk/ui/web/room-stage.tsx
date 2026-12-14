@@ -16,12 +16,15 @@
  * use rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Crown, Ellipsis, Hand, Mic, MicOff, RotateCw, Smile, Zap } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Crown, Ellipsis, Hand, Mic, MicOff, Scan, Smile, Zap } from "lucide-react";
 
 import { createPortal } from "react-dom";
 import { SidePanel, SquareAvatar } from "./room-panels";
+import { useRoomUIStore } from "../../stores/room-ui-store";
+import { useShowsWholePicture, useVideoFitStore } from "../../stores/video-fit-store";
 import { PLANS } from "@dvnt/app/lib/subscription/plans";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 /** DVNT tokens — docs/dvnt-design-system.md §1. */
 const PURPLE = "#8A40CF";
@@ -36,24 +39,10 @@ export type Tile = {
   isLocal: boolean;
   isHost: boolean;
   isCoHost: boolean;
-  /** Local tile only — the camera capture, bound to a `<video>`. */
+  /** Camera stream bound to a `<video>`: our capture, or a remote peer's
+   *  conference video. */
   videoStream: MediaStream | null;
   registerCapturePreview?: RegisterCapturePreview;
-  /**
-   * Remote tile only — MoQ decodes into a `<canvas>`, so a remote participant
-   * has no MediaStream to bind. Mounting the canvas is also what starts their
-   * AUDIO, so it is always rendered, never conditional on knowing whether their
-   * camera is on (web MoQ discovery announces a path, not a track list). An
-   * untouched canvas is transparent, so the avatar behind it shows through
-   * until frames arrive.
-   *
-   * The PATH and the attach function are passed separately, not a pre-bound
-   * ref: `attachCanvas(path, null)` closes the subscription, so a ref whose
-   * identity changed every render would tear the stream down and rebuild it on
-   * every keystroke in the chat. `StageTile` memoizes them into one stable ref.
-   */
-  canvasPath?: string;
-  attachCanvas?: (path: string, el: HTMLCanvasElement | null) => void;
   isCameraOn: boolean;
   isMicOn: boolean;
   /** Their ROLE can publish (host / co-host / speaker), so they get a stage
@@ -75,6 +64,12 @@ export type Tile = {
  */
 export const TILE_CONTROL_REVEAL =
   "opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[controls=open]/tile:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:group-focus-within/tile:pointer-events-auto [@media(hover:none)]:group-data-[controls=open]/tile:pointer-events-auto";
+
+/** Design-token colours as CSS variables on the stage root, so tile classes
+ * such as `text-(--lynk-accent)` read `lib/theme/tokens.ts`, not a copied hex. */
+export const STAGE_TOKEN_VARS = { "--lynk-accent": color.cyan, "--lynk-ink": color.ink } as CSSProperties;
+
+export const TILE_CONTROL_SURFACE = "border-white/25 bg-[#263244]/90 text-white shadow-sm hover:bg-[#303E52]";
 
 export const REACTION_EMOJIS = ["❤️", "🔥", "👏", "😮", "😂", "🙌"];
 
@@ -419,6 +414,8 @@ export function StageTile({
   actions,
   controlsOpen = false,
   panelOpen = false,
+  controlsOutside = false,
+  guestThumbnail = false,
   onToggleControls,
 }: {
   tile: Tile;
@@ -427,23 +424,26 @@ export function StageTile({
   /** A touch viewer opened this tile's controls. */
   controlsOpen?: boolean;
   panelOpen?: boolean;
+  /** The floating self-view uses a trigger beside the tile. */
+  controlsOutside?: boolean;
+  /** Use a smaller visual mark on the Hosts rail, not a smaller hit target. */
+  guestThumbnail?: boolean;
   onToggleControls?: (compact: boolean) => void;
 }) {
-  const { canvasPath, attachCanvas } = tile;
   const tileRef = useRef<HTMLDivElement | null>(null);
-  // MoQ exposes no camera orientation metadata to the web watcher. A blanket
-  // transform would break upright cameras, so correction is per remote tile.
-  const [rotation, setRotation] = useState(0);
-  // Presentation only: neither this preference nor rotation can recreate the
-  // MoQ canvas ref or change capture, subscriptions, or another person's view.
-  const [fitVideo, setFitVideo] = useState(false);
+  // "Show whole picture" (03-system section 3): contain instead of cover for
+  // this person, in this viewer's room only, kept for the rest of the Lynk.
+  // Presentation only: never changes capture, subscriptions, or another
+  // person's view.
+  // The snapshot is set at room lookup, before the stage shows. Should a tile
+  // render earlier, its choice is scoped to "" and does not carry into the room.
+  const roomId = useRoomUIStore((state) => state.roomSnapshot?.id ?? "");
+  const fitVideo = useShowsWholePicture(roomId, tile.key);
+  const toggleWholePicture = useVideoFitStore((state) => state.toggle);
   const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
-  const hasVideo = tile.isCameraOn && (!!canvasPath || !!tile.videoStream);
-  const canRotate = !!canvasPath && !tile.isLocal && tile.isCameraOn;
-  const hasControls = hasVideo || canRotate || !!actions;
+  const hasVideo = tile.isCameraOn && !!tile.videoStream;
+  const hasControls = hasVideo || !!actions;
   const avatarSize = tileSize.height > 0 ? Math.max(24, Math.min(88, Math.round(tileSize.height * 0.42))) : 64;
-
-  useEffect(() => setRotation(0), [canvasPath]);
 
   useEffect(() => {
     const el = tileRef.current;
@@ -462,27 +462,6 @@ export function StageTile({
     return () => observer.disconnect();
   }, []);
 
-  // Rotate the cover box with the camera: exchange dimensions on quarter turns
-  // so portrait feeds fill the tile without stretching or side gutters.
-  const sideways = rotation % 180 !== 0;
-  const canvasStyle = {
-    left: "50%",
-    top: "50%",
-    width: sideways ? (tileSize.height || "100%") : "100%",
-    height: sideways ? (tileSize.width || "100%") : "100%",
-    transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
-    objectFit: fitVideo ? "contain" as const : "cover" as const,
-    // Keep the player mounted for audio/recovery, but never show a stale frame.
-    opacity: tile.isCameraOn ? 1 : 0,
-  };
-  // Stable across re-renders, so the MoQ backend is created once per publisher
-  // and closed only when the tile really goes away.
-  const canvasRef = useCallback(
-    (el: HTMLCanvasElement | null) => {
-      if (canvasPath && attachCanvas) attachCanvas(canvasPath, el);
-    },
-    [canvasPath, attachCanvas],
-  );
 
   // A short guest tile has room for one touch target. Show its actions at
   // room level so opening controls never changes the gallery or the player.
@@ -490,9 +469,9 @@ export function StageTile({
   // Each control needs 44px, with 4px gaps. The overlay reserves 44px
   // beside the controls for the status badge and sits inside a 1px border.
   const controlsPerRow = Math.max(1, Math.floor((tileSize.width - 46 + 4) / 48));
-  const controlCount = 1 + Number(!!actions) + Number(hasVideo) + Number(canRotate);
+  const controlCount = 1 + Number(!!actions) + Number(hasVideo);
   const rowsNeeded = Math.ceil(controlCount / controlsPerRow);
-  const compactControls = panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
+  const compactControls = controlsOutside || panelOpen || (!!onToggleControls && !!room && tileSize.height > 0 &&
     tileSize.height < 6 + rowsNeeded * 48 - 4);
   const videoActions = (
     <>
@@ -500,24 +479,13 @@ export function StageTile({
         {hasVideo ? (
           <button
             type="button"
-            aria-label={`Fit ${tile.name}'s full video`}
+            aria-label={`Show ${tile.name}'s whole picture`}
             aria-pressed={fitVideo}
-            title={fitVideo ? "Fill tile · only changes your view" : "Show full video · only changes your view"}
-            onClick={() => setFitVideo((value) => !value)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border text-[11px] font-semibold transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white hover:bg-[#06070D]"}`}
+            title="Show whole picture · only changes your view"
+            onClick={() => toggleWholePicture(roomId, tile.key)}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-[opacity,background-color] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL} ${fitVideo ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : TILE_CONTROL_SURFACE}`}
           >
-            {fitVideo ? "Fill" : "Fit"}
-          </button>
-        ) : null}
-        {canRotate ? (
-          <button
-            type="button"
-            aria-label={`Rotate ${tile.name}'s video clockwise`}
-            title="Video sideways? Rotate 90°"
-            onClick={() => setRotation((angle) => (angle + 90) % 360)}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-[#06070D]/80 text-white transition-[opacity,background-color] motion-reduce:transition-none hover:bg-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${TILE_CONTROL_REVEAL}`}
-          >
-            <RotateCw size={16} aria-hidden="true" />
+            <Scan size={16} aria-hidden="true" />
           </button>
         ) : null}
     </>
@@ -528,8 +496,7 @@ export function StageTile({
       // live region here: rapid voice activity would interrupt room navigation.
       data-speaking={tile.isSpeaking ? "true" : "false"}
       data-tile={tile.isLocal ? "local" : tile.key}
-      data-remote-video={canvasPath ? (tile.isCameraOn ? "decoded" : "waiting") : undefined}
-      data-video-rotation={rotation}
+      data-remote-video={tile.isLocal ? undefined : hasVideo ? "decoded" : "waiting"}
       data-video-fit={fitVideo ? "contain" : "cover"}
       data-controls={controlsOpen ? "open" : "closed"}
       ref={tileRef}
@@ -542,34 +509,26 @@ export function StageTile({
           : "border-white/8"
       }`}
     >
-      {/* Avatar is the FLOOR of the tile, not an alternative to it: the canvas
-          above it is hidden until MoQ has available video, so a camera-off
+      {/* Avatar is the FLOOR of the tile, not an alternative to it: the video
+          above it mounts only while the camera is on, so a camera-off
           participant reads as their avatar while their audio still plays. */}
       <div className="absolute inset-0 flex items-center justify-center pb-6" aria-hidden="true">
         <SquareAvatar uri={tile.avatar} name={tile.name} size={avatarSize} />
       </div>
-      {canvasPath ? (
-        <canvas
-          ref={canvasRef}
-          draggable={false}
-          onContextMenu={(event) => event.preventDefault()}
-          className="absolute bg-[#0b0d14]"
-          style={canvasStyle}
-        />
-      ) : tile.isCameraOn && tile.videoStream ? (
+      {hasVideo ? (
         <VideoTile
           stream={tile.videoStream}
           muted={tile.isLocal}
           mirror={tile.isLocal}
           registerCapturePreview={tile.isLocal ? tile.registerCapturePreview : undefined}
-          className={`absolute inset-0 h-full w-full bg-[#0b0d14] ${fitVideo ? "object-contain" : "object-cover"}`}
+          className={`absolute inset-0 h-full w-full ${fitVideo ? "bg-black object-contain" : "bg-[#0b0d14] object-cover"}`}
         />
       ) : null}
       {/* Reversed so the touch affordance holds the corner and comes first for
           keyboard and screen-reader users; the width cap keeps wrapped controls
           clear of the status badge in the opposite corner. */}
       <div className="absolute right-1 top-1 z-10 flex max-w-[calc(100%-2.75rem)] flex-row-reverse flex-wrap gap-1">
-        {hasControls && onToggleControls ? (
+        {hasControls && onToggleControls && !controlsOutside ? (
           <button
             type="button"
             aria-label={`Video controls for ${tile.name}`}
@@ -582,8 +541,8 @@ export function StageTile({
             }}
             className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8] ${compactControls ? "" : "[@media(hover:hover)]:hidden"}`}
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${controlsOpen ? "border-[#379ED8]/50 bg-[#06070D]/90 text-[#379ED8]" : "border-white/15 bg-[#06070D]/80 text-white"}`}>
-              <Ellipsis size={16} aria-hidden="true" />
+            <span className={`flex items-center justify-center border ${guestThumbnail ? "size-6 rounded-md" : "size-8 rounded-lg"} ${controlsOpen ? "border-(--lynk-accent)/50 bg-(--lynk-ink)/90 text-(--lynk-accent)" : TILE_CONTROL_SURFACE}`}>
+              <Ellipsis size={guestThumbnail ? 14 : 16} aria-hidden="true" />
             </span>
           </button>
         ) : null}

@@ -197,6 +197,59 @@ async function enterRoom(h) {
   await h.settle();
 }
 
+test('shared event room skips prejoin for members with no ticket, while the holder keeps the entry path', async () => {
+  const path = '/events/aa11bb22cc33dd44ee55ff6677889900';
+  for (const needsTicket of [true,false]) {
+    const h = await openRoomWindow();
+    try {
+      h.f.roomId = '00000000-0000-4000-8000-000000000042';
+      h.f.eventDoor = { path, needsTicket };
+      h.f.lookupRoom = { ...h.f.lookupRoom, id: h.f.roomId, hasVideo: false };
+      h.f.privateRoomReadDenied = true;
+      h.f.eventPreview = h.f.lookupRoom;
+      h.f.renderScreen();
+      if (needsTicket) {
+        // router.replace runs in the same continuation as setEventDoor, so the
+        // route is recorded before React commits the fallback page. Wait for both.
+        const ticketLink = () => h.window.document.querySelector('a[href="' + path + '"]');
+        await h.waitFor(() => h.f.routes.includes(path), 'open the exact public ticket page');
+        await h.waitFor(ticketLink, 'the ticket page fallback link did not render');
+        assert.equal(h.f.lookups.length, 0);
+        assert.equal(ticketLink().textContent, 'Get a ticket');
+      } else {
+        await h.waitFor(() => h.button('Join Audio Lynk'), 'ticket holder gets audio prejoin');
+        assert.equal(h.f.lookups.length, 1);
+        assert.equal(h.f.callsOf('eventPreview').length, 1, "a ticket holder can preview a private room without table access");
+        assert.deepEqual(Array.from(h.f.routes), []);
+      }
+      assert.equal(h.f.joins.length, 0, 'a link never starts joining on its own');
+      assert.equal(h.f.broadcastArgs.canPublish, false);
+    } finally { await h.close(); }
+  }
+});
+
+test('sharing a linked event from its admitted room shares the ticket page, not a room credential', async () => {
+  const h = await openRoomWindow();
+  try {
+    const path = '/events/aa11bb22cc33dd44ee55ff6677889900';
+    const shares = [];
+    Object.defineProperty(h.window.navigator, 'share', { configurable:true,value:async value=>{shares.push(value)} });
+    h.f.roomId = '00000000-0000-4000-8000-000000000042';
+    h.f.lookupRoom = { ...h.f.lookupRoom, id: h.f.roomId, hasVideo: false };
+    h.f.eventDoor = { path, needsTicket: false, canShare: true };
+    h.f.joinResult = h.f.admitted();
+    h.f.joinResult.data.room.id = h.f.roomId;
+    h.f.renderScreen();
+    await h.waitFor(() => h.button('Join Audio Lynk'), 'host sees audio prejoin');
+    await h.click('Join Audio Lynk');
+    await h.waitFor(() => h.button('Share invite link') || h.errors.length, 'admitted event room shows Share');
+    assert.deepEqual(h.errors, []);
+    await h.click('Share invite link');
+    assert.equal(shares[0]?.url, 'https://dvntapp.live'+path);
+    assert.equal(shares.length, 1);
+  } finally { await h.close(); }
+});
+
 test('web room offers Rejoin only for a failed connection of an admitted member who is staying', async () => {
   const h = await openRoomWindow();
   try {
@@ -278,10 +331,12 @@ test('web Rejoin reruns the room lookup and prejoin, the same path as the lookup
     assert.deepEqual(h.plain(h.f.lookups.at(-1)), h.plain(h.f.lookups.at(-2)), 'Rejoin and Try again issue the same lookup');
     assert.equal(h.button('Try again'), undefined, 'Try again clears the failed state while it retries');
     assert.match(h.text(), /Getting your Lynk ready/);
-    h.f.pendingLookups.shift().resolve(h.f.lookupRoom);
-    await h.waitFor(() => h.button('Join Lynk'), 'the retried lookup returns to prejoin review');
     const joins = h.f.joins.length;
-    await h.click('Join Lynk');
+    h.f.pendingLookups.shift().resolve(h.f.lookupRoom);
+    await h.waitFor(() => h.button('Rejoin Lynk'), 'the retried lookup returns to prejoin review in recovery mode');
+    assert.equal(h.button('Join Lynk'), undefined, 'a real disconnect does not use the first-entry label');
+    assert.equal(h.f.joins.length, joins, 'the recovery lookup does not readmit before consent');
+    await h.click('Rejoin Lynk');
     await h.waitFor(() => h.f.joins.length === joins + 1, 'prejoin after Rejoin admits again');
   } finally { await h.close(); }
 });

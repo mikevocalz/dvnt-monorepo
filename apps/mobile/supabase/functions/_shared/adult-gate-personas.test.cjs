@@ -242,7 +242,6 @@ const PROTECTED = [
   ['update-post', { postId: 13, content: 'edit' }],
   ['create-event', { title: 'Party', date: '2026-12-01T20:00:00Z', location: 'DC' }],
   ['video_join_room', { roomId: 1 }],
-  ['lynk-moq-token', { roomId: 1 }],
 ];
 for (const [fn, body] of PROTECTED) {
   for (const who of ALL) {

@@ -5,8 +5,8 @@
  * packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx
  * (and the real useVideoRoom hook) with esbuild. Platform and network modules
  * are replaced at the module boundary by recording fakes: react-native,
- * expo-router, @react-navigation/native, vision-camera, react-native-moq, the
- * MoQ broadcast hook, the Supabase client and realtime channels, videoApi,
+ * expo-router, @react-navigation/native, vision-camera, the Fishjam conference
+ * SDK, the Supabase client and realtime channels, videoApi,
  * sneakyLynkApi, the auth and toast stores, audio session and entitlements.
  * Every other third-party package becomes an inert stub. Timers and Date inside
  * the bundle run on a fake clock that tests advance explicitly.
@@ -172,6 +172,10 @@ module.exports = withFallback({ impactAsync: feedback('impactAsync'), notificati
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy', Soft: 'soft', Rigid: 'rigid' },
   NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' } });`,
 
+  // Persisted stores (room-view-store) read storage when they are created.
+  'react-native-mmkv': `${FALLBACK}
+const data = new Map();
+module.exports = withFallback({ createMMKV: () => ({ getString: (k) => data.get(k), set: (k, v) => data.set(k, v), remove: (k) => data.delete(k) }) });`,
   'react-native-safe-area-context': `${FALLBACK}
 const insets = { top: 0, bottom: 0, left: 0, right: 0 };
 module.exports = withFallback({ useSafeAreaInsets: () => insets, useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
@@ -196,16 +200,25 @@ const permission = (kind) => () => ({ hasPermission: f.permissions[kind], reques
 module.exports = withFallback({ useCameraPermission: permission('camera'), useMicrophonePermission: permission('microphone'),
   useCameraDevice: () => null, useCameraDevices: () => [] });`,
 
-  'react-native-moq': `${FALLBACK}
+  // Fishjam WebRTC (WS-1 conference path, useLynkConference.native.ts). The
+  // rooms these tests open carry no conference grant, so the SDK stays idle:
+  // disconnected, no peers, camera and microphone off. Calls are recorded.
+  '@fishjam-cloud/react-native-client': `${FALLBACK}
 const f = globalThis.__nativeRoomHarness;
-function useCamera(options = {}) {
-  const enabled = !!options.enabled;
-  React.useEffect(() => { if (!enabled) return; f.preview.starts += 1; f.preview.active = true;
-    return () => { f.preview.active = false; }; }, [enabled]);
-  return React.useMemo(() => ({ kind: 'preview-camera', position: 'front', flip() {} }), []);
-}
-module.exports = withFallback({ useCamera, useMicrophone: () => ({ kind: 'preview-microphone' }), useVideoPlayer: () => null,
-  usePublisher: () => null, useSubscriber: () => null });`,
+const record = (name) => (...args) => { (f.fishjamCalls ||= []).push(args.length ? [name, ...args] : [name]); return Promise.resolve(undefined); };
+const connection = { peerStatus: 'idle', reconnectionStatus: 'idle', joinRoom: record('joinRoom'), leaveRoom: record('leaveRoom') };
+const peers = { localPeer: null, remotePeers: [] };
+// The prejoin preview (useLocalMedia.native.ts) starts the SDK camera directly;
+// f.preview counts those starts.
+const camera = { isCameraOn: false, cameraStream: null, currentCamera: { label: 'front' }, cameraDevices: [],
+  selectCamera: record('selectCamera'), toggleCamera: record('toggleCamera'),
+  startCamera: (...args) => { f.preview.starts += 1; f.preview.active = true; return record('startCamera')(...args); },
+  stopCamera: (...args) => { f.preview.active = false; return record('stopCamera')(...args); } };
+const microphone = { isMicrophoneOn: false, toggleMicrophone: record('toggleMicrophone'), startMicrophone: record('startMicrophone'),
+  stopMicrophone: record('stopMicrophone') };
+module.exports = withFallback({ useConnection: () => connection, usePeers: () => peers, useCamera: () => camera,
+  useMicrophone: () => microphone, RTCView: () => null, useVAD: () => ({}),
+  Variant: { VARIANT_LOW: 'l', VARIANT_MEDIUM: 'm', VARIANT_HIGH: 'h' } });`,
 
   'react-native-reanimated': `${FALLBACK}
 const RN = require('react-native');
@@ -266,9 +279,12 @@ module.exports = withFallback({ videoApi: f.videoApi });`],
   [/packages\/app\/features\/sneaky-lynk\/api\/supabase\.ts$/, `${FALLBACK}
 const f = globalThis.__nativeRoomHarness;
 module.exports = withFallback({ sneakyLynkApi: f.sneakyLynkApi });`],
-  [/packages\/app\/lib\/lynk\/useLynkBroadcast\.native\.ts$/, `${FALLBACK}
+  [/packages\/app\/lib\/lynk\/useLynkConference\.native\.ts$/, `${FALLBACK}
 const f = globalThis.__nativeRoomHarness;
-module.exports = withFallback({ useLynkBroadcast: (roomId, canPublish) => f.useBroadcast(roomId, canPublish) });`],
+// ConnectedRoomStage hands the stage's receive layers to the conference store.
+const conferenceStore = { patch: (next) => { (f.videoLayers ||= []).push(next.videoLayers); } };
+module.exports = withFallback({ useLynkConference: (options) => f.useConference(options),
+  useLynkConferenceStore: { getState: () => conferenceStore } });`],
   [/packages\/app\/lib\/stores\/auth-store\.ts$/, `${FALLBACK}
 const f = globalThis.__nativeRoomHarness;
 const subscribe = (listener) => { f.authSubscribers.add(listener); return () => f.authSubscribers.delete(listener); };
@@ -448,8 +464,23 @@ async function createNativeRoomHarness(options = {}) {
   };
   f.readIdentity = async (id, readOptions) => { f.record('getRoomEntryIdentity', id); void readOptions; return f.identity; };
 
-  // ── Media transport fake (stands in for useLynkBroadcast/react-native-moq) ──
-  f.useBroadcast = (room, canPublish) => {
+  // ── Media transport fake (stands in for useLynkConference and the Fishjam SDK) ──
+  // f.broadcast records which room media is held for and whether it publishes;
+  // a room is held exactly while the hook passes a grant.
+  f.conferenceToken = (room) => 'peer-token:' + room;
+  f.useConference = ({ grant, canPublish }) => {
+    const room = grant?.token?.startsWith('peer-token:') ? grant.token.slice('peer-token:'.length) : undefined;
+    const token = grant?.token ?? null;
+    React.useEffect(() => {
+      if (!token) return;
+      f.record('conference.join', token);
+      return () => f.record('conference.leave', token);
+    }, [token]);
+    const media = f.useMedia(room, !!canPublish);
+    return { ...media, localStream: null, isFrontCamera: true, remote: new Map(),
+      flip: async () => f.record('media.flip') };
+  };
+  f.useMedia = (room, canPublish) => {
     const ref = React.useRef(null);
     const [, rerender] = React.useState(0);
     if (!ref.current) {
@@ -508,8 +539,13 @@ async function createNativeRoomHarness(options = {}) {
     functions: { invoke: async (name, args) => { f.record('supabase.functions.invoke', name, args); return { data: null, error: null }; } } };
 
   // ── videoApi: join is scripted per test, everything else records ──
+  // Every Sneaky Lynk runs on the Fishjam conference (docs/adr/005), so a join
+  // answers with a fishjam-webrtc room and a peer token. The token names the
+  // room so the conference fake can report which room media is held for.
   f.joinResponse = (room, anonymous, role = f.joinRole ?? 'participant') => ({ ok: true, data: {
-    room: { id: room, title: 'Friday Lynk', endsAt: f.serverEndsAt === undefined ? null : f.serverEndsAt, fishjamRoomId: null, sweetSpicyMode: 'sweet' },
+    room: { id: room, title: 'Friday Lynk', endsAt: f.serverEndsAt === undefined ? null : f.serverEndsAt, fishjamRoomId: 'fj-' + room,
+      sweetSpicyMode: 'sweet', mediaTransport: 'fishjam-webrtc', fishjamAppId: 'fixture-app' },
+    token: f.conferenceToken(room),
     peer: { id: 'peer-' + f.auth.user?.authId, role },
     user: { id: f.auth.user?.id, username: f.auth.user?.username, displayName: f.auth.user?.name, avatar: '', isAnonymous: !!anonymous, anonLabel: anonymous ? 'Anon 7' : null },
   } });

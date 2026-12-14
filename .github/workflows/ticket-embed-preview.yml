@@ -6,6 +6,9 @@ on:
       - "docs/ticketing/responsive-embed.test.cjs"
       - ".github/workflows/ticket-embed-preview.yml"
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   responsive-preview:
     runs-on: ubuntu-latest

@@ -31,6 +31,7 @@ export interface PublishDescriptor {
   operationId: string;
   postKind: "text" | "media";
   content: string;
+  linkUrl?: string;
   slides: string[];
   textTheme: TextPostThemeKey;
   location: string;

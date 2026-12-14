@@ -26,7 +26,6 @@ const IMMERSIVE_PREFIXES = [
   "/feed/camera",
   "/feed/story",
   // Call rooms own the whole viewport, including the desktop navigation rail.
-  "/feed/lynk",
   "/feed/sneaky-lynk/room",
   // Legacy Fishjam rooms still render under the frontend root, outside /feed.
   // Hide their site chrome too, while /video/rooms keeps its listing navigation.

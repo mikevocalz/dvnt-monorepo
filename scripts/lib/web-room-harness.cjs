@@ -23,6 +23,7 @@ const lynk = 'packages/app/features/sneaky-lynk/';
 
 const fixture = `
   import { create } from 'zustand';
+  import { useEffect } from 'react';
   export const noop = () => {};
   export const localUser = { id:'fixture-user', authId:'fixture-auth', username:'fixture-viewer', displayName:'Fixture Viewer', avatar:'', isVerified:true };
   export const f = window.fixture = {
@@ -35,7 +36,7 @@ const fixture = `
   const call = (name, ...args) => { f.calls.push([name, ...args]); };
   f.callsOf = name => f.calls.filter(entry => entry[0] === name);
 
-  // The transport a real useLynkBroadcast would report. Tests flip it with f.setMedia.
+  // The media the Fishjam conference would report. Tests flip it with f.setMedia.
   export const useMedia = create(() => ({
     state:'live', isLive:true, error:null, micEnabled:false, cameraEnabled:false,
     microphoneActive:false, cameraActive:false, microphoneError:null, cameraError:null,
@@ -44,35 +45,51 @@ const fixture = `
   f.setMedia = patch => useMedia.setState(patch);
   const mediaActions = {
     goLive:async()=>call('goLive'), end:()=>call('end'), retryMedia:()=>call('retryMedia'),
-    retryCapture:()=>call('retryCapture'), setMicEnabled:value=>call('setMicEnabled', value),
+    retryCapture:()=>call('retryCapture'), pauseMicForHost:()=>call('pauseMicForHost'), setMicEnabled:value=>call('setMicEnabled', value),
     setCameraEnabled:value=>call('setCameraEnabled', value), attachCanvas:noop,
   };
-  export function useLynkBroadcast(roomId, canPublish) {
-    f.broadcastArgs = { roomId, canPublish };
-    return { ...useMedia(), ...mediaActions };
+  // Stands in for FishjamConference.web (docs/adr/005). The room mounts it only
+  // once admitted with a grant; f.broadcastArgs records the room and publish
+  // intent, and is cleared on unmount so "no room" reads as no media.
+  f.broadcastArgs = { roomId: undefined, canPublish: false };
+  // Same fields as pendingConference in FishjamConference.web.tsx.
+  export const pendingConference = { state:'connecting', error:null, isLive:false, cameraEnabled:false, micEnabled:false,
+    cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false,
+    localStream:null, localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0,
+    goLive:async()=>{}, end:noop, retryCapture:noop, retryMedia:noop, attachCanvas:noop,
+    registerLocalPresentation:()=>noop, setCameraEnabled:noop, setMicEnabled:noop, pauseMicForHost:noop };
+  export function FishjamConference({ grant, canPublish, onMedia, refreshGrant, authorizedPeerIds }) {
+    const state = useMedia();
+    f.refreshMedia = refreshGrant; f.authorizedPeerIds = authorizedPeerIds;
+    f.broadcastArgs = { roomId: grant.roomId.replace(/^fj-/, ''), canPublish };
+    useEffect(() => { onMedia?.({ ...state, ...mediaActions, remote: new Map(), viewerCount: 0,
+      registerLocalPresentation: () => noop }); }, [state, onMedia]);
+    useEffect(() => () => { f.broadcastArgs = { roomId: undefined, canPublish: false }; }, []);
+    return null;
   }
 
   export const videoApi = {
     subscribeToMembers:(roomId, _change, options) => { f.memberSubscriptions++; f.membersRoom=roomId; f.membersSync=options.onSync; f.membersError=options.onError; return () => { f.membersSync=null; f.membersError=null; }; },
     subscribeToRoomEvents:(_room, _user, callback) => { f.roomEvent=callback; return () => { f.roomEvent=null; }; },
     muteAll:async()=>({ok:true}), unmuteAll:async()=>({ok:true}), mutePeer:async()=>({ok:true}), unmutePeer:async()=>({ok:true}),
-    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async()=>({ok:true}),
+    promotePeer:async()=>({ok:true}), demotePeer:async()=>({ok:true}), kickUser:async()=>({ok:true}), changeRole:async params=>{call("changeRole", params);return {ok:true}},
   };
   f.deliverMembers = rows => f.membersSync?.(rows);
   f.failMembers = () => f.membersError?.(new Error('fixture roster unavailable'));
   f.member = (userId, role='participant') => ({ userId, role, status:'active', handRaised:false, displayName:userId, username:userId, avatar:'' });
 
   const admitted = () => ({ ok:true, data:{ peer:{ id:'peer-1', role:f.role }, user:localUser,
-    room:{ id:'fixture-room', title:'Friends', hasVideo:f.lookupRoom.hasVideo, endsAt:null, mediaTransport:'moq' } } });
+    room:{ id:'fixture-room', title:'Friends', hasVideo:f.lookupRoom.hasVideo, endsAt:null, mediaTransport:'fishjam-webrtc',
+      fishjamRoomId:'fj-fixture-room', fishjamAppId:'fixture-app' }, token:'fixture-peer-token' } });
   export const sneakyLynkApi = {
     getRoomById:(id, options) => { f.lookups.push({ id, options }); call('getRoomById', id);
       if (f.deferLookup) return new Promise((resolve, reject) => f.pendingLookups.push({ resolve, reject }));
-      return Promise.resolve(f.lookupRoom); },
+      return Promise.resolve(f.privateRoomReadDenied ? null : f.lookupRoom); },
     joinRoom:(id, anonymous, options) => { f.joins.push({ id, anonymous, options }); call('joinRoom', id, anonymous);
       if (f.deferJoin) return new Promise(resolve => f.pendingJoins.push(resolve));
       return Promise.resolve(f.joinResult ?? admitted()); },
     leaveRoom:(id, options)=>{ call('leaveRoom', id); return f.deferLeave ? new Promise(resolve => { f.finishLeave = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); }, endRoom:()=>{ call('endRoom'); return f.deferEnd ? new Promise(resolve => { f.finishEnd = () => resolve({ok:true}); }) : Promise.resolve({ok:true}); },
-    toggleHand:async()=>({ok:true}),
+    toggleHand:async (...args)=>{call("toggleHand", ...args);return {ok:true}},
   };
   f.admitted = admitted;
   export const getRoomEntryIdentity = async () => f.identity;
@@ -86,14 +103,14 @@ const boundaries = new Map([
   ['solito/navigation', `import {f} from 'fixture';const router={push:path=>f.routes.push(path),replace:path=>f.routes.push(path),back:()=>f.routes.push('back')};export const useRouter=()=>router;export const useParams=()=>({id:f.roomId??'fixture-room'});export const useSearchParams=()=>new URLSearchParams(f.search??'');`],
   ['@dvnt/app/lib/stores/auth-store', `import {create} from 'zustand';import {f,localUser} from 'fixture';export const useAuthStore=create(()=>({user:localUser,isAuthenticated:true,_hasHydrated:true,authStatus:'authenticated'}));f.setAuth=patch=>useAuthStore.setState(patch);f.originalUser=localUser;f.localUserForSwitch=localUser;`],
   ['@dvnt/app/lib/stores/ui-store', `import {create} from 'zustand';import {f} from 'fixture';export const useUIStore=create(()=>({showToast:(...args)=>f.toasts.push(args)}));`],
-  ['@dvnt/app/lib/lynk/useLynkBroadcast.web', `export {useLynkBroadcast} from 'fixture';`],
+  ['@dvnt/app/lib/lynk/FishjamConference.web', `export {FishjamConference,pendingConference} from 'fixture';`],
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('The web room fixture never starts WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong,useVAD=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
   ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:null},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify.push(callback);else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
-  ['@dvnt/app/lib/api/events', `export const eventsApi={getEventByLynkRoom:async()=>null};`],
+  ['@dvnt/app/lib/api/events', `import {f} from 'fixture';export const eventsApi={getLynkEventDoor:async(id,actor,current)=>{f.calls.push(['eventDoor',id,actor]);if(f.deferDoor)await new Promise(resolve=>{f.finishDoor=resolve});return current()?f.eventDoor??null:null},getLynkEventRoomPreview:async(id,actor,current)=>{f.calls.push(['eventPreview',id,actor]);return current()?f.eventPreview??null:null},getEventByLynkRoom:async()=>null};`],
   ['@dvnt/observability', `export const addSentryBreadcrumb=()=>{};`],
   ['@dvnt/ui', `export {ConnectionBanner} from '${source('packages/ui/src/video/ConnectionBanner.web.tsx')}';export {RoomTimer} from '${source('packages/ui/src/video/RoomTimer.web.tsx')}';export {Dialog} from '${source('packages/ui/src/form/Dialog.web.tsx')}';`],
   // The real boundary renders; this wrapper only records the props the room passes.
@@ -138,7 +155,10 @@ async function buildRoomBundle({ extraBoundaries = {}, forbidden = [] } = {}) {
   const key = JSON.stringify({ extraBoundaries, forbidden });
   if (cached?.key === key) return cached.js;
   const esbuild = require(resolve('esbuild'));
-  const map = new Map([...boundaries, ...Object.entries(extraBoundaries)]);
+  // The stage's view store persists through MMKV, whose react-native
+  // internals esbuild cannot parse here; storage that keeps nothing is enough.
+  const storage = { '@dvnt/app/lib/mmkv-zustand': 'export const mmkv = { getString() {}, set() {}, remove() {} };\nexport const mmkvStorage = { getItem: () => null, setItem() {}, removeItem() {} };\n' };
+  const map = new Map([...boundaries, ...Object.entries(storage), ...Object.entries(extraBoundaries)]);
   const result = await esbuild.build({
     stdin: { resolveDir: ROOT, loader: 'tsx', contents: entry },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
@@ -166,6 +186,41 @@ async function buildRoomBundle({ extraBoundaries = {}, forbidden = [] } = {}) {
   return cached.js;
 }
 
+// Local preview uses an inert synthetic track; never access a device here.
+function installCameraFixture(window) {
+  const requests = [];
+  Object.defineProperties(window.HTMLVideoElement.prototype, {
+    paused: { configurable: true, get() { return !this.playingFixture; } },
+    videoWidth: { configurable: true, get() { return this.playingFixture ? 320 : 0; } },
+    readyState: { configurable: true, get() { return this.playingFixture ? 2 : 0; } },
+  });
+  window.HTMLVideoElement.prototype.play = function () {
+    this.playingFixture = true;
+    this.dispatchEvent(new window.Event('playing'));
+    return Promise.resolve();
+  };
+  Object.defineProperty(window.navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: async () => [],
+      addEventListener() {}, removeEventListener() {},
+      getUserMedia: async (constraints) => {
+        const track = Object.assign(new window.EventTarget(), {
+          kind: 'video', readyState: 'live', muted: false, enabled: true, stops: 0,
+          stop() { this.stops++; this.readyState = 'ended'; },
+          getSettings: () => ({}),
+        });
+        const stream = Object.assign(new window.MediaStream(), {
+          track, getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [],
+        });
+        requests.push({ constraints, stream });
+        return stream;
+      },
+    },
+  });
+  return requests;
+}
+
 /** Mounts a fresh window with the room bundle evaluated; nothing is rendered yet. */
 async function openRoomWindow(options = {}) {
   const js = await buildRoomBundle(options);
@@ -175,8 +230,10 @@ async function openRoomWindow(options = {}) {
   window.addEventListener('error', (event) => errors.push(event.error?.stack || event.message));
   window.console.timeStamp = () => {};
   window.document.body.innerHTML = '<div id="root"></div>';
+  const cameraRequests = installCameraFixture(window);
   window.eval(js);
   const f = window.fixture;
+  f.cameraRequests = cameraRequests;
   const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
   const waitFor = async (predicate, message = 'web room fixture did not settle') => {
     const deadline = Date.now() + 3000;

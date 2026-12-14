@@ -112,6 +112,24 @@ test("media is requested for the room only after admission, and publishing only 
   assert.deepEqual(h.f.broadcast, { room: h.f.roomId, canPublish: true }, "a participant publishes");
 }));
 
+test("the conference gets the room's grant only after admission, and leaves when admission ends", () => withHarness(async (h) => {
+  // Every Sneaky Lynk runs on the Fishjam conference (docs/adr/005).
+  const joins = () => h.f.callsTo("conference.join");
+  const pending = h.deferred();
+  h.joinWith(() => pending.promise);
+  await h.enterRoom();
+  assert.equal(joins().length, 0, "no conference session before admission");
+  assert.equal(h.f.broadcast.room, undefined);
+  await h.act(() => pending.resolve(h.f.joinResponse(h.f.roomId, false, "participant")));
+  assert.deepEqual(joins().map((call: any) => call.args), [[h.f.conferenceToken(h.f.roomId)]], "one session with the granted token");
+  assert.deepEqual(h.f.broadcast, { room: h.f.roomId, canPublish: true });
+
+  await h.setAccount("account-b");
+  assert.equal(h.f.callsTo("conference.leave").length, 1, "the session ends with admission");
+  assert.equal(joins().length, 1, "no session for the new account");
+  assert.equal(h.f.broadcast.room, undefined);
+}));
+
 test("the hook admits only the account and room that were joined", () => withHarness(async (h) => {
   const hook = await h.renderHook({ roomId: "room-1" });
   await h.act(() => hook.current().join());

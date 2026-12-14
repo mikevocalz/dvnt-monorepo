@@ -1,8 +1,7 @@
 /**
  * Speaking detection (VAD) for the web Lynk room, on react-native-audio-api.
  *
- * MoQ carries no VAD (unlike Fishjam's useVAD), but it doesn't need to — the
- * audio is right here. Uses react-native-audio-api's `AudioContext` (the same
+ * Measures the local microphone, which is right here. Uses react-native-audio-api's `AudioContext` (the same
  * engine mobile uses, so the RMS/hysteresis logic is identical across
  * platforms) with an `AnalyserNode`, reporting "speaking" from short-term RMS
  * with hysteresis so a ring doesn't flicker between words.

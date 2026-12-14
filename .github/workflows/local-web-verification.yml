@@ -1,0 +1,29 @@
+name: Local web verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/test-local-web-verification.cjs'
+      - 'scripts/local-web-verification.cjs'
+      - 'apps/web/sentry.*.config.ts'
+      - 'apps/web/src/instrumentation-client.ts'
+      - 'apps/web/next.config.ts'
+      - '.github/workflows/local-web-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  telemetry-off:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify local build cannot transmit telemetry
+        run: node --test scripts/test-local-web-verification.cjs

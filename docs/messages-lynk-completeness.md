@@ -25,6 +25,8 @@ There are **two** distinct "Lynk" subsystems. They are NOT the same feature:
 | **Sneaky Lynk** (this prompt) | `src/sneaky-lynk/`, `features/sneaky-lynk/`, route `(protected)/sneaky-lynk/` | Fishjam WebRTC (`@fishjam-cloud/react-client` on web, `…react-native-client` on native) | Multi-party rooms: speakers/listeners/hand-raise |
 | **Lynk Live** (Prompt 6) | `lib/lynk/`, `features/screens/(protected)/lynk/[roomId]` | **MoQ** (`useMoqToken`, `relay.fishjam.io`, `lynk-moq-token` edge fn) | Broadcast livestream: host/cohost → many viewers |
 
+> **SUPERSEDED twice.** On 2026-12-09 every Lynk moved to the Fishjam conference and on 2026-12-14 MoQ was removed (`docs/adr/005-lynk-webrtc-only.md`). The note below is history; `docs/lynk-moq-fit.md` no longer exists.
+>
 > **SUPERSEDED (2026-08-24) — read `docs/lynk-moq-fit.md` §6.1-R first.**
 > The transport decision below was correct on 2026-06-18 and is no longer the
 > live one. `lynk-moq-fit.md` §6.1-R (2026-08-12) resolved that **both platforms

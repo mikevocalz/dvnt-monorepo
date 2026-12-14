@@ -6,8 +6,8 @@ export type RoomStatus = "open" | "ended";
 /**
  * Mirrors the DB check constraint (20260317_video_host_controls.sql):
  * host | co-host | moderator | speaker | participant. `speaker` was missing
- * here while both the DB and `lynk-moq-token`'s PUBLISH_ROLES used it, so a
- * speaker typed as a non-publisher on the client.
+ * here while the DB allowed it, so a speaker typed as a non-publisher on the
+ * client.
  */
 export type MemberRole =
   | "host"
@@ -91,6 +91,10 @@ export interface JoinRoomResponse {
      *  displays this; video_join_room is what actually enforces it. */
     endsAt?: string | null;
     fishjamRoomId: string;
+    /** Every Lynk runs on the Fishjam conference (docs/adr/005). */
+    mediaTransport?: "fishjam-webrtc";
+    /** Fishjam app the peer token belongs to (conference rooms). */
+    fishjamAppId?: string;
   };
   token: string;
   peer: {
@@ -137,15 +141,19 @@ export interface Participant {
   videoTrack?: any;
   audioTrack?: any;
   /**
-   * MoQ `BroadcastInfo` for this participant when they are on air (native).
-   * `unknown` keeps `react-native-moq` out of the web type graph; the native
-   * tile is the only thing that narrows it.
+   * Conference camera stream (`MediaStream` from
+   * `@fishjam-cloud/react-native-webrtc`) while the participant is on camera.
+   * `unknown` keeps the native SDK types out of the web type graph.
    */
-  broadcast?: unknown;
+  videoStream?: unknown;
   isAnonymous?: boolean;
   anonLabel?: string | null;
   isHandRaised?: boolean;
   isFrontCamera?: boolean;
+  /** Conference rooms: Fishjam voice activity (`useVAD`). */
+  isSpeaking?: boolean;
+  /** Conference rooms: the member's Fishjam peer id. */
+  rtcPeerId?: string;
 }
 
 export interface ConnectionState {

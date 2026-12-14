@@ -1,6 +1,7 @@
 name: Reviewed checkout reliability
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "packages/app/features/events/checkout-review.web.tsx"
       - "packages/app/features/events/checkout-success.web.tsx"
@@ -31,8 +32,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   reviewed-payment-contract:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

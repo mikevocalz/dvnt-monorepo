@@ -429,7 +429,8 @@ function joinHarness({
   const log = [];
   let handler;
   const tables = {
-    video_rooms: [{ id: 3, uuid: JOIN_ROOM, created_by: 'room-creator', status: 'open', room_kind: 'lynk', is_public: false, max_participants: maxParticipants, fishjam_room_id: 'fj-room', title: 'Basement Set' }],
+    // Every Sneaky Lynk runs on the Fishjam conference (docs/adr/005).
+    video_rooms: [{ id: 3, uuid: JOIN_ROOM, created_by: 'room-creator', status: 'open', room_kind: 'lynk', is_public: false, max_participants: maxParticipants, fishjam_room_id: 'fj-room', media_transport: 'fishjam-webrtc', title: 'Basement Set' }],
     event_co_organizers: coOrganizers,
     video_room_members: members,
     video_room_tokens: [],
@@ -437,21 +438,33 @@ function joinHarness({
     users: [{ auth_id: actor, username: 'fixture' }],
   };
   const admissionAnswers = [...admissions];
+  // The conference peer the handler committed for this account: the stored
+  // grant, where the MoQ-era path wrote video_room_tokens.
+  const commits = [];
   const admitCalls = [];
+  let admittedRole = 'participant';
+  const answer = (name, args) => {
+    log.push(`rpc:${name}`);
+    if (name === 'check_rate_limit') return { data: true, error: null };
+    if (name === 'is_user_banned_from_room') return { data: false, error: null };
+    // An accepted admin/editor co-organizer who did not create the room takes
+    // the held co-host seat (lynk_admit_event_cohost_atomic); everyone else
+    // goes through ordinary admission. Both answer from the same queue.
+    if (name === 'lynk_admit_member_atomic' || name === 'lynk_admit_event_cohost_atomic') {
+      admitCalls.push([name, args]);
+      const admitted = admissionAnswers.shift() ?? { ok: false, reason: 'room_full', current: maxParticipants, max: maxParticipants };
+      if (admitted.ok && admitted.memberRole) admittedRole = admitted.memberRole;
+      return { data: admitted, error: null };
+    }
+    if (name === 'release_stale_lynk_seats') return { data: released, error: null };
+    if (name === 'claim_lynk_rtc_media') return { data: { ok: true, role: admittedRole, roomId: 'fj-room' }, error: null };
+    if (name === 'commit_lynk_rtc_peer') { commits.push({ user_id: args.p_user_id, peer_id: args.p_peer_id }); return { data: admittedRole, error: null }; }
+    return { data: null, error: null };
+  };
   const db = {
-    rpc: async (name, args) => {
-      log.push(`rpc:${name}`);
-      if (name === 'check_rate_limit') return { data: true, error: null };
-      if (name === 'is_user_banned_from_room') return { data: false, error: null };
-      // An accepted admin/editor co-organizer who did not create the room takes
-      // the held co-host seat (lynk_admit_event_cohost_atomic, WS-5); everyone
-      // else goes through ordinary admission. Both answer from the same queue.
-      if (name === 'lynk_admit_member_atomic' || name === 'lynk_admit_event_cohost_atomic') {
-        admitCalls.push([name, args]);
-        return { data: admissionAnswers.shift() ?? { ok: false, reason: 'room_full', current: maxParticipants, max: maxParticipants }, error: null };
-      }
-      if (name === 'release_stale_lynk_seats') return { data: released, error: null };
-      return { data: null, error: null };
+    rpc: (name, args) => {
+      const result = Promise.resolve(answer(name, args));
+      return Object.assign(result, { abortSignal: () => result });
     },
     from: (table) => {
       const filters = [];
@@ -484,6 +497,23 @@ function joinHarness({
   };
   const zodChain = { uuid() { return this; }, optional() { return this; }, default() { return this; }, max() { return this; } };
   const event = { id: 9, host_id: 'host-auth', lynk_room_id: JOIN_ROOM };
+  // The Fishjam provider, as video_join_room and lynk-rtc-media.ts both reach it.
+  const providerFetch = async (url, init) => {
+      const kind = url.endsWith('/peer') ? 'peer' : init?.method === 'DELETE' ? 'delete-room' : 'create-room';
+      log.push(`fishjam:${kind}`);
+      if (kind === 'peer') {
+        return peerStatus === 201
+          ? Response.json({ data: { peer: { id: 'peer-1' }, token: 'peer-token' } }, { status: 201 })
+          : new Response('fixture media failure', { status: peerStatus });
+      }
+      return kind === 'create-room' ? new Response('fixture media failure', { status: 503 }) : new Response(null, { status: 204 });
+  };
+  // lynk-rtc-media.ts needs crypto (lease ids) and the provider above.
+  const rtcMedia = {};
+  vm.runInNewContext(transpile(path.join(SHARED, 'lynk-rtc-media.ts')), {
+    exports: rtcMedia, require: (name) => loadShared(path.basename(name)), crypto, Date, Promise, Number, String, Error, Math,
+    AbortSignal, setTimeout, console: { log() {}, warn() {}, error() {} }, fetch: providerFetch,
+  });
   const boundaries = {
     'verify-session.ts': { verifySessionDetailed: async () => ({ ok: true, userId: actor }) },
     'verified-admission.ts': { resolveVerifiedAdmission: async () => ({ state: 'allowed' }), admissionRefusal: () => ({}) },
@@ -503,23 +533,17 @@ function joinHarness({
     } },
     'call-media.ts': { provisionCallMedia: async () => { throw new Error('a Lynk join never provisions call media'); } },
     'event-lynk-host.ts': loadShared('event-lynk-host.ts'),
+    // The join handler imports the same paid capacity helper as direct Start.
+    // This fixture exercises a bound conference, so it must not resize it.
+    'event-lynk-entitlement.ts': loadShared('event-lynk-entitlement.ts'),
     'lynk-seat-recovery.ts': loadShared('lynk-seat-recovery.ts'),
-    'lynk-rtc-media.ts': loadShared('lynk-rtc-media.ts'),
+    'lynk-rtc-media.ts': rtcMedia,
     'call-capacity.ts': loadShared('call-capacity.ts'),
   };
   vm.runInNewContext(transpile(path.join(__dirname, '../video_join_room/index.ts')), {
     exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Request, Date, crypto, AbortSignal,
     Deno: { env: { get: () => 'fixture' }, serve: (fn) => { handler = fn; } },
-    fetch: async (url, init) => {
-      const kind = url.endsWith('/peer') ? 'peer' : init?.method === 'DELETE' ? 'delete-room' : 'create-room';
-      log.push(`fishjam:${kind}`);
-      if (kind === 'peer') {
-        return peerStatus === 201
-          ? Response.json({ data: { peer: { id: 'peer-1' }, token: 'peer-token' } }, { status: 201 })
-          : new Response('fixture media failure', { status: peerStatus });
-      }
-      return kind === 'create-room' ? new Response('fixture media failure', { status: 503 }) : new Response(null, { status: 204 });
-    },
+    fetch: providerFetch,
     require: (name) => {
       if (name.includes('supabase-js')) return { createClient: () => db };
       if (name.includes('/zod@')) return { z: { string: () => zodChain, boolean: () => zodChain, literal: () => zodChain, object: () => ({ safeParse: (data) => ({ success: true, data }) }) } };
@@ -529,14 +553,14 @@ function joinHarness({
     },
   });
   return {
-    log, tables, admitCalls,
+    log, tables, commits, admitCalls,
     join: async () => (await handler(new Request('http://fixture/video_join_room', {
-      method: 'POST', headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: JOIN_ROOM }),
+      method: 'POST', headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: JOIN_ROOM, platform: 'ios', mediaTransportVersion: 1 }),
     }))).json(),
     at: (entry) => log.indexOf(entry),
   };
 }
-const SEAT_AND_MEDIA = ['rpc:lynk_admit_member_atomic', 'rpc:lynk_admit_event_cohost_atomic', 'insert:video_room_tokens', 'fishjam:peer'];
+const SEAT_AND_MEDIA = ['rpc:lynk_admit_member_atomic', 'rpc:lynk_admit_event_cohost_atomic', 'rpc:commit_lynk_rtc_peer', 'fishjam:peer'];
 
 test('a host join takes a seat, stores the token, then starts the room, in that order', async () => {
   const h = joinHarness();
@@ -546,12 +570,12 @@ test('a host join takes a seat, stores the token, then starts the room, in that 
   // ed-auth is an accepted editor co-organizer, not the room's creator, so the
   // seat comes from the held co-host seat.
   const order = ['access', 'read:event_co_organizers', 'standing', 'rpc:lynk_admit_event_cohost_atomic',
-    'fishjam:peer', 'insert:video_room_tokens', 'start:9:ed-auth'].map(h.at);
+    'fishjam:peer', 'rpc:commit_lynk_rtc_peer', 'start:9:ed-auth'].map(h.at);
   assert.equal(h.at('rpc:lynk_admit_member_atomic'), -1, 'a co-organizer host does not take a guest seat');
   assert.equal(JSON.stringify(h.admitCalls), JSON.stringify([['lynk_admit_event_cohost_atomic', { p_room_id: 3, p_user_id: 'ed-auth' }]]));
   assert.ok(order.every((i) => i >= 0), JSON.stringify(h.log));
   assert.deepEqual([...order].sort((a, b) => a - b), order, `out of order: ${JSON.stringify(h.log)}`);
-  assert.deepEqual(h.tables.video_room_tokens.map((t) => t.user_id), ['ed-auth']);
+  assert.deepEqual(h.commits.map((t) => t.user_id), ['ed-auth']);
 });
 
 test('a host whose host check cannot be read gets no seat, no token and no start', async () => {
@@ -561,7 +585,7 @@ test('a host whose host check cannot be read gets no seat, no token and no start
   assert.equal(res.error.code, 'internal_error');
   for (const step of [...SEAT_AND_MEDIA, 'standing']) assert.equal(h.at(step), -1, `${step} ran: ${JSON.stringify(h.log)}`);
   assert.equal(h.log.some((e) => e.startsWith('start:')), false);
-  assert.equal(h.tables.video_room_tokens.length, 0);
+  assert.equal(h.commits.length, 0);
 });
 
 test('a host refused on creator standing gets no seat, no token and no start', async () => {
@@ -572,7 +596,7 @@ test('a host refused on creator standing gets no seat, no token and no start', a
     assert.ok(h.at('standing') > h.at('access'), actor);
     for (const step of SEAT_AND_MEDIA) assert.equal(h.at(step), -1, `${actor}: ${step} ran`);
     assert.equal(h.log.some((e) => e.startsWith('start:')), false, actor);
-    assert.equal(h.tables.video_room_tokens.length, 0, actor);
+    assert.equal(h.commits.length, 0, actor);
   }
 });
 
@@ -581,7 +605,7 @@ test('a guest who loses event access is refused before the host check, the seat 
   const res = await h.join();
   assert.equal(res.error.detail.reason, 'event_ticket_required');
   assert.deepEqual(h.log.filter((e) => !e.startsWith('rpc:check_rate_limit') && !e.startsWith('rpc:record_rate_limit') && e !== 'read:video_rooms'), ['access']);
-  assert.equal(h.tables.video_room_tokens.length, 0);
+  assert.equal(h.commits.length, 0);
 });
 
 test('a ticket holder joining takes a seat and a token but never starts the room or reads standing', async () => {
@@ -591,15 +615,15 @@ test('a ticket holder joining takes a seat and a token but never starts the room
   assert.equal(h.at('standing'), -1);
   assert.equal(h.log.some((e) => e.startsWith('start:')), false);
   assert.ok(h.at('rpc:lynk_admit_member_atomic') > h.at('access'));
-  assert.deepEqual(h.tables.video_room_tokens.map((t) => t.user_id), ['ann-auth']);
+  assert.deepEqual(h.commits.map((t) => t.user_id), ['ann-auth']);
 });
 
 test('a host join whose media fails stores no token and does not start the room', async () => {
   const h = joinHarness({ peerStatus: 500 });
   const res = await h.join();
   assert.equal(res.ok, false);
-  assert.equal(res.error.code, 'internal_error');
-  assert.equal(h.tables.video_room_tokens.length, 0);
+  assert.deepEqual([res.error.code, res.error.detail?.reason], ['conflict', 'media_unavailable']);
+  assert.equal(h.commits.length, 0);
   assert.equal(h.log.some((e) => e.startsWith('start:')), false);
 });
 
@@ -615,16 +639,16 @@ test('the database allocator alone decides capacity: no member count of its own,
   const full = joinHarness({ actor: 'ann-auth', admissions: [] });
   const refused = await full.join();
   assert.deepEqual([refused.error.code, refused.error.detail.reason, refused.error.detail.max], ['conflict', 'room_full', 2]);
-  assert.deepEqual(full.log.filter((e) => e.startsWith('rpc:lynk') || e.startsWith('rpc:release')),
+  assert.deepEqual(full.log.filter((e) => e === 'rpc:lynk_admit_member_atomic' || e === 'rpc:release_stale_lynk_seats'),
     ['rpc:lynk_admit_member_atomic', 'rpc:release_stale_lynk_seats']);
-  assert.equal(full.tables.video_room_tokens.length, 0);
+  assert.equal(full.commits.length, 0);
   assert.equal(full.at('fishjam:peer'), -1);
 });
 
 test('a full room that frees an abandoned seat is asked once more, through the same RPC', async () => {
   const h = joinHarness({ actor: 'ann-auth', released: 1, admissions: [{ ok: false, reason: 'room_full', current: 2, max: 2 }, { ok: true, memberRole: 'participant' }] });
   assert.equal((await h.join()).ok, true);
-  assert.deepEqual(h.log.filter((e) => e.startsWith('rpc:lynk') || e.startsWith('rpc:release')),
+  assert.deepEqual(h.log.filter((e) => e === 'rpc:lynk_admit_member_atomic' || e === 'rpc:release_stale_lynk_seats'),
     ['rpc:lynk_admit_member_atomic', 'rpc:release_stale_lynk_seats', 'rpc:lynk_admit_member_atomic']);
 });
 

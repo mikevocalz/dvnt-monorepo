@@ -15,6 +15,13 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 
 export const eventLynkHostKey = (eventId: number, viewerId: string) => ["event-lynk-host", viewerId, eventId] as const;
 
+type StartRequest = {
+  eventId: number;
+  expectedRoomId: string;
+  key: readonly unknown[];
+  assertCurrent: () => void;
+};
+
 export function useEventLynkHost(eventId: number, enabled: boolean) {
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
@@ -52,15 +59,20 @@ export function useEventLynkHost(eventId: number, enabled: boolean) {
     retry: 1,
   });
 
+  // useMutation hands new options to its observer in a passive effect, so a
+  // mutationFn closing over this render can run with the previous render's
+  // values. Everything the start needs travels in the variables instead.
   const start = useMutation({
-    mutationFn: (expectedRoomId: string) => {
-      assertCurrent();
-      return eventLynkApi.start(eventId, expectedRoomId);
+    mutationFn: (request: StartRequest) => {
+      request.assertCurrent();
+      return eventLynkApi.start(request.eventId, request.expectedRoomId);
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key });
+    onSettled: (_data, _error, request) => {
+      void queryClient.invalidateQueries({ queryKey: request.key });
     },
   });
+  const startRoom = (expectedRoomId: string) =>
+    start.mutateAsync({ eventId, expectedRoomId, key, assertCurrent });
 
   return {
     view: isCurrent() && !query.isError ? query.data ?? null : null,
@@ -69,7 +81,7 @@ export function useEventLynkHost(eventId: number, enabled: boolean) {
     isLive: isCurrent() && query.data?.state === "live",
     isTerminal: isCurrent() && (query.data?.state === "ended" || query.data?.state === "cancelled"),
     refetch: query.refetch,
-    start: start.mutateAsync,
+    start: startRoom,
     isStarting: start.isPending,
   };
 }

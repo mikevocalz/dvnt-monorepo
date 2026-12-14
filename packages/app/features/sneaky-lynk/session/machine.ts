@@ -2,7 +2,7 @@
  * Sneaky Lynk — room session machine.
  *
  * Transport-agnostic and platform-agnostic on purpose: it imports nothing from
- * react, react-native, @moq/*, or any SDK, so every recovery path in it can be
+ * react, react-native, or any media SDK, so every recovery path in it can be
  * exercised in a test without a device, a browser, or a live relay. That is the
  * whole point — today `ConnectionBanner` displays `peerStatus`, which is a
  * status readout, not a recovery path, and the recovery behind it can only be

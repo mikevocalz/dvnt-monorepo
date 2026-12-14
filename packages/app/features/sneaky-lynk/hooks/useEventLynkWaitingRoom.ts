@@ -8,8 +8,10 @@ export interface EventLynkWaitEvent {
   /** A ticketed event held in its Lynk room: the ticket is a seat. */
   ticketIsSeat: boolean;
   startsAt: string | null;
+  /** The room belongs to a Sneaky Lynk event (opens in the Hosts view). */
+  sneakyLynkEvent: boolean;
 }
-const NO_EVENT: EventLynkWaitEvent = { ticketIsSeat: false, startsAt: null };
+const NO_EVENT: EventLynkWaitEvent = { ticketIsSeat: false, startsAt: null, sneakyLynkEvent: false };
 
 export type EventWaitingStatus = "checking" | "waiting" | "reconnecting" | "ready" | "stopped";
 interface Options {
@@ -65,7 +67,9 @@ export function useEventLynkWaitingRoom({ roomId, enabled, onAdmitted, onRefused
         // Before the status change, so the first waiting render already has it.
         const ticketIsSeat = res.sneakyLynkEvent === true && res.ticketed === true;
         const startsAt = typeof res.startsAt === "string" ? res.startsAt : null;
-        setEvent((held) => held.ticketIsSeat === ticketIsSeat && held.startsAt === startsAt ? held : { ticketIsSeat, startsAt });
+        const sneakyLynkEvent = res.sneakyLynkEvent === true;
+        setEvent((held) => held.ticketIsSeat === ticketIsSeat && held.startsAt === startsAt && held.sneakyLynkEvent === sneakyLynkEvent
+          ? held : { ticketIsSeat, startsAt, sneakyLynkEvent });
         setStatus("waiting");
       } catch (err) {
         if (!isCurrent()) return;

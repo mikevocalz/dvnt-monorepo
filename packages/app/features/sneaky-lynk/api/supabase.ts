@@ -347,6 +347,7 @@ export const sneakyLynkApi = {
         // still refuse every join with `session_expired`, so callers that ask
         // "can anyone get in?" need this, not just the status.
         endsAt: data.ends_at || null,
+        maxParticipants: data.max_participants ?? undefined,
         host: {
           id: String(creator?.id || ""),
           username: creator?.username || "unknown",

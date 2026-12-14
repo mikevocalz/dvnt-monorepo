@@ -10,11 +10,9 @@
  * then silently does nothing (verified: build 5e13c670 still linked
  * FishjamReactNativeWebrtc dynamically).
  *
- * So we apply the same class of fix upstream react-native-moq is reported to
- * use for its problem pods: a raw CocoaPods pre_install hook overriding
- * build_type. (The installed react-native-moq package ships no Podfile or
- * docs, so that attribution is not verifiable from node_modules.) pre_install, not post_install —
- * build_type must be fixed before CocoaPods generates the pod targets.
+ * So we use a raw CocoaPods pre_install hook overriding build_type.
+ * pre_install, not post_install — build_type must be fixed before CocoaPods
+ * generates the pod targets.
  *
  * Current list:
  *  - VisionCameraBarcodeScanner: links Google MLKit's prebuilt static
@@ -25,9 +23,7 @@
  *    with -framework "jsi" in its OTHER_LDFLAGS. Every other JSI consumer
  *    (Reanimated, Screens, SVG, skia) links clean, so it's this pod, not the
  *    setup. Static-framework linkage resolves the symbols at app link.
- *    Failed identically with MoQ absent (b0a10cdf) and present (1e013b96).
- *    This entry dies with the Fishjam dependency when WS-3b lands.
- *  - RNAudioAPI: links prebuilt ffmpeg xcframeworks. CocoaPods emits
+ * *  - RNAudioAPI: links prebuilt ffmpeg xcframeworks. CocoaPods emits
  *    -framework "libavcodec"/"libavformat"/"libavutil"/"libswresample" into
  *    Pods-DVNT's OTHER_LDFLAGS but not RNAudioAPI's own, so the dynamic-
  *    framework link fails with ~90 undefined av_* symbols while the app
@@ -47,7 +43,7 @@ STATIC_FRAMEWORK_PODS = [
   'FishjamReactNativeWebrtc',
   # Consumes Google MLKit, which ships prebuilt STATIC xcframeworks
   # (GMLImage / MLKBarcode* undefined when this pod links as its own dynamic
-  # framework). Same class as upstream moq's RNAudioAPI force-static.
+  # framework).
   'VisionCameraBarcodeScanner',
   # Consumes prebuilt ffmpeg xcframeworks (libavcodec/libavformat/libavutil/
   # libswresample). CocoaPods puts their -framework flags only on the app

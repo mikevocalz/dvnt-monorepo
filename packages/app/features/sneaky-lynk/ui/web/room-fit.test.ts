@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { roomGalleryLayout } from "../guest-gallery-layout.ts";
+import { COMPACT_CLAMP, holdsClamp, REGULAR_CLAMP } from "../tile-aspect.ts";
 import { stageFloorClass } from "./room-fit.ts";
 
 const SHORT_LANDSCAPE = "[@media(max-height:500px)_and_(orientation:landscape)]";
@@ -53,7 +54,12 @@ test("a seven-person room fits landscape phones down to 320px tall without scrol
     const layout = roomGalleryLayout(stageWidth, stage, 6);
     assert.ok(layout.contentHeight + layout.footerHeight <= stage, `${viewport.name}: the gallery fits its stage`);
     assert.equal(layout.rows, 1, `${viewport.name}: guests page sideways in one row`);
-    assert.ok(layout.tileWidth >= 140, `${viewport.name}: guest tiles keep a readable width, got ${layout.tileWidth}`);
+    // Under 700 wide the stage is a phone stage, so tiles are portrait or
+    // square (spec WS-2); a short row gives square tiles that still hold a
+    // 44px control.
+    const clamp = stageWidth >= 700 ? REGULAR_CLAMP : COMPACT_CLAMP;
+    assert.ok(holdsClamp({ width: layout.tileWidth, height: layout.tileHeight }, clamp), `${viewport.name}: ${layout.tileWidth}x${layout.tileHeight} holds the stage's clamp`);
+    assert.ok(layout.tileWidth >= 44 && layout.tileHeight >= 44, `${viewport.name}: guest tiles hold a 44px control, got ${layout.tileWidth}x${layout.tileHeight}`);
     assert.ok(layout.host.height >= 64, `${viewport.name}: the host keeps a visible picture, got ${layout.host.height}`);
   }
 });

@@ -227,6 +227,7 @@ Deno.serve(async (req) => {
     // A guest has no account, so no relationship can open a hidden or
     // not-yet-published event: it reads as missing, like a private one.
     if (!ev || ev.visibility !== "public" || ev.nsfw === true || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (isSneakyLynkEvent(ev)) return err("sign_in_required", "Sign in to get tickets for this Sneaky Lynk.", 401);
     if (ev.status === "cancelled" || ev.status === "canceled") return err("event_cancelled", "This event was cancelled.");
     if (ev.status !== "active")
       return err("event_unavailable", "Tickets aren't available for this event.", 409);

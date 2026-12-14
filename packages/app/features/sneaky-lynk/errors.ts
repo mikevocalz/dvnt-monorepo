@@ -19,6 +19,9 @@
  *   "invite_only"    — private room, no invite
  *   "ROOM_APP_ONLY"  — app-only room rejected a web client before minting a
  *                      peer token (the only ENFORCED capture-protection tier)
+ *   "room_media_upgrade" — the room runs on Fishjam WebRTC and this client has
+ *                      no WebRTC conference path, so it must open the room on
+ *                      the web (video_join_room)
  */
 
 export type SneakyLynkErrorReason =
@@ -30,6 +33,8 @@ export type SneakyLynkErrorReason =
   | "unauthorized"
   /** Web client refused a peer token for an app-only room. */
   | "app_only"
+  /** The room's media runs on the web conference this build cannot join. */
+  | "on_web"
   /** Event Lynk the host has not started yet. Not an error: a waiting room. */
   | "waiting_for_host"
   /** A host tried to start a Sneaky Lynk event before its start window. */
@@ -119,6 +124,18 @@ export function classifySneakyLynkError(
       title: "This Lynk is app-only",
       body: "The host made this room app-only, so it can't be opened in a browser. Open it in the DVNT app to join.",
       ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  // The room is on Fishjam WebRTC and this build has no conference path.
+  // Retrying can never succeed, so the action opens the room in a browser.
+  if (detailReason === "room_media_upgrade") {
+    return {
+      reason: "on_web",
+      title: "This Lynk is on the web",
+      body: "It was started on the web, so this version of the app can't open it. Open it in your browser to join.",
+      ctaLabel: "Open in browser",
       rawMessage: raw,
     };
   }
@@ -218,7 +235,13 @@ export function classifySneakyLynkError(
   if (code === "forbidden") {
     let title = "You can't join this room";
     let body = "Your account doesn't have access to this Lynk right now. Check your account status or contact the host.";
-    if (detailReason === "invite_only") {
+    if (detailReason === "audio_profile_required") {
+      title = "Join with your profile";
+      body = "Audio Lynks require a verified profile. Reopen this room and choose Join Audio Lynk.";
+    } else if (detailReason === "audio_existing_alias") {
+      title = "Leave your previous session";
+      body = "Leave your previous anonymous session before joining with your profile. Your previous session won't reveal your identity.";
+    } else if (detailReason === "invite_only") {
       title = "This Lynk is invite-only";
       body = "A shared link doesn't grant access to a private room. Ask the host to invite your account.";
     } else if (detailReason === "event_ticket_required") {

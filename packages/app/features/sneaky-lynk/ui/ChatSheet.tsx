@@ -26,8 +26,7 @@ import { LegendList } from "@dvnt/app/components/list";
 import { SheetHeader } from "@dvnt/app/components/ui/sheet-header";
 import { CommentComposerFooter } from "@dvnt/app/features/comments";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
-import { TrueSheet as TrueSheetComponent, type TrueSheet as TrueSheetType } from "@lodev09/react-native-true-sheet";
-const TrueSheet = TrueSheetComponent as unknown as React.ComponentType<any>;
+import { TrueSheet } from "@lodev09/react-native-true-sheet";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -452,7 +451,7 @@ export function ChatSheet({
   participants = [],
   enabled = true,
 }: ChatSheetProps) {
-  const sheetRef = useRef<React.ComponentRef<typeof TrueSheetComponent>>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof TrueSheet>>(null);
   const inputRef = useRef<TextInput>(null);
   const listRef = useRef<any>(null);
 
@@ -688,7 +687,7 @@ export function ChatSheet({
 
   return (
     <TrueSheet
-      ref={sheetRef as any}
+      ref={sheetRef}
       detents={[0.72, 0.92]}
       cornerRadius={24}
       grabber
@@ -701,7 +700,7 @@ export function ChatSheet({
         } as any
       }
       backgroundColor={SHEET_BG}
-      onDismiss={onClose}
+      onDidDismiss={onClose}
       header={
         <View>
         {chatError ? <Text accessibilityRole="alert" style={{ color: "#FC253A", padding: 12 }}>{chatError}</Text> : null}
