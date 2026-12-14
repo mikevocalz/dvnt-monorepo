@@ -81,6 +81,9 @@ on:
       - 'scripts/test-lynk-media-setup.cjs'
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
+      - 'scripts/test-lynk-rtc-ingress-sdk.cjs'
+      - 'apps/mobile/supabase/functions/video_refresh_token/**'
+      - 'apps/mobile/eas.json'
       - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
       - 'infra/lynk-rtc-ingress/**'
       - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
@@ -187,6 +190,9 @@ on:
       - 'scripts/test-lynk-media-setup.cjs'
       - 'scripts/test-lynk-fishjam-web.cjs'
       - 'scripts/test-lynk-fishjam-handshake.cjs'
+      - 'scripts/test-lynk-rtc-ingress-sdk.cjs'
+      - 'apps/mobile/supabase/functions/video_refresh_token/**'
+      - 'apps/mobile/eas.json'
       - 'apps/mobile/supabase/migrations/*lynk_rtc_*.sql'
       - 'infra/lynk-rtc-ingress/**'
       - 'apps/mobile/supabase/functions/process-event-lynk-lifecycle/**'
@@ -232,6 +238,8 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/lynk-tests" --no-package-lock --no-save typescript@5.9.3 esbuild@0.25.11 jsdom@26.1.0 happy-dom@20.10.3 lucide-react@0.468.0 react@19.2.3 react-dom@19.2.3 @fishjam-cloud/react-client@0.31.0 @dvnt/fishjam-web-sdk@npm:@fishjam-cloud/react-client@0.31.0 zod@3.22.4 @electric-sql/pglite@0.3.14 zustand@5.0.14 @tanstack/react-query@5.99.0 @tanstack/react-virtual@3.14.2
       - name: Apply the production Fishjam device patch to the fixture SDK
         run: patch --batch --forward -d "$RUNNER_TEMP/lynk-tests/node_modules/@dvnt/fishjam-web-sdk" -p1 < pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch
+      - name: Install the Fishjam React client the app's react-native-client 0.29.0 wraps
+        run: npm install --legacy-peer-deps --prefix "$RUNNER_TEMP/lynk-rn-sdk" --no-package-lock --no-save @fishjam-cloud/react-client@0.29.0 react@19.2.3
       - name: Install isolated released MoQ SDK (separate Zod 4 peer graph)
         run: npm install --legacy-peer-deps --prefix "$RUNNER_TEMP/lynk-sdk" --no-package-lock --no-save @moq/net@0.4.3 @moq/qmux@0.3.3 @moq/publish@0.5.2 @moq/signals@0.2.5 @zod/mini@4.5.0 zod@4.5.0 react@19.2.3 ws@8.18.3
       - name: Apply production MoQ setup patch to the isolated fixture SDK
@@ -240,6 +248,7 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/lynk-tests/node_modules
           LYNK_SDK_DEPS: ${{ runner.temp }}/lynk-sdk/node_modules
+          LYNK_RN_SDK_DEPS: ${{ runner.temp }}/lynk-rn-sdk/node_modules
         run: |
           node --test packages/app/features/sneaky-lynk/*.test.ts packages/app/features/sneaky-lynk/api/*.test.ts packages/app/features/sneaky-lynk/hooks/*.test.ts packages/app/features/sneaky-lynk/session/*.test.ts packages/app/features/sneaky-lynk/ui/*.test.ts packages/app/features/sneaky-lynk/ui/web/*.test.ts packages/app/lib/video/*.test.ts packages/app/lib/events/event-lynk.test.ts packages/app/features/video/room-lifecycle.test.ts packages/app/features/video/stores/*.test.ts packages/app/lib/lynk/*.test.ts packages/ui/src/video/moqPlayerHtml.test.ts packages/app/lib/lynk/genesis-room-admission.fixture.ts packages/app/lib/subscription/*.test.ts apps/mobile/supabase/functions/video_create_room/subscription.test.cjs apps/mobile/supabase/functions/video_end_room/index.test.cjs apps/mobile/supabase/functions/video_change_role/index.test.cjs apps/mobile/supabase/functions/lynk_audio_stage/index.test.cjs apps/mobile/supabase/functions/video_leave_room/index.test.cjs apps/mobile/supabase/functions/_shared/lynk-moq-access.test.cjs apps/mobile/supabase/functions/_shared/adult-gate-personas.test.cjs
           node --test apps/mobile/supabase/functions/video_list_rooms/index.test.cjs apps/mobile/supabase/functions/_shared/read-all-rows.test.cjs apps/mobile/supabase/functions/_shared/event-access.test.cjs
@@ -259,7 +268,7 @@ jobs:
           node scripts/test-lynk-native-auth-callbacks.cjs
           node scripts/test-lynk-web-routes.cjs
           node scripts/test-lynk-room-auth-return-dom.cjs
-          node --test scripts/test-event-lynk-terminal-start.cjs scripts/test-event-lynk-admission-window.cjs apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-room/lifecycle-sql.test.cjs apps/mobile/supabase/functions/video_join_room/conference.test.cjs apps/mobile/supabase/functions/video_join_room/event-host.test.cjs apps/mobile/supabase/functions/lynk-cohost-invite/event-access.test.cjs
+          node --test scripts/test-event-lynk-terminal-start.cjs scripts/test-event-lynk-admission-window.cjs apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-room/lifecycle-sql.test.cjs apps/mobile/supabase/functions/video_join_room/conference.test.cjs apps/mobile/supabase/functions/video_refresh_token/index.test.cjs apps/mobile/supabase/functions/video_join_room/event-host.test.cjs apps/mobile/supabase/functions/lynk-cohost-invite/event-access.test.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
           node scripts/test-event-lynk-lobby-presentation.cjs
@@ -285,6 +294,7 @@ jobs:
           node scripts/test-lynk-fishjam-web.cjs
           node scripts/test-lynk-fishjam-handshake.cjs
           node scripts/test-lynk-fishjam-handshake.cjs --wire
+          node scripts/test-lynk-rtc-ingress-sdk.cjs
           LYNK_PGLITE_MODULE="$NODE_PATH/@electric-sql/pglite/dist/index.js" node --test apps/mobile/supabase/functions/_shared/lynk-rtc-media.test.mjs
           node --test infra/lynk-rtc-ingress/worker.test.mjs
           node --test apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
