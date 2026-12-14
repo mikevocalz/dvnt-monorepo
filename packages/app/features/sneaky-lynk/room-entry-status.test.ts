@@ -235,7 +235,7 @@ function joinRoomHandler(roomRow: Record<string, unknown>) {
   return {
     calls,
     join: async () => (await handler(new Request("http://fixture/video_join_room", { method: "POST",
-      headers: { Authorization: "Bearer fixture" }, body: JSON.stringify({ roomId: roomRow.uuid }) }))).json(),
+      headers: { Authorization: "Bearer fixture" }, body: JSON.stringify({ roomId: roomRow.uuid, mediaTransportVersion: 1 }) }))).json(),
   };
 }
 
@@ -244,7 +244,7 @@ test("an expired open snapshot offers prejoin only; video_join_room refuses expi
   const expired = { ...openRoom, isLive: false, endsAt: "2026-10-16T01:36:00Z" };
   assert.equal(getRoomEntryStatus(expired), "prejoin");
 
-  const room = { id: 7, uuid: "00000000-0000-4000-8000-000000000007", created_by: "host", status: "open", room_kind: "lynk", is_public: true };
+  const room = { id: 7, uuid: "00000000-0000-4000-8000-000000000007", created_by: "host", status: "open", room_kind: "lynk", is_public: true, media_transport: "fishjam-webrtc" };
   const past = joinRoomHandler({ ...room, ends_at: new Date(Date.now() - 60_000).toISOString() });
   const refused = await past.join();
   assert.equal(refused.ok, false);

@@ -13,7 +13,7 @@ Until December 2026 a Sneaky Lynk could run on one of two transports:
 
 ## Decision
 
-Every Sneaky Lynk and Sneaky Lynk event room runs on the Fishjam conference, on iOS, Android and web. 1:1 calls keep their own Fishjam path. The Lynk Live route (`/lynk/[roomId]`) is out of scope (open item D) and keeps MoQ.
+Every Sneaky Lynk and Sneaky Lynk event room runs on the Fishjam conference, on iOS, Android and web. 1:1 calls keep their own Fishjam path. The Lynk Live route (`/lynk/[roomId]`) was out of scope at first (open item D); it was deleted with the rest of MoQ on 2026-12-14 (see the update below).
 
 - The app uses `@fishjam-cloud/react-native-client` 0.29.0 (already shipped for calls); the web keeps `@fishjam-cloud/react-client` 0.31.0. Their signalling code is byte-identical apart from a version label (WS-0 baseline, `00-baseline.md` section b: the two `ts-client` builds differ only in a version string).
 - `video_create_room` creates every Lynk as `fishjam-webrtc`; the check `lynk_rtc_lynk_only` allows it for any Lynk and never for a call.
@@ -36,7 +36,7 @@ Each piece was checked for importers outside Sneaky Lynk first (`git grep`, list
 | The web canvas tile and its Rotate control (`ui/web/room-stage.tsx`) | Conference video is a `<video>` element |
 | The per-join Fishjam room and peer that `video_join_room` created for MoQ rooms | Nothing read them. Two simultaneous first joins each created a Fishjam room and the second overwrote `video_rooms.fishjam_room_id`, leaking the first (found by WS-3). A MoQ room is now admitted with no Fishjam work, for the Lynk Live route |
 
-Kept, because the Lynk Live route still imports them (open item D): `react-native-moq`, the `@moq/*` packages and their pnpm patches, `lib/lynk/useLynkBroadcast.*`, `lib/lynk/useLynkViewer.*`, `lib/lynk/useMoqToken.ts` and its helpers, the `lynk-moq-token` edge function and `_shared/lynk-moq-access.ts`.
+Kept at first, because the Lynk Live route still imported them (open item D): `react-native-moq`, the `@moq/*` packages and their pnpm patches, `lib/lynk/useLynkBroadcast.*`, `lib/lynk/useLynkViewer.*`, `lib/lynk/useMoqToken.ts` and its helpers, the `lynk-moq-token` edge function and `_shared/lynk-moq-access.ts`. All of them went on 2026-12-14.
 
 ## Consequences
 
@@ -53,3 +53,16 @@ Kept, because the Lynk Live route still imports them (open item D): `react-nativ
 
 - MoQ everywhere (the plan in the audit, Dec 9 morning): rejected by Mike the same day because MoQ had not been reliable in rooms, and web MoQ needed canvas decoding, a Rotate control and a second rendition.
 - Keep both transports and pick per room: leaves two media stacks, two tile renderers and two failure models in every client, which is what produced the split rooms.
+
+## Update 2026-12-14: MoQ removed (open item D closed)
+
+Production had no open MoQ Sneaky Lynk (`select media_transport, status, room_kind, count(*) from video_rooms group by 1,2,3` on 2026-12-14: every `moq` Lynk row is `ended`; the only open `moq` rows are `call` rows, which never read the column). Nothing linked to `/lynk/[roomId]`. So the Lynk Live route and every MoQ piece were deleted:
+
+- Routes: `apps/mobile/app/(protected)/lynk/[roomId].tsx`, `apps/web/src/app/(frontend)/feed/lynk/[roomId]/page.tsx`, `packages/app/features/screens/(protected)/lynk/[roomId]/*`.
+- Packages: `react-native-moq`, `@moq/net`, `@moq/publish`, `@moq/signals`, `@moq/watch`, `@zod/mini`, their pnpm patches, the MoQ pod and the moq-kit Swift packages in the iOS project, and the `with-dedupe-xcframework-signatures` config plugin that existed only for the MoqFFI xcframework.
+- Client code: `useLynkBroadcast.*`, `useLynkViewer.*`, `useMoqToken`, `useNativeMoqSession`, `useMoqRelayAuthorization`, the relay-authorization, token-session and signals helpers, the web capture source, `moqPlayerHtml` and the `MoqViewerSource`/`moqViewer`/`canvasRef` props of `VideoTile`, and the web `react-native-moq` shim.
+- Server: the `lynk-moq-token` and `lynk-livestream-token` functions and `_shared/lynk-moq-access.ts`. `video_join_room` answers every MoQ room with `room_ended` before any seat, whatever the client version. `video_list_rooms` no longer lists MoQ rooms and reports `fishjam-webrtc` for every room.
+- Build and CI: the web build's MoQ orientation-patch check (`scripts/lynk-orientation-build.cjs`), the MoQ orientation probe workflow and the MoQ SDK fixture tests. The local-telemetry test from that workflow moved to `local-web-verification.yml`.
+
+`video_rooms.media_transport` keeps its `moq` value and default for existing rows and for calls; the column is not migrated. `useFrameworks: "dynamic"` and Android `minSdkVersion: 30`, both adopted for the MoQ native client, stay until a build without them is verified.
+

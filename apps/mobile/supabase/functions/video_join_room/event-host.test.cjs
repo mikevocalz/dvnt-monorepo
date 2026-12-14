@@ -15,7 +15,7 @@ vm.runInNewContext(transpile(path.join(__dirname, '../_shared/lynk-seat-recovery
 function fixture({ role = 'editor', accepted = true, standing = 'refused', userId = 'event-editor', hostReadFails = false, eventDenied = false } = {}) {
   const calls = [];
   let handler;
-  const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open', room_kind: 'lynk', is_public: false };
+  const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open', room_kind: 'lynk', is_public: false, media_transport: 'fishjam-webrtc', fishjam_room_id: 'provider-room' };
   const db = {
     rpc: async name => {
       calls.push(name);
@@ -61,7 +61,7 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
     },
   });
   return { calls, run: async () => (await handler(new Request('http://fixture', { method: 'POST',
-    headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: room.uuid }) }))).json() };
+    headers: { Authorization: 'Bearer fixture' }, body: JSON.stringify({ roomId: room.uuid, mediaTransportVersion: 1 }) }))).json() };
 }
 
 test('accepted event hosts cannot bypass creator suspension through a direct room link', async () => {

@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-11-08T12:00:00.000Z');
 const iso = (offset = 0) => new Date(NOW + offset).toISOString();
 const HOUR = 3600000;
 const room = (id = 1, extra = {}) => ({ id, uuid: `room-${id}`, room_kind: 'lynk', status: 'open',
-  is_public: true, created_by: 'host', created_at: iso(-HOUR), ends_at: null, participant_count: 500, ...extra });
+  media_transport: 'fishjam-webrtc', is_public: true, created_by: 'host', created_at: iso(-HOUR), ends_at: null, participant_count: 500, ...extra });
 const member = (id = 1, extra = {}) => ({ id, room_id: 1, user_id: 'host', role: 'host', status: 'active',
   joined_at: iso(-60000), last_seen_at: iso(-10000), left_at: null, ...extra });
 const event = (id = 1, extra = {}) => ({ id, host_id: 'event-host', lynk_room_id: `room-${id}`,
@@ -421,11 +421,12 @@ test('a Sneaky Lynk event that is private, hidden, unpublished, cancelled or not
   }
 });
 
-test('every listed room names its media transport so a client can tell which ones it can join', async () => {
+test('a room on the retired MoQ transport is never listed, live or recent', async () => {
+  const ended = { status: 'ended', ended_at: iso(-HOUR) };
   const rows = await list(fixture({ tables: {
-    video_rooms: [room(1), room(2, { media_transport: 'fishjam-webrtc' }), room(3, { media_transport: 'moq' })],
-    video_room_members: [member(1), member(2, { room_id: 2 }), member(3, { room_id: 3 })],
+    video_rooms: [room(1), room(2, { media_transport: 'moq' }), room(3, { media_transport: 'moq', ...ended }), room(4, ended)],
+    video_room_members: [member(1), member(2, { room_id: 2 }), member(3, { room_id: 3 }), member(4, { room_id: 4 })],
   } }));
-  const byId = Object.fromEntries(rows.map((row) => [row.id, row.mediaTransport]));
-  assert.deepEqual(byId, { 'room-1': 'moq', 'room-2': 'fishjam-webrtc', 'room-3': 'moq' });
+  assert.deepEqual(rows.map((row) => [row.id, row.mediaTransport]).sort(),
+    [['room-1', 'fishjam-webrtc'], ['room-4', 'fishjam-webrtc']]);
 });

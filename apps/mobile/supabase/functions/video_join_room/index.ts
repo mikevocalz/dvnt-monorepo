@@ -430,9 +430,9 @@ Deno.serve(async (req) => {
       if (useRtc && mediaTransportVersion !== 1) {
         return errorResponse("conflict", "Update DVNT to join this Lynk", { reason: "room_media_upgrade" });
       }
-      // Sneaky Lynk clients (version 1) run the conference only. A Lynk still
-      // on MoQ predates the switch and is treated as over for them.
-      if (!useRtc && mediaTransportVersion === 1) {
+      // Every Lynk runs on the Fishjam conference (docs/adr/005). A room still
+      // marked with the retired MoQ transport has no media path, so it is over.
+      if (!useRtc) {
         return errorResponse("conflict", "This Lynk has ended", { reason: "room_ended" });
       }
 
@@ -505,106 +505,36 @@ Deno.serve(async (req) => {
       anonLabel = anonymous ? normalizeAnonLabel(admittedMember.anonLabel) : null;
     }
 
-    if (useRtc) {
-      if (isCall || !isLynkRtcPublisher(memberRole)) {
-        return errorResponse("forbidden", "This room does not grant publishing access");
-      }
-      const lookup = anonymous ? null : await supabase.from("users")
-        .select("username, avatar:avatar_id(url)").eq("auth_id", userId).maybeSingle();
-      const profile = lookup?.data;
-      const profileAvatar = Array.isArray(profile?.avatar) ? profile.avatar[0] : profile?.avatar;
-      const grant = await provisionLynkRtc({
-        baseUrl: fishjamBaseUrl,
-        apiKey: fishjamApiKey,
-        rpc: (name, args) => supabase.rpc(name, args).abortSignal(AbortSignal.timeout(4_000)),
-        roomId: roomId,
-        userId,
-        maxParticipants: room.max_participants,
-        stillVerified: async () => {
-          const currentSession = await verifySessionDetailed(supabase, req);
-          if (!currentSession.ok || currentSession.userId !== userId) return false;
-          if ((await resolveVerifiedAdmission(supabase, userId)).state === "blocked") return false;
-          return !["host", "co-host"].includes(memberRole) ||
-            (await resolveCreatorStanding(supabase, userId)).state !== "refused";
-        },
-      });
-      if (!grant.ok) {
-        if (grant.reason === "forbidden") return errorResponse("forbidden", "Room access changed");
-        return errorResponse("conflict", "Video is not ready. Try joining again.", {
-          reason: grant.reason === "pending" ? "room_media_pending" : "media_unavailable",
-        });
-      }
-      // The host joining an event's room starts the event, as on the MoQ path
-      // below. Runs only after the grant exists; a failure never costs the seat.
-      if (eventAccess.event && isEventHost) {
-        try {
-          const started = await startEventLynk(supabase, eventAccess.event, userId);
-          if (!started.ok) {
-            console.warn(`[video_join_room] host join did not start event ${eventAccess.event.id}: ${started.reason}`);
-          }
-        } catch (startErr) {
-          console.error("[video_join_room] host join start failed:", (startErr as Error).message);
-        }
-      }
-      return jsonResponse({
-        ok: true,
-        data: {
-          room: {
-            id: room.uuid || room.id,
-            internalId: room.id,
-            title: room.title,
-            sweetSpicyMode: room.sweet_spicy_mode || "sweet",
-            appOnly: false,
-            endsAt: room.ends_at ?? null,
-            fishjamRoomId: grant.roomId,
-            fishjamAppId,
-            hasVideo: room.has_video === true,
-            isPublic: room.is_public === true,
-            topic: room.topic || "",
-            description: room.description || "",
-            mediaTransport: LYNK_RTC_TRANSPORT,
-          },
-          token: grant.token,
-          peer: { id: grant.peerId, role: grant.role },
-          user: {
-            id: userId,
-            username: anonymous ? anonLabel : profile?.username ?? "Guest",
-            displayName: anonymous ? anonLabel : profile?.username ?? "Guest",
-            avatar: anonymous ? null : profileAvatar?.url ?? null,
-            isAnonymous: anonymous,
-            anonLabel,
-          },
-          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-        },
-      });
+    if (isCall || !isLynkRtcPublisher(memberRole)) {
+      return errorResponse("forbidden", "This room does not grant publishing access");
     }
-
-    // A MoQ Lynk. Sneaky Lynk clients run the conference only, so these rooms
-    // are refused to them above; what remains is admission for the Lynk Live
-    // route (/lynk/[roomId], open item D), whose media is MoQ and needs no
-    // Fishjam room. The per-join Fishjam room and peer this path used to
-    // create are gone: nothing read them, and two simultaneous first joins
-    // each created a room and overwrote video_rooms.fishjam_room_id.
-    let joinerProfile: { username?: string | null; avatar?: string | null } = {};
-    if (!(anonymous && anonLabel)) {
-      const { data: profile } = await supabase
-        .from("users")
-        .select("username, avatar:avatar_id(url)")
-        .eq("auth_id", userId)
-        .single();
-      const avatar = Array.isArray(profile?.avatar) ? profile.avatar[0] : profile?.avatar;
-      joinerProfile = { username: profile?.username ?? null, avatar: avatar?.url ?? null };
-    }
-
-    await supabase.from("video_room_events").insert({
-      room_id: internalRoomId,
-      type: "member_joined",
-      actor_id: userId,
-      payload: { role: memberRole },
+    const lookup = anonymous ? null : await supabase.from("users")
+      .select("username, avatar:avatar_id(url)").eq("auth_id", userId).maybeSingle();
+    const profile = lookup?.data;
+    const profileAvatar = Array.isArray(profile?.avatar) ? profile.avatar[0] : profile?.avatar;
+    const grant = await provisionLynkRtc({
+      baseUrl: fishjamBaseUrl,
+      apiKey: fishjamApiKey,
+      rpc: (name, args) => supabase.rpc(name, args).abortSignal(AbortSignal.timeout(4_000)),
+      roomId: roomId,
+      userId,
+      maxParticipants: room.max_participants,
+      stillVerified: async () => {
+        const currentSession = await verifySessionDetailed(supabase, req);
+        if (!currentSession.ok || currentSession.userId !== userId) return false;
+        if ((await resolveVerifiedAdmission(supabase, userId)).state === "blocked") return false;
+        return !["host", "co-host"].includes(memberRole) ||
+          (await resolveCreatorStanding(supabase, userId)).state !== "refused";
+      },
     });
-
-    // A host joining their own event room starts it. Runs after admission;
-    // a failure here is logged and never costs the host a seat.
+    if (!grant.ok) {
+      if (grant.reason === "forbidden") return errorResponse("forbidden", "Room access changed");
+      return errorResponse("conflict", "Video is not ready. Try joining again.", {
+        reason: grant.reason === "pending" ? "room_media_pending" : "media_unavailable",
+      });
+    }
+    // The host joining an event's room starts the event. Runs only after the
+    // grant exists; a failure never costs the seat.
     if (eventAccess.event && isEventHost) {
       try {
         const started = await startEventLynk(supabase, eventAccess.event, userId);
@@ -615,8 +545,6 @@ Deno.serve(async (req) => {
         console.error("[video_join_room] host join start failed:", (startErr as Error).message);
       }
     }
-
-    const label = anonymous && anonLabel ? anonLabel : joinerProfile.username ?? null;
     return jsonResponse({
       ok: true,
       data: {
@@ -625,19 +553,27 @@ Deno.serve(async (req) => {
           internalId: room.id,
           title: room.title,
           sweetSpicyMode: room.sweet_spicy_mode || "sweet",
-          appOnly: room.app_only === true,
+          appOnly: false,
           endsAt: room.ends_at ?? null,
-          mediaTransport: "moq",
+          fishjamRoomId: grant.roomId,
+          fishjamAppId,
+          hasVideo: room.has_video === true,
+          isPublic: room.is_public === true,
+          topic: room.topic || "",
+          description: room.description || "",
+          mediaTransport: LYNK_RTC_TRANSPORT,
         },
-        peer: { role: memberRole },
+        token: grant.token,
+        peer: { id: grant.peerId, role: grant.role },
         user: {
           id: userId,
-          username: label,
-          displayName: label,
-          avatar: anonymous && anonLabel ? null : joinerProfile.avatar ?? null,
-          isAnonymous: !!(anonymous && anonLabel),
-          anonLabel: anonymous && anonLabel ? anonLabel : null,
+          username: anonymous ? anonLabel : profile?.username ?? "Guest",
+          displayName: anonymous ? anonLabel : profile?.username ?? "Guest",
+          avatar: anonymous ? null : profileAvatar?.url ?? null,
+          isAnonymous: anonymous,
+          anonLabel,
         },
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       },
     });
   } catch (err) {

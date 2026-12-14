@@ -82,7 +82,7 @@ async function mountRoomStage() {
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     plugins: [{ name: "native-stage-boundaries", setup(build: any) {
       build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path }: any) => ({ path: reactPath(path), external: true }));
-      build.onResolve({ filter: /^(react-native|react-native-safe-area-context|react-native-moq|lucide-react-native|\.\/VideoGrid)$/ }, ({ path }: any) => ({ path, namespace: "boundary" }));
+      build.onResolve({ filter: /^(react-native|react-native-safe-area-context|lucide-react-native|\.\/VideoGrid)$/ }, ({ path }: any) => ({ path, namespace: "boundary" }));
       build.onLoad({ filter: /.*/, namespace: "boundary" }, ({ path }: any) => ({ loader: "jsx", contents: {
         "react-native": `
           import React from 'react';
@@ -96,7 +96,6 @@ async function mountRoomStage() {
           export const AccessibilityInfo = { announceForAccessibility() {} };
           export const useWindowDimensions = () => ({ width: 390, height: 844 });`,
         "react-native-safe-area-context": "export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });",
-        "react-native-moq": "export const useVideoPlayer = () => { throw new Error('cameras are off in this fixture'); };",
         "lucide-react-native": "export const Users = () => null;",
         "./VideoGrid": `
           import React from 'react';

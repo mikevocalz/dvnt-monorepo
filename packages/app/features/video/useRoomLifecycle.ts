@@ -12,7 +12,7 @@ export interface UseRoomLifecycleOptions {
   enabled: boolean;
   /** Stop all local publishing/subscribing, release capture, and exit the room. */
   onEnded: () => void;
-  /** MoQ reconnect is another opportunity to recover a missed room-row event. */
+  /** A media reconnect is another opportunity to recover a missed room-row event. */
   connectionStatus?: string;
 }
 

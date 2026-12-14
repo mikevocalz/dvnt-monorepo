@@ -6,8 +6,8 @@ export type RoomStatus = "open" | "ended";
 /**
  * Mirrors the DB check constraint (20260317_video_host_controls.sql):
  * host | co-host | moderator | speaker | participant. `speaker` was missing
- * here while both the DB and `lynk-moq-token`'s PUBLISH_ROLES used it, so a
- * speaker typed as a non-publisher on the client.
+ * here while the DB allowed it, so a speaker typed as a non-publisher on the
+ * client.
  */
 export type MemberRole =
   | "host"
@@ -91,8 +91,8 @@ export interface JoinRoomResponse {
      *  displays this; video_join_room is what actually enforces it. */
     endsAt?: string | null;
     fishjamRoomId: string;
-    /** "fishjam-webrtc" for a Sneaky Lynk; "moq" only for the Lynk Live route. */
-    mediaTransport?: "moq" | "fishjam-webrtc";
+    /** Every Lynk runs on the Fishjam conference (docs/adr/005). */
+    mediaTransport?: "fishjam-webrtc";
     /** Fishjam app the peer token belongs to (conference rooms). */
     fishjamAppId?: string;
   };

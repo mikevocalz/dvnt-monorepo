@@ -7,9 +7,7 @@
  * server granted it to.
  *
  * `peerIdForMember` is the room's stable, path-safe id for a member. Speaking
- * presence (`lib/lynk/speaking-presence.ts`) and the web room key on it. It
- * also still mirrors `peerIdFor` in `lynk-moq-token`, which the Lynk Live route
- * uses (open item D); change both together.
+ * presence (`lib/lynk/speaking-presence.ts`) and the web room key on it.
  */
 
 import type { MemberRole, Participant, RoomMember } from "./types";

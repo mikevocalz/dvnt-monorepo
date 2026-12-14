@@ -54,21 +54,22 @@ for (const rel of CALL_STACK) {
 }
 console.log(`1. OK — ${CALL_STACK.length} call-stack files are free of the Lynk room model`);
 
-// --- 2. Calls stay on Fishjam ------------------------------------------------
-// MoQ is the Sneaky Lynk room transport (docs/lynk-moq-fit.md §6.1-R). Personal
-// calls stay on the Fishjam SFU: a 1:1 or 1-to-4 call is interactive and
-// mediated, not a broadcast fan-out.
-for (const rel of CALL_STACK) {
-  const src = strip(read(rel));
-  assert.ok(
-    !/@moq\/|react-native-moq/.test(src),
-    `${rel} imports a MoQ client. Calls are Fishjam; MoQ is the Lynk room transport.`,
-  );
-}
+// --- 2. Calls and Lynks stay on Fishjam --------------------------------------
+// Every Lynk runs on the Fishjam conference and personal calls on Fishjam too
+// (docs/adr/005). The MoQ clients were removed; no source file may import one.
 const callHook = strip(read("packages/app/lib/hooks/use-video-call.ts"));
 assert.match(callHook, /callRoomsApi/, "the call hook must use callRoomsApi (call_create / call_join)");
 assert.match(callHook, /resolveFishjamAppId/, "calls must resolve a Fishjam app id");
-console.log("2. OK — calls are Fishjam, and carry no MoQ client");
+const sources = execFileSync(
+  "git",
+  ["ls-files", "--", "packages/*.ts", "packages/*.tsx", "apps/web/src/*.ts", "apps/web/src/*.tsx", "apps/mobile/*.ts", "apps/mobile/*.tsx"],
+  { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+).trim().split("\n").filter((rel) => rel && existsSync(join(root, rel)));
+assert.ok(sources.length > 100, `scanned only ${sources.length} source files — the scan drifted`);
+const moqImport = /\bfrom\s*["'](?:@moq\/[^"']*|react-native-moq)["']|\bimport\(\s*["'](?:@moq\/[^"']*|react-native-moq)["']/;
+const moqUsers = sources.filter((rel) => moqImport.test(strip(read(rel))));
+assert.deepStrictEqual(moqUsers, [], "these files import a MoQ client; Lynks and calls are Fishjam only");
+console.log(`2. OK — calls are Fishjam, and none of ${sources.length} source files imports a MoQ client`);
 
 // --- 3. Every call entry point targets the call route ------------------------
 // Not the Lynk route, and not the (video) alias that redirects into it.
@@ -118,7 +119,7 @@ console.log(`4. OK — table covers ${declaredStates.length} states and all ${ev
 const imports = [...strip(machine).matchAll(/^\s*import\s[^;]*?from\s*["']([^"']+)["']/gm)].map(
   (m) => m[1],
 );
-const forbidden = /^(react|react-native|@moq\/|react-native-moq|@fishjam-cloud|expo-|@dvnt\/app)/;
+const forbidden = /^(react|react-native|@fishjam-cloud|expo-|@dvnt\/app)/;
 const leaked = imports.filter((spec) => forbidden.test(spec));
 assert.deepStrictEqual(
   leaked,

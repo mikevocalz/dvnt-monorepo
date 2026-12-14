@@ -90,7 +90,8 @@ export interface RoomEvent {
   createdAt: string;
 }
 
-export type LynkMediaTransport = "moq" | "fishjam-webrtc";
+/** Every Lynk runs on the Fishjam conference (docs/adr/005). */
+export type LynkMediaTransport = "fishjam-webrtc";
 
 export interface JoinRoomResponse {
   room: {

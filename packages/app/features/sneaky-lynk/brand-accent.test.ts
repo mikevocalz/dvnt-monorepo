@@ -18,7 +18,6 @@ const lynkSurface = [
   "features/sneaky-lynk",
   "lib/lynk",
   "features/routes/screens/(protected)/sneaky-lynk",
-  "features/screens/(protected)/lynk",
 ];
 const retiredAccent = /#3FDCFF|rgba\(\s*63\s*,\s*220\s*,\s*255/i;
 

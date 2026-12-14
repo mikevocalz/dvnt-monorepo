@@ -173,9 +173,6 @@ const boundaries = new Map([
   // are adapted, so the table and row it writes are what the test observes.
   ['report-supabase', `import {f} from 'fixture';export const supabase={from:table=>({insert:async row=>{f.reports.push({table,row});if(f.reportMode==='hold')await new Promise(resolve=>{f.releaseReport=resolve});return {error:f.reportMode==='fail'?{message:'SECRET report failure'}:null}}})};`],
   ['report-auth', `import {f,localUser} from 'fixture';export const getCurrentUserAuthId=async()=>f.reportMode==='signed-out'?null:localUser.authId;`],
-  // Native geometry fixtures intentionally have no broadcasts. Playback is
-  // tested separately by test-lynk-native-playback-ownership.cjs.
-  ['react-native-moq', `export function useVideoPlayer(){throw new Error('Native playback is outside this geometry adapter');}`],
   ['native-media-tile', `
     import {useEffect} from 'react';import {View,Text} from 'react-native';import {f} from 'fixture';
     export function VideoTile({participant,tileWidth,tileHeight}) {

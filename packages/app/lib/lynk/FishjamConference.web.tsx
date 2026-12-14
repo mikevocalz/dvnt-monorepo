@@ -5,7 +5,6 @@
 import { FishjamClient, FishjamProvider, useConnection, usePeers, useVAD, Variant, type PeerId } from "@dvnt/fishjam-web-sdk";
 import { decodeQualityPlan, variantForPeer } from "../../features/sneaky-lynk/ui/web/stage-wiring";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { UseLynkBroadcastResult } from "./useLynkBroadcast.web";
 import type { AudioOutputRouter } from "./audio-output-router";
 import type { LynkState } from "./lynkState";
 import { configuredLynkRtcIngress, lynkConnectBase } from "./rtc-ingress";
@@ -17,7 +16,32 @@ export type ConferenceGrant = {
   token: string;
 };
 export type ConferenceStreams = ReadonlyMap<string, { video: MediaStream | null; audio: MediaStream | null }>;
-export interface ConferenceMedia extends UseLynkBroadcastResult {
+export interface ConferenceMedia {
+  state: LynkState;
+  error: string | null;
+  isLive: boolean;
+  cameraEnabled: boolean;
+  micEnabled: boolean;
+  /** Recoverable local capture failures; never a reason to tear down reception. */
+  cameraError: string | null;
+  microphoneError: string | null;
+  captureError: string | null;
+  /** Usable capture, separate from the user's camera intent. */
+  cameraActive: boolean;
+  /** Usable microphone track, not merely an unmuted intent. */
+  microphoneActive: boolean;
+  /** Local camera preview for the user's own tile. */
+  localStream: MediaStream | null;
+  localAudioStream: MediaStream | null;
+  /** Hands the local preview to capture. The conference needs none, so this returns a no-op unregister. */
+  registerLocalPresentation: (track: MediaStreamTrack, preview: HTMLVideoElement) => () => void;
+  goLive: () => Promise<void>;
+  end: () => void;
+  /** Explicit retry of failed devices only, preserving current media intent. */
+  retryCapture: () => void;
+  retryMedia: () => void;
+  setCameraEnabled: (on: boolean) => void;
+  setMicEnabled: (on: boolean) => void;
   remote: ConferenceStreams;
   /** Immediately stop microphone capture for a moderator lock, retaining
    * the participant's own mic choice. Only lifting the lock can resume it. */
@@ -31,8 +55,8 @@ const reconnect = { maxAttempts: 2, initialDelay: 600, delay: 1200, addTracksOnR
 export const pendingConference: ConferenceMedia = {
   state: "connecting", error: null, isLive: false, cameraEnabled: false, micEnabled: false,
   cameraError: null, microphoneError: null, captureError: null, cameraActive: false, microphoneActive: false,
-  localStream: null, localAudioStream: null, coPublishers: [], remote: new Map(), viewerCount: 0,
-  goLive: noopAsync, end: noop, retryCapture: noop, retryMedia: noop, attachCanvas: noop,
+  localStream: null, localAudioStream: null, remote: new Map(),
+  goLive: noopAsync, end: noop, retryCapture: noop, retryMedia: noop,
   registerLocalPresentation: () => noop, setCameraEnabled: noop, setMicEnabled: noop, pauseMicForHost: noop,
 };
 

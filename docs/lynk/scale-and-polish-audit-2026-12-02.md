@@ -213,9 +213,9 @@ The live run needs things only the owner can provide.
 3. The host on a plan with at least 7 seats (free is 5 seats and 5 minutes).
 4. MoQ relay and Fishjam credentials for the branch environment.
 
-The existing two-client Playwright spec (`apps/web/e2e/specs/lynk-moq.spec.ts`)
-expects a guest to be a listener, but participants now publish; it needs
-updating before it is extended to seven.
+The MoQ two-client spec was replaced on 2026-12-14 by
+`apps/web/e2e/specs/lynk-fishjam.spec.ts`, which takes `E2E_LYNK_CLIENTS`
+from 2 to 7.
 
 ## Not verified
 

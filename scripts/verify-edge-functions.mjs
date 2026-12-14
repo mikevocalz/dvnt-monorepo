@@ -59,9 +59,9 @@ if (unpinned.length) {
 
 // ── 1b. every remote import carries a version ──────────────────────────────
 // `npm:@fishjam-cloud/js-server-sdk` shipped with no version, so Deno resolved
-// whatever was latest AT DEPLOY TIME. 0.30.0 renamed `createMoqToken` to
-// `createMoqAccess` and every Lynk MoQ join — web and native — started coming
-// back `internal_error`, with no client change to blame and nothing red in CI.
+// whatever was latest AT DEPLOY TIME. 0.30.0 renamed a token function the Lynk
+// join used, and every join — web and native — started coming back
+// `internal_error`, with no client change to blame and nothing red in CI.
 // A floating specifier means the deployed code is not the code in this repo.
 const REMOTE = /["'](npm:|https:\/\/esm\.sh\/|https:\/\/deno\.land\/)([^"']+)["']/g;
 

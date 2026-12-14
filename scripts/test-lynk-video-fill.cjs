@@ -78,7 +78,7 @@ async function load(entry) {
           build.onResolve(
             {
               filter:
-                /^(react-native|react-native-webview|@fishjam-cloud\/react-native-webrtc|react-native-moq|\.\/RoomVideoPlayback|\.\/native-playback-key|\.\/moqPlayerHtml)$/,
+                /^(react-native|react-native-webview|@fishjam-cloud\/react-native-webrtc|\.\/RoomVideoPlayback|\.\/native-playback-key)$/,
             },
             ({ path: name }) => ({ path: name, namespace: "adapter" }),
           );
@@ -88,10 +88,8 @@ async function load(entry) {
               "react-native": `export const View=({children,style})=><div data-style={JSON.stringify(style??null)}>{children}</div>;export const Text=({children})=><span>{children}</span>;export const Image=()=>null;export const StyleSheet={create:(s)=>s,absoluteFill:{position:'absolute',left:0,right:0,top:0,bottom:0}};`,
               "react-native-webview": `export const WebView=()=>null;`,
               "@fishjam-cloud/react-native-webrtc": `import {useEffect} from 'react';const record=(kind)=>(props)=>{globalThis.__nativeVideo.push({kind,streamURL:props.streamURL,objectFit:props.objectFit,mirror:props.mirror});useEffect(()=>{globalThis.__nativeMounts=(globalThis.__nativeMounts||0)+1;},[]);return <i data-native-video={props.objectFit}/>;};export const RTCView=record('RTCView');export const RTCPIPView=record('RTCPIPView');`,
-              "react-native-moq": `export const VideoView=()=>null;export const PublisherView=()=>null;export const useVideoPlayer=()=>({play(){},stop(){}});`,
               "./RoomVideoPlayback": `export const useRoomVideoPlayback=()=>null;`,
               "./native-playback-key": `export const nativePlaybackKey=()=>'k';`,
-              "./moqPlayerHtml": `export const buildMoqPlayerHtml=()=>'';`,
             }[name],
           }));
         },
