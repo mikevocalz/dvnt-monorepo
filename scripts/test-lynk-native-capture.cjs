@@ -296,10 +296,17 @@ const dependency = (name) => require(resolve(name));
         requestMicPermission: async () => { microphoneRequests++; return true; },
       } },
       roomHasVideo: true,
-      HOST_MUTE_COPY: { blocked: 'Muted by host' },
-      showToast() {},
+      HOST_MUTE_COPY: { blocked: 'Muted by host', stayOff: 'Stays off' },
+      toasts: [],
+      showToast(_tone, title) { scope.toasts.push(title); },
       videoRoomRef: { current: {
-        isEjected: false, hostMuteLocked: false,
+        isEjected: false, hostMuteLocked: false, micResumesAfterHostMute: false,
+        keepMicOffAfterHostMute() {
+          const room = scope.videoRoomRef.current;
+          if (!room.hostMuteLocked || !room.micResumesAfterHostMute) return false;
+          room.micResumesAfterHostMute = false;
+          return true;
+        },
         get isMicOn() { return fixture.latest.micEnabled && fixture.mic.active; },
         get isCameraOn() { return fixture.latest.cameraEnabled && fixture.camera.active; },
         setCameraEnabled: async (enabled) => fixture.latest.setCameraEnabled(enabled),
@@ -354,6 +361,16 @@ const dependency = (name) => require(resolve(name));
       scope.videoRoomRef.current.hostMuteLocked = true;
       await act(() => toggleMic());
       assert.equal(microphoneRequests, 0, 'host lock is checked before asking for mic permission');
+      assert.equal(fixture.mic.starts, microphoneBeforeAdmission);
+      assert.equal(scope.toasts.at(-1), 'Muted by host');
+      // A paused mic that would resume: the tap means Stay off.
+      scope.videoRoomRef.current.micResumesAfterHostMute = true;
+      scope.desiredMicEnabledRef.current = true;
+      await act(() => toggleMic());
+      assert.equal(scope.toasts.at(-1), 'Mic stays off');
+      assert.equal(scope.videoRoomRef.current.micResumesAfterHostMute, false, 'Stay off cancels the resume');
+      assert.equal(scope.desiredMicEnabledRef.current, false, 'reconnect and the mic safety net keep it off');
+      assert.equal(microphoneRequests, 0);
       assert.equal(fixture.mic.starts, microphoneBeforeAdmission);
       scope.videoRoomRef.current.hostMuteLocked = false;
       scope.permissionsRef.current.requestMicPermission = async () => { microphoneRequests++; return false; };
