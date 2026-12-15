@@ -111,6 +111,8 @@ function mountHook(initial: HookArgs) {
     await act(async () => root.unmount());
     delete g.window;
     delete g.document;
+    // Release the window's timers and handles before the next test.
+    await win.happyDOM.close();
   };
   return { results, render, advance, unmount, latest: () => results[results.length - 1] };
 }
