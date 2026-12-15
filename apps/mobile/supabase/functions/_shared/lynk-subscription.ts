@@ -1,6 +1,6 @@
 import { membershipOwnerKeys, type SubscriptionReadClient } from "./subscription-owner.ts";
 
-/** Server-only room limits. Mirrors the client resolver, with parity fixtures. */
+/** Server-only plan limits. Mirrors the client resolver, with parity fixtures. */
 export interface LynkSubscriptionRow {
   product_family?: string;
   plan_key?: string;
@@ -13,16 +13,18 @@ export interface LynkSubscriptionRow {
 
 // Deno's deploy bundle cannot import packages/app. The fixture tests compare
 // every plan/status/boundary here against the app's canonical resolver.
+// Room size is not a plan limit: every Sneaky Lynk room holds
+// lynk_room_seat_cap() people, hosts included, whatever the plan.
 export const LYNK_PLAN_LIMITS: Record<string, {
-  family: string; maxParticipants: number; sessionMinutes: number | null; rank: number;
+  family: string; sessionMinutes: number | null; rank: number;
 }> = {
-  free: { family: "dvnt_membership", maxParticipants: 5, sessionMinutes: 5, rank: 0 },
-  sneaky_tier_1: { family: "sneaky_lynk", maxParticipants: 25, sessionMinutes: null, rank: 1 },
-  sneaky_tier_2: { family: "sneaky_lynk", maxParticipants: 50, sessionMinutes: null, rank: 2 },
-  dvnt_core: { family: "dvnt_membership", maxParticipants: 10, sessionMinutes: null, rank: 3 },
-  dvnt_insider: { family: "dvnt_membership", maxParticipants: 20, sessionMinutes: null, rank: 4 },
-  dvnt_vip: { family: "dvnt_membership", maxParticipants: 50, sessionMinutes: null, rank: 5 },
-  dvnt_founders_circle: { family: "dvnt_membership", maxParticipants: 50, sessionMinutes: null, rank: 6 },
+  free: { family: "dvnt_membership", sessionMinutes: 5, rank: 0 },
+  sneaky_tier_1: { family: "sneaky_lynk", sessionMinutes: null, rank: 1 },
+  sneaky_tier_2: { family: "sneaky_lynk", sessionMinutes: null, rank: 2 },
+  dvnt_core: { family: "dvnt_membership", sessionMinutes: null, rank: 3 },
+  dvnt_insider: { family: "dvnt_membership", sessionMinutes: null, rank: 4 },
+  dvnt_vip: { family: "dvnt_membership", sessionMinutes: null, rank: 5 },
+  dvnt_founders_circle: { family: "dvnt_membership", sessionMinutes: null, rank: 6 },
 };
 const LEGACY_PLANS: Record<string, string> = { free: "free", host_25: "sneaky_tier_1", host_50: "sneaky_tier_2" };
 

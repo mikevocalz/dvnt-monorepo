@@ -38,7 +38,7 @@ function setup() {
   const env = { SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture-value', BUNNY_STORAGE_HOST: 'storage.fixture.invalid', BUNNY_STORAGE_ZONE: 'fixture-zone', BUNNY_ACCESS_KEY: 'fixture-value', BUNNY_PULLZONE_BASE_URL: 'https://cdn.fixture.invalid' };
   let handler;
   load('apps/mobile/supabase/functions/media-upload/index.ts', {
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => admin }, '../_shared/rate-limit.ts': rate,
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => admin }, '../_shared/rate-limit.ts': rate,
   }, { Date: FixtureDate, Deno: { serve: fn => { handler = fn; }, env: { get: name => env[name] } }, fetch: async (url, init) => {
     assert.equal(new URL(url).hostname, 'storage.fixture.invalid'); assert.equal(init.method, 'PUT');
     const bytes = Buffer.from(init.body), mime = init.headers['Content-Type'];

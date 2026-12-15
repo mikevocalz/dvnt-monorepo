@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { createTicketEmbedHandler } from '../_shared/ticket-embed-commerce.ts';
 import { resolveTicketEmbedRuntime } from '../_shared/ticket-embed-runtime.ts';
 const runtime = resolveTicketEmbedRuntime((name) => Deno.env.get(name));

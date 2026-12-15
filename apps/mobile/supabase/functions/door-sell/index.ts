@@ -27,7 +27,7 @@
  *    metadata.type "event_ticket" + is_door_sale).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { computeFeesWithMode } from "../_shared/fee-calculator.ts";
 import {
   enforceTierVisibility,
@@ -215,8 +215,7 @@ Deno.serve(withSentry("door-sell", async (req: Request) => {
       const { data: order } = await supabase
         .from("orders")
         .select(
-          "id, status, quantity, stripe_payment_intent_id, " +
-            "ticket_email_status, guest_email",
+          "id, status, quantity, stripe_payment_intent_id, ticket_email_status, guest_email",
         )
         .eq("id", order_id)
         .eq("event_id", eventId)

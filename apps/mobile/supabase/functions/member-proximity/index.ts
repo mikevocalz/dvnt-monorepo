@@ -1,7 +1,7 @@
 /** Server-private device positions. Exact distances require reciprocal, explicit
  * v2 consent for the current live sign-in. Legacy consent remains bands only.
  * Repeated exact measurements may reveal location; the consent UI discloses it. */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifyLocationSession } from "../_shared/location-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 import { resolveVerifiedAdmission } from "../_shared/verified-admission.ts";
@@ -374,7 +374,7 @@ Deno.serve(async (req: Request) => {
 
   const viewerLatitude = finiteCoord(ownPresence?.latitude, -90, 90);
   const viewerLongitude = finiteCoord(ownPresence?.longitude, -180, 180);
-  if (viewerLatitude === null || viewerLongitude === null) {
+  if (!ownPresence || viewerLatitude === null || viewerLongitude === null) {
     return json({
       ok: true,
       data: { kind: "city", label: target.location ? `In ${target.location}` : null },

@@ -2,8 +2,8 @@
 //
 // These rules encode the §4 boundary contract from docs/structure-target.md and
 // the "Boundaries" section of docs/code-standards.md. They are now `error`:
-// the deep-import cleanup is complete — every cross-feature consumer routes
-// through a feature's public barrel and no cycles remain — so the boundary is
+// the deep-import cleanup is complete — every cross-feature consumer imports
+// a feature's public surface and no cycles remain — so the boundary is
 // CI-enforced. Track the violation count with `pnpm --filter @dvnt/app lint`;
 // it must stay at zero.
 //
@@ -13,6 +13,7 @@
 // added — it is not installed and eslint-plugin-import covers cycle detection
 // without a new heavyweight dependency.
 
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tsParser from "@typescript-eslint/parser";
@@ -39,6 +40,65 @@ const shim = {
     },
   ),
 };
+
+const INTERNALS = ["api", "hooks", "stores", "ui", "components", "screens", "types"];
+const INTERNALS_MESSAGE =
+  "Don't reach into another feature's internals. Import its public surface (@dvnt/app/features/<feature>, or a module at the feature root on a hot path). See docs/barrels-decision.md.";
+
+// WS-1 (Phase-0 decision): Calls and Sneaky Lynk are separate stacks. Call and
+// Lynk share no code by design (room_kind splits them at the data layer too),
+// so the public barrel is banned as well as the internals.
+const CALL_STACK = ["call", "calls"];
+const ws1Ban = (banned, message) => ({
+  group: banned.flatMap((f) => [`@dvnt/app/features/${f}`, `@dvnt/app/features/${f}/**`]),
+  message,
+});
+const WS1 = {
+  "sneaky-lynk": ws1Ban(CALL_STACK, "Sneaky Lynk and the call stack are separate (WS-1); no cross-imports."),
+  call: ws1Ban(["sneaky-lynk"], "The call stack and Sneaky Lynk are separate (WS-1); no cross-imports."),
+  calls: ws1Ban(["sneaky-lynk"], "The call stack and Sneaky Lynk are separate (WS-1); no cross-imports."),
+};
+
+function boundaryPatterns(owner) {
+  const group = INTERNALS.map((dir) => `@dvnt/app/features/*/${dir}/**`);
+  if (owner) group.push(`!@dvnt/app/features/${owner}/**`);
+  const patterns = [{ group, message: INTERNALS_MESSAGE }];
+  if (owner && WS1[owner]) patterns.push(WS1[owner]);
+  return patterns;
+}
+
+function featureBoundaries() {
+  const featuresDir = path.join(__dirname, "features");
+  const features = fs
+    .readdirSync(featuresDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name);
+  const block = (owner, files) => ({
+    files,
+    rules: { "no-restricted-imports": ["error", { patterns: boundaryPatterns(owner) }] },
+  });
+  return [
+    ...features.map((owner) => block(owner, [`features/${owner}/**/*.{ts,tsx}`])),
+    // Native screens belong to the feature they render; docs/structure-target.md
+    // §3 targets features/<x>/screens(.web/.native) for them. Until they move,
+    // they live in the router tree, so a route directory named after a feature
+    // (routes/screens/(protected)/sneaky-lynk, routes/screens/settings, ...) is
+    // that feature's code. Listed after the feature blocks so it overrides the
+    // routes feature's own block.
+    ...routeDirsByFeature(path.join(featuresDir, "routes", "screens"), new Set(features)).map(
+      ([owner, dir]) => block(owner, [`features/routes/screens/${dir}/**/*.{ts,tsx}`]),
+    ),
+  ];
+}
+
+function routeDirsByFeature(root, features, rel = "") {
+  return fs.readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap((entry) => {
+    if (!entry.isDirectory()) return [];
+    const dir = rel ? `${rel}/${entry.name}` : entry.name;
+    if (features.has(entry.name)) return [[entry.name, dir]];
+    return routeDirsByFeature(root, features, dir);
+  });
+}
 
 export default [
   {
@@ -93,84 +153,25 @@ export default [
       // walk inside the workspace (fast; node_modules cycles are not our bug).
       "import/no-cycle": ["error", { ignoreExternal: true }],
 
-      // (c) Features are consumed only via their public barrel
-      // (`@dvnt/app/features/<x>`). Deep-importing another feature's internals
-      // through the alias is forbidden; intra-feature relative imports (`./`,
-      // `../`) and app-global namespaces (`@dvnt/app/lib/*`, `@dvnt/ui`) stay
-      // legal and are not matched here.
-      // OWNERSHIP, not route-through-barrel. See docs/barrels-decision.md.
-      //
-      // The intent of this rule was always "do not reach into another feature's
-      // internals". Requiring a barrel was the MECHANISM, and that mechanism
-      // carries a runtime cost the intent never asked for: Expo 57's tree
-      // shaking is off in this repo (it needs EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH
-      // + EXPO_UNSTABLE_TREE_SHAKING, neither of which is set), so Metro bundles
-      // and evaluates EVERY module behind a barrel before the one you asked for
-      // returns — straight onto TTI.
-      //
-      // So the ban stays on OTHER features' internals, and the per-feature
-      // overrides below re-permit a feature's own deep paths. A feature owns its
-      // own tree; nobody else reaches into it.
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "@dvnt/app/features/*/api/**",
-                "@dvnt/app/features/*/hooks/**",
-                "@dvnt/app/features/*/stores/**",
-                "@dvnt/app/features/*/ui/**",
-                "@dvnt/app/features/*/components/**",
-                "@dvnt/app/features/*/screens/**",
-                "@dvnt/app/features/*/types/**",
-              ],
-              message:
-                "Don't reach into another feature's internals — import its public surface (@dvnt/app/features/<feature>) or, on a hot path, the specific module you need from your OWN feature. See docs/barrels-decision.md.",
-            },
-          ],
-        },
-      ],
+      // (c) Ownership, not route-through-barrel (docs/barrels-decision.md §3).
+      // A file outside a feature may not import another feature's internals
+      // (api/hooks/stores/ui/components/screens/types) through the alias; it
+      // uses the feature's public surface: its barrel or a module at the
+      // feature root. Tree shaking is off in this repo (it needs
+      // EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH + EXPO_UNSTABLE_TREE_SHAKING, neither
+      // set), so a barrel import evaluates every module behind it. On a hot
+      // path, take a root module instead of the barrel. Relative imports are
+      // not matched here. Files inside a feature get their own copy of this
+      // rule from featureBoundaries() below.
+      "no-restricted-imports": ["error", { patterns: boundaryPatterns() }],
     },
   },
 
-  // ── WS-1: Calls and Sneaky Lynk are separate stacks (Phase-0 decision) ────
-  // The generic rule above still permits importing another feature's PUBLIC
-  // barrel; that's too loose here — call and Lynk share no code by design
-  // (room_kind splits them at the data layer too), so block the barrel import
-  // itself, not just deep internals.
-  {
-    files: ["features/sneaky-lynk/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["@dvnt/app/features/call", "@dvnt/app/features/call/**", "@dvnt/app/features/calls", "@dvnt/app/features/calls/**"],
-              message: "Sneaky Lynk and the call stack are separate (WS-1) — no cross-imports.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["features/call/**/*.{ts,tsx}", "features/calls/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["@dvnt/app/features/sneaky-lynk", "@dvnt/app/features/sneaky-lynk/**"],
-              message: "The call stack and Sneaky Lynk are separate (WS-1) — no cross-imports.",
-            },
-          ],
-        },
-      ],
-    },
-  },
+  // A feature may import its own internals by any path, deep or not
+  // (docs/barrels-decision.md §3), so each feature's block re-permits its own
+  // tree. Flat config replaces a rule's options instead of merging them, so
+  // these blocks also carry the WS-1 call/Lynk ban for the features it covers.
+  ...featureBoundaries(),
 
   // ── Hot paths: no NEW barrel files (docs/barrels-decision.md, option c) ────
   // Tree shaking is off in this repo (verified against installed Expo source —

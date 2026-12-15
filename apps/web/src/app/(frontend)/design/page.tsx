@@ -124,7 +124,7 @@ export default function DesignPreview() {
         Tier selector
       </h2>
       <p style={{ color: color.textDim, fontSize: 13, margin: '0 0 14px' }}>
-        live price · "price goes up" urgency (Early Bird) · 1-left · locked · sold-out
+        live price · &quot;price goes up&quot; urgency (Early Bird) · 1-left · locked · sold-out
       </p>
       <TierSelector />
 
@@ -137,7 +137,7 @@ export default function DesignPreview() {
         Going row (ported)
       </h2>
       <p style={{ color: color.textDim, fontSize: 13, margin: '0 0 14px' }}>
-        ../deviant GoingAccordion — purple container, face pile + "N going" + chevron, 5-col grid expand. Logged-out = blur + "Sign in to see who&apos;s going".
+        ../deviant GoingAccordion — purple container, face pile + &quot;N going&quot; + chevron, 5-col grid expand. Logged-out = blur + &quot;Sign in to see who&apos;s going&quot;.
       </p>
       <div style={{ maxWidth: 460, margin: '0 auto' }}>
         <GoingAccordion event={{ category: "party" }} id="demo" attendees={ATTENDEES} totalCount={42} />
@@ -195,7 +195,7 @@ export default function DesignPreview() {
         Wallet — group order
       </h2>
       <p style={{ color: color.textDim, fontSize: 13, margin: '0 0 14px' }}>
-        one card → 5 tickets; expand for "Ticket N of 5", per-child QR, name, checked-in / sent / open
+        one card → 5 tickets; expand for &quot;Ticket N of 5&quot;, per-child QR, name, checked-in / sent / open
       </p>
       <div style={{ maxWidth: 460, margin: '0 auto' }}>
         <WalletGroupCard data={GROUP_ORDER} />

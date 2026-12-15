@@ -29,7 +29,7 @@ import {
   classifyPaymentIntentFailure,
   type CheckoutFailureReason,
 } from "../_shared/checkout-failure.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { computePayoutReleaseAt } from "../_shared/business-days.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { issuePaidTicketsAtomically, paidTicketAmount } from "../_shared/paid-ticket-issuance.ts";

@@ -129,7 +129,7 @@ import {
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
 import { canHostEventLynk, eventLynkOpensAt, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
-import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
+import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/useEventLynkLive";
 import { useEventLynkStatus } from "@dvnt/app/lib/hooks/use-event-lynk-status";
 import { eventLynkAdmission } from "@dvnt/app/features/events";
 import { EventLynkCard } from "@dvnt/app/features/events/ui/EventLynkCard";

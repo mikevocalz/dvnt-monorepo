@@ -15,7 +15,7 @@
  *   - ticket_print: get print assets for an order
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   jsonResponse,

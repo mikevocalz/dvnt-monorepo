@@ -124,8 +124,12 @@ export function Link({ href, children, asChild, ...rest }: any) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Passthrough: any = ({ children }: { children?: ReactNode }) => <>{children}</>;
-Passthrough.Screen = () => null;
-Passthrough.Protected = ({ children }: { children?: ReactNode }) => <>{children}</>;
+Passthrough.Screen = function Screen() {
+  return null;
+};
+Passthrough.Protected = function Protected({ children }: { children?: ReactNode }) {
+  return <>{children}</>;
+};
 export const Stack = Passthrough;
 export const Tabs = Passthrough;
 export const Slot = ({ children }: { children?: ReactNode }) => <>{children}</>;
@@ -151,9 +155,9 @@ export function Unmatched() {
       }}
     >
       <h1 style={{ fontSize: 22, fontWeight: 800 }}>Page not found</h1>
-      <a href="/" style={{ color: '#3FDCFF', fontWeight: 600 }}>
+      <NextLink href="/" prefetch={false} style={{ color: '#3FDCFF', fontWeight: 600 }}>
         Go home
-      </a>
+      </NextLink>
     </main>
   );
 }

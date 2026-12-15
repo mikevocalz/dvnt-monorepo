@@ -27,6 +27,7 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import { lynkCreateSummary } from "@dvnt/app/lib/subscription/lynk-create-summary";
 import { useLynkCreateScope, useLynkInviteSearch, resolveCreatedRoomId, roomInviteeIds } from "@dvnt/app/features/sneaky-lynk";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
@@ -42,7 +43,8 @@ type Invitee = {
 
 function CreateLynkScreenContent() {
   const entitlementState = useEntitlements();
-  const membership = lynkCreateSummary(entitlementState);
+  const seatCap = useLynkRoomSeatCap();
+  const membership = lynkCreateSummary(entitlementState, seatCap);
   const creatingRef = useRef(false);
   const draftRevisionRef = useRef(0);
   // Protect room config from capture even before joining

@@ -1,6 +1,6 @@
 import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
 import { FollowRequestsSetting } from "@dvnt/app/features/settings/follow-requests-setting";
-import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk";
 import { markActivityRead, markAllActivityRead } from "@dvnt/app/lib/activity/mark-activity-read";
 import { activitySenderLabel } from "@dvnt/app/lib/activity/event-activity";
 import { View, Text, Pressable, ScrollView } from "react-native";

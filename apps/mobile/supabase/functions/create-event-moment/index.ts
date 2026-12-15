@@ -4,7 +4,7 @@
  * Only admission holders and hosts/co-hosts may upload.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 import { checkRateLimit, WRITE_LIMIT } from "../_shared/rate-limit.ts";

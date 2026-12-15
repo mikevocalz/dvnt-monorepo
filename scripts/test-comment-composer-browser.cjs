@@ -7,6 +7,11 @@ const path = require('node:path');
 const http = require('node:http');
 const {execFileSync} = require('node:child_process');
 const keyboardBaseline = process.argv.includes('--keyboard-baseline');
+// The keyboard baseline loads the composer as it was at a1946d10. It has since
+// moved from features/comments/ui/ to features/comments/, so read it from its
+// old path and resolve its relative imports from there.
+const baselinePath = file => file === 'packages/app/features/comments/comment-composer.web.tsx'
+  ? 'packages/app/features/comments/ui/comment-composer.web.tsx' : file;
 const {build} = require('esbuild');
 const {compile} = require('tailwindcss');
 const {chromium,webkit} = require('playwright');
@@ -320,12 +325,12 @@ async function checkMobileGifQuality(page, width) {
  resolveExtensions:['.web.tsx','.web.ts','.tsx','.ts','.jsx','.js','.json'],
  nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),
  alias:{'@dvnt/app':path.join(root,'packages/app'),'react-native':'react-native-web','lucide-react-native':'lucide-react'},
- plugins:[{name:'offline-boundaries',setup(b){if(keyboardBaseline)b.onLoad({filter:/comment-(?:composer|gif)\.web\.tsx$/},args=>({contents:execFileSync('git',['show','a1946d10:'+path.relative(root,args.path)],{cwd:root,encoding:'utf8'}),loader:'tsx',resolveDir:path.dirname(args.path)}));b.onResolve({filter:/.*/},args=>mocks[args.path]?{path:args.path,namespace:'mock'}:null);b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'tsx',resolveDir:root}));}}],
+ plugins:[{name:'offline-boundaries',setup(b){if(keyboardBaseline)b.onLoad({filter:/comment-(?:composer|gif)\.web\.tsx$/},args=>{const historical=baselinePath(path.relative(root,args.path));return {contents:execFileSync('git',['show','a1946d10:'+historical],{cwd:root,encoding:'utf8'}),loader:'tsx',resolveDir:path.join(root,path.dirname(historical))};});b.onResolve({filter:/.*/},args=>mocks[args.path]?{path:args.path,namespace:'mock'}:null);b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'tsx',resolveDir:root}));}}],
  stdin:{resolveDir:root,loader:'tsx',contents:`
  import React from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
  import {CommentsScreen} from './packages/app/features/comments/comments.web';import {CommentRepliesScreen} from './packages/app/features/comments/comment-replies.web';
  import {WebTabBar} from './packages/app/components/web-tab-bar.web';
- import {WebCommentComposer} from './packages/app/features/comments/ui/comment-composer.web';
+ import {WebCommentComposer} from './packages/app/features/comments/comment-composer.web';
  import {ThreadedComment} from './packages/app/features/comments/ui/threaded-comment';
  import {useCommentDraftStore} from './packages/app/lib/stores/comment-draft-store';
  const client=new QueryClient({defaultOptions:{mutations:{retry:false}}}); const root=createRoot(document.getElementById('root'));
@@ -337,7 +342,7 @@ async function checkMobileGifQuality(page, width) {
  window.mountScreen=kind=>root.render(<React.StrictMode><QueryClientProvider client={client}>{kind==='comments'?<CommentsScreen/>:<CommentRepliesScreen/>}</QueryClientProvider></React.StrictMode>);
  window.mount(undefined,true);`}});
  const tw=path.dirname(require.resolve('tailwindcss/package.json'));
- const source=['ui/comment-gif.web.tsx','ui/comment-composer.web.tsx','comments.web.tsx','comment-replies.web.tsx'].map(file=>fs.readFileSync(path.join(root,'packages/app/features/comments',file),'utf8')).join('\n');
+ const source=['ui/comment-gif.web.tsx','comment-composer.web.tsx','comments.web.tsx','comment-replies.web.tsx'].map(file=>fs.readFileSync(path.join(root,'packages/app/features/comments',file),'utf8')).join('\n');
  const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities;');
  fs.writeFileSync(path.join(dir,'style.css'),compiler.build(source.match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[])+'body{background:#02030a;color:white;font-family:Arial;margin:0}');
 
