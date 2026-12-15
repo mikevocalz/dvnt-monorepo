@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { FormField } from "@dvnt/ui";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -528,12 +529,12 @@ export function OrganizerSetupScreen() {
               <InfoCard
                 icon={<DollarSign size={18} color="#22C55E" />}
                 title="Revenue"
-                description="Receive ticket sales minus a 5% + $1/ticket platform fee and Stripe's standard processing rate."
+                description={ORGANIZER_TICKET_FEES_HINT}
               />
               <InfoCard
                 icon={<Banknote size={18} color="#3B82F6" />}
                 title="Payouts"
-                description="Funds release 5 business days after the event ends, transferred to your linked bank."
+                description={`${ORGANIZER_PAYOUT_GUIDANCE} ${ORGANIZER_PAYOUT_HISTORY_HINT}`}
               />
               <InfoCard
                 icon={<Shield size={18} color="#8A40CF" />}

@@ -10,7 +10,7 @@ import { canAccessEvent } from "../_shared/event-access.ts";
  * Deploy with --no-verify-jwt.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { computeFeesWithMode } from "../_shared/fee-calculator.ts";
 import { qualifiesForAsyncSettlement } from "../_shared/async-settlement.ts";
 import {

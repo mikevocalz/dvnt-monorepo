@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { createStore, useStore } from 'zustand';
 import { View, Text, Animated, Easing, AccessibilityInfo, AppState } from 'react-native';
 import { Clock } from 'lucide-react-native';
@@ -22,7 +22,7 @@ export function RoomTimer({
     });
     return () => subscription.remove();
   }, [refresh]);
-  const pulse = useRef(new Animated.Value(1)).current;
+  const pulse = useMemo(() => new Animated.Value(1), []);
   const motion = useMemo(
     () => createStore<{ reduceMotion: boolean }>()(() => ({ reduceMotion: false })),
     [],

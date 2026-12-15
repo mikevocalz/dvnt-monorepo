@@ -17,7 +17,7 @@
  * Return URLs use PUBLIC_SITE_URL (shared convention) -> dvntapp.live fallback.
  * Webhook is the source of truth for subscription state.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") || "";

@@ -336,7 +336,11 @@ function EditForm({
   const [body, setBody] = useState(initialBody)
   const [busy, setBusy] = useState(false)
   const [appear, setAppear] = useState(false)
-  useEffect(() => setAppear(true), [])
+  // Flip on the next frame, so the form mounts hidden and then transitions in.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAppear(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   const dirty = body.trim() && body.trim() !== initialBody.trim()
 

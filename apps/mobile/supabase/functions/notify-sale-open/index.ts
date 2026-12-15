@@ -14,7 +14,7 @@
  * Auth: header `x-cron-secret: <SALE_NOTIFY_CRON_SECRET>`.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { withHeartbeat, tryClaimJob, releaseJob } from "../_shared/heartbeat.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";

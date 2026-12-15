@@ -20,7 +20,7 @@ import { X } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useComments } from "@dvnt/app/lib/hooks/use-comments";
 import { useCommentDraftStore } from "@dvnt/app/lib/stores/comment-draft-store";
-import { WebCommentComposer } from "./ui/comment-composer.web";
+import { WebCommentComposer } from "./comment-composer.web";
 import { ThreadedComment } from "./ui/threaded-comment";
 
 const ESTIMATED_ROW = 140;

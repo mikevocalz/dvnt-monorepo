@@ -22,7 +22,7 @@ import { deliverTicketReceipts } from "../_shared/ticket-receipt-delivery.ts";
  *   4xx { ok: false, error: <message>, code }
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,

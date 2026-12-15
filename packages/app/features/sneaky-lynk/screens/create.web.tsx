@@ -48,6 +48,7 @@ import { useLynkInviteSearch } from "../hooks/useLynkInviteSearch";
 import { resolveCreatedRoomId, roomInviteeIds } from "../create-room-policy";
 import { lynkRoomAppUrl, lynkRoomShareUrl } from "../room-links";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import { lynkCreateSummary } from "@dvnt/app/lib/subscription/lynk-create-summary";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
 import { sneakyLynkApi } from "../api/supabase";
@@ -221,7 +222,8 @@ function AppOnlyHandoff({
 
 export function SneakyLynkCreateScreen() {
   const entitlementState = useEntitlements();
-  const membership = lynkCreateSummary(entitlementState);
+  const seatCap = useLynkRoomSeatCap();
+  const membership = lynkCreateSummary(entitlementState, seatCap);
   const creatingRef = useRef(false);
   const draftRevisionRef = useRef(0);
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

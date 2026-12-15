@@ -2,17 +2,23 @@
  * node --test packages/ui/src/video/RoomTimer.countdown.test.ts
  *
  *
- * Only the pure half is covered — `countdownAt` takes `now`, so the expiry rule
- * is testable without a clock, a timer, or a renderer. This rule was written
- * twice before, once per platform; these assertions are why it is written once.
+ * `countdownAt` takes `now`, so the expiry rule is testable without a clock, a
+ * timer, or a renderer. This rule was written twice before, once per platform;
+ * these assertions are why it is written once. The `hook:` tests at the bottom
+ * cover `useRoomCountdown` itself: when `onTimeUp` fires and which one.
  */
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { Window } from "happy-dom";
+import { createElement, act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 import {
   countdownAt,
+  useRoomCountdown,
   FREE_ROOM_DURATION_MS,
   COUNTDOWN_THRESHOLD_MS,
+  type Countdown,
 } from "./RoomTimer.countdown.ts";
 
 const T0 = 1_700_000_000_000;
@@ -71,3 +77,100 @@ test("invalid or unlimited deadlines do not invent a timer", () => {
     assert.equal(result.expired, false);
   }
 });
+
+// ── useRoomCountdown ────────────────────────────────────────────────────────
+// The hook half: rendered with react-dom into a happy-dom document, with the
+// clock (Date + setInterval) mocked so a test can step through the deadline.
+
+
+type HookArgs = { startedAt?: number; durationMs?: number; onTimeUp?: () => void; endsAt?: string | null };
+
+function mountHook(initial: HookArgs) {
+  const win = new Window();
+  const g = globalThis as Record<string, unknown>;
+  g.window = win;
+  g.document = win.document;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+  const results: Countdown[] = [];
+  function Probe(args: HookArgs) {
+    results.push(useRoomCountdown(args.startedAt, args.durationMs, args.onTimeUp, args.endsAt));
+    return null;
+  }
+  const root: Root = createRoot(win.document.createElement("div") as unknown as HTMLElement);
+  const render = async (args: HookArgs) => {
+    await act(async () => {
+      root.render(createElement(Probe, args));
+    });
+  };
+  const advance = async (ms: number) => {
+    await act(async () => {
+      mock.timers.tick(ms);
+    });
+  };
+  const unmount = async () => {
+    await act(async () => root.unmount());
+    delete g.window;
+    delete g.document;
+    // Release the window's timers and handles before the next test.
+    await win.happyDOM.close();
+  };
+  return { results, render, advance, unmount, latest: () => results[results.length - 1] };
+}
+
+function withClock(fn: () => Promise<void>) {
+  return async () => {
+    mock.timers.enable({ apis: ["Date", "setInterval"], now: T0 });
+    try {
+      await fn();
+    } finally {
+      mock.timers.reset();
+    }
+  };
+}
+
+test("hook: a room already past its deadline fires onTimeUp once, on mount", withClock(async () => {
+  const onTimeUp = mock.fn();
+  const args = { startedAt: T0 - FREE_ROOM_DURATION_MS - 1_000, onTimeUp };
+  const h = mountHook(args);
+  await h.render(args);
+  assert.equal(onTimeUp.mock.callCount(), 1);
+  assert.equal(h.latest().expired, true);
+  await h.advance(5_000);
+  assert.equal(onTimeUp.mock.callCount(), 1);
+  await h.unmount();
+}));
+
+test("hook: the onTimeUp passed on the latest render is the one called", withClock(async () => {
+  const first = mock.fn();
+  const second = mock.fn();
+  const h = mountHook({ startedAt: T0, onTimeUp: first });
+  await h.render({ startedAt: T0, onTimeUp: first });
+  await h.advance(10_000);
+  await h.render({ startedAt: T0, onTimeUp: second });
+  await h.advance(FREE_ROOM_DURATION_MS);
+  assert.equal(first.mock.callCount(), 0);
+  assert.equal(second.mock.callCount(), 1);
+  await h.unmount();
+}));
+
+test("hook: fires once per deadline, and again for a new deadline", withClock(async () => {
+  const onTimeUp = mock.fn();
+  const end1 = new Date(T0 + 3_000).toISOString();
+  const h = mountHook({ endsAt: end1, onTimeUp });
+  await h.render({ endsAt: end1, onTimeUp });
+  assert.equal(h.latest().display, "0:03");
+  await h.advance(3_000);
+  assert.equal(onTimeUp.mock.callCount(), 1);
+  await h.advance(10_000);
+  assert.equal(onTimeUp.mock.callCount(), 1);
+  // Half a second past the last interval tick, so the hook's `now` is stale.
+  await h.advance(500);
+  // Extended: the new deadline shows at once, not after the next interval tick.
+  const end2 = new Date(Date.now() + 60_000).toISOString();
+  await h.render({ endsAt: end2, onTimeUp });
+  assert.equal(h.latest().display, "1:00");
+  assert.equal(h.latest().expired, false);
+  await h.advance(60_000);
+  assert.equal(onTimeUp.mock.callCount(), 2);
+  await h.unmount();
+}));

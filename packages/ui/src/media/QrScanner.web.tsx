@@ -21,7 +21,7 @@
  *  • callbacks are read through refs — no stale closure over the first render
  */
 
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createStore, useStore } from "zustand";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { prepareQrEngine, type QrEngine } from "./qr/qr-engine.web";
@@ -97,9 +97,17 @@ const createScannerStore = () =>
     zoomed: false,
   }));
 
+/**
+ * Latest-value ref for callbacks. Written in a layout effect, which runs after
+ * commit and before every passive effect, so effects and event handlers that
+ * read `.current` see the props of the render that committed, never those of a
+ * render React threw away.
+ */
 function useLatest<T>(value: T) {
   const ref = useRef(value);
-  ref.current = value;
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
   return ref;
 }
 
@@ -153,7 +161,7 @@ export function QrScanner(props: QrScannerProps) {
   );
   // Read once per mount, before any other hook: the engine cannot change
   // without a navigation, so the two branches never swap hook order.
-  const useLegacy = useMemo(legacyEngineRequested, []);
+  const useLegacy = useMemo(() => legacyEngineRequested(), []);
   // CSS hiding / stopping decoding does not release the camera hardware.
   // Unmount either engine while inactive or backgrounded, then reacquire on return.
   if (props.active === false || !visible) {

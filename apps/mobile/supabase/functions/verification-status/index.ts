@@ -4,7 +4,7 @@
  * identity_verifications can 401 even for the correct user's row. Never grant
  * that table to anon to make the onboarding screen work.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { normalizeVerificationState } from "../_shared/verification-state.ts";
 import { withSentry } from "../_shared/sentry.ts";
