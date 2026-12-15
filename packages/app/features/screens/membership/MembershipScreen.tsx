@@ -10,7 +10,8 @@
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useCallback } from "react";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
-import { PLAN_RANK } from "@dvnt/app/lib/subscription/plans";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
+import { PLAN_RANK, planSneakyBullets } from "@dvnt/app/lib/subscription/plans";
 import Animated from "react-native-reanimated";
 import { Check, Crown, ExternalLink } from "lucide-react-native";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
@@ -72,7 +73,8 @@ async function openPricing(planKey?: PlanKey) {
 
 export function MembershipScreen(_props: MembershipScreenProps = {}) {
   const { entitlements, records, isLoading, isError } = useEntitlements();
-  const { isComplimentary } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { isComplimentary } = billingSummary(records);
   const currentKey = entitlements.planKey;
 
   // Web sells DIRECTLY via Stripe (two-rail law: Stripe on web, RC on
@@ -145,7 +147,7 @@ export function MembershipScreen(_props: MembershipScreenProps = {}) {
       {MEMBERSHIP_PLAN_KEYS.map((key) => {
         const p = PLANS[key];
         const isCurrent = key === currentKey;
-        const bullets = [...p.bullets.sneaky, ...p.bullets.events];
+        const bullets = [...planSneakyBullets(p.bullets.sneaky, seatCap), ...p.bullets.events];
         return (
           <View
             key={key}

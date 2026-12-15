@@ -35,7 +35,7 @@ function harness({ key, workflow, existing = null, providerResponse, statusError
     DIDIT_WORKFLOW_ID: workflow,
   };
   const mods = {
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => db },
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => db },
     '../_shared/verify-session.ts': {
       verifySession: async () => 'signed-in-user',
       corsHeaders: () => ({ 'Access-Control-Allow-Origin': '*' }),

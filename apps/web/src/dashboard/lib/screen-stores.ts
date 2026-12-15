@@ -36,18 +36,13 @@ export interface EventEditDraft {
 
 export interface EventEditFormState extends EventEditDraft {
   setField: <K extends keyof EventEditDraft>(field: K, value: EventEditDraft[K]) => void
-  load: (draft: EventEditDraft) => void
 }
 
-export const createEventEditFormStore = () =>
+/** Edit fields for one mounted event form, seeded from the loaded event. */
+export const createEventEditFormStore = (draft: EventEditDraft) =>
   createStore<EventEditFormState>()((set) => ({
-    title: '',
-    startsAt: '',
-    endsAt: '',
-    capacity: '',
-    location: '',
+    ...draft,
     setField: (field, value) => set({ [field]: value } as Partial<EventEditDraft>),
-    load: (draft) => set(draft),
   }))
 
 export type Period = '24h' | '7d' | '30d'

@@ -1,11 +1,21 @@
 // https://docs.expo.dev/guides/using-eslint/
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
+const globals = require('globals');
 
 module.exports = defineConfig([
   expoConfig,
   {
     ignores: ['dist/*', 'node_modules/**', '*.config.js'],
+  },
+  {
+    // .cjs files are Node CommonJS scripts (scripts/copy-zxing-wasm.cjs runs at
+    // install time), so they get Node's module-scope globals such as __dirname.
+    files: ['**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { ...globals.node, ...globals.commonjs },
+    },
   },
   {
     // WS-6 boundary (§4 rule 2 of docs/structure-target.md): the promoted design

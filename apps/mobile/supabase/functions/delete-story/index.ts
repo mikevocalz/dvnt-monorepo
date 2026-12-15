@@ -3,7 +3,7 @@
  * Delete a story with Better Auth verification
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 
 const corsHeaders = {
@@ -84,7 +84,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "unauthorized",
         "Missing or invalid Authorization header",
-        401,
       );
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -129,7 +128,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "forbidden",
         "You can only delete your own stories",
-        403,
       );
 
     const mediaIds = [story.media_id, story.thumbnail_id].filter(

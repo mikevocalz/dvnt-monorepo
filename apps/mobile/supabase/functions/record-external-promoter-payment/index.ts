@@ -2,7 +2,7 @@
  * Does not initiate payments or fetch, trust, or fabricate provider receipts.
  * Event owners/co-organizers are NOT payment operators unless explicitly granted.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 
 import { verifyExternalPaymentSession, readExternalPaymentBody } from "../_shared/external-payment-session.ts";

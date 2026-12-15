@@ -19,7 +19,6 @@ export function AdminSignOut({ autoStart = false }: { autoStart?: boolean }) {
   useEffect(() => {
     if (!started) return
     let active = true
-    signOut.setState({ error: false })
     void signOutAdmin().then(() => {
       if (!active) return
       // Discard Payload provider state and Next's authenticated router cache.

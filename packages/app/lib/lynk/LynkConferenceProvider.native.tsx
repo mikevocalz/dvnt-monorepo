@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 import { FishjamProvider } from "@fishjam-cloud/react-native-client";
 import { resolveFishjamAppId } from "@dvnt/app/lib/video/fishjam-config";
-import { useVideoRoomStore } from "@dvnt/app/features/video/stores/video-room-store";
+import { useVideoRoomStore } from "@dvnt/app/features/video";
 import { configuredLynkRtcIngress, lynkConnectBase } from "./rtc-ingress";
 
 const reconnect = { maxAttempts: 3, initialDelay: 600, delay: 1200 };

@@ -1,18 +1,45 @@
 // src/dashboard/screens/EventEditScreen.tsx — CS edit of a LIVE event (admin+).
 // Reads/writes the real public.events row via the app endpoints (safe fields:
 // title, status window, start/end, capacity, location).
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { createEventEditFormStore } from '../lib/screen-stores'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
 
+type EditableEvent = NonNullable<ReturnType<typeof useEvent>['data']>
+
+// The form copies the event into local fields once. Keying it on the loaded
+// values remounts it with fresh fields whenever the server data changes.
+const eventFormKey = (ev: EditableEvent) =>
+  JSON.stringify([ev.title, ev.startsAt, ev.endsAt, ev.capacity, ev.location])
+
 export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const { canEditEvents } = useRole()
   const { data: ev, isLoading } = useEvent(eventId)
+
+  if (!canEditEvents) return <section><p className="dv-sub">You don&apos;t have permission to edit events.</p></section>
+  if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
+
+  return <EventEditForm key={eventFormKey(ev)} ev={ev} eventId={eventId} onClose={onClose} />
+}
+
+function EventEditForm({ ev, eventId, onClose }: { ev: EditableEvent; eventId: string; onClose: () => void }) {
   const update = useUpdateEvent()
 
-  const form = useMemo(() => createEventEditFormStore(), [])
+  // Seeded once per mount; the parent remounts this form when the event changes.
+  const form = useMemo(
+    () =>
+      createEventEditFormStore({
+        title: ev.title ?? '',
+        startsAt: ev.startsAt?.slice(0, 16) ?? '',
+        endsAt: ev.endsAt?.slice(0, 16) ?? '',
+        capacity: ev.capacity != null ? String(ev.capacity) : '',
+        location: ev.location ?? '',
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
   const title = useStore(form, (s) => s.title)
   const startsAt = useStore(form, (s) => s.startsAt)
   const endsAt = useStore(form, (s) => s.endsAt)
@@ -24,20 +51,6 @@ export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose
   const setEndsAt = (value: string) => setField('endsAt', value)
   const setCapacity = (value: string) => setField('capacity', value)
   const setLocation = (value: string) => setField('location', value)
-
-  useEffect(() => {
-    if (!ev) return
-    form.getState().load({
-      title: ev.title ?? '',
-      startsAt: ev.startsAt?.slice(0, 16) ?? '',
-      endsAt: ev.endsAt?.slice(0, 16) ?? '',
-      capacity: ev.capacity != null ? String(ev.capacity) : '',
-      location: ev.location ?? '',
-    })
-  }, [ev, form])
-
-  if (!canEditEvents) return <section><p className="dv-sub">You don't have permission to edit events.</p></section>
-  if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
 
   const save = () => {
     update.mutate(

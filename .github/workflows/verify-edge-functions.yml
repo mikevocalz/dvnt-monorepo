@@ -201,6 +201,58 @@ jobs:
       - name: deno.lock matches every workspace package.json
         run: deno check --frozen apps/mobile/supabase/functions/ticket-embed/index.ts
 
+  deno-type-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Supabase deploys edge functions without type-checking them, so type
+    # errors reached master unnoticed until #375 counted 86 of them (87 with
+    # the one in event-cancel that #377 also fixed). This runs `deno check`
+    # over every function entrypoint (and the _shared modules they import)
+    # and fails the PR on any new error. No pnpm install: --node-modules-dir=auto
+    # lets Deno fetch only what the functions import, and DENO_NO_PACKAGE_JSON
+    # keeps it from installing the app's npm workspace. Do not run this in a
+    # pnpm checkout with the flag; it flattens pnpm's node_modules.
+    #
+    # Every remote specifier is pinned to an exact version (enforced by
+    # scripts/verify-edge-functions.mjs), and the check runs --frozen against
+    # the root deno.lock, so a changed upstream build or a version missing
+    # from the lock fails here. The lock's `workspace` section describes the
+    # package.json workspace, which DENO_NO_PACKAGE_JSON hides, and --frozen
+    # would report its removal as drift. The step checks a copy without that
+    # section; deno-lock-current above guards the section itself.
+    # Refresh the lock after changing an edge-function import (Deno from .dvmrc,
+    # outside a pnpm checkout):
+    #   DENO_NO_PACKAGE_JSON=1 deno check --lock=deno.lock --node-modules-dir=auto <entrypoints>
+    # then restore the `workspace` section from master.
+    runs-on: ubuntu-latest
+    env:
+      DENO_NO_PACKAGE_JSON: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: Edge-function lock (root deno.lock without the workspace section)
+        run: jq 'del(.workspace)' deno.lock > "$RUNNER_TEMP/edge-functions.lock"
+      - name: deno check every function entrypoint
+        run: |
+          mapfile -d '' entrypoints < <(find apps/mobile/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -print0 | sort -z)
+          test "${#entrypoints[@]}" -gt 0
+          echo "Checking ${#entrypoints[@]} entrypoints"
+          deno check --lock="$RUNNER_TEMP/edge-functions.lock" --frozen --node-modules-dir=auto "${entrypoints[@]}"
+      # The _shared suites run in deno-shared-suites; these sit next to a
+      # single function (ticket_wallet_apple drives its real handler through
+      # a stubbed fetch). They run with --deny-net and no secrets in the job
+      # env: a suite that reaches the network fails with Deno's NotCapable
+      # error instead of passing or flaking on a live service.
+      - name: Function-level Deno suites (no network)
+        run: |
+          mapfile -d '' tests < <(find apps/mobile/supabase/functions -path apps/mobile/supabase/functions/_shared -prune -o -type f -name '*.test.ts' -print0)
+          test "${#tests[@]}" -gt 0
+          if ! deno test --lock="$RUNNER_TEMP/edge-functions.lock" --frozen --node-modules-dir=auto --deny-net --allow-env --allow-read "${tests[@]}"; then
+            echo "::error::Function-level Deno suites failed. They run with --deny-net; a 'NotCapable: Requires net access' error means a test reached the network. Stub fetch instead."
+            exit 1
+          fi
+
   call-admission-concurrency:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Boots a throwaway cluster from the runner's own Postgres and drives

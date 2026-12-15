@@ -16,8 +16,10 @@ import {
   PLANS,
   MEMBERSHIP_PLAN_KEYS,
   LYNK_PLANS,
+  planSneakyBullets,
   type PlanKey,
 } from '@dvnt/app/lib/subscription';
+import { useLynkRoomSeatCap } from '@dvnt/app/lib/api/lynk-seat-cap';
 
 // Clean sans for headings/prices — Republica-Minor reads badly at heading
 // sizes with tracking, so use the system sans here.
@@ -37,6 +39,8 @@ function priceLabel(cents: number) {
 export function PricingPage() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  // Room size is the server seat cap, the same on every plan.
+  const seatCap = useLynkRoomSeatCap();
   const checkout = useMemo(() => createStore<{ pending: PlanKey | null }>()(() => ({ pending: null })), []);
   const pending = useStore(checkout, (s) => s.pending);
   const setPending = (next: PlanKey | null) => checkout.setState({ pending: next });
@@ -117,7 +121,7 @@ export function PricingPage() {
                     {p.positioning ? <p style={planPos}>{p.positioning}</p> : null}
 
                     <div style={{ flex: 1 }}>
-                      <FeatureList label="Sneaky Lynk" items={p.bullets.sneaky} accent="#3FDCFF" />
+                      <FeatureList label="Sneaky Lynk" items={planSneakyBullets(p.bullets.sneaky, seatCap)} accent="#3FDCFF" />
                       {p.bullets.events.length ? (
                         <FeatureList label="Events" items={p.bullets.events} accent="#FF5BFC" />
                       ) : null}
@@ -160,7 +164,7 @@ export function PricingPage() {
                       {p.priceNote ? <span style={planPer}>{p.priceNote}</span> : null}
                     </div>
                     <div style={{ flex: 1 }}>
-                      <FeatureList label="" items={p.features} accent="#8A40CF" />
+                      <FeatureList label="" items={planSneakyBullets(p.features, seatCap)} accent="#8A40CF" />
                     </div>
                     <button
                       type="button"

@@ -111,7 +111,7 @@ export default function NewMemberPhotoPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FF5BFC]/30 bg-[#FF5BFC]/12">
             <Camera className="text-[#FF5BFC]" size={27} aria-hidden="true"/>
           </div>
-          <h1 className="text-4xl font-black leading-tight tracking-tight">First, show us who's here.</h1>
+          <h1 className="text-4xl font-black leading-tight tracking-tight">First, show us who&apos;s here.</h1>
           <p className="text-base leading-7 text-white/70">
             Every DVNT member needs a profile image. Add an image for your account before you create your first post and enter the rest of the community.
           </p>
@@ -132,7 +132,7 @@ export default function NewMemberPhotoPage() {
             <><CheckCircle2 size={19}/> Save photo &amp; create first post</>}
         </button>
         <p className="text-center text-xs text-white/45">
-          Your progress is saved to your DVNT account. If you leave and return, you'll resume where you stopped.
+          Your progress is saved to your DVNT account. If you leave and return, you&apos;ll resume where you stopped.
         </p>
       </div>
     </main>

@@ -383,7 +383,11 @@ function EditForm({
   const appear = useStore(draft, (s) => s.appear)
   const setBody = (next: string) => draft.setState({ body: next })
   const setBusy = (next: boolean) => draft.setState({ busy: next })
-  useEffect(() => draft.setState({ appear: true }), [draft])
+  // Flip on the next frame, so the form mounts hidden and then transitions in.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => draft.setState({ appear: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [draft])
 
   const dirty = body.trim() && body.trim() !== initialBody.trim()
 
