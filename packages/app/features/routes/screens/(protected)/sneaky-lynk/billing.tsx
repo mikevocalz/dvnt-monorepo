@@ -13,7 +13,9 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useStore } from "zustand";
+import { sneakyLynkBillingStore } from "../../../stores/sneaky-lynk-billing-store";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,6 +40,7 @@ import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import {
   lynkDurationLabel,
   lynkPeopleLabel,
@@ -59,9 +62,12 @@ function BillingScreenContent({
   const showToast = useUIStore((s) => s.showToast);
 
   const { entitlements, records, isLoading, isError, refetch: loadSubscription } = useEntitlements();
-  const { subscription, planInfo, isActive, isFree, canManageStripe, store } = billingSummary(records, entitlements);
-  const [isPortalLoading, setIsPortalLoading] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const seatCap = useLynkRoomSeatCap();
+  const { subscription, planInfo, isActive, isFree, canManageStripe, store } = billingSummary(records);
+  const billingUi = sneakyLynkBillingStore.useCreate();
+  const isPortalLoading = useStore(billingUi, (s) => s.isPortalLoading);
+  const showUpgradeModal = useStore(billingUi, (s) => s.showUpgradeModal);
+  const { setIsPortalLoading, setShowUpgradeModal } = billingUi.getState();
 
   const handleManageBilling = useCallback(async () => {
     if (!authUser?.id) return;
@@ -210,12 +216,14 @@ function BillingScreenContent({
             </View>
 
             <View className="flex-row flex-wrap gap-3" accessibilityRole="list">
-              <View className="flex-row items-center gap-1">
-                <Check size={13} color="#22c55e" />
-                <Text className="text-xs text-muted-foreground">
-                  {lynkPeopleLabel(entitlements.maxParticipants)}
-                </Text>
-              </View>
+              {seatCap !== undefined ? (
+                <View className="flex-row items-center gap-1">
+                  <Check size={13} color="#22c55e" />
+                  <Text className="text-xs text-muted-foreground">
+                    {lynkPeopleLabel(seatCap)}
+                  </Text>
+                </View>
+              ) : null}
               <View className="flex-row items-center gap-1">
                 <Check size={13} color="#22c55e" />
                 <Text className="text-xs text-muted-foreground">

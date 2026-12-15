@@ -26,7 +26,9 @@ import {
 } from "lucide-react-native";
 import { useRouter, useNavigation, Link } from "expo-router";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
-import { useMemo, useEffect, useState, useCallback, useRef } from "react";
+import { useMemo, useEffect, useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import { profileTabStore } from "../../../stores/profile-tab-store";
 import { useBookmarkStore } from "@dvnt/app/lib/stores/bookmark-store";
 import { useProfileStore } from "@dvnt/app/lib/stores/profile-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -133,9 +135,12 @@ function ProfileScreenContent() {
   const bookmarkStore = useBookmarkStore();
 
   // Avatar update state
-  const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
-  const [isAvatarViewerOpen, setIsAvatarViewerOpen] = useState(false);
+  const ui = profileTabStore.useCreate();
+  const isUpdatingAvatar = useStore(ui, (s) => s.isUpdatingAvatar);
+  const avatarError = useStore(ui, (s) => s.avatarError);
+  const isAvatarViewerOpen = useStore(ui, (s) => s.isAvatarViewerOpen);
+  const { setIsUpdatingAvatar, setAvatarError, setIsAvatarViewerOpen } =
+    ui.getState();
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const nsfwEnabled = useAppStore((state) => state.nsfwEnabled);

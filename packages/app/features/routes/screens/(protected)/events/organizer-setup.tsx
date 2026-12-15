@@ -11,7 +11,8 @@
 
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Animated, {
@@ -42,6 +43,7 @@ import {
 } from "@dvnt/app/lib/api/organizer";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { useOrganizerSetupUIStore } from "@dvnt/app/lib/stores/organizer-setup-ui-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
@@ -121,9 +123,17 @@ function OrganizerSetupContent() {
   const showToast = useUIStore((s) => s.showToast);
   const userAuthId = useAuthStore((s) => s.user?.authId);
 
-  const [status, setStatus] = useState<OrganizerStatus>({ connected: false });
-  const [isLoading, setIsLoading] = useState(true);
-  const [isOnboarding, setIsOnboarding] = useState(false);
+  const status = useOrganizerSetupUIStore((s) => s.status);
+  const isLoading = useOrganizerSetupUIStore((s) => s.isLoading);
+  const isOnboarding = useOrganizerSetupUIStore((s) => s.isOnboarding);
+  const setStatus = useOrganizerSetupUIStore((s) => s.setStatus);
+  const setIsLoading = useOrganizerSetupUIStore((s) => s.setIsLoading);
+  const setIsOnboarding = useOrganizerSetupUIStore((s) => s.setIsOnboarding);
+  useLayoutEffect(() => {
+    const { reset } = useOrganizerSetupUIStore.getState();
+    reset();
+    return reset;
+  }, []);
   const celebratedRef = useRef(false);
 
   const checkStatus = useCallback(async () => {
@@ -488,12 +498,12 @@ function OrganizerSetupContent() {
             <InfoCard
               icon={<DollarSign size={18} color="#22C55E" />}
               title="Revenue"
-              description="Receive ticket sales minus a 5% + $1/ticket platform fee and Stripe's standard processing rate."
+              description={ORGANIZER_TICKET_FEES_HINT}
             />
             <InfoCard
               icon={<Banknote size={18} color="#3B82F6" />}
               title="Payouts"
-              description="Funds release 5 business days after the event ends, transferred to your linked bank."
+              description={`${ORGANIZER_PAYOUT_GUIDANCE} ${ORGANIZER_PAYOUT_HISTORY_HINT}`}
             />
             <InfoCard
               icon={<Shield size={18} color="#8A40CF" />}

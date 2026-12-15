@@ -17,7 +17,7 @@
  * cosmetic, single-column, and unforgeable beyond a one-time set, so this is safe.
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { determineNewMemberStep, isNewMemberOnboardingEnabled } from "./new-member-onboarding.ts";
 
 const newer = {

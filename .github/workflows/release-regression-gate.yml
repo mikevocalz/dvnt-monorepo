@@ -10,7 +10,8 @@ name: release regression gate
 # the /feed-prefix regression class never triggers the gate that checks it.
 # docs/workstreams/** is listed so editing the manifest triggers its validator.
 # package.json is listed because rewriting a test script body changes what this
-# job actually runs.
+# job actually runs. The apps/mobile lint inputs and turbo.json are listed
+# because `pnpm lint` runs `expo lint` over apps/mobile/{app,src,components}.
 
 on:
   pull_request:
@@ -18,10 +19,16 @@ on:
       - "apps/web/**"
       - "packages/**"
       - "apps/mobile/supabase/**"
+      - "apps/mobile/app/**"
+      - "apps/mobile/src/**"
+      - "apps/mobile/components/**"
+      - "apps/mobile/eslint.config.js"
+      - "apps/mobile/package.json"
       - "scripts/**"
       - "docs/workstreams/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "turbo.json"
       - ".github/workflows/release-regression-gate.yml"
   push:
     # Both branch names: `master` is the repo default, `main` is what release
@@ -33,10 +40,16 @@ on:
       - "apps/web/**"
       - "packages/**"
       - "apps/mobile/supabase/**"
+      - "apps/mobile/app/**"
+      - "apps/mobile/src/**"
+      - "apps/mobile/components/**"
+      - "apps/mobile/eslint.config.js"
+      - "apps/mobile/package.json"
       - "scripts/**"
       - "docs/workstreams/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "turbo.json"
   workflow_dispatch:
 
 permissions:
@@ -106,11 +119,13 @@ jobs:
       - run: pnpm verify:parity
 
       # Typecheck had no CI coverage: CLAUDE.md relies on a local Stop hook,
-      # which is a developer-machine gate, not a release one. `pnpm lint` is left
-      # out on purpose. @dvnt/auth, @dvnt/utils, @dvnt/supabase and web-vite run
-      # eslint with no config file, so turbo lint has never passed; add it here
-      # once those packages have configs.
+      # which is a developer-machine gate, not a release one.
       - run: pnpm typecheck
+
+      # turbo lint across every workspace package with a lint script. Errors
+      # fail the gate; warnings do not. This includes the packages/app feature
+      # boundary rule (docs/barrels-decision.md).
+      - run: pnpm lint
 
       # Suites. test:node is the broad one (700+ cases) and ran nowhere before.
       - run: pnpm test:node

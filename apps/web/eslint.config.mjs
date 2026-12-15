@@ -10,6 +10,9 @@ const eslintConfig = defineConfig([
     'out/**',
     'build/**',
     'next-env.d.ts',
+    // Vendored upstream build, not authored here: postinstall copies it
+    // unmodified from react-native-audio-api (setup-rn-audio-api-web).
+    'public/signalsmithStretch.mjs',
   ]),
 ])
  

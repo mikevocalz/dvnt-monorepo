@@ -4,7 +4,7 @@
  * This is a one-time use function for app store review purposes
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

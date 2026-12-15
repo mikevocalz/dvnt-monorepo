@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Animated, Easing, AccessibilityInfo, AppState } from 'react-native';
 import { Clock } from 'lucide-react-native';
 
@@ -21,7 +21,7 @@ export function RoomTimer({
     });
     return () => subscription.remove();
   }, [refresh]);
-  const pulse = useRef(new Animated.Value(1)).current;
+  const pulse = useMemo(() => new Animated.Value(1), []);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {

@@ -5,9 +5,11 @@
  *   the subscription modal on both rails (SneakySubscriptionModal.tsx), and the
  *   web and native create screens (create.web.tsx, routes .../create.tsx).
  * Each screen is bundled twice: once with the real plan module, once with the
- * same module loaded with different prices, limits and minutes. The text a
- * screen shows must follow the module, so a number written into a screen
- * fails the second pass. The create screens are also driven through a failed
+ * same module loaded with different prices and minutes. The text a screen
+ * shows must follow the module, so a number written into a screen fails the
+ * second pass. Room size is not a plan fact: the screens read the server seat
+ * cap (lib/api/lynk-seat-cap.ts, faked here), shown as 50 in the first pass,
+ * 12 in the second, and not at all while it is unread. The create screens are also driven through a failed
  * membership read: the summary comes from lynkCreateSummary and Retry calls the
  * entitlement hook's refetch.
  * react-native, icons, Supabase, auth, purchases and navigation are fakes; the
@@ -34,20 +36,21 @@ const PLANS_FILE = app('lib/subscription/plans.ts');
 // Files that run for real; every other import outside the screens is a fake or
 // an inert stub.
 const REAL = [/\/lib\/subscription\/(?!use-entitlements|subscription-records)[^/]+\.ts$/, /\/features\/sneaky-lynk\/stores\/[^/]+\.ts$/,
+  /\/features\/routes\/stores\/[^/]+\.ts$/,
   /\/features\/sneaky-lynk\/create-room-policy\.ts$/, /\/features\/sneaky-lynk\/room-links\.ts$/];
 
 // The second pass changes every Lynk fact the catalogue owns, then derives the
 // display table again with the module's own lynkPlanFacts.
-const ALTERED = { free: { maxParticipants: 6, sessionMinutes: 9 }, sneaky_tier_1: { maxParticipants: 37, priceCents: 1900 }, sneaky_tier_2: { maxParticipants: 77, priceCents: 3100 } };
+const ALTERED = { free: { sessionMinutes: 9 }, sneaky_tier_1: { priceCents: 1900 }, sneaky_tier_2: { priceCents: 3100 } };
 const alterPlans = `
 ;(() => {
   const altered = ${JSON.stringify(ALTERED)};
   for (const [key, change] of Object.entries(altered)) {
     const plan = PLANS[key];
-    const old = { people: lynkPeopleLabel(plan.entitlements.maxParticipants), minutes: lynkDurationLabel(plan.entitlements.sessionMinutes) };
+    const old = { minutes: lynkDurationLabel(plan.entitlements.sessionMinutes) };
     if ('priceCents' in change) plan.priceCents = change.priceCents;
-    plan.entitlements = { ...plan.entitlements, ...('maxParticipants' in change ? { maxParticipants: change.maxParticipants } : {}), ...('sessionMinutes' in change ? { sessionMinutes: change.sessionMinutes } : {}) };
-    plan.bullets = { ...plan.bullets, sneaky: plan.bullets.sneaky.map((line) => line === old.people ? lynkPeopleLabel(plan.entitlements.maxParticipants) : line === old.minutes ? lynkDurationLabel(plan.entitlements.sessionMinutes) : line) };
+    plan.entitlements = { ...plan.entitlements, ...('sessionMinutes' in change ? { sessionMinutes: change.sessionMinutes } : {}) };
+    plan.bullets = { ...plan.bullets, sneaky: plan.bullets.sneaky.map((line) => line === old.minutes ? lynkDurationLabel(plan.entitlements.sessionMinutes) : line) };
   }
   for (const facts of LYNK_PLANS) Object.assign(facts, lynkPlanFacts(facts.key));
 })();
@@ -78,6 +81,7 @@ const FAKES = {
   'react-native-reanimated': `import { View } from 'react-native'; const chain = new Proxy({}, { get: () => () => chain }); export const FadeIn = chain, FadeInUp = chain, FadeOut = chain, FadeInDown = chain; export default { View };`,
   'react-native-safe-area-context': `export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });`,
   '@tanstack/react-query': `export const useQuery = () => ({ data: undefined, isLoading: false, isError: false, refetch() {} }); export const useQueryClient = () => ({ invalidateQueries() {}, setQueryData() {} });`,
+  '@dvnt/app/lib/api/lynk-seat-cap': `const f = globalThis.__planScreens; export const useLynkRoomSeatCap = () => f.seatCap;`,
   '@dvnt/app/lib/subscription/use-entitlements': `const f = globalThis.__planScreens; export const useEntitlements = () => f.entitlementState; export const ENTITLEMENTS_QUERY_KEY = ['entitlements'];`,
   '@dvnt/app/lib/subscription/subscription-records': `export const fetchSubscriptionRecords = async () => []; export const subscriptionAuthId = () => 'fixture-auth';`,
   '@dvnt/app/lib/stores/auth-store': `const state = { user: { id: 'fixture-user', authId: 'fixture-auth', username: 'fixture' }, isAuthenticated: true, _hasHydrated: true, authStatus: 'authenticated' };
@@ -157,7 +161,7 @@ async function bundle(altered) {
   Object.assign(global, { window, document: window.document, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: false });
   const React = require(resolve('react'));
   const { createRoot } = require(resolve('react-dom/client'));
-  const f = global.__planScreens = { platform: 'ios', toasts: [], alerts: [], refetches: 0, entitlementState: null };
+  const f = global.__planScreens = { platform: 'ios', toasts: [], alerts: [], refetches: 0, entitlementState: null, seatCap: 50 };
   const now = new Date('2026-10-14T00:00:00Z');
   // Screens start async work (queries, timers) that never settles in a fixture,
   // so React's act() scope cannot close; render plainly and let the DOM settle.
@@ -183,7 +187,7 @@ async function bundle(altered) {
     const real = await bundle(false);
     const altered = await bundle(true);
     // Every fact the catalogue could print, from the real module.
-    const realFacts = (m) => m.LYNK_PLANS.flatMap((p) => [p.peopleLabel, p.durationLabel, p.priceLabel, p.price]).filter((x) => x !== 'Free' && x !== 'No time limit');
+    const realFacts = (m) => m.LYNK_PLANS.flatMap((p) => [p.durationLabel, p.priceLabel, p.price]).filter((x) => x !== 'Free' && x !== 'No time limit');
 
     // Billing and subscription screens: what they print follows the module.
     const planScreens = [
@@ -196,12 +200,16 @@ async function bundle(altered) {
     for (const [name, element, platform] of planScreens) {
       f.platform = platform;
       membership(real, 'free');
+      f.seatCap = 50;
       const before = await render(element(real));
+      assert.ok(before.text.includes(real.lynkPeopleLabel(50)), `${name}: shows the server room size`);
       const shown = staleFacts.filter((fact) => before.text.includes(fact));
       assert.ok(shown.length > 0, `${name}: shows plan facts from the catalogue (${before.text.slice(0, 200)})`);
       await before.close();
       membership(altered, 'free');
+      f.seatCap = 12;
       const after = await render(element(altered));
+      assert.ok(after.text.includes(altered.lynkPeopleLabel(12)), `${name}: the room size follows the server cap`);
       const expected = realFacts(altered);
       for (const fact of shown) {
         const index = staleFacts.indexOf(fact);
@@ -217,7 +225,11 @@ async function bundle(altered) {
         assert.match(after.text, /9-minute limit/, `${name}: the time-limit reason follows the catalogue`);
       }
       await after.close();
-      console.log(`PASS ${name}: ${shown.length} plan facts follow the catalogue, none written in.`);
+      f.seatCap = undefined;
+      const unread = await render(element(real));
+      assert.doesNotMatch(unread.text, /people per Lynk/, `${name}: no room size is guessed while the cap is unread`);
+      await unread.close();
+      console.log(`PASS ${name}: ${shown.length} plan facts follow the catalogue and the room size follows the server cap, none written in.`);
     }
 
     // Create screens: the membership summary and its Retry.
@@ -226,7 +238,9 @@ async function bundle(altered) {
       for (const [m, label] of [[real, 'real'], [altered, 'changed']]) {
         for (const planKey of ['free', 'dvnt_vip']) {
           membership(m, planKey);
-          const summary = m.lynkCreateSummary(f.entitlementState);
+          f.seatCap = m === real ? 50 : 12;
+          const summary = m.lynkCreateSummary(f.entitlementState, f.seatCap);
+          assert.ok(summary.benefits.includes(m.lynkPeopleLabel(f.seatCap)), `${name}: the summary lists the server room size`);
           const screen = await render(React.createElement(m[Screen]));
           assert.ok(screen.text.includes(summary.title), `${name} (${label}, ${planKey}): shows "${summary.title}"`);
           for (const benefit of summary.benefits) assert.ok(screen.text.includes(benefit), `${name} (${label}, ${planKey}): lists "${benefit}"`);
@@ -236,7 +250,7 @@ async function bundle(altered) {
       }
       membership(real, 'free', { isError: true });
       const failed = await render(React.createElement(real[Screen]));
-      const failedSummary = real.lynkCreateSummary(f.entitlementState);
+      const failedSummary = real.lynkCreateSummary(f.entitlementState, f.seatCap);
       assert.ok(failed.text.includes(failedSummary.description), `${name}: a failed read shows the unavailable summary`);
       const retry = [...failed.node.querySelectorAll('button')].find((b) => /retry|try again/i.test(b.getAttribute('aria-label') || b.textContent));
       assert.ok(retry, `${name}: a failed read offers Retry`);

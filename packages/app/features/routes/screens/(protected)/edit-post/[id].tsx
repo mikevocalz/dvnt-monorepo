@@ -45,7 +45,9 @@ import {
   Play,
   Flame,
 } from "lucide-react-native";
-import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import { useCallback, useEffect, useRef, useMemo } from "react";
+import { useStore } from "zustand";
+import { editPostStore } from "../../../stores/edit-post-store";
 import { Motion } from "@legendapp/motion";
 import * as Haptics from "expo-haptics";
 import {
@@ -96,17 +98,27 @@ function EditPostScreenContent() {
   const leasedMedia = usePostMediaLease(post?.id, post?.media || []);
 
   // ─── Local form state ───
-  const [caption, setCaption] = useState("");
-  const [originalCaption, setOriginalCaption] = useState("");
-  const [location, setLocation] = useState<LocationData | null>(null);
-  const [originalLocation, setOriginalLocation] = useState<LocationData | null>(
-    null,
-  );
-  const [isNSFW, setIsNSFW] = useState(false);
-  const [originalIsNSFW, setOriginalIsNSFW] = useState(false);
-  const [mediaIndex, setMediaIndex] = useState(0);
-  const [rotations, setRotations] = useState<Record<number, number>>({});
-  const [isRotating, setIsRotating] = useState(false);
+  const ui = editPostStore.useCreate();
+  const caption = useStore(ui, (s) => s.caption);
+  const originalCaption = useStore(ui, (s) => s.originalCaption);
+  const location = useStore(ui, (s) => s.location);
+  const originalLocation = useStore(ui, (s) => s.originalLocation);
+  const isNSFW = useStore(ui, (s) => s.isNSFW);
+  const originalIsNSFW = useStore(ui, (s) => s.originalIsNSFW);
+  const mediaIndex = useStore(ui, (s) => s.mediaIndex);
+  const rotations = useStore(ui, (s) => s.rotations);
+  const isRotating = useStore(ui, (s) => s.isRotating);
+  const {
+    setCaption,
+    setOriginalCaption,
+    setLocation,
+    setOriginalLocation,
+    setIsNSFW,
+    setOriginalIsNSFW,
+    setMediaIndex,
+    setRotations,
+    setIsRotating,
+  } = ui.getState();
 
   // ─── Post tags (Instagram-style) ───
   const { data: postTags = [], refetch: refetchTags } = useQuery({

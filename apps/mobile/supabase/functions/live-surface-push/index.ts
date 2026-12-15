@@ -22,7 +22,7 @@
  * verify_jwt = false in config.toml (webhook-style/no-JWT caller).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const APNS_PRODUCTION_URL = "https://api.push.apple.com";
 

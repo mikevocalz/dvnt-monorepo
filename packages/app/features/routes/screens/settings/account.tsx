@@ -14,7 +14,8 @@ import { Mail, Phone, Trash2, Pencil } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
-import { useState, useCallback, useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect } from "react";
+import { useAccountUIStore } from "@dvnt/app/lib/stores/account-ui-store";
 import { toast } from "sonner-native";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
 
@@ -24,12 +25,29 @@ export default function AccountScreen() {
   const { colors } = useColorScheme();
   const { user, setUser, logout } = useAuthStore();
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [name, setName] = useState(user?.name || "");
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const isEditing = useAccountUIStore((s) => s.isEditing);
+  const name = useAccountUIStore((s) => s.name);
+  const isSaving = useAccountUIStore((s) => s.isSaving);
+  const isDeleting = useAccountUIStore((s) => s.isDeleting);
+  const showDeleteConfirm = useAccountUIStore((s) => s.showDeleteConfirm);
+  const deleteConfirmText = useAccountUIStore((s) => s.deleteConfirmText);
+  const {
+    setIsEditing,
+    setName,
+    setIsSaving,
+    setIsDeleting,
+    setShowDeleteConfirm,
+    setDeleteConfirmText,
+  } = useAccountUIStore.getState();
+
+  // The draft starts from the signed-in name on every visit and is dropped on
+  // leave. Layout effect so the first painted frame already has the name.
+  useLayoutEffect(() => {
+    const ui = useAccountUIStore.getState();
+    ui.reset();
+    ui.setName(useAuthStore.getState().user?.name || "");
+    return ui.reset;
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {

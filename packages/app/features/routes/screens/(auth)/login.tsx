@@ -1,5 +1,5 @@
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
-import { useState } from "react";
+import { useStore } from "zustand";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { toast } from "sonner-native";
 import { useForm } from "@tanstack/react-form";
@@ -18,9 +18,12 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import { AppleButton } from "@dvnt/app/features/auth";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoLifecycle, logVideoHealth } from "@dvnt/app/lib/video-lifecycle";
+import { loginStore } from "../../stores/login-store";
 
 export default function LoginScreen() {
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const ui = loginStore.useCreate();
+  const isSubmitting = useStore(ui, (s) => s.isSubmitting);
+  const { setIsSubmitting } = ui.getState();
   const { setUser } = useAuthStore();
 
   // CRITICAL: Video lifecycle management to prevent crashes

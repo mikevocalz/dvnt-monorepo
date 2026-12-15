@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --prefix "$RUNNER_TEMP/activity-rows" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.28.1 typescript@5.9.2 react@19.2.3 react-dom@19.2.3 happy-dom@20.10.3
+      - run: npm install --prefix "$RUNNER_TEMP/activity-rows" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.28.1 typescript@5.9.2 react@19.2.3 react-dom@19.2.3 happy-dom@20.10.3 zustand@5.0.14
       - name: Actual DTO and mounted web/native ticket rows
         env:
           NODE_PATH: ${{ runner.temp }}/activity-rows/node_modules
