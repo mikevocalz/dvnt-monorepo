@@ -15,7 +15,7 @@
  * every render — that was the "closes too fast" flicker.
  *
  * Drag is imperative (refs + direct transform) so it never re-renders per
- * pointer move; open/close is driven by the parent's Zustand flag, no useState.
+ * pointer move; open/close is driven by the parent's Zustand flag, no component state.
  */
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
