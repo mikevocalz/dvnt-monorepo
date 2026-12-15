@@ -24,7 +24,7 @@ import { PostLinkField, postLinkErrorId } from "@dvnt/app/components/post/post-l
 import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { getCaptionMetrics, validatePostCaption, MAX_CAPTION_LENGTH, MAX_CAPTION_RAW_LENGTH } from "@dvnt/app/lib/posts/post-caption";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
   Hash,
@@ -95,21 +95,21 @@ export function CreatePostScreen() {
   const router = useRouter();
   const linkFieldId = useId();
   const handoffPendingRef = useRef(false);
-  const [handoffPending, setHandoffPending] = useState(false);
+  const handoffPending = useCreatePostUIStore((s) => s.handoffPending);
   const onHandoffPendingChange = useCallback((pending: boolean) => {
-    handoffPendingRef.current = pending; setHandoffPending(pending);
+    handoffPendingRef.current = pending; useCreatePostUIStore.getState().setHandoffPending(pending);
   }, []);
   const pendingMediaRef = useRef(false);
-  const [pendingMedia, setPendingMedia] = useState(false);
+  const pendingMedia = useCreatePostUIStore((s) => s.pendingMedia);
   const onPendingMediaChange = useCallback((pending: boolean) => {
     pendingMediaRef.current = pending;
-    setPendingMedia(pending);
+    useCreatePostUIStore.getState().setPendingMedia(pending);
   }, []);
   const mounted = useRef(true);
   const filePickVersion = useRef(0);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; filePickVersion.current += 1; useCreatePostUIStore.getState().setIsSubmitLocked(false); };
+    return () => { mounted.current = false; filePickVersion.current += 1; useCreatePostUIStore.getState().resetScreen(); };
   }, []);
 
   // Preview tiles scale with the window instead of being frozen at two across —
@@ -154,7 +154,8 @@ export function CreatePostScreen() {
   const guardVerified = useVerifiedGate();
   const submittingRef = useRef(false);
   const scanAbort = useRef<AbortController | null>(null);
-  const [nudityReview, setNudityReview] = useState<(NudityReview & { fingerprint: string }) | null>(null);
+  const nudityReview = useCreatePostUIStore((s) => s.nudityReview);
+  const setNudityReview = useCreatePostUIStore((s) => s.setNudityReview);
   useEffect(() => () => scanAbort.current?.abort(), []);
 
   // Same hand-off as native `(tabs)/create.tsx`: the /feed/camera screen writes

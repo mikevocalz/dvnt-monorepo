@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
   X,
@@ -60,6 +60,7 @@ import {
   STORY_CANVAS_BOX,
 } from "./story-editor.web";
 import { browserFileMime, typedBrowserFile } from "@dvnt/app/lib/media/browser-file-mime";
+import { useStoryCreateWebStore } from "./stores/story-create-web-store";
 
 const MAX_STORY_ITEMS = 4;
 
@@ -139,8 +140,12 @@ function CameraCapture({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const error = useStoryCreateWebStore((s) => s.cameraError);
+  const busy = useStoryCreateWebStore((s) => s.cameraBusy);
+  const setError = useStoryCreateWebStore((s) => s.setCameraError);
+  const setBusy = useStoryCreateWebStore((s) => s.setCameraBusy);
+
+  useEffect(() => useStoryCreateWebStore.getState().resetCamera, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,17 +159,18 @@ function CameraCapture({
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
       })
-      .catch(() =>
+      .catch(() => {
+        if (cancelled) return;
         setError(
           "Camera unavailable. Check the site's camera permission, or use Gallery.",
-        ),
-      );
+        );
+      });
     return () => {
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, []);
+  }, [setError]);
 
   const shoot = () => {
     const video = videoRef.current;
@@ -244,9 +250,14 @@ function TagPeople({
   onChange: (users: TaggedUser[]) => void;
   onClose: () => void;
 }) {
-  const [term, setTerm] = useState("");
-  const [results, setResults] = useState<TaggedUser[]>([]);
-  const [searching, setSearching] = useState(false);
+  const term = useStoryCreateWebStore((s) => s.tagTerm);
+  const results = useStoryCreateWebStore((s) => s.tagResults);
+  const searching = useStoryCreateWebStore((s) => s.tagSearching);
+  const setTerm = useStoryCreateWebStore((s) => s.setTagTerm);
+  const setResults = useStoryCreateWebStore((s) => s.setTagResults);
+  const setSearching = useStoryCreateWebStore((s) => s.setTagSearching);
+
+  useEffect(() => useStoryCreateWebStore.getState().resetTagSearch, []);
 
   useEffect(() => {
     const q = term.trim();
@@ -270,7 +281,7 @@ function TagPeople({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [term]);
+  }, [term, setResults, setSearching]);
 
   const toggle = (u: TaggedUser) =>
     onChange(
@@ -391,10 +402,15 @@ export function StoryCreateScreen() {
     setTaggedUsers,
   } = useCreateStoryStore();
 
-  // Camera + tag-people overlays. Local UI state: neither belongs in the
-  // shared draft store, and both close without leaving anything behind.
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [tagOpen, setTagOpen] = useState(false);
+  // Camera + tag-people overlays. Screen UI state in useStoryCreateWebStore:
+  // neither belongs in the shared draft store, and both close without leaving
+  // anything behind.
+  const cameraOpen = useStoryCreateWebStore((s) => s.cameraOpen);
+  const tagOpen = useStoryCreateWebStore((s) => s.tagOpen);
+  const setCameraOpen = useStoryCreateWebStore((s) => s.setCameraOpen);
+  const setTagOpen = useStoryCreateWebStore((s) => s.setTagOpen);
+
+  useEffect(() => useStoryCreateWebStore.getState().reset, []);
 
   const { mutate: createStoryMutate, isPending: isCreateStoryPending } =
     useCreateStory();

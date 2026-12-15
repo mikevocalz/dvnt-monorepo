@@ -28,6 +28,8 @@ const flattenStyle = (style) => Array.isArray(style)
 const adapters = {
   react: React,
   "react/jsx-runtime": jsxRuntime,
+  zustand: dependency("zustand"),
+  "zustand/vanilla": dependency("zustand/vanilla"),
   "react-native": {
     Platform: { OS: "web" },
     StyleSheet: { flatten: flattenStyle },
@@ -66,6 +68,7 @@ const sourceModules = {
   "@dvnt/app/lib/events/flyer-layout": "packages/app/lib/events/flyer-layout.ts",
   "@dvnt/app/lib/posts/text-post": "packages/app/lib/posts/text-post.ts",
   "@dvnt/app/lib/posts/text-post-layout": "packages/app/lib/posts/text-post-layout.ts",
+  "../stores/text-post-surface-store": "packages/app/features/post/stores/text-post-surface-store.ts",
 };
 
 function loadSource(relative, sourceOverride) {

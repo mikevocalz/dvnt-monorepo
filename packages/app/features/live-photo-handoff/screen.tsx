@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,6 +9,7 @@ import { getAuthToken } from '@dvnt/app/lib/auth-client';
 import { uploadToServer } from '@dvnt/app/lib/server-upload';
 import { scheduleWebUpload } from '@dvnt/app/lib/media/web-upload-rate';
 import { uploadNativePairs } from './upload-native-pairs';
+import { useLivePhotoHandoffScreenStore } from './stores/live-photo-handoff-screen-store';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export default function LivePhotoHandoffScreen() {
@@ -17,15 +18,18 @@ export default function LivePhotoHandoffScreen() {
   const draft = typeof params.draft === 'string' ? params.draft : '';
   const userId = useAuthStore(state => state.user?.id);
   const insets = useSafeAreaInsets();
-  const [state, setState] = useState('loading');
-  const [message, setMessage] = useState('Checking your browser draft…');
-  const [busy, setBusy] = useState(false);
+  const state = useLivePhotoHandoffScreenStore(s => s.handoffState);
+  const message = useLivePhotoHandoffScreenStore(s => s.message);
+  const busy = useLivePhotoHandoffScreenStore(s => s.busy);
+  const { setHandoffState: setState, setMessage, setBusy } = useLivePhotoHandoffScreenStore.getState();
   const mounted = useRef(true);
   const generation = useRef(0);
   const selected = useRef<ImagePicker.ImagePickerAsset[]>([]);
   const uploaded = useRef(new Map<string, number>());
   const lock = useRef(false);
   const expiry = useRef(0);
+
+  useEffect(() => () => useLivePhotoHandoffScreenStore.getState().reset(), []);
 
   useEffect(() => {
     mounted.current = true;

@@ -5,7 +5,8 @@
  * Tags display as floating labels with username
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useCallback, useRef, useEffect } from "react";
+import { useStore, type StoreApi } from "zustand";
 import {
   View,
   Text,
@@ -22,21 +23,25 @@ import { Motion, AnimatePresence } from "@legendapp/motion";
 import * as Haptics from "expo-haptics";
 import { Debouncer } from "@tanstack/react-pacer";
 import { postTagsApi, type PostTag } from "@dvnt/app/lib/api/post-tags";
+import {
+  createImageTaggerStore,
+  type ImageTaggerState,
+  type TaggedUser,
+  type TagSearchResult as SearchResult,
+} from "../stores/image-tagger-store";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-interface TaggedUser {
-  id: number;
-  username: string;
-  avatar: string;
-  x: number;
-  y: number;
-}
-
-interface SearchResult {
-  id: number;
-  username: string;
-  avatar: string;
+function tagsForMedia(existingTags: PostTag[], mediaIndex: number): TaggedUser[] {
+  return existingTags
+    .filter((t) => t.mediaIndex === mediaIndex)
+    .map((t) => ({
+      id: t.taggedUserId,
+      username: t.username,
+      avatar: t.avatar,
+      x: t.xPosition,
+      y: t.yPosition,
+    }));
 }
 
 interface ImageTaggerProps {
@@ -60,30 +65,30 @@ export function ImageTagger({
   onRotate,
   rotationDegrees,
 }: ImageTaggerProps) {
-  const [tags, setTags] = useState<TaggedUser[]>(() =>
-    existingTags
-      .filter((t) => t.mediaIndex === mediaIndex)
-      .map((t) => ({
-        id: t.taggedUserId,
-        username: t.username,
-        avatar: t.avatar,
-        x: t.xPosition,
-        y: t.yPosition,
-      })),
-  );
-  const [showTags, setShowTags] = useState(true);
-  const [pendingPosition, setPendingPosition] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const storeRef = useRef<StoreApi<ImageTaggerState> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createImageTaggerStore(
+      tagsForMedia(existingTags, mediaIndex),
+    );
+  }
+  const store = storeRef.current;
+  const tags = useStore(store, (s) => s.tags);
+  const showTags = useStore(store, (s) => s.showTags);
+  const pendingPosition = useStore(store, (s) => s.pendingPosition);
+  const searchQuery = useStore(store, (s) => s.searchQuery);
+  const searchResults = useStore(store, (s) => s.searchResults);
+  const isSearching = useStore(store, (s) => s.isSearching);
+  const setTags = useStore(store, (s) => s.setTags);
+  const toggleShowTags = useStore(store, (s) => s.toggleShowTags);
+  const setPendingPosition = useStore(store, (s) => s.setPendingPosition);
+  const setSearchQuery = useStore(store, (s) => s.setSearchQuery);
+  const setSearchResults = useStore(store, (s) => s.setSearchResults);
+  const setIsSaving = useStore(store, (s) => s.setIsSaving);
   const searchInputRef = useRef<TextInput>(null);
   const searchDebouncerRef = useRef(
     new Debouncer(
       async (query: string) => {
+        const { setSearchResults, setIsSearching } = store.getState();
         if (!query || query.length < 1) {
           setSearchResults([]);
           return;
@@ -104,18 +109,8 @@ export function ImageTagger({
 
   // Sync existing tags when they change externally
   useEffect(() => {
-    setTags(
-      existingTags
-        .filter((t) => t.mediaIndex === mediaIndex)
-        .map((t) => ({
-          id: t.taggedUserId,
-          username: t.username,
-          avatar: t.avatar,
-          x: t.xPosition,
-          y: t.yPosition,
-        })),
-    );
-  }, [existingTags, mediaIndex]);
+    setTags(tagsForMedia(existingTags, mediaIndex));
+  }, [existingTags, mediaIndex, setTags]);
 
   const handleImageTap = useCallback(
     (event: any) => {
@@ -135,7 +130,7 @@ export function ImageTagger({
       // Focus search input after a short delay
       setTimeout(() => searchInputRef.current?.focus(), 100);
     },
-    [height],
+    [height, setPendingPosition, setSearchQuery, setSearchResults],
   );
 
   const handleSearch = useCallback((query: string) => {
@@ -145,7 +140,7 @@ export function ImageTagger({
       return;
     }
     searchDebouncerRef.current.maybeExecute(query);
-  }, []);
+  }, [setSearchQuery, setSearchResults]);
 
   const handleSelectUser = useCallback(
     async (user: SearchResult) => {
@@ -213,7 +208,18 @@ export function ImageTagger({
         setIsSaving(false);
       }
     },
-    [pendingPosition, tags, postId, mediaIndex, onTagsChanged],
+    [
+      pendingPosition,
+      tags,
+      postId,
+      mediaIndex,
+      onTagsChanged,
+      setTags,
+      setPendingPosition,
+      setSearchQuery,
+      setSearchResults,
+      setIsSaving,
+    ],
   );
 
   const handleRemoveTag = useCallback(
@@ -230,7 +236,7 @@ export function ImageTagger({
         console.error("[ImageTagger] Failed to remove tag:", err);
       }
     },
-    [tags, postId, mediaIndex, onTagsChanged],
+    [tags, postId, mediaIndex, onTagsChanged, setTags],
   );
 
   const handleCancelPending = useCallback(() => {
@@ -238,11 +244,9 @@ export function ImageTagger({
     setSearchQuery("");
     setSearchResults([]);
     KeyboardController.dismiss();
-  }, []);
+  }, [setPendingPosition, setSearchQuery, setSearchResults]);
 
-  const toggleTagVisibility = useCallback(() => {
-    setShowTags((prev) => !prev);
-  }, []);
+  const toggleTagVisibility = toggleShowTags;
 
   return (
     <View style={[styles.container, { height }]}>

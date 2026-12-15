@@ -1,4 +1,5 @@
-import { memo, useState } from "react";
+import { memo, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import { View, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { HashtagText } from "@dvnt/app/components/ui/hashtag-text";
@@ -6,6 +7,10 @@ import { TextPostBadgeLogo } from "./TextPostBadgeLogo";
 import { resolveTextPostTheme, truncateTextPost } from "@dvnt/app/lib/posts/text-post";
 import { fitTextPostFontSize } from "@dvnt/app/lib/posts/text-post-layout";
 import type { TextPostThemeKey } from "@dvnt/app/lib/types";
+import {
+  createTextPostSurfaceStore,
+  type TextPostSurfaceState,
+} from "../stores/text-post-surface-store";
 
 type TextPostSurfaceVariant = "composer" | "feed" | "detail" | "grid";
 
@@ -65,7 +70,10 @@ function TextPostSurfaceComponent({
   style,
 }: TextPostSurfaceProps) {
   const metrics = SURFACE_METRICS[variant];
-  const [width, setWidth] = useState(0);
+  const storeRef = useRef<StoreApi<TextPostSurfaceState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createTextPostSurfaceStore();
+  const width = useStore(storeRef.current, (s) => s.width);
+  const setWidth = useStore(storeRef.current, (s) => s.setWidth);
   const palette = resolveTextPostTheme(theme);
   const content = (text || "").trim();
   const fallback =

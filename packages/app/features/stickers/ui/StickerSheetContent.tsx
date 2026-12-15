@@ -5,7 +5,7 @@
  * until Klipy API key is approved. Supports category tabs and search.
  */
 
-import React, { memo, useCallback, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -25,6 +25,10 @@ import {
   stickerPacks,
   LOCAL_STICKER_MODULES,
 } from "@dvnt/app/lib/constants/sticker-packs";
+import {
+  useStickerSheetContentStore,
+  type StickerSheetCategoryKey,
+} from "../stores/sticker-sheet-content-store";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const GRID_PADDING = 12;
@@ -34,8 +38,7 @@ const ITEM_SIZE =
   (SCREEN_WIDTH - GRID_PADDING * 2 - GRID_GAP * (NUM_COLUMNS - 1)) /
   NUM_COLUMNS;
 
-type PackKey = keyof typeof stickerPacks;
-type CategoryKey = "dvnt" | "ballroom" | PackKey | "all";
+type CategoryKey = StickerSheetCategoryKey;
 
 const CATEGORIES: { key: CategoryKey; label: string; emoji: string }[] = [
   { key: "dvnt", label: "DVNT", emoji: "🔥" },
@@ -68,8 +71,18 @@ interface StickerSheetContentProps {
 export const StickerSheetContent = memo(function StickerSheetContent({
   onSelect,
 }: StickerSheetContentProps) {
-  const [activeCategory, setActiveCategory] = useState<CategoryKey>("dvnt");
-  const [searchQuery, setSearchQuery] = useState("");
+  const activeCategory = useStickerSheetContentStore((s) => s.activeCategory);
+  const searchQuery = useStickerSheetContentStore((s) => s.searchQuery);
+  const setActiveCategory = useStickerSheetContentStore(
+    (s) => s.setActiveCategory,
+  );
+  const setSearchQuery = useStickerSheetContentStore((s) => s.setSearchQuery);
+
+  useEffect(() => {
+    const { reset } = useStickerSheetContentStore.getState();
+    reset();
+    return reset;
+  }, []);
 
   const filteredStickers = useMemo((): StickerItem[] => {
     // Local pack tabs — return module IDs (numbers)

@@ -1,15 +1,17 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { NudityReview } from "./nudity-review-policy";
+import { useNudityReviewDialogStore } from "./stores/nudity-review-dialog-store";
 
 export function NudityReviewDialog({ result, onCancel, onContinue }: {
   result: NudityReview; onCancel: () => void; onContinue: (spicy: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const firstChoice = useRef<HTMLButtonElement>(null);
-  const [useFallback, setUseFallback] = useState(false);
+  const useFallback = useNudityReviewDialogStore((s) => s.useFallback);
   useEffect(() => {
+    const { setUseFallback } = useNudityReviewDialogStore.getState();
     const dialog = ref.current;
     const previousFocus = document.activeElement;
     try {
@@ -21,6 +23,7 @@ export function NudityReviewDialog({ result, onCancel, onContinue }: {
     return () => {
       if (dialog?.open && typeof dialog.close === "function") dialog.close();
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      useNudityReviewDialogStore.getState().reset();
     };
   }, []);
   useEffect(() => { if (useFallback) firstChoice.current?.focus(); }, [useFallback]);

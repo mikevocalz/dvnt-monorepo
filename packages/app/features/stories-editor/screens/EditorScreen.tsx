@@ -7,7 +7,7 @@
 // editing workflow.
 // ============================================================
 
-import React, { useCallback, useRef, useMemo, useEffect, useState } from "react";
+import React, { useCallback, useRef, useMemo, useEffect } from "react";
 import { View, StatusBar, Alert, ActivityIndicator, Text } from "react-native";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useCanvasRef } from "@shopify/react-native-skia";
@@ -25,6 +25,7 @@ import {
   useCanRedo,
   useHasElements,
 } from "../stores/editor-store";
+import { useEditorScreenStore } from "../stores/editor-screen-store";
 import {
   EffectFilter,
   DRAWING_TOOL_CONFIG,
@@ -74,6 +75,10 @@ interface EditorScreenProps {
   }) => void;
   initialMode?: EditorMode;
   autoCompleteTextOnly?: boolean;
+}
+
+function forceLiveStrokeRender() {
+  useEditorScreenStore.getState().bumpLiveStrokeTick();
 }
 
 function extractStoryOverlays(
@@ -294,7 +299,13 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   const liveStrokePointsRef = useRef<Position[]>([]);
   // We need a render trigger for the canvas to pick up live stroke changes
   const liveStrokeVersion = useRef(0);
-  const [, forceRender] = React.useReducer((x: number) => x + 1, 0);
+  useEditorScreenStore((s) => s.liveStrokeTick);
+
+  useEffect(() => {
+    const { reset } = useEditorScreenStore.getState();
+    reset();
+    return reset;
+  }, []);
 
   // Set initial media and text-only flag
   React.useEffect(() => {
@@ -321,7 +332,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   const handlePathStart = useCallback((point: Position) => {
     currentPathPoints.current = [point];
     liveStrokePointsRef.current = [point];
-    forceRender();
+    forceLiveStrokeRender();
   }, []);
 
   const handlePathUpdate = useCallback((point: Position) => {
@@ -337,13 +348,13 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
     liveStrokePointsRef.current = pts;
     // Trigger canvas update every 5 points (reduced from 3 for fewer re-renders)
     if (pts.length % 5 === 0) {
-      forceRender();
+      forceLiveStrokeRender();
     }
   }, []);
 
   const handlePathEnd = useCallback(() => {
     liveStrokePointsRef.current = [];
-    forceRender();
+    forceLiveStrokeRender();
     if (currentPathPoints.current.length < 2) return;
 
     const {
@@ -450,11 +461,14 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   const setExportArtifact = useEditorStore((s) => s.setExportArtifact);
   const setExportError = useEditorStore((s) => s.setExportError);
   const exportStatus = useEditorStore((s) => s.exportSession.status);
-  const [captureMode, setCaptureMode] = useState<"idle" | "story-export">(
-    "idle",
+  const captureMode = useEditorScreenStore((s) => s.captureMode);
+  const setCaptureMode = useEditorScreenStore((s) => s.setCaptureMode);
+  const isAutoCompletingTextOnly = useEditorScreenStore(
+    (s) => s.isAutoCompletingTextOnly,
   );
-  const [isAutoCompletingTextOnly, setIsAutoCompletingTextOnly] =
-    useState(false);
+  const setIsAutoCompletingTextOnly = useEditorScreenStore(
+    (s) => s.setIsAutoCompletingTextOnly,
+  );
   const autoCompleteProofTriggeredRef = useRef(false);
 
   /**
