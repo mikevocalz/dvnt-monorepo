@@ -47,7 +47,7 @@ function order(total=0, extra={}) {
     await build({stdin:{contents:source,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',
       outfile:path.join(dir,'test.cjs'),nodePaths:dependencyPaths,define:{__DEV__:'false'},
       alias:Object.fromEntries(['react','react-dom','zustand'].map(name=>[name,path.dirname(resolveDependency(name+'/package.json'))])),
-      tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},plugins:[{name:'offline-order-actions',setup(b){
+      tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},plugins:[require('./lib/tron-harness.cjs').esbuildPlugin({ platform: 'web' }), {name:'offline-order-actions',setup(b){
         b.onResolve({filter:/.*/},a=>{
           if(Object.hasOwn(fixture,a.path))return {path:a.path,namespace:'fixture'};
           if(a.path.startsWith('@dvnt/app/')){
