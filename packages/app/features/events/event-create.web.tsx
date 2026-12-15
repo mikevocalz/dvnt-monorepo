@@ -78,7 +78,7 @@ import { addonsApi } from "@dvnt/app/lib/api/addons";
 import { draftAddonToCreateParams } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
-import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
+import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { useEventMediaPreupload } from "@dvnt/app/lib/hooks/use-event-media-preupload";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";

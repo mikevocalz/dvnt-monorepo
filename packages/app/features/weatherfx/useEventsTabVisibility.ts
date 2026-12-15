@@ -9,7 +9,7 @@
  */
 import { useEffect } from "react";
 import { usePathname } from "expo-router";
-import { useWeatherFXStore } from "../WeatherFXStore";
+import { useWeatherFXStore } from "./WeatherFXStore";
 
 const EVENTS_PATHS = [
   "/events",

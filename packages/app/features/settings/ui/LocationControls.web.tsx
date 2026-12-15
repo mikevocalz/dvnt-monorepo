@@ -1,6 +1,6 @@
 "use client";
-import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/ui/map-sharing-prompt";
-import { useMapSharingNavigation } from "@dvnt/app/features/events/ui/use-map-sharing-navigation.web";
+import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/map-sharing-prompt";
+import { useMapSharingNavigation } from "@dvnt/app/features/events/use-map-sharing-navigation.web";
 import { getGoogleMapsPublicKey } from "@dvnt/ui/google-maps-public-config";
 import { useEffect, useState } from "react";
 import { useLocationSettings, useMapSharingConsent } from "@dvnt/app/lib/hooks/use-member-map";

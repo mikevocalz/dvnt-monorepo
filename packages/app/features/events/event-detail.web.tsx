@@ -10,7 +10,7 @@ import { ShareEventToStoryMenuItem } from "./ui/share-event-to-story.web";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
 import { canHostEventLynk, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
-import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
+import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/useEventLynkLive";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { canEditEvent, canScanTickets, canViewFullRoster } from "@dvnt/app/lib/events/event-role";
 /**

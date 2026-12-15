@@ -325,7 +325,7 @@ async function checkMobileGifQuality(page, width) {
  import React from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
  import {CommentsScreen} from './packages/app/features/comments/comments.web';import {CommentRepliesScreen} from './packages/app/features/comments/comment-replies.web';
  import {WebTabBar} from './packages/app/components/web-tab-bar.web';
- import {WebCommentComposer} from './packages/app/features/comments/ui/comment-composer.web';
+ import {WebCommentComposer} from './packages/app/features/comments/comment-composer.web';
  import {ThreadedComment} from './packages/app/features/comments/ui/threaded-comment';
  import {useCommentDraftStore} from './packages/app/lib/stores/comment-draft-store';
  const client=new QueryClient({defaultOptions:{mutations:{retry:false}}}); const root=createRoot(document.getElementById('root'));
@@ -337,7 +337,7 @@ async function checkMobileGifQuality(page, width) {
  window.mountScreen=kind=>root.render(<React.StrictMode><QueryClientProvider client={client}>{kind==='comments'?<CommentsScreen/>:<CommentRepliesScreen/>}</QueryClientProvider></React.StrictMode>);
  window.mount(undefined,true);`}});
  const tw=path.dirname(require.resolve('tailwindcss/package.json'));
- const source=['ui/comment-gif.web.tsx','ui/comment-composer.web.tsx','comments.web.tsx','comment-replies.web.tsx'].map(file=>fs.readFileSync(path.join(root,'packages/app/features/comments',file),'utf8')).join('\n');
+ const source=['ui/comment-gif.web.tsx','comment-composer.web.tsx','comments.web.tsx','comment-replies.web.tsx'].map(file=>fs.readFileSync(path.join(root,'packages/app/features/comments',file),'utf8')).join('\n');
  const compiler=await compile(fs.readFileSync(path.join(tw,'theme.css'),'utf8')+'\n'+fs.readFileSync(path.join(tw,'preflight.css'),'utf8')+'\n@tailwind utilities;');
  fs.writeFileSync(path.join(dir,'style.css'),compiler.build(source.match(/[a-zA-Z0-9_!@#%./:[\](),+*=&<>-]+/g)||[])+'body{background:#02030a;color:white;font-family:Arial;margin:0}');
 

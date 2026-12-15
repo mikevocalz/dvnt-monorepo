@@ -1,7 +1,7 @@
 // src/dashboard/screens/EventEditScreen.tsx — CS edit of a LIVE event (admin+).
 // Reads/writes the real public.events row via the app endpoints (safe fields:
 // title, status window, start/end, capacity, location).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
 
@@ -16,16 +16,22 @@ export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose
   const [capacity, setCapacity] = useState('')
   const [location, setLocation] = useState('')
 
-  useEffect(() => {
-    if (!ev) return
-    setTitle(ev.title ?? '')
-    setStartsAt(ev.startsAt?.slice(0, 16) ?? '')
-    setEndsAt(ev.endsAt?.slice(0, 16) ?? '')
-    setCapacity(ev.capacity != null ? String(ev.capacity) : '')
-    setLocation(ev.location ?? '')
-  }, [ev])
+  // Copy each new event object into the form during render (React's "adjust
+  // state when a prop changes" pattern), so the first frame with data already
+  // shows it and no effect re-renders the screen.
+  const [syncedEv, setSyncedEv] = useState<typeof ev>(undefined)
+  if (ev !== syncedEv) {
+    setSyncedEv(ev)
+    if (ev) {
+      setTitle(ev.title ?? '')
+      setStartsAt(ev.startsAt?.slice(0, 16) ?? '')
+      setEndsAt(ev.endsAt?.slice(0, 16) ?? '')
+      setCapacity(ev.capacity != null ? String(ev.capacity) : '')
+      setLocation(ev.location ?? '')
+    }
+  }
 
-  if (!canEditEvents) return <section><p className="dv-sub">You don't have permission to edit events.</p></section>
+  if (!canEditEvents) return <section><p className="dv-sub">You don&apos;t have permission to edit events.</p></section>
   if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
 
   const save = () => {
