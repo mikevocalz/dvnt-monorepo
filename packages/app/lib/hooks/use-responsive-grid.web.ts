@@ -8,7 +8,7 @@
  * `resolveResponsiveGrid`, so a tablet-width browser and a tablet get the same
  * column count — which is the whole point of the hook.
  *
- * `useSyncExternalStore` rather than `useState` + `useEffect`: it gives the
+ * `useSyncExternalStore` rather than component state plus an effect: it gives the
  * server render a defined width instead of a hydration mismatch, and React
  * handles the tear-free read. The SSR snapshot is 1024 — a desktop-ish width,
  * because the first paint of a desktop page showing one phone-width column and
