@@ -16,6 +16,11 @@ const { promisify } = require('node:util');
 const { migration, MIGRATIONS, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
 
 const runFile = promisify(execFile);
+// How long a holding session keeps its transaction open. A remote branch
+// needs longer for the rival's connection to arrive; case 8 stays under the
+// reconciliation's 2 s lock timeout.
+const HOLD = process.env.LYNK_SEAT_RACE_PG_URL ? 3 : 1;
+const HOLD_UNDER_LOCK_TIMEOUT = process.env.LYNK_SEAT_RACE_PG_URL ? 1.8 : 1;
 const socket = process.env.LYNK_CHECKOUT_TEST_SOCKET;
 const branchUrl = process.env.LYNK_SEAT_RACE_PG_URL;
 assert.ok(branchUrl || socket?.startsWith('/'), 'provide a disposable local PostgreSQL socket or a Supabase branch URL');
@@ -157,7 +162,7 @@ async function main() {
     const roomy = event({ total: 40, sold: 5 });
     const oversold = event({ total: 30, sold: 20 });
     const ticketsBefore = run('SELECT count(*) FROM tickets');
-    const checkout = worker(`BEGIN; SELECT 1 FROM ticket_types WHERE id='${roomy.tier}' FOR UPDATE; SELECT pg_advisory_xact_lock(715008); SELECT pg_sleep(1); COMMIT;`);
+    const checkout = worker(`BEGIN; SELECT 1 FROM ticket_types WHERE id='${roomy.tier}' FOR UPDATE; SELECT pg_advisory_xact_lock(715008); SELECT pg_sleep(${HOLD_UNDER_LOCK_TIMEOUT}); COMMIT;`);
     await waitForLock(715008);
     const lower = worker('UPDATE lynk_room_config SET seat_cap = 12;');
     await assertBlocked(lower);
@@ -179,7 +184,7 @@ async function main() {
     //    the tier triggers held the cap row, the reconciliation read 10
     //    tickets, skipped the event, and the raise to 30 landed after it.
     const m = event({ total: 10 });
-    const raiseFirst9 = worker(`BEGIN; UPDATE ticket_types SET quantity_total=30 WHERE id='${m.tier}'; SELECT pg_advisory_xact_lock(715009); SELECT pg_sleep(1); COMMIT;`);
+    const raiseFirst9 = worker(`BEGIN; UPDATE ticket_types SET quantity_total=30 WHERE id='${m.tier}'; SELECT pg_advisory_xact_lock(715009); SELECT pg_sleep(${HOLD}); COMMIT;`);
     await waitForLock(715009);
     const lower9 = worker('UPDATE lynk_room_config SET seat_cap = 12;');
     await assertBlocked(lower9);
@@ -192,7 +197,7 @@ async function main() {
     //     waits for it, then is checked against the new cap and refused.
     run('UPDATE lynk_room_config SET seat_cap = 50');
     const n = event({ total: 10 });
-    const lower10 = worker(`BEGIN; UPDATE lynk_room_config SET seat_cap = 12; SELECT pg_advisory_xact_lock(715010); SELECT pg_sleep(1); COMMIT;`);
+    const lower10 = worker(`BEGIN; UPDATE lynk_room_config SET seat_cap = 12; SELECT pg_advisory_xact_lock(715010); SELECT pg_sleep(${HOLD}); COMMIT;`);
     await waitForLock(715010);
     const raise10 = worker(`UPDATE ticket_types SET quantity_total=30 WHERE id='${n.tier}';`);
     await assertBlocked(raise10);
