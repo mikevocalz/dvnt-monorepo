@@ -266,3 +266,23 @@ test("event map realtime revocation cancels old coordinates and preserves unrela
     unsubscribe(); client.clear();
   }
 });
+
+test("ordinary opt-out immediately redacts cached profiles and blocks previously loaded pages", async () => {
+  const client = new QueryClient();
+  client.setQueryData(eventKeys.detail("1"), old);
+  client.setQueryData(eventKeys.list(), [old]);
+  const rt = realtime(client);
+  const pending = rt.applyRealtimeAttendeePrivacy(client, "1", { hide_attendees: true });
+  const detail: any = client.getQueryData(eventKeys.detail("1"));
+  assert.equal(detail.hideAttendees, true);
+  assert.deepEqual(detail.attendeeAvatars, []);
+  assert.equal(detail.attendees, 20);
+  assert.equal(detail.friendsGoing, 0);
+  assert.doesNotMatch(JSON.stringify(client.getQueryData(eventKeys.list())), /private-person/);
+  assert.deepEqual(rt.allowed, [false]);
+  await pending;
+  await rt.applyRealtimeAttendeePrivacy(client, "1", { hide_attendees: false });
+  assert.equal(canShowEventAttendees(client.getQueryData(eventKeys.detail("1")) as any), true);
+  assert.deepEqual(rt.allowed, [false, true]);
+  client.clear();
+});

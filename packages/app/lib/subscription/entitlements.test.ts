@@ -39,9 +39,9 @@ test("no subscription resolves to Free", () => {
   assert.equal(e.faceForAccess, false);
 });
 
-test("Sneaky Tier 1: 10 ppl, unlimited duration, host controls", () => {
+test("Sneaky Tier 1: 25 ppl, unlimited duration, host controls", () => {
   const e = resolveEntitlements(sub({ productFamily: "sneaky_lynk", planKey: "sneaky_tier_1" }), NOW);
-  assert.equal(e.maxParticipants, 10);
+  assert.equal(e.maxParticipants, 25);
   assert.equal(e.sessionMinutes, null);
   assert.equal(e.monthlyHostSessions, null);
   assert.ok(e.blockAccounts && e.faceForAccess && e.muteChat && e.monitorRooms);

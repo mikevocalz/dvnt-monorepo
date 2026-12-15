@@ -7,6 +7,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveRoomMemberTarget } from "../_shared/room-member-handle.ts";
+import { consumeDbRateLimit } from "../_shared/db-rate-limit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
@@ -28,6 +29,7 @@ type ErrorCode =
   | "not_found"
   | "conflict"
   | "validation_error"
+  | "rate_limited"
   | "internal_error";
 
 interface ApiResponse<T = unknown> {
@@ -43,8 +45,8 @@ function jsonResponse<T>(data: ApiResponse<T>, status = 200): Response {
   });
 }
 
-function errorResponse(code: ErrorCode, message: string): Response {
-  return jsonResponse({ ok: false, error: { code, message } }, 200);
+function errorResponse(code: ErrorCode, message: string, reason?: string): Response {
+  return jsonResponse({ ok: false, error: { code, message, ...(reason ? { reason } : {}) } }, 200);
 }
 
 Deno.serve(async (req: any) => {
@@ -95,6 +97,13 @@ Deno.serve(async (req: any) => {
     }
 
     const { roomId, newRole } = parsed.data;
+
+    // Shared across isolates: a role change notifies every client in the room.
+    const rl = await consumeDbRateLimit(supabase, actorId, "lynk_change_role", 20, 60);
+    if (rl.error) console.error("[video_change_role] Rate limit check failed:", rl.error);
+    if (!rl.allowed) {
+      return errorResponse("rate_limited", "Too many role changes. Try again in a minute.");
+    }
     // A `member:<id>` handle names an anonymous member; it is resolved to the
     // auth id below, after the room is known. Responses echo the handle.
     const targetHandle = parsed.data.targetUserId;
@@ -131,56 +140,54 @@ Deno.serve(async (req: any) => {
       return errorResponse("validation_error", "Cannot change your own role");
     }
 
-    if (room.status !== "open") {
-      return errorResponse("conflict", "Room is no longer open");
+    // Host check, the one-co-host rule and the write run under the room lock
+    // (lynk_change_role_atomic, migration 20261210023309_lynk_seat_model.sql).
+    const { data: result, error: changeError } = await supabase.rpc(
+      "lynk_change_role_atomic",
+      {
+        p_room_id: internalRoomId,
+        p_actor_id: actorId,
+        p_target_id: targetUserId,
+        p_new_role: newRole,
+      },
+    );
+    // A ticketed Sneaky Lynk event whose tickets fill every guest seat has no seat for
+    // a co-host: sneaky_lynk_cohost_seat_guard refuses the promotion.
+    if (changeError?.code === "23514" && String(changeError.message).startsWith("event_seats_sold")) {
+      return errorResponse("conflict",
+        "Every seat for this event is sold or held, so there's no seat for a co-host", "event_seats_sold");
+    }
+    if (changeError) {
+      console.error("[video_change_role] Role change failed:", changeError.message);
+      return errorResponse("internal_error", "Failed to change role");
+    }
+    if (!result?.ok) {
+      switch (result?.reason) {
+        case "room_ended":
+          return errorResponse("conflict", "Room is no longer open");
+        case "not_host":
+          return errorResponse("forbidden", "Only the host can change roles");
+        case "target_is_host":
+          return errorResponse("forbidden", "Cannot change the host's role");
+        case "self_target":
+          return errorResponse("validation_error", "Cannot change your own role");
+        case "cohost_taken":
+          return errorResponse("conflict", "This Lynk already has a co-host");
+        case "target_not_member":
+        case "target_not_active":
+          return errorResponse("not_found", "User is not an active member of this room");
+        case "room_not_found":
+          return errorResponse("not_found", "Room not found");
+        default:
+          return errorResponse("internal_error", "Failed to change role");
+      }
     }
 
-    // Only host can change roles
-    const { data: actorRole } = await supabase.rpc("get_user_room_role", {
-      p_user_id: actorId,
-      p_room_id: internalRoomId,
-    });
-
-    if (actorRole !== "host") {
-      return errorResponse("forbidden", "Only the host can change roles");
-    }
-
-    // Check target is active member
-    const { data: targetMember } = await supabase
-      .from("video_room_members")
-      .select("*")
-      .eq("room_id", internalRoomId)
-      .eq("user_id", targetUserId)
-      .eq("status", "active")
-      .single();
-
-    if (!targetMember) {
-      return errorResponse("not_found", "User is not an active member of this room");
-    }
-
-    // Cannot change host's role
-    if (targetMember.role === "host") {
-      return errorResponse("forbidden", "Cannot change the host's role");
-    }
-
-    // Skip if already the desired role
-    if (targetMember.role === newRole) {
+    if (!result.changed) {
       return jsonResponse({
         ok: true,
         data: { changed: false, role: newRole, message: "User already has this role" },
       });
-    }
-
-    // Update role
-    const { error: updateError } = await supabase
-      .from("video_room_members")
-      .update({ role: newRole })
-      .eq("room_id", internalRoomId)
-      .eq("user_id", targetUserId);
-
-    if (updateError) {
-      console.error("[video_change_role] Update error:", updateError.message);
-      return errorResponse("internal_error", "Failed to change role");
     }
 
     // Broadcast role_changed event
@@ -189,7 +196,7 @@ Deno.serve(async (req: any) => {
       type: "role_changed",
       actor_id: actorId,
       target_id: targetUserId,
-      payload: { oldRole: targetMember.role, newRole },
+      payload: { oldRole: result.oldRole, newRole },
     });
 
     console.log(

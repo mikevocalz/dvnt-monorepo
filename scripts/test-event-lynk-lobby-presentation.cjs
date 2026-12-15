@@ -14,18 +14,33 @@ const resolve = n => require.resolve(n, {paths: deps});
   Object.assign(global, {window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true});
   const route = fs.readFileSync(path.join(ROOT, 'packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id].tsx'), 'utf8');
   const source = route.slice(route.indexOf('function WaitingRoomScreen('), route.indexOf('\nfunction ClosedRoomScreen'));
-  const copy = fs.readFileSync(path.join(ROOT, 'packages/app/features/sneaky-lynk/ui/event-waiting-copy.ts'), 'utf8').replace(/^import type.*\n/, '').replaceAll('export function', 'function');
-  const compiled = await require(resolve('esbuild')).transform(copy + '\n' + source + '\nexports.Screen=WaitingRoomScreen; exports.title=roomUnavailableTitle;', {loader:'tsx', format:'cjs', jsx:'transform'});
+  // The copy module is the production one, bundled with its real store.
+  const copyBundle = await require(resolve('esbuild')).build({entryPoints:[path.join(ROOT, 'packages/app/features/sneaky-lynk/ui/event-waiting-copy.ts')], bundle:true, write:false, format:'cjs', platform:'node', nodePaths:deps});
+  const copy = {exports:{}};
+  new Function('module','exports','require',copyBundle.outputFiles[0].text)(copy, copy.exports, require);
+  const {eventWaitingCopy, roomUnavailableTitle} = copy.exports;
+  const compiled = await require(resolve('esbuild')).transform(source + '\nexports.Screen=WaitingRoomScreen; exports.title=roomUnavailableTitle;', {loader:'tsx', format:'cjs', jsx:'transform'});
   const Box = ({children, accessibilityLiveRegion, testID}) => React.createElement('div', {'aria-live':accessibilityLiveRegion,'data-testid':testID}, children);
   const Button = ({children, onPress, accessibilityLabel}) => React.createElement('button', {onClick:onPress,'aria-label':accessibilityLabel}, children);
   const mod = {exports:{}};
-  new Function('React','View','Text','ScrollView','Pressable','Radio','ArrowLeft','useSafeAreaInsets','exports',compiled.code)(React,Box,Box,Box,Button,()=>null,()=>null,()=>({top:59,bottom:34}),mod.exports);
+  new Function('React','View','Text','ScrollView','Pressable','Radio','ArrowLeft','useSafeAreaInsets','eventWaitingCopy','roomUnavailableTitle','exports',compiled.code)(React,Box,Box,Box,Button,()=>null,()=>null,()=>({top:59,bottom:34}),eventWaitingCopy,roomUnavailableTitle,mod.exports);
   const root=createRoot(document.getElementById('root'));
   let exits=0,retries=0;
-  const render = status => React.act(async()=>root.render(React.createElement(mod.exports.Screen,{status,onBack:()=>exits++,onRetry:()=>retries++})));
+  const render = (status, ticketIsSeat=false) => React.act(async()=>root.render(React.createElement(mod.exports.Screen,{status,ticketIsSeat,onBack:()=>exits++,onRetry:()=>retries++})));
+  // A ticketed Sneaky Lynk event: the ticket is a seat, and the no-show refund is said once.
+  for (const status of ['checking','waiting','reconnecting','ready']) {
+    await render(status, true);
+    assert.match(document.body.textContent,/Your ticket is your seat\./);
+    assert.equal(document.body.textContent.match(/refunded automatically/g).length,1);
+    assert.match(document.body.textContent,/within 15 minutes of the start time/);
+    assert.doesNotMatch(document.body.textContent,/reserved seat|available space|join automatically|guest-/);
+    assert.match(document.body.textContent,/camera and microphone stay off/);
+  }
   for (const status of ['checking','waiting','reconnecting','ready','waiting']) {
     await render(status);
     assert.match(document.body.textContent,/Entry still depends on access and available space/);
+    assert.match(document.body.textContent,/This lobby isn't a queue or a reserved seat\./);
+    assert.doesNotMatch(document.body.textContent,/refund|Your ticket is your seat/);
     assert.match(document.body.textContent,/camera and microphone stay off/);
     assert.doesNotMatch(document.body.textContent,/join automatically|reserved for you|guest-/);
     const retry=[...document.querySelectorAll('button')].find(b=>b.textContent==='Check again');
@@ -39,5 +54,5 @@ const resolve = n => require.resolve(n, {paths: deps});
   assert.equal(mod.exports.title('Your event ticket is required'), 'Room access unavailable');
   assert.equal(mod.exports.title('Temporarily unavailable'), 'This Lynk is unavailable');
   await React.act(async()=>root.unmount()); dom.window.close();
-  console.log('PASS native lobby presentation: all connection states, retry/leave, repeated waiting, privacy copy and distinct terminal headings. RN adapted to DOM; no device test.');
+  console.log('PASS native lobby presentation: all connection states, retry/leave, repeated waiting, privacy copy, Sneaky Lynk event seat and refund copy, and distinct terminal headings. RN adapted to DOM; no device test.');
 })().catch(e=>{console.error(e);process.exitCode=1});

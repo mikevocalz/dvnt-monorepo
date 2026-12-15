@@ -50,6 +50,7 @@ import {
   EyeOff,
 } from "lucide-react-native";
 import { publicationBadge } from "@dvnt/app/lib/events/event-publication";
+import { eventShareDecision } from "@dvnt/app/lib/events/event-share-action";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Motion } from "@legendapp/motion";
@@ -89,7 +90,7 @@ import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
 import { useTicketViewerId, useTicketViewerAuthId } from "@dvnt/app/lib/hooks/use-tickets";
 import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
-import { filterBuyerVisibleTiers, tierIsHiddenFromBuyers, tierIsLockedForBuyer, tierIsPurchasable } from "@dvnt/app/lib/tickets/pricing";
+import { filterBuyerVisibleTiers, tierAvailable, tierDisplayPriceCents, tierIsHiddenFromBuyers, tierIsLockedForBuyer, tierIsPurchasable } from "@dvnt/app/lib/tickets/pricing";
 import { qk } from "@dvnt/app/lib/query/keys";
 import * as WebBrowser from "expo-web-browser";
 import { propagateEntity } from "@dvnt/app/lib/cache/propagate";
@@ -100,6 +101,7 @@ import { shareEvent } from "@dvnt/app/lib/utils/sharing";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useSaleNotifyStore } from "@dvnt/app/lib/stores/sale-notify-store";
 import { SafeCalendar as Calendar } from "@dvnt/app/lib/safe-native-modules";
+import { addEventToCalendar } from "@dvnt/app/features/ticket/helpers/add-to-calendar";
 import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-store";
 import { useTicketCheckout } from "@dvnt/app/lib/hooks/use-ticket-checkout";
 import { completeNativeTicketCheckout } from "@dvnt/app/lib/tickets/native-checkout-outcome";
@@ -126,7 +128,10 @@ import {
 } from "@dvnt/app/features/events/ui";
 import { useEventRole } from "@dvnt/app/lib/hooks/use-event-role";
 import { useEventLynkHost } from "@dvnt/app/lib/hooks/use-event-lynk-host";
-import { canHostEventLynk } from "@dvnt/app/lib/events/event-lynk";
+import { canHostEventLynk, eventLynkOpensAt, isSneakyLynkEvent } from "@dvnt/app/lib/events/event-lynk";
+import { useEventLynkLive } from "@dvnt/app/features/sneaky-lynk/hooks/useEventLynkLive";
+import { useEventLynkStatus } from "@dvnt/app/lib/hooks/use-event-lynk-status";
+import { eventLynkAdmission } from "@dvnt/app/features/events";
 import { EventLynkCard } from "@dvnt/app/features/events/ui/EventLynkCard";
 import { canEditEvent, canScanTickets } from "@dvnt/app/lib/events/event-role";
 import { eventEnded, eventSalesClosed } from "@dvnt/app/lib/events/event-time";
@@ -182,29 +187,8 @@ import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
  */
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const HERO_HEIGHT = 420;
-const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
 
 // ── Helpers ──────────────────────────────────────────────────────────
-
-function buildCalendarWindow(
-  startValue?: string | null,
-  endValue?: string | null,
-) {
-  const fallbackStart = new Date();
-  const parsedStart = startValue ? new Date(startValue) : fallbackStart;
-  const startDate = Number.isFinite(parsedStart.getTime())
-    ? parsedStart
-    : fallbackStart;
-  const parsedEnd = endValue ? new Date(endValue) : null;
-  const endDate =
-    parsedEnd &&
-    Number.isFinite(parsedEnd.getTime()) &&
-    parsedEnd.getTime() > startDate.getTime()
-      ? parsedEnd
-      : new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_MS);
-
-  return { startDate, endDate };
-}
 
 type CalendarRecord = {
   id: string;
@@ -498,7 +482,14 @@ function EventDetailScreenContent() {
   );
 
   // Display only — drives the CTA, never opens a pass.
-  const { primary: myTicketData, tickets: myTickets = [] } = useMyTicketStatusForEvent(eventId);
+  const {
+    primary: myTicketData,
+    tickets: myTickets = [],
+    isPending: ticketsPending,
+    isError: ticketsFailed,
+    isFetching: ticketsFetching,
+    refetch: refetchAdmissionTickets,
+  } = useMyTicketStatusForEvent(eventId);
   const { data: liveTicketTypes = [] } = useTicketTypes(eventId);
   // upgradeOptions computed after upgradeSourceTiers is defined below
   const { mutate: initiateUpgrade, isPending: isUpgradePending } =
@@ -1266,6 +1257,30 @@ function EventDetailScreenContent() {
   });
   const openEventLynk = lynkEntry.open;
 
+  // A ticketed Sneaky Lynk event: the ticket is the pass, so the card shows the
+  // guest their ticket, the start and whether the room is live. Every other
+  // event keeps the card it had.
+  const lynkTicketedEvent = !!eventData?.lynkRoomId && isSneakyLynkEvent(eventData) && eventData.ticketingEnabled === true;
+  const lynkGuestCard = lynkTicketedEvent && !mayHostLynk;
+  const lynkStartsAt: string | null = eventData?.fullDate || null;
+  const lynkLive = useEventLynkLive(eventData?.lynkRoomId, {
+    enabled: lynkGuestCard && eventData?.status !== "cancelled" && !eventEnded(eventData),
+    startsAt: lynkStartsAt,
+  });
+  // Server lifecycle for whoever holds a seat: a ticket holder or the host.
+  const lynkStatus = useEventLynkStatus(String(eventId), {
+    enabled: lynkTicketedEvent && (mayHostLynk || hasAdmissionTicket) && eventData?.status !== "cancelled",
+    startsAt: lynkStartsAt,
+  });
+  const lynkOpensAt = lynkStatus?.opensAt ?? eventLynkOpensAt(lynkStartsAt);
+  // Price and seats for the buy card, from the live catalog only.
+  const lynkAdmission = useMemo(() => {
+    if (!lynkGuestCard || liveTicketTypes.length === 0) return null;
+    return eventLynkAdmission(filterBuyerVisibleTiers(liveTicketTypes, undefined, saleNow).visible
+      .filter((t) => (t.category ?? "admission") === "admission" && !(t.sale_end && Date.parse(t.sale_end) < saleNow))
+      .map((t) => ({ priceCents: tierDisplayPriceCents(t, undefined, saleNow), available: tierAvailable(t) })));
+  }, [lynkGuestCard, liveTicketTypes, saleNow]);
+
   // ── WS-9 safe destructive flows ──────────────────────────────────
   // Cancel (auto-refund) / Postpone (reversible, no refunds) / Delete
   // (blocked while paid tickets exist) each get their own confirmed
@@ -1499,21 +1514,20 @@ function EventDetailScreenContent() {
   }, [eventData, router]);
 
   const handleShare = useCallback(async () => {
-    // A private event has no shareable link: can_view_event refuses anyone
-    // without an event_invites row, so a copied URL opens a refusal for every
-    // recipient. The only share that works is a guest-list invite — which the
-    // edge fn restricts to the owner/admin co-organizer, so a non-host invitee
-    // gets an explanation instead of a sheet that can only fail.
-    if (eventData?.visibility === "private") {
-      if (isHost) {
-        setShowShareSheet(true);
-      } else {
-        showToast(
-          "info",
-          "Private event",
-          "Only the host can invite guests to this event.",
-        );
-      }
+    // Decided at tap time, not from the menu label: a scheduled event can go
+    // public while the screen stays open. Private events share through
+    // invites; hidden and not-yet-public events explain why the link would
+    // not open instead of handing out one that lands on Not found.
+    const decision = eventShareDecision(eventData, {
+      isHost,
+      canEdit: mayEditEvent,
+    });
+    if (decision.kind === "invite") {
+      setShowShareSheet(true);
+      return;
+    }
+    if (decision.notice) {
+      showToast("info", decision.notice.title, decision.notice.message);
       return;
     }
     try {
@@ -1529,79 +1543,30 @@ function EventDetailScreenContent() {
       console.error("[EventDetail] Share error:", error);
       showToast("error", "Share Failed", "Unable to share event link.");
     }
-  }, [eventId, eventData?.title, eventData?.visibility, eventData?.shareSlug, showToast, setShowShareSheet, isHost]);
+  }, [eventId, eventData, showToast, setShowShareSheet, isHost, mayEditEvent]);
+  const shareDecision = eventShareDecision(eventData, {
+    isHost,
+    canEdit: mayEditEvent,
+  });
 
   const handleAddToCalendar = useCallback(async () => {
     if (!eventData) return;
-    if (
-      !Calendar?.requestCalendarPermissionsAsync ||
-      !Calendar?.getCalendarsAsync ||
-      !Calendar?.createEventAsync
-    ) {
-      showToast(
-        "error",
-        "Calendar Unavailable",
-        "Calendar support is not available in this build",
-      );
-      return;
+    const result = await addEventToCalendar({
+      eventId,
+      title: eventData.title || "Event",
+      startsAt: eventData.fullDate || eventData.date,
+      endsAt: eventData.endDate,
+      location: eventData.location || eventData.locationName || (isSneakyLynkEvent(eventData) ? "Sneaky Lynk" : null),
+      notes: eventData.description || undefined,
+    });
+    if (result.success) {
+      showToast("success", result.alreadyAdded ? "Already in your calendar" : "Added to your calendar",
+        result.alreadyAdded ? `${eventData.title} is already in your calendar.` : `${eventData.title} is in your calendar.`);
+    } else if (result.error !== "permission_denied") {
+      showToast("error", "Couldn’t add to calendar",
+        result.error === "calendar_not_available" ? "Calendar isn’t available in this version of the app." : "Try again in a moment.");
     }
-
-    try {
-      const { status } = await Calendar.requestCalendarPermissionsAsync();
-      if (status !== "granted") {
-        showToast(
-          "error",
-          "Permission Denied",
-          "Calendar access is required to add events",
-        );
-        return;
-      }
-
-      // Get default calendar
-      const calendars = await Calendar.getCalendarsAsync(
-        Calendar.EntityTypes?.EVENT,
-      );
-      const defaultCal =
-        calendars.find(
-          (c: CalendarRecord) =>
-            c.allowsModifications && c.source?.name === "iCloud",
-        ) ||
-        calendars.find((c: CalendarRecord) => c.allowsModifications) ||
-        calendars[0];
-
-      if (!defaultCal) {
-        showToast(
-          "error",
-          "No Calendar",
-          "No writable calendar found on this device",
-        );
-        return;
-      }
-
-      const { startDate, endDate } = buildCalendarWindow(
-        eventData.fullDate || eventData.date,
-        eventData.endDate,
-      );
-
-      await Calendar.createEventAsync(defaultCal.id, {
-        title: eventData.title || "Event",
-        startDate,
-        endDate,
-        location: eventData.location || eventData.locationName || "",
-        notes: eventData.description || "",
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
-
-      showToast(
-        "success",
-        "Added to Calendar",
-        `${eventData.title} has been added to your calendar`,
-      );
-    } catch (err) {
-      console.error("[EventDetail] Calendar error:", err);
-      showToast("error", "Error", "Failed to add event to calendar");
-    }
-  }, [eventData, showToast]);
+  }, [eventData, eventId, showToast]);
 
   // Toggle sale-open notification subscription. Flip local store first
   // for snappy UX, then sync to the backend so the cron dispatcher
@@ -2620,7 +2585,29 @@ function EventDetailScreenContent() {
               mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
               isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
               isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
-              onRetry={() => void lynkHost.refetch()} />
+              guest={lynkGuestCard ? {
+                hasTicket: hasAdmissionTicket,
+                ticketUnknown: !hasAdmissionTicket && (ticketsPending || (ticketsFailed && ticketsFetching)),
+                ticketLookupFailed: ticketsFailed,
+                startsAt: lynkStartsAt,
+                startLabel: lynkStartsAt ? `${formatEventDay(lynkStartsAt, zoneFields)}, ${formatEventClock(lynkStartsAt, zoneFields)}` : null,
+                live: lynkLive,
+                ended: isPast,
+                cancelled: isCancelled,
+                hostNoShow: eventData?.hostNoShow === true,
+                hostNoShowKind: eventData?.hostNoShowKind ?? null,
+                lifecycle: lynkStatus?.state ?? null,
+                admission: lynkAdmission,
+              } : null}
+              schedule={lynkTicketedEvent && mayHostLynk ? {
+                startsAt: lynkStartsAt,
+                startLabel: lynkStartsAt ? `${formatEventDay(lynkStartsAt, zoneFields)}, ${formatEventClock(lynkStartsAt, zoneFields)}` : null,
+                opensAt: lynkOpensAt,
+                opensLabel: lynkOpensAt ? formatEventClock(lynkOpensAt, zoneFields) : null,
+              } : null}
+              onAddToCalendar={lynkTicketedEvent ? () => void handleAddToCalendar() : undefined}
+              onBuy={() => void handleGetTickets()}
+              onRetry={() => { if (mayHostLynk) void lynkHost.refetch(); else void refetchAdmissionTickets(); }} />
           ) : null}
 
           {/* ── 4. COLLAPSIBLE EVENT DETAILS ─────────────────────── */}
@@ -3115,8 +3102,9 @@ function EventDetailScreenContent() {
         isLiked={isLiked}
         eventStatus={(eventData as any)?.status}
         shareLabel={
-          eventData?.visibility === "private" ? "Invite guests" : undefined
+          shareDecision.kind === "invite" ? shareDecision.menuLabel : undefined
         }
+        shareHint={shareDecision.menuHint}
         onShare={handleShare}
         onToggleLike={handleToggleLike}
         onAddToCalendar={handleAddToCalendar}

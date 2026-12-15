@@ -1,3 +1,4 @@
+import type { DiscoveryEventFields } from "../discovery-event-entry";
 import type { DiscoveryProof } from "../discovery-room-state";
 /**
  * Sneaky Lynk Types
@@ -29,7 +30,10 @@ export interface SneakyUser {
   anonLabel?: string | null;
 }
 
-export interface SneakyRoom extends DiscoveryProof {
+export interface SneakyRoom extends DiscoveryProof, DiscoveryEventFields {
+  /** The host's "Use this view for everyone" ("stage" | "speaker" | "grid"), when the server sends one. */
+  hostDefaultView?: string | null;
+  mediaTransport?: LynkMediaTransport;
   id: string;
   createdBy: string;
   /** Server session deadline, ISO. A room can be `status: "open"` and still
@@ -86,6 +90,9 @@ export interface RoomEvent {
   createdAt: string;
 }
 
+/** Every Lynk runs on the Fishjam conference (docs/adr/005). */
+export type LynkMediaTransport = "fishjam-webrtc";
+
 export interface JoinRoomResponse {
   room: {
     id: string;
@@ -103,6 +110,9 @@ export interface JoinRoomResponse {
      *  does not decide it. */
     endsAt?: string | null;
     fishjamRoomId: string;
+    mediaTransport?: LynkMediaTransport;
+    fishjamAppId?: string;
+    isPublic?: boolean;
   };
   token: string;
   peer: {
@@ -114,6 +124,7 @@ export interface JoinRoomResponse {
 }
 
 export interface CreateRoomParams {
+  mediaTransport?: "fishjam-webrtc";
   title: string;
   topic: string;
   description?: string;

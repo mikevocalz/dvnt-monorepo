@@ -48,11 +48,15 @@ const bundle=await esbuild.build({stdin:{resolveDir:ROOT,loader:'tsx',contents:`
  if(args.path==='../api/comments'&&args.importer.endsWith('useRoomChat.ts'))return {path:'chat-api-fixture',namespace:'fixture'};
  if(args.path==='../../video/api'&&args.importer.endsWith('useRoomMembers.ts'))return {path:'video-api-fixture',namespace:'fixture'};
  if(args.path==='lucide-react')return {path:'icons',namespace:'fixture'};
- });build.onLoad({filter:/.*/,namespace:'fixture'},args=>({loader:'tsx',resolveDir:ROOT,contents:args.path==='icons'?['AlertCircle','ArrowDown','Ban','Check','Crown','Hand','LoaderCircle','MessageCircle','Mic','MicOff','Search','Send','UserMinus','Users','UserX','X'].map(n=>'export const '+n+'=()=>null;').join('\n'):boundaries[args.path]}));}}]});
+ });build.onLoad({filter:/.*/,namespace:'fixture'},args=>({loader:'tsx',resolveDir:ROOT,contents:args.path==='icons'?['AlertCircle','ArrowDown','Ban','Check','Crown','Hand','LoaderCircle','MessageCircle','Mic','MicOff','Search','Send','Smile','UserMinus','Users','UserX','X'].map(n=>'export const '+n+'=()=>null;').join('\n'):boundaries[args.path]}));}}]});
 if (process.argv.includes('--dom')) {
  const {JSDOM}=require('jsdom');
  const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost',runScripts:'outside-only',pretendToBeVisual:true});
- const {window}=dom;const errors=[];window.addEventListener('error',e=>errors.push(e.message));window.eval(bundle.outputFiles[0].text);
+ const {window}=dom;const errors=[];
+ // These peer panels share one fixture document. Dock both here rather than
+ // make one inert behind the other on mobile; the browser suite tests the sheet.
+ window.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});
+ window.addEventListener('error',e=>errors.push(e.message));window.eval(bundle.outputFiles[0].text);
  const tick=()=>new Promise(r=>setTimeout(r,25));
  const waitFor=async predicate=>{const deadline=Date.now()+3000;while(!predicate()){if(Date.now()>deadline)throw new Error('Fixture did not settle before deadline');await tick()}};
  await waitFor(()=>window.fixture?.entry?.ready&&window.fixture.entry.phase==='prejoin');const f=window.fixture;
@@ -69,12 +73,35 @@ if (process.argv.includes('--dom')) {
  const alice=window.document.querySelector('[data-client=alice]');
  assert.match(alice.querySelector('[data-members]').textContent,/member:9:anon-7/);
  const submit=async body=>{const input=alice.querySelector('input');input.value=body;alice.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();return input};
- const input=await submit('Hello Bob');assert.equal(f.requests.length,1);const saved=comment(101,'alice','Hello Bob');for(const i of [ac,bc])f.send(i,[comment(1,'bob','Already here'),saved]);f.requests[0].resolve(saved);await tick();assert.equal(input.value,'');assert.equal(f.snapshots.alice.chat.comments.filter(c=>c.id===101).length,1);assert.equal(f.snapshots.bob.chat.comments.filter(c=>c.id===101).length,1);
+ const input=alice.querySelector('input');
+ const emojiButton=alice.querySelector('[aria-label="Add emoji"]');
+ const findEmoji=label=>alice.querySelector('[aria-label="Choose an emoji"] button[aria-label="'+label+'"]');
+ const emoji='👩🏽‍💻';
+ const withEmoji='Hello '+emoji+'Bob';
+ input.focus();input.value='Hello Bob';input.setSelectionRange(6,6);
+ emojiButton.click();await tick();
+ assert.equal(emojiButton.getAttribute('aria-expanded'),'true');
+ assert.equal(window.document.activeElement,findEmoji('Heart'));
+ findEmoji('Heart').dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+ assert.equal(window.document.activeElement,findEmoji('Fire'));
+ findEmoji('Fire').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ await tick();assert.equal(emojiButton.getAttribute('aria-expanded'),'false');assert.equal(window.document.activeElement,emojiButton);
+ // Long Unicode sequences must be kept whole, even near the composer limit.
+ input.value='a'.repeat(498);input.setSelectionRange(498,498);
+ emojiButton.click();await tick();findEmoji('Technologist, medium skin tone').click();await tick();
+ assert.equal(input.value.length,498);assert.match(alice.querySelector('[aria-label="Choose an emoji"]').textContent,/won't fit/);
+ findEmoji('Heart').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await tick();
+ input.value='Hello Bob';input.setSelectionRange(6,6);
+ emojiButton.click();await tick();findEmoji('Technologist, medium skin tone').click();await tick();
+ assert.equal(input.value,withEmoji);assert.equal(input.selectionStart,6+emoji.length);assert.equal(window.document.activeElement,input);
+ assert.equal(f.requests.length,0,'choosing emoji does not post a message');
+ await submit(withEmoji);assert.equal(f.requests.length,1);assert.equal(f.requests[0].params.body,withEmoji);
+ const saved=comment(101,'alice',withEmoji);for(const i of [ac,bc])f.send(i,[comment(1,'bob','Already here'),saved]);f.requests[0].resolve(saved);await tick();assert.equal(input.value,'');assert.equal(f.snapshots.alice.chat.comments.filter(c=>c.id===101).length,1);assert.equal(f.snapshots.bob.chat.comments.filter(c=>c.id===101).length,1);assert.equal(f.snapshots.bob.chat.comments.find(c=>c.id===101).body,withEmoji);assert.match(window.document.querySelector('[data-client=bob] [role=log]').textContent,/👩🏽‍💻/u);
  f.send(am,members.filter(m=>m.userId!=='bob'));await tick();assert.doesNotMatch(alice.querySelector('[data-members]').textContent,/bob/);f.send(am,members);await tick();assert.match(alice.querySelector('[data-members]').textContent,/bob/);
  await submit('Retry me');f.requests[1].resolve(null);await tick();assert.equal(input.value,'Retry me');assert.match(alice.querySelector('[role=alert]').textContent,/Message not sent/);
  await submit('Retry me');await update('alice',{userId:'charlie'});assert.equal(alice.querySelector('[data-members]').textContent,'');assert.doesNotMatch(alice.textContent,/Already here/);
  f.send(ac,[comment(900,'alice','STALE PRIVATE MESSAGE')]);f.send(am,members);f.requests[2].resolve(comment(102,'alice','Retry me'));await tick();assert.doesNotMatch(alice.textContent,/STALE PRIVATE MESSAGE|Retry me/);assert.equal(alice.querySelector('[data-members]').textContent,'');assert.equal(f.subscriptions.filter(s=>s.active).length,4);
- await update('alice',{enabled:false});assert.equal(f.subscriptions.filter(s=>s.active).length,2);assert.deepEqual(errors,[]);dom.window.close();console.log('PASS React DOM fixture: scoped entry/account/room gate, two clients, delayed admission, anonymous peer mapping, optimistic echo/HTTP races, join/leave/reconnect snapshots, failed-send draft, account switch, stale callbacks, cleanup');return;
+ await update('alice',{enabled:false});assert.equal(f.subscriptions.filter(s=>s.active).length,2);assert.deepEqual(errors,[]);dom.window.close();console.log('PASS React DOM fixture: scoped entry/account/room gate, two clients, delayed admission, anonymous peer mapping, optimistic echo/HTTP races, join/leave/reconnect snapshots, failed-send draft, account switch, stale callbacks, cleanup; emoji remains whole, Escape and arrow keys, cursor insertion, and send to the other participant');return;
 }
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/bundle.js'?'text/javascript':'text/html');res.end(req.url==='/bundle.js'?bundle.outputFiles[0].contents:'<!doctype html><div id="root"></div><script src="/bundle.js"></script>')});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;

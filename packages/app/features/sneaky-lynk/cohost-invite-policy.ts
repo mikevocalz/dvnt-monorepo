@@ -1,4 +1,6 @@
 /** Presentation only. An invitation never overrides server admission or media consent. */
+import { EVENT_LYNK_REFUSAL_COPY } from "./errors.ts";
+
 export interface CohostEventWindow {
   start_date?: string | null;
   end_date?: string | null;
@@ -42,14 +44,20 @@ export function cohostActivityRoute(type: string, platform: "web" | "native") {
 
 export function cohostInviteErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
+  const typed = error && typeof error === "object" ? error as { reason?: unknown; code?: unknown } : {};
+  const reason = [typed.reason, typed.code].find((r) => typeof r === "string");
+  if (reason === "event_seats_sold" || /\bevent_seats_sold\b/.test(message)) return EVENT_LYNK_REFUSAL_COPY.event_seats_sold;
+  if (reason === "cohost_taken" || /\bcohost_taken\b/.test(message)) return EVENT_LYNK_REFUSAL_COPY.cohost_taken;
   if (/waiting.*host|host.*start/i.test(message))
     return "The event host hasn't started this Lynk yet. Your invitation is still pending. Try again after it starts.";
   if (/admission ticket|event ticket/i.test(message))
     return "You need an active admission ticket for this event before accepting its co-host invitation.";
   if (/event requires an invitation/i.test(message))
     return "Ask the event host to invite your account to the event before accepting its co-host invitation.";
+  if (/already has a co-host/i.test(message))
+    return "This Lynk already has a co-host. Your invitation is still pending until the host frees that seat.";
   if (/full|capacity/i.test(message))
-    return "This Lynk is full. Your invitation is still pending. Try again when a seat opens; a seat is not reserved.";
+    return "This Lynk is full. Your invitation is still pending. Try again when a seat opens.";
   if (/ended|no longer open/i.test(message))
     return "This Lynk has ended. Ask the host for a new invitation.";
   if (/already|answered|resolved/i.test(message))

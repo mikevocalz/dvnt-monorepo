@@ -1,6 +1,7 @@
 name: Host recap reliability
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/supabase/functions/_shared/host-recap*'
       - 'apps/mobile/supabase/functions/host-recap-email/**'
@@ -14,8 +15,12 @@ on:
       - 'apps/mobile/supabase/migrations/*host_recap*'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   delivery-contracts:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

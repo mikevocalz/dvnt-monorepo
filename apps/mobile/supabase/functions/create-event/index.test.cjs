@@ -210,3 +210,14 @@ test('adult event types cannot publish as Sweet even with explicit nsfw false', 
   }
   assert.equal((await harness().publish({...draft,event_type:'party',nsfw:false})).data.event.nsfw, false);
 });
+
+test('ordinary creation saves an explicit hide and rejects malformed hide values', async () => {
+  for (const hideAttendees of [undefined, false, true]) {
+    const result = await harness().publish({...draft,event_type:'party',hideAttendees});
+    assert.equal(result.ok,true);
+    assert.equal(result.data.event.hide_attendees === true, hideAttendees === true);
+  }
+  const h=harness();
+  assert.equal((await h.publish({...draft,event_type:'party',hideAttendees:'false'})).ok,false);
+  assert.equal(h.rows.length,0);
+});

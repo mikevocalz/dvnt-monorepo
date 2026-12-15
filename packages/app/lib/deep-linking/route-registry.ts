@@ -339,6 +339,8 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     "/sneaky-lynk/room/:id", "/sneaky-lynk/:id",
     "/feed/sneaky-lynk/room/:id", "/feed/sneaky-lynk/:id",
     "/sl/:id", "/sneaky/:id",
+    // The retired Lynk Live (MoQ) route; its links open the Sneaky Lynk room.
+    "/lynk/:id", "/feed/lynk/:id",
   ].map(
     (urlPattern): RouteEntry => ({
       urlPattern,

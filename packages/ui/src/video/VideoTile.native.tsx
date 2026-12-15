@@ -1,30 +1,17 @@
 /**
  * VideoTile (NATIVE) — renders, in priority order:
- *   1. `moqViewer`  → a WebView-hosted `@moq` player (the Lynk Live mobile viewer
- *      path from docs/lynk-moq-fit.md §6.1; canvas decoding happens inside the
- *      WebView, controls bridged via postMessage).
+ *   1. `stream` (native MediaStream) → `RTCView`, for Lynk and call tiles.
  *   2. avatar fallback (rounded SQUARE).
- *
- * Priority:
- *   1. `stream` (native MediaStream) → `RTCView` — the Lynk Live native viewer/
- *      broadcaster-preview tile (Fishjam WHIP/WHEP), and the shared call tile.
- *   2. `moqViewer` → WebView-hosted `@moq` player (kept as the pure-MoQ-on-native
- *      fallback; unused once native uses Fishjam livestream).
- *   3. avatar fallback (rounded SQUARE).
  */
 
-import { useMemo, useRef, useEffect } from "react";
 import { View, Text, Image } from "react-native";
-import { WebView } from "react-native-webview";
 // RTCView renders a native MediaStream; a video tile legitimately depends on the
 // video lib (the calling feature's tile uses the same import).
-import { RTCView } from "@fishjam-cloud/react-native-client";
+import { RTCView, type MediaStream as NativeMediaStream } from "@fishjam-cloud/react-native-client";
 import type { VideoTileProps } from "./VideoTile.types";
-import { buildMoqPlayerHtml } from "./moqPlayerHtml";
 
 export function VideoTile({
   stream,
-  moqViewer,
   mirror,
   objectFit = "cover",
   className,
@@ -32,55 +19,19 @@ export function VideoTile({
   avatarUrl,
   isSpeaking,
 }: VideoTileProps) {
-  const webRef = useRef<WebView>(null);
-
-  const html = useMemo(
-    () =>
-      moqViewer
-        ? buildMoqPlayerHtml({
-            relayUrl: moqViewer.relayUrl,
-            namespace: moqViewer.namespace,
-            muted: moqViewer.muted,
-            volume: moqViewer.volume,
-          })
-        : null,
-    [moqViewer?.relayUrl, moqViewer?.namespace],
-  );
-
-  // Bridge mute/volume changes into the running player.
-  useEffect(() => {
-    if (!moqViewer || !webRef.current) return;
-    webRef.current.postMessage(
-      JSON.stringify({
-        type: "control",
-        muted: moqViewer.muted,
-        volume: moqViewer.volume,
-      }),
-    );
-  }, [moqViewer?.muted, moqViewer?.volume, moqViewer]);
-
   const ring = isSpeaking ? "border-2 border-[#3FDCFF]" : "border-0";
 
   return (
     <View className={`relative overflow-hidden rounded-2xl bg-black ${ring} ${className ?? ""}`}>
       {stream ? (
         <RTCView
-          // @ts-expect-error - RTCView stream prop types vary between versions
-          stream={stream}
+          // Fishjam's RTCView reads `mediaStream` and hands its toURL() to the
+          // native view as streamURL. A prop named `stream` is dropped, so the
+          // view gets no streamURL and draws nothing.
+          mediaStream={stream as unknown as NativeMediaStream}
           style={{ flex: 1 }}
           objectFit={objectFit}
           mirror={mirror}
-        />
-      ) : html ? (
-        <WebView
-          ref={webRef}
-          originWhitelist={["*"]}
-          source={{ html }}
-          style={{ flex: 1, backgroundColor: "#06070d" }}
-          mediaPlaybackRequiresUserAction={false}
-          allowsInlineMediaPlayback
-          javaScriptEnabled
-          domStorageEnabled
         />
       ) : (
         <View className="absolute inset-0 items-center justify-center bg-[#0d0f17]">

@@ -32,11 +32,15 @@ const boundaries={
   build.onLoad({filter:/.*/,namespace:'fixture-boundary'},args=>({contents:boundaries[args.path],loader:'tsx',resolveDir:ROOT}));
  }}]});
  const bundle=build.outputFiles[0].contents;
- let omitCapability=false;
+ let omitCapability=false, rejectBirthday=false;
  const server=http.createServer(async(req,res)=>{
   if(req.url==='/bundle.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(bundle)}
   if(req.url==='/fixture-api'){
    let data='';for await(const part of req)data+=part;const body=JSON.parse(data);calls.push(body);
+   if (rejectBirthday && body.action==='checkout') {
+    res.writeHead(400,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify({error:{code:'birthday_age_restricted',message:'This event is 21+.'}}));
+   }
    const result=await f.call(body);
    if (omitCapability) delete result.data.webTicketContactVersion;
    if(body.quote_request?.discount_code==='SLOW')await new Promise(resolve=>setTimeout(resolve,1000));
@@ -60,12 +64,27 @@ const boundaries={
   assert.equal(f.writes.length,0,'old Edge quote may not initiate an untracked purchase');
   await page.getByRole('button',{name:'Close checkout',exact:true}).click();
   omitCapability=false;
+  assert.ok(calls.every(body=>!Object.hasOwn(body.quote_request??{},'guest_birthday')));
   // A signed-out free RSVP must quote and issue without enabling paid sales.
   await page.evaluate(({tier})=>window.begin({eventId:'3',tierId:tier,tierName:'RSVP',priceCents:0}),{tier:RSVP_TIER});
   await page.getByRole('button',{name:'Get free tickets',exact:true}).waitFor();
   assert.equal(f.writes.length,0,'opening RSVP only requests a read-only quote');
   await page.getByRole('button',{name:'More',exact:true}).click();
   await page.waitForFunction(()=>window.store.getState().quote?.total_cents===0&&!window.store.getState().quoteLoading);
+  const birthday=page.getByRole('textbox',{name:/Birthday/});
+  assert.equal(await birthday.inputValue(),'');
+  const fieldPosition=await birthday.boundingBox();
+  assert.ok(fieldPosition && fieldPosition.y+fieldPosition.height<320,'birthday is visible near the start on a phone');
+  await page.getByRole('button',{name:'Get free tickets',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Enter your birthday'}).waitFor();
+  assert.equal(await birthday.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await birthday.getAttribute('aria-invalid'),'true');
+  assert.equal(calls.filter(body=>body.action==='checkout').length,0);
+  await birthday.fill('02/30/1990');
+  await page.getByRole('button',{name:'Get free tickets',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Enter a valid birthday'}).waitFor();
+  assert.equal(calls.filter(body=>body.action==='checkout').length,0);
+  await birthday.fill('01021990');
   const handle=page.getByRole('textbox',{name:/Ticket username/});
   assert.equal(await handle.getAttribute('required'),'','ticket lookup label remains required');
   assert.equal(await page.getByText('A label for ticket lookup. It does not create an account.',{exact:true}).isVisible(),true);
@@ -75,12 +94,21 @@ const boundaries={
   await page.getByRole('alert').filter({hasText:/Usernames are/}).waitFor();
   assert.equal(f.writes.length,0,'missing required handle cannot issue tickets');
   await handle.fill('@Door.Test');
+  rejectBirthday=true;
+  await page.getByRole('button',{name:'Get free tickets',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'This event is 21+.'}).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('autocomplete')==='bday');
+  assert.equal(f.writes.length,0,'a server age rejection leaves existing checkout untouched');
+  rejectBirthday=false;
+  await birthday.fill('01021990');
   await page.getByRole('button',{name:'Get free tickets',exact:true}).click();
   await page.getByRole('heading',{name:"You're in!",exact:true}).waitFor();
   assert.equal(f.tables.tickets.length,2);assert.equal(f.emails.length,1);assert.equal(f.stripe.length,0);
   const request=calls.find(body=>body.action==='checkout');
   assert.equal(request.event_id,undefined,'old Edge cannot use the nested purchase identifiers');
   const rsvp=request.web_ticket_checkout;
+  assert.equal(rsvp.guest_birthday,'1990-01-02');
+  assert.equal(await page.evaluate(()=>window.store.getState().birthday),'','birthday is cleared on success');
   assert.equal(rsvp.event_id,3);assert.equal(rsvp.quantity,2);assert.match(rsvp.expected_quote_key,/^[a-f0-9]{64}$/);
   assert.deepEqual(f.profileCalls,[],'free RSVP does not create an account');
   await page.getByRole('button',{name:'Done',exact:true}).click();
@@ -108,13 +136,15 @@ const boundaries={
   await page.getByRole('button',{name:'Close checkout',exact:true}).click();await page.evaluate(()=>window.begin());
   await page.getByRole('button',{name:'Pay $31.75',exact:true}).waitFor();await code.fill('SAVE10');
   await page.getByRole('button',{name:'Apply code',exact:true}).click();await page.getByRole('button',{name:'Pay $28.68',exact:true}).waitFor();
+  assert.equal(await birthday.inputValue(),'','a reopened sheet does not reuse the previous birthday');
+  await birthday.fill('01/02/1990');
   await page.route('https://checkout.stripe.com/**',route=>route.fulfill({body:'Fixture hosted checkout; no card charge.'}));
   await page.getByRole('button',{name:'Pay $28.68',exact:true}).click();await page.waitForURL('https://checkout.stripe.com/**');
   const payment=calls.find(body=>body.web_ticket_checkout?.event_id===1)?.web_ticket_checkout;assert.equal(payment.discount_code,'SAVE10');assert.match(payment.expected_quote_key,/^[a-f0-9]{64}$/);
   for(const field of ['username','full_name','phone'])assert.equal(Object.hasOwn(payment,field),false,field+' must not provision an account');
-  assert.equal(payment.guest_username,'door.test');assert.equal(payment.guest_phone,'+12125550123');
+  assert.equal(payment.guest_birthday,'1990-01-02');assert.equal(payment.guest_username,'door.test');assert.equal(payment.guest_phone,'+12125550123');
   assert.equal(f.tables.orders.at(-1).total_cents,2868);assert.equal(f.stripe.length,1);
   assert.deepEqual(pageErrors,[],'no unexpected browser errors');
-  console.log('PASS: free RSVP with paid sales off, guest issuance without signup, visible mobile code field, apply/remove, quantity repricing, invalid code, stale quote, new-event reset, reviewed checkout payload and redirect (fixture Stripe).');
+  console.log('PASS: guest birthday required and linked to inline errors, both date formats, free RSVP with paid sales off, guest issuance without signup, visible mobile code field, apply/remove, quantity repricing, invalid code, stale quote, new-event reset, reviewed checkout payload and redirect (fixture Stripe).');
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});

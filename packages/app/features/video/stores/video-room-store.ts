@@ -14,6 +14,7 @@
 
 import { create } from "zustand";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
+import type { LynkConferenceGrant } from "@dvnt/app/lib/lynk/conference-grant";
 import type {
   VideoRoom,
   Participant,
@@ -102,6 +103,9 @@ interface VideoRoomStoreState {
   /** The host is holding this participant muted. While true they cannot turn
    *  their own microphone on — see lib/video/host-mute. */
   hostMuteLocked: boolean;
+  /** The participant's mic was on when the host muted them and they have not
+   *  chosen Stay off since; their own client turns it back on at release. */
+  micResumesAfterHostMute: boolean;
   /** Server session deadline from the join response. `undefined` = backend
    *  predates the gate, `null` = unlimited. Display only — video_join_room
    *  enforces it. */
@@ -111,6 +115,9 @@ interface VideoRoomStoreState {
   isFrontCamera: boolean;
   isSpeakerOn: boolean;
   localStream: MediaStream | null;
+  /** Sneaky Lynk only: the conference grant from video_join_room. Null until
+   *  admitted. */
+  lynkConference: LynkConferenceGrant | null;
 
   // PiP
   isPiPActive: boolean;
@@ -158,6 +165,7 @@ interface VideoRoomStoreActions {
   setCameraOn: (on: boolean) => void;
   setMicOn: (on: boolean) => void;
   setHostMuteLocked: (locked: boolean) => void;
+  setMicResumesAfterHostMute: (resume: boolean) => void;
   setServerEndsAt: (v: string | null) => void;
   setServerClockOffsetMs: (v: number) => void;
   toggleCamera: () => void;
@@ -166,6 +174,7 @@ interface VideoRoomStoreActions {
   toggleFrontCamera: () => void;
   setSpeakerOn: (on: boolean) => void;
   setLocalStream: (stream: MediaStream | null) => void;
+  setLynkConference: (grant: LynkConferenceGrant | null) => void;
 
   // PiP
   setIsPiPActive: (active: boolean) => void;
@@ -211,11 +220,13 @@ const initialState: VideoRoomStoreState = {
   isCameraOn: false,
   isMicOn: false,
   hostMuteLocked: false,
+  micResumesAfterHostMute: false,
   serverEndsAt: undefined as string | null | undefined,
   serverClockOffsetMs: 0,
   isFrontCamera: true,
   isSpeakerOn: true,
   localStream: null,
+  lynkConference: null,
   isPiPActive: false,
   error: null,
   errorCode: null,
@@ -241,17 +252,16 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
 
   setParticipants: (participants) => {
     const prev = get().participants;
-    // A reconnect can replace a MoQ BroadcastInfo without changing the peer or
-    // its audio/video flags. The tile must receive that new object, along with
-    // every displayed roster change. Keep the no-op only for equivalent rows,
-    // retaining the legacy Fishjam track/stream identity checks below.
+    // A reconnect can replace a conference stream without changing the peer or
+    // its audio/video flags. The tile must receive that new stream, along with
+    // every displayed roster change. Keep the no-op only for equivalent rows.
     if (
       prev.length === participants.length &&
       prev.every((p, i) => {
         const curr = participants[i];
         if (!curr) return false;
         if (PARTICIPANT_DISPLAY_KEYS.some((key) => p[key] !== curr[key])) return false;
-        if (p.broadcast !== curr.broadcast) return false;
+        if (p.videoStream !== curr.videoStream) return false;
 
         // CRITICAL: Detect ANY change in video/audio stream identity.
         // This catches: null→stream, undefined→stream, streamA→streamB
@@ -339,6 +349,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
   },
   setMicOn: (isMicOn) => set({ isMicOn }),
   setHostMuteLocked: (hostMuteLocked) => set({ hostMuteLocked }),
+  setMicResumesAfterHostMute: (micResumesAfterHostMute) => set({ micResumesAfterHostMute }),
   setServerEndsAt: (serverEndsAt) => set({ serverEndsAt }),
   setServerClockOffsetMs: (serverClockOffsetMs) => set({ serverClockOffsetMs }),
   toggleCamera: () => {
@@ -357,6 +368,7 @@ export const useVideoRoomStore = create<VideoRoomStore>((set, get) => ({
   toggleFrontCamera: () => set((s) => ({ isFrontCamera: !s.isFrontCamera })),
   setSpeakerOn: (isSpeakerOn) => set({ isSpeakerOn }),
   setLocalStream: (localStream) => set({ localStream }),
+  setLynkConference: (lynkConference) => set({ lynkConference }),
 
   // PiP
   setIsPiPActive: (isPiPActive) => set({ isPiPActive }),

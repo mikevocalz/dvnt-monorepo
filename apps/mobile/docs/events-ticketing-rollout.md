@@ -9,7 +9,6 @@
 | `ticketing_enabled` | `EXPO_PUBLIC_FF_TICKETING_ENABLED` | Ticket purchase + My Tickets |
 | `organizer_tools_enabled` | `EXPO_PUBLIC_FF_ORGANIZER_TOOLS_ENABLED` | Scanner, ticket list, dashboard |
 | `payouts_enabled` | `EXPO_PUBLIC_FF_PAYOUTS_ENABLED` | Stripe Connect payouts |
-| `sneaky_paywall_enabled` | `EXPO_PUBLIC_FF_SNEAKY_PAYWALL_ENABLED` | $2.99 paywall after 10 users |
 | `nsa_enabled` | `EXPO_PUBLIC_FF_NSA_ENABLED` | NSA anonymous mode |
 
 ---
@@ -59,12 +58,7 @@
 6. Test dispute → on_hold flow
 
 ### Stage 7 — Sneaky Link Paywall
-1. Enable `sneaky_paywall_enabled=true`
-2. Test join guard: first 10 free
-3. Test paywall modal appearance for 11th user
-4. Test iOS external purchase flow compliance
-5. Test Android Stripe Checkout flow
-6. Verify webhook grants access
+Removed 2026-12-03. The $2.99 room-access paywall had no client and no admission check read its table.
 
 ### Stage 8 — NSA Mode
 1. Enable `nsa_enabled=true`

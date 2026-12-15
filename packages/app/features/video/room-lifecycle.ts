@@ -1,7 +1,7 @@
 /**
- * A room end is terminal for one admitted room/user lifetime. The media relay
- * is not the source of truth: MoQ sessions may survive the legacy Fishjam room
- * deletion, and membership-filtered events may disappear when members leave.
+ * A room end is terminal for one admitted room/user lifetime. The media
+ * provider is not the source of truth: a Fishjam peer can outlive the room row
+ * briefly, and membership-filtered events may disappear when members leave.
  */
 export interface RoomLifecycleSnapshot {
   status: "open" | "closed" | "ended";

@@ -1,5 +1,8 @@
 # Sneaky Lynk remote orientation: build and transport verification
 
+> Retired 2026-12-14. This covered the MoQ publisher. MoQ and the scripts named
+> below were removed (docs/adr/005-lynk-webrtc-only.md); kept as a record.
+
 ## Confirmed production artifact failure (2026-10-16)
 
 The production deployment at commit `ae86aad7c9a56b09da75c25ca52058261a8d5bfd`
