@@ -23,7 +23,7 @@ const { build } = require(require.resolve('esbuild', { paths: paths.length ? pat
       stdin: { contents: `
         import React, { act } from 'react';
         import { createRoot } from 'react-dom/client';
-        import { PostLinkField } from './packages/app/components/post/post-link-field.web';
+        import { PostLinkField, postLinkErrorId } from './packages/app/components/post/post-link-field.web';
         import { PostLink } from './packages/app/components/post/post-link.web';
         import { useCreatePostStore } from './packages/app/lib/stores/create-post-store';
         import { color } from './packages/app/lib/theme/tokens';
@@ -37,6 +37,8 @@ const { build } = require(require.resolve('esbuild', { paths: paths.length ? pat
         export function mount(node, element) { const r = createRoot(node); act(() => r.render(element)); return r; }
         export const composer = () => <Composer />;
         export const link = (value) => <PostLink value={value} />;
+        export const namedField = (id) => <PostLinkField id={id} value="example.com" onChange={() => {}} checked onCheck={() => {}} />;
+        export { postLinkErrorId };
       `, loader: 'tsx', resolveDir: root },
       bundle: true, platform: 'node', format: 'cjs', outfile: file, jsx: 'automatic',
       tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } }, nodePaths: paths,
@@ -121,6 +123,14 @@ const { build } = require(require.resolve('esbuild', { paths: paths.length ? pat
     await act(async () => { await store.persist.rehydrate(); });
     assert.equal(store.getState().linkUrl, 'example.com');
     assert.equal(alert().textContent, f.POST_LINK_ERROR);
+    act(() => view.unmount());
+
+    // The composer passes its own id so Share can focus the field and cite its error.
+    view = f.mount(node, f.namedField('composer-link'));
+    assert.equal(node.querySelector('input').id, 'composer-link');
+    assert.equal(node.querySelector('label').getAttribute('for'), 'composer-link');
+    assert.equal(alert().id, f.postLinkErrorId('composer-link'));
+    assert.equal(node.querySelector('input').getAttribute('aria-describedby'), f.postLinkErrorId('composer-link'));
     act(() => view.unmount());
 
     console.log('PASS post link: safe new-tab anchor, unsafe values render nothing, field errors after leaving it, clears when valid, draft restore shows the error');

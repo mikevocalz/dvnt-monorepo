@@ -9,7 +9,10 @@ const ROOT = path.resolve(__dirname, '..');
   const { Window } = await import(require.resolve('happy-dom'));
   const window = new Window({ url: 'https://fixture.invalid' });
   Object.assign(global, { window, document: window.document, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-invites-'));
+  // esbuild resolves the plugin's path and the stdin import of the same file to different
+  // spellings when tmpdir is a symlink (macOS /var -> /private/var), bundling two copies of
+  // the fixture module. Use the real path so every import shares one instance.
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-invites-')));
   const mock = path.join(temp, 'boundary.tsx');
   fs.writeFileSync(mock, `
     import React,{useSyncExternalStore} from 'react';
