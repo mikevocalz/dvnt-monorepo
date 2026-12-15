@@ -13,6 +13,8 @@ const options = file => [...read(file).matchAll(/export const [A-Z_]+[^=]*= \[[\
 const mocks = {
   // Cache is an explicit offline boundary; verify save invalidations below.
   '@tanstack/react-query': `import {state} from 'fixture';const client={invalidateQueries:async input=>{state.invalidations.push(input)}};export const useQueryClient=()=>client;`,
+  // The server seat cap (lynk_room_seat_cap()) as it stands at launch.
+  '@dvnt/app/lib/api/lynk-seat-cap': `export const lynkRoomSeatCapQuery={queryKey:['lynk-room-seat-cap'],queryFn:async()=>50};export const useLynkRoomSeatCap=()=>50;`,
   '@dvnt/supabase': `export const supabase={};`,
   'fixture': `export const state={creates:[],updates:[],events:[],routes:[],toasts:[],invalidations:[]};export const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2099-12-31T20:00:00Z',event_tz:'UTC',location:'Test venue',category:'party',price:0,visibility:'public',ticketingEnabled:true};export const tier={id:'fixture-service-tier',name:'Coat check',category:'service',price_cents:1000,quantity_total:100,quantity_sold:0,max_per_user:10,tier_type:'ga',tier:'ga',is_active:true};`,
   'solito/navigation': `import {state} from 'fixture'; export const usePathname=()=>'/feed/events/create';export const useParams=()=>({id:'fixture-event'});export const useRouter=()=>({push:p=>state.routes.push(p),replace:p=>state.routes.push(p),back:()=>{}});`,

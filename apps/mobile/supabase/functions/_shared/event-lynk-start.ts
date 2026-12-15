@@ -8,7 +8,8 @@
  *
  * The caller checks verified admission, creator standing and host authority.
  * The atomic RPC rechecks host authority and holds event/room locks through
- * lifecycle synchronization and start. Read/write failures throw; callers turn
+ * lifecycle synchronization and start. It refuses a Sneaky Lynk event earlier
+ * than 15 minutes before its start time with reason "too_early" and opensAt. Read/write failures throw; callers turn
  * that into a 500 or, after a join that already succeeded, into a log line.
  *
  * The start that actually opens the room tells a Sneaky Lynk event's ticket
@@ -29,7 +30,7 @@ export interface EventLynkStartEvent {
 
 export type EventLynkStartResult =
   | { ok: true; started: boolean; admitted: number }
-  | { ok: false; reason: "event_unavailable" | "event_ended" | "room_ended" | "event_schedule_missing" | "session_expired" | "event_link_ambiguous" | "event_link_changed" | "not_host"; message: string; state?: string };
+  | { ok: false; reason: "event_unavailable" | "event_ended" | "room_ended" | "event_schedule_missing" | "session_expired" | "event_link_ambiguous" | "event_link_changed" | "not_host" | "too_early"; message: string; state?: string; opensAt?: string };
 
 export async function startEventLynk(
   db: any,
@@ -56,9 +57,10 @@ export async function startEventLynk(
     return { ok: true, started: data.started, admitted: data.admitted };
   }
   const reasons = ["event_unavailable", "event_ended", "room_ended", "event_schedule_missing",
-    "session_expired", "event_link_ambiguous", "event_link_changed", "not_host"];
+    "session_expired", "event_link_ambiguous", "event_link_changed", "not_host", "too_early"];
   if (!reasons.includes(data.reason) || typeof data.message !== "string")
     throw new Error("Could not verify the Lynk start");
   return { ok: false, reason: data.reason, message: data.message,
-    ...(typeof data.state === "string" ? { state: data.state } : {}) };
+    ...(typeof data.state === "string" ? { state: data.state } : {}),
+    ...(typeof data.opensAt === "string" ? { opensAt: data.opensAt } : {}) };
 }

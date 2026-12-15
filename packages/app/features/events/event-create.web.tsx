@@ -33,6 +33,7 @@ import {
   type ReactElement,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { lynkRoomSeatCapQuery, useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import { useRouter } from "solito/navigation";
 import { useEventFlyerPreparation } from "@dvnt/app/lib/media/use-event-flyer-preparation.web";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
@@ -101,7 +102,7 @@ import {
   hasPaidLynkAdmission,
   isSneakyLynkEventDraft,
   lynkGuestLimit,
-  SNEAKY_LYNK_EVENT_MAX_TICKETS,
+  sneakyLynkEventMaxTickets,
   sneakyLynkEventInventoryError,
   describePromoTemplate,
   sortPromoTemplates,
@@ -210,6 +211,7 @@ export function CreateEventScreen() {
   const [recoveredRoomLimit, setRecoveredRoomLimit] = useState<{ roomId: string; limit: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const publishLock = useRef(false);
+  const seatCapForDisplay = useLynkRoomSeatCap(isSneakyLynkEventDraft(s));
   const flyerPreparation = useEventFlyerPreparation();
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -362,7 +364,19 @@ export function CreateEventScreen() {
       showToast("error", "Almost there", first || "Check the highlighted fields.");
       return;
     }
-    const inventoryError = sneakyLynkEventInventoryError(s);
+    // A Sneaky Lynk event is checked against the server's seat cap; publishing
+    // waits for it rather than guessing.
+    let seatCap: number | null = null;
+    if (isSneakyLynkEventDraft(s)) {
+      try {
+        seatCap = await queryClient.fetchQuery(lynkRoomSeatCapQuery);
+      } catch {
+        showToast("error", "Couldn't check Lynk seats", "Your event has not been published. Please retry.");
+        return;
+      }
+    }
+    const inventoryError = seatCap === null ? null
+      : sneakyLynkEventInventoryError(s, sneakyLynkEventMaxTickets(seatCap));
     if (inventoryError) {
       showToast("error", "Too many tickets for this Lynk", inventoryError);
       return;
@@ -482,7 +496,7 @@ export function CreateEventScreen() {
         : undefined;
 
       // A free Lynk keeps the verified capacity of its host's plan. Don't
-      // advertise 49 guest spots if the server prepared a smaller room.
+      // advertise the paid ticket limit if the server prepared a smaller room.
       let freeLynkGuestLimit: number | null = null;
       if (lynkRoomId && isSneakyLynkEventDraft(s) && !hasPaidLynkAdmission(s)) {
         const prepared = useCreateEventStore.getState().preparedLynkRoom;
@@ -595,7 +609,7 @@ export function CreateEventScreen() {
             const priceCents = s.ticketingEnabled ? Math.round((parseFloat(s.ticketPrice) || 0) * 100) : 0;
             const qty = s.ticketingEnabled && s.maxAttendees.trim()
               ? parseInt(s.maxAttendees, 10)
-              : freeLynkGuestLimit ?? defaultTierQuantity(s);
+              : freeLynkGuestLimit ?? defaultTierQuantity(s, seatCap) ?? 200;
             await withTimeout(
               ticketTypesApi.create({
                 eventId: String(id),
@@ -824,10 +838,13 @@ export function CreateEventScreen() {
   const isVideo = s.flyerMediaType === "video";
   const publishing = busy || createEvent.isPending;
   const isHostedLynk = isSneakyLynkEventDraft(s);
-  const knownGuestLimit = hasPaidLynkAdmission(s) ? SNEAKY_LYNK_EVENT_MAX_TICKETS
+  const paidLynkTicketLimit = seatCapForDisplay === undefined ? null : sneakyLynkEventMaxTickets(seatCapForDisplay);
+  const knownGuestLimit = hasPaidLynkAdmission(s) ? paidLynkTicketLimit
     : recoveredRoomLimit && recoveredRoomLimit.roomId === s.preparedLynkRoom?.roomId
       ? recoveredRoomLimit.limit : lynkGuestLimit(s.preparedLynkRoom?.maxParticipants);
-  const displayedInventoryIssue = sneakyLynkEventInventoryError(s, knownGuestLimit ?? undefined);
+  const displayedGuestLimit = knownGuestLimit ?? paidLynkTicketLimit;
+  const displayedInventoryIssue = displayedGuestLimit === null ? null
+    : sneakyLynkEventInventoryError(s, displayedGuestLimit);
 
   return (
     <div data-dvnt-event-editor="" className="min-h-[100dvh] bg-[#02030A] text-white">
@@ -1231,8 +1248,8 @@ export function CreateEventScreen() {
                         </Field>
                       </div>
                       <p className="text-xs text-white/55">
-                        {isHostedLynk && hasPaidLynkAdmission(s)
-                          ? `Up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} guest tickets; one seat is reserved for the host. `
+                        {isHostedLynk && hasPaidLynkAdmission(s) && paidLynkTicketLimit !== null
+                          ? `Up to ${paidLynkTicketLimit} guest tickets; one seat is reserved for the host. `
                           : null}
                         Paid tickets must be at least $2.00.
                       </p>

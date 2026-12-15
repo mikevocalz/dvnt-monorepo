@@ -90,6 +90,8 @@ export interface JoinRoomResponse {
      *  predates the gate, `null` = unlimited, ISO = limited. The client timer
      *  displays this; video_join_room is what actually enforces it. */
     endsAt?: string | null;
+    /** Seats in the room, hosts included, already held to lynk_room_seat_cap(). */
+    maxParticipants: number;
     fishjamRoomId: string;
     /** Every Lynk runs on the Fishjam conference (docs/adr/005). */
     mediaTransport?: "fishjam-webrtc";

@@ -23,9 +23,8 @@ function loadShared(name) {
 }
 const startModule = { exports: loadShared('event-lynk-start.ts') };
 // These events are in person with a companion Lynk, so the paid Sneaky Lynk
-// event limits never apply and the host's plan deadline is what is under test.
-const ticketing = (id) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({
-  data: { id, host_id: 'host', ticketing_enabled: false, location_type: 'physical', lynk_room_id: null }, error: null }) }) }) });
+// event limits never apply (apply_paid_event_lynk_limits answers NULL) and the
+// host's plan deadline is what is under test.
 const HOUR = 60 * 60 * 1000;
 
 async function fixture() {
@@ -60,7 +59,8 @@ async function fixture() {
   };
   const sync = async id => (await db.query('SELECT sync_event_lynk_lifecycle($1) AS result', [id])).rows[0].result;
   const state = async id => (await db.query('SELECT * FROM event_lynk_lifecycle WHERE event_id=$1', [id])).rows[0];
-  const client = { from: (table) => { assert.equal(table, 'events'); return ticketing(0); }, rpc: async (name, args) => {
+  const client = { rpc: async (name, args) => {
+    if (name === 'apply_paid_event_lynk_limits') return { data: null, error: null };
     assert.equal(name, 'start_event_lynk_atomic');
     try { return { data: (await db.query('SELECT start_event_lynk_atomic($1,$2,$3) AS result',
       [args.p_event_id,args.p_actor,args.p_room_uuid])).rows[0].result }; }

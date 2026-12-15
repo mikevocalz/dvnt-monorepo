@@ -34,7 +34,10 @@ const CreateRoomSchema = z.object({
   // Persisted at insertion; call limits never depend on a later update.
   roomKind: z.enum(["lynk", "call"]).default("lynk"),
   invitedUserIds: z.array(z.string().min(1)).max(100).default([]),
-  maxParticipants: z.number().int().min(2).max(50).default(10),
+  // A request for fewer seats than the plan allows. The plan limit applies
+  // first; the clamp_lynk_room_seats trigger then holds every Lynk room to
+  // the one room seat cap (lynk_room_seat_cap()).
+  maxParticipants: z.number().int().min(2).optional(),
   /**
    * App-only room: video_join_room refuses to mint a peer token for a web
    * client. The only ENFORCED tier of Sneaky Lynk capture protection — the web
@@ -318,7 +321,7 @@ Deno.serve(async (req) => {
         console.error("[video_create_room] Subscription lookup failed:", error);
         return errorResponse("internal_error", "Could not verify your subscription. Please try again.");
       }
-      maxParticipants = Math.min(maxParticipants, subscription.maxParticipants);
+      maxParticipants = Math.min(maxParticipants ?? subscription.maxParticipants, subscription.maxParticipants);
       endsAt = subscription.sessionMinutes === null
         ? null
         : new Date(Date.now() + subscription.sessionMinutes * 60_000).toISOString();

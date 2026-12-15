@@ -28,3 +28,4 @@ export { WeatherStrip } from "./ui/weather-strip";
 export { GuestCheckoutSheet } from "./ui/GuestCheckoutSheet";
 export { FilterPills } from "./ui/filter-pills";
 export type { EventFilter } from "./ui/filter-pills";
+export { eventLynkAdmission } from "./ui/event-lynk-card-model";

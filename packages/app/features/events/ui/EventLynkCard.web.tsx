@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowUpRight, CalendarClock, Radio, ShieldCheck, Ticket, Users } from "lucide-react";
+import { ArrowUpRight, CalendarClock, CalendarPlus, LogIn, Radio, ShieldCheck, Ticket, Users } from "lucide-react";
 import { waitingSinceLabel } from "../../../lib/events/event-lynk";
 import { useMinuteClock } from "../../../lib/hooks/use-minute-clock";
 import { eventLynkCardModel, eventLynkWaitingLabel, type EventLynkCardProps } from "./event-lynk-card-model";
@@ -7,7 +7,8 @@ import { eventLynkCardModel, eventLynkWaitingLabel, type EventLynkCardProps } fr
 export function EventLynkCard(props: EventLynkCardProps) {
   const m = eventLynkCardModel(props, useMinuteClock());
   const buy = m.actionKind === "buy";
-  const primaryAction = buy ? props.onBuy : m.actionKind === "retry" ? props.onRetry : props.onOpen;
+  const signIn = m.actionKind === "sign_in";
+  const primaryAction = buy ? props.onBuy : signIn ? props.onSignIn ?? props.onOpen : m.actionKind === "retry" ? props.onRetry : props.onOpen;
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#8A40CF]/15 via-[#18151e] to-[#121216]" data-testid="event-lynk-card" data-guest-state={m.guestState ?? undefined}>
       <div className="p-5 sm:p-6">
@@ -17,10 +18,15 @@ export function EventLynkCard(props: EventLynkCardProps) {
         </div>
         <h3 className="mt-5 text-xl font-semibold tracking-tight text-white">{m.title}</h3>
         {m.when ? <p className="mt-2 flex items-start gap-2 text-sm font-medium text-white/85" data-testid="event-lynk-when"><CalendarClock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{m.when}</p> : null}
+        {m.offer ? <p className="mt-2 flex items-start gap-2 text-sm font-semibold text-white" data-testid="event-lynk-offer"><Ticket size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{m.offer}</p> : null}
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">{m.description}</p>
-        {m.action ? <button type="button" data-lynk-room={props.roomId} data-testid={buy ? "event-lynk-buy" : "event-lynk-open"} disabled={m.disabled} aria-busy={props.isOpening || m.loading} onClick={primaryAction}
+        {m.action ? <button type="button" data-lynk-room={props.roomId} data-testid={buy ? "event-lynk-buy" : signIn ? "event-lynk-sign-in" : "event-lynk-open"} disabled={m.disabled} aria-busy={props.isOpening || m.loading} onClick={primaryAction}
           className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#8A40CF] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#9b53df] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:cursor-default disabled:opacity-60 sm:w-auto sm:min-w-56">
-          {m.action}{buy ? <Ticket size={17} aria-hidden="true" /> : <ArrowUpRight size={17} aria-hidden="true" />}
+          {m.action}{buy ? <Ticket size={17} aria-hidden="true" /> : signIn ? <LogIn size={17} aria-hidden="true" /> : <ArrowUpRight size={17} aria-hidden="true" />}
+        </button> : null}
+        {m.calendar && props.onAddToCalendar ? <button type="button" data-testid="event-lynk-calendar" onClick={props.onAddToCalendar} title="Adds the start time to your calendar"
+          className="mt-2 flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-white underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          <CalendarPlus size={16} aria-hidden="true" />Add to calendar
         </button> : null}
         {m.secondaryAction ? <button type="button" data-testid="event-lynk-sign-in" onClick={props.onOpen}
           className="mt-2 block min-h-11 rounded-md px-2 text-sm font-semibold text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{m.secondaryAction}</button> : null}

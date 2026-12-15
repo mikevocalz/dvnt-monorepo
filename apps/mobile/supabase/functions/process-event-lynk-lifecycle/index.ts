@@ -2,9 +2,11 @@
  * Edge Function: process-event-lynk-lifecycle
  *
  * Cron sweep (every 5 min via cron_event_lynk_lifecycle_sweep, which sends
- * x-cron-secret). For every event that owns a Lynk room it syncs the
+ * x-cron-secret). For every event that still has Lynk work
+ * (event_lynk_sweep_page: a non-terminal lifecycle, an open room, a no-show
+ * that may still be claimed, or an unfinished no-show refund) it syncs the
  * event_lynk_lifecycle row and ends the room once the event ends or is
- * cancelled.
+ * cancelled. Settled events are not read again.
  *
  * It never opens a room. A room goes live only when a host starts it
  * (event-lynk-room, action "start"), and sync_event_lynk_lifecycle keeps a
@@ -26,7 +28,6 @@ import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_sha
 import { decideEventRoomAccess } from "../_shared/event-access.ts";
 import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
 import { resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices } from "../_shared/event-lynk-live-notice.ts";
-import { isHostNoShow, isHostNoShowRefundResumable } from "../_shared/event-lynk-no-show.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -53,8 +54,10 @@ const NO_SHOW_REFUND_RUNS = 6;
 /**
  * Cancel a no-show event and refund its tickets through event-cancel, which
  * works in batches and reports `done: false` until every order is handled.
+ * `done: true` is recorded (complete_event_lynk_no_show_refund) so the event
+ * leaves the sweep; until then every sweep resumes the run.
  */
-async function refundHostNoShow(eventId: number): Promise<{ ok: true } | { ok: false; error: unknown }> {
+async function refundHostNoShow(eventId: number): Promise<{ ok: true; done: boolean } | { ok: false; error: unknown }> {
   for (let run = 0; run < NO_SHOW_REFUND_RUNS; run++) {
     let response: Response;
     try {
@@ -73,10 +76,10 @@ async function refundHostNoShow(eventId: number): Promise<{ ok: true } | { ok: f
     }
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.ok !== true) return { ok: false, error: result?.error ?? response.status };
-    if (result.done !== false) return { ok: true };
+    if (result.done !== false) return { ok: true, done: true };
   }
-  // More orders remain; the next sweep resumes while the run is resumable.
-  return { ok: true };
+  // More orders remain; the next sweep resumes the run.
+  return { ok: true, done: false };
 }
 
 Deno.serve(async (req: Request) => {
@@ -160,15 +163,27 @@ Deno.serve(async (req: Request) => {
   // consuming the first 500 slots. Each query is bounded and advances by id,
   // so deletion/relinking between pages cannot shift offsets and skip rows.
   while (true) {
+    const { data: page, error: pageError } = await s.rpc("event_lynk_sweep_page", {
+      p_after: cursor, p_limit: PAGE_SIZE,
+    });
+    if (pageError) {
+      console.error("[process-event-lynk-lifecycle] event page failed:", pageError);
+      return json({ ok: false, error: pageError.message, checked, changed, failed }, 500);
+    }
+    const ids = (page ?? []).map((row: { event_id: number }) => row.event_id);
+    if (!ids.length) break;
     const { data: events, error } = await s.from("events")
-      .select("id,lynk_room_id,start_date,end_date,status,location_type,ticketing_enabled,cancel_reason,cancelled_at,event_lynk_lifecycle(room_uuid,live_at,started_by)")
-      .not("lynk_room_id", "is", null).gt("id", cursor)
-      .order("id", { ascending: true }).limit(PAGE_SIZE);
+      .select("id,lynk_room_id,start_date,end_date,status,location_type,ticketing_enabled")
+      .in("id", ids).order("id", { ascending: true });
     if (error) {
-      console.error("[process-event-lynk-lifecycle] event page failed:", error);
+      console.error("[process-event-lynk-lifecycle] event rows failed:", error);
       return json({ ok: false, error: error.message, checked, changed, failed }, 500);
     }
-    if (!events?.length) break;
+    if (!events?.length) {
+      cursor = ids[ids.length - 1];
+      if (ids.length < PAGE_SIZE) break;
+      continue;
+    }
     checked += events.length;
     for (const e of events || []) {
       const { data: synced, error: syncError } = await s.rpc(
@@ -184,19 +199,27 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      // A Sneaky Lynk event the host never started is cancelled and refunded
-      // once the grace time has passed. event-cancel proves the no-show again
-      // before it moves money; an unfinished refund run is resumed here.
-      const lifecycleState = (synced as { state?: string } | null)?.state;
-      const now = Date.now();
-      if (isHostNoShow(e, lifecycleState, now) || isHostNoShowRefundResumable(e, now)) {
-        const wasCancelled = e.status === "cancelled";
+      // A ticketed Sneaky Lynk event the host never started, or that ended
+      // within 10 minutes of going live and was not restarted, is cancelled and
+      // refunded (event_lynk_refund_due). event-cancel proves the no-show again
+      // under the event lock before it moves money; an unfinished refund run
+      // is resumed on every sweep until it reports done.
+      const { data: due, error: dueError } = await s.rpc("event_lynk_refund_due", { p_event_id: e.id });
+      if (dueError) {
+        fail(e.id, "no-show check", dueError);
+        continue;
+      }
+      if (due === "claim" || due === "resume") {
         const refund = await refundHostNoShow(e.id);
         if (!refund.ok) {
           fail(e.id, "host no-show refund", refund.error);
-          if (!wasCancelled) continue;
-        } else if (!wasCancelled) {
-          changed++;
+          if (due === "claim") continue;
+        } else {
+          if (due === "claim") changed++;
+          if (refund.done) {
+            const { error: doneError } = await s.rpc("complete_event_lynk_no_show_refund", { p_event_id: e.id });
+            if (doneError) fail(e.id, "record refund complete", doneError);
+          }
         }
         e.status = "cancelled";
       }
@@ -235,8 +258,8 @@ Deno.serve(async (req: Request) => {
         else if (didEnd === true) changed++;
       }
     }
-    cursor = events[events.length - 1].id;
-    if (events.length < PAGE_SIZE) break;
+    cursor = ids[ids.length - 1];
+    if (ids.length < PAGE_SIZE) break;
   }
 
   // After the loop, so each notice is judged against a lifecycle this sweep

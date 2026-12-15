@@ -9,7 +9,7 @@ export const EVENT_LYNK_SETUP = {
   steps: [
     "You or an accepted admin/editor co-organizer starts the room from the event page.",
     "Members sign in and wait for the host. Tickets or invitations, verification and available space determine entry.",
-    "Your hosting plan’s time and capacity limits apply. Publishing the event does not start the Lynk.",
+    "On a ticketed Sneaky Lynk event, each ticket is a seat, one seat is kept for you and one for a co-host if you name one, and the event times set the session; other event Lynks follow your hosting plan’s time and capacity limits. Publishing the event does not start the Lynk.",
   ],
 } as const;
 export interface EventLynkSetupProps {

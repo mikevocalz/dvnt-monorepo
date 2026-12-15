@@ -78,7 +78,9 @@ export async function provisionLynkRtc(params: ProviderOptions & {
     if (claim.roomId != null && !providerId(claim.roomId)) return fail("media_unavailable");
     roomId = claim.roomId;
     if (!roomId) {
-      if (!Number.isInteger(params.maxParticipants) || params.maxParticipants < 2 || params.maxParticipants > 50) {
+      // The room row is already held to the room seat cap by the
+      // clamp_lynk_room_seats trigger, so maxPeers never exceeds it.
+      if (!Number.isInteger(params.maxParticipants) || params.maxParticipants < 2) {
         return fail("media_unavailable");
       }
       const created = await provider(params, "/room", "POST", {

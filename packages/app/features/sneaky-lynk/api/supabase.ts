@@ -132,7 +132,6 @@ export const sneakyLynkApi = {
       isPublic: params.isPublic ?? true,
       invitedUserIds: params.invitedUserIds ?? [],
       appOnly: params.appOnly ?? false,
-      maxParticipants: 50,
       ...(params.mediaTransport ? { mediaTransport: params.mediaTransport } : {}),
     }, options);
   },

@@ -13,7 +13,7 @@ const transpile = (file) => ts.transpileModule(fs.readFileSync(file, 'utf8'), {
 const code = transpile(`${__dirname}/index.ts`);
 const dbRateLimitCode = transpile(`${__dirname}/../_shared/db-rate-limit.ts`);
 
-function fixture(roleResult) {
+function fixture(roleResult, roleError = null) {
   const state = { rpcs: [], events: [], rateRows: 0, roleResult };
   const db = {
     from(table) {
@@ -33,7 +33,7 @@ function fixture(roleResult) {
       state.rpcs.push([name, args]);
       if (name === 'check_rate_limit') return { data: state.rateRows < args.p_max_attempts, error: null };
       if (name === 'record_rate_limit') { state.rateRows += 1; return { data: null, error: null }; }
-      if (name === 'lynk_change_role_atomic') return { data: state.roleResult, error: null };
+      if (name === 'lynk_change_role_atomic') return { data: roleError ? null : state.roleResult, error: roleError };
       throw new Error(`unexpected rpc ${name}`);
     },
   };
@@ -104,4 +104,13 @@ test('role changes are rate limited through the shared table', async () => {
   const limited = await room.change();
   assert.equal(limited.error.code, 'rate_limited');
   assert.equal(room.state.rpcs.filter(([name]) => name === 'lynk_change_role_atomic').length, 20);
+});
+
+test('a promotion refused by the event seat guard is a typed conflict with no broadcast', async () => {
+  const room = fixture(null, { code: '23514', message: 'event_seats_sold: 49 tickets are sold or held, so this Sneaky Lynk has no seat for a co-host' });
+  const result = await room.change();
+  assert.deepEqual([result.ok, result.error.code, result.error.reason], [false, 'conflict', 'event_seats_sold']);
+  assert.equal(room.state.events.length, 0);
+  const other = await fixture(null, { code: '23514', message: 'some other check' }).change();
+  assert.equal(other.error.code, 'internal_error', 'only the seat guard is mapped');
 });

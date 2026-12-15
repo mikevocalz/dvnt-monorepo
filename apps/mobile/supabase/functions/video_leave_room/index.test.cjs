@@ -88,6 +88,13 @@ function fakeDb(state) {
       return query;
     },
     rpc: async (name, args) => {
+      if (name === 'lynk_event_room_held_open') {
+        // Tested against real migrations in scripts/test-sneaky-lynk-event-seats.cjs.
+        state.heldOpenCalls.push(args);
+        return state.heldOpen === 'error'
+          ? { data: null, error: { message: 'fixture offline' } }
+          : { data: state.heldOpen, error: null };
+      }
       assert.equal(name, 'count_active_participants');
       state.countCalls.push(args);
       if (state.countOverride !== undefined) return { data: state.countOverride, error: null };
@@ -101,7 +108,7 @@ function fixture({ actor = 'guest-auth', session, rtc = false, members } = {}) {
   const state = {
     session: session ?? { ok: true, userId: actor },
     failures: new Map(), throws: new Set(), hooks: {}, touched: [], countCalls: [], fetches: [], rateCalls: [],
-    rateAllowed: true,
+    rateAllowed: true, heldOpen: false, heldOpenCalls: [],
     providerStatus: () => 204,
     countOverride: undefined,
     tables: {
@@ -424,4 +431,17 @@ test('a Lynk leave is rate limited per member and room; a personal call is not',
   call.state.rateAllowed = false;
   assert.equal((await call.leave()).body.ok, true);
   assert.deepEqual(call.state.rateCalls, []);
+});
+
+test('an event Lynk held open before its scheduled end is not auto-ended, and a failed schedule check keeps it open', async () => {
+  for (const heldOpen of [true, 'error']) {
+    const room = fixture({ actor: 'host-auth', members: [member(20, 'host-auth', 'host')] });
+    room.state.heldOpen = heldOpen;
+    assert.deepEqual((await room.leave()).body, left(0, false), String(heldOpen));
+    assert.equal(room.room().status, 'open');
+    assert.deepEqual(room.events('room_ended'), []);
+    assert.deepEqual(room.state.heldOpenCalls, [{ p_room_id: 4 }]);
+  }
+  const plain = fixture({ actor: 'host-auth', members: [member(20, 'host-auth', 'host')] });
+  assert.deepEqual((await plain.leave()).body, left(0, true), 'a room that is not held open still ends');
 });
