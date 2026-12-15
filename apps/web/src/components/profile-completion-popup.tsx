@@ -78,7 +78,7 @@ export function ProfileCompletionPopup() {
             id="profile-completion-status-title"
             className="text-2xl font-black"
           >
-            We couldn't confirm your profile yet.
+            We couldn&apos;t confirm your profile yet.
           </h2>
           <p className="text-sm leading-6 text-white/70">
             Reconnect so DVNT can verify your profile picture and first post.
@@ -152,7 +152,7 @@ export function ProfileCompletionPopup() {
             Make your entrance
           </p>
           <h2 id="profile-completion-title" className="text-[clamp(1.65rem,5vw,2.25rem)] leading-[1.09] font-black tracking-tight">
-            Two things, then you're in.
+            Two things, then you&apos;re in.
           </h2>
           <p className="text-sm leading-6 text-white/75">
             Every DVNT member needs a profile picture and a first post. Once both are

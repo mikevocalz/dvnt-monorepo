@@ -57,7 +57,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
 import { useColorScheme, useMediaPicker } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
+import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
 import { resolveEventContentRating } from "@dvnt/app/lib/events/event-spicy";
 import {
