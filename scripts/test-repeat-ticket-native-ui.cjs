@@ -22,7 +22,14 @@ const mocks = {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'lucide-react-native': { Ticket: Empty, Check: Empty, Clock: Empty, BellRing: Empty, BellOff: Empty },
   'react-native-reanimated': { __esModule: true, default: { View }, useSharedValue: (value) => React.useRef({ value }).current, useAnimatedStyle: (run) => run(), withRepeat: () => 0, withTiming: (v) => v, withSequence: () => 0, interpolate: () => 0 },
+  zustand: require('zustand'),
+  'zustand/vanilla': require('zustand/vanilla'),
 };
+// The CTA's sale countdown lives in a real per-instance store.
+const storeFile = path.resolve(__dirname, '../packages/app/features/events/stores/countdown-store.ts');
+const storeExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(storeFile, 'utf8'), { fileName: storeFile, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: storeExports, require: (name) => { assert.ok(mocks[name], `unmocked ${name}`); return mocks[name]; } });
+mocks['../stores/countdown-store'] = storeExports;
 const exportsObject = {};
 vm.runInNewContext(output, { exports: exportsObject, require: (name) => { assert.ok(mocks[name], `unmocked ${name}`); return mocks[name]; }, Date, console, setInterval, clearInterval });
 const CTA = exportsObject.StickyCTA;

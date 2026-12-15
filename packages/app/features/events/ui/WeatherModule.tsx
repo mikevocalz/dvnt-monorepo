@@ -7,7 +7,10 @@
  */
 
 import { View, Text, ScrollView, Pressable } from "react-native";
-import { useState, useCallback, useMemo } from "react";
+import { useRef, useMemo } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createWeatherModuleStore, type WeatherModuleState } from "../stores/weather-module-store";
 import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
 import {
   Sun,
@@ -283,7 +286,10 @@ export function WeatherModule({
   eventDate?: string; // ISO date string to highlight event day
 }) {
   const { data: periods, isLoading, isError } = useWeatherForecast(lat, lng);
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const storeRef = useRef<StoreApi<WeatherModuleState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createWeatherModuleStore();
+  const expandedIndex = useStore(storeRef.current, (s) => s.expandedIndex);
+  const handleToggle = useStore(storeRef.current, (s) => s.toggleExpanded);
 
   // Determine which index matches the event date
   const eventDayIndex = useMemo(() => {
@@ -291,10 +297,6 @@ export function WeatherModule({
     const eventDateStr = eventDate.split("T")[0]; // normalize to "YYYY-MM-DD"
     return periods.findIndex((p) => p.startTime === eventDateStr);
   }, [eventDate, periods]);
-
-  const handleToggle = useCallback((index: number) => {
-    setExpandedIndex((prev) => (prev === index ? null : index));
-  }, []);
 
   if (!lat || !lng) return null;
   if (isLoading) return <WeatherSkeleton />;

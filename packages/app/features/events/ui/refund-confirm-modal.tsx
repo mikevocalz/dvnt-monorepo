@@ -5,7 +5,10 @@
  * caller level; we just take the list + reason and fire.
  */
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createRefundConfirmModalStore, type RefundConfirmModalState } from "../stores/refund-confirm-modal-store";
 import {
   View,
   Text,
@@ -46,16 +49,15 @@ export function RefundConfirmModal({
   onSuccess,
 }: Props) {
   const showToast = useUIStore((s) => s.showToast);
-  const [reason, setReason] = useState("");
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<RefundResult | null>(null);
+  const storeRef = useRef<StoreApi<RefundConfirmModalState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRefundConfirmModalStore();
+  const reason = useStore(storeRef.current, (s) => s.reason);
+  const sending = useStore(storeRef.current, (s) => s.sending);
+  const result = useStore(storeRef.current, (s) => s.result);
+  const { setReason, setSending, setResult } = storeRef.current.getState();
 
   React.useEffect(() => {
-    if (!visible) {
-      setReason("");
-      setResult(null);
-      setSending(false);
-    }
+    if (!visible) storeRef.current?.getState().reset();
   }, [visible]);
 
   const handleClose = useCallback(() => {

@@ -1,4 +1,7 @@
-import React, { memo, useEffect, useMemo, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCountdownStore, type CountdownState } from "../stores/countdown-store";
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ticket, Check, Clock, BellRing, BellOff } from "lucide-react-native";
@@ -67,7 +70,10 @@ export const StickyCTA = memo(function StickyCTA({
 
   // Live countdown when sale_start is set (drives the "Sale starts in 3d 14h"
   // pill in place of the disabled "Tickets coming soon").
-  const [saleCountdown, setSaleCountdown] = useState<string | null>(null);
+  const countdownRef = useRef<StoreApi<CountdownState<string | null>> | null>(null);
+  if (countdownRef.current === null) countdownRef.current = createCountdownStore<string | null>(null);
+  const saleCountdown = useStore(countdownRef.current, (s) => s.value);
+  const setSaleCountdown = countdownRef.current.getState().setValue;
   useEffect(() => {
     if (!ticketSaleStart) {
       setSaleCountdown(null);

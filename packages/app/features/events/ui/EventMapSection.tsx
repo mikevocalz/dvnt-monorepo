@@ -9,7 +9,10 @@ import { MapPin, Navigation } from "lucide-react-native";
 import { DvntMap } from "@dvnt/app/components/map";
 import type { NormalizedLocation } from "@dvnt/app/lib/types/location";
 import { openDirections, hasValidCoordinates } from "@dvnt/app/lib/utils/location";
-import { useCallback, useState } from "react";
+import { useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createEventMapSectionStore, type EventMapSectionState } from "../stores/event-map-section-store";
 import { LinearGradient } from "expo-linear-gradient";
 
 interface EventMapSectionProps {
@@ -23,7 +26,10 @@ export function EventMapSection({
   eventTitle,
   fallbackAddress,
 }: EventMapSectionProps) {
-  const [isOpeningDirections, setIsOpeningDirections] = useState(false);
+  const storeRef = useRef<StoreApi<EventMapSectionState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createEventMapSectionStore();
+  const isOpeningDirections = useStore(storeRef.current, (s) => s.isOpeningDirections);
+  const setIsOpeningDirections = storeRef.current.getState().setIsOpeningDirections;
 
   const hasCoords = hasValidCoordinates(location);
   const displayName = location?.name || eventTitle || "Event Location";
