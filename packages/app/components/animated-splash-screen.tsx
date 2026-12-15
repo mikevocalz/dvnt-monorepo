@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createSplashScreenStore } from "./animated-splash-screen-store";
 import {
   View,
   StyleSheet,
@@ -61,12 +63,14 @@ export default function AnimatedSplashScreen({
   onAnimationFinish,
 }: AnimatedSplashScreenProps) {
   const animationFinished = useRef(hasCalledFinish);
-  const [bootTimedOut, setBootTimedOut] = useState(false);
-  const [isRetrying, setIsRetrying] = useState(false);
-  const [apiStatus, setApiStatus] = useState<string>("checking...");
+  const store = useMemo(() => createSplashScreenStore(), []);
+  const bootTimedOut = useStore(store, (s) => s.bootTimedOut);
+  const isRetrying = useStore(store, (s) => s.isRetrying);
+  const apiStatus = useStore(store, (s) => s.apiStatus);
   // Deferred flag: Animated.View must NOT appear in frame 1's Fabric commit.
   // Set to true in useEffect (after frame 1) so worklets is fully ready.
-  const [reanimatedReady, setReanimatedReady] = useState(false);
+  const reanimatedReady = useStore(store, (s) => s.reanimatedReady);
+  const { setBootTimedOut, setIsRetrying, setApiStatus, setReanimatedReady } = store.getState();
 
   // Polished icon animation
   const opacity = useSharedValue(0);

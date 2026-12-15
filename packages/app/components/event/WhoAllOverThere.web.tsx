@@ -10,7 +10,8 @@
  * via `create-event-moment`. Web swaps expo-image-picker for a file input and
  * expo-video-thumbnails for a <canvas> frame; the contract is identical.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { Camera, Play, Flag, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -205,7 +206,8 @@ function MomentViewer({
   onClose: () => void;
   onIndex: (i: number) => void;
 }) {
-  const [reported, setReported] = useState(false);
+  const reportStore = useMemo(() => createStore<{ reported: boolean }>()(() => ({ reported: false })), []);
+  const reported = useStore(reportStore, (s) => s.reported);
   const m = moments[index];
   if (!m) return null;
   const prev = () => onIndex((index - 1 + moments.length) % moments.length);
@@ -264,7 +266,7 @@ function MomentViewer({
         </>
       ) : null}
       <button
-        onClick={(e) => { e.stopPropagation(); setReported(true); }}
+        onClick={(e) => { e.stopPropagation(); reportStore.setState({ reported: true }); }}
         className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white/80"
       >
         <Flag size={15} color="#fff" />
@@ -283,9 +285,21 @@ export function WhoAllOverThere({
 }) {
   const queryClient = useQueryClient();
   const { data: moments = [], isLoading } = useMoments(eventId);
-  const [viewerIndex, setViewerIndex] = useState(-1);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(
+    () =>
+      createStore<{ viewerIndex: number; uploading: boolean; error: string | null }>()(() => ({
+        viewerIndex: -1,
+        uploading: false,
+        error: null,
+      })),
+    [],
+  );
+  const viewerIndex = useStore(store, (s) => s.viewerIndex);
+  const uploading = useStore(store, (s) => s.uploading);
+  const error = useStore(store, (s) => s.error);
+  const setViewerIndex = useCallback((next: number) => store.setState({ viewerIndex: next }), [store]);
+  const setUploading = useCallback((next: boolean) => store.setState({ uploading: next }), [store]);
+  const setError = useCallback((next: string | null) => store.setState({ error: next }), [store]);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const createMoment = useMutation({
