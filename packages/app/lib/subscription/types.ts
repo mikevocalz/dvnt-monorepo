@@ -84,7 +84,6 @@ export interface Entitlements {
   sneakyLynkAccess: boolean;
   /** null = unlimited duration. */
   sessionMinutes: number | null;
-  maxParticipants: number;
   /** null = unlimited host sessions; 0 = cannot host paid rooms. */
   monthlyHostSessions: number | null;
   faceForAccess: boolean;

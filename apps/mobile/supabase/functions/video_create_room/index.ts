@@ -5,6 +5,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readLynkSubscription } from "../_shared/lynk-subscription.ts";
+import { readLynkRoomSeatCap } from "../_shared/lynk-seat-cap.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { canCreateLynkRtc, LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
@@ -34,9 +35,9 @@ const CreateRoomSchema = z.object({
   // Persisted at insertion; call limits never depend on a later update.
   roomKind: z.enum(["lynk", "call"]).default("lynk"),
   invitedUserIds: z.array(z.string().min(1)).max(100).default([]),
-  // A request for fewer seats than the plan allows. The plan limit applies
-  // first; the clamp_lynk_room_seats trigger then holds every Lynk room to
-  // the one room seat cap (lynk_room_seat_cap()).
+  // A request for fewer seats than a Lynk room has. Every plan gets the room
+  // seat cap (lynk_room_seat_cap()); a larger request is held to it here and
+  // again by the clamp_lynk_room_seats trigger.
   maxParticipants: z.number().int().min(2).optional(),
   /**
    * App-only room: video_join_room refuses to mint a peer token for a web
@@ -321,7 +322,14 @@ Deno.serve(async (req) => {
         console.error("[video_create_room] Subscription lookup failed:", error);
         return errorResponse("internal_error", "Could not verify your subscription. Please try again.");
       }
-      maxParticipants = Math.min(maxParticipants ?? subscription.maxParticipants, subscription.maxParticipants);
+      let seatCap: number;
+      try {
+        seatCap = await readLynkRoomSeatCap(supabase);
+      } catch (error) {
+        console.error("[video_create_room] Seat cap read failed:", error);
+        return errorResponse("internal_error", "Could not read the room size. Please try again.");
+      }
+      maxParticipants = Math.min(maxParticipants ?? seatCap, seatCap);
       endsAt = subscription.sessionMinutes === null
         ? null
         : new Date(Date.now() + subscription.sessionMinutes * 60_000).toISOString();
