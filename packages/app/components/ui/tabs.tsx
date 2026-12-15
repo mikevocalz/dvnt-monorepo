@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { View, TouchableOpacity, Text } from 'react-native'
 import { cn } from '@dvnt/app/lib/cn'
+import { createStore, useStore } from 'zustand'
 
 type Ctx = { value: string; setValue: (v: string) => void }
 const TabsContext = React.createContext<Ctx | null>(null)
@@ -14,12 +15,17 @@ interface TabsProps {
 }
 
 export function Tabs({ defaultValue, value: controlledValue, onValueChange, children, className }: TabsProps) {
-  const [internalValue, setInternalValue] = React.useState(defaultValue || '')
+  const store = React.useMemo(
+    () => createStore<{ value: string }>()(() => ({ value: defaultValue || '' })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- defaultValue seeds the uncontrolled tab once per mount
+    [],
+  )
+  const internalValue = useStore(store, (s) => s.value)
   const isControlled = controlledValue !== undefined
   const value = isControlled ? controlledValue : internalValue
   
   const setValue = (v: string) => {
-    if (!isControlled) setInternalValue(v)
+    if (!isControlled) store.setState({ value: v })
     onValueChange?.(v)
   }
   

@@ -1,4 +1,6 @@
-import React, { useCallback, useRef, useEffect } from "react";
+import React, { useCallback, useMemo, useRef, useEffect } from "react";
+import { useStore } from "zustand";
+import { createTranslateButtonStore } from "./translate-button-store";
 import {
   Pressable,
   ActivityIndicator,
@@ -40,8 +42,11 @@ export function TranslateButton({
   showLabel = false,
 }: TranslateButtonProps) {
   const { t } = useTranslation();
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [hasError, setHasError] = React.useState(false);
+  const store = useMemo(() => createTranslateButtonStore(), []);
+  const isLoading = useStore(store, (s) => s.isLoading);
+  const setIsLoading = useStore(store, (s) => s.setIsLoading);
+  const hasError = useStore(store, (s) => s.hasError);
+  const setHasError = useStore(store, (s) => s.setHasError);
 
   // Fade between states
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -52,7 +57,7 @@ export function TranslateButton({
     if (!hasError) return;
     const t = setTimeout(() => setHasError(false), 2500);
     return () => clearTimeout(t);
-  }, [hasError]);
+  }, [hasError, setHasError]);
 
   const handlePress = useCallback(async () => {
     if (isTranslated) {
@@ -120,7 +125,7 @@ export function TranslateButton({
         useNativeDriver: true,
       }).start();
     }
-  }, [isTranslated, onToggleOriginal, onTranslate, fadeAnim, scaleAnim]);
+  }, [isTranslated, onToggleOriginal, onTranslate, fadeAnim, scaleAnim, setIsLoading, setHasError]);
 
   const height = size === "sm" ? 26 : 30;
   const iconSize = size === "sm" ? 12 : 14;

@@ -144,7 +144,8 @@ const require = createRequire(import.meta.url);
 
 test("inline component pauses on background/blur, resumes, unmutes and cleans up", (t) => {
   let ts: any;
-  try { ts = require("typescript"); }
+  let zustandVanilla: any;
+  try { ts = require("typescript"); zustandVanilla = require("zustand/vanilla"); }
   catch (error) {
     // Existing dependency-free feed gates run before installing tools. The
     // dedicated feed-motion CI installs TypeScript and requires this test.
@@ -189,20 +190,10 @@ test("inline component pauses on background/blur, resumes, unmutes and cleans up
       props: props ?? {},
       children,
     }),
-    useState(initial: any) {
+    useMemo(factory: () => any) {
       const index = cursor++;
-      if (!slots[index]) slots[index] = { value: initial };
-      return [
-        slots[index].value,
-        (value: any) => {
-          const next =
-            typeof value === "function" ? value(slots[index].value) : value;
-          if (next !== slots[index].value) {
-            slots[index].value = next;
-            dirty = true;
-          }
-        },
-      ];
+      if (!slots[index]) slots[index] = { value: factory() };
+      return slots[index].value;
     },
     useEffect(effect: () => any, deps: any[]) {
       const index = cursor++;
@@ -237,6 +228,22 @@ test("inline component pauses on background/blur, resumes, unmutes and cleans up
     React: react,
     require(name: string) {
       if (name === "react") return react;
+      // The component's state lives in real Zustand stores; only the React
+      // binding is replaced, so a store write marks this host for re-render.
+      if (name === "zustand")
+        return {
+          createStore: zustandVanilla.createStore,
+          useStore(store: any, selector: (state: any) => any) {
+            const index = cursor++;
+            if (!slots[index]) {
+              const unsubscribe = store.subscribe(() => {
+                dirty = true;
+              });
+              slots[index] = { cleanup: unsubscribe };
+            }
+            return selector(store.getState());
+          },
+        };
       if (name === "react-native") return native;
       if (name === "@react-navigation/native")
         return { useIsFocused: () => focused };

@@ -50,7 +50,7 @@ const ts = require('typescript');
   Native.isAvailable = () => available;
   const native = { Platform: { OS: 'ios' }, View: ({ children }) => React.createElement('div', null, children) };
   const adapters = {
-    react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
+    react: React, 'react/jsx-runtime': require('react/jsx-runtime'), zustand: require('zustand'),
     'react-native': native,
     'expo-image': { Image: ({ source }) => React.createElement('div', { 'data-still': source.uri }) },
     'expo-live-photo': { LivePhotoView: Native },

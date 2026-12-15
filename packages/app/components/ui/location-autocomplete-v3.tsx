@@ -3,7 +3,9 @@
  * Uses the newer Google Places API (New) directly
  */
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useMemo, useCallback } from "react";
+import { useStore } from "zustand";
+import { createLocationFieldStore } from "./location-autocomplete-store";
 import { View, StyleSheet, Text, TextInput, Pressable, TouchableOpacity } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { MapPin, X, Loader2 } from "lucide-react-native";
@@ -324,10 +326,14 @@ export function LocationAutocompleteV3({
   const activeCity = useEventsLocationStore((state) => state.activeCity);
   const deviceLat = useEventsLocationStore((state) => state.deviceLat);
   const deviceLng = useEventsLocationStore((state) => state.deviceLng);
-  const [inputText, setInputText] = useState(value || "");
-  const [predictions, setPredictions] = useState<GooglePlace[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
+  // value seeds the text once per mount; the effect below follows later values.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const store = useMemo(() => createLocationFieldStore<GooglePlace>(value || ""), []);
+  const inputText = useStore(store, (s) => s.query);
+  const predictions = useStore(store, (s) => s.predictions);
+  const isLoading = useStore(store, (s) => s.isLoading);
+  const showDropdown = useStore(store, (s) => s.showDropdown);
+  const { setQuery: setInputText, setPredictions, setIsLoading, setShowDropdown } = store.getState();
   const requestIdRef = useRef(0);
   const suppressNextLookupRef = useRef(false);
   const lastResolvedValueRef = useRef(value || "");

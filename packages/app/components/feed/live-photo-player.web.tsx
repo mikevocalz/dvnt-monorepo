@@ -26,7 +26,8 @@
  *   </div>
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { createStore, useStore } from "zustand";
 import { useLightboxStore } from "@dvnt/app/lib/stores/lightbox-store";
 import { useStoryViewerStore } from "@dvnt/app/lib/stores/story-viewer-store";
 
@@ -120,8 +121,14 @@ export function useLivePhoto(
   const inView = useRef(false);
   /** The browser refused an unprompted play(); wait for a gesture before autoplaying again. */
   const autoBlocked = useRef(false);
-  const [playing, setPlaying] = useState(false);
-  const [failedUrl, setFailedUrl] = useState<string>();
+  const store = useMemo(
+    () => createStore<{ playing: boolean; failedUrl?: string }>()(() => ({ playing: false })),
+    [],
+  );
+  const playing = useStore(store, (s) => s.playing);
+  const failedUrl = useStore(store, (s) => s.failedUrl);
+  const setPlaying = (next: boolean) => store.setState({ playing: next });
+  const setFailedUrl = (url: string) => store.setState({ failedUrl: url });
   const failed = enabled && failedUrl === videoUrl;
   // Cells and slides that are not Live Photos never subscribe.
   const reducedMotion = useSyncExternalStore(
