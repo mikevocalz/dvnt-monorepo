@@ -117,7 +117,7 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false })
       .range(0, GRID_PAGE_SIZE - 1);
 
-    const queries: Promise<any>[] = [
+    const queries: PromiseLike<any>[] = [
       // 1. Profile data
       supabase
         .from("users")

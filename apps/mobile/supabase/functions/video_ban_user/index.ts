@@ -64,7 +64,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "unauthorized",
         "Missing or invalid Authorization header",
-        401,
       );
     }
 
@@ -100,7 +99,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "validation_error",
         parsed.error.errors[0].message,
-        400,
       );
     }
 
@@ -155,7 +153,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "forbidden",
         "You do not have permission to ban users",
-        403,
       );
     }
 
@@ -181,7 +178,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "forbidden",
         "Moderators cannot ban other moderators",
-        403,
       );
     }
 

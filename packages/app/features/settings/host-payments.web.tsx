@@ -21,7 +21,7 @@
  * content max-w-2xl. No list of N items here, so no TanStack Virtual needed.
  */
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
   X,
@@ -32,22 +32,22 @@ import {
   Settings,
   Palette,
   ChevronRight,
-  CheckCircle,
-  Clock,
   AlertCircle,
   ExternalLink,
   ShieldAlert,
   CreditCard,
-  TrendingUp,
   Shield,
 } from "lucide-react";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
-import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { balanceNeedsRecheck, financeOverviewRows } from "@dvnt/app/lib/payments/organizer-finance";
+import { useHostFinanceUIStore } from "./host-finance-ui-store";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-white/40">
+    <p className="mb-2 mt-6 text-sm font-semibold text-white/80">
       {children}
     </p>
   );
@@ -70,7 +70,7 @@ function NavRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-1 py-3.5 text-left border-b border-white/8 last:border-0 active:bg-white/5"
+      className="flex min-h-12 w-full items-center gap-3 border-b border-white/8 px-1 py-3 text-left last:border-0 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-cyan-300"
     >
       <span
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -79,10 +79,10 @@ function NavRow({
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-white">
+        <span className="block text-[15px] font-semibold text-white">
           {label}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-white/60">
+        <span className="mt-0.5 block text-xs text-white/60">
           {subtitle}
         </span>
       </span>
@@ -91,85 +91,71 @@ function NavRow({
   );
 }
 
-function BalanceItem({
-  label,
-  amount,
-  color,
-}: {
-  label: string;
-  amount: number;
-  color: string;
-}) {
-  return (
-    <div className="flex-1">
-      <p className="text-xs text-white/60">{label}</p>
-      <p className="mt-0.5 text-lg font-bold" style={{ color }}>
-        {formatCents(amount)}
-      </p>
-    </div>
-  );
+export function HostPaymentsScreen() {
+  const viewer = useAuthStore((s) => s.authStatus === "authenticated" ? s.user?.id : null);
+  const authStatus = useAuthStore((s) => s.authStatus);
+  if (!viewer) return <main className="p-6 text-sm text-white/80">{authStatus === "loading"
+    ? "Loading Finance…" : "Sign in to view your business payouts."}</main>;
+  // Data is keyed by viewer in the store so no prior owner's balances can flash.
+  return <FinanceWorkspace viewer={String(viewer)} />;
 }
 
-export function HostPaymentsScreen() {
+function FinanceWorkspace({ viewer }: { viewer: string }) {
   const router = useRouter();
-
-  const {
-    payoutSummary,
-    payoutSummaryLoading,
-    connectAccount,
-    connectLoading,
-    onboardingLoading,
-    setPayoutSummary,
-    setPayoutSummaryLoading,
-    setConnectAccount,
-    setConnectLoading,
-    setOnboardingLoading,
-  } = usePaymentsStore();
-
-  const loadData = useCallback(async () => {
-    setPayoutSummaryLoading(true);
-    setConnectLoading(true);
-    try {
-      const [summary, account] = await Promise.all([
-        hostPayoutsApi.getSummary(),
-        connectApi.getStatus(),
-      ]);
-      setPayoutSummary(summary);
-      setConnectAccount(account);
-    } catch (err) {
-      console.error("[HostPayments] loadData error:", err);
-    } finally {
-      setPayoutSummaryLoading(false);
-      setConnectLoading(false);
-    }
-  }, [
-    setPayoutSummary,
-    setPayoutSummaryLoading,
-    setConnectAccount,
-    setConnectLoading,
-  ]);
+  const ownerId = useHostFinanceUIStore(s => s.ownerId);
+  const storedSnapshot = useHostFinanceUIStore(s => s.snapshot);
+  const isLoading = useHostFinanceUIStore(s => s.loading);
+  const loadError = useHostFinanceUIStore(s => s.loadError);
+  const reloadToken = useHostFinanceUIStore(s => s.reloadToken);
+  const onboardingError = useHostFinanceUIStore(s => s.onboardingError);
+  const begin = useHostFinanceUIStore(s => s.begin);
+  const resolve = useHostFinanceUIStore(s => s.resolve);
+  const fail = useHostFinanceUIStore(s => s.fail);
+  const retry = useHostFinanceUIStore(s => s.retry);
+  const setOnboardingError = useHostFinanceUIStore(s => s.setOnboardingError);
+  const onboardingLoading = usePaymentsStore(s => s.onboardingLoading);
+  const setOnboardingLoading = usePaymentsStore(s => s.setOnboardingLoading);
+  const alive = useRef(false);
+  const snapshot = ownerId === viewer ? storedSnapshot : null;
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    alive.current = true;
+    let current = true;
+    begin(viewer);
+    (async () => {
+      try {
+        const account = await connectApi.getStatus({ strict: true });
+        // A summary failure leaves the account usable; the overview then
+        // shows "Not available" instead of $0.00.
+        const payoutSummary = account.status === "active"
+          ? await hostPayoutsApi.getSummary({ strict: true }).catch(() => null)
+          : null;
+        if (current) resolve(viewer, { account, payoutSummary });
+      } catch {
+        if (current) fail(viewer);
+      }
+    })();
+    return () => { current = false; alive.current = false; };
+  }, [viewer, reloadToken, begin, resolve, fail]);
 
-  // Stripe Connect onboarding — same mutation native uses (no native Stripe
-  // SDK). Open the returned hosted-onboarding URL via the browser.
-  const startOnboarding = useCallback(async () => {
+  async function startOnboarding() {
     setOnboardingLoading(true);
+    setOnboardingError(false);
     try {
       const { url } = await connectApi.getOnboardingLink();
-      if (url && typeof window !== "undefined") {
-        window.location.assign(url);
-      }
-    } catch (err) {
-      console.error("[HostPayments] startOnboarding error:", err);
+      if (!alive.current) return;
+      if (!url) throw new Error("missing Stripe link");
+      window.location.assign(url);
+    } catch {
+      if (alive.current) setOnboardingError(true);
     } finally {
       setOnboardingLoading(false);
     }
-  }, [setOnboardingLoading]);
+  }
 
-  const isLoading = payoutSummaryLoading || connectLoading;
+  const connectAccount = snapshot?.account;
+  const payoutSummary = snapshot?.payoutSummary;
+  const overview = financeOverviewRows(payoutSummary);
   const accountStatus = connectAccount?.status ?? "not_started";
   const isActive = accountStatus === "active";
   const isRestricted = accountStatus === "restricted";
@@ -184,7 +170,7 @@ export function HostPaymentsScreen() {
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
-        <h1 className="text-[17px] font-semibold">Organizer Payments</h1>
+        <h1 className="text-[17px] font-semibold">Finance</h1>
         <button
           onClick={() => router.back()}
           aria-label="Close"
@@ -194,13 +180,19 @@ export function HostPaymentsScreen() {
         </button>
       </div>
 
-      {isLoading && !payoutSummary && !connectAccount ? (
-        <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-cyan-500 animate-spin" />
-          <p className="mt-4 text-sm text-white/60">Loading payouts...</p>
-        </div>
+      {loadError ? (
+        <main className="mx-auto w-full max-w-2xl px-4 py-10">
+          <p role="alert" className="text-sm text-white/80">Couldn’t check your Stripe account. Try again before changing your setup.</p>
+          <button type="button" onClick={retry} className="mt-4 min-h-11 rounded-xl bg-cyan-300 px-4 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">Try again</button>
+        </main>
+      ) : !connectAccount ? (
+        <main role="status" aria-busy="true" className="mx-auto w-full max-w-2xl px-4 py-8">
+          <p className="text-sm text-white/75">Loading Finance…</p>
+          <div aria-hidden="true" className="mt-4 h-40 rounded-2xl border border-white/10 bg-white/4 motion-safe:animate-pulse" />
+        </main>
       ) : (
-        <main className="mx-auto w-full max-w-2xl px-4 pb-12">
+        <main className="mx-auto w-full max-w-3xl px-4 pb-12 sm:px-6">
+          {onboardingError ? <p role="alert" className="mt-4 text-sm text-red-300">Couldn’t open Stripe. Try the setup button again.</p> : null}
           {/* ── Not Started: Full onboarding CTA ── */}
           {isNotStarted ? (
             <div className="mt-4 overflow-hidden rounded-2xl border border-white/10 bg-white/4">
@@ -212,15 +204,15 @@ export function HostPaymentsScreen() {
                   Start Receiving Payouts
                 </p>
                 <p className="mt-1.5 text-sm leading-5 text-white/60">
-                  Connect your bank account through Stripe to receive ticket
-                  revenue from your events. Setup takes about 5 minutes.
+                  Connect a bank account through Stripe to receive ticket
+                  revenue from your events.
                 </p>
               </div>
               <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
                 <div className="flex items-center gap-2.5">
                   <DollarSign size={14} color="#22C55E" />
                   <span className="text-xs text-white/60">
-                    Revenue minus 5% platform fee + Stripe processing
+                    {ORGANIZER_TICKET_FEES_HINT}
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -232,7 +224,7 @@ export function HostPaymentsScreen() {
                 <div className="flex items-center gap-2.5">
                   <Banknote size={14} color="#8A40CF" />
                   <span className="text-xs text-white/60">
-                    Payouts released 5 business days after events end
+                    {ORGANIZER_PAYOUT_GUIDANCE}
                   </span>
                 </div>
                 <button
@@ -328,73 +320,46 @@ export function HostPaymentsScreen() {
             </button>
           ) : null}
 
-          {/* ── Active: Balance Card (stat row, not a native chart) ── */}
-          {isActive && payoutSummary ? (
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/4 p-5">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-                Balance Overview
-              </p>
-
-              <div className="flex gap-4">
-                <BalanceItem
-                  label="Available"
-                  amount={payoutSummary.availableBalanceCents}
-                  color="#22C55E"
-                />
-                <BalanceItem
-                  label="Pending"
-                  amount={payoutSummary.pendingBalanceCents}
-                  color="#EAB308"
-                />
-                <BalanceItem
-                  label="Total Paid"
-                  amount={payoutSummary.totalPayoutsCents}
-                  color="#3B82F6"
-                />
-              </div>
-
-              {payoutSummary.nextPayoutEstimate ? (
-                <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-3">
-                  <Clock size={14} color="#666" />
-                  <span className="text-xs text-white/60">
-                    Next payout: {payoutSummary.nextPayoutEstimate}
-                  </span>
-                </div>
-              ) : null}
-
-              {payoutSummary.totalEventsPaidOut > 0 ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <TrendingUp size={14} color="#666" />
-                  <span className="text-xs text-white/60">
-                    {payoutSummary.totalEventsPaidOut} event
-                    {payoutSummary.totalEventsPaidOut > 1 ? "s" : ""} paid out
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* ── Active: Connected badge (compact) ── */}
           {isActive ? (
-            <div className="mt-3 flex items-center rounded-xl border border-green-500/15 bg-green-500/5 px-4 py-2.5">
-              <CheckCircle size={14} color="#22C55E" />
-              <span className="ml-2 flex-1 text-xs font-semibold text-green-400">
-                Stripe Connected
-              </span>
-              <span className="text-[10px] text-white/60">
-                Charges &amp; payouts enabled
-              </span>
-            </div>
+            <section aria-labelledby="payout-overview" className="mt-6 overflow-hidden rounded-2xl border border-white/12 bg-[#101720]">
+              <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3 border-b border-white/10 px-5 py-5 sm:px-6">
+                <div>
+                  <h2 id="payout-overview" className="text-xl font-semibold leading-tight">Payout overview</h2>
+                  <p className="mt-1 text-sm text-white/70">From your connected Stripe account and DVNT payout records</p>
+                </div>
+                <button type="button" onClick={() => router.push("/settings/host-bank-verification")}
+                  className="min-h-11 rounded-lg px-2 text-left text-sm font-semibold text-cyan-300 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-cyan-200">
+                  Bank & verification
+                </button>
+              </div>
+              <dl className="divide-y divide-white/10 px-5 text-sm sm:px-6">
+                {overview.map((row) => (
+                  <div key={row.key} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-3">
+                    <dt className="text-white/75">{row.label}</dt>
+                    <dd className={`min-w-0 text-right tabular-nums ${row.confirmed ? "font-semibold text-white" : "text-white/80"}`}>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {balanceNeedsRecheck(payoutSummary) ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-3 sm:px-6">
+                  <p className="text-sm text-white/75">Couldn’t confirm every figure, so those show as not available.</p>
+                  <button type="button" disabled={isLoading} onClick={retry}
+                    className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200 disabled:opacity-60">
+                    {isLoading ? "Checking…" : "Check again"}
+                  </button>
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
           {/* ── Navigation: Financial ── */}
-          <SectionLabel>Financial</SectionLabel>
+          <SectionLabel>Payouts and orders</SectionLabel>
           <div className="rounded-2xl border border-white/10 bg-white/4 px-4">
             <NavRow
               icon={<Banknote size={20} color="#22C55E" />}
               iconColor="#22C55E"
               label="Payout History"
-              subtitle="View all payouts to your bank"
+              subtitle="Review DVNT payout records and net amounts"
               onClick={() => router.push("/settings/host-payouts")}
             />
             <NavRow
@@ -407,8 +372,8 @@ export function HostPaymentsScreen() {
             <NavRow
               icon={<AlertTriangle size={20} color="#F97316" />}
               iconColor="#F97316"
-              label="Disputes & Chargebacks"
-              subtitle="Manage disputes and respond"
+              label="Disputes"
+              subtitle="See which orders need a response and when"
               onClick={() => router.push("/settings/host-disputes")}
             />
           </div>

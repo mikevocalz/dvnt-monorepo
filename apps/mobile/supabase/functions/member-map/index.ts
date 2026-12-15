@@ -84,7 +84,7 @@ Deno.serve(async(req: Request) => {
     const sessionBound=grant.data?.consent_version==="events-map-session-v2";
     const accountBound=grant.data?.consent_version==="events-map-account-v3";
     if(accountBound && body.expectedSessionId!==session.sessionId) return json({ok:false,error:"Your sign-in changed. Refresh the map.",code:"session_changed"},409);
-    if(sessionBound && (grant.data.consent_session_id!==session.sessionId || body.expectedSessionId!==session.sessionId)) return json({ok:false,error:"Allow map sharing for this sign-in first"},403);
+    if(sessionBound && (grant.data?.consent_session_id!==session.sessionId || body.expectedSessionId!==session.sessionId)) return json({ok:false,error:"Allow map sharing for this sign-in first"},403);
     name=accountBound?"member_map_publish_account":sessionBound?"member_map_publish_session":"member_map_publish";
     args={...args,p_revision:body.revision,p_latitude:body.latitude,p_longitude:body.longitude,p_observed_at:body.observedAt};
     if(sessionBound || accountBound) args.p_session_id=session.sessionId;

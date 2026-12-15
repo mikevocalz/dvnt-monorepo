@@ -201,6 +201,38 @@ jobs:
       - name: deno.lock matches every workspace package.json
         run: deno check --frozen apps/mobile/supabase/functions/ticket-embed/index.ts
 
+  deno-type-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Supabase deploys edge functions without type-checking them, so type
+    # errors reached master unnoticed until #375 counted 86 of them. This runs
+    # `deno check` over every function entrypoint (and the _shared modules
+    # they import) and fails the PR on any new error. Same flags as the
+    # shared suites above: no pnpm install, so --node-modules-dir=auto lets
+    # Deno fetch only what the functions import, and DENO_NO_PACKAGE_JSON
+    # keeps it from installing the app's npm workspace. Do not run this in a
+    # pnpm checkout with the flag; it flattens pnpm's node_modules.
+    runs-on: ubuntu-latest
+    env:
+      DENO_NO_PACKAGE_JSON: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: deno check every function entrypoint
+        run: |
+          mapfile -d '' entrypoints < <(find apps/mobile/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -print0 | sort -z)
+          test "${#entrypoints[@]}" -gt 0
+          echo "Checking ${#entrypoints[@]} entrypoints"
+          deno check --no-lock --node-modules-dir=auto "${entrypoints[@]}"
+      # The _shared suites run in deno-shared-suites; these sit next to a
+      # single function (ticket_wallet_apple drives its real handler).
+      - name: Function-level Deno suites
+        run: |
+          mapfile -d '' tests < <(find apps/mobile/supabase/functions -path apps/mobile/supabase/functions/_shared -prune -o -type f -name '*.test.ts' -print0)
+          test "${#tests[@]}" -gt 0
+          deno test --no-lock --node-modules-dir=auto --allow-net --allow-env --allow-read "${tests[@]}"
+
   call-admission-concurrency:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Boots a throwaway cluster from the runner's own Postgres and drives

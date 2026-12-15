@@ -374,7 +374,7 @@ Deno.serve(async (req: Request) => {
 
   const viewerLatitude = finiteCoord(ownPresence?.latitude, -90, 90);
   const viewerLongitude = finiteCoord(ownPresence?.longitude, -180, 180);
-  if (viewerLatitude === null || viewerLongitude === null) {
+  if (!ownPresence || viewerLatitude === null || viewerLongitude === null) {
     return json({
       ok: true,
       data: { kind: "city", label: target.location ? `In ${target.location}` : null },

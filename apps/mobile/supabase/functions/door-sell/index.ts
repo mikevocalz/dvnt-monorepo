@@ -216,8 +216,7 @@ Deno.serve(withSentry("door-sell", async (req: Request) => {
       const { data: order } = await supabase
         .from("orders")
         .select(
-          "id, status, quantity, stripe_payment_intent_id, " +
-            "ticket_email_status, guest_email",
+          "id, status, quantity, stripe_payment_intent_id, ticket_email_status, guest_email",
         )
         .eq("id", order_id)
         .eq("event_id", eventId)

@@ -15,6 +15,7 @@ import {
   errorResponse,
   optionsResponse,
 } from "../_shared/verify-session.ts";
+import { embeddedOne } from "../_shared/embedded-row.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -43,6 +44,13 @@ async function stripeGet(
   return res.json();
 }
 
+/** Stripe dispute statuses that need the organizer to send evidence. */
+const RESPONSE_STATUSES = new Set([
+  "needs_response",
+  "warning_needs_response",
+  "appeal_needs_response",
+]);
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return errorResponse("Method not allowed", 405);
@@ -62,16 +70,15 @@ Deno.serve(async (req: Request) => {
     const userId = await verifySession(supabase, req);
     if (!userId) return errorResponse("Unauthorized", 401);
 
-    // Verify organizer
-    const { data: orgAccount } = await supabase
+    // Organizers without a connected Stripe account still get their local
+    // disputed orders; only the connected-account listing is skipped.
+    const { data: orgAccount, error: orgError } = await supabase
       .from("organizer_accounts")
       .select("stripe_account_id")
       .eq("host_id", userId)
-      .single();
+      .maybeSingle();
 
-    if (!orgAccount?.stripe_account_id) {
-      return errorResponse("Not an organizer", 403);
-    }
+    if (orgError) throw orgError;
 
     const body = await req.json();
     const { action } = body;
@@ -79,21 +86,21 @@ Deno.serve(async (req: Request) => {
     if (action !== "list") return errorResponse(`Unknown action: ${action}`);
 
     const disputes: any[] = [];
+    let coverageIncomplete = false;
 
     // Strategy: get disputed orders for host's events
-    const { data: hostEvents } = await supabase
+    const { data: hostEvents, error: hostEventsError } = await supabase
       .from("events")
       .select("id")
       .eq("host_id", userId);
 
+    if (hostEventsError) throw hostEventsError;
     const hostEventIds = (hostEvents || []).map((e: any) => e.id);
 
-    if (hostEventIds.length === 0) {
-      return jsonResponse({ data: [], hasMore: false });
-    }
-
     // Get orders that are disputed for host's events
-    const { data: disputedOrders } = await supabase
+    const { data: disputedOrders, error: ordersError } = hostEventIds.length === 0
+      ? { data: [], error: null }
+      : await supabase
       .from("orders")
       .select(
         "id, total_cents, status, created_at, stripe_payment_intent_id, event_id, events(title)",
@@ -103,6 +110,8 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false })
       .limit(50);
 
+    if (ordersError) throw ordersError;
+    if ((disputedOrders?.length ?? 0) >= 50) coverageIncomplete = true;
     for (const o of disputedOrders || []) {
       let stripeDispute: any = null;
 
@@ -112,7 +121,7 @@ Deno.serve(async (req: Request) => {
           const piDisputes = await stripeGet(
             `/disputes?payment_intent=${o.stripe_payment_intent_id}&limit=1`,
           );
-          if (piDisputes.data?.length > 0) {
+          if (Array.isArray(piDisputes?.data) && piDisputes.data.length > 0) {
             stripeDispute = piDisputes.data[0];
           }
         } catch (e) {
@@ -123,14 +132,15 @@ Deno.serve(async (req: Request) => {
       const dispute: any = {
         id: stripeDispute?.id || `dispute-${o.id}`,
         orderId: o.id,
-        status: stripeDispute?.status || "needs_response",
-        amountCents: stripeDispute?.amount || o.total_cents || 0,
+        providerVerified: !!stripeDispute,
+        status: stripeDispute?.status || "under_review",
+        amountCents: stripeDispute?.amount ?? o.total_cents ?? 0,
         currency: stripeDispute?.currency || "usd",
         reason: stripeDispute?.reason || "general",
         createdAt: stripeDispute
           ? new Date(stripeDispute.created * 1000).toISOString()
           : o.created_at,
-        eventTitle: o.events?.title || "",
+        eventTitle: embeddedOne(o.events)?.title || "",
         actionRequired: false,
         actionDescription: null,
         evidenceDueBy: null,
@@ -139,9 +149,7 @@ Deno.serve(async (req: Request) => {
 
       // Parse Stripe dispute status
       if (stripeDispute) {
-        const needsResponse =
-          stripeDispute.status === "needs_response" ||
-          stripeDispute.status === "warning_needs_response";
+        const needsResponse = RESPONSE_STATUSES.has(stripeDispute.status);
 
         dispute.actionRequired = needsResponse;
 
@@ -152,55 +160,50 @@ Deno.serve(async (req: Request) => {
           dispute.actionDescription = "Submit evidence before deadline";
         }
 
-        if (stripeDispute.status === "won" || stripeDispute.status === "lost") {
-          dispute.resolvedAt = new Date().toISOString();
-        }
       }
 
+      if (!stripeDispute) coverageIncomplete = true;
       disputes.push(dispute);
     }
 
     // Also check Stripe directly for disputes on the connected account
     // that may not have orders yet (e.g. from direct charges)
-    if (STRIPE_SECRET_KEY) {
+    if (STRIPE_SECRET_KEY && orgAccount?.stripe_account_id) {
       try {
         const stripeDisputes = await stripeGet(
           `/disputes?limit=20`,
           orgAccount.stripe_account_id,
         );
 
-        if (stripeDisputes.data) {
+        if (!Array.isArray(stripeDisputes.data) || stripeDisputes.has_more) coverageIncomplete = true;
+        if (Array.isArray(stripeDisputes.data)) {
           const existingIds = new Set(disputes.map((d: any) => d.id));
           for (const sd of stripeDisputes.data) {
             if (!existingIds.has(sd.id)) {
               disputes.push({
                 id: sd.id,
                 orderId: null,
+                providerVerified: true,
                 status: sd.status,
                 amountCents: sd.amount,
                 currency: sd.currency || "usd",
                 reason: sd.reason || "general",
                 createdAt: new Date(sd.created * 1000).toISOString(),
                 eventTitle: "",
-                actionRequired:
-                  sd.status === "needs_response" ||
-                  sd.status === "warning_needs_response",
-                actionDescription:
-                  sd.status === "needs_response"
-                    ? "Submit evidence before deadline"
-                    : null,
+                actionRequired: RESPONSE_STATUSES.has(sd.status),
+                actionDescription: RESPONSE_STATUSES.has(sd.status)
+                  ? "Submit evidence before deadline"
+                  : null,
                 evidenceDueBy: sd.evidence_details?.due_by
                   ? new Date(sd.evidence_details.due_by * 1000).toISOString()
                   : null,
-                resolvedAt:
-                  sd.status === "won" || sd.status === "lost"
-                    ? new Date().toISOString()
-                    : null,
+                resolvedAt: null,
               });
             }
           }
         }
       } catch (e) {
+        coverageIncomplete = true;
         console.error("[host-disputes] Stripe disputes list error:", e);
       }
     }
@@ -211,7 +214,7 @@ Deno.serve(async (req: Request) => {
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
-    return jsonResponse({ data: disputes, hasMore: false });
+    return jsonResponse({ data: disputes, hasMore: false, coverageIncomplete });
   } catch (err: any) {
     console.error("[host-disputes] Error:", err);
     return errorResponse(err.message || "Internal error", 500);

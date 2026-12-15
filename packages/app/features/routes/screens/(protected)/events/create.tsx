@@ -1,4 +1,5 @@
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
@@ -3303,9 +3304,7 @@ function CreateEventScreenContent() {
                 Payout Schedule
               </Text>
               <Text className="text-sm text-muted-foreground leading-5">
-                Payouts are released 2 business days after your event ends and
-                are subject to Stripe Connect's standard disbursement schedule.
-                Disputes or chargebacks will place payouts on hold.
+                {ORGANIZER_PAYOUT_GUIDANCE} {ORGANIZER_PAYOUT_HISTORY_HINT}
               </Text>
             </View>
 
