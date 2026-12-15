@@ -20,11 +20,11 @@ import { withLeasedHandoffScan } from "@dvnt/app/lib/media/handoff-upload-lease"
 import { clearReviewReturn, consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 
-import { PostLinkField } from "@dvnt/app/components/post/post-link-field.web";
+import { PostLinkField, postLinkErrorId } from "@dvnt/app/components/post/post-link-field.web";
 import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { getCaptionMetrics, validatePostCaption, MAX_CAPTION_LENGTH, MAX_CAPTION_RAW_LENGTH } from "@dvnt/app/lib/posts/post-caption";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "solito/navigation";
 import {
   Hash,
@@ -93,6 +93,7 @@ const CreatePostLocation = dynamic(
 
 export function CreatePostScreen() {
   const router = useRouter();
+  const linkFieldId = useId();
   const handoffPendingRef = useRef(false);
   const [handoffPending, setHandoffPending] = useState(false);
   const onHandoffPendingChange = useCallback((pending: boolean) => {
@@ -193,8 +194,15 @@ export function CreatePostScreen() {
         slide.content.trim().length > 0 &&
         slide.content.trim().length <= TEXT_POST_MAX_LENGTH,
     );
-  const isValid = parsePostLink(linkUrl).valid && (isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid);
+  const isLinkValid = parsePostLink(linkUrl).valid;
+  const isValid = isLinkValid && (isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid);
   const busy = ui.isSubmitLocked;
+  // An invalid link stays hidden until the field loses focus, so a plain
+  // disabled Share would give no reason. Keep Share operable in that case:
+  // pressing it shows the link error and moves focus to the field.
+  const linkBlocksShare = !isLinkValid && !busy && !pendingMedia && !handoffPending;
+  const shareDisabled = !linkBlocksShare && (!isValid || busy || pendingMedia || handoffPending);
+  const linkErrorShown = !isLinkValid && linkUrlChecked;
 
   // ---- Media intake (file input → object-URL MediaAssets) ----
 
@@ -233,6 +241,15 @@ export function CreatePostScreen() {
   };
 
   // ---- Publish (same upload + mutation path as native) ----
+
+  const handleShare = () => {
+    if (linkBlocksShare) {
+      setLinkUrlChecked(true);
+      document.getElementById(linkFieldId)?.focus();
+      return;
+    }
+    handlePost();
+  };
 
   const handlePost = () => {
     const operation = filePickVersion.current;
@@ -490,7 +507,7 @@ export function CreatePostScreen() {
           </div>
         ) : null}
 
-        {isTextPost ? <PostLinkField value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
+        {isTextPost ? <PostLinkField id={linkFieldId} value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
 
         {/* Text-card tags belong directly below the text, not above the editor. */}
         {isTextPost ? (
@@ -591,16 +608,18 @@ export function CreatePostScreen() {
             {!captionValidation.valid ? <p role="alert" className="mt-1 text-xs text-red-400">{captionValidation.error}</p> : null}
           </div>
         ) : null}
-        {!isTextPost ? <PostLinkField value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
+        {!isTextPost ? <PostLinkField id={linkFieldId} value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
 
         {/* Publish after reviewing the draft, without returning to the header.
             Bottom content padding keeps this above the mobile navigation. */}
         <div className="mt-6" data-testid="composer-publish-footer">
           <button
             type="button"
-            onClick={handlePost}
-            disabled={!isValid || busy || pendingMedia || handoffPending}
-            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
+            onClick={handleShare}
+            disabled={shareDisabled}
+            aria-disabled={linkBlocksShare ? true : undefined}
+            aria-describedby={linkErrorShown ? postLinkErrorId(linkFieldId) : undefined}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30 aria-disabled:bg-white/8 aria-disabled:text-white/30"
           >
             {busy ? "Posting…" : "Share"}
           </button>
