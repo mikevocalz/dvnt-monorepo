@@ -22,7 +22,7 @@ import { prepareSettlementCheckout, settlementStripeParams, settlementProviderOb
  *
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STRIPE_SECRET_KEY, PUBLIC_SITE_URL.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { priceGuestCheckout, GuestPriceError } from "../_shared/guest-checkout-pricing.ts";
 import { checkoutTicketLines } from "../_shared/checkout-line-items.ts";
 import { incrementPromoUsage } from "../_shared/apply-promo-code.ts";

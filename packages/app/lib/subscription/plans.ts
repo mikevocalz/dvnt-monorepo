@@ -32,7 +32,10 @@ export interface PlanDef {
    * webhook form. See planKeyFromRCProductId for the normalization.
    */
   revenueCatProductId?: string;
-  /** Short marketing bullets for the paywall UI. */
+  /**
+   * Short marketing bullets for the paywall UI. The room size bullet is not
+   * here: screens add it from the server seat cap with planSneakyBullets.
+   */
   bullets: { sneaky: string[]; events: string[] };
   entitlements: PlanEntitlements;
 }
@@ -41,10 +44,10 @@ export interface PlanDef {
 const FREE_ENTITLEMENTS: PlanEntitlements = {
   sneakyLynkAccess: true,
   sessionMinutes: 5,
-  maxParticipants: 5,
-  // null = no monthly *count* cap. Free hosting is gated by duration (5 min) and
-  // participants (5), not by a session count. Only Core (3) / Insider (5) cap
-  // the number of hosted sessions per month.
+  // null = no monthly *count* cap. Free hosting is gated by duration (5 min),
+  // not by a session count. Only Core (3) / Insider (5) cap the number of
+  // hosted sessions per month. Room size is not a plan entitlement: every
+  // plan's Lynk holds lynk_room_seat_cap() people (lib/api/lynk-seat-cap.ts).
   monthlyHostSessions: null,
   faceForAccess: false,
   blockAccounts: false,
@@ -90,7 +93,6 @@ const ENT = {
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
     sessionMinutes: null,
-    maxParticipants: 25,
     monthlyHostSessions: null,
   },
   sneaky_tier_2: {
@@ -99,7 +101,6 @@ const ENT = {
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
     sessionMinutes: null,
-    maxParticipants: 50,
     monthlyHostSessions: null,
   },
   dvnt_core: {
@@ -110,7 +111,6 @@ const ENT = {
     blockAccounts: true,
     muteChat: true,
     sessionMinutes: null,
-    maxParticipants: 10,
     monthlyHostSessions: 3,
     memberBadge: true,
     priorityRsvp: true,
@@ -123,7 +123,6 @@ const ENT = {
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
     sessionMinutes: null,
-    maxParticipants: 20,
     monthlyHostSessions: 5,
     eventNetworkingRooms: true,
     memberBadge: true,
@@ -138,7 +137,6 @@ const ENT = {
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
     sessionMinutes: null,
-    maxParticipants: 50,
     monthlyHostSessions: null,
     eventNetworkingRooms: true,
     vipRooms: true,
@@ -160,7 +158,6 @@ const ENT = {
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
     sessionMinutes: null,
-    maxParticipants: 50,
     monthlyHostSessions: null,
     eventNetworkingRooms: true,
     vipRooms: true,
@@ -195,7 +192,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         lynkDurationLabel(ENT.free.sessionMinutes),
-        lynkPeopleLabel(ENT.free.maxParticipants),
         "Basic access",
       ],
       events: ["RSVP to free events", "Buy tickets at standard pricing"],
@@ -214,7 +210,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     revenueCatProductId: "sneaky_tier_1",
     bullets: {
       sneaky: [
-        lynkPeopleLabel(ENT.sneaky_tier_1.maxParticipants),
         lynkDurationLabel(ENT.sneaky_tier_1.sessionMinutes),
         "Host controls included",
       ],
@@ -232,7 +227,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     revenueCatProductId: "sneaky_tier_2",
     bullets: {
       sneaky: [
-        lynkPeopleLabel(ENT.sneaky_tier_2.maxParticipants),
         lynkDurationLabel(ENT.sneaky_tier_2.sessionMinutes),
         "Host controls included",
       ],
@@ -253,7 +247,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Host up to 3 sessions / month",
-        lynkPeopleLabel(ENT.dvnt_core.maxParticipants),
         "Face For Access, Block, Mute controls",
       ],
       events: ["1 DVNT event / quarter", "Priority RSVP", "Member badge"],
@@ -272,7 +265,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
       sneaky: [
         "All Core features",
         "Host up to 5 sessions / month",
-        lynkPeopleLabel(ENT.dvnt_insider.maxParticipants),
         "Event-specific networking rooms",
       ],
       events: ["1 DVNT event / month", "Priority RSVP", "Early ticket access"],
@@ -291,7 +283,6 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Unlimited hosting sessions",
-        lynkPeopleLabel(ENT.dvnt_vip.maxParticipants),
         "VIP-only & recurring private rooms",
         "Post-event digital after-parties",
       ],
@@ -393,9 +384,8 @@ export function planKeyFromRCProductId(productId: string): PlanKey | null {
   return RC_PRODUCT_TO_PLAN_KEY[base] ?? null;
 }
 
-/** The room-cap slice of a plan's entitlements (null = unlimited). */
+/** The hosting-limit slice of a plan's entitlements (null = unlimited). */
 export interface PlanCaps {
-  maxParticipants: number;
   monthlyHostSessions: number | null;
   sessionMinutes: number | null;
 }
@@ -409,12 +399,21 @@ export const PLAN_CAPS: Record<PlanKey, PlanCaps> = Object.fromEntries(
   Object.values(PLANS).map((p) => [
     p.key,
     {
-      maxParticipants: p.entitlements.maxParticipants,
       monthlyHostSessions: p.entitlements.monthlyHostSessions,
       sessionMinutes: p.entitlements.sessionMinutes,
     },
   ]),
 ) as Record<PlanKey, PlanCaps>;
+
+/**
+ * A plan's Sneaky Lynk bullets with the room size first. The size is the
+ * server seat cap, the same on every plan, so a plan can never advertise more
+ * seats than its rooms get. While the cap is unknown (loading, or the read
+ * failed) the size bullet is left out rather than guessed.
+ */
+export function planSneakyBullets(bullets: readonly string[], seatCap: number | undefined): string[] {
+  return typeof seatCap === "number" ? [lynkPeopleLabel(seatCap), ...bullets] : [...bullets];
+}
 
 export function getPlan(key: PlanKey): PlanDef {
   return PLANS[key];
@@ -442,17 +441,15 @@ export interface LynkPlanFacts {
   priceNote: string;
   /** "$15 a month" or "Free". */
   priceLabel: string;
-  maxParticipants: number;
   sessionMinutes: number | null;
-  peopleLabel: string;
   durationLabel: string;
-  /** The plan's own bullets: people and time first, then the rest. */
+  /** The plan's own bullets, without the room size (see planSneakyBullets). */
   features: string[];
 }
 
 export function lynkPlanFacts(key: SneakyPlanKey): LynkPlanFacts {
   const plan = PLANS[key];
-  const { maxParticipants, sessionMinutes } = plan.entitlements;
+  const { sessionMinutes } = plan.entitlements;
   return {
     key,
     legacyId: SNEAKY_LEGACY_PLAN_ID[key],
@@ -461,9 +458,7 @@ export function lynkPlanFacts(key: SneakyPlanKey): LynkPlanFacts {
     price: plan.priceCents === 0 ? "Free" : formatUsd(plan.priceCents),
     priceNote: plan.priceCents === 0 ? "" : "a month",
     priceLabel: lynkPriceLabel(plan.priceCents),
-    maxParticipants,
     sessionMinutes,
-    peopleLabel: lynkPeopleLabel(maxParticipants),
     durationLabel: lynkDurationLabel(sessionMinutes),
     features: [...plan.bullets.sneaky],
   };

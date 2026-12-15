@@ -13,7 +13,7 @@ import { canAccessEvent } from "../_shared/event-access.ts";
  * Reserves inventory via ticket_holds with 10-min TTL.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { readCheckoutReplay, CHECKOUT_REPLAY_UNAVAILABLE } from "../_shared/checkout-replay.ts";
 import {
   computeFeesWithMode,

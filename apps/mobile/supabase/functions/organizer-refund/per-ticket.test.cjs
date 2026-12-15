@@ -19,7 +19,7 @@ function fixture(){
   return {ok:true,json:async()=>({id:'re_'+stripe.length,status:'pending',amount:Number(body.get('amount'))})};};
  const json=(x,status=200)=>new Response(JSON.stringify(x),{status});
  const base={console:{error(){},warn(){},log(){}},Date,URLSearchParams,encodeURIComponent,Set,fetch};
- const deps={'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>db},
+ const deps={'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>db},
   '../_shared/verify-session.ts':{verifySession:async()=>'host',jsonResponse:json,errorResponse:(error,status)=>json({error},status),optionsResponse:()=>json({}),corsHeaders:()=>({})},
   '../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed:true})},'../_shared/sentry.ts':{withSentry:(_,fn)=>fn},
   '../_shared/settlement-recovery.ts':compile(path.join(__dirname,'../_shared/settlement-recovery.ts'),base),

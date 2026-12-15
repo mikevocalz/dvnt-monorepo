@@ -7,7 +7,7 @@ import { isConfiguredPlatformOwner } from "../_shared/owner-dispute-policy.ts";
  * Computes financials, creates Stripe payout/transfer, sends statement email.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   sendResendEmail,
   payoutStatement,

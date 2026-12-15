@@ -25,7 +25,7 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, dirname } from "node:path";
+import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,46 +57,66 @@ if (unpinned.length) {
   );
 }
 
-// ── 1b. every remote import carries a version ──────────────────────────────
+// ── 1b. every remote import names an exact version ─────────────────────────
 // `npm:@fishjam-cloud/js-server-sdk` shipped with no version, so Deno resolved
 // whatever was latest AT DEPLOY TIME. 0.30.0 renamed a token function the Lynk
 // join used, and every join — web and native — started coming back
 // `internal_error`, with no client change to blame and nothing red in CI.
-// A floating specifier means the deployed code is not the code in this repo.
-const REMOTE = /["'](npm:|https:\/\/esm\.sh\/|https:\/\/deno\.land\/)([^"']+)["']/g;
+// A major-only pin is no better: `esm.sh/@supabase/supabase-js@2` floated to
+// the newest 2.x on every deploy, and bootstrap-events calls `.overrideTypes()`,
+// which older postgrest-js builds do not have. Every npm:, jsr:, esm.sh and
+// deno.land specifier must carry a full major.minor.patch version, matching
+// what deno.lock resolves.
+const REMOTE = /["'`](npm:|jsr:|https:\/\/esm\.sh\/|https:\/\/deno\.land\/)([^"'`]+)["'`]/g;
+const EXACT = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-/** Does this specifier name a version? `@1.2.3`, `@v3.22.4` or a bare major. */
-function isVersioned(scheme, rest) {
+/** The version a specifier names, or null when it names none. */
+function versionOf(scheme, rest) {
   if (scheme.includes("deno.land")) {
-    // deno.land/x/<pkg>@<ver>/mod.ts — the version rides a path segment.
-    return rest.split("/").some((seg) => /@v?\d/.test(seg));
+    // deno.land/x/<pkg>@<ver>/mod.ts or deno.land/std@<ver>/... — the version
+    // rides a path segment.
+    const seg = rest.split("?")[0].split("/").find((s) => s.lastIndexOf("@") > 0);
+    return seg ? seg.slice(seg.lastIndexOf("@") + 1) : null;
   }
-  // npm:/esm.sh — <name>@<ver> or @<scope>/<name>@<ver>.
-  const parts = rest.split("/");
-  const pkg = rest.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
-  return pkg.lastIndexOf("@") > 0;
+  // npm:/jsr:/esm.sh — <name>@<ver> or @<scope>/<name>@<ver>, then an
+  // optional subpath or query string.
+  const path = rest.split("?")[0];
+  const parts = path.split("/");
+  const pkg = path.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+  const at = pkg.lastIndexOf("@");
+  return at > 0 ? pkg.slice(at + 1) : null;
+}
+
+/** Every .ts/.tsx/.mjs/.js file under dir, skipping __fixtures__ (frozen
+ *  copies of released handlers read as text by tests, never deployed). */
+function sourceFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name !== "__fixtures__" && name !== "node_modules") out.push(...sourceFiles(full));
+    } else if (/\.(ts|tsx|mjs|js)$/.test(name)) {
+      out.push(full);
+    }
+  }
+  return out;
 }
 
 const floating = [];
-for (const dir of [...shipped, "_shared"]) {
-  const base = join(FN_DIR, dir);
-  let files;
-  try {
-    files = readdirSync(base).filter((f) => f.endsWith(".ts"));
-  } catch {
-    continue;
-  }
-  for (const f of files) {
-    const src = readFileSync(join(base, f), "utf8");
-    for (const m of src.matchAll(REMOTE)) {
-      if (!isVersioned(m[1], m[2])) floating.push(`${dir}/${f}: ${m[1]}${m[2]}`);
+for (const file of sourceFiles(FN_DIR)) {
+  const src = readFileSync(file, "utf8");
+  for (const m of src.matchAll(REMOTE)) {
+    const version = versionOf(m[1], m[2]);
+    if (!version || !EXACT.test(version)) {
+      floating.push(`${relative(FN_DIR, file)}: ${m[1]}${m[2]}`);
     }
   }
 }
 if (floating.length) {
   fail(
-    `${floating.length} remote import(s) in edge functions carry no version`,
-    `Deno resolves these at DEPLOY time, so the running code can change without a commit:\n` +
+    `${floating.length} remote import(s) in edge functions do not name an exact version`,
+    `Deno resolves these at DEPLOY time, so the running code can change without a commit.\n` +
+      `Pin each to the major.minor.patch that deno.lock resolves:\n` +
       floating.map((f) => `  ${f}`).join("\n"),
   );
 }

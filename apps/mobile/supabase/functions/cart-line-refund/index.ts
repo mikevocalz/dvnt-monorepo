@@ -10,7 +10,7 @@ import { executeSettlementRefund } from "../_shared/settlement-recovery.ts";
  * refunded. Deploy with --no-verify-jwt.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { notifyNextWaitlister } from "../_shared/notify-waitlisters.ts";
 import {
   verifySession,

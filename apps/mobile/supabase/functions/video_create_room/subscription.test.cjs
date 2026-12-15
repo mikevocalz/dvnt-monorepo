@@ -28,8 +28,10 @@ for (const failed of [null, 'membership_subscriptions', 'sneaky_subscriptions', 
         } };
       },
       async rpc(name) {
-        assert.equal(name, 'check_rate_limit');
         calls.push(name);
+        // The room size is the server seat cap, read after the subscription.
+        if (name === 'lynk_room_seat_cap') return { data: 50, error: null };
+        assert.equal(name, 'check_rate_limit');
         // Stop the verified path here, before writes. Subscription failure
         // must return before reaching even this rate-limit probe.
         return { data: false, error: null };
@@ -46,7 +48,7 @@ for (const failed of [null, 'membership_subscriptions', 'sneaky_subscriptions', 
     const result = await response.json();
     assert.equal(result.ok, false);
     assert.equal(result.error.code, failed ? 'internal_error' : 'rate_limited');
-    assert.equal(calls.length, failed ? 0 : 1);
+    assert.deepEqual(calls, failed ? [] : ['lynk_room_seat_cap', 'check_rate_limit']);
     assert.equal(reads.length, 5);
     assert.deepEqual(Array.from(reads.find(r => r.table === 'membership_subscriptions').id), ['auth-fixture', '123']);
     assert.equal(reads.find(r => r.table === 'sneaky_subscriptions').id, 'auth-fixture');

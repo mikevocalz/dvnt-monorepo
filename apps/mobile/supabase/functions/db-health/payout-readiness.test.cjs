@@ -9,8 +9,8 @@ function fixture(monitorOk = true) {
   const db = { from(table) { calls.push(table); return { select() { return { limit: async () => ({ error: null }), in: async () => ({ data: [], error: null }) }; } }; } };
   const imports = {
     '../_shared/settlement-readiness.ts': { watchSettlementReadiness: async () => { calls.push('watch-settlement-readiness'); return monitorOk; } },
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => db },
-    'npm:@sentry/deno@10': { captureCheckIn: (data) => { checkins.push(data); return 'fixture-checkin'; }, flush: async () => true },
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => db },
+    'npm:@sentry/deno@10.78.0': { captureCheckIn: (data) => { checkins.push(data); return 'fixture-checkin'; }, flush: async () => true },
     '../_shared/sentry.ts': { withSentry: (_, fn) => fn, captureEdge: async () => calls.push('capture') },
     '../_shared/payout-readiness.ts': { watchPayoutReadiness: async () => { calls.push('watch-payout-readiness'); return monitorOk; } },
   };

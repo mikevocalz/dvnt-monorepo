@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { recoveryHash, RECOVERY_TOKEN } from "../_shared/checkout-recovery.ts";
 import { runCheckoutReplacement, CheckoutReplacementError } from "../_shared/checkout-replacement.ts";

@@ -19,7 +19,7 @@ import { watchNotificationFields } from "../_shared/watch-notification.ts";
  * blocked. Mirror the cancel-event notification pattern.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,

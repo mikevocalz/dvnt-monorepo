@@ -8,7 +8,7 @@ import { withHeartbeat } from "../_shared/heartbeat.ts";
  * enrollment, paid-order evidence, queue leases and reconciliation still write.
  */
 import { reconcileSettlementRefunds, executeSettlementRecovery, reconcileSettlementRecovery, reconcileSettlementBankEvents } from '../_shared/settlement-recovery.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { processSettlementOrder, settlementRpc, settlementFailureCode, verifyPlatformPayoutPolicy, type SettlementProvider } from '../_shared/settlement-engine.ts';
 const respond=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 Deno.serve(withSentry("settlements-process",async(req:Request)=>{

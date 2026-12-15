@@ -106,6 +106,8 @@ export function resolveEntitlementsForUser(
 
 export interface RoomCreateRequest {
   participants: number;
+  /** lynk_room_seat_cap(): people per room on every plan, hosts included. */
+  seatCap: number;
   /** Host sessions the user has already started in the current billing month. */
   sessionsThisMonth?: number;
 }
@@ -122,11 +124,11 @@ export function canCreateRoom(
   ent: Entitlements,
   req: RoomCreateRequest,
 ): AccessDecision {
-  if (req.participants > ent.maxParticipants) {
+  if (req.participants > req.seatCap) {
+    // Every plan has the same room size, so no upgrade raises it.
     return {
       allowed: false,
-      reason: `Your plan allows up to ${ent.maxParticipants} people per Lynk.`,
-      upsell: "sneaky_lynk_max_participants",
+      reason: `A Lynk holds up to ${req.seatCap} people, hosts included.`,
     };
   }
   if (

@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { CORS_HEADERS, optionsResponse } from "./verify-session.ts";
 
 const headersOf = (response: Response) => Object.fromEntries(response.headers.entries());

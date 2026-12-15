@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import forge from "https://esm.sh/node-forge@1.3.1";
 
 // Drives the real handler against a stubbed PostgREST. Before the fix the

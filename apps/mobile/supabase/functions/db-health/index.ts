@@ -12,8 +12,8 @@ import { watchSettlementReadiness } from "../_shared/settlement-readiness.ts";
  * The query goes through PostgREST via supabase-js — the same client path the
  * app uses — so it exercises gateway + pooler + Postgres, not just a socket.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import * as Sentry from "npm:@sentry/deno@10";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
+import * as Sentry from "npm:@sentry/deno@10.78.0";
 import { withSentry, captureEdge } from "../_shared/sentry.ts";
 import { watchPayoutReadiness } from "../_shared/payout-readiness.ts";
 
