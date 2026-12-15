@@ -21,7 +21,7 @@ async function readActivities(readPath, docs) {
   const historyExports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(lib, "activity/activity-history.ts"), "utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports:historyExports});
   const fixtures = {
-    "react": {useEffect(){},useReducer:()=>[0,()=>{}],useMemo:fn=>fn()},
+    "react": {useEffect(){},useMemo:fn=>fn()},
     "@dvnt/app/lib/activity/activity-history": historyExports,
     "@dvnt/app/lib/api/notifications": { notificationsApiClient: api },
     "@dvnt/app/lib/stores/auth-store": {
@@ -43,6 +43,9 @@ async function readActivities(readPath, docs) {
         );
         return { getState: () => state };
       },
+      // The hook's revision store is real; only its React binding is stubbed.
+      createStore: require("zustand/vanilla").createStore,
+      useStore: (store, select) => select(store.getState()),
     },
   };
   const source = fs.readFileSync(path.join(lib, readPath), "utf8");
