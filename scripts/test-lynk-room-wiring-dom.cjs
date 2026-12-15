@@ -82,7 +82,7 @@ const fixture = `
     muteAll:record('muteAll'),unmuteAll:record('unmuteAll'),mutePeer:record('mute'),unmutePeer:record('unmute'),
     promotePeer:record('promote'),demotePeer:record('demote'),kickUser:record('kick'),changeRole:record('changeRole'),
   };
-  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
+  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:{...localUser,isAnonymous:true,anonLabel:'Anon 7'},token:'fixture-peer-token',
     room:{id:'fixture-room',title:'Friday friends',hasVideo:true,endsAt:f.deadline,mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async()=>{f.actions.push('joinRoom');return joined()}, getRoomById:async id=>({id,title:'Friday friends',hasVideo:true,status:'open',isLive:true}),
     endRoom:record('endRoom'), leaveRoom:record('leaveRoom'), toggleHand:record('toggleHand') };

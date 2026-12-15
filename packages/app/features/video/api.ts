@@ -514,6 +514,9 @@ export const videoApi = {
       const realtimeRoomId = await resolveRealtimeRoomId(roomId);
       if (!realtimeRoomId || cancelled) return;
 
+      const own = await supabase.rpc("my_lynk_event_handle", { p_room_id: realtimeRoomId });
+      if (cancelled) return;
+      const ownRoomHandle = typeof own.data === "string" ? own.data : userId;
       channel = freshChannel(`video_room_events:${realtimeRoomId}`)
         .on(
           "postgres_changes",
@@ -530,6 +533,7 @@ export const videoApi = {
             if (
               !event.target_id ||
               event.target_id === userId ||
+              event.target_id === ownRoomHandle ||
               event.type === "room_ended"
             ) {
               onEvent({
@@ -537,7 +541,7 @@ export const videoApi = {
                 roomId: event.room_id,
                 type: event.type,
                 actorId: event.actor_id,
-                targetId: event.target_id,
+                targetId: event.target_id === ownRoomHandle ? userId : event.target_id,
                 payload: event.payload,
                 createdAt: event.created_at,
               });

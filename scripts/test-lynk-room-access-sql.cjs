@@ -328,6 +328,53 @@ if (!branchUrl) {
     }
   });
 
+  test('event attendees use opaque profiles, chat history and moderation even after leaving', async () => {
+    const db = await openPglite();
+    try {
+      for (const sql of before) await db.exec(sql);
+      await db.exec(fix);
+      await db.exec("create table public.events (id serial primary key, lynk_room_id uuid, hide_attendees boolean default false, host_id text)");
+      const e = await seed(db, 'event-alias');
+      const s = await seed(db, 'standalone-alias');
+      await db.query('insert into public.events(lynk_room_id) values ($1)', [e.room.uuid]);
+      await db.query("update public.room_comments set mentions = $1::jsonb where room_id = $2 and author_id = $3",
+        [JSON.stringify([{ userId: e.people.member, username: 'private-profile', start: 1, end: 2 }]), e.room.uuid, e.people.member]);
+      await db.exec(readText(path.join(migrationDir, '20261215232700_event_lynk_attendee_privacy.sql')));
+      assert.equal((await db.query('select hide_attendees from public.events where lynk_room_id=$1',[e.room.uuid]))[0].hide_attendees,true);
+      await db.query('update public.events set hide_attendees=false where lynk_room_id=$1',[e.room.uuid]);
+      assert.equal((await db.query('select hide_attendees from public.events where lynk_room_id=$1',[e.room.uuid]))[0].hide_attendees,true);
+      await db.exec('insert into public.events (lynk_room_id) values (null)');
+      assert.equal((await db.query('select hide_attendees from public.events where lynk_room_id is null'))[0].hide_attendees,false);
+      const roster = await read(db, e.people.host, 'roster', e.room);
+      const member = roster.find((row) => row.user_id.startsWith('member:') && row.rtc_peer_id === 'peer-' + e.people.member);
+      assert.ok(member, 'formerly named attendee is backfilled without replacing the media peer');
+      assert.equal(roster.find((row) => row.user_id === e.people.host).user_id, e.people.host);
+      assert.ok((await read(db, s.people.host, 'roster', s.room)).find((row) => row.user_id === s.people.member));
+      await db.query("update public.video_room_members set is_anonymous=false,status='active' where id=$1", [member.member_id]);
+      const [stored] = await db.query("select is_anonymous, anon_label from public.video_room_members where id=$1", [member.member_id]);
+      assert.equal(stored.is_anonymous, true);
+      assert.match(stored.anon_label, /^Anon [0-9]+$/);
+      const [chat] = await as(db, 'authenticated', e.people.host, "select author_handle,mentions from public.room_comments where room_id=$1 and body='hello'", [e.room.uuid]);
+      assert.deepEqual(chat, { author_handle: member.user_id, mentions: [] });
+      const [recent] = await read(db, e.people.host, 'chat', e.room);
+      assert.ok(recent.author_handle !== e.people.member);
+      await db.query("insert into public.video_room_events(room_id,type,actor_id,target_id) values ($1, 'mute_peer', $2,$3)", [e.room.id, e.people.host, e.people.member]);
+      const [targeted] = await as(db, 'authenticated', e.people.host, "select actor_id,target_id from public.video_room_events where room_id=$1 and type='mute_peer'", [e.room.id]);
+      assert.deepEqual(targeted, { actor_id: e.people.host, target_id: member.user_id });
+      await db.query("update public.video_room_members set status='left' where id=$1", [member.member_id]);
+      const [selfHandle] = await as(db, 'authenticated', e.people.member, 'select public.my_lynk_event_handle($1) as id', [e.room.id]);
+      assert.equal(selfHandle.id, member.user_id);
+      assert.equal((await as(db, 'authenticated', e.people.member, "select id from public.video_room_events where room_id=$1 and type='mute_peer'", [e.room.id])).length, 1);
+      assert.equal((await as(db, 'authenticated', e.people.outsider, "select id from public.video_room_events where room_id=$1 and type='mute_peer'", [e.room.id])).length, 0);
+      await db.query('insert into public.events(lynk_room_id) values ($1)', [s.room.uuid]);
+      const newlyLinked = await read(db, s.people.host, 'roster', s.room);
+      assert.ok(!newlyLinked.find((row) => row.user_id === s.people.member), 'linking an existing room seals existing attendees');
+      assert.ok(newlyLinked.find((row) => row.user_id === s.people.host), 'linking does not hide or demote the host');
+    } finally {
+      await db.close();
+    }
+  });
+
   test('a failure before commit leaves the previous helpers and grants in place', async () => {
     const db = await openPglite();
     try {

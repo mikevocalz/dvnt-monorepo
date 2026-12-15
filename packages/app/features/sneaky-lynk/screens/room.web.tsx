@@ -788,7 +788,7 @@ function RoomInner({
       }
 
       const { peer, user: joinedUser, room } = result.data;
-      if (room.hasVideo === false && joinedUser.isAnonymous) {
+      if (room.hasVideo === false && joinedUser.isAnonymous && room.eventLinked !== true) {
         const refusal = classifySneakyLynkError("forbidden", undefined, { reason: "audio_existing_alias" });
         setJoinFailure(refusal);
         setErrorState(refusal.body);
@@ -1115,7 +1115,7 @@ function RoomInner({
         return;
       }
       updateAdmission(previous => previous?.owner === owner && previous.conference?.peerId === conference.peerId
-        ? { ...previous, conference: { ...conference, peerId: data.peer.id, token: data.token } }
+        ? { ...previous, user: data.user, conference: { ...conference, peerId: data.peer.id, token: data.token } }
         : previous);
     }).catch(() => {
       if (isCurrent()) showToast("error", audioRoomView ? "Couldn’t reconnect audio" : "Couldn’t reconnect video", "Try reconnecting again.");
@@ -1404,7 +1404,7 @@ function RoomInner({
   const localRoomMember = members.find((member) => member.userId === localUserId && member.status === "active");
   const localAppearance = localRoomMember?.isAnonymous ? localRoomMember : undefined;
   const privateChatMemberId = admitted ? localRoomMember?.roomMemberId : undefined;
-  const localName = joinAnonymous
+  const localName = currentUser.isAnonymous
     ? localAppearance?.roomNickname || "You"
     : authUser?.username || authUser?.name || "You";
 
@@ -1432,7 +1432,7 @@ function RoomInner({
   const localTile: Tile = {
     key: "local",
     name: localName,
-    avatar: joinAnonymous ? roomDisplayAvatar(localAppearance) : authUser?.avatar || undefined,
+    avatar: currentUser.isAnonymous ? roomDisplayAvatar(localAppearance) : authUser?.avatar || undefined,
     isLocal: true,
     isHost: isHostRef.current,
     isCoHost: localRole === "co-host",
@@ -1623,7 +1623,7 @@ function RoomInner({
       roomId={id}
       sessionId={roomSnapshot?.fishjamRoomId}
       userId={authUser?.id}
-      userHandle={joinAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
+      userHandle={currentUser.isAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
       mode="sneaky-lynk"
       blackoutOnBlur
       blackoutOnVisibilityHidden
@@ -1652,7 +1652,7 @@ function RoomInner({
         audioOnly={audioRoomView}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
         recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={() => onRejoin(lynkRef.current.cameraEnabled)} /> : undefined}
-        anonymous={joinAnonymous}
+        anonymous={currentUser.isAnonymous}
         isHost={isHost}
         participantCount={participantCount}
         raisedHandCount={raisedHandCount}
@@ -2284,7 +2284,7 @@ export function SneakyLynkRoomScreen() {
   const guardVerified = useVerifiedGate();
   const handleJoin = useCallback(
     (anonymous: boolean, prepareJoin: () => void) => {
-      if (!isCurrentEntry() || (roomSnapshot?.hasVideo === false &&
+      if (!isCurrentEntry() || (!activeDoor && roomSnapshot?.hasVideo === false &&
         (anonymous || (entryIdentity.kind === "active" && entryIdentity.anonymous)))) return;
       const intent = ++joinIntentRef.current;
       guardVerified("sneaky_lynk", () => {
@@ -2292,7 +2292,7 @@ export function SneakyLynkRoomScreen() {
         if (completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin })) recoveringRef.current = null;
       });
     },
-    [entryIdentity, guardVerified, isCurrentEntry, roomSnapshot?.hasVideo],
+    [activeDoor, entryIdentity, guardVerified, isCurrentEntry, roomSnapshot?.hasVideo],
   );
 
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
@@ -2367,9 +2367,9 @@ export function SneakyLynkRoomScreen() {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
         {shouldUseAudioRoomView(roomSnapshot?.hasVideo)
-          ? <AudioRoomEntry roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin}
+          ? <AudioRoomEntry eventRoom={!!activeDoor} roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin}
               onCheckIdentity={() => { setPhase("looking-up"); bumpLookupAttempt(); }} />
-          : <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
+          : <PreJoinSetup eventRoom={!!activeDoor} roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
       </RoomShell>
     );
   }
