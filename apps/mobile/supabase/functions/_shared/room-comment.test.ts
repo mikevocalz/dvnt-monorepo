@@ -84,7 +84,12 @@ Deno.test("client rows never carry author_id", () => {
 });
 
 Deno.test("only the author or a moderator may delete", () => {
-  assert(mayDeleteComment({ actorId: "a", authorId: "a", canModerate: false }), "author refused");
-  assert(mayDeleteComment({ actorId: "h", authorId: "a", canModerate: true }), "moderator refused");
-  assert(!mayDeleteComment({ actorId: "b", authorId: "a", canModerate: false }), "stranger allowed");
+  assert(mayDeleteComment({ actorId: "a", authorId: "a", canModerate: false, authorRemoved: false }), "author refused");
+  assert(mayDeleteComment({ actorId: "h", authorId: "a", canModerate: true, authorRemoved: false }), "moderator refused");
+  assert(!mayDeleteComment({ actorId: "b", authorId: "a", canModerate: false, authorRemoved: false }), "stranger allowed");
+});
+
+Deno.test("a kicked or banned author cannot delete their messages; a moderator still can", () => {
+  assert(!mayDeleteComment({ actorId: "a", authorId: "a", canModerate: false, authorRemoved: true }), "removed author allowed");
+  assert(mayDeleteComment({ actorId: "h", authorId: "a", canModerate: true, authorRemoved: true }), "moderator refused");
 });

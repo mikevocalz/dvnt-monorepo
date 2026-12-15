@@ -1,6 +1,7 @@
 name: Feed media motion
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/app/components/feed/**'
       - 'packages/app/components/media/**'
@@ -61,8 +62,12 @@ on:
       - '.github/workflows/feed-motion.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   real-feed-playback:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     # Allow slow hosted Ubuntu mirrors without skipping any playback assertions.
     timeout-minutes: 45

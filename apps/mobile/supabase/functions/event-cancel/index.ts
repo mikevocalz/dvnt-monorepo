@@ -5,7 +5,12 @@ import { executeSettlementRefund } from "../_shared/settlement-recovery.ts";
  * POST /event-cancel
  * Body: { eventId: number, reason?: string }
  *
- * Owner only: cancellation moves money and cannot be undone.
+ * Owner only: cancellation moves money and cannot be undone. The one other
+ * caller is the event Lynk lifecycle sweep, authenticated by the cron secret,
+ * for a host no-show: `{ eventId, system: "host_no_show" }`. That path takes
+ * no reason from the caller: claim_event_lynk_no_show_cancellation re-derives
+ * the no-show (never started, or ended within 10 minutes of going live and not
+ * restarted) under the event lock and writes the reason itself.
  * Content editing and staff management do not grant refunds. Supersedes the legacy
  * `cancel-event` fn (owner-only, no batching/resume, no waitlist
  * close-out, no guest email) — that directory is frozen by the identity
@@ -52,6 +57,13 @@ import {
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { sendResendEmail, broadcast } from "../_shared/send-resend-email.ts";
 
+import {
+  HOST_NO_SHOW_REASON,
+  HOST_NO_SHOW_REASONS,
+  HOST_SHORT_SESSION_REASON,
+} from "../_shared/event-lynk-no-show.ts";
+
+const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -119,11 +131,15 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` } },
     });
 
-    const authId = await verifySession(supabase, req);
-    if (!authId)
+    const cronSecret = req.headers.get("x-cron-secret") || "";
+    const fromSweep = !!CRON_SECRET && cronSecret === CRON_SECRET;
+    if (cronSecret && !fromSweep)
+      return json({ ok: false, error: { message: "Unauthorized" } }, 401, req);
+    const authId = fromSweep ? null : await verifySession(supabase, req);
+    if (!fromSweep && !authId)
       return json({ ok: false, error: { message: "Unauthorized" } }, 401, req);
 
-    let body: { eventId?: number | string; reason?: string } = {};
+    let body: { eventId?: number | string; reason?: string; system?: string } = {};
     try {
       body = await req.json();
     } catch {
@@ -142,13 +158,22 @@ Deno.serve(async (req: Request) => {
         req,
       );
     }
-    const reason =
-      typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
+    if (fromSweep && body.system !== "host_no_show") {
+      return json(
+        { ok: false, error: { message: "Unknown system cancellation" } },
+        400,
+        req,
+      );
+    }
+    const hostNoShow = fromSweep;
+    let reason = hostNoShow
+      ? HOST_NO_SHOW_REASON
+      : typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
 
     const { data: event, error: eventErr } = await supabase
       .from("events")
       .select(
-        "id, host_id, status, title, cancelled_at, cancel_reason, flyer_image_url, cover_image_url, dominant_color",
+        "id, host_id, status, title, cancelled_at, cancel_reason, flyer_image_url, cover_image_url, dominant_color, start_date, ticketing_enabled, location_type, lynk_room_id",
       )
       .eq("id", eventId)
       .maybeSingle();
@@ -160,9 +185,43 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Destructive cancellation and refund authority belongs to the owner only.
-    // Recheck every invocation, including resumable refund sweeps.
-    if (String(event.host_id) !== String(authId)) {
+    let noShowClaim: "cancelled" | "resumed" | null = null;
+    if (hostNoShow) {
+      // The same DB row lock as Start makes proof and cancellation atomic.
+      // No provider operation starts until the service-only RPC accepts.
+      const { data: claim, error: claimError } = await supabase.rpc(
+        "claim_event_lynk_no_show_cancellation",
+        { p_event_id: eventId },
+      );
+      if (claimError) {
+        return json(
+          { ok: false, error: { message: "Could not verify and cancel the Lynk no-show" } },
+          500,
+          req,
+        );
+      }
+      if (claim !== "cancelled" && claim !== "resumed") {
+        return json(
+          { ok: false, error: { message: "This event is not a host no-show" } },
+          409,
+          req,
+        );
+      }
+      noShowClaim = claim;
+      // The claim wrote which no-show this is; every message below uses it.
+      const { data: claimed, error: claimedError } = await supabase
+        .from("events").select("cancel_reason").eq("id", eventId).maybeSingle();
+      if (claimedError || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimed?.cancel_reason ?? "")) {
+        return json(
+          { ok: false, error: { message: "Could not read the no-show cancellation" } },
+          500,
+          req,
+        );
+      }
+      reason = claimed.cancel_reason;
+    } else if (String(event.host_id) !== String(authId)) {
+      // Destructive cancellation and refund authority belongs to the owner only.
+      // Recheck every invocation, including resumable refund sweeps.
       return json(
         { ok: false, error: { message: "Only the event owner can cancel this event" } },
         403,
@@ -170,7 +229,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const rl = checkRateLimit(authId, `event-cancel:${eventId}`, {
+    const rl = hostNoShow ? { allowed: true } : checkRateLimit(authId!, `event-cancel:${eventId}`, {
       maxRequests: 10,
       windowMs: 60_000,
     });
@@ -183,8 +242,8 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── 1. Status transition (first run only) ─────────────────────────
-    const firstRun = event.status !== "cancelled";
-    if (firstRun) {
+    const firstRun = hostNoShow ? noShowClaim === "cancelled" : event.status !== "cancelled";
+    if (firstRun && !hostNoShow) {
       const { error: cancelErr } = await supabase
         .from("events")
         .update({
@@ -281,16 +340,18 @@ Deno.serve(async (req: Request) => {
       if (o.stripe_payment_intent_id) handledPIs.add(o.stripe_payment_intent_id);
     }
 
+    const cancelledLine = hostNoShow
+      ? `${event.title || "This event"} was cancelled because the host did not start it.`
+      : `${event.title || "This event"} has been cancelled by the host.` +
+        (effectiveReason ? `\n\nReason: ${effectiveReason}` : "");
     const emailContent = (kind: "refund" | "notice") =>
       broadcast({
         eventTitle: event.title || "Your event",
         message:
           kind === "refund"
-            ? `${event.title || "This event"} has been cancelled by the host.` +
-              (effectiveReason ? `\n\nReason: ${effectiveReason}` : "") +
+            ? cancelledLine +
               `\n\nYour payment has been refunded in full — funds typically return to your card in 5–10 business days. Your ticket is no longer valid.`
-            : `${event.title || "This event"} has been cancelled by the host.` +
-              (effectiveReason ? `\n\nReason: ${effectiveReason}` : "") +
+            : cancelledLine +
               `\n\nYour ticket is no longer valid.`,
         flyerUrl: event.flyer_image_url || event.cover_image_url || null,
         dominantColor: event.dominant_color || null,
@@ -450,7 +511,11 @@ Deno.serve(async (req: Request) => {
                 entity_id: String(eventId),
                 entity_payload: {
                   title: event.title || "Event cancelled",
-                  body: effectiveReason
+                  body: hostNoShow
+                    ? reason === HOST_SHORT_SESSION_REASON
+                      ? "This Sneaky Lynk ended early and the host didn’t restart it. Paid tickets are being refunded."
+                      : "The host did not start this Sneaky Lynk. Paid tickets are being refunded."
+                    : effectiveReason
                     ? `Cancelled by the host: ${effectiveReason}. Paid tickets are being refunded.`
                     : "Cancelled by the host. Paid tickets are being refunded.",
                 },

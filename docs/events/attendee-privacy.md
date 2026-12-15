@@ -56,3 +56,29 @@ The dedicated GitHub Actions workflow installs isolated pinned fixture tools.
 actual migration against synthetic PostgreSQL/PGlite rows. Bootstrap tests run
 the actual handler. Organizer tests mount web controls and DOM-adapted native
 controls and execute real stores. These are not physical-device acceptance tests.
+
+## Organizer opt-out on any event (web)
+
+In Event Edit → Visibility or Create → Visibility & audience, turn off
+**Who’s Going**. This hides the social section and its profile previews without
+changing event visibility, RSVP, admission, the organizer roster, or aggregate
+totals elsewhere. Standard events keep their existing default (on); Sex Party
+and linked Sneaky Lynk events still require explicit opt-in and eligible viewers.
+An explicit hide wins over protected opt-in and carries forward to copies.
+Users cannot gain organizer edit access by setting or clearing the toggle.
+
+Release the tested changes together, in this order:
+1. Release the updated bootstrap-events reader using its new shared helper. It
+   works before the new column exists. Do not revert to a reader that ignores
+   `hide_attendees` after organizers can start using the control.
+2. Preflight the current read function definitions and the organizer write guard
+   against the migration anchors. Apply `20261210033000_event_attendee_opt_out.sql`
+   through the approved migration process. This adds a false-by-default column,
+   a write guard, and extends the current projections and privacy decision
+   without rewriting attendance rows or replacing admission rules.
+3. Release create-event and event-drafts, then the web editor/detail build.
+   Existing clients omit the new field and don't overwrite an organizer's hide.
+4. Verify organizer save and reload on phone and desktop; check signed-in member
+   and logged-out event pages for absence of the section when off. Verify
+   attendee management and own tickets/RSVP are unchanged. Do not create real
+   tickets/RSVPs or change a real event's privacy without owner's direction.

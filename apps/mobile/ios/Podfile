@@ -32,7 +32,7 @@ STATIC_FRAMEWORK_PODS = [
   'FishjamReactNativeWebrtc',
   # Consumes Google MLKit, which ships prebuilt STATIC xcframeworks
   # (GMLImage / MLKBarcode* undefined when this pod links as its own dynamic
-  # framework). Same class as upstream moq's RNAudioAPI force-static.
+  # framework).
   'VisionCameraBarcodeScanner',
   # Consumes prebuilt ffmpeg xcframeworks (libavcodec/libavformat/libavutil/
   # libswresample). CocoaPods puts their -framework flags only on the app

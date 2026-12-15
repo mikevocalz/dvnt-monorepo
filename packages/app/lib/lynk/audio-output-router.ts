@@ -1,5 +1,5 @@
-/** Routes the Web Audio contexts actually used by MoQ, never a dummy media
- * element. Session-only: no permission request, capture, or persisted device ID
+/** Routes the room's Web Audio contexts to the chosen speaker, never a dummy
+ * media element. Session-only: no permission request, capture, or persisted device ID
  * except the browser chooser explicitly invoked by the person's speaker action.
  * Writes to each context are serialized; obsolete completions cannot announce
  * success or unmute playback. The SDK remains the owner of every context. */

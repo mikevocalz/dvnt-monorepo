@@ -6,4 +6,5 @@
  */
 export * from "./types";
 export * from "./plans";
+export * from "./lynk-plan-copy";
 export * from "./entitlements";

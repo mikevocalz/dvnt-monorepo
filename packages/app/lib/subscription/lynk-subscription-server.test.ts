@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { URL } from "node:url";
+import vm from "node:vm";
 import { resolveLynkSubscription, readLynkSubscription, LYNK_PLAN_LIMITS } from "../../../../apps/mobile/supabase/functions/_shared/lynk-subscription.ts";
 import { PLANS } from "./plans.ts";
 import { resolveEntitlementsForUser } from "./entitlements.ts";
@@ -65,12 +67,102 @@ for (const failed of ["membership_subscriptions", "sneaky_subscriptions", "membe
   });
 }
 
-test("create-room enforces subscription lookup before room writes and preserves other gates", () => {
-  const source = readFileSync(new URL("../../../../apps/mobile/supabase/functions/video_create_room/index.ts", import.meta.url), "utf8");
-  const lookup = source.indexOf("await readLynkSubscription(supabase, userId)");
-  assert.ok(lookup > source.indexOf("resolveVerifiedAdmission(supabase, userId)"));
-  assert.ok(lookup < source.indexOf('.from("video_rooms").insert('));
-  assert.match(source, /subscription.sessionMinutes === null/);
-  assert.match(source, /Math\.min\(maxParticipants, subscription.maxParticipants\)/);
-  assert.match(source, /Could not verify your subscription/);
+// video_create_room, run for real: transpiled with the repo's TypeScript and
+// executed in a VM with Deno.serve captured. The subscription read is the real
+// readLynkSubscription over a fake database; the insert is recorded and then
+// refused, so no room is ever "created".
+const ts = createRequire(import.meta.url)("typescript");
+const anything: any = new Proxy(function () {}, {
+  get: (_t, key) => (key === "then" ? undefined : key === "safeParse" ? (data: unknown) => ({ success: true, data }) : anything),
+  apply: () => anything,
+  construct: () => anything,
+});
+type CreateRun = { result: any; log: string[]; inserted: Record<string, any> | null; startedAt: number };
+async function createRoom({ maxParticipants = 10, sneaky = [] as object[], failedRead = null as string | null, admission = "allowed" } = {}): Promise<CreateRun> {
+  const log: string[] = [];
+  let inserted: Record<string, any> | null = null;
+  const db = {
+    from(table: string) {
+      const read = async (_key: string, value: string | string[]) => {
+        log.push(`read:${table}`);
+        if (table === "users") return { data: value === "auth-fixture" ? [{ id: 123, auth_id: "auth-fixture" }] : [], error: null };
+        if (failedRead === table) return { data: null, error: { message: "fixture failure" } };
+        return { data: table === "sneaky_subscriptions" ? sneaky : [], error: null };
+      };
+      return {
+        select: () => ({ eq: read, in: read }),
+        insert: (row: Record<string, any>) => {
+          log.push(`insert:${table}`);
+          inserted = row;
+          return { select: () => ({ single: async () => ({ data: null, error: { message: "fixture stops here" } }) }) };
+        },
+      };
+    },
+    rpc: async (name: string) => { log.push(`rpc:${name}`); return { data: true, error: null }; },
+  };
+  let handler: ((req: Request) => Promise<Response>) | undefined;
+  const modules: Record<string, unknown> = {
+    "verify-session.ts": { verifySessionDetailed: async () => ({ ok: true, userId: "auth-fixture" }) },
+    "verified-admission.ts": {
+      resolveVerifiedAdmission: async () => { log.push("admission"); return admission === "allowed" ? { state: "allowed" } : { state: "blocked", reason: "verification_required" }; },
+      admissionRefusal: (v: { reason: string }) => ({ reason: v.reason, message: "Verify first" }),
+    },
+    "creator-standing.ts": { resolveCreatorStanding: async () => ({ state: "allowed" }), creatorStandingRefusal: () => ({}) },
+    "lynk-subscription.ts": { readLynkSubscription },
+  };
+  const source = ts.transpileModule(readFileSync(new URL("../../../../apps/mobile/supabase/functions/video_create_room/index.ts", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(source, {
+    exports: {}, console: { log() {}, warn() {}, error() {} }, Response, Request, Date, crypto, URL,
+    Deno: { env: { get: () => "fixture" }, serve: (fn: typeof handler) => { handler = fn; } },
+    fetch: async () => { throw new Error("no network in this test"); },
+    require: (name: string) => name.includes("supabase-js") ? { createClient: () => db } : modules[name.split("/").pop()!] ?? anything,
+  });
+  const startedAt = Date.now();
+  const res = await handler!(new Request("http://fixture", {
+    method: "POST", headers: { Authorization: "Bearer fixture" },
+    body: JSON.stringify({ title: "Fixture", roomKind: "lynk", maxParticipants, invitedUserIds: [] }),
+  }));
+  return { result: await res.json(), log, inserted, startedAt };
+}
+const paid = (planId: string) => [{ plan_id: planId, status: "active", current_period_end: "2099-01-01T00:00:00Z", cancel_at_period_end: false, grace_period_ends_at: null }];
+
+test("create-room reads the subscription after verified admission and before any write", async () => {
+  const run = await createRoom();
+  const at = (entry: string) => run.log.indexOf(entry);
+  assert.ok(at("admission") >= 0 && at("admission") < at("read:sneaky_subscriptions"), run.log.join(" "));
+  assert.ok(at("read:sneaky_subscriptions") < at("rpc:check_rate_limit"), run.log.join(" "));
+  assert.ok(at("rpc:check_rate_limit") < at("insert:video_rooms"), run.log.join(" "));
+
+  const blocked = await createRoom({ admission: "blocked" });
+  assert.equal(blocked.result.error.detail.reason, "verification_required");
+  assert.deepEqual(blocked.log, ["admission"], "a blocked caller's subscription is never read");
+});
+
+for (const failed of ["membership_subscriptions", "sneaky_subscriptions", "membership_grant_records"]) {
+  test(`create-room refuses with "Could not verify your subscription" when ${failed} cannot be read`, async () => {
+    const run = await createRoom({ failedRead: failed });
+    assert.equal(run.result.ok, false);
+    assert.equal(run.result.error.code, "internal_error");
+    assert.match(run.result.error.message, /^Could not verify your subscription/);
+    assert.equal(run.inserted, null);
+    assert.equal(run.log.some((e) => e.startsWith("rpc:")), false, "no rate-limit probe either");
+  });
+}
+
+test("create-room caps the room at the smaller of the request and the plan, and times it by the plan", async () => {
+  const free = await createRoom({ maxParticipants: 10 });
+  assert.equal(free.inserted?.max_participants, LYNK_PLAN_LIMITS.free.maxParticipants);
+  const freeMinutes = LYNK_PLAN_LIMITS.free.sessionMinutes!;
+  const endsAt = Date.parse(free.inserted?.ends_at);
+  assert.ok(endsAt >= free.startedAt + freeMinutes * 60_000 && endsAt <= Date.now() + freeMinutes * 60_000, free.inserted?.ends_at);
+
+  const smaller = await createRoom({ maxParticipants: 10, sneaky: paid("host_25") });
+  assert.equal(smaller.inserted?.max_participants, 10, "a host may ask for fewer seats than the plan allows");
+  assert.equal(smaller.inserted?.ends_at, null, "an unlimited plan's room has no deadline");
+
+  const larger = await createRoom({ maxParticipants: 50, sneaky: paid("host_25") });
+  assert.equal(larger.inserted?.max_participants, LYNK_PLAN_LIMITS.sneaky_tier_1.maxParticipants);
+  assert.equal(larger.inserted?.ends_at, null);
 });

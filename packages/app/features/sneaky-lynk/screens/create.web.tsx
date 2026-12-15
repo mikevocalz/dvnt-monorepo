@@ -11,7 +11,9 @@
  *     tab (same LynkRecord shape native writes).
  *   - Private-room invitee search via `usersApi.searchUsers(query, 8)`,
  *     debounced + self/duplicate filtering identical to native.
- *   - On success, `router.push` to the new room with the same params.
+ *   - On success, `router.push` to the new room with the same params — except
+ *     for an app-only Lynk, which no browser can enter: the host gets a
+ *     hand-off to the app instead.
  *
  * Native-only skipped: `useSneakyLynkCaptureProtection` (native screen-capture
  * guard) and `expo-haptics`. No @stripe / @fishjam native imports.
@@ -20,7 +22,7 @@
  * <View>/<Text>. Form built with kit `FormField`. State = Zustand
  * (`useCreateLynkStore`, no useState). Avatars are rounded SQUARES (<img>/<div>
  * rounded-lg, never circular). Navigation via solito `useRouter`. bg #06070d,
- * accent cyan #3FDCFF.
+ * accent cyan #379ED8.
  */
 
 import { useEffect, useCallback, useRef } from "react";
@@ -44,6 +46,7 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useLynkCreateScope } from "../hooks/useLynkCreateScope";
 import { useLynkInviteSearch } from "../hooks/useLynkInviteSearch";
 import { resolveCreatedRoomId, roomInviteeIds } from "../create-room-policy";
+import { lynkRoomAppUrl, lynkRoomShareUrl } from "../room-links";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { lynkCreateSummary } from "@dvnt/app/lib/subscription/lynk-create-summary";
 import { useLynkHistoryStore } from "../stores/lynk-history-store";
@@ -52,6 +55,7 @@ import { useCreateLynkStore } from "../stores/create-store";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
 
 const ACCENT = "#FC253A";
+const LYNKS_LIST_ROUTE = "/feed/messages?tab=lynk";
 // Rounded-SQUARE avatar (never circular, per DVNT rule).
 function SquareAvatar({
   uri,
@@ -158,6 +162,63 @@ function ToggleRow({
   );
 }
 
+/** Shown in place of the form once an app-only Lynk exists. `video_join_room`
+ *  refuses every browser, the host's included, so the web room would only
+ *  tell the host their own Lynk is closed to them. */
+function AppOnlyHandoff({
+  roomId,
+  title,
+  onCopyLink,
+  onDone,
+}: {
+  roomId: string;
+  title: string;
+  onCopyLink: () => void;
+  onDone: () => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The form, and the Start button that held focus, just unmounted.
+  useEffect(() => { headingRef.current?.focus(); }, []);
+  const appUrl = lynkRoomAppUrl(roomId);
+  return (
+    <main data-testid="lynk-app-only-handoff" className="mx-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
+      <span className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FC253A]/15">
+        <Smartphone size={36} color={ACCENT} aria-hidden="true" />
+      </span>
+      <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none">Your Lynk is ready in the DVNT app</h2>
+      <p className="mt-3 max-w-full break-words text-sm leading-6 text-white/70">
+        “{title}” is app-only, so it can&apos;t be opened in this browser. Open it in the DVNT app to host it.
+      </p>
+      {appUrl ? (
+        <a
+          href={appUrl}
+          className="mt-8 flex min-h-12 w-full items-center justify-center rounded-lg px-6 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          style={{ backgroundColor: ACCENT }}
+        >
+          Open in the DVNT app
+        </a>
+      ) : null}
+      <button
+        type="button"
+        onClick={onCopyLink}
+        className="mt-3 min-h-12 w-full rounded-lg border border-white/15 bg-white/5 px-6 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+      >
+        Copy Lynk link
+      </button>
+      <p className="mt-4 text-xs leading-5 text-white/60">
+        On a computer, copy the link and open it on a phone that has the DVNT app.
+      </p>
+      <button
+        type="button"
+        onClick={onDone}
+        className="mt-8 min-h-11 rounded-lg px-6 text-sm font-semibold text-white/80 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+      >
+        Back to Lynks
+      </button>
+    </main>
+  );
+}
+
 export function SneakyLynkCreateScreen() {
   const entitlementState = useEntitlements();
   const membership = lynkCreateSummary(entitlementState);
@@ -184,6 +245,8 @@ export function SneakyLynkCreateScreen() {
   const setHasVideo = useCreateLynkStore((s) => s.setHasVideo);
   const setIsPublic = useCreateLynkStore((s) => s.setIsPublic);
   const setAppOnly = useCreateLynkStore((s) => s.setAppOnly);
+  const appOnlyHandoff = useCreateLynkStore((s) => s.appOnlyHandoff);
+  const setAppOnlyHandoff = useCreateLynkStore((s) => s.setAppOnlyHandoff);
   const setIsCreating = useCreateLynkStore((s) => s.setIsCreating);
   const setInviteSearch = useCreateLynkStore((s) => s.setInviteSearch);
   const addInvitee = useCreateLynkStore((s) => s.addInvitee);
@@ -269,6 +332,8 @@ export function SneakyLynkCreateScreen() {
         hasVideo,
         isPublic,
         appOnly,
+        // Public visibility still requires normal DVNT admission; it does not select the media transport.
+        ...(hasVideo && !appOnly ? { mediaTransport: "fishjam-webrtc" as const } : {}),
         invitedUserIds: roomInviteeIds(isPublic, invitees),
       }, { isCurrent });
 
@@ -305,6 +370,12 @@ export function SneakyLynkCreateScreen() {
         listeners: 0,
         createdAt: new Date().toISOString(),
       });
+
+      if (appOnly) {
+        showToast("success", "Lynk created", "Open it in the DVNT app to host.");
+        setAppOnlyHandoff({ roomId, title: title.trim() });
+        return;
+      }
 
       const qs = new URLSearchParams({
         title: title.trim(),
@@ -356,7 +427,19 @@ export function SneakyLynkCreateScreen() {
     showToast,
     setIsCreating,
     setCreateError,
+    setAppOnlyHandoff,
   ]);
+
+  const copyHandoffLink = useCallback(async () => {
+    const url = lynkRoomShareUrl(appOnlyHandoff?.roomId);
+    try {
+      if (!url || !navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(url);
+      showToast("success", "Lynk link copied", "Open it on a phone that has the DVNT app.");
+    } catch {
+      showToast("error", "Couldn’t copy the link", "Try again, or open the DVNT app on your phone.");
+    }
+  }, [appOnlyHandoff?.roomId, showToast]);
 
   const handleStart = () => {
     const isCurrent = captureOwner(authUser);
@@ -394,6 +477,14 @@ export function SneakyLynkCreateScreen() {
         <span className="w-11" />
       </div>
 
+      {appOnlyHandoff ? (
+        <AppOnlyHandoff
+          roomId={appOnlyHandoff.roomId}
+          title={appOnlyHandoff.title}
+          onCopyLink={copyHandoffLink}
+          onDone={() => router.push(LYNKS_LIST_ROUTE)}
+        />
+      ) : (
       <main className="mx-auto w-full max-w-2xl px-4 py-6 flex flex-col gap-5 pb-16" aria-busy={isCreating}>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#FC253A]">Your room, your conversation</p>
@@ -484,8 +575,9 @@ export function SneakyLynkCreateScreen() {
         />
         {appOnly ? (
           <p className="-mt-2 text-xs leading-5 text-white/50">
-            Browser access is blocked. The app uses device capture protections where supported,
-            but no room can prevent someone recording with another device.
+            Browser access is blocked, so you can&apos;t host from this browser. After you start,
+            you open this Lynk in the DVNT app. The app uses device capture protections where
+            supported, but no room can prevent someone recording with another device.
           </p>
         ) : null}
 
@@ -565,7 +657,7 @@ export function SneakyLynkCreateScreen() {
 
         <section aria-label="Room summary" className="rounded-xl border border-white/10 px-4 py-3">
           <p className="text-sm font-semibold">{hasVideo ? "Audio + video" : "Audio room"} · {isPublic ? "Public" : "Private"}</p>
-          <p className="mt-1 text-xs leading-5 text-white/60">{appOnly ? "DVNT app required for everyone." : "Join from the app or a supported browser."}{!isPublic ? ` ${invitees.length} ${invitees.length === 1 ? "person" : "people"} selected to invite.` : ""}</p>
+          <p className="mt-1 text-xs leading-5 text-white/60">{appOnly ? "DVNT app required for everyone." : hasVideo ? "Join in a browser on phone or desktop." : "Join from the app or a supported browser."}{!isPublic ? ` ${invitees.length} ${invitees.length === 1 ? "person" : "people"} selected to invite.` : ""}</p>
         </section>
         {createError && <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-400/25 bg-red-500/10 p-4 text-sm leading-6 text-red-100"><AlertCircle size={18} className="mt-1 shrink-0" /><span>{createError}</span></div>}
         {/* Create button */}
@@ -584,9 +676,12 @@ export function SneakyLynkCreateScreen() {
         <p className="text-xs text-white/60 text-center">
           Your Lynk will go live immediately after creation.
           <br />
-          You&apos;ll be the host and can invite speakers.
+          {appOnly
+            ? "You host it from the DVNT app, not this browser."
+            : "You'll be the host and can invite speakers."}
         </p>
       </main>
+      )}
     </div>
   );
 }

@@ -30,6 +30,15 @@ function errorResponse(code: string, message: string): Response {
   return jsonResponse({ ok: false, error: { code, message } }, 200);
 }
 
+/** Length-independent comparison so the check leaks nothing about the secret. */
+function sameSecret(given: string, expected: string): boolean {
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  let difference = a.length ^ b.length;
+  for (let index = 0; index < b.length; index++) difference |= (a[index % (a.length || 1)] ?? 0) ^ b[index];
+  return difference === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -75,8 +84,14 @@ Deno.serve(async (req) => {
 
     const { secret, email, username, password, name } = body;
 
-    // Simple secret check to prevent abuse
-    if (secret !== "apple-review-2024-dvnt") {
+    // The secret lives in the function's environment, never in source: this
+    // repository is public and this function creates accounts with the
+    // service role. Unset means the function is off.
+    const expected = Deno.env.get("TEST_USER_SECRET") || "";
+    if (expected.length < 32) {
+      return errorResponse("unauthorized", "Test user creation is not enabled");
+    }
+    if (typeof secret !== "string" || !sameSecret(secret, expected)) {
       return errorResponse("unauthorized", "Invalid secret");
     }
 

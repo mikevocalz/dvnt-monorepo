@@ -38,6 +38,10 @@ import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
+import {
+  lynkDurationLabel,
+  lynkPeopleLabel,
+} from "@dvnt/app/lib/subscription/lynk-plan-copy";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 
 function BillingScreenContent({
@@ -124,13 +128,15 @@ function BillingScreenContent({
           onPress={() => router.back()}
           hitSlop={12}
           className="w-9 h-9 items-center justify-center rounded-full bg-muted"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
           <ChevronLeft size={20} color={colors.foreground} />
         </Pressable>
         <Text className="text-lg font-sans-bold text-foreground flex-1">
           {getLynkDisplayName()} Billing
         </Text>
-        <Pressable onPress={loadSubscription} hitSlop={12}>
+        <Pressable onPress={loadSubscription} hitSlop={12} accessibilityRole="button" accessibilityLabel="Refresh">
           <RefreshCw size={18} color={colors.mutedForeground} />
         </Pressable>
       </View>
@@ -142,7 +148,7 @@ function BillingScreenContent({
       ) : isError ? (
         <View className="p-4 gap-3">
           <Text accessibilityRole="alert" className="text-foreground">Could not verify your subscription. Please try again.</Text>
-          <Pressable onPress={loadSubscription}><Text className="text-foreground">Retry</Text></Pressable>
+          <Pressable onPress={loadSubscription} accessibilityRole="button"><Text className="text-foreground">Retry</Text></Pressable>
         </View>
       ) : (
         <ScrollView
@@ -203,23 +209,19 @@ function BillingScreenContent({
               </View>
             </View>
 
-            <View className="flex-row gap-3">
+            <View className="flex-row flex-wrap gap-3" accessibilityRole="list">
               <View className="flex-row items-center gap-1">
                 <Check size={13} color="#22c55e" />
                 <Text className="text-xs text-muted-foreground">
-                  {planInfo.maxPax === null
-                    ? "Unlimited screens"
-                    : `Up to ${planInfo.maxPax} screens`}
+                  {lynkPeopleLabel(entitlements.maxParticipants)}
                 </Text>
               </View>
-              {(planInfo.maxPax === null || planInfo.maxPax > 5) && (
-                <View className="flex-row items-center gap-1">
-                  <Check size={13} color="#22c55e" />
-                  <Text className="text-xs text-muted-foreground">
-                    Unlimited duration
-                  </Text>
-                </View>
-              )}
+              <View className="flex-row items-center gap-1">
+                <Check size={13} color="#22c55e" />
+                <Text className="text-xs text-muted-foreground">
+                  {lynkDurationLabel(entitlements.sessionMinutes)}
+                </Text>
+              </View>
             </View>
 
             {/* Renewal / cancel notice */}
@@ -264,6 +266,8 @@ function BillingScreenContent({
             <Pressable
               onPress={handleManageBilling}
               disabled={isPortalLoading}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isPortalLoading, busy: isPortalLoading }}
               className="flex-row items-center justify-between bg-card rounded-2xl p-4"
               style={{ opacity: isPortalLoading ? 0.6 : 1 }}
             >
@@ -315,6 +319,7 @@ function BillingScreenContent({
           ) : (
             <Pressable
               onPress={() => setShowUpgradeModal(true)}
+              accessibilityRole="button"
               className="flex-row items-center justify-center gap-2 rounded-2xl py-4"
               style={{ backgroundColor: "#8A40CF" }}
             >
@@ -331,14 +336,10 @@ function BillingScreenContent({
               <View className="flex-row items-center gap-1">
                 <Shield size={11} color="#666" />
                 <Text className="text-[11px] text-muted-foreground text-center">
-                  Cancel anytime. Membership automatically renews the 1st of
-                  each month.
+                  Your plan renews monthly. Cancel anytime from Manage
+                  Subscription.
                 </Text>
               </View>
-              <Text className="text-[10px] text-muted-foreground/60 text-center mt-1">
-                Starting mid-month results in a startup charge, then monthly on
-                the 1st.
-              </Text>
             </View>
           )}
         </ScrollView>

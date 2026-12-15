@@ -6,7 +6,7 @@ const ts = require('typescript');
 
 // Real HTTP handler, synthetic auth/provider, and a strict copy of the live
 // token column names. Unknown columns fail as PostgREST does, never silently pass.
-function harness({ token = {}, failRevoke = false, failLookup = false, kick = false, failLatest = false } = {}) {
+function harness({ token = {}, failRevoke = false, failLookup = false, kick = false, failLatest = false, transport = 'moq', kind = 'call', session = {ok:true,userId:'user'} } = {}) {
   let handler, providerCalls = 0;
   const writes = [];
   const existing = { room_id: 3, user_id: 'user', token_jti: 'old-jti', is_revoked: false, revoked_at: null, issued_at: '2026-01-01T00:00:00Z', ...token };
@@ -16,7 +16,7 @@ function harness({ token = {}, failRevoke = false, failLookup = false, kick = fa
     from(table) {
       const filters = []; let op = 'select', value;
       const run = () => {
-        if (table === 'video_rooms') return {data:{id:3,uuid:'room',status:'open',fishjam_room_id:'provider-room'},error:null};
+        if (table === 'video_rooms') return {data:{id:3,uuid:'room',status:'open',fishjam_room_id:'provider-room',media_transport:transport,room_kind:kind},error:null};
         if (table === 'video_room_members') return {data:{status:'active',role:'participant'},error:null};
         if (table === 'video_room_events') return {data: op === 'select' && kick ? {created_at:'2026-01-02T00:00:00Z'} : null,error:null};
         assert.equal(table,'video_room_tokens');
@@ -38,9 +38,10 @@ function harness({ token = {}, failRevoke = false, failLookup = false, kick = fa
   vm.runInNewContext(source,{exports:{},Request,Response,Date,crypto:require('node:crypto').webcrypto,console:{log(){},error(){}},Deno:{env:{get:()=> 'synthetic'},serve:fn=>handler=fn},fetch:async()=>{providerCalls++;return new Response(JSON.stringify({data:{peer:{id:'peer'},token:'synthetic'}}));},require:name=>{
     if(name.includes('supabase-js'))return {createClient:()=>db};
     if(name.includes('event-access'))return {resolveEventRoomAccess:async()=>({ok:true,endsAt:null})};
-    if(name.includes('verify-session'))return {verifySessionDetailed:async()=>({ok:true,userId:'user'})};
+    if(name.includes('verify-session'))return {verifySessionDetailed:async()=>session};
     if(name.includes('verified-admission'))return {resolveVerifiedAdmission:async()=>({state:'allowed'})};
     if(name.includes('zod'))return {z};
+    if(name==='../_shared/lynk-rtc-media.ts')return require('../_shared/lynk-rtc-media.ts');
     throw Error(name);
   }});
   return {writes,get providerCalls(){return providerCalls;},async call(currentJti='old-jti'){return (await handler(new Request('https://test',{method:'POST',headers:{authorization:'Bearer synthetic'},body:JSON.stringify({roomId:'room',currentJti})}))).json();}};
@@ -67,4 +68,20 @@ test('newer kick/ban event blocks refresh using current token live schema',async
 });
 test('latest token lookup failure with a kick/ban fails closed',async()=>{
  const h=harness({kick:true,failLatest:true});assert.equal((await h.call()).ok,false);assert.equal(h.providerCalls,0);
+});
+
+test('a Lynk conference room never gets a peer token from refresh, only from video_join_room',async()=>{
+ const h=harness({transport:'fishjam-webrtc'});const res=await h.call();
+ assert.equal(res.ok,false);assert.equal(res.error.code,'conflict');assert.equal(h.providerCalls,0);
+ assert.equal(h.writes.length,0);
+});
+test('a legacy MoQ Lynk holding a provider room gets no peer token from refresh either',async()=>{
+ const h=harness({kind:'lynk'});const res=await h.call();
+ assert.equal(res.ok,false);assert.equal(res.error.code,'conflict');assert.equal(h.providerCalls,0);
+});
+test('a missing or foreign session is refused before any provider call',async()=>{
+ for(const session of [{ok:false,reason:'missing'},{ok:false,reason:'invalid'}]){
+  const h=harness({session});const res=await h.call();
+  assert.equal(res.ok,false);assert.equal(res.error.code,'unauthorized');assert.equal(h.providerCalls,0);
+ }
 });

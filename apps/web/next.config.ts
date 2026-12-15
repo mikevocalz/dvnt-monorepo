@@ -6,7 +6,6 @@ import type { Compiler, Compilation } from 'webpack';
 import { withPayload } from '@payloadcms/next/withPayload';
 import { withSentryConfig } from '@sentry/nextjs';
 import { localVerificationSentryOptions } from '../../scripts/local-web-verification.cjs';
-import { checkInstalledPublisher, withOrientationCache } from '../../scripts/lynk-orientation-build.cjs';
 
 class CopySkiaPlugin {
   apply(compiler: Compiler) {
@@ -79,6 +78,9 @@ const nextConfig: NextConfig = {
     // No server-only, Places, or native manifest credential fallback.
     EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
     EXPO_PUBLIC_KLIPY_API_KEY: process.env.EXPO_PUBLIC_KLIPY_API_KEY,
+    // Optional DVNT ingress for Lynk WebRTC signaling (infra/lynk-rtc-ingress).
+    EXPO_PUBLIC_LYNK_RTC_ORIGIN: process.env.EXPO_PUBLIC_LYNK_RTC_ORIGIN,
+    // Audio-only Sneaky Lynk view (ui/audio-room.ts). Unset means off.
     // Next doesn't inline EXPO_PUBLIC_* by default. Without this flag, the
     // shared Better Auth client falls back to a cross-origin Supabase endpoint,
     // so /admin cannot see the app session cookie. The Next /api/auth rewrite
@@ -318,6 +320,18 @@ const nextConfig: NextConfig = {
         destination: '/feed/sneaky-lynk/room/:id',
         permanent: false,
       },
+      // The Lynk Live (MoQ) route was removed (docs/adr/005). A link saved from
+      // it opens the same Lynk in the Sneaky Lynk room.
+      {
+        source: '/feed/lynk/:id',
+        destination: '/feed/sneaky-lynk/room/:id',
+        permanent: true,
+      },
+      {
+        source: '/lynk/:id',
+        destination: '/feed/sneaky-lynk/room/:id',
+        permanent: true,
+      },
     ];
   },
   webpack: (config, { webpack }) => {
@@ -328,8 +342,6 @@ const nextConfig: NextConfig = {
       ...(Array.isArray(config.module.noParse) ? config.module.noParse : config.module.noParse ? [config.module.noParse] : []),
       /nsfwjs[\\/]dist[\\/]models[\\/]mobilenet_v2[\\/].*\.min\.js$/,
     ];
-    // Never reuse an unpatched SDK from a restored webpack node_modules cache.
-    withOrientationCache(config, checkInstalledPublisher());
     config.resolve.alias = {
       ...(config.resolve.alias || {}),
       'react-native$': path.resolve(__dirname, 'src/platform/react-native-web.ts'),
@@ -362,12 +374,6 @@ const nextConfig: NextConfig = {
       'react-native-qrcode-svg$': path.resolve(
         __dirname,
         'src/platform/qrcode-svg.web.tsx',
-      ),
-      // Native TurboModule package — the Lynk room's native transport. Shared
-      // barrels drag it web-side; the shim cuts the edge. See the file header.
-      'react-native-moq$': path.resolve(
-        __dirname,
-        'src/platform/react-native-moq.web.ts',
       ),
       '@fishjam-cloud/react-native-client$': path.resolve(
         __dirname,

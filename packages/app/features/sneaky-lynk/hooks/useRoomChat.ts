@@ -11,6 +11,7 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
 }) {
   const key = enabled && roomId && currentUser.id ? JSON.stringify([roomId, currentUser.id]) : "";
   const [state, setState] = useState<{ key: string; comments: RoomComment[]; loading: boolean; error: string | null }>({ key: "", comments: [], loading: false, error: null });
+  const [sendFailure, setSendFailure] = useState(false);
   const generation = useRef(0);
   const owner = useRef(key);
   owner.current = key;
@@ -20,6 +21,7 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
 
   useEffect(() => {
     const epoch = ++generation.current;
+    setSendFailure(false);
     setState({ key, comments: [], loading: !!key, error: null });
     if (!key) return;
     const unsubscribe = subscribeToRoomComments(roomId, () => {}, {
@@ -47,19 +49,20 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
       mentions: reply?.mentions ?? [], createdAt: new Date().toISOString(),
       author: { ...author, avatar: author.isAnonymous ? "" : author.avatar }, isOptimistic: true,
     };
-    setState((prev) => ({ key, comments: [...(prev.key === key ? prev.comments : []), pending], loading: false, error: null }));
+    setSendFailure(false);
+    setState((prev) => ({ ...prev, key, comments: [...(prev.key === key ? prev.comments : []), pending], loading: false }));
     let saved: RoomComment | null = null;
     try {
       saved = await postRoomComment({ roomId, authorId: author.id, body: trimmed, ...reply, author: pending.author });
     } catch { /* Preserve the draft and show a retryable failure below. */ }
     if (generation.current !== epoch || owner.current !== key) return false;
+    setSendFailure(!saved);
     setState((prev) => ({ ...prev,
       comments: saved ? reconcilePostedComment(prev.comments, optimisticId, saved) : prev.comments.filter((c) => c.id !== optimisticId),
-      error: saved ? null : "Message wasn't sent. Please try again.",
     }));
     return !!saved;
   }, [key, roomId]);
 
   const visible = state.key === key;
-  return { comments: visible ? state.comments : [], loading: !!key && (!visible || state.loading), error: visible ? state.error : null, send };
+  return { comments: visible ? state.comments : [], loading: !!key && (!visible || state.loading), error: visible ? (sendFailure ? "Message wasn't sent. Please try again." : state.error) : null, send };
 }

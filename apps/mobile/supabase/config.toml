@@ -107,6 +107,9 @@ verify_jwt = false
 [functions.video_change_role]
 verify_jwt = false
 
+[functions.lynk_audio_stage]
+verify_jwt = false
+
 [functions.video_mute_all]
 verify_jwt = false
 
@@ -269,9 +272,6 @@ verify_jwt = false
 [functions.host-payouts]
 verify_jwt = false
 
-[functions.lynk-livestream-token]
-verify_jwt = false
-
 [functions.lynk-cohost-invite]
 verify_jwt = false
 
@@ -279,9 +279,6 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.event-comment-mutate]
-verify_jwt = false
-
-[functions.lynk-moq-token]
 verify_jwt = false
 
 [functions.manage-promo-code]

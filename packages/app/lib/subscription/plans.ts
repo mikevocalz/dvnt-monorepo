@@ -9,6 +9,7 @@ import type {
   PlanKey,
   ProductFamily,
 } from "./types.ts";
+import { lynkDurationLabel, lynkPeopleLabel, lynkPriceLabel, formatUsd } from "./lynk-plan-copy.ts";
 
 /** Per-plan entitlement values (everything except family/planKey). */
 type PlanEntitlements = Omit<Entitlements, "family" | "planKey">;
@@ -80,6 +81,110 @@ const PAID_HOST_CONTROLS = {
   monitorRooms: true,
 } as const;
 
+/** Entitlements per plan, named so the bullets below can quote them. */
+const ENT = {
+  free: { ...FREE_ENTITLEMENTS },
+  sneaky_tier_1: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    ...PAID_HOST_CONTROLS,
+    sessionMinutes: null,
+    maxParticipants: 25,
+    monthlyHostSessions: null,
+  },
+  sneaky_tier_2: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    ...PAID_HOST_CONTROLS,
+    sessionMinutes: null,
+    maxParticipants: 50,
+    monthlyHostSessions: null,
+  },
+  dvnt_core: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    faceForAccess: true,
+    blockAccounts: true,
+    muteChat: true,
+    sessionMinutes: null,
+    maxParticipants: 10,
+    monthlyHostSessions: 3,
+    memberBadge: true,
+    priorityRsvp: true,
+    eventAllowance: 1,
+    eventAllowancePeriod: "quarter",
+  },
+  dvnt_insider: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    ...PAID_HOST_CONTROLS,
+    sessionMinutes: null,
+    maxParticipants: 20,
+    monthlyHostSessions: 5,
+    eventNetworkingRooms: true,
+    memberBadge: true,
+    priorityRsvp: true,
+    earlyTicketAccess: true,
+    eventAllowance: 1,
+    eventAllowancePeriod: "month",
+  },
+  dvnt_vip: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    ...PAID_HOST_CONTROLS,
+    sessionMinutes: null,
+    maxParticipants: 50,
+    monthlyHostSessions: null,
+    eventNetworkingRooms: true,
+    vipRooms: true,
+    recurringPrivateGroups: true,
+    postEventAfterparties: true,
+    memberBadge: true,
+    priorityRsvp: true,
+    earlyTicketAccess: true,
+    eventAllowance: null,
+    eventAllowancePeriod: null,
+    anyProducedEventAccess: true,
+    vipAdmission: true,
+    expeditedEntry: true,
+    coatCheck: true,
+  },
+  dvnt_founders_circle: {
+    ...FREE_ENTITLEMENTS,
+    // Every paid tier: no Google advertising. Promoted events still appear.
+    adsGoogleFree: true,
+    ...PAID_HOST_CONTROLS,
+    sessionMinutes: null,
+    maxParticipants: 50,
+    monthlyHostSessions: null,
+    eventNetworkingRooms: true,
+    vipRooms: true,
+    recurringPrivateGroups: true,
+    postEventAfterparties: true,
+    inviteOnlyRooms: true,
+    memberBadge: true,
+    priorityRsvp: true,
+    earlyTicketAccess: true,
+    eventAllowance: null,
+    eventAllowancePeriod: null,
+    anyProducedEventAccess: true,
+    vipAdmission: true,
+    expeditedEntry: true,
+    coatCheck: true,
+    partnerEventDiscounts: true,
+    quarterlyMerchDrops: true,
+    inviteOnlyExperiences: true,
+    limitedCapacityPriority: true,
+    featuredMemberStatus: true,
+    experimentalFeatures: true,
+  },
+} satisfies Record<PlanKey, PlanEntitlements>;
+
 export const PLANS: Record<PlanKey, PlanDef> = {
   free: {
     key: "free",
@@ -88,10 +193,14 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     priceCents: 0,
     positioning: "Get a feel for the room.",
     bullets: {
-      sneaky: ["5-minute sessions", "Up to 5 people per link", "Basic access"],
+      sneaky: [
+        lynkDurationLabel(ENT.free.sessionMinutes),
+        lynkPeopleLabel(ENT.free.maxParticipants),
+        "Basic access",
+      ],
       events: ["RSVP to free events", "Buy tickets at standard pricing"],
     },
-    entitlements: { ...FREE_ENTITLEMENTS },
+    entitlements: ENT.free,
   },
 
   // ── Standalone Sneaky Lynk family ──
@@ -99,53 +208,37 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     key: "sneaky_tier_1",
     family: "sneaky_lynk",
     name: "Sneaky Tier 1",
-    priceCents: 999,
-    positioning: "Unlimited, small rooms.",
+    priceCents: 1500,
+    positioning: "Small Lynks, no time limit.",
     stripePriceEnv: "STRIPE_PRICE_SNEAKY_TIER_1",
     revenueCatProductId: "sneaky_tier_1",
     bullets: {
       sneaky: [
-        "Unlimited session duration",
-        "Up to 10 people per link",
+        lynkPeopleLabel(ENT.sneaky_tier_1.maxParticipants),
+        lynkDurationLabel(ENT.sneaky_tier_1.sessionMinutes),
         "Host controls included",
       ],
       events: [],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      ...PAID_HOST_CONTROLS,
-      sessionMinutes: null,
-      maxParticipants: 10,
-      monthlyHostSessions: null,
-    },
+    entitlements: ENT.sneaky_tier_1,
   },
   sneaky_tier_2: {
     key: "sneaky_tier_2",
     family: "sneaky_lynk",
     name: "Sneaky Tier 2",
-    priceCents: 1499,
-    positioning: "Unlimited, big rooms.",
+    priceCents: 2500,
+    positioning: "Big Lynks, no time limit.",
     stripePriceEnv: "STRIPE_PRICE_SNEAKY_TIER_2",
     revenueCatProductId: "sneaky_tier_2",
     bullets: {
       sneaky: [
-        "Unlimited session duration",
-        "Up to 50 people per link",
+        lynkPeopleLabel(ENT.sneaky_tier_2.maxParticipants),
+        lynkDurationLabel(ENT.sneaky_tier_2.sessionMinutes),
         "Host controls included",
       ],
       events: [],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      ...PAID_HOST_CONTROLS,
-      sessionMinutes: null,
-      maxParticipants: 50,
-      monthlyHostSessions: null,
-    },
+    entitlements: ENT.sneaky_tier_2,
   },
 
   // ── DVNT Membership family (includes Sneaky Lynk) ──
@@ -160,26 +253,12 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Host up to 3 sessions / month",
-        "Up to 10 people per link",
+        lynkPeopleLabel(ENT.dvnt_core.maxParticipants),
         "Face For Access, Block, Mute controls",
       ],
       events: ["1 DVNT event / quarter", "Priority RSVP", "Member badge"],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      faceForAccess: true,
-      blockAccounts: true,
-      muteChat: true,
-      sessionMinutes: null,
-      maxParticipants: 10,
-      monthlyHostSessions: 3,
-      memberBadge: true,
-      priorityRsvp: true,
-      eventAllowance: 1,
-      eventAllowancePeriod: "quarter",
-    },
+    entitlements: ENT.dvnt_core,
   },
   dvnt_insider: {
     key: "dvnt_insider",
@@ -193,26 +272,12 @@ export const PLANS: Record<PlanKey, PlanDef> = {
       sneaky: [
         "All Core features",
         "Host up to 5 sessions / month",
-        "Up to 20 people per link",
+        lynkPeopleLabel(ENT.dvnt_insider.maxParticipants),
         "Event-specific networking rooms",
       ],
       events: ["1 DVNT event / month", "Priority RSVP", "Early ticket access"],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      ...PAID_HOST_CONTROLS,
-      sessionMinutes: null,
-      maxParticipants: 20,
-      monthlyHostSessions: 5,
-      eventNetworkingRooms: true,
-      memberBadge: true,
-      priorityRsvp: true,
-      earlyTicketAccess: true,
-      eventAllowance: 1,
-      eventAllowancePeriod: "month",
-    },
+    entitlements: ENT.dvnt_insider,
   },
   dvnt_vip: {
     key: "dvnt_vip",
@@ -226,7 +291,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Unlimited hosting sessions",
-        "Up to 50 people per link",
+        lynkPeopleLabel(ENT.dvnt_vip.maxParticipants),
         "VIP-only & recurring private rooms",
         "Post-event digital after-parties",
       ],
@@ -236,28 +301,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
         "Coat check included",
       ],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      ...PAID_HOST_CONTROLS,
-      sessionMinutes: null,
-      maxParticipants: 50,
-      monthlyHostSessions: null,
-      eventNetworkingRooms: true,
-      vipRooms: true,
-      recurringPrivateGroups: true,
-      postEventAfterparties: true,
-      memberBadge: true,
-      priorityRsvp: true,
-      earlyTicketAccess: true,
-      eventAllowance: null,
-      eventAllowancePeriod: null,
-      anyProducedEventAccess: true,
-      vipAdmission: true,
-      expeditedEntry: true,
-      coatCheck: true,
-    },
+    entitlements: ENT.dvnt_vip,
   },
   dvnt_founders_circle: {
     key: "dvnt_founders_circle",
@@ -280,35 +324,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
         "Quarterly merch drops & invite-only experiences",
       ],
     },
-    entitlements: {
-      ...FREE_ENTITLEMENTS,
-      // Every paid tier: no Google advertising. Promoted events still appear.
-      adsGoogleFree: true,
-      ...PAID_HOST_CONTROLS,
-      sessionMinutes: null,
-      maxParticipants: 50,
-      monthlyHostSessions: null,
-      eventNetworkingRooms: true,
-      vipRooms: true,
-      recurringPrivateGroups: true,
-      postEventAfterparties: true,
-      inviteOnlyRooms: true,
-      memberBadge: true,
-      priorityRsvp: true,
-      earlyTicketAccess: true,
-      eventAllowance: null,
-      eventAllowancePeriod: null,
-      anyProducedEventAccess: true,
-      vipAdmission: true,
-      expeditedEntry: true,
-      coatCheck: true,
-      partnerEventDiscounts: true,
-      quarterlyMerchDrops: true,
-      inviteOnlyExperiences: true,
-      limitedCapacityPriority: true,
-      featuredMemberStatus: true,
-      experimentalFeatures: true,
-    },
+    entitlements: ENT.dvnt_founders_circle,
   },
 };
 
@@ -402,4 +418,66 @@ export const PLAN_CAPS: Record<PlanKey, PlanCaps> = Object.fromEntries(
 
 export function getPlan(key: PlanKey): PlanDef {
   return PLANS[key];
+}
+
+/** Legacy Stripe-era plan_id values still stored on sneaky_subscriptions rows. */
+export const SNEAKY_LEGACY_PLAN_ID = {
+  free: "free",
+  sneaky_tier_1: "host_25",
+  sneaky_tier_2: "host_50",
+} as const;
+
+export type SneakyPlanKey = keyof typeof SNEAKY_LEGACY_PLAN_ID;
+export type SneakyLegacyPlanId = (typeof SNEAKY_LEGACY_PLAN_ID)[SneakyPlanKey];
+
+/** Everything a screen shows about a Sneaky Lynk plan, derived from PLANS. */
+export interface LynkPlanFacts {
+  key: SneakyPlanKey;
+  legacyId: SneakyLegacyPlanId;
+  name: string;
+  priceCents: number;
+  /** "$15", or "Free" for the free plan. */
+  price: string;
+  /** "a month", or "" for the free plan. */
+  priceNote: string;
+  /** "$15 a month" or "Free". */
+  priceLabel: string;
+  maxParticipants: number;
+  sessionMinutes: number | null;
+  peopleLabel: string;
+  durationLabel: string;
+  /** The plan's own bullets: people and time first, then the rest. */
+  features: string[];
+}
+
+export function lynkPlanFacts(key: SneakyPlanKey): LynkPlanFacts {
+  const plan = PLANS[key];
+  const { maxParticipants, sessionMinutes } = plan.entitlements;
+  return {
+    key,
+    legacyId: SNEAKY_LEGACY_PLAN_ID[key],
+    name: plan.name,
+    priceCents: plan.priceCents,
+    price: plan.priceCents === 0 ? "Free" : formatUsd(plan.priceCents),
+    priceNote: plan.priceCents === 0 ? "" : "a month",
+    priceLabel: lynkPriceLabel(plan.priceCents),
+    maxParticipants,
+    sessionMinutes,
+    peopleLabel: lynkPeopleLabel(maxParticipants),
+    durationLabel: lynkDurationLabel(sessionMinutes),
+    features: [...plan.bullets.sneaky],
+  };
+}
+
+/** Free, Tier 1, Tier 2 in display order. */
+export const LYNK_PLANS: readonly LynkPlanFacts[] = SNEAKY_PLAN_KEYS.filter(
+  (k): k is SneakyPlanKey => Object.hasOwn(SNEAKY_LEGACY_PLAN_ID, k),
+).map(lynkPlanFacts);
+
+export const LYNK_PAID_PLANS: readonly LynkPlanFacts[] = LYNK_PLANS.filter(
+  (p) => p.priceCents > 0,
+);
+
+export function lynkPlanByLegacyId(id: string): LynkPlanFacts | undefined {
+  return LYNK_PLANS.find((p) => p.legacyId === id);
 }

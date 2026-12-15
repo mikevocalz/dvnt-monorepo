@@ -18,6 +18,8 @@ interface GuestCheckoutState {
   name: string;
   username: string;
   phone: string;
+  birthday: string;
+  birthdayError: string | null;
   quantity: number;
   attendeeNames: string[];
   /** off | optional | required — fetched from the event when the sheet opens. */
@@ -64,6 +66,8 @@ const base = {
   name: "",
   username: "",
   phone: "",
+  birthday: "",
+  birthdayError: null as string | null,
   quantity: 1,
   attendeeNames: [] as string[],
   nameRequirement: "off",
@@ -97,7 +101,7 @@ export const useGuestCheckoutStore = create<GuestCheckoutState>((set) => ({
       ...a,
       trackedPromoterCode: getPendingPromoterRef(a.eventId) ?? "",
     }),
-  close: () => set({ open: false }),
+  close: () => set({ open: false, birthday: "", birthdayError: null }),
   patch: (p) => set(p),
   setAttendeeName: (i, v) =>
     set((s) => {

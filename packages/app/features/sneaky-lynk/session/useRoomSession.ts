@@ -66,6 +66,33 @@ function eventFor(
   }
 }
 
+/**
+ * Apply one observed transport status to the session.
+ *
+ * `ended` is terminal, so once automatic reconnects are exhausted only an
+ * explicit rejoin brings the transport back. That is a new membership: it
+ * starts a fresh session, otherwise heartbeats stay off and the room keeps
+ * reporting itself disconnected after the person is back in.
+ */
+export function foldTransportStatus(
+  current: LynkSession,
+  status: RoomTransportStatus,
+): LynkSession {
+  const rejoining =
+    current.state === "ended" &&
+    current.endReason === "reconnect_exhausted" &&
+    (status === "connecting" || status === "connected");
+  const session = rejoining ? createSession(current.maxAttempts) : current;
+  // A fast/cached transport can be connected on the first observed
+  // render. React may also coalesce connecting → connected in one turn.
+  // Admission must not remain idle (and stop heartbeats) in that case.
+  if (status === "connected" && session.state === "idle") {
+    return transition(transition(session, { type: "JOIN" }), { type: "JOIN_GRANTED" });
+  }
+  const event = eventFor(status, session);
+  return event ? transition(session, event) : session;
+}
+
 export interface RoomSessionOptions {
   /**
    * Re-establish the transport. Resolve true when back, false when the attempt
@@ -87,16 +114,7 @@ export function useRoomSession(
     setSession((current) => transition(current, event));
 
   useEffect(() => {
-    setSession((current) => {
-      // A fast/cached transport can be connected on the first observed
-      // render. React may also coalesce connecting → connected in one turn.
-      // Admission must not remain idle (and stop heartbeats) in that case.
-      if (status === "connected" && current.state === "idle") {
-        return transition(transition(current, { type: "JOIN" }), { type: "JOIN_GRANTED" });
-      }
-      const event = eventFor(status, current);
-      return event ? transition(current, event) : current;
-    });
+    setSession((current) => foldTransportStatus(current, status));
   }, [status]);
 
   // Observability follows the session, not a mount: a room that is joining is

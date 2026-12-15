@@ -1,6 +1,7 @@
 name: Guest comment boundary
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/supabase/migrations/**'
       - 'scripts/test-guest-comment-boundary.cjs'
@@ -15,8 +16,12 @@ on:
       - '.github/workflows/guest-comment-boundary.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   anonymous-comment-access:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

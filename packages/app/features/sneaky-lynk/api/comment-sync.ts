@@ -8,10 +8,12 @@ function samePendingSend(pending: RoomComment, saved: RoomComment): boolean {
     pending.parentId === saved.parentId;
 }
 
+export function compareComments(a: RoomComment, b: RoomComment): number {
+  return a.createdAt.localeCompare(b.createdAt) || a.id - b.id;
+}
+
 function chronological(comments: RoomComment[]): RoomComment[] {
-  return comments.sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt) || a.id - b.id,
-  );
+  return comments.sort(compareComments);
 }
 
 /** Replace server data, retaining only pending sends not acknowledged yet. */

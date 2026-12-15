@@ -88,7 +88,7 @@ export type { DialogProps } from './form/Dialog';
 export { Drawer } from './form/Drawer';
 export type { DrawerProps } from './form/Drawer';
 
-// ── Shared video tile (Lynk MoQ livestream + Fishjam calls) ──────────────────
+// ── Shared video tile (Fishjam Lynks and calls) ──────────────────────────────
 export { VideoTile } from './video/VideoTile';
 export { ConnectionBanner } from './video/ConnectionBanner';
 export { RoomTimer } from './video/RoomTimer';
@@ -102,7 +102,7 @@ export {
 export type { ConnectionBannerProps, ConnectionPhase } from './video/ConnectionBanner.types';
 export { connectionPhaseFromPeerStatus } from './video/ConnectionBanner.phase';
 export type { FishjamPeerStatus } from './video/ConnectionBanner.phase';
-export type { VideoTileProps, MoqViewerSource } from './video/VideoTile.types';
+export type { VideoTileProps } from './video/VideoTile.types';
 
 // ── React-equivalent media wrappers (Phase 0) ────────────────────────────────
 export { CameraCapture } from './media/CameraCapture';

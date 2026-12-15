@@ -69,7 +69,10 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       return cancel;
     }
     setPreview({ state: "requesting", stream: null, message: null });
-    void (async () => {
+    // Let a discarded mount or superseded effect clean up before asking
+    // the browser to open a device (including StrictMode effect replay).
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Capture unavailable");
         const stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false });
@@ -99,7 +102,7 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       } catch (error) {
         if (!cancelled) setPreview({ state: "error", stream: null, message: cameraPreviewMessage(error) });
       }
-    })();
+    });
     return cancel;
   }, [enabled, deviceId, revision]);
 
