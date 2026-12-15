@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import { createRoom, joinRoom } from "../rooms-api";
 import { GameNightLeaderboard } from "../components/leaderboard";
+import { useGameNightStore } from "../store";
 
 export default function GameNightLobbyScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string; create?: string }>();
-  const [code, setCode] = useState((params.code ?? "").toUpperCase().slice(0, 6));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const code = useGameNightStore((s) => s.joinCode);
+  const busy = useGameNightStore((s) => s.lobbyBusy);
+  const error = useGameNightStore((s) => s.lobbyError);
+  const { setJoinCode: setCode, setLobbyBusy: setBusy, setLobbyError: setError, resetLobby } = useGameNightStore.getState();
+  // Each visit starts from the invite code in the URL, before first paint.
+  // Mount-only on purpose: a later param change must not overwrite typing.
+  useLayoutEffect(() => {
+    setCode((params.code ?? "").toUpperCase().slice(0, 6));
+    resetLobby();
+    return () => resetLobby();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const create = async () => { setBusy(true); setError(null); try { const room = await createRoom(randomUUID()); router.replace(`/(protected)/game-night/room/${room.roomCode}` as never); } catch (e) { setError(e instanceof Error ? e.message : "Could not start a table."); } finally { setBusy(false); } };
   const join = async () => { if (code.length !== 6) return; setBusy(true); setError(null); try { const room = await joinRoom(code); router.replace(`/(protected)/game-night/room/${room.roomCode}` as never); } catch (e) { setError(e instanceof Error ? e.message : "That room could not be found."); } finally { setBusy(false); } };
   useEffect(() => { if (params.create === "1") void create(); }, []);

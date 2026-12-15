@@ -50,7 +50,6 @@ const boundaries = {
   '@dvnt/app/features/settings/follow-requests-setting.web': 'export const FollowRequestsSetting=()=>null;',
   '@dvnt/app/features/settings/follow-requests-setting': 'export const FollowRequestsSetting=()=>null;',
 
-  'zustand': 'export const create=()=>()=>({});',
   'solito/navigation': 'export const useRouter=()=>({});',
   'expo-router': 'export const useRouter=()=>({});export const useFocusEffect=()=>{};',
   '@tanstack/react-query': 'export const useQuery=()=>({});export const useQueryClient=()=>({});',

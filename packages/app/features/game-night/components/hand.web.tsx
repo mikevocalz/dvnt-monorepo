@@ -6,11 +6,13 @@
  * array of card ids.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useStore } from "zustand";
 import { submitCards } from "../rooms-api";
 import { GameNightButton } from "./game-night-button.web";
 import { CommandError, useCommand } from "./use-command";
 import type { GameNightState } from "./game-types";
+import { createCardSelectionStore, useInstanceStore } from "./instance-stores";
 
 export function Hand({
   state,
@@ -27,7 +29,8 @@ export function Hand({
   onToggleCard?: (cardId: string) => void;
 }) {
   const pick = state.round?.prompt?.pick ?? 1;
-  const [localSelected, setLocalSelected] = useState<string[]>([]);
+  const selection = useInstanceStore(createCardSelectionStore);
+  const localSelected = useStore(selection, (s) => s.selected);
   const selected = controlledSelected ?? localSelected;
   const cmd = useCommand();
 
@@ -38,17 +41,13 @@ export function Hand({
       onToggleCard(cardId);
       return;
     }
-    setLocalSelected((prev) => {
-      if (prev.includes(cardId)) return prev.filter((id) => id !== cardId);
-      if (prev.length >= pick) return prev;
-      return [...prev, cardId];
-    });
+    selection.getState().toggle(cardId, pick);
   };
 
   const play = () =>
     cmd.run(async () => {
       await submitCards(code, selected, crypto.randomUUID());
-      if (!controlledSelected) setLocalSelected([]);
+      if (!controlledSelected) selection.getState().clear();
       onSubmitted();
     });
 

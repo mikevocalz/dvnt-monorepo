@@ -7,13 +7,14 @@
  * the web picker renders the same required label as HTML).
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
 import {
   klipySearch,
   getItemPreviewUri,
   getItemImageUri,
-  type KlipyItem,
 } from "../../stickers/api/klipy";
+import { createKlipyPickerStore, useInstanceStore } from "./instance-stores";
 
 export interface GifPayload {
   id: string;
@@ -29,10 +30,12 @@ export function KlipyGifPicker({
 }: {
   onPick: (gif: GifPayload) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [items, setItems] = useState<KlipyItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isFallback, setIsFallback] = useState(false);
+  const store = useInstanceStore(createKlipyPickerStore);
+  const query = useStore(store, (s) => s.query);
+  const items = useStore(store, (s) => s.items);
+  const loading = useStore(store, (s) => s.loading);
+  const isFallback = useStore(store, (s) => s.isFallback);
+  const { setQuery, setLoading, setResults } = store.getState();
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -45,9 +48,7 @@ export function KlipyGifPicker({
         void klipySearch("gifs", query, { limit: 24, signal: ctrl.signal })
           .then((res) => {
             if (ctrl.signal.aborted) return;
-            setItems(res.results);
-            setIsFallback(res.source === "fallback");
-            setLoading(false);
+            setResults(res.results, res.source === "fallback");
           })
           .catch(() => {
             if (!ctrl.signal.aborted) setLoading(false);
@@ -59,7 +60,7 @@ export function KlipyGifPicker({
       window.clearTimeout(t);
       ctrl.abort();
     };
-  }, [query]);
+  }, [query, setLoading, setResults]);
 
   return (
     <div className="flex h-full flex-col">

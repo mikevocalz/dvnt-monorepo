@@ -16,13 +16,19 @@
  * a silent no-op — sharing it would mean one room could mute another surface.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Canvas, useCanvasRef, useDevice } from "react-native-webgpu";
 import type { RoomReaction } from "@dvnt/app/features/sneaky-lynk";
 import { isWebGPUAvailable } from "../GpuRuntime";
 import { getEmojiAtlas } from "./emojiAtlas";
 import { createReactionEngine, type ReactionEngine } from "./engine";
+import {
+  createOverlayReadyStore,
+  type OverlayReadyState,
+} from "./overlay-ready-store";
 
 export interface GpuReactionOverlayProps {
   /** Live reactions from `useRoomReactions` — unchanged transport. */
@@ -52,7 +58,10 @@ export function GpuReactionOverlay({
 
   const engineRef = useRef<ReactionEngine | null>(null);
   const seenRef = useRef(new Set<string>());
-  const [ready, setReady] = useState(false);
+  const readyRef = useRef<StoreApi<OverlayReadyState> | null>(null);
+  if (readyRef.current === null) readyRef.current = createOverlayReadyStore();
+  const ready = useStore(readyRef.current, (s) => s.ready);
+  const setReady = useStore(readyRef.current, (s) => s.setReady);
 
   const report = useRef(onAvailabilityChange);
   report.current = onAvailabilityChange;
@@ -88,7 +97,7 @@ export function GpuReactionOverlay({
       report.current?.(false);
       engine.destroy();
     };
-  }, [supported, device, emojis, canvasRef]);
+  }, [supported, device, emojis, canvasRef, setReady]);
 
   // Feed new reactions in. `seenRef` is what keeps a re-render from re-spawning
   // everything currently on screen.

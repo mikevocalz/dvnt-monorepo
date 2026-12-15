@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { useStore } from "zustand";
 import {
   subscribeRoomReactions,
   type RoomReactionEvent,
 } from "../motion/room-reactions";
 import { GAME_NIGHT_RIVE_HUD } from "../motion/rive-hud-contract";
+import { createReactionOverlayStore, useInstanceStore } from "./instance-stores";
 
 const MAX_VISIBLE = 7;
 const TTL_MS = 1700;
@@ -19,21 +21,24 @@ const TTL_MS = 1700;
  * chat transport, reaction semantics, or the table screen.
  */
 export function RoomReactionOverlay({ roomId }: { roomId: number }) {
-  const [events, setEvents] = useState<RoomReactionEvent[]>([]);
+  const store = useInstanceStore(() =>
+    createReactionOverlayStore<RoomReactionEvent>(MAX_VISIBLE),
+  );
+  const events = useStore(store, (s) => s.events);
   const timers = useRef(new Map<string, number>());
 
   useEffect(() => {
     return subscribeRoomReactions((event) => {
       if (event.roomId !== roomId) return;
 
-      setEvents((current) => [...current, event].slice(-MAX_VISIBLE));
+      store.getState().push(event);
       const timer = window.setTimeout(() => {
-        setEvents((current) => current.filter((item) => item.id !== event.id));
+        store.getState().remove(event.id);
         timers.current.delete(event.id);
       }, TTL_MS);
       timers.current.set(event.id, timer);
     });
-  }, [roomId]);
+  }, [roomId, store]);
 
   useEffect(
     () => () => {

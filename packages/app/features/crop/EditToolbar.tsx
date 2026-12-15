@@ -7,7 +7,7 @@
  * All controls dispatch to the EditState reducer — zero pixel work.
  */
 
-import React, { useState } from "react";
+import React, { useEffect } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import Slider from "@react-native-community/slider";
 import {
@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Maximize,
 } from "lucide-react-native";
+import { useEditToolbarStore } from "./edit-toolbar-store";
 import type {
   AspectPreset,
   EditAction,
@@ -45,21 +46,20 @@ const RESIZE_PRESETS: { label: string; maxEdge?: number }[] = [
   { label: "2048", maxEdge: 2048 },
 ];
 
-// ── Tool Modes ───────────────────────────────────────────────────────
-
-type ToolMode = "none" | "straighten" | "resize";
-
 interface EditToolbarProps {
   state: EditState;
   dispatch: (action: EditAction) => void;
 }
 
 export function EditToolbar({ state, dispatch }: EditToolbarProps) {
-  const [toolMode, setToolMode] = useState<ToolMode>("none");
+  const toolMode = useEditToolbarStore((s) => s.toolMode);
+  const toggleTool = useEditToolbarStore((s) => s.toggleTool);
+  const resetToolbar = useEditToolbarStore((s) => s.reset);
 
-  const toggleTool = (mode: ToolMode) => {
-    setToolMode((prev) => (prev === mode ? "none" : mode));
-  };
+  useEffect(() => {
+    resetToolbar();
+    return resetToolbar;
+  }, [resetToolbar]);
 
   return (
     <View style={styles.container}>

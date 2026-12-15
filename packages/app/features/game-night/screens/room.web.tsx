@@ -15,7 +15,7 @@
  * Web laws: semantic HTML + Tailwind, no <View>/<Text>. State is Zustand.
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { Link } from "solito/link";
 import {
@@ -77,7 +77,13 @@ export function GameNightRoomScreen() {
   const copied = useGameNightStore((s) => s.copied);
   const setCopied = useGameNightStore((s) => s.setCopied);
   const online = useIsOnline();
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const rulesOpen = useGameNightStore((s) => s.rulesOpen);
+  const setRulesOpen = useGameNightStore((s) => s.setRulesOpen);
+  const resetRoom = useGameNightStore((s) => s.resetRoom);
+  useEffect(() => {
+    resetRoom();
+    return () => resetRoom();
+  }, [resetRoom]);
 
   const { state, status, error, refresh } = useGameNightState(
     valid ? code : undefined,
@@ -145,25 +151,21 @@ export function GameNightRoomScreen() {
   }, [yDoc.error]);
 
   // ---- Shared card-selection state (Hand + TableRenderer) ----
-  const [tableSelected, setTableSelected] = useState<string[]>([]);
+  const tableSelected = useGameNightStore((s) => s.selected);
+  const toggleSelected = useGameNightStore((s) => s.toggleSelected);
+  const clearSelected = useGameNightStore((s) => s.clearSelected);
   const pick = state?.round?.prompt?.pick ?? 1;
 
   const toggleCard = useCallback(
-    (cardId: string) => {
-      setTableSelected((prev) => {
-        if (prev.includes(cardId)) return prev.filter((id) => id !== cardId);
-        if (prev.length >= pick) return prev;
-        return [...prev, cardId];
-      });
-    },
-    [pick],
+    (cardId: string) => toggleSelected(cardId, pick),
+    [pick, toggleSelected],
   );
 
   // Reset selection when the round changes.
   const roundId = state?.round?.id;
   useEffect(() => {
-    setTableSelected([]);
-  }, [roundId]);
+    clearSelected();
+  }, [roundId, clearSelected]);
 
   // ---- Table command wrappers (judge pick, duel pick) ----
   const tableCmd = useCommand();
@@ -426,7 +428,7 @@ export function GameNightRoomScreen() {
                       state={state}
                       code={code}
                       onChanged={() => {
-                        setTableSelected([]);
+                        clearSelected();
                         refresh();
                       }}
                       controlledSelected={tableSelected}
