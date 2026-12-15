@@ -207,7 +207,7 @@ Deno.serve(async (req: Request) => {
       // The claim wrote which no-show this is; every message below uses it.
       const { data: claimed, error: claimedError } = await supabase
         .from("events").select("cancel_reason").eq("id", eventId).maybeSingle();
-      if (claimedError || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimed?.cancel_reason ?? "")) {
+      if (claimedError || !claimed || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimed.cancel_reason ?? "")) {
         return json(
           { ok: false, error: { message: "Could not read the no-show cancellation" } },
           500,

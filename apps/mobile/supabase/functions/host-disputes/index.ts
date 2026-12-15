@@ -15,6 +15,7 @@ import {
   errorResponse,
   optionsResponse,
 } from "../_shared/verify-session.ts";
+import { embeddedOne } from "../_shared/embedded-row.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -130,7 +131,7 @@ Deno.serve(async (req: Request) => {
         createdAt: stripeDispute
           ? new Date(stripeDispute.created * 1000).toISOString()
           : o.created_at,
-        eventTitle: o.events?.title || "",
+        eventTitle: embeddedOne(o.events)?.title || "",
         actionRequired: false,
         actionDescription: null,
         evidenceDueBy: null,

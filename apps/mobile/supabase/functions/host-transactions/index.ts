@@ -19,6 +19,7 @@ import {
   errorResponse,
   optionsResponse,
 } from "../_shared/verify-session.ts";
+import { embeddedOne } from "../_shared/embedded-row.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -108,7 +109,7 @@ Deno.serve(async (req: Request) => {
             (o.processing_fee_cents || 0),
           currency: "usd",
           eventId: o.event_id?.toString(),
-          eventTitle: eventTitleMap[o.event_id] || o.events?.title || "",
+          eventTitle: eventTitleMap[o.event_id] || embeddedOne(o.events)?.title || "",
           createdAt: o.created_at,
         });
       }
@@ -146,7 +147,7 @@ Deno.serve(async (req: Request) => {
       const { data: refunds } = await refundQuery;
 
       for (const r of refunds || []) {
-        const eventId = r.orders?.event_id;
+        const eventId = embeddedOne(r.orders)?.event_id;
         if (eventId && hostEventIds.includes(eventId)) {
           if (!event_id || parseInt(event_id) === eventId) {
             transactions.push({
@@ -194,7 +195,7 @@ Deno.serve(async (req: Request) => {
           netCents: -(p.net_amount_cents || 0),
           currency: "usd",
           eventId: p.event_id?.toString(),
-          eventTitle: p.events?.title || eventTitleMap[p.event_id] || "",
+          eventTitle: embeddedOne(p.events)?.title || eventTitleMap[p.event_id] || "",
           createdAt: p.created_at,
         });
       }
