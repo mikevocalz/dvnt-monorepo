@@ -147,7 +147,7 @@ test('protected event attendance defaults off; only a boolean organizer opt-in e
     for (const showAttendees of [undefined,null,false,true]) {
       const result=await harness().publish({...draft,...kind,showAttendees});
       assert.equal(result.ok,true);
-      assert.equal(result.data.event.show_attendees,showAttendees===true);
+      assert.equal(result.data.event.show_attendees,!kind.lynkRoomId && showAttendees===true);
       assert.equal(result.data.event.host_id,'deviant');
     }
     const h=harness();const result=await h.publish({...draft,...kind,showAttendees:'true'});
@@ -220,4 +220,17 @@ test('ordinary creation saves an explicit hide and rejects malformed hide values
   const h=harness();
   assert.equal((await h.publish({...draft,event_type:'party',hideAttendees:'false'})).ok,false);
   assert.equal(h.rows.length,0);
+});
+
+test('linked event privacy and adult age floor override client defaults', async () => {
+  for (const ageRestriction of [undefined, 'none', '18+', '21+']) {
+    const result = await harness().publish({...draft, lynkRoomId:preparedRoom.uuid, ageRestriction,
+      showAttendees:true, hideAttendees:false});
+    assert.equal(result.ok, true);
+    assert.equal(result.data.event.hide_attendees,true);
+    assert.equal(result.data.event.show_attendees,false);
+    assert.equal(result.data.event.age_restriction,ageRestriction==='21+'?'21+':'18+');
+  }
+  const ordinary = await harness().publish({...draft,event_type:'party',ageRestriction:'none'});
+  assert.equal(ordinary.data.event.age_restriction,'none');
 });
