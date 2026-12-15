@@ -82,8 +82,6 @@ test('valid paid refund keeps partial Stripe amount, destination-charge reversal
   assert.equal(p.get('amount'),'2500');assert.equal(p.get('payment_intent'),'pi_paid');
   assert.equal(p.get('refund_application_fee'),'true');assert.equal(p.get('reverse_transfer'),'true');
   assert.equal(p.get('metadata[ticket_id]'),ID);assert.equal(f.tables.tickets[0].status,'refunded');
-  // A retry after a lost response must replay this refund, never issue a second one.
-  assert.equal(f.stripe[0].headers['Idempotency-Key'],`dvnt:refund:buyer:v1:${ID}:2500`);
 });
 
 test('unsupported actions cannot trigger the monetary path',async()=>{
@@ -130,38 +128,4 @@ test('failed separate-charge refund interlock makes no provider call or ticket m
     order:{charge_model:'separate_charges_and_transfers',stripe_payment_intent_id:'pi_paid'},rpcError:{message:'settlement hold unavailable'}});
   assert.equal((await f.invoke({ticket_id:ID})).status,500);assert.equal(f.stripe.length,0);
   assert.equal(f.tables.tickets[0].status,'active');assert.equal(f.writes.length,0);
-});
-
-test('a buyer refund reserves the ticket before Stripe and records the refund id', async () => {
-  const f=fixture({ticket:{purchase_amount_cents:2500,stripe_payment_intent_id:'pi_paid'}});
-  assert.equal((await f.invoke({ticket_id:ID})).status,200);
-  const [row]=f.tables.legacy_ticket_refunds;
-  assert.equal(row.request_key,`dvnt:refund:buyer:v1:${ID}:2500`);
-  assert.equal(row.refund_id,'re_test');
-  const begin=f.rpcs.findIndex(r=>r.name==='begin_legacy_ticket_refund');
-  assert.ok(begin>=0);
-});
-
-test('a retry after the key window reconciles a recorded refund and never creates another', async () => {
-  const f=fixture({ticket:{purchase_amount_cents:2500,stripe_payment_intent_id:'pi_paid'},
-    tables:{legacy_ticket_refunds:[{ticket_id:ID,payment_intent_id:'pi_paid',amount_cents:2500,
-      request_key:`dvnt:refund:buyer:v1:${ID}:2500`,refund_id:'re_saved',created_at:new Date(Date.now()-3*864e5).toISOString()}]},
-    stripeFetch:async(url)=>Response.json({id:String(url).split('/').pop(),status:'succeeded',amount:2500,payment_intent:'pi_paid'})});
-  const r=await f.invoke({ticket_id:ID});assert.equal(r.status,200,await r.clone().text());
-  assert.equal((await r.json()).stripe_refund_id,'re_saved');
-  assert.equal(f.stripe.filter(c=>c.method==='POST').length,0);
-  assert.ok(f.stripe.some(c=>String(c.url).endsWith('/refunds/re_saved')));
-});
-
-test('an unrecorded reservation older than the key window finds the earlier refund by ticket', async () => {
-  const f=fixture({ticket:{purchase_amount_cents:2500,stripe_payment_intent_id:'pi_paid'},
-    tables:{legacy_ticket_refunds:[{ticket_id:ID,payment_intent_id:'pi_paid',amount_cents:2500,
-      request_key:`dvnt:refund:buyer:v1:${ID}:2500`,refund_id:null,created_at:new Date(Date.now()-2*864e5).toISOString()}]},
-    stripeFetch:async(url)=>String(url).includes('/refunds?payment_intent=')
-      ?Response.json({data:[{id:'re_lost',status:'succeeded',metadata:{ticket_id:ID}}]})
-      :Response.json({id:'re_new',status:'succeeded'})});
-  const r=await f.invoke({ticket_id:ID});assert.equal(r.status,200,await r.clone().text());
-  assert.equal((await r.json()).stripe_refund_id,'re_lost');
-  assert.equal(f.stripe.filter(c=>c.method==='POST').length,0);
-  assert.equal(f.tables.legacy_ticket_refunds[0].refund_id,'re_lost');
 });

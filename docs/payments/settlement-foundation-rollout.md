@@ -5,7 +5,7 @@ Production installed the runtime on 2026-11-28 as migration `20261128083607 adop
 Two forward migrations carry the runtime from that point to the reviewed artifact in `docs/payments/drafts/settlement-adoption.generated.sql`:
 
 - `20261214210000_payout_readiness_observability.sql`: the read-only legacy payout watchdog. Production never ran it under its old `20261111010000` version, so it moved after the latest production version instead of landing out of order.
-- `20261214210100_settlement_hosted_hold_and_replacement_contact.sql`: adds `settlement_hosted_ticket_hold` and replaces `settlement_replacement_accept` so a guest's bound contact follows a replacement order.
+- `20261214210100_settlement_hosted_hold_and_replacement_contact.sql`: adds `settlement_hosted_ticket_hold` and replaces `settlement_replacement_accept` so a guest's bound contact follows a replacement order. It ends with a catalog check that fails the migration if any `dvnt_settlement` function, any public function whose body reaches `dvnt_settlement`, any settlement or payout readiness function, or any settlement table is open to `anon` or `authenticated`.
 
 `scripts/test-settlement-production-path.cjs` replays that order and checks every changed function against the reviewed artifact. On native PostgreSQL 18, all 134 settlement functions and their ACLs matched between the two paths, apart from the three readiness functions the artifact does not contain.
 

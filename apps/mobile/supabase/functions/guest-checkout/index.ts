@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved, claimLegacyCheckoutAttempt, completeLegacyCheckoutAttempt } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
 /**
  * Edge Function: guest-checkout
  *
@@ -551,22 +551,8 @@ Deno.serve(async (req) => {
       params[`line_items[${feeLine}][quantity]`] = "1";
     }
     params = settlementStripeParams(settlement, params, true);
-    const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("guest-checkout", idempotencyKey,
-      `guest:${guestEmail}`, params);
-    if (legacyKey) {
-      // Session expiry follows the attempt's first claim, so a retry sends
-      // exactly the parameters Stripe saved under this key.
-      const startedAt = await claimLegacyCheckoutAttempt(supabase, "guest-checkout", legacyKey);
-      params.expires_at = String(Math.floor(startedAt.getTime() / 1000) + 30 * 60);
-    }
     const session = await settlementProviderObject(supabase, settlement, params, true,
-      (key) => stripePost("/checkout/sessions", params, key), legacyKey);
-    if (!settlement) {
-      if (await legacyCheckoutAlreadySaved(supabase, idempotencyKey, true, session)) {
-        await completeLegacyCheckoutAttempt(supabase, legacyKey!, session.id);
-        return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), url: session.url });
-      }
-    }
+      (key) => stripePost("/checkout/sessions", params, key));
     await finalizeSettlementCheckout(supabase, settlement, {
       checkoutSessionId: session.id,
       paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
@@ -595,7 +581,7 @@ Deno.serve(async (req) => {
       // Expire the hosted session so the guest cannot pay for inventory that
       // is no longer theirs.
       try {
-        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {}, `dvnt:expire:v1:${session.id}`);
+        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {});
       } catch (e) {
         console.error(
           "[guest-checkout] hold failed AND session expire failed",
@@ -631,14 +617,12 @@ Deno.serve(async (req) => {
       if (saved.error || !savedContact) {
         // No URL has been shared. Expire the exact orphan session; inventory
         // and the incomplete order remain under existing reconciliation.
-        try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}, `dvnt:expire:v1:${session.id}`); }
+        try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}); }
         catch { console.error("[guest-checkout] could not expire orphan checkout session"); }
         if (webContact) return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
         return err("checkout_failed", "Could not save checkout order.", 500);
       }
     }
-
-    if (legacyKey) await completeLegacyCheckoutAttempt(supabase, legacyKey, session.id);
 
     // The profile is made when the webhook issues the tickets, not now: an
     // abandoned checkout must not leave an account (or a claimed username)

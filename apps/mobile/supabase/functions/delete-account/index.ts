@@ -50,14 +50,12 @@ if (!STRIPE_SECRET_KEY) {
 async function stripePost(
   endpoint: string,
   body: Record<string, string>,
-  idempotencyKey: string,
 ): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${endpoint}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
-      "Idempotency-Key": idempotencyKey,
     },
     body: new URLSearchParams(body).toString(),
   });
@@ -67,9 +65,8 @@ async function stripePost(
 async function stripeRefund(
   db: any,
   body: Record<string, string>,
-  requestKey: string,
 ): Promise<{ id?: string; status?: string; error?: any }> {
-  return executeSettlementRefund(db, body, requestKey, async (body, refundKey) => {
+  return executeSettlementRefund(db, body, undefined, async (body, refundKey) => {
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {
@@ -170,7 +167,7 @@ Deno.serve(async (req: Request) => {
         for (const sub of subs.data || []) {
           await stripePost(`/subscriptions/${sub.id}`, {
             cancel_at_period_end: "false",
-          }, `dvnt:account-deletion:subscription:v1:${sub.id}`);
+          });
           await fetch(`https://api.stripe.com/v1/subscriptions/${sub.id}`, {
             method: "DELETE",
             headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}` },
@@ -256,7 +253,7 @@ Deno.serve(async (req: Request) => {
             "metadata[triggered_by]": "account_deletion",
             "metadata[triggered_by_auth_id]": userId,
             "metadata[ticket_ids]": ticketIds.join(","),
-          }, `dvnt:refund:account-deletion:v1:${paymentIntentId}`);
+          });
           if (refund.error) {
             console.error("[delete-account] Stripe ticket refund error:", refund.error);
             continue;

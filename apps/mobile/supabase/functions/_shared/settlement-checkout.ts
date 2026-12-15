@@ -57,64 +57,9 @@ export function settlementStripeParams(prepared: SettlementCheckout | null, para
   }
   return result;
 }
-/** Stripe Idempotency-Key for a legacy destination-charge create. The same
- * buyer retrying the same attempt with identical parameters gets the same
- * provider object back; any changed parameter is a different attempt. With no
- * client attempt key there is no attempt identity, so each call is its own. */
-/** Parameters derived from the clock. They are fixed from the attempt's claim
- * time instead, so they never change the key between retries. */
-const TIME_DERIVED_PARAMS = new Set(["expires_at"]);
-export async function legacyCheckoutIdempotencyKey(rail: string, attemptKey: string | null | undefined,
-  buyer: string, params: Record<string,string>): Promise<string> {
-  if (!attemptKey) return `dvnt:legacy-checkout:v1:${rail}:once:${crypto.randomUUID()}`;
-  const stable = Object.keys(params).filter((k) => !TIME_DERIVED_PARAMS.has(k)).sort().map((k) => [k, params[k]]);
-  const canonical = JSON.stringify([rail, attemptKey, buyer, stable]);
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
-  return `dvnt:legacy-checkout:v1:${rail}:${Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")}`;
-}
-/** Claim the attempt before any provider call. A concurrent replay of the same
- * attempt is refused while the first request holds the lease, so it can never
- * take a second hold or save a second order. Returns the attempt's start time,
- * which fixes every time-derived provider parameter for the whole attempt. */
-// deno-lint-ignore no-explicit-any
-export async function claimLegacyCheckoutAttempt(db: any, rail: string, key: string): Promise<Date> {
-  if (key.includes(":once:")) return new Date();
-  const {data, error} = await db.rpc("claim_legacy_checkout_attempt", {p_stripe_key: key, p_rail: rail});
-  if (error || typeof data?.created_at !== "string") {
-    throw new SettlementCheckoutError("Checkout is unavailable right now. Check your order before trying again.");
-  }
-  if (data.ok !== true) {
-    throw new SettlementCheckoutError("This checkout is already starting. Wait a moment, then check your order.");
-  }
-  return new Date(data.created_at);
-}
-/** Release the attempt's lease once its hold and order are saved. A failure
- * here leaves the lease to expire on its own; the order is already saved. */
-// deno-lint-ignore no-explicit-any
-export async function completeLegacyCheckoutAttempt(db: any, key: string, providerId: string): Promise<void> {
-  if (key.includes(":once:")) return;
-  const {error} = await db.rpc("complete_legacy_checkout_attempt", {p_stripe_key: key, p_provider_id: providerId});
-  if (error) console.error("[legacy-checkout] attempt completion not recorded; lease expires on its own");
-}
-/** A replayed legacy create returns a provider object an earlier request of the
- * same attempt already saved. That request owns the hold and order; reuse them. */
-// deno-lint-ignore no-explicit-any
-export async function legacyCheckoutAlreadySaved(db: any, attemptKey: string | null | undefined, hosted: boolean,
-  provider: {id: string; status?: string}): Promise<boolean> {
-  const ended = hosted ? ["expired", "complete"] : ["canceled", "succeeded", "processing", "requires_capture"];
-  if (ended.includes(String(provider.status))) {
-    throw new SettlementCheckoutError("This checkout attempt has ended. Start a new checkout.");
-  }
-  // Without an attempt key the create was not replayable, so nothing earlier owns it.
-  if (!attemptKey) return false;
-  const {data, error} = await db.from("orders").select("id")
-    .eq(hosted ? "stripe_checkout_session_id" : "stripe_payment_intent_id", provider.id).maybeSingle();
-  if (error) throw new SettlementCheckoutError("Could not verify the saved checkout");
-  return Boolean(data?.id);
-}
 export async function settlementProviderObject(db: any, prepared: SettlementCheckout | null, params: Record<string,string>, hosted: boolean,
-  create: (idempotencyKey?: string) => Promise<any>, legacyIdempotencyKey?: string): Promise<any> {
-  if (!prepared) return create(legacyIdempotencyKey);
+  create: (idempotencyKey?: string) => Promise<any>): Promise<any> {
+  if (!prepared) return create();
   const ref = hosted ? prepared.checkoutSessionId : prepared.paymentIntentId;
   let provider;
   if (ref) {

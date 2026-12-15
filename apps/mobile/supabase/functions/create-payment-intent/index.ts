@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved, claimLegacyCheckoutAttempt, completeLegacyCheckoutAttempt } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
 import { canAccessEvent } from "../_shared/event-access.ts";
 /**
  * Create Payment Intent Edge Function
@@ -147,7 +147,7 @@ async function getOrCreateCustomer(
   if (authUser?.email) params.email = authUser.email;
   if (authUser?.name) params.name = authUser.name;
 
-  const customer = await stripeRequest("/customers", params, "POST", `dvnt:customer:v1:${userId}`);
+  const customer = await stripeRequest("/customers", params);
 
   // Cache the mapping
   await supabase.from("stripe_customers").upsert({
@@ -570,6 +570,9 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     // ── Get or create Stripe Customer ────────────────────
     const customerId = await getOrCreateCustomer(supabase, user_id);
 
+    // ── Create idempotency key ────────────────────────
+    const idempotencyKey = `pi_${user_id}_${event_id}_${ticket_type_id}_${quantity}_${Date.now()}`;
+
     // ── Create PaymentIntent ───────────────────────────
     let piBody: Record<string, string> = {
       amount: fees.customer_charge_amount.toString(),
@@ -619,12 +622,8 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
         : {}),
     };
     piBody = settlementStripeParams(settlement, piBody, false);
-    const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("create-payment-intent", idemKey,
-      `user:${user_id}`, piBody);
-    if (legacyKey) await claimLegacyCheckoutAttempt(supabase, "create-payment-intent", legacyKey);
     const pi = await settlementProviderObject(supabase, settlement, piBody, false,
-      (key) => stripeRequest("/payment_intents", piBody, "POST", key), legacyKey);
-    const piReplayed = !settlement && await legacyCheckoutAlreadySaved(supabase, idemKey, false, pi);
+      (key) => stripeRequest("/payment_intents", piBody, "POST", key));
     await finalizeSettlementCheckout(supabase, settlement, { paymentIntentId: pi.id });
 
     // ── Create ephemeral key for PaymentSheet ────────────────
@@ -641,18 +640,6 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
       },
     );
     const ephemeralKey = await ephemeralRes.json();
-    // The first request of this attempt already holds inventory and saved the order.
-    if (piReplayed) {
-      await completeLegacyCheckoutAttempt(supabase, legacyKey!, pi.id);
-      return json({
-        ...(webContact ? { webTicketContactVersion: 1 } : {}),
-        paymentIntent: pi.client_secret,
-        ephemeralKey: ephemeralKey.secret,
-        customer: customerId,
-        publishableKey: STRIPE_PUBLISHABLE_KEY,
-        paymentIntentId: pi.id,
-      });
-    }
 
     // ── Create inventory hold (ATOMIC) ──────────────────
     // Locks the tier row and sums BOTH cart_holds and ticket_holds by seat,
@@ -677,7 +664,7 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
       // PaymentIntent so the buyer is never left holding an uncancelled
       // intent for inventory they cannot have.
       try {
-        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {}, "POST", `dvnt:cancel:v1:${pi.id}`);
+        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {});
       } catch (e) {
         console.error(
           "[create-payment-intent] hold failed AND PI cancel failed",
@@ -715,7 +702,6 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
       console.error("[create-payment-intent] order insert failed", orderError);
       throw new Error("Could not save checkout order");
     }
-    if (legacyKey) await completeLegacyCheckoutAttempt(supabase, legacyKey, pi.id);
 
 
     return json({

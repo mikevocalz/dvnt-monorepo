@@ -192,5 +192,27 @@ END $$;
 REVOKE ALL ON FUNCTION public.settlement_replacement_accept(uuid,text,text,bigint,text,jsonb,jsonb,text,boolean,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.settlement_replacement_accept(uuid,text,text,bigint,text,jsonb,jsonb,text,boolean,jsonb) TO service_role;
 
+-- Catalog check, not a name list: every function in dvnt_settlement, every
+-- public function whose body reaches dvnt_settlement and the payout readiness
+-- functions must stay closed to client roles, as must every settlement table.
+DO $acl$
+DECLARE leaked text;
+BEGIN
+  SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text) INTO leaked
+  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE (n.nspname = 'dvnt_settlement'
+     OR (n.nspname = 'public' AND (p.prosrc LIKE '%dvnt_settlement%'
+       OR p.proname LIKE '%settlement%' OR p.proname LIKE '%payout_readiness%')))
+    AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+  IF leaked IS NOT NULL THEN RAISE EXCEPTION 'settlement functions executable by client roles: %', leaked; END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO leaked
+  FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE (n.nspname = 'dvnt_settlement' OR c.oid = 'public.payout_readiness_alert_state'::regclass)
+    AND c.relkind IN ('r','v','m','p')
+    AND (has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+      OR has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE'));
+  IF leaked IS NOT NULL THEN RAISE EXCEPTION 'settlement relations readable by client roles: %', leaked; END IF;
+END $acl$;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;

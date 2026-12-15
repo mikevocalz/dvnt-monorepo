@@ -49,18 +49,16 @@ test('without a sale key the sale takes a hold and creates its order', async () 
   const { h, stripeHeaders } = terminalSale({});
   const r = await sell(h);
   assert.equal(r.status, 200, await r.text());
-  // No attempt identity: the create still carries a key, unique to this request.
-  assert.match(stripeHeaders[0]['Idempotency-Key'], /^door-sell:[^:]+:once:[0-9a-f-]{36}$/);
+  assert.equal(stripeHeaders[0]['Idempotency-Key'], undefined);
   assert.ok(h.calls.some(c => c.name === 'ticket_hold_create_atomic'));
   assert.ok(h.writes.some(w => w.table === 'orders' && w.operation === 'insert'));
 });
 
-test('a malformed sale key is never forwarded to Stripe', async () => {
+test('a malformed sale key is ignored rather than forwarded to Stripe', async () => {
   const { h, stripeHeaders } = terminalSale({});
   const r = await sell(h, { sale_key: 'x' });
   assert.equal(r.status, 200, await r.text());
-  assert.match(stripeHeaders[0]['Idempotency-Key'], /:once:/);
-  assert.doesNotMatch(stripeHeaders[0]['Idempotency-Key'], /:x$/);
+  assert.equal(stripeHeaders[0]['Idempotency-Key'], undefined);
 });
 
 test('sell_terminal creates a card_present PaymentIntent with automatic capture', async () => {

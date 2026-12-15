@@ -1,5 +1,4 @@
 import { executeSettlementRefund } from "../_shared/settlement-recovery.ts";
-import { reservedLegacyRefund, stripeRefundProvider } from "../_shared/legacy-ticket-refund.ts";
 /**
  * Buyer-Initiated Ticket Refund
  *
@@ -44,15 +43,8 @@ function json(data: unknown, status = 200) {
   });
 }
 
-async function stripeRefund(db: any, params: Record<string, string>, requestKey: string): Promise<any> {
-  return executeSettlementRefund(db, params, requestKey, async (params, refundKey) => {
-  // Destination charge: reserve the ticket's refund before Stripe sees it.
-  if (refundKey === requestKey) {
-    return reservedLegacyRefund(db, {
-      ticketId: params["metadata[ticket_id]"], paymentIntentId: params.payment_intent,
-      amountCents: params.amount ? Number(params.amount) : null, initiator: "buyer", requestKey,
-    }, stripeRefundProvider(STRIPE_SECRET_KEY, params));
-  }
+async function stripeRefund(db: any, params: Record<string, string>): Promise<any> {
+  return executeSettlementRefund(db, params, undefined, async (params, refundKey) => {
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {
@@ -257,7 +249,7 @@ Deno.serve(withSentry("ticket-refund", async (req: Request) => {
         reverse_transfer: "true",
         "metadata[ticket_id]": String(ticket_id),
         "metadata[refund_initiator]": "buyer",
-      }, `dvnt:refund:buyer:v1:${ticket_id}:${paidCents}`);
+      });
       if (refund.error) {
         // Nothing to roll back — status was never touched.
         return json({ error: `Stripe refund failed: ${refund.error.message}` }, 502);

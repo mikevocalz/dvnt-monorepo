@@ -625,7 +625,7 @@ Deno.serve(withSentry("door-sell", async (req: Request) => {
         ...(validPromoterCode
           ? { "metadata[dvnt_promoter_code]": validPromoterCode }
           : {}),
-      }, saleKey ? `door-sell:${staffUserId}:${saleKey}` : `door-sell:${staffUserId}:once:${crypto.randomUUID()}`);
+      }, saleKey ? `door-sell:${staffUserId}:${saleKey}` : undefined);
     } catch (stripeErr) {
       throw stripeErr;
     }
@@ -665,7 +665,7 @@ Deno.serve(withSentry("door-sell", async (req: Request) => {
       // intent for inventory they cannot have. (Mirrors
       // create-payment-intent.)
       try {
-        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {}, `dvnt:cancel:v1:${pi.id}`);
+        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {});
       } catch (e) {
         console.error(
           "[door-sell] hold failed AND PI cancel failed",
@@ -740,7 +740,7 @@ Deno.serve(withSentry("door-sell", async (req: Request) => {
       .single();
     if (orderError) {
       try {
-        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {}, `dvnt:cancel:v1:${pi.id}`);
+        await stripeRequest(`/payment_intents/${pi.id}/cancel`, {});
       } catch (e) {
         console.error("[door-sell] order failed AND PI cancel failed", pi.id, e);
       }

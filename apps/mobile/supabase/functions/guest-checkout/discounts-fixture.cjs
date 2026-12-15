@@ -31,18 +31,9 @@ function fixture(options={}){
  quantity_total:100,quantity_sold:0,max_per_user:10,...options.tier}],orders:[],tickets:[],web_ticket_order_contacts:[],ticket_holds:[],order_timeline:[],
  organizer_accounts:[{host_id:'host',stripe_account_id:'acct_fixture',charges_enabled:true}],
  promo_codes:options.promos||[],event_promoters:options.promoters||[],promoter_attributions:[]};
- const writes=[],stripe=[],emails=[],usage=[],logs=[],profileCalls=[],qr=[];let serial=0;const attempts=new Map();
+ const writes=[],stripe=[],emails=[],usage=[],logs=[],profileCalls=[],qr=[];let serial=0;
  const db={rpc:async(fn,args)=>{
   writes.push({table:'rpc',fn,args});
-  if(options.rpc){const handled=await options.rpc(fn,args);if(handled)return handled;}
-  // Same lease rule as public.claim_legacy_checkout_attempt (20261214210200).
-  if(fn==='claim_legacy_checkout_attempt'){
-   const now=Date.now();let a=attempts.get(args.p_stripe_key);
-   if(!a){a={created_at:new Date(now).toISOString(),leased_until:now+90000,completed:false};attempts.set(args.p_stripe_key,a);return{data:{ok:true,state:'claimed',created_at:a.created_at},error:null};}
-   if(!a.completed&&a.leased_until>now)return{data:{ok:false,state:'in_progress',created_at:a.created_at},error:null};
-   return{data:{ok:true,state:a.completed?'completed':'reclaimed',created_at:a.created_at},error:null};
-  }
-  if(fn==='complete_legacy_checkout_attempt'){const a=attempts.get(args.p_stripe_key);if(a)a.completed=true;return{data:{ok:true},error:null};}
   if(options.settlementRpc && (fn.endsWith('_settlement_checkout') || fn==='settlement_checkout_route'))return options.settlementRpc(fn,args);
   if(fn==='settlement_checkout_route')return{data:{ok:true,charge_model:'destination_charge'}};
   if(fn==='lookup_settlement_checkout')return{data:{exists:false}};
