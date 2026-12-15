@@ -1,5 +1,6 @@
 /** Rejoin effect is extracted from the production screen by the test runner. */
-import React, {act,useEffect,useRef,useState} from 'react';
+import React, {act,useEffect,useMemo,useRef} from 'react';
+import {createStore,useStore} from 'zustand';
 import {createRoot} from 'react-dom/client';
 import {startWebCallDevice} from '../../packages/app/features/call/start-web-call-device';
 const check=(condition:unknown,message:string)=>{if(!condition)throw new Error(message)};
@@ -14,7 +15,8 @@ const check=(condition:unknown,message:string)=>{if(!condition)throw new Error(m
   const getStore=()=>store;
   const callRoomsApi={joinCall:async()=>{control.actions.push('token');if(mode==='token')await new Promise(resolve=>control.resolveToken=resolve);return{ok:true,data:{token:'fixture-token',user:{id:'fixture-user'}}}}};
   function Screen(){
-   const [peerStatus,setPeerStatus]=useState('error');control.setPeer=setPeerStatus;
+   const peer=useMemo(()=>createStore<{peerStatus:string}>()(()=>({peerStatus:'error'})),[]);
+   const peerStatus=useStore(peer,s=>s.peerStatus);const setPeerStatus=(next:string)=>peer.setState({peerStatus:next});control.setPeer=setPeerStatus;
    const intentionalLeaveRef=useRef(false),rejoinAttemptRef=useRef(0),cancelRejoinRef=useRef<(()=>void)|null>(null);
    const micRef=useRef({isMicrophoneOn:false,toggleMicrophone:async()=>{control.actions.push('mic');if(mode==='mic')await new Promise(resolve=>control.resolveMic=resolve);return undefined}});
    const cameraRef=useRef({isCameraOn:false,toggleCamera:async()=>{control.actions.push('camera');return mode==='cameraDenied'?{name:'NotAllowedError'}:undefined}});

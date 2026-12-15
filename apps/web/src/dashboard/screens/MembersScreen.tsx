@@ -1,12 +1,16 @@
 // src/dashboard/screens/MembersScreen.tsx — real app members with avatars.
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createListScreenStore } from '../lib/screen-stores'
 import { useMembers, useDebouncedSearch } from '../lib/hooks'
 import { Avatar, StatusBadge, ModerationMenu, Pager } from '../widgets'
 
 export function MembersScreen() {
-  const [search, setSearch] = useState('')
+  const list = useMemo(() => createListScreenStore(), [])
+  const search = useStore(list, (s) => s.search)
+  const page = useStore(list, (s) => s.page)
+  const { setSearch, setPage } = list.getState()
   const debounced = useDebouncedSearch(search, 300)
-  const [page, setPage] = useState(1)
   const { data, isLoading } = useMembers({ search: debounced || undefined, page, limit: 50, sort: '-createdAt' })
   const rows = data?.docs ?? []
 
@@ -14,7 +18,7 @@ export function MembersScreen() {
     <section>
       <div className="dv-headrow">
         <h1 className="dv-h1">Members</h1>
-        <input className="dv-search" placeholder="Search username / email" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+        <input className="dv-search" placeholder="Search username / email" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="dv-card">
         <table className="dv-table">

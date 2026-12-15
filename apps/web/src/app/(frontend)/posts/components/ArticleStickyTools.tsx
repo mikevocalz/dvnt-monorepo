@@ -1,7 +1,8 @@
 'use client'
 // Sticky share + TOC rail. Floats right of the article column on ≥1100px,
 // collapses to a bottom bar on mobile. Zero external dependencies.
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useCallback } from 'react'
+import { createStore, useStore } from 'zustand'
 
 const SANS = 'var(--font-geist-sans), system-ui, sans-serif'
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -15,9 +16,13 @@ interface Props {
 }
 
 export function ArticleStickyTools({ toc, title, url }: Props) {
-  const [activeId, setActiveId] = useState<string>('')
-  const [copied, setCopied] = useState(false)
-  const [tocOpen, setTocOpen] = useState(false)
+  const store = useMemo(
+    () => createStore<{ activeId: string; copied: boolean; tocOpen: boolean }>()(() => ({ activeId: '', copied: false, tocOpen: false })),
+    [],
+  )
+  const activeId = useStore(store, (s) => s.activeId)
+  const copied = useStore(store, (s) => s.copied)
+  const tocOpen = useStore(store, (s) => s.tocOpen)
   const observerRef = useRef<IntersectionObserver | null>(null)
 
   // Highlight active heading as user scrolls
@@ -30,31 +35,31 @@ export function ArticleStickyTools({ toc, title, url }: Props) {
     observerRef.current = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) setActiveId(e.target.id)
+          if (e.isIntersecting) store.setState({ activeId: e.target.id })
         }
       },
       { rootMargin: '-20% 0px -70% 0px' },
     )
     els.forEach((el) => observerRef.current!.observe(el))
     return () => observerRef.current?.disconnect()
-  }, [toc])
+  }, [toc, store])
 
   const share = useCallback(async (platform: 'copy' | 'twitter' | 'ig') => {
     if (platform === 'copy') {
       await navigator.clipboard.writeText(url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      store.setState({ copied: true })
+      setTimeout(() => store.setState({ copied: false }), 2000)
     } else if (platform === 'twitter') {
       window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener')
     }
-  }, [title, url])
+  }, [title, url, store])
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id)
     if (!el) return
     const top = el.getBoundingClientRect().top + window.scrollY - 100
     window.scrollTo({ top, behavior: 'smooth' })
-    setTocOpen(false)
+    store.setState({ tocOpen: false })
   }
 
   if (!toc.length) {
@@ -98,7 +103,7 @@ export function ArticleStickyTools({ toc, title, url }: Props) {
       <div className="dvnt-mobile-toc" style={mobileTocBar as any}>
         <button
           style={mobileTocBtn as any}
-          onClick={() => setTocOpen((v) => !v)}
+          onClick={() => store.setState((s) => ({ tocOpen: !s.tocOpen }))}
           aria-label="Toggle table of contents"
         >
           <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 700, letterSpacing: 1 }}>
