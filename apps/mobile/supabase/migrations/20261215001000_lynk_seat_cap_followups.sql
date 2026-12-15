@@ -15,6 +15,10 @@
 --    or refunded here.
 -- 4. sneaky_subscription_plans.max_participants follows the cap: no plan row
 --    describes a room size other than the one rooms are clamped to.
+-- 5. Seat rules that read the cap (tier and conversion triggers, the co-host
+--    hold) take lynk_room_config's row FOR SHARE first, so a tier raise in
+--    flight when the cap is lowered either commits before the cap change
+--    (and is reconciled) or waits and is checked against the new cap.
 --
 -- Room size decision (Mike, 2026-12-14; sl-program DECISIONS.md D2): every
 -- Sneaky Lynk room holds 50 people in total, hosts included. One host leaves
@@ -102,6 +106,148 @@ CREATE TRIGGER touch_lynk_room_config
 
 -- ── 3. Lowering the cap ─────────────────────────────────────────────────────
 
+-- Every seat the reconciliation or a co-host hold takes off sale, for the
+-- owner's audit and so a paid event whose paid tiers were all trimmed off sale
+-- is still sized as a paid room.
+CREATE TABLE IF NOT EXISTS public.lynk_event_seat_trims (
+  id bigserial PRIMARY KEY,
+  event_id integer NOT NULL,
+  ticket_type_id uuid NOT NULL,
+  seats integer NOT NULL CHECK (seats > 0),
+  deactivated boolean NOT NULL,
+  seat_cap integer NOT NULL,
+  trimmed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lynk_event_seat_trims_event ON public.lynk_event_seat_trims (event_id, ticket_type_id);
+ALTER TABLE public.lynk_event_seat_trims ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.lynk_event_seat_trims FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.lynk_event_seat_trims TO service_role;
+
+-- The paid room sizer, from 20261210180000, with one addition: a paid tier
+-- that a trim switched off still makes the event paid, so the room stays
+-- sized to tickets + host seats instead of falling back to the host's plan.
+CREATE OR REPLACE FUNCTION public.paid_event_lynk_ticket_seats(p_event_id integer)
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM public.ticket_types t WHERE t.event_id=p_event_id
+      AND t.category='admission' AND t.price_cents>0
+      AND (t.is_active IS NOT FALSE OR EXISTS (
+        SELECT 1 FROM public.lynk_event_seat_trims z
+         WHERE z.event_id=p_event_id AND z.ticket_type_id=t.id AND z.deactivated))
+  ) OR EXISTS (
+    SELECT 1 FROM public.tickets k
+    LEFT JOIN public.ticket_types t ON t.id=k.ticket_type_id AND t.event_id=k.event_id
+    WHERE k.event_id=p_event_id AND k.category='admission'
+      AND k.status IN ('active','scanned','transfer_pending')
+      AND coalesce(k.purchase_amount_cents,t.price_cents,0)>0
+  ) THEN CASE WHEN x.open_ended>0 THEN public.lynk_room_seat_cap()
+    ELSE least(public.lynk_room_seat_cap(), x.projected + public.sneaky_lynk_event_host_seats(p_event_id))::integer END
+  ELSE NULL END FROM public.sneaky_lynk_projected_admissions(p_event_id) x;
+$$;
+REVOKE ALL ON FUNCTION public.paid_event_lynk_ticket_seats(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.paid_event_lynk_ticket_seats(integer) TO service_role;
+
+-- Tier and conversion triggers, from 20261210180000, now holding the cap row
+-- FOR SHARE before they read the cap (see 5 above). Reductions still return
+-- before taking it.
+CREATE OR REPLACE FUNCTION public.enforce_sneaky_lynk_event_conversion()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE exposure record; cap integer;
+BEGIN
+  IF (NEW.location_type='virtual' AND NEW.lynk_room_id IS NOT NULL) IS NOT TRUE OR
+     (OLD.location_type='virtual' AND OLD.lynk_room_id IS NOT NULL) IS TRUE THEN
+    RETURN NEW;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), NEW.id);
+  PERFORM 1 FROM public.lynk_room_config c WHERE c.id FOR SHARE;
+  cap := public.lynk_room_seat_cap() - public.sneaky_lynk_event_host_seats(NEW.id, NEW.lynk_room_id);
+  SELECT * INTO exposure FROM public.sneaky_lynk_projected_admissions(NEW.id);
+  IF exposure.open_ended > 0 THEN
+    RAISE EXCEPTION 'A Sneaky Lynk event needs a ticket quantity on every tier (up to % in total)', cap
+      USING ERRCODE='23514';
+  END IF;
+  IF exposure.projected > cap THEN
+    RAISE EXCEPTION 'A Sneaky Lynk event can admit up to % guests; issued and available tickets add up to %',
+      cap, exposure.projected USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.enforce_sneaky_lynk_event_inventory()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE is_lynk boolean; exposure record; cap integer;
+BEGIN
+  IF NEW.category IS DISTINCT FROM 'admission' OR NEW.is_active IS FALSE THEN RETURN NEW; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), NEW.event_id);
+  SELECT e.location_type='virtual' AND e.lynk_room_id IS NOT NULL
+    INTO is_lynk FROM public.events e WHERE e.id=NEW.event_id;
+  IF is_lynk IS NOT TRUE THEN RETURN NEW; END IF;
+  IF TG_OP='UPDATE' AND OLD.event_id=NEW.event_id AND OLD.category='admission'
+    AND OLD.is_active IS NOT FALSE AND NEW.quantity_total IS NOT NULL
+    AND OLD.quantity_total IS NOT NULL AND NEW.quantity_total <= OLD.quantity_total
+    AND greatest(0,COALESCE(NEW.quantity_sold,0)) >= greatest(0,COALESCE(OLD.quantity_sold,0)) THEN
+    RETURN NEW; -- permit reductions that cannot add projected admissions
+  END IF;
+  PERFORM 1 FROM public.lynk_room_config c WHERE c.id FOR SHARE;
+  cap := public.lynk_room_seat_cap() - public.sneaky_lynk_event_host_seats(NEW.event_id);
+  SELECT * INTO exposure FROM public.sneaky_lynk_projected_admissions(
+    NEW.event_id, NEW.id, NEW.quantity_total, NEW.quantity_sold);
+  IF exposure.open_ended > 0 THEN
+    RAISE EXCEPTION 'A Sneaky Lynk event needs a ticket quantity on every tier (up to % in total)', cap
+      USING ERRCODE='23514';
+  END IF;
+  IF exposure.projected > cap THEN
+    RAISE EXCEPTION 'A Sneaky Lynk event can admit up to % guests; issued and available tickets add up to %',
+      cap, exposure.projected USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.enforce_sneaky_lynk_event_conversion() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.enforce_sneaky_lynk_event_inventory() FROM PUBLIC, anon, authenticated;
+
+-- Free audio-only tiers, from 20261214230000, with one change: lowering a
+-- tier's quantity is always allowed. The running guest-seat sum is checked
+-- per row, so trimming one of two tiers used to fail while the other was
+-- still over, and a reduction can never add a guest.
+CREATE OR REPLACE FUNCTION public.enforce_free_lynk_audio_catalog()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  guest_limit integer;
+  other_guests bigint;
+  reducing boolean := false;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), NEW.event_id);
+  SELECT least(r.max_participants, public.lynk_room_seat_cap()) - 1 INTO guest_limit
+    FROM public.events e JOIN public.video_rooms r ON r.uuid = e.lynk_room_id
+    WHERE e.id = NEW.event_id AND e.location_type = 'virtual' AND r.has_video IS FALSE;
+  IF NOT FOUND THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'ticket_types' THEN
+    IF TG_OP = 'UPDATE' THEN
+      reducing := OLD.event_id = NEW.event_id AND OLD.category IS NOT DISTINCT FROM NEW.category
+        AND OLD.is_active IS NOT DISTINCT FROM NEW.is_active
+        AND NEW.quantity_total IS NOT NULL AND OLD.quantity_total IS NOT NULL
+        AND NEW.quantity_total <= OLD.quantity_total;
+    END IF;
+    IF NEW.price_cents = 0 AND coalesce(NEW.price_schedule, '[]'::jsonb) = '[]'::jsonb
+      AND coalesce(NEW.sub_allocations, '[]'::jsonb) = '[]'::jsonb THEN
+      IF NEW.category = 'admission' AND NEW.is_active IS NOT FALSE AND NOT reducing THEN
+        SELECT coalesce(sum(t.quantity_total), 0) INTO other_guests FROM public.ticket_types t
+        WHERE t.event_id = NEW.event_id AND t.category = 'admission' AND t.is_active IS NOT FALSE
+          AND t.id IS DISTINCT FROM NEW.id;
+        IF other_guests + coalesce(NEW.quantity_total, 0) > guest_limit THEN
+          RAISE EXCEPTION 'Audio-only Lynk events must stay within the hosting plan’s % guest seats.', guest_limit USING ERRCODE = '23514';
+        END IF;
+      END IF;
+      RETURN NEW;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'Audio-only Lynk events are free. Paid tickets, pricing schedules and add-ons are unavailable.' USING ERRCODE = '23514';
+END;
+$$;
+REVOKE ALL ON FUNCTION public.enforce_free_lynk_audio_catalog() FROM PUBLIC, anon, authenticated;
+
 -- Lower unsold inventory on an event's admission tiers until at most
 -- p_tickets tickets can exist, taking from the tiers with the most unsold
 -- seats first. Sold, issued, comp and live-held seats are never touched.
@@ -156,8 +302,12 @@ BEGIN
     v_cut := least(v_excess, t.unsold);
     IF v_cut >= (SELECT quantity_total FROM public.ticket_types WHERE id = t.id) THEN
       UPDATE public.ticket_types SET is_active = false WHERE id = t.id;
+      INSERT INTO public.lynk_event_seat_trims (event_id, ticket_type_id, seats, deactivated, seat_cap)
+        VALUES (p_event_id, t.id, v_cut, true, public.lynk_room_seat_cap());
     ELSE
       UPDATE public.ticket_types SET quantity_total = quantity_total - v_cut WHERE id = t.id;
+      INSERT INTO public.lynk_event_seat_trims (event_id, ticket_type_id, seats, deactivated, seat_cap)
+        VALUES (p_event_id, t.id, v_cut, false, public.lynk_room_seat_cap());
     END IF;
     v_excess := v_excess - v_cut;
     v_trimmed := v_trimmed + v_cut;
@@ -183,7 +333,7 @@ DECLARE
   e public.events%ROWTYPE;
   v_sold bigint;
   v_trim record;
-  v_tickets integer := public.lynk_room_seat_cap() - 2;
+  v_tickets integer;
 BEGIN
   SELECT * INTO e FROM public.events WHERE id = p_event_id;
   IF NOT FOUND OR e.location_type IS DISTINCT FROM 'virtual' OR e.lynk_room_id IS NULL
@@ -194,6 +344,8 @@ BEGIN
     WHERE event_id = p_event_id AND category = 'admission'
     ORDER BY id FOR UPDATE;
   PERFORM pg_advisory_xact_lock(hashtext('sneaky_lynk_event_inventory'), p_event_id);
+  PERFORM 1 FROM public.lynk_room_config c WHERE c.id FOR SHARE;
+  v_tickets := public.lynk_room_seat_cap() - 2;
 
   v_sold := public.sneaky_lynk_sold_or_held(p_event_id);
   IF v_sold > v_tickets THEN
@@ -272,6 +424,12 @@ DECLARE
   v_trim record;
   v_exposure record;
 BEGIN
+  -- Holding the cap row means every tier or conversion trigger that read the
+  -- old cap has committed, and any new one waits for this transaction, so
+  -- the unlocked pre-check below reads settled inventory. The trim itself
+  -- re-reads it under the event's locks.
+  PERFORM 1 FROM public.lynk_room_config c WHERE c.id FOR UPDATE;
+  v_cap := public.lynk_room_seat_cap();
   UPDATE public.video_rooms SET max_participants = v_cap
    WHERE id IN (SELECT r.id FROM public.video_rooms r
                  WHERE r.room_kind IS DISTINCT FROM 'call' AND r.status = 'open'
@@ -384,6 +542,14 @@ CREATE TRIGGER lynk_room_config_cap_changed
   FOR EACH ROW WHEN (NEW.seat_cap IS DISTINCT FROM OLD.seat_cap)
   EXECUTE FUNCTION public.lynk_room_config_cap_changed();
 
-SELECT public.sync_lynk_plan_room_size();
+-- Plan rows are descriptive; a row the update can't take never blocks this
+-- migration, as on the cap-change path.
+DO $$
+BEGIN
+  PERFORM public.sync_lynk_plan_room_size();
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'sneaky_subscription_plans did not take the room size: %', SQLERRM;
+END;
+$$;
 
 COMMIT;

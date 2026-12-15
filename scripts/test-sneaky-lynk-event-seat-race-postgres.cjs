@@ -173,7 +173,36 @@ async function main() {
     assert.equal(run(`SELECT count(*) FROM tickets WHERE status <> 'active'`), '0');
     assert.equal(run(`SELECT updated_at > now() - interval '1 minute' FROM lynk_room_config`), 't');
     run('UPDATE lynk_room_config SET seat_cap = 50');
-    console.log('PASS: conversion and tier races in both orders, co-host naming against tier raises in both orders, concurrent namings, paid room sizing against tier raises in both orders, cap lowered to 12 under a held tier row.');
+
+    // 9. A tier raise in flight when the cap is lowered: the cap change waits
+    //    for the raise to commit, then reconciles the raised inventory. Before
+    //    the tier triggers held the cap row, the reconciliation read 10
+    //    tickets, skipped the event, and the raise to 30 landed after it.
+    const m = event({ total: 10 });
+    const raiseFirst9 = worker(`BEGIN; UPDATE ticket_types SET quantity_total=30 WHERE id='${m.tier}'; SELECT pg_advisory_xact_lock(715009); SELECT pg_sleep(1); COMMIT;`);
+    await waitForLock(715009);
+    const lower9 = worker('UPDATE lynk_room_config SET seat_cap = 12;');
+    await assertBlocked(lower9);
+    assert.equal((await raiseFirst9).ok, true);
+    assert.equal((await lower9).ok, true);
+    assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${m.tier}'`), '11',
+      'the raise committed before the cap change and was trimmed to the new seats');
+
+    // 10. The cap is lowered first and its transaction stays open: a raise
+    //     waits for it, then is checked against the new cap and refused.
+    run('UPDATE lynk_room_config SET seat_cap = 50');
+    const n = event({ total: 10 });
+    const lower10 = worker(`BEGIN; UPDATE lynk_room_config SET seat_cap = 12; SELECT pg_advisory_xact_lock(715010); SELECT pg_sleep(1); COMMIT;`);
+    await waitForLock(715010);
+    const raise10 = worker(`UPDATE ticket_types SET quantity_total=30 WHERE id='${n.tier}';`);
+    await assertBlocked(raise10);
+    assert.equal((await lower10).ok, true);
+    const raised10 = await raise10;
+    assert.equal(raised10.ok, false);
+    assert.match(raised10.out, /up to 11 guests/);
+    assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${n.tier}'`), '10');
+    run('UPDATE lynk_room_config SET seat_cap = 50');
+    console.log('PASS: conversion and tier races in both orders, co-host naming against tier raises in both orders, concurrent namings, paid room sizing against tier raises in both orders, cap lowered to 12 under a held tier row, tier raises against a cap change in both orders.');
   } finally {
     if (!branchUrl) query('postgres', 'DROP DATABASE ' + db);
   }

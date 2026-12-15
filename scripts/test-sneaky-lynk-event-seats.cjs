@@ -562,3 +562,48 @@ followupTest('plan rows describe the room cap, never a 5, 25 or 50 of their own,
   assert.deepEqual((await rows()).map((r) => [r.max_participants, r.price_cents]), [[12, 0], [12, 1500], [12, 2500]]);
   assert.match((await rows())[1].description, /^Up to 12 participants/);
 });
+
+followupTest('a free audio-only event with two tiers is trimmed at cap 12, not refused mid-way', async () => {
+  const h = await fixture();
+  const room = await h.one(`INSERT INTO video_rooms(has_video,max_participants) VALUES (false,50) RETURNING id, uuid`);
+  const ev = await h.one(`INSERT INTO events DEFAULT VALUES RETURNING id`);
+  const a = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,30,0) RETURNING id`, [ev.id]);
+  const b = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,19,0) RETURNING id`, [ev.id]);
+  await h.q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents)
+    SELECT $1,$2,'early-'||g,0 FROM generate_series(1,5) g`, [ev.id, a.id]);
+  await h.q(`UPDATE ticket_types SET quantity_sold=5 WHERE id=$1`, [a.id]);
+  await h.q(`UPDATE events SET location_type='virtual', lynk_room_id=$2 WHERE id=$1`, [ev.id, room.uuid]);
+  // Tier A is cut first (25 unsold) while B still holds 19: the per-row
+  // guest-seat sum would be 24 > 11 half-way through.
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  const rows = (await h.q('SELECT event_id, trimmed::int, over_by::int, trim_error FROM reconcile_lynk_event_seats() WHERE event_id=$1', [ev.id])).rows;
+  assert.deepEqual(rows, [], 'nothing left to trim or report after the cap change');
+  assert.equal(await h.tierTotal(a.id), 5, '5 sold stay, unsold seats came off sale');
+  assert.equal(await h.tierTotal(b.id), 6);
+  assert.equal(await h.val(`SELECT sum(quantity_total)::int FROM ticket_types WHERE event_id=$1 AND is_active`, [ev.id]), 11);
+  assert.equal(await h.val(`SELECT count(*)::int FROM lynk_event_seat_trims WHERE event_id=$1`, [ev.id]), 2);
+  // A raise on the audio event is still held to the guest seats.
+  await rejects(h.q(`UPDATE ticket_types SET quantity_total=7 WHERE id=$1`, [b.id]), /11 guest seats|up to 11 guests/);
+});
+
+followupTest('a paid event whose paid tiers were all trimmed off sale keeps a sized room', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 30, sold: 0 });
+  const free = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,11,0) RETURNING id`, [e.id]);
+  await h.q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents)
+    SELECT $1,$2,'rsvp-'||g,0 FROM generate_series(1,11) g`, [e.id, free.id]);
+  await h.q(`UPDATE ticket_types SET quantity_sold=11 WHERE id=$1`, [free.id]);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 42);
+  // A host who switches a paid tier off by hand still turns the event free.
+  const manual = await h.event({ total: 20, sold: 0 });
+  await h.q(`UPDATE ticket_types SET is_active=false WHERE id=$1`, [manual.tier]);
+  assert.equal(await h.sized(manual.id), null);
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  assert.equal(await h.val('SELECT is_active FROM ticket_types WHERE id=$1', [e.tier]), false, 'the paid tier had nothing sold');
+  assert.deepEqual(await h.one('SELECT seats, deactivated, seat_cap FROM lynk_event_seat_trims WHERE ticket_type_id=$1', [e.tier]),
+    { seats: 30, deactivated: true, seat_cap: 12 }, 'the trim is recorded for the owner');
+  assert.equal(await h.sized(e.id), 12, 'still a paid room: 11 tickets + the host');
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 12);
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [e.room]), 12);
+  assert.equal(await h.val(`SELECT has_table_privilege('authenticated','public.lynk_event_seat_trims','select')`), false);
+});
