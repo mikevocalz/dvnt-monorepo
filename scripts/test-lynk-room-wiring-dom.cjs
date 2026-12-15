@@ -40,7 +40,7 @@ const fixture = `
   export const f = window.fixture = { actions:[], toasts:[], routes:[], sent:[], reports:[], reportMode:'ok', captures:[], captureHooks:[], broadcasts:[], roster:[], membersSync:null };
   function roster() {
     const c = useFixture.getState();
-    return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
+    return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName, ...c.appearance},
       ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),rtcPeerId:'peer-publisher-'+(i+1),role:'participant',status:'active',handRaised:false,displayName:'Participant '+(i+1)}))];
   }
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.membersSync?.(f.roster); };
@@ -66,6 +66,11 @@ const fixture = `
   export const videoApi = {
     subscribeToMembers:(_id,_change,options)=>{f.membersSync=options.onSync;queueMicrotask(()=>f.membersSync?.(f.roster));return()=>{f.membersSync=null}},
     subscribeToRoomEvents:()=>()=>{},
+    setMyRoomAppearance:async (roomId, memberId, nickname, preset) => {
+      f.appearanceWrite = [roomId, memberId, nickname, preset];
+      if (f.failAppearance) throw new Error('SECRET');
+      f.configure({appearance:{...useFixture.getState().appearance, roomNickname:nickname, roomAvatarPreset:preset}});
+    },
     muteAll:record('muteAll'),unmuteAll:record('unmuteAll'),mutePeer:record('mute'),unmutePeer:record('unmute'),
     promotePeer:record('promote'),demotePeer:record('demote'),kickUser:record('kick'),changeRole:record('changeRole'),
   };
@@ -132,6 +137,7 @@ async function buildFixture() {
       import {useRoomUIStore} from './${lynk}stores/room-ui-store';
       import {useFixture,f} from 'fixture';
       f.stageFloorClass=stageFloorClass;f.plans=PLANS;
+      f.setAnonymous=value=>useRoomUIStore.getState().setJoinAnonymous(value);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);f.closeTimeUp=()=>useRoomUIStore.getState().setShowTimeUp(false);
       function App(){const c=useFixture();return <RoomInner id="fixture-room" roomHasVideo isCreator={c.role==='host'} onRejoin={()=>true}/>;}
       f.root=createRoot(document.getElementById('root'));f.root.render(<App/>);
@@ -244,6 +250,31 @@ async function buildFixture() {
     }
     await setViewport(390, 844);
     console.log('PASS stage floor comes from stageFloorClass (2 and 7 tiles) and the short-landscape query, not a width query, switches header, stage and dock (568x320 through 1024x768).');
+
+    // The actual room renders the editor only after the server provides anonymous appearance support.
+    button('Audio and camera settings').click();
+    assert.equal(document.querySelector('input[name="nickname"]'), null, 'named participant has no anonymous identity editor');
+    f.setAnonymous(true);
+    f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:true, roomAppearanceMemberId:7}});
+    await waitFor(() => document.querySelector('input[name="nickname"]'), 'anonymous room identity editor');
+    const nickname = document.querySelector('input[name="nickname"]');
+    nickname.value = 'Orbit Pilot';
+    document.querySelector('input[name="avatar"][value="nova"]').checked = true;
+    f.failAppearance = true;
+    button('Save room identity').click();
+    await waitFor(() => document.body.textContent.includes("Couldn't save your room identity."), 'safe save failure');
+    assert.doesNotMatch(document.body.textContent, /SECRET/);
+    assert.equal(nickname.value, 'Orbit Pilot', 'draft survives failed save');
+    f.failAppearance = false;
+    button('Save room identity').click();
+    await waitFor(() => document.body.textContent.includes('Room identity saved.'), 'room identity success');
+    assert.deepEqual([...f.appearanceWrite], ['fixture-room', 7, 'Orbit Pilot', 'nova']);
+    assert.ok(document.querySelector('[data-tile] img[src="/lynk-avatars/nova.svg"]'), 'saved alias avatar renders on the local room tile');
+    assert.doesNotMatch(document.querySelector('[data-tile]').textContent, /Local Host/);
+    button('Audio and camera settings').click();
+    f.configure({appearance: undefined});
+    f.setAnonymous(false);
+    console.log('PASS anonymous room identity: safe failure, same-room save and roster-driven avatar.');
 
     // ── Capture boundary and notification ──────────────────────────────────
     const boundary = document.querySelector('[data-secure-capture-boundary="sneaky-lynk"]');

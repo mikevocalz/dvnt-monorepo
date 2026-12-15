@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 
 import { getSneakyUserLabel } from "@dvnt/app/lib/user-label";
+import { roomDisplayAvatar } from "../../api/room-appearance";
 import { buildHandQueue, HAND_QUEUE_COPY } from "../hand-queue";
 import { participantModeration } from "../moderation-permissions";
 import { isAudioRoomSpeaker } from "../audio-room";
@@ -146,6 +147,10 @@ export interface WebMember {
   avatar?: string;
   isAnonymous?: boolean;
   anonLabel?: string | null;
+  roomNickname?: string | null;
+  roomAvatarPreset?: string | null;
+  roomAppearanceSupported?: boolean;
+  roomAppearanceMemberId?: number;
 }
 
 export function SquareAvatar({
@@ -599,7 +604,7 @@ export function ChatPanel({
                 ) : null}
                 <div className={grouped ? "flex gap-2.5" : "mt-3 flex gap-2.5"}>
                   <span className="w-7 shrink-0" aria-hidden="true">
-                    {grouped ? null : <SquareAvatar uri={comment.author?.isAnonymous ? undefined : comment.author?.avatar} name={name} size={28} />}
+                    {grouped ? null : <SquareAvatar uri={roomDisplayAvatar(comment.author)} name={name} size={28} />}
                   </span>
                   <div className="min-w-0 flex-1">
                     {grouped ? <span className="sr-only">{name}: </span> : (
@@ -924,7 +929,7 @@ export function ParticipantsPanel({
     return (
       <li key={member.userId} aria-busy={busy} className={`rounded-xl border p-3 ${speaking ? "border-[#379ED8]/30 bg-[#379ED8]/[0.04]" : "border-white/10 bg-white/[0.04]"}`}>
         <div className="flex items-center gap-3">
-          <span aria-hidden="true"><SquareAvatar uri={member.isAnonymous ? undefined : member.avatar} name={name} size={40} /></span>
+          <span aria-hidden="true"><SquareAvatar uri={roomDisplayAvatar(member)} name={name} size={40} /></span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-white" title={`${name}${isSelf ? " (you)" : ""}`}>
               {name}{isSelf ? <span className="font-normal text-white/50"> (you)</span> : null}

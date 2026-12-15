@@ -223,6 +223,41 @@ if (!branchUrl) {
     }
   });
 
+  test('room appearance is anonymous, owner-writable, validated and does not change media identity', async () => {
+    const db = await openPglite();
+    try {
+      for (const sql of before) await db.exec(sql);
+      await db.exec(fix);
+      await db.exec(readText(path.join(migrationDir, '20261215221800_lynk_room_appearance.sql')));
+      const { room, people } = await seed(db, 'appearance');
+      const readAppearance = 'select * from public.lynk_room_roster_with_appearance($1)';
+      const changeAppearance = 'select public.lynk_set_my_room_appearance($1,$2,$3,$4) as changed';
+      const [old] = (await as(db, 'authenticated', people.member, readAppearance, [room.id])).filter((row) => row.is_anonymous);
+      const selection = [room.id, old.member_id, 'Space Scout', 'nova'];
+      assert.equal((await as(db, 'authenticated', people.member, changeAppearance, selection))[0].changed, false);
+      assert.equal((await as(db, 'authenticated', people.host, changeAppearance, selection))[0].changed, false);
+      assert.equal((await as(db, 'authenticated', people.anonymous, changeAppearance, selection))[0].changed, true);
+      await denied(db, 'anon', null, changeAppearance, selection);
+      await denied(db, 'authenticated', people.anonymous, 'select room_nickname from public.video_room_members');
+      await assert.rejects(() => as(db, 'authenticated', people.anonymous, changeAppearance, [room.id, old.member_id, 'Safe', 'https://tracker.test/avatar']), { code: '23514' });
+      await assert.rejects(() => as(db, 'authenticated', people.anonymous, changeAppearance, [room.id, old.member_id, '<b>name</b>', 'nova']), { code: '23514' });
+      assert.deepEqual(await as(db, 'authenticated', people.outsider, readAppearance, [room.id]), []);
+      assert.deepEqual(await as(db, 'authenticated', people.left, readAppearance, [room.id]), []);
+      await db.query('begin');
+      await db.exec('set local role authenticated');
+      await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: 'authenticated', sub: people.anonymous })]);
+      assert.equal((await db.query(changeAppearance, selection))[0].changed, true);
+      await db.exec('commit');
+      const [updated] = (await as(db, 'authenticated', people.member, readAppearance, [room.id])).filter((row) => row.is_anonymous);
+      assert.deepEqual(updated, { ...old, room_nickname: 'Space Scout', room_avatar_preset: 'nova' });
+      assert.equal(updated.user_id, 'member:' + old.member_id);
+      await db.query("update public.video_rooms set ends_at = now() - interval '1 second' where id = $1", [room.id]);
+      assert.equal((await as(db, 'authenticated', people.anonymous, changeAppearance, selection))[0].changed, false);
+    } finally {
+      await db.close();
+    }
+  });
+
   test('a failure before commit leaves the previous helpers and grants in place', async () => {
     const db = await openPglite();
     try {

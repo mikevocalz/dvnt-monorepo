@@ -324,9 +324,10 @@ export const videoApi = {
     // 20261003150200), because for an anonymous member it is their auth id.
     // The RPC returns `member:<row id>` in its place for anonymous members
     // other than the caller; the moderation edge functions resolve it.
-    const { data: rows, error } = await supabase.rpc("lynk_room_roster", {
-      p_room_id: internalRoomId,
-    });
+    const appearanceRoster = await supabase.rpc("lynk_room_roster_with_appearance", { p_room_id: internalRoomId });
+    const { data: rows, error } = appearanceRoster.error?.code === "PGRST202"
+      ? await supabase.rpc("lynk_room_roster", { p_room_id: internalRoomId })
+      : appearanceRoster;
     const data = (rows as any[] | null)?.filter((m) => m.status === "active");
 
     if (error || !data) {
@@ -381,13 +382,30 @@ export const videoApi = {
         // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
+        roomAppearanceMemberId: m.is_anonymous ? m.member_id : undefined,
+        roomAppearanceSupported: m.is_anonymous && Object.hasOwn(m, "room_nickname"),
+        roomNickname: m.is_anonymous ? m.room_nickname ?? null : null,
+        roomAvatarPreset: m.is_anonymous ? m.room_avatar_preset ?? null : null,
       };
     });
   },
 
   /**
-   * Get public rooms
+   * Change only the current anonymous membership’s presentation.
    */
+  async setMyRoomAppearance(roomId: string, memberId: number, nickname: string, avatarPreset: string | null): Promise<void> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room not found or access unavailable");
+    const { data, error } = await supabase.rpc("lynk_set_my_room_appearance", {
+      p_room_id: internalRoomId,
+      p_member_id: memberId,
+      p_nickname: nickname,
+      p_preset: avatarPreset,
+    });
+    if (error || data !== true) throw new Error("This room identity could not be changed");
+  },
+
+  /** Get public rooms. */
   async getPublicRooms(): Promise<VideoRoom[]> {
     const { data, error } = await supabase
       .from("video_rooms")

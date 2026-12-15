@@ -56,6 +56,11 @@ export interface RoomMember {
   status: MemberStatus;
   joinedAt: string;
   leftAt?: string;
+  /** Room-local self-authored presentation, never used to match a media peer. */
+  roomAppearanceSupported?: boolean;
+  roomAppearanceMemberId?: number;
+  roomNickname?: string | null;
+  roomAvatarPreset?: string | null;
   // Populated from users table
   username?: string;
   displayName?: string;
