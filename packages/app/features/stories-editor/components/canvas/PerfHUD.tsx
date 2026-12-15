@@ -5,8 +5,9 @@
 // Toggle via a dev-only button or long-press gesture.
 // ============================================================
 
-import React, { useEffect, useRef, useReducer } from "react";
+import React, { useEffect, useRef } from "react";
 import { View, Text } from "react-native";
+import { usePerfHUDStore } from "../../stores/perf-hud-store";
 
 interface PerfHUDProps {
   visible: boolean;
@@ -17,10 +18,11 @@ interface PerfHUDProps {
 
 export const PerfHUD: React.FC<PerfHUDProps> = React.memo(
   ({ visible, elementCount, drawingPathCount, drawingPointCount }) => {
-    const fpsRef = useRef(0);
+    const fps = usePerfHUDStore((s) => s.fps);
     const frameCount = useRef(0);
     const lastTime = useRef(Date.now());
-    const [, forceRender] = useReducer((x: number) => x + 1, 0);
+
+    useEffect(() => usePerfHUDStore.getState().reset, []);
 
     useEffect(() => {
       if (!visible) return;
@@ -30,10 +32,9 @@ export const PerfHUD: React.FC<PerfHUDProps> = React.memo(
         frameCount.current++;
         const now = Date.now();
         if (now - lastTime.current >= 1000) {
-          fpsRef.current = frameCount.current;
+          usePerfHUDStore.getState().setFps(frameCount.current);
           frameCount.current = 0;
           lastTime.current = now;
-          forceRender();
         }
         rafId = requestAnimationFrame(tick);
       };
@@ -52,7 +53,7 @@ export const PerfHUD: React.FC<PerfHUDProps> = React.memo(
           className="text-[#0f0] text-[10px] font-semibold"
           style={{ fontFamily: "monospace" }}
         >
-          JS {fpsRef.current} fps
+          JS {fps} fps
         </Text>
         <Text
           className="text-[#0f0] text-[10px] font-semibold"

@@ -8,7 +8,7 @@
  * the limit and surface the same error message as a Sonner toast.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useQuery } from "@tanstack/react-query";
 import { Debouncer } from "@tanstack/pacer";
@@ -19,6 +19,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { DB } from "@dvnt/app/lib/supabase/db-map";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
+import { useAddMemberStore } from "./stores/add-member-store";
 
 const USER_ROW_HEIGHT = 64;
 const CDN_URL =
@@ -54,12 +55,23 @@ export function AddMemberDialog({
 }) {
   const showToast = useUIStore((s) => s.showToast);
   const currentUser = useAuthStore((s) => s.user);
-  const [query, setQuery] = useState("");
-  const [addingId, setAddingId] = useState<string | null>(null);
+  const query = useAddMemberStore((s) => s.query);
+  const setQuery = useAddMemberStore((s) => s.setQuery);
+  const addingId = useAddMemberStore((s) => s.addingId);
+  const setAddingId = useAddMemberStore((s) => s.setAddingId);
+  const resetAddMember = useAddMemberStore((s) => s.reset);
   const debouncer = useMemo(
     () => new Debouncer((text: string) => setQuery(text), { wait: 300 }),
-    [],
+    [setQuery],
   );
+
+  useEffect(() => {
+    resetAddMember();
+    return () => {
+      debouncer.cancel();
+      resetAddMember();
+    };
+  }, [debouncer, resetAddMember]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["users", "all", query],

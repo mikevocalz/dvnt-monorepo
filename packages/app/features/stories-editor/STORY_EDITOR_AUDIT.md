@@ -15,7 +15,7 @@ The story editor is architecturally sound in its fundamentals — single Zustand
 | 1 | **Drawing sluggishness** | HIGH | Every touch point round-trips through `runOnJS` + `forceRender()` — 3 bridge crossings per frame during freehand drawing |
 | 2 | **EditorScreen mega-component** | HIGH | 754-line component subscribes to ~25 individual Zustand selectors, causing broad re-renders on ANY state change |
 | 3 | **BottomSheet tool panels block canvas** | MEDIUM | `@gorhom/bottom-sheet` BottomSheet is modal-like — backdrop blocks gesture overlays, violates "always see your work" paradigm |
-| 4 | **Live stroke rendering via forceRender** | MEDIUM | `useReducer` counter forces full React re-render cycle to update a single Skia path — O(n) re-renders for n points |
+| 4 | **Live stroke rendering via forceRender** | MEDIUM | `liveStrokeTick` store counter (editor-screen-store) forces a full React re-render cycle to update a single Skia path — O(n) re-renders for n points |
 | 5 | **Grain overlay re-renders randomly** | LOW | `GrainOverlay` creates random circles in `useMemo` but `Math.random()` produces different output on re-render |
 
 ### What's Working Well
@@ -82,7 +82,7 @@ Touch event (UI thread)
   → runOnJS(onDrawStart/onDrawUpdate) ← BRIDGE CROSSING #1
   → screenToCanvas() conversion (JS thread)
   → handlePathStart/Update mutates currentPathPoints ref
-  → forceRender() via useReducer ← FULL REACT RE-RENDER
+  → bumpLiveStrokeTick() in editor-screen-store ← FULL REACT RE-RENDER
   → EditorCanvas receives liveStrokePointsRef.current as prop
   → LiveStrokeRenderer builds SVG path string
   → Skia.Path.MakeFromSVGString() ← EXPENSIVE per frame

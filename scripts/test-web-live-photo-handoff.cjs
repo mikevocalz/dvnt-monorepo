@@ -29,7 +29,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a,b) 
   consume:async(...args)=>{calls.consumes.push(args);return hooks.consume?hooks.consume(...args):{...stored.handoff,state:'consumed',assets};},
   cancel:async()=>{calls.cancels++;throw Error('Expired server refuses cancel');},
  };
- const adapters={react:React,'react/jsx-runtime':require('react/jsx-runtime'),'../../lib/stores/auth-store':{useAuthStore:authStore},'../../lib/stores/create-post-store':{useCreatePostStore:draftStore},'../../lib/api/live-photo-handoff':{livePhotoHandoffApi:api},'./live-photo-handoff-storage.web':storage};
+ const adapters={react:React,'react/jsx-runtime':require('react/jsx-runtime'),zustand:require(require.resolve('zustand',{paths:[path.resolve(__dirname,'../packages/app')]})),'../../lib/stores/auth-store':{useAuthStore:authStore},'../../lib/stores/create-post-store':{useCreatePostStore:draftStore},'../../lib/api/live-photo-handoff':{livePhotoHandoffApi:api},'./live-photo-handoff-storage.web':storage};
  const modules=new Map();
  function load(filename){
   if(modules.has(filename))return modules.get(filename).exports;

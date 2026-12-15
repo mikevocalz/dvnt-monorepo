@@ -6,7 +6,7 @@
  * limit in its UI and surfaces the trigger error as a Sonner toast.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -33,6 +33,7 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { DB } from "@dvnt/app/lib/supabase/db-map";
 import { MAX_GROUP_CHAT_MEMBERS } from "@dvnt/app/lib/constants/group-chat";
+import { useAddMemberStore } from "./stores/add-member-store";
 
 interface ExistingMember {
   id?: string;
@@ -67,15 +68,23 @@ export const AddMemberSheet: React.FC<AddMemberSheetProps> = ({
   const { colors } = useColorScheme();
   const currentUser = useAuthStore((s) => s.user);
   const showToast = useUIStore((s) => s.showToast);
-  const [query, setQuery] = useState("");
-  const [addingId, setAddingId] = useState<string | null>(null);
+  const query = useAddMemberStore((s) => s.query);
+  const setQuery = useAddMemberStore((s) => s.setQuery);
+  const addingId = useAddMemberStore((s) => s.addingId);
+  const setAddingId = useAddMemberStore((s) => s.setAddingId);
+  const resetAddMember = useAddMemberStore((s) => s.reset);
 
   const sheet = useDetachedSheetMetrics();
   const snapPoints = useMemo(() => [sheet.height], [sheet.height]);
 
   useEffect(() => {
+    resetAddMember();
+    return resetAddMember;
+  }, [resetAddMember]);
+
+  useEffect(() => {
     if (!visible) setQuery("");
-  }, [visible]);
+  }, [visible, setQuery]);
 
   const existingIds = useMemo(
     () =>
@@ -175,7 +184,15 @@ export const AddMemberSheet: React.FC<AddMemberSheetProps> = ({
         setAddingId(null);
       }
     },
-    [conversationId, currentCount, existingIds, onAdded, onDismiss, showToast],
+    [
+      conversationId,
+      currentCount,
+      existingIds,
+      onAdded,
+      onDismiss,
+      showToast,
+      setAddingId,
+    ],
   );
 
   const renderItem = useCallback(
