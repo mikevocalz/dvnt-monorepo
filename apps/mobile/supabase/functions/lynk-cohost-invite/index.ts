@@ -28,7 +28,7 @@
  * or acceptance with a check_violation whose message starts "event_seats_sold".
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { parseMemberHandle } from "../_shared/room-member-handle.ts";

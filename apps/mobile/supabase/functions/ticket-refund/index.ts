@@ -18,7 +18,7 @@
  *   only THIS ticket is refunded (partial refund). Stripe supports this.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { withSentry } from "../_shared/sentry.ts";
 import { getTicketSelfServiceAction } from "../_shared/ticket-self-service.ts";

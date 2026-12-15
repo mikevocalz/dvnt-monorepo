@@ -25,7 +25,7 @@
  * 2. qr_token (legacy): DB lookup (tickets first, then order_addons)
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySignedQrPayload } from "../_shared/hmac-qr.ts";
 import { checkScanPreAuthLimit, checkScanAccountLimit } from "../_shared/scan-rate-limit.ts";
 import { verifySession } from "../_shared/verify-session.ts";

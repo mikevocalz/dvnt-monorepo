@@ -6,7 +6,7 @@
  * and its fixed four-person limit set before the room is inserted.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { CallCreateSchema } from "../_shared/call-create-schema.ts";
 import { CALL_HUMAN_CAPACITY } from "../_shared/call-capacity.ts";

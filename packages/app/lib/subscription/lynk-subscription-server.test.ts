@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { URL } from "node:url";
 import vm from "node:vm";
 import { resolveLynkSubscription, readLynkSubscription, LYNK_PLAN_LIMITS } from "../../../../apps/mobile/supabase/functions/_shared/lynk-subscription.ts";
+import { readLynkRoomSeatCap } from "../../../../apps/mobile/supabase/functions/_shared/lynk-seat-cap.ts";
 import { PLANS } from "./plans.ts";
 import { resolveEntitlementsForUser } from "./entitlements.ts";
 import type { SubscriptionRecord } from "./types.ts";
@@ -13,10 +14,11 @@ const NOW = new Date("2026-10-13T12:00:00Z");
 const future = "2026-10-14T12:00:00Z";
 const past = "2026-10-12T12:00:00Z";
 
-test("every server plan mirrors canonical room capacities and durations", () => {
+test("every server plan mirrors canonical durations and carries no room size", () => {
   assert.deepEqual(Object.keys(LYNK_PLAN_LIMITS), Object.keys(PLANS));
   for (const plan of Object.values(PLANS)) {
-    assert.equal(LYNK_PLAN_LIMITS[plan.key].maxParticipants, plan.entitlements.maxParticipants);
+    assert.equal("maxParticipants" in LYNK_PLAN_LIMITS[plan.key], false, plan.key);
+    assert.equal("maxParticipants" in plan.entitlements, false, plan.key);
     assert.equal(LYNK_PLAN_LIMITS[plan.key].sessionMinutes, plan.entitlements.sessionMinutes);
     assert.equal(LYNK_PLAN_LIMITS[plan.key].family, plan.family);
   }
@@ -31,7 +33,6 @@ for (const plan of Object.values(PLANS)) {
           const client = resolveEntitlementsForUser([record], NOW);
           const server = resolveLynkSubscription([{ product_family: plan.family, plan_key: plan.key, status, current_period_end: end, grace_period_ends_at: end, cancel_at_period_end: cancel }], [], NOW.getTime());
           assert.equal(server.planKey, client.planKey, JSON.stringify(record));
-          assert.equal(server.maxParticipants, client.maxParticipants);
           assert.equal(server.sessionMinutes, client.sessionMinutes);
         }
       }
@@ -78,7 +79,7 @@ const anything: any = new Proxy(function () {}, {
   construct: () => anything,
 });
 type CreateRun = { result: any; log: string[]; inserted: Record<string, any> | null; startedAt: number };
-async function createRoom({ maxParticipants = 10, sneaky = [] as object[], failedRead = null as string | null, admission = "allowed" } = {}): Promise<CreateRun> {
+async function createRoom({ maxParticipants = undefined as number | undefined, sneaky = [] as object[], failedRead = null as string | null, admission = "allowed", seatCap = { data: 50 as unknown, error: null as unknown } } = {}): Promise<CreateRun> {
   const log: string[] = [];
   let inserted: Record<string, any> | null = null;
   const db = {
@@ -98,7 +99,10 @@ async function createRoom({ maxParticipants = 10, sneaky = [] as object[], faile
         },
       };
     },
-    rpc: async (name: string) => { log.push(`rpc:${name}`); return { data: true, error: null }; },
+    rpc: async (name: string) => {
+      log.push(`rpc:${name}`);
+      return name === "lynk_room_seat_cap" ? seatCap : { data: true, error: null };
+    },
   };
   let handler: ((req: Request) => Promise<Response>) | undefined;
   const modules: Record<string, unknown> = {
@@ -109,6 +113,7 @@ async function createRoom({ maxParticipants = 10, sneaky = [] as object[], faile
     },
     "creator-standing.ts": { resolveCreatorStanding: async () => ({ state: "allowed" }), creatorStandingRefusal: () => ({}) },
     "lynk-subscription.ts": { readLynkSubscription },
+    "lynk-seat-cap.ts": { readLynkRoomSeatCap },
   };
   const source = ts.transpileModule(readFileSync(new URL("../../../../apps/mobile/supabase/functions/video_create_room/index.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -151,18 +156,37 @@ for (const failed of ["membership_subscriptions", "sneaky_subscriptions", "membe
   });
 }
 
-test("create-room caps the room at the smaller of the request and the plan, and times it by the plan", async () => {
-  const free = await createRoom({ maxParticipants: 10 });
-  assert.equal(free.inserted?.max_participants, LYNK_PLAN_LIMITS.free.maxParticipants);
+test("create-room sizes every plan's room at the server seat cap and times it by the plan", async () => {
+  const free = await createRoom();
+  assert.equal(free.inserted?.max_participants, 50, "the free plan gets the full room");
   const freeMinutes = LYNK_PLAN_LIMITS.free.sessionMinutes!;
   const endsAt = Date.parse(free.inserted?.ends_at);
   assert.ok(endsAt >= free.startedAt + freeMinutes * 60_000 && endsAt <= Date.now() + freeMinutes * 60_000, free.inserted?.ends_at);
 
-  const smaller = await createRoom({ maxParticipants: 10, sneaky: paid("host_25") });
-  assert.equal(smaller.inserted?.max_participants, 10, "a host may ask for fewer seats than the plan allows");
-  assert.equal(smaller.inserted?.ends_at, null, "an unlimited plan's room has no deadline");
+  for (const plan of ["host_25", "host_50"]) {
+    const run = await createRoom({ sneaky: paid(plan) });
+    assert.equal(run.inserted?.max_participants, 50, `${plan} is the same room size`);
+    assert.equal(run.inserted?.ends_at, null, "an unlimited plan's room has no deadline");
+  }
 
-  const larger = await createRoom({ maxParticipants: 50, sneaky: paid("host_25") });
-  assert.equal(larger.inserted?.max_participants, LYNK_PLAN_LIMITS.sneaky_tier_1.maxParticipants);
-  assert.equal(larger.inserted?.ends_at, null);
+  const smaller = await createRoom({ maxParticipants: 10, sneaky: paid("host_25") });
+  assert.equal(smaller.inserted?.max_participants, 10, "a host may ask for fewer seats than the room has");
+  const larger = await createRoom({ maxParticipants: 80, sneaky: paid("host_50") });
+  assert.equal(larger.inserted?.max_participants, 50, "never more than the cap");
+
+  // The size follows the server value, not a number kept in this function.
+  const lowered = await createRoom({ seatCap: { data: 12, error: null } });
+  assert.equal(lowered.inserted?.max_participants, 12);
+  const at = (entry: string) => lowered.log.indexOf(entry);
+  assert.ok(at("read:sneaky_subscriptions") < at("rpc:lynk_room_seat_cap") && at("rpc:lynk_room_seat_cap") < at("insert:video_rooms"), lowered.log.join(" "));
+});
+
+test("create-room refuses rather than guess a room size when the seat cap can't be read", async () => {
+  for (const seatCap of [{ data: null, error: { message: "down" } }, { data: "50", error: null }, { data: 1, error: null }]) {
+    const run = await createRoom({ seatCap });
+    assert.equal(run.result.ok, false);
+    assert.equal(run.result.error.code, "internal_error");
+    assert.match(run.result.error.message, /room size/);
+    assert.equal(run.inserted, null);
+  }
 });

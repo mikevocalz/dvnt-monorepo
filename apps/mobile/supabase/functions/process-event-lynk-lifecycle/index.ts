@@ -28,7 +28,7 @@ import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_sha
 import { decideEventRoomAccess } from "../_shared/event-access.ts";
 import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
 import { resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices } from "../_shared/event-lynk-live-notice.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";

@@ -14,7 +14,7 @@
  * Deploy: npx supabase functions deploy backfill-thumbnails --no-verify-jwt --project-ref npfjanxturvmjyevoyfo
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

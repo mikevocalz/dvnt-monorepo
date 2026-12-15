@@ -14,7 +14,7 @@
  * POST { event_id, image_url }  ->  { ok, dominant_color }
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { Image } from "https://deno.land/x/imagescript@1.2.15/mod.ts";
 
 const corsHeaders = {

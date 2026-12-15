@@ -5,7 +5,7 @@
  * Bunny credentials NEVER exposed to client.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { checkRateLimit, UPLOAD_LIMIT } from "../_shared/rate-limit.ts";
 
 // Types

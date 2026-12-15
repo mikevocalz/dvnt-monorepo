@@ -31,7 +31,7 @@ function createHarness({rpcData, rpcError, auth='fixture-user', admission='allow
     },
   };
   load('create-story/index.ts',{
-    'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>admin},
+    'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>admin},
     '../_shared/verify-session.ts':{verifySessionDetailed:async()=>state.session?{ok:true,userId:state.session}:{ok:false,reason:'invalid'}},
     '../_shared/resolve-user.ts':{resolveOrProvisionUser:async()=>({id:1,username:'sharer',first_name:'Sharer'})},
     '../_shared/verified-admission.ts':{resolveVerifiedAdmission:async()=>({state:state.admission}),admissionRefusal:()=>({code:'forbidden',message:'Not admitted'})},
@@ -104,7 +104,7 @@ test('send-message refuses server-only share type before conversation or message
   load('send-message/index.ts',{
     '../_shared/watch-notification.ts':{},
     './idempotency.ts':{},
-    'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>({from(){writes++;throw Error('Should not touch DB')}})},
+    'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>({from(){writes++;throw Error('Should not touch DB')}})},
     '../_shared/verify-session.ts':{verifySessionDetailed:async()=>({ok:true,userId:'fixture'})},
     '../_shared/resolve-user.ts':{},
     '../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed:true}),MESSAGE_LIMIT:{}},
@@ -122,7 +122,7 @@ test('deleting a shared story removes owned DB copies, never canonical source CD
     const media=[{id:5,url:'https://fixture.invalid/source.jpg',filename:null},{id:6,url:'https://fixture.invalid/thumb.jpg',filename:null}];
     const admin={from(table){let action='select';const q={select(){return q},eq(){return q},in(){return q},delete(){action='delete';deletes.push(table);return q},update(){action='update';return q},async single(){return {data:story}},then(resolve){resolve({data:table==='media'&&action==='select'?media:null,error:null})}};return q}};
     load('delete-story/index.ts',{
-      'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>admin},
+      'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>admin},
       '../_shared/verify-session.ts':{verifySessionDetailed:async()=>({ok:true,userId:'fixture'})},
     },{Deno:{serve:fn=>handler=fn,env:{get:()=> 'synthetic-only'}},fetch:async(url,options)=>{network.push({url,options});return new Response(null,{status:200})}});
     const response=await handler(new Request('https://fixture.invalid/delete-story',{method:'POST',headers:{Authorization:'Bearer fixture'},body:JSON.stringify({storyId:99})}));
@@ -143,7 +143,7 @@ test('guarded replies bind expected viewer to verified send-token actor before m
     };return q}};
     load('send-message/index.ts',{
       '../_shared/watch-notification.ts':{},'./idempotency.ts':{},
-      'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>admin},
+      'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>admin},
       '../_shared/verify-session.ts':{verifySessionDetailed:async()=>({ok:true,userId:'verified-send-token-account-A'})},
       '../_shared/resolve-user.ts':{resolveOrProvisionUser:async(_db,authId)=>{assert.equal(authId,'verified-send-token-account-A');return {id:1,username:'actor-A'}}},
       '../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed:true}),MESSAGE_LIMIT:{}},

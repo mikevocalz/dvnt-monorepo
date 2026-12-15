@@ -1,9 +1,10 @@
 /** Lists verified live Lynks and recent ended history. V2 also includes authorized
  * owner/invite management rows, explicitly marked inactive/scheduled/ended. */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { readAllRows } from "../_shared/read-all-rows.ts";
 import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
+import { readLynkRoomSeatCap } from "../_shared/lynk-seat-cap.ts";
 import { hasEventRoomAdmission, isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import {
   buildRoomPresence, HEARTBEAT_FRESHNESS_MS, resolveListAvailability, resolveListEventLink,
@@ -198,6 +199,10 @@ Deno.serve(async (req: Request) => {
     const creatorsById = new Map(creators.map((creator) => [creator.auth_id, creator]));
     visible.sort((a, b) => Number(b.availability.availability === "live") - Number(a.availability.availability === "live") ||
       Date.parse(b.room.created_at ?? "") - Date.parse(a.room.created_at ?? ""));
+    // Rows are held to the cap as they are written, so the cap is read only
+    // for a row without a size, never assumed.
+    const seatCap = visible.some(({ room }) => !room.max_participants)
+      ? await readLynkRoomSeatCap(supabase) : null;
     return jsonResponse({ ok: true, data: { rooms: visible.map(({ room, link, availability, isOwner, isInvited, sneakyLynkEvent, ticketRequired }) => {
       const creator = creatorsById.get(room.created_by);
       const stats = presence.get(room.id);
@@ -219,7 +224,7 @@ Deno.serve(async (req: Request) => {
           avatar: creator?.avatar?.url || "", isVerified: creator?.verified || false,
         },
         speakers: [], listeners: room.status === "ended" ? stats?.historicalCount ?? 0 : stats?.activeCount ?? 0,
-        maxParticipants: room.max_participants || 50, fishjamRoomId: room.fishjam_room_id || undefined,
+        maxParticipants: room.max_participants || seatCap, fishjamRoomId: room.fishjam_room_id || undefined,
         mediaTransport: LYNK_RTC_TRANSPORT,
         ...(link.kind === "linked" ? { eventId: link.event.id, scheduledStart: link.event.start_date, scheduledEnd: link.event.end_date } : {}),
         ...(sneakyLynkEvent ? { sneakyLynkEvent: true, ticketRequired } : {}),
