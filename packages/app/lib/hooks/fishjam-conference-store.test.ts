@@ -1,5 +1,5 @@
 /**
- * node --test packages/app/lib/lynk/fishjam-conference-store.test.ts
+ * node --test packages/app/lib/hooks/fishjam-conference-store.test.ts
  *
  * Each mounted conference owns its capture and runtime stores, so a second
  * room (or a remount after leaving) starts with no published device, no
@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { createCaptureStore, createConferenceRuntimeStore } from "./fishjam-conference-store.ts";
+import { createCaptureStore, createConferenceRuntimeStore } from "../lynk/fishjam-conference-store.ts";
 
 test("conference capture and retries are per mounted room", () => {
   const camera = createCaptureStore();
