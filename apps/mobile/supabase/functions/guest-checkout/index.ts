@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved, claimLegacyCheckoutAttempt, completeLegacyCheckoutAttempt } from "../_shared/settlement-checkout.ts";
 /**
  * Edge Function: guest-checkout
  *
@@ -553,10 +553,17 @@ Deno.serve(async (req) => {
     params = settlementStripeParams(settlement, params, true);
     const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("guest-checkout", idempotencyKey,
       `guest:${guestEmail}`, params);
+    if (legacyKey) {
+      // Session expiry follows the attempt's first claim, so a retry sends
+      // exactly the parameters Stripe saved under this key.
+      const startedAt = await claimLegacyCheckoutAttempt(supabase, "guest-checkout", legacyKey);
+      params.expires_at = String(Math.floor(startedAt.getTime() / 1000) + 30 * 60);
+    }
     const session = await settlementProviderObject(supabase, settlement, params, true,
       (key) => stripePost("/checkout/sessions", params, key), legacyKey);
     if (!settlement) {
       if (await legacyCheckoutAlreadySaved(supabase, idempotencyKey, true, session)) {
+        await completeLegacyCheckoutAttempt(supabase, legacyKey!, session.id);
         return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), url: session.url });
       }
     }
@@ -630,6 +637,8 @@ Deno.serve(async (req) => {
         return err("checkout_failed", "Could not save checkout order.", 500);
       }
     }
+
+    if (legacyKey) await completeLegacyCheckoutAttempt(supabase, legacyKey, session.id);
 
     // The profile is made when the webhook issues the tickets, not now: an
     // abandoned checkout must not leave an account (or a claimed username)

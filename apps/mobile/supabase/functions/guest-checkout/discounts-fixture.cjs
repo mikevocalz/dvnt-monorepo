@@ -34,6 +34,7 @@ function fixture(options={}){
  const writes=[],stripe=[],emails=[],usage=[],logs=[],profileCalls=[],qr=[];let serial=0;
  const db={rpc:async(fn,args)=>{
   writes.push({table:'rpc',fn,args});
+  if(options.rpc){const handled=await options.rpc(fn,args);if(handled)return handled;}
   if(options.settlementRpc && (fn.endsWith('_settlement_checkout') || fn==='settlement_checkout_route'))return options.settlementRpc(fn,args);
   if(fn==='settlement_checkout_route')return{data:{ok:true,charge_model:'destination_charge'}};
   if(fn==='lookup_settlement_checkout')return{data:{exists:false}};

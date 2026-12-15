@@ -50,6 +50,25 @@ function json(data: unknown, status = 200) {
   });
 }
 
+/** One key per upgrade from the ticket's current state. Every completed
+ * upgrade rewrites the ticket's PaymentIntent and paid amount, so a later
+ * upgrade back to the same tier can never replay an earlier PaymentIntent. */
+export function upgradeIdempotencyKey(
+  ticket: { id: string; ticket_type_id: string | null; stripe_payment_intent_id: string | null; purchase_amount_cents: number | null },
+  newTicketTypeId: string,
+  chargeCents: number,
+): string {
+  return [
+    "dvnt:ticket-upgrade:v2",
+    ticket.id,
+    ticket.ticket_type_id ?? "none",
+    ticket.stripe_payment_intent_id ?? "none",
+    String(ticket.purchase_amount_cents ?? 0),
+    newTicketTypeId,
+    String(chargeCents),
+  ].join(":");
+}
+
 async function stripeRequest(
   endpoint: string,
   body: Record<string, string>,
@@ -143,7 +162,7 @@ Deno.serve(async (req: Request) => {
     // Fetch the existing ticket
     const { data: ticket, error: ticketErr } = await supabase
       .from("tickets")
-      .select("id, event_id, user_id, ticket_type_id, purchase_amount_cents, status, category")
+      .select("id, event_id, user_id, ticket_type_id, purchase_amount_cents, stripe_payment_intent_id, status, category")
       .eq("id", ticket_id)
       .single();
 
@@ -278,7 +297,7 @@ Deno.serve(async (req: Request) => {
       "metadata[diff_cents]": String(diffCents),
       "metadata[buyer_fee_cents]": String(fees.buyer_fee),
       "metadata[fee_policy_version]": fees.fee_policy_version,
-    }, `dvnt:ticket-upgrade:v1:${ticket_id}:${ticket.ticket_type_id}:${new_ticket_type_id}:${fees.customer_charge_amount}`);
+    }, upgradeIdempotencyKey(ticket, new_ticket_type_id, fees.customer_charge_amount));
 
     const ephemeralRes = await fetch(
       "https://api.stripe.com/v1/ephemeral_keys",

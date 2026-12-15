@@ -62,6 +62,8 @@ function settlementFixture(options={}) {
   calls.push({name,args});
   if(name==='settlement_checkout_route')return options.lookupError?{error:options.lookupError}:{data:{ok:true,charge_model:options.legacy?'destination_charge':'separate_charges_and_transfers'}};
   if(name==='lookup_settlement_checkout')return options.lookupError?{error:options.lookupError}:{data:{exists:!!options.exists}};
+  if(name==='claim_legacy_checkout_attempt')return{data:{ok:true,state:'claimed',created_at:new Date().toISOString()}};
+  if(name==='complete_legacy_checkout_attempt')return{data:{ok:true}};
   if(name==='prepare_settlement_checkout'){
    snapshot=args.p_snapshot;
    return{data:options.prepareFailure?{ok:false}:{ok:true,order_id:orderId,charge_model:'separate_charges_and_transfers',

@@ -1,4 +1,5 @@
 import { executeSettlementRefund } from "../_shared/settlement-recovery.ts";
+import { reservedLegacyRefund, stripeRefundProvider } from "../_shared/legacy-ticket-refund.ts";
 /**
  * Buyer-Initiated Ticket Refund
  *
@@ -45,6 +46,13 @@ function json(data: unknown, status = 200) {
 
 async function stripeRefund(db: any, params: Record<string, string>, requestKey: string): Promise<any> {
   return executeSettlementRefund(db, params, requestKey, async (params, refundKey) => {
+  // Destination charge: reserve the ticket's refund before Stripe sees it.
+  if (refundKey === requestKey) {
+    return reservedLegacyRefund(db, {
+      ticketId: params["metadata[ticket_id]"], paymentIntentId: params.payment_intent,
+      amountCents: params.amount ? Number(params.amount) : null, initiator: "buyer", requestKey,
+    }, stripeRefundProvider(STRIPE_SECRET_KEY, params));
+  }
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {

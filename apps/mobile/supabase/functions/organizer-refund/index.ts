@@ -1,4 +1,5 @@
 import { executeSettlementRefund } from "../_shared/settlement-recovery.ts";
+import { reservedLegacyRefund, stripeRefundProvider } from "../_shared/legacy-ticket-refund.ts";
 /**
  * Organizer-initiated refund
  *
@@ -48,6 +49,13 @@ async function stripeRefund(
   requestKey: string,
 ): Promise<{ id?: string; status?: string; error?: any }> {
   return executeSettlementRefund(db, body, requestKey, async (body, refundKey) => {
+  // Destination charge: reserve the ticket's refund before Stripe sees it.
+  if (refundKey === requestKey) {
+    return reservedLegacyRefund(db, {
+      ticketId: body["metadata[ticket_id]"], paymentIntentId: body.payment_intent,
+      amountCents: body.amount ? Number(body.amount) : null, initiator: "organizer", requestKey,
+    }, stripeRefundProvider(STRIPE_SECRET_KEY, body));
+  }
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {
@@ -160,8 +168,12 @@ Deno.serve(withSentry("organizer-refund", async (req: Request) => {
     // Paid path — issue a Stripe refund. Stripe's charge.refunded
     // webhook handles the rest (tickets → refunded, wallet void,
     // order status, event_financials, refund_requests closure).
+    // Refund only this ticket's paid amount, never the whole PaymentIntent:
+    // one PaymentIntent can cover several tickets in the same order.
+    const refundCents = ticket.purchase_amount_cents as number;
     const refundParams: Record<string, string> = {
       payment_intent: ticket.stripe_payment_intent_id,
+      amount: String(refundCents),
       // Return DVNT's application fee to the cardholder
       refund_application_fee: "true",
       // Reverse the transfer to the organizer's connected account
@@ -172,7 +184,7 @@ Deno.serve(withSentry("organizer-refund", async (req: Request) => {
       "metadata[ticket_id]": ticketId,
     };
 
-    const stripeResp = await stripeRefund(supabase, refundParams, `dvnt:refund:organizer:v1:${ticketId}`);
+    const stripeResp = await stripeRefund(supabase, refundParams, `dvnt:refund:organizer:v1:${ticketId}:${refundCents}`);
     if (stripeResp.error) {
       console.error(
         "[organizer-refund] stripe error:",

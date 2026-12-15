@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved, claimLegacyCheckoutAttempt, completeLegacyCheckoutAttempt } from "../_shared/settlement-checkout.ts";
 import { canAccessEvent } from "../_shared/event-access.ts";
 /**
  * Create Payment Intent Edge Function
@@ -621,6 +621,7 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     piBody = settlementStripeParams(settlement, piBody, false);
     const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("create-payment-intent", idemKey,
       `user:${user_id}`, piBody);
+    if (legacyKey) await claimLegacyCheckoutAttempt(supabase, "create-payment-intent", legacyKey);
     const pi = await settlementProviderObject(supabase, settlement, piBody, false,
       (key) => stripeRequest("/payment_intents", piBody, "POST", key), legacyKey);
     const piReplayed = !settlement && await legacyCheckoutAlreadySaved(supabase, idemKey, false, pi);
@@ -642,6 +643,7 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     const ephemeralKey = await ephemeralRes.json();
     // The first request of this attempt already holds inventory and saved the order.
     if (piReplayed) {
+      await completeLegacyCheckoutAttempt(supabase, legacyKey!, pi.id);
       return json({
         ...(webContact ? { webTicketContactVersion: 1 } : {}),
         paymentIntent: pi.client_secret,
@@ -713,6 +715,7 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
       console.error("[create-payment-intent] order insert failed", orderError);
       throw new Error("Could not save checkout order");
     }
+    if (legacyKey) await completeLegacyCheckoutAttempt(supabase, legacyKey, pi.id);
 
 
     return json({

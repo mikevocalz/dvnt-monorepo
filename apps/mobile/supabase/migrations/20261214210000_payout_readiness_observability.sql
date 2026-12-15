@@ -2,8 +2,9 @@
 -- change release dates, settle balances, or update any financial source row.
 -- Deploy before the matching db-health worker. Scheduler activation requires a
 -- separate reviewed decision after funding/settlement reconciliation.
--- Runtime installs after this observation migration. Exact enrolled checkout
--- identity partitions legacy/new monitoring without trusting charge_model alone.
+-- The settlement runtime is already installed (20261128083607). Exact enrolled
+-- checkout identity partitions legacy/new monitoring without trusting
+-- charge_model alone.
 CREATE OR REPLACE FUNCTION public.payout_readiness_runtime_order(p_order_id text)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE tracked boolean;

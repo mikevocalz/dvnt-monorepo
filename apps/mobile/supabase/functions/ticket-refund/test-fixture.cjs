@@ -29,7 +29,7 @@ function load(db, options = {}) {
     vm.runInNewContext(source, {
       exports, Response, Request, URLSearchParams, console: { log() {}, warn() {}, error() {} },
       Deno: { env: { get: name => name === 'STRIPE_SECRET_KEY' && options.noStripe ? '' : 'test' }, serve: fn => { handler = fn; } },
-      fetch: async (url, init) => { const body=new URLSearchParams(init.body);stripe.push({ url, body, headers:init.headers });return Response.json({ id: 're_test',payment_intent:body.get('payment_intent'),amount:Number(body.get('amount')),status:'succeeded',metadata:{settlement_refund_intent_id:body.get('metadata[settlement_refund_intent_id]')} }); },
+      fetch: async (url, init = {}) => { const body=new URLSearchParams(init.body);stripe.push({ url, method:init.method||'GET', body, headers:init.headers });if(options.stripeFetch)return options.stripeFetch(url,init);return Response.json({ id: 're_test',payment_intent:body.get('payment_intent'),amount:Number(body.get('amount')),status:'succeeded',metadata:{settlement_refund_intent_id:body.get('metadata[settlement_refund_intent_id]')} }); },
       require: name => name.includes('supabase-js') ? { createClient: () => db }
         : deps[path.basename(name)] || compile(path.resolve(path.dirname(file), name)),
     });
@@ -56,6 +56,17 @@ function fixture(options = {}) {
       then:(yes,no)=>run(false).then(yes,no) }; return q;
   }, async rpc(name,args) {
     rpcs.push({name,args});
+    if(name==='begin_legacy_ticket_refund'){
+      tables.legacy_ticket_refunds ||= [];
+      let row=tables.legacy_ticket_refunds.find(r=>r.ticket_id===args.p_ticket_id); const claimed=!row;
+      if(!row){row={ticket_id:args.p_ticket_id,payment_intent_id:args.p_payment_intent_id,amount_cents:args.p_amount_cents,
+        request_key:args.p_request_key,refund_id:null,created_at:new Date().toISOString()};tables.legacy_ticket_refunds.push(row);}
+      return {data:{ok:true,claimed,request_key:row.request_key,amount_cents:row.amount_cents,refund_id:row.refund_id,created_at:row.created_at},error:null};
+    }
+    if(name==='record_legacy_ticket_refund'){
+      const row=(tables.legacy_ticket_refunds||[]).find(r=>r.ticket_id===args.p_ticket_id);row.refund_id??=args.p_refund_id;
+      return {data:{ok:true},error:null};
+    }
     if(options.rpcError) return {data:null,error:options.rpcError};
     if(options.rpcResult) return {data:options.rpcResult,error:null};
     if(name==='cancel_free_ticket') {

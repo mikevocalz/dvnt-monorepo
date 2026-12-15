@@ -73,6 +73,8 @@ function checkout(rail, patch = {}, options = {}) {
       ops.push({ action: "rpc", name, args });
       if (name === "settlement_checkout_route") return {data:{ok:true,charge_model:"destination_charge"}};
       if (name === "lookup_settlement_checkout") return {data:{exists:false}};
+      if (name === "claim_legacy_checkout_attempt") return {data:{ok:true,state:"claimed",created_at:new Date().toISOString()}};
+      if (name === "complete_legacy_checkout_attempt") return {data:{ok:true}};
       if (name === "free_ticket_checkout_atomic") {
         if (options.raceOrder) { insertLost = true; return { data: { ok: true, idempotent: true, order: options.raceOrder, tickets: options.tickets }, error: null }; }
         issued.push(...args.p_ticket_rows);

@@ -8,6 +8,13 @@ on:
       - 'apps/mobile/supabase/functions/ticket-embed/**'
       - 'apps/mobile/supabase/functions/door-sell/**'
       - 'apps/mobile/supabase/functions/ticket-upgrade/**'
+      - 'apps/mobile/supabase/functions/ticket-checkout/**'
+      - 'apps/mobile/supabase/functions/guest-checkout/**'
+      - 'apps/mobile/supabase/functions/create-payment-intent/**'
+      - 'apps/mobile/supabase/functions/organizer-refund/**'
+      - 'apps/mobile/supabase/functions/ticket-refund/**'
+      - 'apps/mobile/supabase/functions/_shared/legacy-*'
+      - 'apps/mobile/supabase/migrations/*legacy_checkout*.sql'
       - 'apps/mobile/supabase/functions/_shared/checkout-recovery*'
       - 'apps/mobile/supabase/functions/_shared/checkout-replacement*'
       - 'apps/mobile/supabase/functions/checkout-recovery/**'
@@ -71,6 +78,7 @@ jobs:
           node --test --test-concurrency=1 scripts/test-settlement-*.cjs scripts/test-promoter-first-budget.cjs
           node --test --test-concurrency=1 apps/mobile/supabase/functions/_shared/payout-readiness*.test.cjs apps/mobile/supabase/functions/_shared/settlement-readiness.test.cjs apps/mobile/supabase/functions/db-health/payout-readiness.test.cjs apps/mobile/supabase/functions/promoter-self/index.test.cjs
           node --test --test-concurrency=1 apps/mobile/supabase/functions/ticket-embed/index.test.cjs apps/mobile/supabase/functions/_shared/door-sell-idempotency.test.cjs
+          node --test --test-concurrency=1 apps/mobile/supabase/functions/_shared/legacy-checkout-idempotency.test.cjs apps/mobile/supabase/functions/organizer-refund/per-ticket.test.cjs apps/mobile/supabase/functions/ticket-upgrade/idempotency-key.test.cjs apps/mobile/supabase/functions/ticket-refund/index.test.cjs apps/mobile/supabase/functions/_shared/organizer-refund-free-guard.test.cjs
           node scripts/test-promoter-payout-ui.cjs
           node --test scripts/verify-issuance-invariants.test.cjs
           node scripts/verify-issuance-invariants.mjs
