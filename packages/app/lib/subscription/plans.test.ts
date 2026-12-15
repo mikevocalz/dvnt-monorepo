@@ -88,24 +88,20 @@ test("PLAN_FAMILY is derived from PLANS.family for every plan", () => {
 test("PLAN_CAPS is derived from PLANS.entitlements for every plan", () => {
   for (const plan of Object.values(PLANS)) {
     assert.deepEqual(PLAN_CAPS[plan.key], {
-      maxParticipants: plan.entitlements.maxParticipants,
       monthlyHostSessions: plan.entitlements.monthlyHostSessions,
       sessionMinutes: plan.entitlements.sessionMinutes,
     });
   }
   // Spot-check the values server mirrors hardcode today.
   assert.deepEqual(PLAN_CAPS.free, {
-    maxParticipants: 5,
     monthlyHostSessions: null,
     sessionMinutes: 5,
   });
   assert.deepEqual(PLAN_CAPS.dvnt_core, {
-    maxParticipants: 10,
     monthlyHostSessions: 3,
     sessionMinutes: null,
   });
   assert.deepEqual(PLAN_CAPS.dvnt_founders_circle, {
-    maxParticipants: 50,
     monthlyHostSessions: null,
     sessionMinutes: null,
   });
