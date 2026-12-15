@@ -10,7 +10,7 @@
  * requirements: once their existing age-access rules admit them, photo + first
  * post are still mandatory.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { checkAdultBirthDate } from "../_shared/age-policy.ts";
 import { determineNewMemberStep } from "../_shared/new-member-onboarding.ts";

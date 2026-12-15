@@ -12,7 +12,8 @@ import {
   Pressable,
   ActivityIndicator,
 } from "react-native";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
@@ -32,15 +33,7 @@ const SUPABASE_URL =
     : "https://npfjanxturvmjyevoyfo.supabase.co";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { Platform } from "react-native";
-
-interface TestResult {
-  name: string;
-  status: "pending" | "running" | "pass" | "fail";
-  statusCode?: number;
-  hasAuth?: boolean;
-  error?: string;
-  responsePreview?: string;
-}
+import { debugStore, type TestResult } from "../../stores/debug-store";
 
 async function getAuthToken(): Promise<string | null> {
   try {
@@ -62,9 +55,11 @@ function DebugScreenContent() {
   const { colors } = useColorScheme();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
-  const [isRunning, setIsRunning] = useState(false);
-  const [apiBase, setApiBase] = useState("");
-  const [results, setResults] = useState<TestResult[]>([]);
+  const ui = debugStore.useCreate();
+  const isRunning = useStore(ui, (s) => s.isRunning);
+  const apiBase = useStore(ui, (s) => s.apiBase);
+  const results = useStore(ui, (s) => s.results);
+  const { setIsRunning, setApiBase, setResults } = ui.getState();
 
   // Gate debug screen to development only
   useEffect(() => {

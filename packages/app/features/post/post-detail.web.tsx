@@ -45,7 +45,7 @@ import {
   usePostDetailUIStore,
   useLikesSheet,
 } from "@dvnt/app/lib/stores/post-detail-ui-store";
-import { WebCommentComposer } from "@dvnt/app/features/comments/ui/comment-composer.web";
+import { WebCommentComposer } from "@dvnt/app/features/comments/comment-composer.web";
 import { ThreadedComment } from "@dvnt/app/features/comments";
 import { Lightbox } from "@dvnt/app/components/lightbox.web";
 import { Dialog, Drawer } from "@dvnt/ui";

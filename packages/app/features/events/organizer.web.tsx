@@ -575,6 +575,17 @@ export function EventOrganizerScreen() {
             </p>
           ) : null}
 
+          {isOwner ? (
+            <button
+              type="button"
+              onClick={() => router.push("/settings/host-payments")}
+              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3 text-left hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              <span className="font-semibold">Finance</span>
+              <span className="text-xs text-white/70">Business payouts and disputes</span>
+            </button>
+          ) : null}
+
           {/* Sub-tool nav: Analytics + Promo Codes */}
           <div className="flex gap-2">
             {mayAdminister && <button

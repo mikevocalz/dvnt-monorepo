@@ -1,10 +1,14 @@
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
+import { feeRateLabel } from "@dvnt/app/lib/stripe/fee-calculator";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
-import { useEffect, useCallback, useMemo, useState, useRef } from "react";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { eventCreateStore } from "../../../stores/event-create-store";
 import * as Haptics from "expo-haptics";
 import { DVNTAnimatedVideoView } from "@dvnt/app/components/media/DVNTAnimatedVideoView";
 import {
@@ -56,7 +60,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
 import { useColorScheme, useMediaPicker } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
+import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
 import { resolveEventContentRating } from "@dvnt/app/lib/events/event-spicy";
 import {
@@ -200,14 +204,16 @@ function CreateEventScreenContent() {
   const showToast = useUIStore((s) => s.showToast);
   // Transient UI state: which tier currently has its "Sale starts" picker
   // open. Kept outside the draft store because it's not persisted.
-  const [openSalePickerTierId, setOpenSalePickerTierId] = useState<
-    string | null
-  >(null);
+  const createUI = eventCreateStore.useCreate();
+  const openSalePickerTierId = useStore(
+    createUI,
+    (s) => s.openSalePickerTierId,
+  );
   // Same pattern for the early-bird schedule rows: `${tierId}:${rowIndex}`
   // of the row whose "from" DateTimePicker is currently open.
-  const [openScheduleRowKey, setOpenScheduleRowKey] = useState<string | null>(
-    null,
-  );
+  const openScheduleRowKey = useStore(createUI, (s) => s.openScheduleRowKey);
+  const { setOpenSalePickerTierId, setOpenScheduleRowKey } =
+    createUI.getState();
   const {
     uploadMultiple,
     isUploading: isUploadingMedia,
@@ -2364,7 +2370,7 @@ function CreateEventScreenContent() {
                     Enable Paid Ticketing
                   </Text>
                   <Text className="text-xs text-muted-foreground mt-0.5">
-                    Sell tickets via Stripe (2.5% + $1/ticket buyer fee)
+                    {`Sell tickets via Stripe (${feeRateLabel()} buyer fee)`}
                   </Text>
                 </View>
                 <Switch
@@ -3260,7 +3266,7 @@ function CreateEventScreenContent() {
                   Buyer service fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="h-px bg-border my-1" />
@@ -3269,7 +3275,7 @@ function CreateEventScreenContent() {
                   Organizer platform fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="flex-row justify-between">
@@ -3303,9 +3309,7 @@ function CreateEventScreenContent() {
                 Payout Schedule
               </Text>
               <Text className="text-sm text-muted-foreground leading-5">
-                Payouts are released 2 business days after your event ends and
-                are subject to Stripe Connect's standard disbursement schedule.
-                Disputes or chargebacks will place payouts on hold.
+                {ORGANIZER_PAYOUT_GUIDANCE} {ORGANIZER_PAYOUT_HISTORY_HINT}
               </Text>
             </View>
 

@@ -14,8 +14,10 @@ import { UserAvatar } from "@dvnt/app/components/ui/avatar";
 import { useFollow } from "@dvnt/app/lib/hooks/use-follow";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { Motion } from "@legendapp/motion";
-import { memo, useCallback, useState, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import { Skeleton } from "@dvnt/app/components/ui/skeleton";
+import { followListStore } from "../../../stores/follow-list-store";
 import { resolveFollowControl, type FollowMutationAction } from "@dvnt/app/lib/profile/follow-relationship";
 
 interface FollowerUser {
@@ -181,8 +183,10 @@ function FollowersScreenContent() {
   const { mutate: followMutate, isPending: isFollowPending, variables: followVars } = useFollow();
 
   // Search state
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const ui = followListStore.useCreate();
+  const searchQuery = useStore(ui, (s) => s.searchQuery);
+  const isRefreshing = useStore(ui, (s) => s.isRefreshing);
+  const { setSearchQuery, setIsRefreshing } = ui.getState();
 
   // Fetch followers list with infinite query for pagination
   const {

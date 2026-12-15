@@ -67,6 +67,10 @@ export function assessPromoter(snapshot, scope, now = Date.now()) {
  * guessed holidays, release timestamps, schedule activation or historical backfill.
  */
 export function previewTwoBusinessDays(localEndDate, calendar) {
+  return previewBusinessDays(localEndDate, calendar, 2);
+}
+
+function previewBusinessDays(localEndDate, calendar, businessDays) {
   const parse = value => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const d = new Date(`${value}T12:00:00Z`);
@@ -85,7 +89,7 @@ export function previewTwoBusinessDays(localEndDate, calendar) {
     const next = date.toISOString().slice(0, 10);
     if (next > calendar.through) throw new Error('calendar coverage exhausted');
     if (![0, 6].includes(date.getUTCDay()) && !calendar.holidays.includes(next)) days++;
-    if (days === 2) return { policy: 'two_business_days', localReleaseDate: next,
+    if (days === businessDays) return { policy: businessDays === 3 ? 'three_business_days' : 'two_business_days', localReleaseDate: next,
       timeZone: calendar.timeZone, executionAllowed: false, historicalAutoRelease: false };
   }
   throw new Error('calendar coverage exhausted');
@@ -97,6 +101,11 @@ export function previewTwoBusinessDays(localEndDate, calendar) {
  * the UTC date, start time, current venue offset, or a guessed end time.
  */
 export function evaluateFuturePromoterSchedule(event, policy, now) {
+  return evaluateFuturePayoutSchedule(event, policy, now, 2);
+}
+
+// The existing promoter policy is not silently changed by an organizer policy.
+export function evaluateFuturePayoutSchedule(event, policy, now, businessDays) {
   const result = { status: 'blocked', blocker: null, localEndDate: null,
     localReleaseDate: null, timeZone: null, executionAllowed: false };
   const block = reason => ({ ...result, blocker: reason });
@@ -108,7 +117,9 @@ export function evaluateFuturePromoterSchedule(event, policy, now) {
     return Date.parse(value);
   };
   const cutover = parseInstant(policy?.effectiveAt);
-  if (!Number.isFinite(now) || !Number.isFinite(cutover)) return block('schedule_policy_not_configured');
+  if (!Number.isFinite(now) || !Number.isFinite(cutover) || ![2, 3].includes(businessDays)) {
+    return block('schedule_policy_not_configured');
+  }
   if (!Number.isSafeInteger(event?.id) || event.id < 1) return block('event_required');
   if (event.status !== 'active' || event.payoutStatus !== 'pending') return block('event_not_pending');
   if (event.disputesClear !== true) return block('dispute_review_required');
@@ -129,7 +140,7 @@ export function evaluateFuturePromoterSchedule(event, policy, now) {
       return [parts.year.padStart(4, '0'), parts.month, parts.day].join('-');
     };
     const localEndDate = localDate(ends);
-    const release = previewTwoBusinessDays(localEndDate, policy.calendar);
+    const release = previewBusinessDays(localEndDate, policy.calendar, businessDays);
     return { status: now >= ends && localDate(now) >= release.localReleaseDate ? 'due_for_checks' : 'scheduled',
       blocker: null, localEndDate, localReleaseDate: release.localReleaseDate,
       timeZone: event.timeZone, executionAllowed: false };

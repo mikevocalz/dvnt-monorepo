@@ -15,7 +15,7 @@
  *     used to render an empty earnings dashboard with `ok: true`, and a failed
  *     creator lookup produced a spurious "Creator enrollment required" 403.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import {

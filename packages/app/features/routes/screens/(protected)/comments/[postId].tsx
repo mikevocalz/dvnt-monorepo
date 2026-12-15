@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useSafeHeader } from "@dvnt/app/lib/hooks/use-safe-header";
 import type { Comment } from "@dvnt/app/lib/types";
+import { commentsStore } from "../../../stores/comments-store";
 
 function mapCommentTree(comment: Comment): CommentData {
   return {
@@ -71,12 +73,6 @@ function collectCommenters(
   return collected;
 }
 
-type ReplyTarget = {
-  structuralParentId: string;
-  replyToCommentId: string;
-  username: string;
-};
-
 function CommentsScreenContent() {
   const { postId, commentId } = useLocalSearchParams<{
     postId: string;
@@ -89,9 +85,11 @@ function CommentsScreenContent() {
   const redirectedReplyRef = useRef(false);
   const listRef = useRef<LegendListRef>(null);
 
-  const [commentText, setCommentText] = useState("");
-  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
-  const [cursorPos, setCursorPos] = useState(0);
+  const ui = commentsStore.useCreate();
+  const commentText = useStore(ui, (s) => s.commentText);
+  const replyTarget = useStore(ui, (s) => s.replyTarget);
+  const cursorPos = useStore(ui, (s) => s.cursorPos);
+  const { setCommentText, setReplyTarget, setCursorPos } = ui.getState();
 
   const { data: comments = [], isLoading } = useComments(postId || "", 50);
   const createComment = useCreateComment();

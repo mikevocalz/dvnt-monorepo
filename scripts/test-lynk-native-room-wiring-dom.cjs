@@ -78,7 +78,7 @@ const FAKES = {
   '@dvnt/app/lib/hooks/use-verified-gate': `const gate = (_reason, run) => { run(); return true; }; export const useVerifiedGate = () => gate;`,
   '@dvnt/app/lib/stores/deep-link-store': `export const useDeepLinkStore = { getState: () => ({ pendingLink: null, setPendingLink() {} }) };`,
   '@dvnt/app/features/sneaky-lynk/api/room-entry-identity': `export const getRoomEntryIdentity = async () => ({ kind: 'choice' });`,
-  '@dvnt/app/lib/subscription/use-entitlements': `export const useEntitlements = () => ({ entitlements: { planKey: 'free', sessionMinutes: 5, maxParticipants: 5 }, isLoading: false, isError: false, refetch() {} });`,
+  '@dvnt/app/lib/subscription/use-entitlements': `export const useEntitlements = () => ({ entitlements: { planKey: 'free', sessionMinutes: 5 }, isLoading: false, isError: false, refetch() {} });`,
   '@dvnt/app/lib/branding/lynk-branding': `export const getLynkDisplayName = () => 'Sneaky Lynk';`,
   '@dvnt/app/components/layout/screen-shell': `export const DETAIL_HEADER_ROW = 56;`,
   '@dvnt/app/components/error-boundary': `export const ErrorBoundary = ({ children }) => children;`,
@@ -163,7 +163,7 @@ const stubModule = (name) => `
     entryPoints: [ROUTE], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
     tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } }, logLevel: 'silent',
     plugins: [{ name: 'native-room-boundaries', setup(build) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime|react-dom.*)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|react-dom.*|zustand)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === 'entry-point' || args.path.startsWith('.')) return undefined;
         if (Object.hasOwn(FAKES, args.path)) return { path: args.path, namespace: 'fake' };

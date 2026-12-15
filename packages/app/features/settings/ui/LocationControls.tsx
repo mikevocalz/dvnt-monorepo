@@ -1,4 +1,4 @@
-import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/ui/map-sharing-prompt";
+import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/map-sharing-prompt";
 import { useEffect, useRef } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { createLocationControlsStore, type LocationControlsState } from "../stores/location-controls-store";

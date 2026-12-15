@@ -239,6 +239,10 @@ const BUILTIN_HOOKS = new Set([
   "useSharedValue", "useAnimatedStyle", "useDerivedValue", "useAnimatedScrollHandler",
   "useAnimatedRef", "useScrollViewOffset", "useAnimatedReaction", "useFrameCallback",
   "useHeaderHeight", "useBottomTabBarHeight", "useLink", "useParams",
+  // Screen-local Zustand state (features/routes/stores/scoped-store.ts), the
+  // replacement for useState/useReducer above: zustand's useStore reader and
+  // the per-instance store hooks.
+  "useStore", "useCreate", "useScoped", "useScopedApi",
 ]);
 
 const IGNORE_DIRS = new Set(["node_modules", ".claude", ".expo", "dist", "build"]);

@@ -5,7 +5,8 @@
  * States: loading, empty, error, offline.
  */
 
-import { useEffect, useCallback, useState, useLayoutEffect } from "react";
+import { useEffect, useCallback, useLayoutEffect } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -33,6 +34,7 @@ import { paymentMethodsApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useStripeSafe as useStripe } from "@dvnt/app/lib/safe-native-modules";
 import type { PaymentMethod } from "@dvnt/app/lib/types/payments";
+import { paymentMethodsStore } from "../../stores/payment-methods-store";
 
 const BRAND_COLORS: Record<string, string> = {
   visa: "#1A1F71",
@@ -54,7 +56,9 @@ export default function PaymentMethodsScreen() {
   const showToast = useUIStore((s) => s.showToast);
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const navigation = useNavigation();
-  const [isAdding, setIsAdding] = useState(false);
+  const ui = paymentMethodsStore.useCreate();
+  const isAdding = useStore(ui, (s) => s.isAdding);
+  const { setIsAdding } = ui.getState();
 
   const {
     methods,

@@ -8,7 +8,7 @@
  *
  * Edge isolates die fast: every capture path flushes (2s cap) before return.
  */
-import * as Sentry from "npm:@sentry/deno@10";
+import * as Sentry from "npm:@sentry/deno@10.78.0";
 
 const SENTRY_DSN =
   Deno.env.get("SENTRY_DSN") ||

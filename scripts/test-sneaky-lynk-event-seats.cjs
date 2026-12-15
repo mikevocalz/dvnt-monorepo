@@ -7,14 +7,20 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PGlite } = require('@electric-sql/pglite');
 
-const { migration, WS5, SEAT_CAP, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
+const { migration, WS5, SEAT_CAP, FOLLOWUPS, SKIP_LOCKED, SKIP_LOCKED_BASELINE, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
 
 async function fixture() {
   const db = new PGlite();
   await db.exec(SCHEMA);
   for (const name of MIGRATIONS) await db.exec(migration(name));
-  // Re-applying the WS-5 and seat cap migrations must be harmless.
-  if (!BASELINE) for (const name of [WS5, SEAT_CAP]) await db.exec(migration(name));
+  // Re-applying the WS-5, seat cap and follow-up migrations, in order, must be harmless.
+  if (!BASELINE) {
+    // 20261215030000 adds a column to lynk_event_seat_overage; replaying the
+    // older file over it needs the view gone first, as a fresh database has.
+    await db.exec('DROP VIEW IF EXISTS public.lynk_event_seat_overage');
+    for (const name of [WS5, SEAT_CAP, ...(FOLLOWUPS_BASELINE ? [] : [FOLLOWUPS]),
+      ...(FOLLOWUPS_BASELINE || SKIP_LOCKED_BASELINE ? [] : [SKIP_LOCKED])]) await db.exec(migration(name));
+  }
   const q = (sql, args) => db.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0];
   const val = async (sql, args) => Object.values(await one(sql, args))[0];
@@ -428,4 +434,180 @@ test('the seat cap row is the only one and clients can read but never write it',
     await rejects(h.q('UPDATE lynk_room_config SET seat_cap=12'), /permission denied/);
     await h.q('RESET ROLE');
   }
+});
+
+// ── #355 review follow-ups (20261215001000) ─────────────────────────────────
+const followupTest = (name, fn) => test(name, async () => { if (BASELINE || FOLLOWUPS_BASELINE) return; await fn(); });
+
+followupTest('lynk_room_config.updated_at moves on every update', async () => {
+  const h = await fixture();
+  await h.q(`ALTER TABLE lynk_room_config DISABLE TRIGGER touch_lynk_room_config`);
+  await h.q(`UPDATE lynk_room_config SET updated_at = now() - interval '3 days'`);
+  await h.q(`ALTER TABLE lynk_room_config ENABLE TRIGGER touch_lynk_room_config`);
+  const stale = await h.val('SELECT updated_at FROM lynk_room_config');
+  await h.q('UPDATE lynk_room_config SET seat_cap = 50');
+  const touched = await h.val('SELECT updated_at FROM lynk_room_config');
+  assert.ok(touched > stale, 'a same-value write still stamps the row');
+  assert.ok(Date.now() - touched.getTime() < 60_000, 'stamped with the write time');
+  await h.q(`UPDATE lynk_room_config SET updated_at = now() - interval '1 day'`);
+  const written = await h.val('SELECT updated_at FROM lynk_room_config');
+  assert.ok(Date.now() - written.getTime() < 60_000, 'a caller cannot backdate it');
+});
+
+followupTest('lowering the cap to 12 trims unsold inventory and reports oversold events without touching sold tickets', async () => {
+  const h = await fixture();
+  // Open Sneaky Lynk events sold under the 50 cap.
+  const roomy = await h.event({ total: 40, sold: 5 }); // 35 unsold: trimmed to 11
+  const oversold = await h.event({ total: 30, sold: 20 }); // 20 sold > 11: reported
+  const cohost = await h.event({ total: 30, sold: 3 });
+  await h.q(`INSERT INTO event_co_organizers(event_id,user_id,role,accepted) VALUES ($1,'staff','admin',true)`, [cohost.id]);
+  const held = await h.event({ total: 20, sold: 8 });
+  await h.q(`INSERT INTO ticket_holds VALUES ($1,4,'active',now()+interval '10 minutes')`, [held.tier]);
+  const split = await h.event({ total: 20, sold: 2 });
+  await h.q(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,6,0)`, [split.id]);
+  const emptied = await h.event({ total: 11, sold: 11 });
+  const spare = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,5,1500) RETURNING id`, [emptied.id]);
+  const done = await h.event({ total: 40, sold: 30 });
+  await h.q(`UPDATE events SET status='cancelled', cancelled_at=now() WHERE id=$1`, [done.id]);
+  const past = await h.event({ total: 40, sold: 30, start: "now() - interval '5 hours'" });
+  await h.q(`UPDATE events SET end_date=now()-interval '2 hours' WHERE id=$1`, [past.id]);
+  const big = await h.one(`INSERT INTO video_rooms(max_participants) VALUES (40) RETURNING id`);
+  const call = await h.one(`INSERT INTO video_rooms(room_kind,max_participants) VALUES ('call',40) RETURNING id`);
+  const ticketsBefore = await h.val(`SELECT count(*)::int FROM tickets`);
+
+  assert.equal(await h.val('SELECT count(*)::int FROM lynk_event_seat_overage'), 0, 'nothing over at 50');
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+
+  assert.equal(await h.tierTotal(roomy.tier), 11, '49 guest seats became 11; unsold seats came off sale');
+  assert.equal(await h.tierTotal(oversold.tier), 20, 'only unsold inventory is trimmed: 20 sold stay');
+  assert.equal(await h.tierTotal(cohost.tier), 10, 'a co-host leaves 10 guest seats');
+  assert.equal(await h.tierTotal(held.tier), 12, '8 sold + 4 held stay; nothing else is left to trim');
+  assert.equal(await h.val(`SELECT sum(quantity_total)::int FROM ticket_types WHERE event_id=$1`, [split.id]), 11);
+  assert.deepEqual(await h.one('SELECT quantity_total, is_active FROM ticket_types WHERE id=$1', [spare.id]),
+    { quantity_total: 5, is_active: false }, 'a tier with nothing left on sale is switched off, never left at 0');
+  assert.equal(await h.val('SELECT open_ended::int FROM sneaky_lynk_projected_admissions($1)', [emptied.id]), 0);
+  assert.equal(await h.val('SELECT projected::int FROM sneaky_lynk_projected_admissions($1)', [emptied.id]), 11);
+  assert.equal(await h.tierTotal(done.tier), 40, 'a cancelled event is left alone');
+  assert.equal(await h.tierTotal(past.tier), 40, 'an event that is over is left alone');
+  assert.equal(await h.val(`SELECT count(*)::int FROM tickets`), ticketsBefore, 'no ticket was cancelled');
+  assert.equal(await h.val(`SELECT count(*)::int FROM tickets WHERE status <> 'active'`), 0);
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [big.id]), 12, 'open Lynk room held to the cap');
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [call.id]), 40, 'calls are not Lynk rooms');
+
+  const report = (await h.q(`SELECT event_id, guest_seats, sold_or_held::int, over_by::int
+    FROM lynk_event_seat_overage ORDER BY event_id`)).rows;
+  assert.deepEqual(report, [
+    { event_id: oversold.id, guest_seats: 11, sold_or_held: 20, over_by: 9 },
+    { event_id: held.id, guest_seats: 11, sold_or_held: 12, over_by: 1 },
+  ]);
+
+  // The function form the owner can call again: same events, nothing left to trim.
+  const again = (await h.q('SELECT event_id, trimmed, over_by, trim_error FROM reconcile_lynk_event_seats() ORDER BY event_id')).rows;
+  assert.deepEqual(again.map((r) => [r.event_id, Number(r.trimmed), Number(r.over_by), r.trim_error]),
+    [[oversold.id, 0, 9, null], [held.id, 0, 1, null]]);
+
+  // The report empties as the owner resolves it: the hold expires.
+  await h.q(`UPDATE ticket_holds SET expires_at=now()-interval '1 minute' WHERE ticket_type_id=$1`, [held.tier]);
+  assert.deepEqual((await h.q('SELECT event_id FROM lynk_event_seat_overage')).rows.map((r) => r.event_id), [oversold.id]);
+
+  // Raising the cap back never re-adds inventory on its own.
+  await h.q('UPDATE lynk_room_config SET seat_cap = 50');
+  assert.equal(await h.tierTotal(roomy.tier), 11);
+  assert.equal(await h.val('SELECT count(*)::int FROM lynk_event_seat_overage'), 0);
+});
+
+followupTest('an event a trigger refuses to trim is reported, and the cap change still lands for the rest', async () => {
+  const h = await fixture();
+  const stuck = await h.event({ total: 30, sold: 0 });
+  const fine = await h.event({ total: 30, sold: 0 });
+  await h.q(`CREATE FUNCTION refuse_stuck() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.event_id = ${stuck.id} THEN RAISE EXCEPTION 'tier locked for audit'; END IF; RETURN NEW; END $$`);
+  await h.q(`CREATE TRIGGER refuse_stuck BEFORE UPDATE ON ticket_types FOR EACH ROW EXECUTE FUNCTION refuse_stuck()`);
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  assert.equal(await h.val('SELECT lynk_room_seat_cap()'), 12);
+  assert.equal(await h.tierTotal(fine.tier), 11);
+  assert.equal(await h.tierTotal(stuck.tier), 30);
+  const rows = (await h.q('SELECT event_id, trim_error FROM reconcile_lynk_event_seats()')).rows;
+  assert.deepEqual(rows.map((r) => r.event_id), [stuck.id]);
+  assert.match(rows[0].trim_error, /tier locked for audit/);
+});
+
+followupTest('the reconciliation and its report are service_role only', async () => {
+  const h = await fixture();
+  for (const role of ['anon', 'authenticated']) {
+    assert.equal(await h.val(`SELECT has_table_privilege('${role}','public.lynk_event_seat_overage','select')`), false, role);
+    for (const fn of ['reconcile_lynk_event_seats()', 'sneaky_lynk_trim_unsold(integer,integer)',
+      'sync_lynk_plan_room_size()', 'sneaky_lynk_open_events()']) {
+      assert.equal(await h.val(`SELECT has_function_privilege('${role}','public.${fn}','execute')`), false, `${role} ${fn}`);
+    }
+  }
+  assert.equal(await h.val(`SELECT has_table_privilege('service_role','public.lynk_event_seat_overage','select')`), true);
+  assert.equal(await h.val(`SELECT has_function_privilege('service_role','public.reconcile_lynk_event_seats()','execute')`), true);
+  assert.equal(await h.val(`SELECT has_function_privilege('service_role','public.sneaky_lynk_trim_unsold(integer,integer)','execute')`), false,
+    'the trim runs only under the locks its definer callers take');
+});
+
+followupTest('plan rows describe the room cap, never a 5, 25 or 50 of their own, and prices stay put', async () => {
+  const h = await fixture();
+  await h.q(`CREATE TABLE sneaky_subscription_plans (id text PRIMARY KEY, name text, description text,
+    price_cents integer, max_participants integer)`);
+  await h.q(`INSERT INTO sneaky_subscription_plans VALUES
+    ('free','Free','Up to 5 participants, 5 min max per session',0,5),
+    ('host_25','Host 25','Up to 25 participants, unlimited duration',1500,25),
+    ('host_50','Host 50','Up to 50 participants, unlimited duration',2500,50)`);
+  await h.q('SELECT sync_lynk_plan_room_size()');
+  const rows = async () => (await h.q('SELECT id, description, price_cents, max_participants FROM sneaky_subscription_plans ORDER BY id')).rows;
+  assert.deepEqual(await rows(), [
+    { id: 'free', description: 'Up to 50 participants, 5 min max per session', price_cents: 0, max_participants: 50 },
+    { id: 'host_25', description: 'Up to 50 participants, unlimited duration', price_cents: 1500, max_participants: 50 },
+    { id: 'host_50', description: 'Up to 50 participants, unlimited duration', price_cents: 2500, max_participants: 50 },
+  ]);
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  assert.deepEqual((await rows()).map((r) => [r.max_participants, r.price_cents]), [[12, 0], [12, 1500], [12, 2500]]);
+  assert.match((await rows())[1].description, /^Up to 12 participants/);
+});
+
+followupTest('a free audio-only event with two tiers is trimmed at cap 12, not refused mid-way', async () => {
+  const h = await fixture();
+  const room = await h.one(`INSERT INTO video_rooms(has_video,max_participants) VALUES (false,50) RETURNING id, uuid`);
+  const ev = await h.one(`INSERT INTO events DEFAULT VALUES RETURNING id`);
+  const a = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,30,0) RETURNING id`, [ev.id]);
+  const b = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,19,0) RETURNING id`, [ev.id]);
+  await h.q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents)
+    SELECT $1,$2,'early-'||g,0 FROM generate_series(1,5) g`, [ev.id, a.id]);
+  await h.q(`UPDATE ticket_types SET quantity_sold=5 WHERE id=$1`, [a.id]);
+  await h.q(`UPDATE events SET location_type='virtual', lynk_room_id=$2 WHERE id=$1`, [ev.id, room.uuid]);
+  // Tier A is cut first (25 unsold) while B still holds 19: the per-row
+  // guest-seat sum would be 24 > 11 half-way through.
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  const rows = (await h.q('SELECT event_id, trimmed::int, over_by::int, trim_error FROM reconcile_lynk_event_seats() WHERE event_id=$1', [ev.id])).rows;
+  assert.deepEqual(rows, [], 'nothing left to trim or report after the cap change');
+  assert.equal(await h.tierTotal(a.id), 5, '5 sold stay, unsold seats came off sale');
+  assert.equal(await h.tierTotal(b.id), 6);
+  assert.equal(await h.val(`SELECT sum(quantity_total)::int FROM ticket_types WHERE event_id=$1 AND is_active`, [ev.id]), 11);
+  assert.equal(await h.val(`SELECT count(*)::int FROM lynk_event_seat_trims WHERE event_id=$1`, [ev.id]), 2);
+  // A raise on the audio event is still held to the guest seats.
+  await rejects(h.q(`UPDATE ticket_types SET quantity_total=7 WHERE id=$1`, [b.id]), /11 guest seats|up to 11 guests/);
+});
+
+followupTest('a paid event whose paid tiers were all trimmed off sale keeps a sized room', async () => {
+  const h = await fixture();
+  const e = await h.event({ total: 30, sold: 0 });
+  const free = await h.one(`INSERT INTO ticket_types(event_id,quantity_total,price_cents) VALUES ($1,11,0) RETURNING id`, [e.id]);
+  await h.q(`INSERT INTO tickets(event_id,ticket_type_id,user_id,purchase_amount_cents)
+    SELECT $1,$2,'rsvp-'||g,0 FROM generate_series(1,11) g`, [e.id, free.id]);
+  await h.q(`UPDATE ticket_types SET quantity_sold=11 WHERE id=$1`, [free.id]);
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 42);
+  // A host who switches a paid tier off by hand still turns the event free.
+  const manual = await h.event({ total: 20, sold: 0 });
+  await h.q(`UPDATE ticket_types SET is_active=false WHERE id=$1`, [manual.tier]);
+  assert.equal(await h.sized(manual.id), null);
+  await h.q('UPDATE lynk_room_config SET seat_cap = 12');
+  assert.equal(await h.val('SELECT is_active FROM ticket_types WHERE id=$1', [e.tier]), false, 'the paid tier had nothing sold');
+  assert.deepEqual(await h.one('SELECT seats, deactivated, seat_cap FROM lynk_event_seat_trims WHERE ticket_type_id=$1', [e.tier]),
+    { seats: 30, deactivated: true, seat_cap: 12 }, 'the trim is recorded for the owner');
+  assert.equal(await h.sized(e.id), 12, 'still a paid room: 11 tickets + the host');
+  assert.equal(await h.val('SELECT apply_paid_event_lynk_limits($1)', [e.id]), 12);
+  assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [e.room]), 12);
+  assert.equal(await h.val(`SELECT has_table_privilege('authenticated','public.lynk_event_seat_trims','select')`), false);
 });

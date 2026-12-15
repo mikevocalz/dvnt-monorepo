@@ -53,7 +53,7 @@ test('malformed media order and empty or oversized variants fail closed',async()
 });
 test('production HTTP handler defaults off, verifies viewer, rejects arbitrary URLs and never caches',async()=>{
  let handler,mode='',auth='member';const {db}=fixture();
- load('post-media-lease/index.ts',{'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>db},'../_shared/verify-session.ts':{verifySession:async()=>auth},'../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed:true})},'../_shared/post-media-lease.ts':delivery},{Deno:{env:{get:k=>k==='POST_MEDIA_DELIVERY_MODE'?mode:k==='BUNNY_PULLZONE_BASE_URL'?config.baseUrl:k==='BUNNY_TOKEN_AUTH_KEY'?config.tokenKey:'stub'},serve:h=>handler=h}});
+ load('post-media-lease/index.ts',{'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>db},'../_shared/verify-session.ts':{verifySession:async()=>auth},'../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed:true})},'../_shared/post-media-lease.ts':delivery},{Deno:{env:{get:k=>k==='POST_MEDIA_DELIVERY_MODE'?mode:k==='BUNNY_PULLZONE_BASE_URL'?config.baseUrl:k==='BUNNY_TOKEN_AUTH_KEY'?config.tokenKey:'stub'},serve:h=>handler=h}});
  const req=(body={postId:9})=>handler(new Request('https://edge.test',{method:'POST',body:JSON.stringify(body)}));
  assert.equal((await req()).status,503);mode='bunny-hs256';
  assert.equal((await req({postId:9,url:source})).status,400);

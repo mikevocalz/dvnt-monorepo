@@ -77,7 +77,7 @@ const layoutFakes = {
   'packages/app/lib/auth/hydrate-auth-profile': `export const hydrateAuthProfile=(profile)=>profile;`,
   'packages/app/lib/stores/onboarding-v2-store': `export const useOnboardingV2Store={getState:()=>({steps:{welcome:'done'}})};`,
 };
-const layoutReal = (key) => key.startsWith('packages/app/lib/deep-linking/') || [
+const layoutReal = (key) => key.startsWith('packages/app/lib/deep-linking/') || key.startsWith('packages/app/features/routes/stores/') || [
   'packages/app/lib/stores/deep-link-store', 'packages/app/features/sneaky-lynk/room-links', 'packages/app/lib/branding/lynk-branding',
   'packages/app/features/routes/screens/_layout', 'packages/app/features/routes/screens/(protected)/_layout', 'packages/app/features/routes/screens/(auth)/login',
 ].includes(key);

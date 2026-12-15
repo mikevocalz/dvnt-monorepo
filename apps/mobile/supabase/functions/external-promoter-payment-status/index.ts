@@ -1,5 +1,5 @@
 /** Actor-owned external status only; no provider receipt or reference is exposed. */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { verifyExternalPaymentSession, readExternalPaymentBody } from "../_shared/external-payment-session.ts";
 Deno.serve(async (req: Request) => {

@@ -16,7 +16,8 @@ import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/
  */
 
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import React, { useEffect, useCallback, useMemo, useState } from "react";
+import React, { useEffect, useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -56,9 +57,12 @@ import { useCompCancelStore } from "@dvnt/app/lib/stores/comp-cancel-store";
 import { CompTicketsModal } from "@dvnt/app/features/events";
 import { RefundConfirmModal } from "@dvnt/app/features/events";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import {
+  eventAttendeesStore,
+  type AttendeesStatusFilter,
+} from "../../../../stores/event-attendees-store";
 
-type StatusFilter =
-  "all" | "active" | "scanned" | "refunded" | "transfer_pending" | "void";
+type StatusFilter = AttendeesStatusFilter;
 
 const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -116,8 +120,25 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
   const eventId = parseInt(id || "0", 10);
   const router = useRouter();
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [searchInput, setSearchInput] = useState("");
+  const attendeesUI = eventAttendeesStore.useCreate();
+  const statusFilter = useStore(attendeesUI, (s) => s.statusFilter);
+  const searchInput = useStore(attendeesUI, (s) => s.searchInput);
+  const exporting = useStore(attendeesUI, (s) => s.exporting);
+  const broadcastOpen = useStore(attendeesUI, (s) => s.broadcastOpen);
+  const compOpen = useStore(attendeesUI, (s) => s.compOpen);
+  const refundOpen = useStore(attendeesUI, (s) => s.refundOpen);
+  const selecting = useStore(attendeesUI, (s) => s.selecting);
+  const selected = useStore(attendeesUI, (s) => s.selected);
+  const {
+    setStatusFilter,
+    setSearchInput,
+    setExporting,
+    setBroadcastOpen,
+    setCompOpen,
+    setRefundOpen,
+    setSelecting,
+    setSelected,
+  } = attendeesUI.getState();
   // Debounce 200ms so each keystroke doesn't hit the edge fn
   const [searchDebounced] = useDebouncedValue(searchInput, { wait: 200 });
 
@@ -153,12 +174,6 @@ function ScopedAttendees({ accountKey }: { accountKey: string }) {
   const canBroadcast = role === "owner" || role === "admin";
   const canComp = role === "owner" || role === "admin";
   const canRefund = role === "owner";
-  const [exporting, setExporting] = useState(false);
-  const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [compOpen, setCompOpen] = useState(false);
-  const [refundOpen, setRefundOpen] = useState(false);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   useEffect(() => { setSelected(new Set()); setSelecting(false); setRefundOpen(false); }, [searchInput, statusFilter]);
   const showToast = useUIStore((s) => s.showToast);
   const queryClient = useQueryClient();

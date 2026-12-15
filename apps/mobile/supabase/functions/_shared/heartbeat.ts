@@ -11,7 +11,7 @@
  * client), and every path is swallow-on-failure — a heartbeat write, or the
  * skip-if-running lock, must NEVER break the money path it measures.
  */
-import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 let _client: SupabaseClient | null = null;
 function serviceClient(): SupabaseClient {

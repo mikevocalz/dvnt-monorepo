@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
 import { useIsFocused } from "@react-navigation/native";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { View, Text, Pressable, Linking } from "react-native";
@@ -18,14 +19,15 @@ import {
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { getSession, submitPasswordReset } from "@dvnt/app/lib/auth-client";
 import { AppTrace, getErrorMessage } from "@dvnt/app/lib/diagnostics/app-trace";
+import { resetPasswordStore } from "../../stores/reset-password-store";
 
 const SUPPORT_EMAIL = "DeviantEventsDC@gmail.com";
 
-type ResetStatus = "checking" | "ready" | "success" | "invalid";
-
 export default function ResetPasswordScreen() {
-  const [status, setStatus] = useState<ResetStatus>("checking");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const ui = resetPasswordStore.useCreate();
+  const status = useStore(ui, (s) => s.status);
+  const isSubmitting = useStore(ui, (s) => s.isSubmitting);
+  const { setStatus, setIsSubmitting } = ui.getState();
   const params = useGlobalSearchParams<{ token?: string; error?: string }>();
   const { colors } = useColorScheme();
   const isFocused = useIsFocused();
