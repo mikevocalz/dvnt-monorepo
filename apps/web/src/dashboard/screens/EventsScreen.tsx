@@ -1,5 +1,7 @@
 // src/dashboard/screens/EventsScreen.tsx — real app events with flyer thumbnails.
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createListScreenStore } from '../lib/screen-stores'
 import { useEvents, useDebouncedSearch } from '../lib/hooks'
 import { useRole } from '../lib/role'
 import { Pager } from '../widgets'
@@ -8,9 +10,11 @@ const STATUS_C: Record<string, string> = { published: '#86efac', cancelled: '#fc
 
 export function EventsScreen({ onEdit }: { onEdit?: (id: string) => void }) {
   const { canEditEvents } = useRole()
-  const [search, setSearch] = useState('')
+  const list = useMemo(() => createListScreenStore(), [])
+  const search = useStore(list, (s) => s.search)
+  const page = useStore(list, (s) => s.page)
+  const { setSearch, setPage } = list.getState()
   const debounced = useDebouncedSearch(search, 300)
-  const [page, setPage] = useState(1)
   const { data, isLoading } = useEvents({ search: debounced || undefined, page, limit: 50 })
   const rows = data?.docs ?? []
 
@@ -18,7 +22,7 @@ export function EventsScreen({ onEdit }: { onEdit?: (id: string) => void }) {
     <section>
       <div className="dv-headrow">
         <h1 className="dv-h1">Events</h1>
-        <input className="dv-search" placeholder="Search title" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+        <input className="dv-search" placeholder="Search title" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="dv-card">
         <table className="dv-table">

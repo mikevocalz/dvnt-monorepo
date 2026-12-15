@@ -1,5 +1,6 @@
 // src/dashboard/widgets.tsx — small HTML widgets shared by the screens.
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { createStore, useStore } from 'zustand'
 import { useSetStatus, useVerifyMember } from './lib/hooks'
 import { useRole } from './lib/role'
 import { STATUS_COLOR } from './theme/tokens'
@@ -35,8 +36,11 @@ export function Pager({ page, totalPages, total, onPage }: { page: number; total
 
 // One PATCH; server hooks fan out ban_list + audit + session revoke.
 export function ModerationMenu({ member }: { member: any }) {
-  const [open, setOpen] = useState(false)
-  const [reason, setReason] = useState('')
+  const menu = useMemo(() => createStore<{ open: boolean; reason: string }>()(() => ({ open: false, reason: '' })), [])
+  const open = useStore(menu, (s) => s.open)
+  const reason = useStore(menu, (s) => s.reason)
+  const setOpen = (next: boolean) => menu.setState({ open: next })
+  const setReason = (next: string) => menu.setState({ reason: next })
   const setStatus = useSetStatus()
   const verify = useVerifyMember()
   const { canModerate, isAdminPlus } = useRole()
@@ -57,7 +61,7 @@ export function ModerationMenu({ member }: { member: any }) {
 
   return (
     <div style={{ position: 'relative' }}>
-      <button className="dv-btn" onClick={() => setOpen((o) => !o)}>Action ▾</button>
+      <button className="dv-btn" onClick={() => menu.setState((s) => ({ open: !s.open }))}>Action ▾</button>
       {open && (
         <div className="dv-menu">
           {/* Manual verify — confirm a user stuck in onboarding. Admin+ only. */}

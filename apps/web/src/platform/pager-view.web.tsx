@@ -1,6 +1,7 @@
 'use client';
 
-import React, { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
+import React, { forwardRef, useImperativeHandle, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { View } from 'react-native';
 
 type PagerViewProps = {
@@ -15,7 +16,10 @@ const PagerView = forwardRef(function PagerView(
   ref,
 ) {
   const pages = useMemo(() => React.Children.toArray(children), [children]);
-  const [page, setPage] = useState(initialPage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- initialPage seeds the pager once per mount
+  const pager = useMemo(() => createStore<{ page: number }>()(() => ({ page: initialPage })), []);
+  const page = useStore(pager, (s) => s.page);
+  const setPage = (position: number) => pager.setState({ page: position });
 
   useImperativeHandle(ref, () => ({
     setPage: (position: number) => {

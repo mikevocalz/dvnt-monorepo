@@ -1,15 +1,19 @@
 // src/dashboard/screens/ReportsScreen.tsx — block / harassment / comment reports.
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createListScreenStore } from '../lib/screen-stores'
 import { useReports, useResolveReport, useRemoveComment, useDebouncedSearch } from '../lib/hooks'
 import { Pager } from '../widgets'
 
 const STATES = ['open', 'resolved', 'dismissed', 'all']
 
 export function ReportsScreen() {
-  const [search, setSearch] = useState('')
+  const list = useMemo(() => createListScreenStore('open'), [])
+  const search = useStore(list, (s) => s.search)
+  const status = useStore(list, (s) => s.status)
+  const page = useStore(list, (s) => s.page)
+  const { setSearch, setStatus, setPage } = list.getState()
   const debounced = useDebouncedSearch(search, 300)
-  const [status, setStatus] = useState('open')
-  const [page, setPage] = useState(1)
   const { data, isLoading } = useReports({ search: debounced || undefined, status: status === 'all' ? undefined : status, page, limit: 50, sort: '-createdAt' })
   const resolve = useResolveReport()
   const removeComment = useRemoveComment()
@@ -19,11 +23,11 @@ export function ReportsScreen() {
     <section>
       <div className="dv-headrow">
         <h1 className="dv-h1">Reports</h1>
-        <input className="dv-search" placeholder="Search reason" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+        <input className="dv-search" placeholder="Search reason" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="dv-filters">
         {STATES.map((s) => (
-          <button key={s} className={`dv-filter${status === s ? ' is-active' : ''}`} onClick={() => { setStatus(s); setPage(1) }}>{s}</button>
+          <button key={s} className={`dv-filter${status === s ? ' is-active' : ''}`} onClick={() => setStatus(s)}>{s}</button>
         ))}
       </div>
       <div className="dv-card">

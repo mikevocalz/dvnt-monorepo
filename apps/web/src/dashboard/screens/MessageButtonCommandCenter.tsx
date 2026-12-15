@@ -6,34 +6,33 @@
  * and links to Sentry issues/replays.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { useStore } from 'zustand';
+import { createMetricsScreenStore, type Period } from '../lib/screen-stores';
 import { fetchMessageButtonMetrics } from '../lib/sentry-api';
 import type { MessageButtonMetrics, IssueSummary } from '@dvnt/observability/dashboard';
 
-type Period = '24h' | '7d' | '30d';
-
 export function MessageButtonCommandCenter() {
-  const [period, setPeriod] = useState<Period>('7d');
-  const [metrics, setMetrics] = useState<MessageButtonMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const screen = useMemo(() => createMetricsScreenStore<MessageButtonMetrics | null>(null), []);
+  const period = useStore(screen, (s) => s.period);
+  const metrics = useStore(screen, (s) => s.data);
+  const loading = useStore(screen, (s) => s.loading);
+  const error = useStore(screen, (s) => s.error);
+  const { setPeriod } = screen.getState();
+
+  const loadData = useCallback(async () => {
+    const { start, succeed, fail } = screen.getState();
+    start();
+    try {
+      succeed(await fetchMessageButtonMetrics(period));
+    } catch (err: any) {
+      fail(err?.message ?? 'Failed to load message button metrics');
+    }
+  }, [period, screen]);
 
   useEffect(() => {
     loadData();
-  }, [period]);
-
-  async function loadData() {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchMessageButtonMetrics(period);
-      setMetrics(data);
-    } catch (err: any) {
-      setError(err?.message ?? 'Failed to load message button metrics');
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, [loadData]);
 
   if (error) {
     return (

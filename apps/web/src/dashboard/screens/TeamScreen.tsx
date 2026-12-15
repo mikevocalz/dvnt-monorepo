@@ -2,7 +2,8 @@
 // super_admin only. Pick an app user from a searchable dropdown (name + avatar),
 // choose a role, grant it. They sign into the console with their existing app
 // password (copied server-side). Below: the current console team, editable.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { createStore, useStore } from 'zustand'
 import { useMembers, useDebouncedSearch, useAdmins, useGrantRole, useSetAdminRole, useRevokeAdmin } from '../lib/hooks'
 import type { Role } from '../lib/payload'
 import { Avatar } from '../widgets'
@@ -15,9 +16,21 @@ const ROLE_OPTIONS: [Role, string][] = [
 const roleLabel = (r: string) => ROLE_OPTIONS.find(([v]) => v === r)?.[1] ?? r
 
 export function TeamScreen() {
-  const [picked, setPicked] = useState<any | null>(null)
-  const [role, setRole] = useState<Role>('moderator')
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const form = useMemo(
+    () =>
+      createStore<{ picked: any | null; role: Role; msg: { kind: 'ok' | 'err'; text: string } | null }>()(() => ({
+        picked: null,
+        role: 'moderator',
+        msg: null,
+      })),
+    [],
+  )
+  const picked = useStore(form, (s) => s.picked)
+  const role = useStore(form, (s) => s.role)
+  const msg = useStore(form, (s) => s.msg)
+  const setPicked = (next: any | null) => form.setState({ picked: next })
+  const setRole = (next: Role) => form.setState({ role: next })
+  const setMsg = (next: { kind: 'ok' | 'err'; text: string } | null) => form.setState({ msg: next })
   const grant = useGrantRole()
   const { data: admins } = useAdmins()
 
@@ -121,17 +134,20 @@ function AdminRow({ admin }: { admin: any }) {
 
 // Searchable app-user combobox: name + avatar.
 function UserPicker({ value, onChange }: { value: any | null; onChange: (u: any | null) => void }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
+  const combo = useMemo(() => createStore<{ open: boolean; search: string }>()(() => ({ open: false, search: '' })), [])
+  const open = useStore(combo, (s) => s.open)
+  const search = useStore(combo, (s) => s.search)
+  const setOpen = (next: boolean) => combo.setState({ open: next })
+  const setSearch = (next: string) => combo.setState({ search: next })
   const debounced = useDebouncedSearch(search, 250)
   const { data, isLoading } = useMembers({ search: debounced || undefined, limit: 8, sort: '-createdAt' })
   const boxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false) }
+    const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) combo.setState({ open: false }) }
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
-  }, [])
+  }, [combo])
 
   if (value) {
     return (

@@ -9,7 +9,7 @@ const router={replace:target=>navigation.push(target)};
 const caches=new Map();
 function load(relative){const file=path.join(ROOT,relative);if(caches.has(file))return caches.get(file);const exports={};caches.set(file,exports);
 const requireModule=name=>{
- if(name==='react'||name==='react/jsx-runtime')return require(name);
+ if(name==='react'||name==='react/jsx-runtime'||name==='zustand')return require(name);
  if(name==='solito/navigation')return {useRouter:()=>router,usePathname:()=>window.location.pathname,useSearchParams:()=>new URLSearchParams(window.location.search)};
  if(name==='next/dynamic')return {default:()=>()=>React.createElement('div',{'data-marketing':'1'})};
  if(name.includes('auth-store'))return {useAuthStore:auth};

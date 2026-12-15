@@ -1,14 +1,21 @@
 'use client'
 // DVNT-branded newsletter + app download CTA module.
 // Server-renderable shell with client submit interaction.
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { createStore, useStore } from 'zustand'
 
 const SANS = 'var(--font-geist-sans), system-ui, sans-serif'
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 
 export function NewsletterCTA() {
-  const [email, setEmail] = useState('')
-  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const store = useMemo(
+    () => createStore<{ email: string; state: 'idle' | 'loading' | 'done' | 'error' }>()(() => ({ email: '', state: 'idle' })),
+    [],
+  )
+  const email = useStore(store, (s) => s.email)
+  const state = useStore(store, (s) => s.state)
+  const setEmail = (next: string) => store.setState({ email: next })
+  const setState = (next: 'idle' | 'loading' | 'done' | 'error') => store.setState({ state: next })
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()

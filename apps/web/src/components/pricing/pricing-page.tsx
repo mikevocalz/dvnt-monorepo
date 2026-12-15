@@ -8,7 +8,8 @@
  * checkout). A logged-in member starts a web Stripe Checkout (reader-app
  * pattern — selling happens on the web, the native app only reads entitlements).
  */
-import { useState } from 'react';
+import { useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { useRouter } from 'solito/navigation';
 import { useAuthStore } from '@dvnt/app/lib/stores/auth-store';
 import {
@@ -36,7 +37,9 @@ function priceLabel(cents: number) {
 export function PricingPage() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const [pending, setPending] = useState<PlanKey | null>(null);
+  const checkout = useMemo(() => createStore<{ pending: PlanKey | null }>()(() => ({ pending: null })), []);
+  const pending = useStore(checkout, (s) => s.pending);
+  const setPending = (next: PlanKey | null) => checkout.setState({ pending: next });
 
   // The gate: no account → login. With an account → web Stripe Checkout.
   async function choosePlan(planKey: PlanKey) {

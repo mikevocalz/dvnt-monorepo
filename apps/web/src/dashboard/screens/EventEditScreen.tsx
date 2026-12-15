@@ -1,7 +1,9 @@
 // src/dashboard/screens/EventEditScreen.tsx — CS edit of a LIVE event (admin+).
 // Reads/writes the real public.events row via the app endpoints (safe fields:
 // title, status window, start/end, capacity, location).
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createEventEditFormStore } from '../lib/screen-stores'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
 
@@ -10,20 +12,29 @@ export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose
   const { data: ev, isLoading } = useEvent(eventId)
   const update = useUpdateEvent()
 
-  const [title, setTitle] = useState('')
-  const [startsAt, setStartsAt] = useState('')
-  const [endsAt, setEndsAt] = useState('')
-  const [capacity, setCapacity] = useState('')
-  const [location, setLocation] = useState('')
+  const form = useMemo(() => createEventEditFormStore(), [])
+  const title = useStore(form, (s) => s.title)
+  const startsAt = useStore(form, (s) => s.startsAt)
+  const endsAt = useStore(form, (s) => s.endsAt)
+  const capacity = useStore(form, (s) => s.capacity)
+  const location = useStore(form, (s) => s.location)
+  const setField = useStore(form, (s) => s.setField)
+  const setTitle = (value: string) => setField('title', value)
+  const setStartsAt = (value: string) => setField('startsAt', value)
+  const setEndsAt = (value: string) => setField('endsAt', value)
+  const setCapacity = (value: string) => setField('capacity', value)
+  const setLocation = (value: string) => setField('location', value)
 
   useEffect(() => {
     if (!ev) return
-    setTitle(ev.title ?? '')
-    setStartsAt(ev.startsAt?.slice(0, 16) ?? '')
-    setEndsAt(ev.endsAt?.slice(0, 16) ?? '')
-    setCapacity(ev.capacity != null ? String(ev.capacity) : '')
-    setLocation(ev.location ?? '')
-  }, [ev])
+    form.getState().load({
+      title: ev.title ?? '',
+      startsAt: ev.startsAt?.slice(0, 16) ?? '',
+      endsAt: ev.endsAt?.slice(0, 16) ?? '',
+      capacity: ev.capacity != null ? String(ev.capacity) : '',
+      location: ev.location ?? '',
+    })
+  }, [ev, form])
 
   if (!canEditEvents) return <section><p className="dv-sub">You don't have permission to edit events.</p></section>
   if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>

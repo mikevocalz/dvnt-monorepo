@@ -2,7 +2,8 @@
 
 import { consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, ImagePlus, LoaderCircle } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -21,9 +22,21 @@ export default function NewMemberPhotoPage() {
   currentUserId.current = user?.id;
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(
+    () =>
+      createStore<{ preview: string | null; submitting: boolean; error: string | null }>()(() => ({
+        preview: null,
+        submitting: false,
+        error: null,
+      })),
+    [],
+  );
+  const preview = useStore(store, (s) => s.preview);
+  const submitting = useStore(store, (s) => s.submitting);
+  const error = useStore(store, (s) => s.error);
+  const setPreview = (next: string | null) => store.setState({ preview: next });
+  const setSubmitting = (next: boolean) => store.setState({ submitting: next });
+  const setError = (next: string | null) => store.setState({ error: next });
   const { uploadSingle } = useMediaUpload({ folder: "avatars", userId: user?.id });
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);

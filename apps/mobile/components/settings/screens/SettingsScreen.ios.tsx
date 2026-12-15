@@ -9,7 +9,9 @@ import {
 
 import { Main, SafeAreaView } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
-import { useLayoutEffect, useState, useEffect } from "react";
+import { useLayoutEffect, useEffect, useMemo } from "react";
+import { useStore } from "zustand";
+import { createSettingsScreenStore } from "./settings-screen-store";
 import { Platform } from "react-native";
 
 let Updates: typeof import("expo-updates") | null = null;
@@ -106,12 +108,14 @@ export default function SettingsScreenIOS() {
     });
   }, [navigation, colors, router]);
 
-  const [isDeleting, setIsDeleting] = useState(false);
+  const screen = useMemo(() => createSettingsScreenStore(), []);
+  const isDeleting = useStore(screen, (s) => s.isDeleting);
 
   // OTA Update state
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
+  const isCheckingUpdate = useStore(screen, (s) => s.isCheckingUpdate);
+  const updateAvailable = useStore(screen, (s) => s.updateAvailable);
+  const isDownloading = useStore(screen, (s) => s.isDownloading);
+  const { setIsDeleting, setIsCheckingUpdate, setUpdateAvailable, setIsDownloading } = screen.getState();
 
   // Check for updates on mount
   useEffect(() => {
@@ -131,7 +135,7 @@ export default function SettingsScreenIOS() {
     if (!__DEV__) {
       checkForUpdate();
     }
-  }, []);
+  }, [setUpdateAvailable]);
 
   const handleCheckForUpdates = async () => {
     if (!Updates) {
