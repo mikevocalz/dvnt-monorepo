@@ -5,34 +5,31 @@ import { useState } from 'react'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
 
+type EditableEvent = NonNullable<ReturnType<typeof useEvent>['data']>
+
+// The form copies the event into local fields once. Keying it on the loaded
+// values remounts it with fresh fields whenever the server data changes.
+const eventFormKey = (ev: EditableEvent) =>
+  JSON.stringify([ev.title, ev.startsAt, ev.endsAt, ev.capacity, ev.location])
+
 export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const { canEditEvents } = useRole()
   const { data: ev, isLoading } = useEvent(eventId)
-  const update = useUpdateEvent()
-
-  const [title, setTitle] = useState('')
-  const [startsAt, setStartsAt] = useState('')
-  const [endsAt, setEndsAt] = useState('')
-  const [capacity, setCapacity] = useState('')
-  const [location, setLocation] = useState('')
-
-  // Copy each new event object into the form during render (React's "adjust
-  // state when a prop changes" pattern), so the first frame with data already
-  // shows it and no effect re-renders the screen.
-  const [syncedEv, setSyncedEv] = useState<typeof ev>(undefined)
-  if (ev !== syncedEv) {
-    setSyncedEv(ev)
-    if (ev) {
-      setTitle(ev.title ?? '')
-      setStartsAt(ev.startsAt?.slice(0, 16) ?? '')
-      setEndsAt(ev.endsAt?.slice(0, 16) ?? '')
-      setCapacity(ev.capacity != null ? String(ev.capacity) : '')
-      setLocation(ev.location ?? '')
-    }
-  }
 
   if (!canEditEvents) return <section><p className="dv-sub">You don&apos;t have permission to edit events.</p></section>
   if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
+
+  return <EventEditForm key={eventFormKey(ev)} ev={ev} eventId={eventId} onClose={onClose} />
+}
+
+function EventEditForm({ ev, eventId, onClose }: { ev: EditableEvent; eventId: string; onClose: () => void }) {
+  const update = useUpdateEvent()
+
+  const [title, setTitle] = useState(ev.title ?? '')
+  const [startsAt, setStartsAt] = useState(ev.startsAt?.slice(0, 16) ?? '')
+  const [endsAt, setEndsAt] = useState(ev.endsAt?.slice(0, 16) ?? '')
+  const [capacity, setCapacity] = useState(ev.capacity != null ? String(ev.capacity) : '')
+  const [location, setLocation] = useState(ev.location ?? '')
 
   const save = () => {
     update.mutate(
