@@ -6,7 +6,7 @@
  * POST /manage-promo-code { action: "create", event_id, code, discount_type, discount_value, max_uses? }
  * Creation accepts the owner or an accepted admin/editor; no direct client INSERT or payout access.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,

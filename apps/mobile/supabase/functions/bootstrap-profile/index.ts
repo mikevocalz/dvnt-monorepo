@@ -16,7 +16,7 @@
  * get the public profile with no viewer state and no spicy content.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
 

@@ -18,7 +18,7 @@
  * entry on each action. Best-effort — never blocks the action.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import webpush from "npm:web-push@3.6.7";
 import {
   verifySession,

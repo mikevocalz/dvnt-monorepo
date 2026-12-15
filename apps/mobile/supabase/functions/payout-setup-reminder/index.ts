@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { verifySession, corsHeaders } from '../_shared/verify-session.ts';
 import { createPayoutReminderHandler, type LiveConnectState } from '../_shared/payout-setup-reminder.ts';
 

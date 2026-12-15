@@ -2,7 +2,14 @@
   "version": "5",
   "specifiers": {
     "jsr:@std/assert@*": "1.0.19",
-    "jsr:@std/internal@^1.0.12": "1.0.14"
+    "jsr:@std/assert@1.0.19": "1.0.19",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:@better-auth/expo@1.6.26": "1.6.26_@better-auth+core@1.6.26_better-auth@1.6.26",
+    "npm:@sentry/deno@10.78.0": "10.78.0",
+    "npm:better-auth@1.6.26": "1.6.26_pg@8.13.1",
+    "npm:imagescript@3.20.2": "3.20.2",
+    "npm:pg@8.13.1": "8.13.1",
+    "npm:web-push@3.6.7": "3.6.7"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -15,11 +22,396 @@
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
     }
   },
+  "npm": {
+    "@better-auth/core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-Ud4FqnjIJDvmeo+3bN+OsuVVAiuvFjNERbW7G8/65ictSxCox62gNgTOsJ4YXmbwXzBzyyekStzrupg2qNGEkA==",
+      "dependencies": [
+        "@better-auth/utils",
+        "@better-fetch/fetch@1.3.1",
+        "@opentelemetry/semantic-conventions",
+        "@standard-schema/spec",
+        "better-call",
+        "jose",
+        "kysely",
+        "nanostores",
+        "zod"
+      ]
+    },
+    "@better-auth/drizzle-adapter@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-SMvAeeUqEsz0BLtWVVp+HdStAVOwcxs4vPkL/AVmFJ0e9dDKItXl881xWeB/Ze4NgBW6NYmUId9qI4LrdQu3hA==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils"
+      ]
+    },
+    "@better-auth/expo@1.6.26_@better-auth+core@1.6.26_better-auth@1.6.26": {
+      "integrity": "sha512-hwmQTz/JKYxoNidW0+2D2jOiBWprXlK0Eh56RQCE652pnpNnQPBvvVKKl5Vh5ctBWAdZm2OpwtqdguPO3zUa7g==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-fetch/fetch@1.3.1",
+        "better-auth",
+        "better-call",
+        "zod"
+      ]
+    },
+    "@better-auth/kysely-adapter@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_kysely@0.29.9_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_nanostores@1.5.5": {
+      "integrity": "sha512-Y0Kdqn8JQMR8dHMtUnbBNqq7Mk8mDf18DwTves2uhjtRfcOWByVTGxsFMDVUbedMuoM+Ab+v04bwCk94sAo8NA==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils",
+        "kysely"
+      ],
+      "optionalPeers": [
+        "kysely"
+      ]
+    },
+    "@better-auth/memory-adapter@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-kb5ahphEp9jyMleXU4T8I/xgWPa8gjOLFKKsnaVqR/BU+h7xqTOsjJwTY3evY+PFYHvjNFUlrjZ1Km8A/w1p/w==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils"
+      ]
+    },
+    "@better-auth/mongo-adapter@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-jYGhuIQqj48h69ROLPYdc8jgqDaMmRRLLFiRViZFYarNyBuYUV07DywJXvRuw8l9ADx+M1TB+BJZGnLE2nnmwQ==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils"
+      ]
+    },
+    "@better-auth/prisma-adapter@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-ILQoYmnoYyghDP4iN1h/Gkd9Jt7Xs/vxoNAt4AuuJJbqs73u27LlQM4P1YiP7nJ+bM1iVTBI1dDF73myIAtjzQ==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils"
+      ]
+    },
+    "@better-auth/telemetry@1.6.26_@better-auth+core@1.6.26_@better-auth+utils@0.4.2_@better-fetch+fetch@1.3.1_better-call@1.3.7_jose@6.3.1_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-pBs69RORUSJHRF9r5PdeY7pzLRga09YSWew8igFYrBvT2tLt7DktrbD5WjryLZpAZOuKAMZ+Xo0DlJbnvLWGpQ==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/utils",
+        "@better-fetch/fetch@1.3.1"
+      ]
+    },
+    "@better-auth/utils@0.4.2": {
+      "integrity": "sha512-AUxrvu+HaaODsUyzDxFgwd/8RZ1yZaYo42LXKSrU2oGgR38pS1ij8nqQKNgtTWoYGpNevNXtCfgTy6loHveW9A==",
+      "dependencies": [
+        "@noble/hashes"
+      ]
+    },
+    "@better-fetch/fetch@1.3.1": {
+      "integrity": "sha512-ABkD1WhyfPZprKRQI3bhATjeiFuNWC9PXhfGWqL+sg/gKrM977oFrYkdb4msM3hgUGonr7KlOsOFT5TU2rht9g=="
+    },
+    "@better-fetch/fetch@1.3.3": {
+      "integrity": "sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg=="
+    },
+    "@noble/ciphers@2.5.0": {
+      "integrity": "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="
+    },
+    "@noble/hashes@2.5.0": {
+      "integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA=="
+    },
+    "@opentelemetry/api@1.9.1": {
+      "integrity": "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="
+    },
+    "@opentelemetry/semantic-conventions@1.45.0": {
+      "integrity": "sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw=="
+    },
+    "@sentry/conventions@0.16.0": {
+      "integrity": "sha512-fO9PLmHdVURcSPUpWCItWAtgKiMwGdJHbovoSEyLplX5sxs2ugvI4CBPTrkkgqhObnZOD0CnWBKDzSVQYBKEyQ=="
+    },
+    "@sentry/core@10.78.0": {
+      "integrity": "sha512-MMR4ME+agrjbvQ0DtTYJJypm+QlCoz9UJgWN8gjcXqlyDjYk69LwPjnaocYN1JyQMy2dx5Hk4S/Rt12gTQ5cGw==",
+      "dependencies": [
+        "@sentry/conventions"
+      ]
+    },
+    "@sentry/deno@10.78.0": {
+      "integrity": "sha512-VMdTBgohuwg+ewm43v24d74O1HGDmOXNHO1D30Jnf4mD9a0pPsJueGAwgJMsHzAdcUgZG8tCjtRoB2sDs/u0wg==",
+      "dependencies": [
+        "@opentelemetry/api",
+        "@sentry/core",
+        "@sentry/server-utils"
+      ]
+    },
+    "@sentry/server-utils@10.78.0": {
+      "integrity": "sha512-MssOiA9SansFX4E51cloHZEy4bYSZyszFNWUWeIGgQiYyTN84PbPJmyLuboj26G/ycSBW2pUERPbcfjxcs7BrA==",
+      "dependencies": [
+        "@sentry/conventions",
+        "@sentry/core"
+      ]
+    },
+    "@standard-schema/spec@1.1.0": {
+      "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="
+    },
+    "agent-base@7.1.4": {
+      "integrity": "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="
+    },
+    "asn1.js@5.4.1": {
+      "integrity": "sha512-+I//4cYPccV8LdmBLiX8CYvf9Sp3vQsrqu2QNXRcrbiWvcx/UdlFiqUJJzxRQxgsZmvhXhn4cSKeSmoFjVdupA==",
+      "dependencies": [
+        "bn.js",
+        "inherits",
+        "minimalistic-assert",
+        "safer-buffer"
+      ]
+    },
+    "better-auth@1.6.26_pg@8.13.1": {
+      "integrity": "sha512-nhXWrDDj+EnZsHq1j0z1c6DowOMFZWZHe6LCaXbBfLIgHHZm6dyazBQcbRspM4spUIcUt250Mc1BFOSuP7eniQ==",
+      "dependencies": [
+        "@better-auth/core",
+        "@better-auth/drizzle-adapter",
+        "@better-auth/kysely-adapter",
+        "@better-auth/memory-adapter",
+        "@better-auth/mongo-adapter",
+        "@better-auth/prisma-adapter",
+        "@better-auth/telemetry",
+        "@better-auth/utils",
+        "@better-fetch/fetch@1.3.1",
+        "@noble/ciphers",
+        "@noble/hashes",
+        "better-call",
+        "defu",
+        "jose",
+        "kysely",
+        "nanostores",
+        "pg",
+        "zod"
+      ],
+      "optionalPeers": [
+        "pg"
+      ]
+    },
+    "better-call@1.3.7_zod@4.6.7": {
+      "integrity": "sha512-Al51/hjp2SSp6CRTa3F2ptcx4yQVS1xWKoY6jcVXqNYOap6mHFP2jUBn5EwIL4iIed1/Sq4hlQ+Umm6EflZG+w==",
+      "dependencies": [
+        "@better-auth/utils",
+        "@better-fetch/fetch@1.3.3",
+        "rou3",
+        "set-cookie-parser",
+        "zod"
+      ],
+      "optionalPeers": [
+        "zod"
+      ]
+    },
+    "bn.js@4.12.5": {
+      "integrity": "sha512-3aRg6/JxfffFD+OlOjOFR3Vo79l39ooBTFucxx+MT3dhCtzn3EmiUPQo+6/OZuI2jbXi3YKgmiTFBgChQMwIRQ=="
+    },
+    "buffer-equal-constant-time@1.0.1": {
+      "integrity": "sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA=="
+    },
+    "debug@4.4.3": {
+      "integrity": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==",
+      "dependencies": [
+        "ms"
+      ]
+    },
+    "defu@6.1.7": {
+      "integrity": "sha512-7z22QmUWiQ/2d0KkdYmANbRUVABpZ9SNYyH5vx6PZ+nE5bcC0l7uFvEfHlyld/HcGBFTL536ClDt3DEcSlEJAQ=="
+    },
+    "ecdsa-sig-formatter@1.0.11": {
+      "integrity": "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==",
+      "dependencies": [
+        "safe-buffer"
+      ]
+    },
+    "http_ece@1.2.0": {
+      "integrity": "sha512-JrF8SSLVmcvc5NducxgyOrKXe3EsyHMgBFgSaIUGmArKe+rwr0uphRkRXvwiom3I+fpIfoItveHrfudL8/rxuA=="
+    },
+    "https-proxy-agent@7.0.6": {
+      "integrity": "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==",
+      "dependencies": [
+        "agent-base",
+        "debug"
+      ]
+    },
+    "imagescript@3.20.2": {
+      "integrity": "sha512-BO5D8bDe9eHMGyIDCrhOIYWganRstRZ60r3aokqgU2Zco3V3gIvYFKMp8jU+RfhkqVMuojVT3Z9ifo4OZGNMeQ=="
+    },
+    "inherits@2.0.4": {
+      "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ=="
+    },
+    "jose@6.3.1": {
+      "integrity": "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="
+    },
+    "jwa@2.0.1": {
+      "integrity": "sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==",
+      "dependencies": [
+        "buffer-equal-constant-time",
+        "ecdsa-sig-formatter",
+        "safe-buffer"
+      ]
+    },
+    "jws@4.0.1": {
+      "integrity": "sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==",
+      "dependencies": [
+        "jwa",
+        "safe-buffer"
+      ]
+    },
+    "kysely@0.29.9": {
+      "integrity": "sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA=="
+    },
+    "minimalistic-assert@1.0.1": {
+      "integrity": "sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A=="
+    },
+    "minimist@1.2.8": {
+      "integrity": "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA=="
+    },
+    "ms@2.1.3": {
+      "integrity": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="
+    },
+    "nanostores@1.5.5": {
+      "integrity": "sha512-FixtE239Gl6Gz0ZGCK0WzvNwObNCIwVT+L7zQcf1QgcA6AzBxblzqe9OT88qiucNkhsjSOqiogSaF5jVbJiqSA=="
+    },
+    "pg-cloudflare@1.4.1": {
+      "integrity": "sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ=="
+    },
+    "pg-connection-string@2.14.1": {
+      "integrity": "sha512-qR3kGNPBLpCNtz0evbKA0Y/MRFXwSSdT+pTJvYp/bXTcReZbvX1kzF0IyTc1QnxqF7AZbOeBhNL8R5mYQZV/MA=="
+    },
+    "pg-int8@1.0.1": {
+      "integrity": "sha512-WCtabS6t3c8SkpDBUlb1kjOs7l66xsGdKpIPZsg4wR+B3+u9UAum2odSsF9tnvxg80h4ZxLWMy4pRjOsFIqQpw=="
+    },
+    "pg-pool@3.14.0_pg@8.13.1": {
+      "integrity": "sha512-gKtPkFdQPU3DksooVLi9LsjZxrsBUZIpa+7aVx+LV5pNh0KzP4Zleud2po+ConrxbuXGBJ6Hfer6hdgpIBpBaw==",
+      "dependencies": [
+        "pg"
+      ]
+    },
+    "pg-protocol@1.16.1": {
+      "integrity": "sha512-p9VOFMiHB/ZbJATetbg+99PxssTVSQRnyuPSQ67mN1+1KBOjZaZ83ZQzltnxPhJwSsC3nwVjJ10DVJlerbFzLg=="
+    },
+    "pg-types@2.2.0": {
+      "integrity": "sha512-qTAAlrEsl8s4OiEQY69wDvcMIdQN6wdz5ojQiOy6YRMuynxenON0O5oCpJI6lshc6scgAY8qvJ2On/p+CXY0GA==",
+      "dependencies": [
+        "pg-int8",
+        "postgres-array",
+        "postgres-bytea",
+        "postgres-date",
+        "postgres-interval"
+      ]
+    },
+    "pg@8.13.1": {
+      "integrity": "sha512-OUir1A0rPNZlX//c7ksiu7crsGZTKSOXJPgtNiHGIlC9H0lO+NC6ZDYksSgBYY/thSWhnSRBv8w1lieNNGATNQ==",
+      "dependencies": [
+        "pg-connection-string",
+        "pg-pool",
+        "pg-protocol",
+        "pg-types",
+        "pgpass"
+      ],
+      "optionalDependencies": [
+        "pg-cloudflare"
+      ]
+    },
+    "pgpass@1.0.6": {
+      "integrity": "sha512-lqIfH7bdgsxHAY/ZnUOwm+aCFKrsHBDhSFuk9O0B9uCqJAIkrKTo/+LQqLPLUS4e04+jCmQVikxE3QipH5chPw=="
+    },
+    "postgres-array@2.0.0": {
+      "integrity": "sha512-VpZrUqU5A69eQyW2c5CA1jtLecCsN2U/bD6VilrFDWq5+5UIEVO7nazS3TEcHf1zuPYO/sqGvUvW62g86RXZuA=="
+    },
+    "postgres-bytea@1.0.1": {
+      "integrity": "sha512-5+5HqXnsZPE65IJZSMkZtURARZelel2oXUEO8rH83VS/hxH5vv1uHquPg5wZs8yMAfdv971IU+kcPUczi7NVBQ=="
+    },
+    "postgres-date@1.0.7": {
+      "integrity": "sha512-suDmjLVQg78nMK2UZ454hAG+OAW+HQPZ6n++TNDUX+L0+uUlLywnoxJKDou51Zm+zTCjrCl0Nq6J9C5hP9vK/Q=="
+    },
+    "postgres-interval@1.2.0": {
+      "integrity": "sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==",
+      "dependencies": [
+        "xtend"
+      ]
+    },
+    "rou3@0.7.12": {
+      "integrity": "sha512-iFE4hLDuloSWcD7mjdCDhx2bKcIsYbtOTpfH5MHHLSKMOUyjqQXTeZVa289uuwEGEKFoE/BAPbhaU4B774nceg=="
+    },
+    "safe-buffer@5.2.1": {
+      "integrity": "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ=="
+    },
+    "safer-buffer@2.1.2": {
+      "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg=="
+    },
+    "set-cookie-parser@3.2.3": {
+      "integrity": "sha512-bDO7NdAkLprNt3BNl3LAh0oVnOS5+WspzxOxiboo7vRIyTqj2pvFmNWYEFynSGQgpJ+7yG/9nc/aSG20UDBUpg=="
+    },
+    "web-push@3.6.7": {
+      "integrity": "sha512-OpiIUe8cuGjrj3mMBFWY+e4MMIkW3SVT+7vEIjvD9kejGUypv8GPDf84JdPWskK8zMRIJ6xYGm+Kxr8YkPyA0A==",
+      "dependencies": [
+        "asn1.js",
+        "http_ece",
+        "https-proxy-agent",
+        "jws",
+        "minimist"
+      ],
+      "bin": true
+    },
+    "xtend@4.0.2": {
+      "integrity": "sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ=="
+    },
+    "zod@4.6.7": {
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="
+    }
+  },
   "redirects": {
-    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.112.2",
-    "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext"
+    "https://esm.sh/@supabase/node-fetch@^2.6.14?target=denonext": "https://esm.sh/@supabase/node-fetch@2.6.15?target=denonext",
+    "https://esm.sh/@types/node-forge@~1.3.14/index.d.ts": "https://esm.sh/@types/node-forge@1.3.14/index.d.ts",
+    "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/array?target=denonext": "https://esm.sh/lib0@0.2.121/array?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/binary?target=denonext": "https://esm.sh/lib0@0.2.121/binary?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/buffer?target=denonext": "https://esm.sh/lib0@0.2.121/buffer?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/decoding?target=denonext": "https://esm.sh/lib0@0.2.121/decoding?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/encoding?target=denonext": "https://esm.sh/lib0@0.2.121/encoding?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/environment?target=denonext": "https://esm.sh/lib0@0.2.121/environment?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/error?target=denonext": "https://esm.sh/lib0@0.2.121/error?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/function?target=denonext": "https://esm.sh/lib0@0.2.121/function?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/iterator?target=denonext": "https://esm.sh/lib0@0.2.121/iterator?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/logging?target=denonext": "https://esm.sh/lib0@0.2.121/logging?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/map?target=denonext": "https://esm.sh/lib0@0.2.121/map?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/math?target=denonext": "https://esm.sh/lib0@0.2.121/math?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/object?target=denonext": "https://esm.sh/lib0@0.2.121/object?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/observable?target=denonext": "https://esm.sh/lib0@0.2.121/observable?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/promise?target=denonext": "https://esm.sh/lib0@0.2.121/promise?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/random?target=denonext": "https://esm.sh/lib0@0.2.121/random?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/set?target=denonext": "https://esm.sh/lib0@0.2.121/set?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/string?target=denonext": "https://esm.sh/lib0@0.2.121/string?target=denonext",
+    "https://esm.sh/lib0@^0.2.99/time?target=denonext": "https://esm.sh/lib0@0.2.121/time?target=denonext",
+    "https://esm.sh/tr46@~0.0.3?target=denonext": "https://esm.sh/tr46@0.0.3?target=denonext",
+    "https://esm.sh/webidl-conversions@^3.0.0?target=denonext": "https://esm.sh/webidl-conversions@3.0.1?target=denonext",
+    "https://esm.sh/whatwg-url@^5.0.0?target=denonext": "https://esm.sh/whatwg-url@5.0.0?target=denonext",
+    "https://esm.sh/ws@^8.18.0?target=denonext": "https://esm.sh/ws@8.23.2?target=denonext"
   },
   "remote": {
+    "https://deno.land/x/imagescript@1.2.15/ImageScript.js": "9ce10c37a0e4fe43699689088c24f386fd401874057932bd57079ac729205038",
+    "https://deno.land/x/imagescript@1.2.15/mod.ts": "18a6cb83c55e690c873505f6fe867364c678afb64934fe7aef593a6b92f79995",
+    "https://deno.land/x/imagescript@1.2.15/png/src/crc.mjs": "5cf50de181d61dd00e66a240d811018ba5070afa8bba302f393604404604de84",
+    "https://deno.land/x/imagescript@1.2.15/png/src/mem.mjs": "4968d400dae069b4bf0ef4767c1802fd2cc7d15d90eda4cfadf5b4cd19b96c6d",
+    "https://deno.land/x/imagescript@1.2.15/png/src/png.mjs": "96ef0ceff1b5a6cd9304749e5f187b4ab238509fb5f9a8be8ee934240271ed8d",
+    "https://deno.land/x/imagescript@1.2.15/png/src/zlib.mjs": "9867dc3fab1d31b664f9344b0d7e977f493d9c912a76c760d012ed2b89f7061c",
+    "https://deno.land/x/imagescript@1.2.15/utils/buffer.js": "952cb1beb8827e50a493a5d1f29a4845e8c648789406d389dd51f51205ba02d8",
+    "https://deno.land/x/imagescript@1.2.15/utils/crc32.js": "573d6222b3605890714ebc374e687ec2aa3e9a949223ea199483e47ca4864f7d",
+    "https://deno.land/x/imagescript@1.2.15/utils/png.js": "fbed9117e0a70602645d70df9c103ff6e79c03e987bd5c1685dcb4200729b6de",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/font.js": "9e75d842608c057045698d6a7cdf5ffd27241b5cdea0391c89a1917b31294524",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/gif.js": "8b86f7b96486bb8ff50fbc7c7487f86cb5cef85e6acd71e1def78a1aa2f12e4f",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/jpeg.js": "75295e2fcf96b4f7bb894b3844fdaa8140d63169d28b466b5d5be89d59a7b6e6",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/png.js": "0659536a8dd8f892c8346e268b2754b4414fad0ec1e9794dfcde1ba1c804ee02",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/svg.js": "f5c8a9d1977b51a7c07549ceb6bbbaca9497321a193f28b3dc229a42d91bcf14",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/tiff.js": "c2d7bdaef094df25aae1752e75167f485e89275d76a1379e39d8949580b7af4f",
+    "https://deno.land/x/imagescript@1.2.15/utils/wasm/zlib.js": "749875f83abffe24d3b977475a0cbd5f9b52bee1fbdbef61ec183cbfc17805f6",
+    "https://deno.land/x/imagescript@1.2.15/v2/framebuffer.mjs": "add44ff184636659714b3c6d4b896f628545451abffbc30b5bcc2e8d9a73d012",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/blur.mjs": "80716f1ffab8a2aeb54a036f583bf51a2b9dd37e005adc000add803df8e8a12f",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/color.mjs": "5e72cdcbf97dc939a2795223f01e3cb0544c0c56b03ea2aa026050df58348814",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/crop.mjs": "69431fa6f687fd9f0c31eff0ec27d7ac925275005e53a37f0c3fab4cc4d9a9ea",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/fill.mjs": "cf1b9488314753fbc9ebf03410ac74c2a34ea5a69fb6892cd6e8366cd1930d93",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/flip.mjs": "825a34a66567dcf15e76a719f1bf2f66fb106503cd69942292b1b0ae05c5718e",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/index.mjs": "423ba687119be2bba8cec72890577d3afa3621b6b8108912242fe937a183f2aa",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/iterator.mjs": "c2adf3d90ce00719a02c48c97634574176a3501ff026676259bd71aa8f5d69b9",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/overlay.mjs": "7e6e2c2ffd25006d52597ab8babc5f8f503d388a3fdf2fbc0eaea02799a020c9",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/resize.mjs": "814e78ebce8eaf8f1f918688db7b52a141405e06a36ed4b25d04413d69e7d17b",
+    "https://deno.land/x/imagescript@1.2.15/v2/ops/rotate.mjs": "a1b65616717bd2eed8db406affea3263b4674dada46b56441ef38167a187455d",
+    "https://deno.land/x/imagescript@1.2.15/v2/util/mem.mjs": "4968d400dae069b4bf0ef4767c1802fd2cc7d15d90eda4cfadf5b4cd19b96c6d",
     "https://deno.land/x/zod@v3.22.4/ZodError.ts": "4de18ff525e75a0315f2c12066b77b5c2ae18c7c15ef7df7e165d63536fdf2ea",
     "https://deno.land/x/zod@v3.22.4/errors.ts": "5285922d2be9700cc0c70c95e4858952b07ae193aa0224be3cbd5cd5567eabef",
     "https://deno.land/x/zod@v3.22.4/external.ts": "a6cfbd61e9e097d5f42f8a7ed6f92f93f51ff927d29c9fbaec04f03cbce130fe",
@@ -34,18 +426,92 @@
     "https://deno.land/x/zod@v3.22.4/mod.ts": "64e55237cb4410e17d968cd08975566059f27638ebb0b86048031b987ba251c4",
     "https://deno.land/x/zod@v3.22.4/types.ts": "724185522fafe43ee56a52333958764c8c8cd6ad4effa27b42651df873fc151e",
     "https://esm.sh/@supabase/auth-js@2.112.2/denonext/auth-js.mjs": "3669107df73ef5bfa4805b53f1ea559c8b1e6c0d6527678c331d697b66d8df33",
+    "https://esm.sh/@supabase/auth-js@2.68.0/denonext/auth-js.mjs": "c3c7ee55b70b7bfac11c1085db2ee95b6ebccf10590336d071b219cf226bb212",
+    "https://esm.sh/@supabase/auth-js@2.99.2/denonext/auth-js.mjs": "a8c9d5085ca53b234df596ddd6ab8f7ae39974708f187efb88ad1e9d6aad7ec3",
     "https://esm.sh/@supabase/functions-js@2.112.2/denonext/functions-js.mjs": "0da487bdd31f1a69dd830b9ca7e9447e40ac85711e44a427d5e1a7facee5f5fe",
+    "https://esm.sh/@supabase/functions-js@2.4.4/denonext/functions-js.mjs": "7adeb257410ef3c4a8a1eb9b4ff416c0075d1c32860ca04913c8a9dace1de6a6",
+    "https://esm.sh/@supabase/functions-js@2.99.2/denonext/functions-js.mjs": "8fb46d367ab73a9380567a15d9b5f69eab5d48fbd86eff53212e1613f65591f7",
+    "https://esm.sh/@supabase/node-fetch@2.6.15/denonext/node-fetch.mjs": "0bae9052231f4f6dbccc7234d05ea96923dbf967be12f402764580b6bf9f713d",
+    "https://esm.sh/@supabase/node-fetch@2.6.15?target=denonext": "4d28c4ad97328403184353f68434f2b6973971507919e9150297413664919cf3",
     "https://esm.sh/@supabase/phoenix@0.4.5/denonext/phoenix.mjs": "40bd2a70829cd847848baac58e635bacd83fd62188f6624b44e2c295341004eb",
+    "https://esm.sh/@supabase/postgrest-js@1.19.2/denonext/postgrest-js.mjs": "d0a1bb70df26f658c9129401b4677510e359f66646f45bb98adfeb14c2b58560",
     "https://esm.sh/@supabase/postgrest-js@2.112.2/denonext/postgrest-js.mjs": "9cb048dddc85e688cc5c4ba4762b41711e847dff673aa5fe03fb79cddbb1dc4b",
+    "https://esm.sh/@supabase/postgrest-js@2.99.2/denonext/postgrest-js.mjs": "ff9adfa5bd929a6e52bc8b4d4f95d2423ca107c828150db7679660d5d5445c40",
+    "https://esm.sh/@supabase/realtime-js@2.11.2/denonext/realtime-js.mjs": "c33ac375b6be89c893f9df844d2525a4ace015a35aa6ba236270d00c6605c7ba",
     "https://esm.sh/@supabase/realtime-js@2.112.2/denonext/realtime-js.mjs": "266cb516a8864ae00dc1942236058439e354465c2f5a7e9394d2a0089259cce6",
+    "https://esm.sh/@supabase/realtime-js@2.99.2/denonext/realtime-js.mjs": "283ad2a2c27b7391016ce2f5198cc11dcd88ba5142e7e59d71a7977f2974b97a",
     "https://esm.sh/@supabase/storage-js@2.112.2/denonext/storage-js.mjs": "67ed813a6cead8796fae56a907cc8aa2b63513f3d1055a3e5b8a089c22792269",
+    "https://esm.sh/@supabase/storage-js@2.7.1/denonext/storage-js.mjs": "73ac8cdc95cfcd794fe603dbd7ce06d539ab51538ae6467eabe0f9cc26c993aa",
+    "https://esm.sh/@supabase/storage-js@2.99.2/denonext/storage-js.mjs": "61107f13005d7c2812bc3419f32f82e7b07cf357046b10a240e286bab1c710ef",
     "https://esm.sh/@supabase/supabase-js@2.112.2": "ea8a8dc3bcfe3cd929a9f6f83a5c266ad3f9d8101c34f71d465dd73f7ff1b796",
     "https://esm.sh/@supabase/supabase-js@2.112.2/denonext/dist/tracingRegistry.mjs": "f71be20c5e74da0109598deb9e11411b52540bfacbdca06756692424cc66cf5b",
     "https://esm.sh/@supabase/supabase-js@2.112.2/denonext/supabase-js.mjs": "2b4e480fa16e3e7fdb45a1424eef4cdca03fd7b504634c64c022a1ad6d25432a",
+    "https://esm.sh/@supabase/supabase-js@2.49.1": "947c71e163ca8bb5b538eccb5ee86fbc8da6bcb916a861586db5fad1af4701bb",
+    "https://esm.sh/@supabase/supabase-js@2.49.1/denonext/supabase-js.mjs": "35cb49b21ab1bdfb4bdc239a458ebe273a3478be9fbb4380a41efac28ff2bd72",
+    "https://esm.sh/@supabase/supabase-js@2.99.2": "efb7249144e7f54bf97ebe1a570036360aebb58d882f9f4a3b960aad3958f0bf",
+    "https://esm.sh/@supabase/supabase-js@2.99.2/denonext/supabase-js.mjs": "c572f3d76a4b08266be4f82a61da5859fd45c6051791bfd9d4d75df867464342",
     "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
     "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
+    "https://esm.sh/lib0@0.2.121/array?target=denonext": "52bc3c9fa6bcc2741dac45fd0a08410e4985970f02d5bdd52972fc0ae8565684",
+    "https://esm.sh/lib0@0.2.121/binary?target=denonext": "88bc61da31abdc7e9054e37fd7acfc3b1bb113f31c16d3f7661275c99e6a1b97",
+    "https://esm.sh/lib0@0.2.121/buffer?target=denonext": "a4661cc86dd5d64352c226bd5bb0521a52b58d7f95bcd8d1e8ab4608335ff030",
+    "https://esm.sh/lib0@0.2.121/decoding?target=denonext": "5b12ec5513eb391b60d66f69a2806a22bdf3c99f58fe593ecab89d7250f41cba",
+    "https://esm.sh/lib0@0.2.121/denonext/array.mjs": "532601719f0dd38e13b59b103414cb58da8083407a1e332594c69f3811f1c537",
+    "https://esm.sh/lib0@0.2.121/denonext/binary.mjs": "53abc9b7f253e12609e17654ca3ccbc93a567f1260575d02aa6446cc9b1a8849",
+    "https://esm.sh/lib0@0.2.121/denonext/buffer.mjs": "9ccf2eb26d59a37977f55de000e6735574f5394e6a3943e3b362d006604070c1",
+    "https://esm.sh/lib0@0.2.121/denonext/conditions.mjs": "37b009887ab0c9dd0db7a7d4ddd1b3b41296a7405ee28d894dbcfdc670dd2f86",
+    "https://esm.sh/lib0@0.2.121/denonext/decoding.mjs": "2467b88b28fbe046161cf37c94c508061e82fcfb37d7bfa0c3cec4d402b802b6",
+    "https://esm.sh/lib0@0.2.121/denonext/encoding.mjs": "8c3210674c9cdec29a38b611859dd5b9645a0d521100cd4a4c6402dfbcb17035",
+    "https://esm.sh/lib0@0.2.121/denonext/environment.mjs": "4ca2cc712c1bf05148718dfe45d57b2205240e2eef7d2092d2a2fd943b20c7f5",
+    "https://esm.sh/lib0@0.2.121/denonext/error.mjs": "9b73cb2afa377e543d2fc31ebd6700ded91baae341dd569753682f1aa5a9ad08",
+    "https://esm.sh/lib0@0.2.121/denonext/function.mjs": "8780e4b147a1744431402710c55e934d8dfc7f51dfe5244d3920f0803f90e820",
+    "https://esm.sh/lib0@0.2.121/denonext/iterator.mjs": "9f03fcb07fb8a15df08560f8ce7140c9ddff7f3c95cc1cf346c76cd111eccfa8",
+    "https://esm.sh/lib0@0.2.121/denonext/json.mjs": "dbd7b8e0f8cb9534286a84b6ccce81d4349881e8ffb2c7f9ccace52aa3f5f76b",
+    "https://esm.sh/lib0@0.2.121/denonext/logging.common.mjs": "055ba6badad142e877ef13a85cf3b5e9798256b7ed144c1c7987313ab7096cd5",
+    "https://esm.sh/lib0@0.2.121/denonext/logging.mjs": "cdbb5f12eba086c7cc8b045085a747dc75b3256a3fbda4540c1807c6398ff905",
+    "https://esm.sh/lib0@0.2.121/denonext/map.mjs": "396635e74d7efdfafc8b4cdc150c4ff144b5f1900aa591edb003a157d7fe2e89",
+    "https://esm.sh/lib0@0.2.121/denonext/math.mjs": "b064d65dd958a304d7dbd1fc380a26173355421cb679a9f4bb92bd6c80be0535",
+    "https://esm.sh/lib0@0.2.121/denonext/metric.mjs": "2361d8688bdfc0671706ac322cca5165606b0674b9c92595c07bfba52f42df0e",
+    "https://esm.sh/lib0@0.2.121/denonext/number.mjs": "d8eb791412e9569cc6ec71ed8a461a5f571dbd19c791fd740e2a7e9311bfd317",
+    "https://esm.sh/lib0@0.2.121/denonext/object.mjs": "ff67003bf8c3c27d8d9b32daead9ecb646d1332eeba68efacf7cce65da890304",
+    "https://esm.sh/lib0@0.2.121/denonext/observable.mjs": "0e024cb356382f3761df89280a73240b701587a67f7af4276f21caa749629675",
+    "https://esm.sh/lib0@0.2.121/denonext/promise.mjs": "b2316e0c6f4fd2a99808bc0e23b5ba0097df8f5323b3f2b2904f03ca9bbad46e",
+    "https://esm.sh/lib0@0.2.121/denonext/random.mjs": "309d970d61a2d0f09a085a6064b56a7db1dba6458b7a628225c9b05c1b34acfb",
+    "https://esm.sh/lib0@0.2.121/denonext/set.mjs": "138da0359d5df6ded0474cf2904b66c391d939b4345ec27e0231077e7af18791",
+    "https://esm.sh/lib0@0.2.121/denonext/storage.mjs": "f98178635e68243a4adf743073fcf7fb2b500992292929e11c8a3b7f29841a31",
+    "https://esm.sh/lib0@0.2.121/denonext/string.mjs": "12168699a93dea89d8294f52578b2b91c843b3e8e72d609f0f6a8a37f06ddf01",
+    "https://esm.sh/lib0@0.2.121/denonext/symbol.mjs": "b54a5f9e221f41c6f44f4906783a19a0af514e51d39dd3c45b3019ecd8ddb4fb",
+    "https://esm.sh/lib0@0.2.121/denonext/time.mjs": "fa556f896581e5bd357cda3ef55dfe34b9a58ac15ec2d8b9db87e1e4cf7e9958",
+    "https://esm.sh/lib0@0.2.121/denonext/trait/equality.mjs": "0df4eb0c0626e5eab9eddb4f2db4c08857c7f825b8f5d3a9a75e2d6ddd690fe5",
+    "https://esm.sh/lib0@0.2.121/denonext/webcrypto.mjs": "bdf9869bb6d9077c908c2710844c7fbf64cdbcb3ab80198ae5c9009d9400d2d2",
+    "https://esm.sh/lib0@0.2.121/encoding?target=denonext": "609c136f66789eb9e20334f91179361a0619cba96ed3b298d6d6feb1aaffa588",
+    "https://esm.sh/lib0@0.2.121/environment?target=denonext": "db96fc620cd57f23266ac9a2277508ff1a2bc68bbf3f0abcde615eb12dbc3bde",
+    "https://esm.sh/lib0@0.2.121/error?target=denonext": "4228c2ebb50ce17d3d24a8873e29ca26e089dda497f226072b22c04dee8382bc",
+    "https://esm.sh/lib0@0.2.121/function?target=denonext": "38e78cf53b6838563717775d8a2de99ac6d7d802a5560410050058b269dcb5f9",
+    "https://esm.sh/lib0@0.2.121/iterator?target=denonext": "380be6026f95b6e7c035050ddd05d3a481de0e46eaf5aa08fa2229f96f5a04f2",
+    "https://esm.sh/lib0@0.2.121/logging?target=denonext": "6e6607506a34a549ed5a6f147f4d7c36e34b0a0c1fe4c9ff6ab475bdc97bb219",
+    "https://esm.sh/lib0@0.2.121/map?target=denonext": "67b19dc4d76e36b63178f89621c58b1ee177b5b6e3ccfe489f833ce9b23ae23f",
+    "https://esm.sh/lib0@0.2.121/math?target=denonext": "89e492342d42c7b619e51f57e369bc109667cf6bfdc93ff6191786677a782655",
+    "https://esm.sh/lib0@0.2.121/object?target=denonext": "1c9873da0e616451c5e2c3e17c34fb700426023eed05e9106cb92c191d275b14",
+    "https://esm.sh/lib0@0.2.121/observable?target=denonext": "1203e68abf802387e15ec90171a68dd55a51eecfda90449e31145210dbcc8fdd",
+    "https://esm.sh/lib0@0.2.121/promise?target=denonext": "1b403c43dfd29031de9858015dc793e9857786093344d7aa3620511cac907e90",
+    "https://esm.sh/lib0@0.2.121/random?target=denonext": "7977af703cdc56c2ebe9f1e1792018d472cf11d32c9a0cab94236d93d3761978",
+    "https://esm.sh/lib0@0.2.121/set?target=denonext": "72747a17c03cc7319f555517f9bd3ea74c726a4ca2072f966cae0f91b07d88a8",
+    "https://esm.sh/lib0@0.2.121/string?target=denonext": "f55fd08b66e18e004ce285738a63dcb3514a9fbee164c67ab912f722f49e323a",
+    "https://esm.sh/lib0@0.2.121/time?target=denonext": "01cbba01fb7f49147d8882ba659280387c1af8af23ca640eafd356865a0c9e7b",
+    "https://esm.sh/node-forge@1.3.1": "39fbff1dd3f1f45bf7019492f7c7e941fcf91887cebbbd86c439100d06c6e348",
+    "https://esm.sh/node-forge@1.3.1/denonext/node-forge.mjs": "c0fce156a8e87da5e99e6fb9b02c6209b28b85e75641836e551c600e604781e7",
+    "https://esm.sh/tr46@0.0.3/denonext/tr46.mjs": "5753ec0a99414f4055f0c1f97691100f13d88e48a8443b00aebb90a512785fa2",
+    "https://esm.sh/tr46@0.0.3?target=denonext": "19cb9be0f0d418a0c3abb81f2df31f080e9540a04e43b0f699bce1149cba0cbb",
     "https://esm.sh/tslib@2.8.1/denonext/tslib.mjs": "c38da5dd6da6281964435002ce204cd586634fe3bdfb24a0ee116f48cf3292e9",
-    "https://esm.sh/yjs@13.6.27": "cb2ddc6966e88b2cfc554d289d7187d3000980f4d7a47fde801257c17d62e316"
+    "https://esm.sh/webidl-conversions@3.0.1/denonext/webidl-conversions.mjs": "238cd0743827707cbc1c2d7c2cf1027dbc536fb53ec9a3fde0ff8026a3ac5385",
+    "https://esm.sh/webidl-conversions@3.0.1?target=denonext": "4e20318d50528084616c79d7b3f6e7f0fe7b6d09013bd01b3974d7448d767e29",
+    "https://esm.sh/whatwg-url@5.0.0/denonext/whatwg-url.mjs": "29b16d74ee72624c915745bbd25b617cfd2248c6af0f5120d131e232a9a9af79",
+    "https://esm.sh/whatwg-url@5.0.0?target=denonext": "f001a2cadf81312d214ca330033f474e74d81a003e21e8c5d70a1f46dc97b02d",
+    "https://esm.sh/ws@8.23.2/denonext/ws.mjs": "f7bd4d415f1ccad93d18565c9db41a4b5bfb7538aa93b9172e5e78c27bd45a9e",
+    "https://esm.sh/ws@8.23.2?target=denonext": "554364a5b9ca849620c67509c05f8f1eea6974b5a17117b3f3b725a2aa96f1c9",
+    "https://esm.sh/yjs@13.6.27": "cb2ddc6966e88b2cfc554d289d7187d3000980f4d7a47fde801257c17d62e316",
+    "https://esm.sh/yjs@13.6.27/denonext/yjs.mjs": "bd035a1cfa3af8da0b309558d774e73c70b30fec709ed26b71a7a4b5e09b7e95"
   },
   "workspace": {
     "packageJson": {

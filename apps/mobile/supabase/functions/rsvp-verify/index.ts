@@ -18,7 +18,7 @@
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY,
  *           RESEND_FROM_EMAIL, TICKET_HMAC_SECRET.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   sendResendEmail,
   verificationCode,

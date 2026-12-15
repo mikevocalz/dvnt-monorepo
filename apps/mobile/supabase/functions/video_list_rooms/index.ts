@@ -1,6 +1,6 @@
 /** Lists verified live Lynks and recent ended history. V2 also includes authorized
  * owner/invite management rows, explicitly marked inactive/scheduled/ended. */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { readAllRows } from "../_shared/read-all-rows.ts";
 import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
