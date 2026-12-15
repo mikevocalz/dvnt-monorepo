@@ -7,7 +7,7 @@ test("two comp modals keep separate drafts", () => {
   const second = createCompTicketsModalStore();
   first.getState().setTiers([{ id: "ga", name: "GA" }]);
   first.getState().setTierId("ga");
-  first.getState().setQuantity(4);
+  first.getState().setQuantity(3);
   first.getState().setRecipientsRaw("@ana");
   first.getState().setNote("Thanks for coming");
   first.getState().setSending(true);
