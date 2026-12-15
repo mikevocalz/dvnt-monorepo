@@ -63,7 +63,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "unauthorized",
         "Missing or invalid Authorization header",
-        401,
       );
     }
 
@@ -99,7 +98,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "validation_error",
         parsed.error.errors[0].message,
-        400,
       );
     }
 
@@ -154,7 +152,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "forbidden",
         "You do not have permission to kick users",
-        403,
       );
     }
 
@@ -171,7 +168,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "not_found",
         "User is not an active member of this room",
-        404,
       );
     }
 
@@ -191,7 +187,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "forbidden",
         "Moderators cannot kick other moderators",
-        403,
       );
     }
 

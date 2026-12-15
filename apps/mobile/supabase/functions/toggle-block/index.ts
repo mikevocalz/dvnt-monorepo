@@ -43,7 +43,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "unauthorized",
         "Missing or invalid Authorization header",
-        401,
       );
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
