@@ -207,15 +207,14 @@ Deno.serve(async (req: Request) => {
       // The claim wrote which no-show this is; every message below uses it.
       const { data: claimed, error: claimedError } = await supabase
         .from("events").select("cancel_reason").eq("id", eventId).maybeSingle();
-      const claimedReason = claimed?.cancel_reason ?? null;
-      if (claimedError || !claimedReason || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimedReason)) {
+      if (claimedError || !claimed || !(HOST_NO_SHOW_REASONS as readonly string[]).includes(claimed.cancel_reason ?? "")) {
         return json(
           { ok: false, error: { message: "Could not read the no-show cancellation" } },
           500,
           req,
         );
       }
-      reason = claimedReason;
+      reason = claimed.cancel_reason;
     } else if (String(event.host_id) !== String(authId)) {
       // Destructive cancellation and refund authority belongs to the owner only.
       // Recheck every invocation, including resumable refund sweeps.
