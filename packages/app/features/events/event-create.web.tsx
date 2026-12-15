@@ -214,14 +214,7 @@ export function CreateEventScreen() {
   const publishLock = useRef(false);
   // A publish can outlive the screen. Its late writes must not land on the
   // next visit, which starts from a fresh store.
-  const screenMounted = useRef(true);
-  useEffect(() => {
-    screenMounted.current = true;
-    return () => {
-      screenMounted.current = false;
-      useEventCreateWebStore.getState().reset();
-    };
-  }, []);
+  useEffect(() => () => useEventCreateWebStore.getState().reset(), []);
   const setBusy = (v: boolean) => {
     if (screenMounted.current) useEventCreateWebStore.getState().setBusy(v);
   };
