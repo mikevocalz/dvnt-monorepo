@@ -13,7 +13,7 @@ export type LightboxItem = {
 
 /**
  * Fullscreen media lightbox (web). Opened from event photos + post media; one
- * lightbox at a time. State in Zustand (not useState).
+ * lightbox at a time. State in Zustand (not component state).
  */
 interface LightboxState {
   open: boolean;

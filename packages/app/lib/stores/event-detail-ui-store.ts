@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /**
- * Web event-detail UI state. Zustand, not useState. Drives the menu popover
+ * Web event-detail UI state. Zustand, not component state. Drives the menu popover
  * plus the checkout sheet, review composer, translation toggle, upgrade sheet,
  * and promo-code field — every transient flag the event-detail web screen
  * needs to reach parity with the native source.
@@ -74,7 +74,7 @@ interface EventDetailUiState {
 
   // WS-9 host destructive/lifecycle actions — which confirm dialog is open
   // (null = none). `delete_blocked` is the paid-tickets redirect that routes
-  // the host to Cancel. Business state, so it lives here (never useState).
+  // the host to Cancel. Business state, so it lives here (never component state).
   hostAction: null | "cancel" | "postpone" | "resume" | "delete" | "delete_blocked";
   setHostAction: (
     a: null | "cancel" | "postpone" | "resume" | "delete" | "delete_blocked",

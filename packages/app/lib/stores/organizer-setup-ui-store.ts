@@ -4,7 +4,7 @@ import type { OrganizerStatus } from "../api/organizer";
 /**
  * Local UI state for the web Organizer Setup screen. The native screen
  * (`app/(protected)/events/organizer-setup.tsx`) keeps its transient flags in
- * `useState`; per the project's Zustand-always rule the web port lifts them
+ * component state; per the project's Zustand-always rule the web port lifts them
  * into this tiny store. The Connect onboarding/status data still comes from the
  * shared `organizerApi` (sacred data wiring) — this store only owns the
  * screen-local status snapshot + loading/onboarding flags + the optional

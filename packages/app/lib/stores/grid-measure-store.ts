@@ -7,7 +7,7 @@ import { create } from "zustand";
  * inside a capped content column, which makes cells wider than the box holding
  * them. onLayout reports the real box; this is where that measurement lives.
  *
- * Zustand rather than `useState`: house rule.
+ * Zustand rather than component state: house rule.
  */
 interface GridMeasureState {
   widthById: Record<string, number>;

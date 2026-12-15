@@ -3,7 +3,7 @@ import { create } from "zustand";
 /**
  * Inline edit/delete state for ONE event comment at a time.
  *
- * Per project rule, input state lives in Zustand, not React useState — the same
+ * Per project rule, input state lives in Zustand, not React component state — the same
  * reason `comment-draft-store` exists next to it. Singular by design: two
  * comments cannot be open for editing at once, and a single row keyed by id is
  * cheaper and less error-prone than a map that has to be pruned as the

@@ -3,7 +3,7 @@ import type { CommentAttachment } from "../types/index";
 
 /**
  * Comment composer draft (web post detail). Per project rule, input state lives
- * in Zustand, not React useState. One composer is open at a time, so a single
+ * in Zustand, not React component state. One composer is open at a time, so a single
  * draft + optional reply target is sufficient.
  */
 interface CommentDraftState {

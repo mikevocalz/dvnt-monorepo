@@ -11,7 +11,7 @@
  * changes. The server validates the current promoter policy, applies the
  * customer discount, and records attribution when the order flips paid.
  *
- * Zustand + persist, never useState (house law).
+ * Zustand + persist, never component state (house law).
  */
 
 import { create } from "zustand";
