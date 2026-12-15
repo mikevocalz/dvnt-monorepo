@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import type { StateStorage } from "zustand/middleware";
 import { createMMKV } from "react-native-mmkv";
+import { runUserDataResets } from "./user-data-reset";
 
 let mmkv: ReturnType<typeof createMMKV> | null = null;
 
@@ -24,22 +25,14 @@ const USER_DATA_STORAGE_KEYS = [
   // Don't clear app-storage - that's app state not user data
 ];
 
-const userDataResets = new Set<() => void>();
 /** Loaded stores register in-memory cleanup alongside persisted-key cleanup. */
-export function registerUserDataReset(reset: () => void): () => void {
-  userDataResets.add(reset);
-  return () => { userDataResets.delete(reset); };
-}
+export { registerUserDataReset } from "./user-data-reset";
 
 // Clear all user-specific data from storage
 export function clearUserDataFromStorage(): void {
   console.log("[Storage] Clearing all user-specific data from storage");
   // Reset first: a persisted store may write its empty state during reset.
-  for (const reset of userDataResets) {
-    try { reset(); } catch (error) {
-      console.error("[Storage] Could not reset a loaded store:", error);
-    }
-  }
+  runUserDataResets();
   try {
     if (Platform.OS === "web") {
       USER_DATA_STORAGE_KEYS.forEach((key) => {

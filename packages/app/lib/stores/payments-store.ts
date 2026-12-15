@@ -6,7 +6,7 @@
  */
 
 import { create } from "zustand";
-import { registerUserDataReset } from "../utils/storage";
+import { registerUserDataReset } from "../utils/user-data-reset";
 import type {
   PaymentMethod,
   Order,

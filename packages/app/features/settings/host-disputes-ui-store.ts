@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { Dispute, PaginatedResponse } from "@dvnt/app/lib/types/payments";
 import { mergeDisputePages } from "@dvnt/app/lib/payments/organizer-disputes";
-import { registerUserDataReset } from "@dvnt/app/lib/utils/storage";
+import { registerUserDataReset } from "@dvnt/app/lib/utils/user-data-reset";
 
 /**
  * Transient UI state for the Host Disputes screens (web and app): the loaded

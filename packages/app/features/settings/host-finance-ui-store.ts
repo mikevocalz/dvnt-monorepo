@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { ConnectAccount, PayoutSummary } from "@dvnt/app/lib/types/payments";
-import { registerUserDataReset } from "@dvnt/app/lib/utils/storage";
+import { registerUserDataReset } from "@dvnt/app/lib/utils/user-data-reset";
 
 export interface FinanceSnapshot {
   account: ConnectAccount;
