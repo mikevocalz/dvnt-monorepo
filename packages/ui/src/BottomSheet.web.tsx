@@ -3,11 +3,13 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
-  useState,
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { useStore } from 'zustand';
+import { createBottomSheetStore } from './BottomSheet-store';
 
 // ── Shared types (mirror the subset of @gorhom/bottom-sheet used on web) ──────
 
@@ -259,11 +261,16 @@ function BottomSheetComponent(
   }: BottomSheetProps,
   ref: React.Ref<BottomSheetMethods>,
 ) {
-  const [currentIndex, setCurrentIndex] = useState(index);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerHeight, setContainerHeight] = useState(
-    typeof window !== 'undefined' ? window.innerHeight : 800,
+  const store = useMemo(
+    () => createBottomSheetStore(index, typeof window !== 'undefined' ? window.innerHeight : 800),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once per mount; the effect below follows `index`
+    [],
   );
+  const currentIndex = useStore(store, (s) => s.currentIndex);
+  const setCurrentIndex = useStore(store, (s) => s.setCurrentIndex);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const containerHeight = useStore(store, (s) => s.containerHeight);
+  const setContainerHeight = useStore(store, (s) => s.setContainerHeight);
 
   useEffect(() => {
     function update() {
@@ -271,7 +278,7 @@ function BottomSheetComponent(
     }
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, []);
+  }, [setContainerHeight]);
 
   const resolvedSnaps = snapPoints.map((p) =>
     resolveSnapPoint(p, containerHeight),
@@ -284,7 +291,7 @@ function BottomSheetComponent(
       onChange?.(clamped);
       if (clamped === -1) onClose?.();
     },
-    [resolvedSnaps.length, onChange, onClose],
+    [resolvedSnaps.length, onChange, onClose, setCurrentIndex],
   );
 
   useImperativeHandle(ref, () => ({
@@ -298,7 +305,7 @@ function BottomSheetComponent(
 
   useEffect(() => {
     setCurrentIndex(index);
-  }, [index]);
+  }, [index, setCurrentIndex]);
 
   const isOpen = currentIndex >= 0;
   const sheetHeight =

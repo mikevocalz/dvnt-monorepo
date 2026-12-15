@@ -13,7 +13,8 @@ import { cohostActivityRoute } from "@dvnt/app/features/sneaky-lynk/cohost-invit
 import { eventActivityRoute } from "@dvnt/app/lib/activity/event-activity";
 import { ticketActivityRoute } from "@dvnt/app/lib/activity/ticket-activity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { createActivityHistory, type ActivityCursor } from "@dvnt/app/lib/activity/activity-history";
 import { useActivityStore } from "@dvnt/app/lib/stores/activity-store";
 import { notificationKeys } from "@dvnt/app/lib/hooks/use-notifications-query";
@@ -268,10 +269,11 @@ async function fetchLikedActivities(): Promise<LikedActivity[]> {
 export function useActivitiesQuery() {
   const viewerId = useAuthStore((s) => s.user?.id) || "";
   const queryClient = useQueryClient();
-  const [, historyChanged] = useReducer((n: number) => n + 1, 0);
-  const history = useMemo(() => {
+  const { history, revisions } = useMemo(() => {
     let restartHead = false;
-    return createActivityHistory<Activity>({
+    // The paging history mutates in place; bumping this re-renders its readers.
+    const revisions = createStore<{ revision: number }>()(() => ({ revision: 0 }));
+    const history = createActivityHistory<Activity>({
       fetchPage: fetchActivityPage,
       read: () => queryClient.getQueryData<Activity[]>(activityKeys.list(viewerId)) || [],
       write: (rows) => queryClient.setQueryData(activityKeys.list(viewerId), rows),
@@ -287,9 +289,11 @@ export function useActivitiesQuery() {
         restartHead = false;
       },
       isCurrent: () => !!viewerId && useAuthStore.getState().user?.id === viewerId,
-      changed: historyChanged,
+      changed: () => revisions.setState((s) => ({ revision: s.revision + 1 })),
     });
+    return { history, revisions };
   }, [viewerId, queryClient]);
+  useStore(revisions, (s) => s.revision);
 
   // The screen renders this query, not the legacy Zustand activities array.
   // Subscribe here so both platforms refresh the actual visible cache and

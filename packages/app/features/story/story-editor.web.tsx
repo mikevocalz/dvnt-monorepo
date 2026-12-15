@@ -48,7 +48,7 @@
  * dimensions come from CSS (dvh/vw/cqw), never static Dimensions.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   X,
   Type,
@@ -81,6 +81,7 @@ import {
   useEditorStore,
   useSelectedElement,
 } from "@dvnt/app/features/stories-editor/stores/editor-store";
+import { useStoryEditorWebStore } from "./stores/story-editor-web-store";
 import {
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
@@ -1042,7 +1043,9 @@ export function RightIslandMenu({
   mode: string;
   onSelect: (m: "text" | "drawing" | "sticker" | "filter" | "adjust") => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const open = useEditorStore((s) => s.railOpen);
+  const setOpen = useEditorStore((s) => s.setRailOpen);
+  useEffect(() => () => useEditorStore.getState().setRailOpen(false), []);
   const undoStack = useEditorStore((s) => s.undoStack);
   const redoStack = useEditorStore((s) => s.redoStack);
   const canUndo = undoStack.length > 0;
@@ -1069,7 +1072,7 @@ export function RightIslandMenu({
       >
         {/* Indicator tab — flush to the panel's left edge */}
         <button
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => setOpen(!useEditorStore.getState().railOpen)}
           aria-label={open ? "Close tools" : "Open tools"}
           className="flex items-center justify-center self-center active:scale-95"
           style={{
@@ -1547,11 +1550,13 @@ export function StickerPanel() {
   const query = useEditorStore((s) => s.stickerSearchQuery);
   const setQuery = useEditorStore((s) => s.setStickerSearchQuery);
 
-  // Local UI ephemera (per the file's convention): which WS-4 "Tags" sticker is
-  // currently being given a value via the inline sub-panel. null = show the grid.
-  const [activeTag, setActiveTag] = useState<
-    (typeof WS4_STICKERS)[number] | null
-  >(null);
+  // Which WS-4 "Tags" sticker is currently being given a value via the inline
+  // sub-panel (by id, in useStoryEditorWebStore). null = show the grid.
+  const activeTagId = useStoryEditorWebStore((s) => s.ws4ActiveTagId);
+  const setActiveTagId = useStoryEditorWebStore((s) => s.setWs4ActiveTagId);
+  const activeTag = WS4_STICKERS.find((s) => s.id === activeTagId) ?? null;
+
+  useEffect(() => useStoryEditorWebStore.getState().reset, []);
 
   const addSticker = (
     source: string,
@@ -1584,7 +1589,7 @@ export function StickerPanel() {
     category: StickerElement["category"],
   ) => {
     addSticker(label, { category, label, metadata });
-    setActiveTag(null);
+    setActiveTagId(null);
   };
 
   const tabs: { id: StickerTab; label: string }[] = [
@@ -1692,7 +1697,7 @@ export function StickerPanel() {
         activeTag ? (
           <Ws4ValuePanel
             tag={activeTag}
-            onBack={() => setActiveTag(null)}
+            onBack={() => setActiveTagId(null)}
             onCommit={commitWs4}
           />
         ) : (
@@ -1700,7 +1705,7 @@ export function StickerPanel() {
             {WS4_STICKERS.map((s) => (
               <button
                 key={s.id}
-                onClick={() => setActiveTag(s)}
+                onClick={() => setActiveTagId(s.id)}
                 className="flex items-center gap-2 h-11 px-3 rounded-xl text-sm font-semibold"
                 style={{ background: SURFACE, border: `1px solid ${HAIRLINE}` }}
               >
@@ -1846,7 +1851,12 @@ interface Ws4UserItem {
 }
 
 function Ws4EventPicker({ onPick }: { onPick: (e: Ws4EventItem) => void }) {
-  const [q, setQ] = useState("");
+  const q = useStoryEditorWebStore((s) => s.ws4EventQuery);
+  const setQ = useStoryEditorWebStore((s) => s.setWs4EventQuery);
+  useEffect(
+    () => () => useStoryEditorWebStore.getState().setWs4EventQuery(""),
+    [],
+  );
   const term = q.trim();
   const searching = term.length >= 2;
   // useEventSearch is enabled only at length >= 2; before that, seed with the
@@ -1918,7 +1928,12 @@ function Ws4EventPicker({ onPick }: { onPick: (e: Ws4EventItem) => void }) {
 }
 
 function Ws4MentionPicker({ onPick }: { onPick: (u: Ws4UserItem) => void }) {
-  const [q, setQ] = useState("");
+  const q = useStoryEditorWebStore((s) => s.ws4MentionQuery);
+  const setQ = useStoryEditorWebStore((s) => s.setWs4MentionQuery);
+  useEffect(
+    () => () => useStoryEditorWebStore.getState().setWs4MentionQuery(""),
+    [],
+  );
   const term = q.trim();
   const users = useQuery({
     queryKey: ["ws4-user-search", term] as const,
@@ -2013,7 +2028,12 @@ function Ws4LinkPicker({
 }: {
   onPick: (url: string, host: string) => void;
 }) {
-  const [raw, setRaw] = useState("");
+  const raw = useStoryEditorWebStore((s) => s.ws4LinkRaw);
+  const setRaw = useStoryEditorWebStore((s) => s.setWs4LinkRaw);
+  useEffect(
+    () => () => useStoryEditorWebStore.getState().setWs4LinkRaw(""),
+    [],
+  );
   const parsed = normalizeWs4Url(raw);
   return (
     <div>

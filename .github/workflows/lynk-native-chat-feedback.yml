@@ -9,6 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   native-chat-feedback:
     runs-on: ubuntu-24.04
@@ -21,7 +24,7 @@ jobs:
         with:
           node-version: 24
       - name: Install isolated component test tools
-        run: npm install --prefix "$RUNNER_TEMP/lynk-chat" --no-save --no-package-lock esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 happy-dom@20.10.3
+        run: npm install --prefix "$RUNNER_TEMP/lynk-chat" --no-save --no-package-lock esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 happy-dom@20.10.3 zustand@5.0.14
       - name: Exercise actual native chat and composer
         env:
           LYNK_PROBE_DEPS: ${{ runner.temp }}/lynk-chat

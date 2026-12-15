@@ -10,7 +10,8 @@
  * anyone who wants the full experience.
  */
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import { View, Text, ScrollView, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -39,6 +40,7 @@ import {
 import { usePromoterRefStore } from "@dvnt/app/lib/stores/promoter-ref-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
+import { publicEventStore } from "../../../stores/public-event-store";
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface TierLite {
@@ -170,8 +172,10 @@ function PublicEventDetailContent() {
       });
   }, [tierRows, saleNow]);
 
-  const [selectedTierId, setSelectedTierId] = useState<string | null>(null);
-  const [guestSheetOpen, setGuestSheetOpen] = useState(false);
+  const ui = publicEventStore.useCreate();
+  const selectedTierId = useStore(ui, (s) => s.selectedTierId);
+  const guestSheetOpen = useStore(ui, (s) => s.guestSheetOpen);
+  const { setSelectedTierId, setGuestSheetOpen } = ui.getState();
 
   // Auto-select the first available tier once tiers load
   React.useEffect(() => {

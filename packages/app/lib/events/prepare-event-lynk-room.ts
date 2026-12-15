@@ -3,7 +3,7 @@
  * server transaction: a lost room-create response still needs server-side
  * idempotency; never claim an event was published without its requested room.
  */
-type PreparedRoom = { requestId: string; authId: string; roomId: string };
+export type PreparedRoom = { requestId: string; authId: string; roomId: string; maxParticipants?: number };
 type State = { getPublishRequestId(): string; preparedLynkRoom: PreparedRoom | null };
 const pending = new Map<string, Promise<string>>();
 async function waitForRoom(operation: Promise<string>, timeoutMs: number): Promise<string> {
@@ -21,7 +21,7 @@ export async function prepareEventLynkRoom(options: {
   currentAuthId?(): string | null | undefined;
   timeoutMs?: number;
   save(room: PreparedRoom): void;
-  create(): Promise<{ ok: boolean; data?: { room?: { id?: string | number } }; error?: { message?: string } }>;
+  create(): Promise<{ ok: boolean; data?: { room?: { id?: string | number; maxParticipants?: number } }; error?: { message?: string } }>;
 }): Promise<string> {
   if (!options.authId) throw new Error("Sign in again before publishing your Sneaky Lynk event.");
   const authId = options.authId;
@@ -45,7 +45,8 @@ export async function prepareEventLynkRoom(options: {
     if (options.getState().getPublishRequestId() !== requestId || (options.currentAuthId && options.currentAuthId() !== authId)) {
       throw new Error("Your account or event draft changed. Review the current draft before publishing.");
     }
-    options.save({ requestId, authId, roomId });
+    const maxParticipants = result.data.room.maxParticipants;
+    options.save({ requestId, authId, roomId, ...(typeof maxParticipants === "number" ? { maxParticipants } : {}) });
     return roomId;
   })();
   pending.set(key, operation);

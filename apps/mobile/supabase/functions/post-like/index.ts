@@ -5,7 +5,7 @@
  */
 
 import { readVisiblePostForEngagement } from "../_shared/post-engagement-access.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 
@@ -120,50 +120,45 @@ Deno.serve(async (req) => {
       const postAuthor = visiblePost;
 
       if (postAuthor?.author_id && postAuthor.author_id !== userId) {
-        // Upsert notification (idempotent — don't spam on rapid re-likes)
-        await supabaseAdmin.from("notifications").upsert(
-          {
-            recipient_id: postAuthor.author_id,
-            actor_id: userId,
-            type: "like",
-            entity_type: "post",
-            entity_id: String(postId),
-          },
-          { onConflict: "recipient_id,actor_id,type,entity_type,entity_id", ignoreDuplicates: true },
+        const { data: created, error: notificationError } = await supabaseAdmin.rpc(
+          "record_post_like_notification",
+          { p_recipient: postAuthor.author_id, p_actor: userId, p_post: postId },
         );
+        if (notificationError) throw notificationError;
+        if (created === true) {
+          const { data: likerData } = await supabaseAdmin
+            .from("users")
+            .select("username")
+            .eq("id", userId)
+            .single();
 
-        const { data: likerData } = await supabaseAdmin
-          .from("users")
-          .select("username")
-          .eq("id", userId)
-          .single();
+          const likerUsername = likerData?.username || "Someone";
+          const { data: tokens } = await supabaseAdmin
+            .from("push_tokens")
+            .select("token")
+            .eq("user_id", postAuthor.author_id);
 
-        const likerUsername = likerData?.username || "Someone";
-        const { data: tokens } = await supabaseAdmin
-          .from("push_tokens")
-          .select("token")
-          .eq("user_id", postAuthor.author_id);
-
-        if (tokens && tokens.length > 0) {
-          const messages = tokens.map((t: { token: string }) => ({
-            to: t.token,
-            title: "New Like",
-            body: `${likerUsername} liked your post`,
-            data: {
-              type: "like",
-              senderId: String(userId),
-              senderUsername: likerUsername,
-              entityType: "post",
-              entityId: String(postId),
-            },
-            sound: "default",
-            channelId: "default",
-          }));
-          await fetch("https://exp.host/--/api/v2/push/send", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify(messages),
-          });
+          if (tokens && tokens.length > 0) {
+            const messages = tokens.map((t: { token: string }) => ({
+              to: t.token,
+              title: "New Like",
+              body: `${likerUsername} liked your post`,
+              data: {
+                type: "like",
+                senderId: String(userId),
+                senderUsername: likerUsername,
+                entityType: "post",
+                entityId: String(postId),
+              },
+              sound: "default",
+              channelId: "default",
+            }));
+            await fetch("https://exp.host/--/api/v2/push/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify(messages),
+            });
+          }
         }
       }
     } catch (notifErr) {

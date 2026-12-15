@@ -4,7 +4,7 @@
  * Persists the authoritative end before best-effort legacy media cleanup
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
@@ -162,8 +162,8 @@ Deno.serve(async (req) => {
       return errorResponse("conflict", "Room status cannot be ended safely");
     }
 
-    // 1. Persist the terminal state FIRST. No legacy relay outage may delay the
-    // row watched by web/native clients or allow fresh MoQ credentials to mint.
+    // 1. Persist the terminal state FIRST. No provider outage may delay the row
+    // watched by web/native clients or let a fresh media grant be minted.
     // The conditional update also elects one caller to emit the end event.
     let endedAt = room.ended_at ?? new Date().toISOString();
     let didEnd = false;
@@ -241,8 +241,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 4. Legacy Fishjam cleanup is LAST and bounded. It does not revoke MoQ
-    // access; never wait indefinitely for this unrelated transport's DELETE.
+    // 4. Fishjam room cleanup is LAST and bounded; never wait indefinitely for
+    // the provider's DELETE.
     if (room.fishjam_room_id) {
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;

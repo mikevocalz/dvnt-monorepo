@@ -8,6 +8,12 @@ export function webJoinFeedback(error: ClassifiedError | null) {
     body: "Check your connection and try again. Your camera, microphone and identity choices are kept.",
     retry: true,
   };
+  // On the web this reason means the open page predates the room's media.
+  if (error.reason === "on_web") return {
+    title: "Reload to join",
+    body: "This Lynk needs the latest version of DVNT on the web. Reload the page to join.",
+    retry: false,
+  };
   return {
     title: error.title,
     // Automatic attempts require a separate opt-in and never reserve a seat.

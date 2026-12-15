@@ -14,7 +14,7 @@
  * To test OTA in development builds: set EXPO_PUBLIC_FORCE_OTA_CHECK=true.
  * Publish updates with: eas update --channel production
  *
- * STATE: All mutable state lives in useOtaUpdateStore (Zustand) — no useState.
+ * STATE: All mutable state lives in useOtaUpdateStore (Zustand) — no component state.
  */
 
 import { useCallback, useEffect } from "react";

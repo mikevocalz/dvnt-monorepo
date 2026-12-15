@@ -4,9 +4,9 @@
  * Expires 24h after the event ends.
  */
 
+import React, { memo, useCallback, useRef, useEffect } from "react";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
-import React, { memo, useCallback, useRef, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -29,10 +29,10 @@ import { useEventDetailScreenStore } from "@dvnt/app/lib/stores/event-detail-scr
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import { MAX_EVENT_MOMENT_VIDEO_DURATION_SEC } from "@dvnt/app/lib/media/upload-policy";
+import { validateVideoPick } from "@dvnt/app/lib/media/video-pick-policy";
 
 const THUMB_SIZE = 80;
-// Matches the media-upload edge fn's MAX_VIDEO_DURATION_SEC — keep in sync.
-const MAX_VIDEO_SECONDS = 60;
 
 interface Moment {
   id: number;
@@ -435,7 +435,8 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
           picked = await ImagePicker.launchCameraAsync({
             mediaTypes: ["images", "videos"],
             quality: 0.85,
-            videoMaxDuration: MAX_VIDEO_SECONDS,
+            videoMaxDuration: MAX_EVENT_MOMENT_VIDEO_DURATION_SEC,
+            videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
           });
         } else {
           const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -446,7 +447,8 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
           picked = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ["images", "videos"],
             quality: 0.85,
-            videoMaxDuration: MAX_VIDEO_SECONDS,
+            videoMaxDuration: MAX_EVENT_MOMENT_VIDEO_DURATION_SEC,
+            videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
           });
         }
 
@@ -454,9 +456,14 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
         const asset = picked.assets[0];
         const isVideo = asset.type === "video";
 
-        if (isVideo && asset.duration != null && asset.duration > MAX_VIDEO_SECONDS * 1000) {
-          showToast("error", "Too long", `Videos must be ${MAX_VIDEO_SECONDS}s or less.`);
-          return;
+        const durationSec = isVideo && asset.duration != null ? Math.round(asset.duration / 1000) : undefined;
+        if (isVideo) {
+          const check = validateVideoPick({ kind: "event-moment-video", mimeType: asset.mimeType, fileName: asset.fileName,
+            sizeBytes: asset.fileSize, durationSec, unknownFormat: "allow" });
+          if (!check.ok) {
+            showToast("error", check.title, check.message);
+            return;
+          }
         }
 
         setUploading(true);
@@ -487,7 +494,7 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
           const base = isVideo ? 40 : 0;
           const range = isVideo ? 50 : 80;
           setUploadProgress(Math.round(base + (p.percentage * range) / 100));
-        });
+        }, isVideo ? { durationSec, width: asset.width, height: asset.height, mimeType: asset.mimeType } : undefined);
 
         if (!uploadResult.success || !uploadResult.url) {
           throw new Error(uploadResult.error || "Upload failed");
@@ -498,10 +505,7 @@ export const WhoAllOverThere = memo(function WhoAllOverThere({
         await createMoment.mutateAsync({
           mediaUrl: uploadResult.url,
           mediaType: isVideo ? "video" : "photo",
-          durationSec:
-            isVideo && asset.duration != null
-              ? Math.round(asset.duration / 1000)
-              : undefined,
+          durationSec,
           thumbnailUrl,
         });
 

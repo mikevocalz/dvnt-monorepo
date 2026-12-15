@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useRef } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createDvntQueryClient } from './queryClient';
@@ -22,11 +22,15 @@ const BUSTER = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'dev';
 const MAX_AGE = 30 * 60 * 1000;
 
 export function ApiProvider({ children }: ApiProviderProps) {
-  const [queryClient] = useState(() => createDvntQueryClient());
-  const [persister] = useState(() => createPlatformPersister());
-  // During render, not in an effect: a child's mount effect can sign out before
-  // a parent effect has run. Re-registering the same client is a no-op.
-  registerActiveQueryClient(queryClient);
+  // Built once per provider: a rebuilt client would drop the whole cache.
+  const instances = useRef<{
+    queryClient: ReturnType<typeof createDvntQueryClient>;
+    persister: ReturnType<typeof createPlatformPersister>;
+  } | null>(null);
+  if (instances.current === null) {
+    instances.current = { queryClient: createDvntQueryClient(), persister: createPlatformPersister() };
+  }
+  const { queryClient, persister } = instances.current;
 
   if (persister) {
     return (

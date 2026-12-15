@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useForm } from '@tanstack/react-form';
 import { useRouter, useSearchParams } from 'solito/navigation';
@@ -10,13 +10,18 @@ import { Check, AlertCircle, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { AUTH_PRIMARY_COLOR as P, AUTH_DESTRUCTIVE_COLOR as D } from './AuthScreens.shared';
 import { authPathWithReturn, readReturnToFromUrl } from '../../../lib/auth/return-to';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
+import { useResetPasswordStore } from '../stores/reset-password-store';
+import { useScreenStoreLifecycle } from '../stores/use-screen-store-lifecycle';
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 type Status = 'checking' | 'ready' | 'success' | 'invalid';
 
 export function ResetPasswordScreen() {
-  const [status, setStatus] = useState<Status>('checking');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  useScreenStoreLifecycle(useResetPasswordStore.getState().reset);
+  const status = useResetPasswordStore((s) => s.status);
+  const isSubmitting = useResetPasswordStore((s) => s.isSubmitting);
+  const setStatus = useResetPasswordStore((s) => s.setStatus);
+  const setIsSubmitting = useResetPasswordStore((s) => s.setIsSubmitting);
   // Next app uses Solito/Next routing (no TanStack RouterProvider).
   const router = useRouter();
   const navigate = ({ to }: { to: '/auth/login' | '/auth/forgot-password' }) => router.push(authPathWithReturn(to, readReturnToFromUrl('')));

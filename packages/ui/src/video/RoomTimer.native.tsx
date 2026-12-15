@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { View, Text, Animated, Easing, AccessibilityInfo, AppState } from 'react-native';
 import { Clock } from 'lucide-react-native';
 
@@ -21,18 +22,23 @@ export function RoomTimer({
     });
     return () => subscription.remove();
   }, [refresh]);
-  const pulse = useRef(new Animated.Value(1)).current;
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const pulse = useMemo(() => new Animated.Value(1), []);
+  const motion = useMemo(
+    () => createStore<{ reduceMotion: boolean }>()(() => ({ reduceMotion: false })),
+    [],
+  );
+  const reduceMotion = useStore(motion, (s) => s.reduceMotion);
 
   useEffect(() => {
     let alive = true;
+    const setReduceMotion = (reduceMotion: boolean) => motion.setState({ reduceMotion });
     AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduceMotion(v));
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => {
       alive = false;
       sub.remove();
     };
-  }, []);
+  }, [motion]);
 
   useEffect(() => {
     // Reduced motion degrades to a static badge — the countdown still reads,

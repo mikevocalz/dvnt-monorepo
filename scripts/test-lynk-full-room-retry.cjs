@@ -19,11 +19,17 @@ const clock = { now: 0, timers: new Map(), id: 0 };
 const fakeSet = (fn, ms = 0) => { const id = ++clock.id; clock.timers.set(id, { fn, at: clock.now + ms }); return id; };
 const fakeClear = id => clock.timers.delete(id);
 const FakeDate = class extends Date { static now() { return clock.now; } };
-const moduleObject = { exports: {} };
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, 'packages/app/features/sneaky-lynk/hooks/useFullRoomRetry.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
-}).outputText, { require: name => require(resolve(name)), module: moduleObject, exports: moduleObject.exports, setTimeout: fakeSet, clearTimeout: fakeClear, Date: FakeDate });
-const { useFullRoomRetry } = moduleObject.exports;
+// The hook and its per-call Zustand store run as written, on the fake clock.
+const sandboxRequire = name => name === '../stores/full-room-retry-store' ? retryStore : require(resolve(name));
+const runModule = rel => {
+  const moduleObject = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, rel), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { require: sandboxRequire, module: moduleObject, exports: moduleObject.exports, setTimeout: fakeSet, clearTimeout: fakeClear, Date: FakeDate });
+  return moduleObject.exports;
+};
+const retryStore = runModule('packages/app/features/sneaky-lynk/stores/full-room-retry-store.ts');
+const { useFullRoomRetry } = runModule('packages/app/features/sneaky-lynk/hooks/useFullRoomRetry.ts');
 async function advance(ms) {
   const end = clock.now + ms;
   for (;;) {

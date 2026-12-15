@@ -157,15 +157,70 @@ test('a new event is not checked on insert', async () => {
   } finally { await db.close(); }
 });
 
-test('both triggers serialize on the same per-event lock before they read what the other writes', () => {
-  const body = name => conversionSql.slice(conversionSql.indexOf(`FUNCTION public.${name}()`)).split('$$')[1];
-  const lock = /pg_advisory_xact_lock\(hashtext\('sneaky_lynk_event_inventory'\), NEW\.(event_id|id)\)/;
-  const tiers = body('enforce_sneaky_lynk_event_inventory');
-  const conversion = body('enforce_sneaky_lynk_event_conversion');
-  assert.match(tiers, lock); assert.match(conversion, lock);
-  assert.ok(tiers.search(lock) < tiers.indexOf('FROM public.events'), 'the tier trigger locks before it reads the event');
-  assert.ok(conversion.search(lock) < conversion.indexOf('FROM public.ticket_types'), 'the conversion locks before it adds up the tiers');
-  assert.ok(conversion.search(lock) < conversion.indexOf('FROM public.tickets'), 'and before it counts sold tickets');
+// PGlite is one session, so two transactions cannot race here. Instead every
+// row the triggers read passes a row-level-security probe that records whether
+// this session holds the shared advisory lock for that event at that moment.
+// The tables and trigger functions belong to a non-superuser role so RLS
+// applies inside the SECURITY DEFINER triggers; the migrations are unchanged.
+async function lockProbeFixture(conversion = conversionSql) {
+  const db = new PGlite();
+  await db.exec(`
+    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE fixture_owner NOSUPERUSER;
+    GRANT CREATE ON SCHEMA public TO fixture_owner;
+    CREATE TABLE public.lock_probe (seq serial PRIMARY KEY, read_from text, event_id integer, lock_held boolean);
+    GRANT ALL ON public.lock_probe, public.lock_probe_seq_seq TO fixture_owner;
+    CREATE FUNCTION public.probe_inventory_lock(read_from text, event_id integer) RETURNS boolean LANGUAGE plpgsql AS $probe$
+    BEGIN
+      IF pg_trigger_depth() > 0 THEN
+        -- PGlite runs single-user: pg_locks.pid is null, and every lock is this session's.
+        INSERT INTO public.lock_probe(read_from, event_id, lock_held) VALUES (read_from, event_id, EXISTS (
+          SELECT 1 FROM pg_locks
+           WHERE locktype = 'advisory' AND granted AND objsubid = 2
+             AND classid = (hashtext('sneaky_lynk_event_inventory')::bigint & 4294967295)::text::oid
+             AND objid = event_id::oid));
+      END IF;
+      RETURN true;
+    END $probe$;
+    SET ROLE fixture_owner;
+    CREATE TABLE events (id integer PRIMARY KEY, location_type text DEFAULT 'physical', lynk_room_id uuid, title text);
+    CREATE TABLE ticket_types (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_id integer NOT NULL REFERENCES events(id),
+      category text NOT NULL DEFAULT 'admission', quantity_total integer, is_active boolean DEFAULT true);
+    CREATE TABLE tickets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_id integer NOT NULL REFERENCES events(id),
+      category text DEFAULT 'admission', status text DEFAULT 'active');
+    INSERT INTO events(id, location_type, lynk_room_id) VALUES (3, 'physical', '${ROOM}'), (4, 'virtual', '${OTHER_ROOM}');
+    INSERT INTO ticket_types(event_id, quantity_total) VALUES (3, 10);
+    INSERT INTO tickets(event_id) VALUES (3);
+  `);
+  await db.exec(inventorySql);
+  await db.exec(conversion);
+  await db.exec(`
+    ALTER TABLE events ENABLE ROW LEVEL SECURITY; ALTER TABLE events FORCE ROW LEVEL SECURITY;
+    ALTER TABLE ticket_types ENABLE ROW LEVEL SECURITY; ALTER TABLE ticket_types FORCE ROW LEVEL SECURITY;
+    ALTER TABLE tickets ENABLE ROW LEVEL SECURITY; ALTER TABLE tickets FORCE ROW LEVEL SECURITY;
+    CREATE POLICY probe ON events USING (public.probe_inventory_lock('events', id)) WITH CHECK (true);
+    CREATE POLICY probe ON ticket_types USING (public.probe_inventory_lock('ticket_types', event_id)) WITH CHECK (true);
+    CREATE POLICY probe ON tickets USING (public.probe_inventory_lock('tickets', event_id)) WITH CHECK (true);
+  `);
+  const reads = async () => {
+    const { rows } = await db.query('SELECT read_from, event_id, lock_held FROM public.lock_probe ORDER BY seq');
+    await db.exec('DELETE FROM public.lock_probe');
+    return rows;
+  };
+  return { db, reads };
+}
+
+test('both triggers hold the shared per-event lock whenever they read what the other one writes', async () => {
+  const { db, reads } = await lockProbeFixture();
+  try {
+    await db.query('INSERT INTO ticket_types(event_id, quantity_total) VALUES (4, 5)');
+    assert.deepEqual(await reads(), [{ read_from: 'events', event_id: 4, lock_held: true }],
+      'the tier trigger reads the event only under the lock');
+    await db.query("UPDATE events SET location_type = 'virtual' WHERE id = 3");
+    assert.deepEqual(await reads(), [
+      { read_from: 'ticket_types', event_id: 3, lock_held: true },
+      { read_from: 'tickets', event_id: 3, lock_held: true },
+    ], 'the conversion adds up tiers and counts sold tickets only under the same lock');
+  } finally { await db.close(); }
 });
 
 test('the conversion trigger function is not callable by app roles', async () => {

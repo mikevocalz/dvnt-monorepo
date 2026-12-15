@@ -11,7 +11,10 @@
  * Controls are rendered by CallControls, which is mode-aware.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createAloneCountdownStore, type AloneCountdownState } from "../stores/alone-countdown-store";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { startPIP, stopPIP } from "@fishjam-cloud/react-native-client";
@@ -222,14 +225,15 @@ export function CallScreen({
   const ALONE_GRACE_SECONDS = 60;
   const hadRemoteRef = useRef(false);
   const aloneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [aloneSecondsLeft, setAloneSecondsLeft] = useState<number | null>(
-    null,
-  );
+  const aloneStoreRef = useRef<StoreApi<AloneCountdownState> | null>(null);
+  if (aloneStoreRef.current === null) aloneStoreRef.current = createAloneCountdownStore();
+  const aloneSecondsLeft = useStore(aloneStoreRef.current, (s) => s.aloneSecondsLeft);
+  const { setAloneSecondsLeft } = aloneStoreRef.current.getState();
   const cancelAloneTimer = useCallback(() => {
     if (aloneTimerRef.current) clearInterval(aloneTimerRef.current);
     aloneTimerRef.current = null;
     setAloneSecondsLeft(null);
-  }, []);
+  }, [setAloneSecondsLeft]);
   const inCall = mode === "IN_CALL_VIDEO" || mode === "IN_CALL_AUDIO";
 
   useEffect(() => {
@@ -258,6 +262,7 @@ export function CallScreen({
     participants.length,
     cancelAloneTimer,
     handleEndCall,
+    setAloneSecondsLeft,
   ]);
 
   useEffect(

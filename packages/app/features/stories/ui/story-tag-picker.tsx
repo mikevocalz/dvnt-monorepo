@@ -1,5 +1,4 @@
 import React, {
-  useState,
   useCallback,
   useRef,
   useEffect,
@@ -25,6 +24,7 @@ import BottomSheet, {
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import { useStoryTagPickerStore } from "../stores/story-tag-picker-store";
 import { color } from "@dvnt/app/lib/theme";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
@@ -51,9 +51,18 @@ export function StoryTagPicker({
   const sheetRef = useRef<BottomSheet>(null);
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => ["92%"], []);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<TaggedUser[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const query = useStoryTagPickerStore((s) => s.query);
+  const results = useStoryTagPickerStore((s) => s.results);
+  const isSearching = useStoryTagPickerStore((s) => s.isSearching);
+  const setQuery = useStoryTagPickerStore((s) => s.setQuery);
+  const setResults = useStoryTagPickerStore((s) => s.setResults);
+  const setIsSearching = useStoryTagPickerStore((s) => s.setIsSearching);
+
+  useEffect(() => {
+    const { reset } = useStoryTagPickerStore.getState();
+    reset();
+    return reset;
+  }, []);
   const searchDebouncer = useMemo(
     () =>
       new Debouncer(
@@ -70,7 +79,7 @@ export function StoryTagPicker({
         },
         { wait: 300 },
       ),
-    [],
+    [setIsSearching, setResults],
   );
 
   useEffect(() => {
@@ -86,7 +95,7 @@ export function StoryTagPicker({
         onClose();
       }
     },
-    [onClose],
+    [onClose, setQuery, setResults],
   );
 
   const renderBackdrop = useCallback(
@@ -112,7 +121,7 @@ export function StoryTagPicker({
       }
       searchDebouncer.maybeExecute(text);
     },
-    [searchDebouncer],
+    [searchDebouncer, setQuery, setResults],
   );
 
   const isSelected = useCallback(
@@ -136,7 +145,7 @@ export function StoryTagPicker({
     setQuery("");
     setResults([]);
     onClose();
-  }, [onClose]);
+  }, [onClose, setQuery, setResults]);
 
   const renderUser = useCallback(
     ({ item }: { item: TaggedUser }) => {

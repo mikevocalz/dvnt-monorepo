@@ -6,12 +6,16 @@ on:
       - 'apps/mobile/supabase/functions/**'
       - 'scripts/test-event-lynk*'
       - 'scripts/test-lynk-event-release-safety-postgres.cjs'
+      - 'scripts/sneaky-lynk-event-schema.cjs'
       - 'apps/mobile/supabase/migrations/*event_lynk*'
       - 'scripts/test-sneaky-lynk*'
       - 'apps/mobile/supabase/migrations/*sneaky_lynk*'
       - '.github/workflows/sneaky-event-quality.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   event-regressions:
     runs-on: ubuntu-24.04
@@ -30,8 +34,9 @@ jobs:
         run: |
           node --test packages/app/features/events/ui/event-lynk-card-model.test.ts apps/mobile/supabase/functions/video_refresh_token/index.test.cjs apps/mobile/supabase/functions/create-event/index.test.cjs packages/app/lib/events/event-publish-error.test.ts packages/app/lib/events/prepare-event-lynk-room.test.ts packages/app/lib/events/event-access.test.ts packages/app/lib/events/event-lynk.test.ts apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-invite/index.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
           node --test apps/mobile/supabase/functions/_shared/event-lynk-entitlement.test.cjs apps/mobile/supabase/functions/_shared/event-lynk-live-notice.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
-          node --test apps/mobile/supabase/functions/event-cancel/index.test.cjs scripts/test-sneaky-lynk-event-inventory.cjs scripts/test-sneaky-lynk-event-conversion.cjs packages/app/features/events/create/event-form.test.ts
+          node --test apps/mobile/supabase/functions/event-cancel/index.test.cjs scripts/test-sneaky-lynk-event-inventory.cjs scripts/test-sneaky-lynk-event-conversion.cjs scripts/test-sneaky-lynk-event-door.cjs scripts/test-sneaky-lynk-event-member-rsvp.cjs packages/app/features/events/create/event-form.test.ts
           node scripts/test-event-lynk-expiry.cjs --pglite
+          node --test scripts/test-sneaky-lynk-event-seats.cjs
           node --test scripts/test-event-lynk-live-notice-delivery.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
@@ -60,7 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --prefix "$RUNNER_TEMP/lynk" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 @tanstack/react-query@5.90.2 playwright@1.58.2 lucide-react@0.468.0 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 postcss@8.5.26
+      - run: npm install --prefix "$RUNNER_TEMP/lynk" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 @tanstack/react-query@5.90.2 playwright@1.58.2 lucide-react@0.468.0 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 postcss@8.5.26
       - name: Verify the pinned browsers are present
         run: >-
           node -e 'const fs = require("node:fs");
@@ -94,3 +99,4 @@ jobs:
           node scripts/test-event-lynk-expiry.cjs --sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d dvnt_sneaky_event_test
           sudo -u postgres createuser --superuser "$(id -un)"
           LYNK_CHECKOUT_TEST_SOCKET=/var/run/postgresql node scripts/test-lynk-event-release-safety-postgres.cjs
+          LYNK_CHECKOUT_TEST_SOCKET=/var/run/postgresql node scripts/test-sneaky-lynk-event-seat-race-postgres.cjs

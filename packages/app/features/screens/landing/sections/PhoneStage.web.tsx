@@ -11,19 +11,18 @@
  * external GLTF asset. Native keeps the lightweight placeholder
  * (PhoneStage.native.tsx).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RefreshCw, RotateCcw } from "lucide-react";
+import { usePhoneStageStore, type PhoneTab } from "../stores/phone-stage-store";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 // High-resolution design canvas the phone screen is drawn into.
 const V_WIDTH = 512;
 const V_HEIGHT = 1024;
-
-type PhoneTab = "feed" | "events" | "profile";
 
 // ── In-phone app preview ──
 // Feed + Events use the REAL DVNT app data (public, non-NSFW rows pulled from
@@ -230,14 +229,22 @@ function drawBookmarkIcon(
 }
 
 export function PhoneStage() {
-  const [activeTab, setActiveTab] = useState<PhoneTab>("feed");
-  const [toast, setToast] = useState<string | null>(null);
-  const [systemLogs, setSystemLogs] = useState<string[]>([
-    "DVNT Mobile System: Secure Session Booted",
-    "Passport Cryptography Matrix: Loaded",
-  ]);
+  const resetPhoneStage = usePhoneStageStore((s) => s.reset);
+  const resetOnFirstRender = useRef(true);
+  if (resetOnFirstRender.current) {
+    resetOnFirstRender.current = false;
+    resetPhoneStage();
+  }
+  useEffect(() => resetPhoneStage, [resetPhoneStage]);
 
-  // Mirror of React state the render loop reads each frame (no re-render churn).
+  const activeTab = usePhoneStageStore((s) => s.activeTab);
+  const toast = usePhoneStageStore((s) => s.toast);
+  const systemLogs = usePhoneStageStore((s) => s.systemLogs);
+  const setActiveTab = usePhoneStageStore((s) => s.setActiveTab);
+  const setToast = usePhoneStageStore((s) => s.setToast);
+  const setSystemLogs = usePhoneStageStore((s) => s.setSystemLogs);
+
+  // Mirror of store state the render loop reads each frame (no re-render churn).
   const stateRef = useRef({
     activeTab,
     toast,

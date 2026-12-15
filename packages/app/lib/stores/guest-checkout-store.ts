@@ -1,7 +1,7 @@
 /**
  * Guest paid-checkout sheet state (Phase 5.6.3). Collects buyer email/name/phone/qty
  * for a tier, then guest-checkout returns a hosted Stripe URL we redirect to.
- * Zustand, no useState (matches the other event-detail UI stores).
+ * Zustand, no component state (matches the other event-detail UI stores).
  */
 import { create } from "zustand";
 import { getPendingPromoterRef } from "./promoter-ref-store";
@@ -18,6 +18,8 @@ interface GuestCheckoutState {
   name: string;
   username: string;
   phone: string;
+  birthday: string;
+  birthdayError: string | null;
   quantity: number;
   attendeeNames: string[];
   /** off | optional | required — fetched from the event when the sheet opens. */
@@ -64,6 +66,8 @@ const base = {
   name: "",
   username: "",
   phone: "",
+  birthday: "",
+  birthdayError: null as string | null,
   quantity: 1,
   attendeeNames: [] as string[],
   nameRequirement: "off",
@@ -97,7 +101,7 @@ export const useGuestCheckoutStore = create<GuestCheckoutState>((set) => ({
       ...a,
       trackedPromoterCode: getPendingPromoterRef(a.eventId) ?? "",
     }),
-  close: () => set({ open: false }),
+  close: () => set({ open: false, birthday: "", birthdayError: null }),
   patch: (p) => set(p),
   setAttendeeName: (i, v) =>
     set((s) => {

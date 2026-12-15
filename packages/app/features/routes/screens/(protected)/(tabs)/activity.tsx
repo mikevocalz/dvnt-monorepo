@@ -1,6 +1,6 @@
 import { usePostPreviewLease } from "@dvnt/app/lib/media/use-post-preview-lease";
 import { FollowRequestsSetting } from "@dvnt/app/features/settings/follow-requests-setting";
-import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk";
 import { markActivityRead, markAllActivityRead } from "@dvnt/app/lib/activity/mark-activity-read";
 import { activitySenderLabel } from "@dvnt/app/lib/activity/event-activity";
 import { View, Text, Pressable, ScrollView } from "react-native";
@@ -11,7 +11,14 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
-import { useCallback, useEffect, memo, useState, useRef, useMemo } from "react";
+import { useCallback, useEffect, memo, useRef, useMemo } from "react";
+import { useStore } from "zustand";
+import {
+  ACTIVITY_TABS,
+  activityCoOrgInviteStore,
+  activityInviteAcceptStore,
+  activityStore,
+} from "../../../stores/activity-store";
 import { useFocusEffect } from "expo-router";
 import {
   Heart,
@@ -59,16 +66,7 @@ import * as privileged from "@dvnt/app/lib/api/privileged";
 import { isTicketActivityType, ticketActivityCopy } from "@dvnt/app/lib/activity/ticket-activity";
 import { color } from "@dvnt/app/lib/theme";
 
-const TABS = [
-  "All",
-  "Follows",
-  "Likes",
-  "Comments",
-  "Mentions",
-  "Tickets",
-  "Liked",
-] as const;
-type TabType = (typeof TABS)[number];
+const TABS = ACTIVITY_TABS;
 
 const ActivityIcon = memo(({ type }: { type: Activity["type"] }) => {
   switch (type) {
@@ -233,8 +231,10 @@ function getLikedAccent(entityType: LikedActivity["entityType"]) {
 }
 
 function EventInviteAcceptButton({ entityId }: { entityId: string }) {
-  const [accepted, setAccepted] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const ui = activityInviteAcceptStore.useCreate();
+  const accepted = useStore(ui, (s) => s.accepted);
+  const loading = useStore(ui, (s) => s.loading);
+  const { setAccepted, setLoading } = ui.getState();
   const showToast = useUIStore((s) => s.showToast);
 
   const handleAccept = async () => {
@@ -278,10 +278,10 @@ function EventInviteAcceptButton({ entityId }: { entityId: string }) {
  * route through the edge fn (notifications fire, audit-safe).
  */
 function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
-  const [resolved, setResolved] = useState<null | "accepted" | "declined">(
-    null,
-  );
-  const [loading, setLoading] = useState<null | "accept" | "decline">(null);
+  const ui = activityCoOrgInviteStore.useCreate();
+  const resolved = useStore(ui, (s) => s.resolved);
+  const loading = useStore(ui, (s) => s.loading);
+  const { setResolved, setLoading } = ui.getState();
   const showToast = useUIStore((s) => s.showToast);
 
   const handle = async (action: "accept" | "decline") => {
@@ -666,9 +666,13 @@ function ActivityScreenContent() {
   const tabBarInset = useTabBarInset();
   // iPad puts the tab bar at the TOP, over the content.
   const tabBarTopInset = useTabBarTopInset();
-  const [activeTab, setActiveTab] = useState<TabType>("All");
-  const [refreshing, setRefreshing] = useState(false);
-  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+  const ui = activityStore.useCreate();
+  const activeTab = useStore(ui, (s) => s.activeTab);
+  const refreshing = useStore(ui, (s) => s.refreshing);
+  const isMarkingAllRead = useStore(ui, (s) => s.isMarkingAllRead);
+  const pendingFollows = useStore(ui, (s) => s.pendingFollows);
+  const { setActiveTab, setRefreshing, setIsMarkingAllRead, setPendingFollows } =
+    ui.getState();
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((s) => s.user?.id) || "";
   const showToast = useUIStore((s) => s.showToast);
@@ -694,7 +698,6 @@ function ActivityScreenContent() {
   const followedUsers = useActivityStore((s) => s.followedUsers);
   const { mutate: followMutate } = useFollow();
   // Per-username pending tracking — only the tapped button shows loading
-  const [pendingFollows, setPendingFollows] = useState<Set<string>>(new Set());
 
   // Sync follow state on REFETCH — initial seeding is handled synchronously
   // by useBootstrapNotifications() to eliminate the trickle effect

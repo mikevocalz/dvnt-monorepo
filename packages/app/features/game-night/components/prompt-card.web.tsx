@@ -7,17 +7,21 @@
  * just counts down to it. No action is gated on this number hitting zero.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 import { Timer } from "lucide-react";
+import { createTickStore, useInstanceStore } from "./instance-stores";
 
 export function Countdown({ deadlineAt }: { deadlineAt: string | null }) {
-  const [, tick] = useState(0);
+  const clock = useInstanceStore(createTickStore);
+  // Subscribing to the tick is what re-renders the countdown every second.
+  useStore(clock, (s) => s.tick);
 
   useEffect(() => {
     if (!deadlineAt) return;
-    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    const id = window.setInterval(() => clock.getState().bump(), 1000);
     return () => window.clearInterval(id);
-  }, [deadlineAt]);
+  }, [deadlineAt, clock]);
 
   if (!deadlineAt) return null;
   const left = Math.max(

@@ -28,7 +28,8 @@
 import { View, ViewStyle, Platform } from "react-native";
 import { Image } from "expo-image";
 import type { ImageStyle } from "expo-image";
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { DVNTAnimatedVideoView } from "./DVNTAnimatedVideoView";
 import {
   isLivePhotoResourceUri,
@@ -98,12 +99,26 @@ function LivePhotoAsset({
   useLayoutEffect(() => {
     playingRef.current = isPlaying;
   }, [isPlaying]);
-  const [resource, setResource] = useReducer(
-    (_: { source: NativeLivePhotoSource | null; failed: boolean }, next: { source: NativeLivePhotoSource | null; failed: boolean }) => next,
-    undefined,
-    () => ({ source: localLivePhotoSource(photoUri, videoUri), failed: false }),
+  const store = useMemo(
+    () =>
+      createStore<{
+        resource: { source: NativeLivePhotoSource | null; failed: boolean };
+        shouldLoad: boolean;
+      }>()(() => ({
+        resource: { source: localLivePhotoSource(photoUri, videoUri), failed: false },
+        shouldLoad: isPlaying,
+      })),
+    // Seeded once per mount, as the reducers this replaces were.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
-  const [shouldLoad, enableLoad] = useReducer(() => true, isPlaying);
+  const resource = useStore(store, (s) => s.resource);
+  const shouldLoad = useStore(store, (s) => s.shouldLoad);
+  const setResource = useCallback(
+    (next: { source: NativeLivePhotoSource | null; failed: boolean }) => store.setState({ resource: next }),
+    [store],
+  );
+  const enableLoad = useCallback(() => store.setState({ shouldLoad: true }), [store]);
   const fellBackRef = useRef(false);
   const hasPairedVideo = isLivePhotoResourceUri(videoUri);
 

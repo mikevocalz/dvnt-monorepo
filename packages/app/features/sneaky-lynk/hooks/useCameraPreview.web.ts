@@ -13,7 +13,10 @@
  * never acquire a device for audio-only rooms. Physical-device QA remains
  * required before release.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCameraPreviewStore, type CameraPreviewState } from "../stores/camera-preview-store";
 
 function subscribeTabVisibility(notify: () => void): () => void {
   document.addEventListener("visibilitychange", notify);
@@ -41,12 +44,12 @@ export function cameraPreviewMessage(error: unknown): string {
 /** Own exactly one preview request/stream, including requests that resolve after
  * Join, Back, a toggle, or StrictMode cleanup. Nothing here publishes media. */
 export function useCameraPreview(enabled: boolean, deviceId = "") {
-  const [preview, setPreview] = useState<{
-    state: PreviewState;
-    stream: MediaStream | null;
-    message: string | null;
-  }>({ state: enabled ? "requesting" : "off", stream: null, message: null });
-  const [revision, setRevision] = useState(0);
+  const storeRef = useRef<StoreApi<CameraPreviewState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCameraPreviewStore(enabled);
+  const store = storeRef.current;
+  const preview = useStore(store, (s) => s.preview);
+  const revision = useStore(store, (s) => s.revision);
+  const { setPreview, bumpRevision } = store.getState();
   const visible = useSyncExternalStore(subscribeTabVisibility, tabIsVisible, assumeVisible);
   const ownedDeviceRef = useRef<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
@@ -55,11 +58,11 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
   const stop = useCallback(() => {
     cancelRef.current();
     setPreview({ state: "off", stream: null, message: null });
-  }, []);
+  }, [setPreview]);
   const retry = useCallback(() => {
     cancelRef.current();
-    setRevision(value => value + 1);
-  }, []);
+    bumpRevision();
+  }, [bumpRevision]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,18 +80,19 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       const track = owned?.getVideoTracks()[0];
       return !cancelled && !!track && track.readyState === "live" && !track.muted;
     };
+    if (!visible && enabled) {
+      setPreview({ state: "requesting", stream: null, message: null });
+      return cancel;
+    }
     if (!enabled) {
       setPreview({ state: "off", stream: null, message: null });
       return cancel;
     }
-    if (!visible) {
-      // Still wanted, just not held: reads as "waiting", and the return to a
-      // visible tab re-runs this effect and asks for the camera again.
-      setPreview({ state: "requesting", stream: null, message: null });
-      return cancel;
-    }
     setPreview({ state: "requesting", stream: null, message: null });
-    void (async () => {
+    // Let a discarded mount or superseded effect clean up before asking
+    // the browser to open a device (including StrictMode effect replay).
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Capture unavailable");
         const stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false });
@@ -118,9 +122,9 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       } catch (error) {
         if (!cancelled) setPreview({ state: "error", stream: null, message: cameraPreviewMessage(error) });
       }
-    })();
+    });
     return cancel;
-  }, [enabled, deviceId, revision, visible]);
+  }, [enabled, deviceId, revision, setPreview, visible]);
 
   return { ...preview, state: preview.state === "ready" && ownedDeviceRef.current !== deviceId ? "requesting" as const : preview.state, stop, retry, isReady };
 }

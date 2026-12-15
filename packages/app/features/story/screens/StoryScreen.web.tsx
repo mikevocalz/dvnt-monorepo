@@ -2,9 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Hls from "hls.js";
 import Stories from "react-insta-stories";
+import { useStoryScreenStore } from "../stores/story-screen-store";
 
 const HERO_VIDEO_SRC =
   "https://video.squarespace-cdn.com/content/v1/6970176c1abbac076dce861e/02368f0f-2bb0-4591-8831-9c099f3808f5/playlist.m3u8";
@@ -222,9 +223,8 @@ async function resolveHeroVideoSource() {
 
 function HeroVideo() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [status, setStatus] = useState<
-    "loading" | "playing" | "blocked" | "error"
-  >("loading");
+  const status = useStoryScreenStore((s) => s.heroVideoStatus);
+  const setStatus = useStoryScreenStore((s) => s.setHeroVideoStatus);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -241,8 +241,12 @@ function HeroVideo() {
       if (destroyed) return;
       video
         .play()
-        .then(() => setStatus("playing"))
-        .catch(() => setStatus("blocked"));
+        .then(() => {
+          if (!destroyed) setStatus("playing");
+        })
+        .catch(() => {
+          if (!destroyed) setStatus("blocked");
+        });
     };
 
     const onPlaying = () => setStatus("playing");
@@ -274,7 +278,9 @@ function HeroVideo() {
     }
 
     if (!Hls.isSupported()) {
-      window.setTimeout(() => setStatus("error"), 0);
+      window.setTimeout(() => {
+        if (!destroyed) setStatus("error");
+      }, 0);
       return () => {
         destroyed = true;
         video.removeEventListener("playing", onPlaying);
@@ -324,7 +330,7 @@ function HeroVideo() {
       video.removeEventListener("canplay", onCanPlay);
       hls?.destroy();
     };
-  }, []);
+  }, [setStatus]);
 
   return (
     <>
@@ -403,7 +409,10 @@ function StoryDeckPreview() {
 
 export function StoryScreen() {
   const sectionRefs = useRef<Array<HTMLElement | null>>([]);
-  const [activeChapter, setActiveChapter] = useState(0);
+  const activeChapter = useStoryScreenStore((s) => s.activeChapter);
+  const setActiveChapter = useStoryScreenStore((s) => s.setActiveChapter);
+
+  useEffect(() => useStoryScreenStore.getState().reset, []);
 
   useEffect(() => {
     let frame = 0;
@@ -517,7 +526,7 @@ export function StoryScreen() {
       window.removeEventListener("scroll", requestUpdate);
       window.removeEventListener("resize", requestUpdate);
     };
-  }, []);
+  }, [setActiveChapter]);
 
   return (
     <div className="relative bg-ink-deep text-white">

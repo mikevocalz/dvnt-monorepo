@@ -539,34 +539,6 @@ PODS:
     - MLImage (= 1.0.0-beta8)
     - MLKitCommon (~> 14.0)
   - MMKVCore (2.4.0)
-  - MoQ (0.3.0):
-    - boost
-    - DoubleConversion
-    - fast_float
-    - fmt
-    - glog
-    - hermes-engine
-    - RCT-Folly
-    - RCT-Folly/Fabric
-    - RCTRequired
-    - RCTTypeSafety
-    - React-Core
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/bridging
-    - ReactCommon/turbomodule/core
-    - SocketRocket
-    - Yoga
   - nanopb (3.30910.0):
     - nanopb/decode (= 3.30910.0)
     - nanopb/encode (= 3.30910.0)
@@ -4498,7 +4470,6 @@ DEPENDENCIES:
   - hermes-engine (from `../../../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - ImageColors (from `../../../node_modules/react-native-image-colors/ios`)
   - "LiquidGlass (from `../../../node_modules/@callstack/liquid-glass`)"
-  - MoQ (from `../../../node_modules/react-native-moq`)
   - NitroImage (from `../../../node_modules/react-native-nitro-image`)
   - NitroMmkv (from `../../../node_modules/react-native-mmkv`)
   - NitroModules (from `../../../node_modules/react-native-nitro-modules`)
@@ -4816,8 +4787,6 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/react-native-image-colors/ios"
   LiquidGlass:
     :path: "../../../node_modules/@callstack/liquid-glass"
-  MoQ:
-    :path: "../../../node_modules/react-native-moq"
   NitroImage:
     :path: "../../../node_modules/react-native-nitro-image"
   NitroMmkv:
@@ -5133,7 +5102,6 @@ SPEC CHECKSUMS:
   MLKitCommon: 47d47b50a031d00db62f1b0efe5a1d8b09a3b2e6
   MLKitVision: 39a5a812db83c4a0794445088e567f3631c11961
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
-  MoQ: 294abf3b8a51c3c44b0b204e184f0198fe8a513e
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   NitroImage: 433030d73f91b36848874b43017540220c5cfaf6
   NitroMmkv: 26af4d1d45d1fae342de97547dcc1a8a7965b9b4
@@ -5267,6 +5235,6 @@ SPEC CHECKSUMS:
   VisionCameraBarcodeScanner: 2a7b2684216501eced56d5afde875f6e1b7cb56f
   Yoga: 71f77118b5e2c14b171b0ca128056f33b5b9598c
 
-PODFILE CHECKSUM: 002da5553f470b1be642ee3bc57c925e395bb7b3
+PODFILE CHECKSUM: 891962231f954420aaacf4b9ce1e7ebc966531d4
 
 COCOAPODS: 1.16.2

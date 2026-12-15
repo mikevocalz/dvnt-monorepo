@@ -31,6 +31,7 @@ const flattenStyle = (style) => Array.isArray(style)
 // Content and conditional rendering still come from the production components.
 const adapters = {
   react: React,
+  zustand: dependency("zustand"),
   "react/jsx-runtime": jsxRuntime,
   "react-native": {
     View({ style, children, pointerEvents }) {

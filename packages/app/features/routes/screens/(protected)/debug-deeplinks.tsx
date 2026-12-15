@@ -10,7 +10,8 @@ import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { ChevronLeft, Play, Copy, Link2 } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useStore } from "zustand";
 import {
   parseIncomingUrl,
   routePolicy,
@@ -19,6 +20,7 @@ import {
   ROUTE_REGISTRY,
 } from "@dvnt/app/lib/deep-linking";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
+import { debugDeeplinksStore } from "../../stores/debug-deeplinks-store";
 import { color } from "@dvnt/app/lib/theme";
 
 const SAMPLE_URLS = [
@@ -37,8 +39,10 @@ const SAMPLE_URLS = [
 function DeepLinkTesterScreenContent() {
   const router = useRouter();
   const { colors } = useColorScheme();
-  const [url, setUrl] = useState("");
-  const [result, setResult] = useState<string | null>(null);
+  const ui = debugDeeplinksStore.useCreate();
+  const url = useStore(ui, (s) => s.url);
+  const result = useStore(ui, (s) => s.result);
+  const { setUrl, setResult } = ui.getState();
   const pendingLink = useDeepLinkStore((s) => s.pendingLink);
 
   const handleTest = useCallback(() => {

@@ -3,7 +3,7 @@ import { readReturnToFromUrl } from "../../../lib/auth/return-to";
 import { captureAuthContinuation } from "../../../lib/auth/continuation-guard";
 import { useLocationSettings } from "@dvnt/app/lib/hooks/use-member-map";
 import { locationAllowedFor, useLocationAccessStore } from "@dvnt/app/lib/stores/location-access-store";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useRouter, useSearchParams } from 'solito/navigation';
 import { toast } from '@dvnt/app/lib/toast';
@@ -19,6 +19,8 @@ import { fetchOwnIdentity, onboardingState } from '../../../lib/profile/own-iden
 import { onboardingCheckpoint, onboardingFailure } from '@dvnt/observability/flows';
 import { AUTH_PRIMARY_COLOR as P } from './AuthScreens.shared';
 import { fetchNewMemberProgress } from '../../../lib/profile/new-member-progress';
+import { useWelcomeStore } from '../stores/welcome-store';
+import { useScreenStoreLifecycle } from '../stores/use-screen-store-lifecycle';
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
@@ -74,13 +76,15 @@ export function WelcomeScreen() {
   useEffect(() => { active.current = true; return () => { active.current = false; checkRevision.current += 1; checkingAccount.current?.release(); }; }, []);
   const user = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
-  const [step, setStep] = useState(0);
-  const [identity, setIdentity] = useState<string[]>([]);
-  const [audience, setAudience] = useState<string>('');
-  const [saving, setSaving] = useState(false);
-  const [locating, setLocating] = useState(false);
+  useScreenStoreLifecycle(useWelcomeStore.getState().reset);
+  const step = useWelcomeStore((s) => s.step);
+  const identity = useWelcomeStore((s) => s.identity);
+  const audience = useWelcomeStore((s) => s.audience);
+  const saving = useWelcomeStore((s) => s.saving);
+  const locating = useWelcomeStore((s) => s.locating);
   // Result of reading the member's saved identity. "error" is NOT "needed".
-  const [check, setCheck] = useState<'checking' | 'needed' | 'error'>('checking');
+  const check = useWelcomeStore((s) => s.check);
+  const { setStep, setIdentity, setAudience, setSaving, setLocating, setCheck } = useWelcomeStore.getState();
 
   const markDoneAndGo = () => {
     if (user?.id && typeof localStorage !== 'undefined') {

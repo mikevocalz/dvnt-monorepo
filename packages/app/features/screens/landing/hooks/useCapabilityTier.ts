@@ -8,17 +8,17 @@
  * Plus reduce-motion, which collapses parallax to fades and freezes ambient
  * motion. The chosen tier is logged so QA can confirm which path ran.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
+import { useStore, type StoreApi } from "zustand";
+import {
+  createCapabilityTierStore,
+  type CapabilityTier,
+  type CapabilityTierState,
+  type GraphicsTier,
+} from "../stores/capability-tier-store";
 
-export type GraphicsTier = "webgpu" | "skia" | "gradient";
-
-export interface CapabilityTier {
-  tier: GraphicsTier;
-  reduceMotion: boolean;
-  /** True once the async probes have resolved. */
-  ready: boolean;
-}
+export type { CapabilityTier, GraphicsTier };
 
 function detectWebGPU(): boolean {
   if (Platform.OS !== "web") return false;
@@ -27,12 +27,17 @@ function detectWebGPU(): boolean {
 }
 
 export function useCapabilityTier(): CapabilityTier {
-  const [state, setState] = useState<CapabilityTier>(() => ({
-    // Native gets Skia by default; web starts on the always-safe gradient tier.
-    tier: Platform.OS === "web" ? "gradient" : "skia",
-    reduceMotion: false,
-    ready: false,
-  }));
+  const storeRef = useRef<StoreApi<CapabilityTierState> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createCapabilityTierStore({
+      // Native gets Skia by default; web starts on the always-safe gradient tier.
+      tier: Platform.OS === "web" ? "gradient" : "skia",
+      reduceMotion: false,
+      ready: false,
+    });
+  }
+  const store = storeRef.current;
+  const state = useStore(store, (s) => s.capability);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +67,7 @@ export function useCapabilityTier(): CapabilityTier {
           : "skia";
 
       if (!cancelled) {
-        setState({ tier, reduceMotion, ready: true });
+        store.getState().setCapability({ tier, reduceMotion, ready: true });
         if (__DEV__) {
           console.log(
             `[Landing] graphics tier="${tier}" reduceMotion=${reduceMotion} webgpu=${detectWebGPU()}`,
@@ -76,7 +81,7 @@ export function useCapabilityTier(): CapabilityTier {
     const sub = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       (reduceMotion) => {
-        if (!cancelled) setState((s) => ({ ...s, reduceMotion }));
+        if (!cancelled) store.getState().setReduceMotion(reduceMotion);
       },
     );
 
@@ -84,7 +89,7 @@ export function useCapabilityTier(): CapabilityTier {
       cancelled = true;
       sub?.remove?.();
     };
-  }, []);
+  }, [store]);
 
   return state;
 }

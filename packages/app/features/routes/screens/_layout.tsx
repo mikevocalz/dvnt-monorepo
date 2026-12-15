@@ -42,8 +42,9 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useEffect,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import { rootLayoutStore } from "../stores/root-layout-store";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import AnimatedSplashScreen from "@dvnt/app/components/animated-splash-screen";
@@ -217,7 +218,9 @@ function RootLayout() {
    * Payments are a sub-flow here (checkout, ticket upgrade, promote, payment
    * methods); none of them can be reached before interactions settle.
    */
-  const [deferredStripeKey, setDeferredStripeKey] = useState("");
+  const layoutUi = rootLayoutStore.useCreate();
+  const deferredStripeKey = useStore(layoutUi, (s) => s.deferredStripeKey);
+  const { setDeferredStripeKey } = layoutUi.getState();
   useEffect(() => {
     return runWhenIdle(() => {
       setDeferredStripeKey(

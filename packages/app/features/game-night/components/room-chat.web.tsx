@@ -13,18 +13,15 @@
  * id on success, and flips to failed (tap to retry) on error.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { useStore } from "zustand";
 import { ImagePlay, Loader2, MessageSquare, SendHorizonal } from "lucide-react";
 import { BottomSheet } from "@dvnt/app/components/bottom-sheet.web";
 import { useChatSheetScroll } from "./use-chat-sheet-scroll";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { fetchRoomMessages, sendRoomMessage } from "../rooms-api";
 import { KlipyGifPicker, type GifPayload } from "./game-night-klipy.web";
+import { createRoomChatStore, useInstanceStore } from "./instance-stores";
 import type { GameNightMessage, GameNightState } from "./game-types";
 import {
   createRoomReactionEvent,
@@ -82,13 +79,23 @@ export function RoomChat({ state }: { state: GameNightState }) {
 
   // Chat is intentionally closed until summoned. It is a bottom-sheet surface,
   // never a persistent sidebar competing with the game table.
-  const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState<ChatRow[]>([]); // oldest -> newest
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const [input, setInput] = useState("");
-  const [showGifs, setShowGifs] = useState(false);
-  const [sendPending, setSendPending] = useState(false);
+  const chat = useInstanceStore(createRoomChatStore<ChatRow>);
+  const open = useStore(chat, (s) => s.open);
+  const rows = useStore(chat, (s) => s.rows); // oldest -> newest
+  const hasMore = useStore(chat, (s) => s.hasMore);
+  const loadingOlder = useStore(chat, (s) => s.loadingOlder);
+  const input = useStore(chat, (s) => s.input);
+  const showGifs = useStore(chat, (s) => s.showGifs);
+  const sendPending = useStore(chat, (s) => s.sendPending);
+  const {
+    setOpen,
+    setRows,
+    setHasMore,
+    setLoadingOlder,
+    setInput,
+    setShowGifs,
+    setSendPending,
+  } = chat.getState();
   const {
     listRef,
     onScroll,
@@ -124,7 +131,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
     return () => {
       cancelled = true;
     };
-  }, [roomId, scrollToBottom]);
+  }, [roomId, scrollToBottom, setRows, setHasMore]);
 
   // Live inserts — own channel via freshChannel, never raw supabase.channel.
   useEffect(() => {
@@ -188,7 +195,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
     return () => {
       void channel.unsubscribe();
     };
-  }, [roomId, myId, noteIncoming, seatOf]);
+  }, [roomId, myId, noteIncoming, seatOf, setRows]);
 
   const loadEarlier = useCallback(async () => {
     const oldest = rows.find((r) => !r.localId)?.id;
@@ -208,7 +215,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
     } finally {
       setLoadingOlder(false);
     }
-  }, [rows, roomId, loadingOlder]);
+  }, [rows, roomId, loadingOlder, listRef, setRows, setHasMore, setLoadingOlder]);
 
   const send = useCallback(
     async (
@@ -259,7 +266,7 @@ export function RoomChat({ state }: { state: GameNightState }) {
         setSendPending(false);
       }
     },
-    [code, myId, scrollToBottom],
+    [code, myId, roomId, scrollToBottom, setRows, setSendPending],
   );
 
   const recentReactions = useMemo(

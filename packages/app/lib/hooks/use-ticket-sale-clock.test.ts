@@ -16,7 +16,20 @@ function harness() {
   let id = 0;
   const exports: any = {};
   class Clock extends Date { static now() { return now; } }
-  vm.runInNewContext(code, { exports, Date: Clock, require: () => ({ useReducer: () => [0, () => refreshes++], useEffect: (effect: () => any) => { cleanup?.(); cleanup = effect(); } }), setTimeout: (callback: () => void, delay: number) => { timers.set(++id, { callback, delay }); return id; }, clearTimeout: (timer: number) => timers.delete(timer) });
+  // The hook's clock is a real Zustand store; only React's binding is stubbed.
+  let store: any;
+  const react = {
+    useMemo: (factory: () => any) => (store ??= factory()),
+    useEffect: (effect: () => any) => { cleanup?.(); cleanup = effect(); },
+  };
+  const zustand = {
+    createStore: require("zustand/vanilla").createStore,
+    useStore: (bound: any, selector: (state: any) => any) => {
+      if (!bound.subscribed) { bound.subscribed = true; bound.subscribe(() => { refreshes++; }); }
+      return selector(bound.getState());
+    },
+  };
+  vm.runInNewContext(code, { exports, Date: Clock, require: (name: string) => (name === "zustand" ? zustand : react), setTimeout: (callback: () => void, delay: number) => { timers.set(++id, { callback, delay }); return id; }, clearTimeout: (timer: number) => timers.delete(timer) });
   return { hook: exports.useTicketSaleClock, timers, get now() { return now; }, get refreshes() { return refreshes; }, advance(ms: number) { now += ms; }, unmount() { cleanup?.(); } };
 }
 

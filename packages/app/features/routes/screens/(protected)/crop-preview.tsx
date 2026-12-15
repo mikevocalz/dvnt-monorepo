@@ -17,9 +17,9 @@ import React, {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
-  useReducer,
 } from "react";
+import { useStore } from "zustand";
+import { cropPreviewStore } from "../../stores/crop-preview-store";
 import {
   View,
   Text,
@@ -41,7 +41,6 @@ import { ArrowLeft, Check, RotateCcw } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { ImageCropView, type ViewRefs } from "@dvnt/app/features/crop/ImageCropView";
 import {
-  CROP_ASPECT_RATIO,
   consumePendingCrop,
   getImageDimensions,
   type CropState,
@@ -50,7 +49,6 @@ import { useCreatePostStore } from "@dvnt/app/lib/stores/create-post-store";
 import type { MediaAsset } from "@dvnt/app/lib/hooks/use-media-picker";
 import {
   createInitialEditState,
-  editReducer,
   getAspectRatioValue,
   type EditState,
 } from "@dvnt/app/features/crop/edit-state";
@@ -70,15 +68,24 @@ function CropPreviewScreenContent() {
   const { colors } = useColorScheme();
 
   // Read pending media (set by create screen before navigation)
-  const [media, setMedia] = useState<MediaAsset[]>([]);
-  const [dimensions, setDimensions] = useState<
-    Map<string, { width: number; height: number }>
-  >(new Map());
+  const ui = cropPreviewStore.useCreate();
+  const media = useStore(ui, (s) => s.media);
+  const dimensions = useStore(ui, (s) => s.dimensions);
   const normalizedUris = useRef<Map<string, string>>(new Map());
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const activeIndex = useStore(ui, (s) => s.activeIndex);
+  const isProcessing = useStore(ui, (s) => s.isProcessing);
+  const isLoading = useStore(ui, (s) => s.isLoading);
+  const error = useStore(ui, (s) => s.error);
+  const {
+    setMedia,
+    setDimensions,
+    setActiveIndex,
+    setIsProcessing,
+    setIsLoading,
+    setError,
+    editDispatch,
+    setBaseAspectRatio,
+  } = ui.getState();
 
   // Store crop state per image (legacy compat — still used for basic pan/zoom)
   const cropStates = useRef<Map<string, CropState>>(new Map());
@@ -86,10 +93,7 @@ function CropPreviewScreenContent() {
   // Non-destructive EditState per image (rotate, straighten, flip, aspect, output)
   const editStatesRef = useRef<Map<string, EditState>>(new Map());
   // Active image's EditState managed via reducer for reactive UI
-  const [editState, editDispatch] = useReducer(
-    editReducer,
-    createInitialEditState("", 1080, 1080),
-  );
+  const editState = useStore(ui, (s) => s.editState);
 
   // ViewRefs from ImageCropView for export-time readback of shared values
   const viewRefsRef = useRef<ViewRefs | null>(null);
@@ -98,7 +102,7 @@ function CropPreviewScreenContent() {
   }, []);
 
   // Dynamic aspect ratio (default: feed 4:5, stories pass 9:16)
-  const [baseAspectRatio, setBaseAspectRatio] = useState(CROP_ASPECT_RATIO);
+  const baseAspectRatio = useStore(ui, (s) => s.baseAspectRatio);
   const onCompleteRef = useRef<((cropped: MediaAsset[]) => void) | undefined>(
     undefined,
   );

@@ -18,13 +18,13 @@
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY,
  *           RESEND_FROM_EMAIL, TICKET_HMAC_SECRET.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   sendResendEmail,
   verificationCode,
 } from "../_shared/send-resend-email.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
-import { isUnpublished } from "../_shared/event-access.ts";
+import { isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -116,13 +116,14 @@ Deno.serve(async (req) => {
     // The event must be a public, free-RSVP event (paid events use checkout).
     const { data: ev, error: evErr } = await supabase
       .from("events")
-      .select("ticketing_enabled, status, visibility, start_date, end_date, date, is_hidden, publish_at")
+      .select("ticketing_enabled, status, visibility, start_date, end_date, date, is_hidden, publish_at, location_type, lynk_room_id")
       .eq("id", eventId)
       .single();
     if (evErr || !ev) return err("event_not_found", "Event not found.", 404);
     // Same rule as issue_guest_rsvp_tickets: a hidden or unpublished event
     // is not found, so no code is sent for it.
     if (ev.visibility !== "public" || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (isSneakyLynkEvent(ev)) return err("sign_in_required", "Sign in to get tickets for this Sneaky Lynk.", 401);
     if (ev.ticketing_enabled) return err("requires_checkout", "This event requires a paid ticket.");
     // Fail fast: without this, a closed event issues the OTP and only rejects
     // at rsvp-issue-guest — the guest does the whole code dance for nothing.

@@ -16,7 +16,7 @@ import { MemberDistanceBadge } from "./member-distance-badge";
  *     │    └─ OVERLAY bottom:      gradient seek bar (video only, always visible)
  *     └─ Caption block (below media, inside card)
  *
- * State: all in useFeedPostUIStore (Zustand) — no local useState.
+ * State: all in useFeedPostUIStore (Zustand) — no local component state.
  */
 import {
   View,
@@ -57,7 +57,6 @@ import {
   memo,
   useMemo,
   useRef,
-  useState,
   type ElementRef,
 } from "react";
 import { FeedInlineVideo, useFeedPlaybackEnabled } from "./feed-inline-video";
@@ -467,7 +466,7 @@ function FeedPostComponent({
   const toggleTags = usePostTagsUIStore((s) => s.toggleTags);
   const tagProgress = useSharedValue(0);
 
-  // Feed post UI store (replaces all useState)
+  // Feed post UI store (replaces all component state)
   // Selector-per-field: FeedPost renders once per post in the feed FlatList.
   // The previous destructure subscribed each row to the entire store, so
   // any post opening an action sheet would re-render every other post.

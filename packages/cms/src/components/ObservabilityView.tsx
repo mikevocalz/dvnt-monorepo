@@ -7,7 +7,8 @@
  * server-side proxies as the Health tab — the Sentry token never reaches a
  * client bundle.
  */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo } from 'react'
+import { createStore, useStore } from 'zustand'
 
 const ORG = 'https://5th-galaxy-studios.sentry.io'
 
@@ -87,12 +88,26 @@ function Card({
 }
 
 export default function ObservabilityView() {
-  const [probes, setProbes] = useState<any | null>(null)
-  const [sessions, setSessions] = useState<any | null>(null)
-  const [issues, setIssues] = useState<any[] | null>(null)
-  const [monitors, setMonitors] = useState<any[] | null>(null)
+  const store = useMemo(
+    () =>
+      createStore<{ probes: any | null; sessions: any | null; issues: any[] | null; monitors: any[] | null }>()(() => ({
+        probes: null,
+        sessions: null,
+        issues: null,
+        monitors: null,
+      })),
+    [],
+  )
+  const probes = useStore(store, (s) => s.probes)
+  const sessions = useStore(store, (s) => s.sessions)
+  const issues = useStore(store, (s) => s.issues)
+  const monitors = useStore(store, (s) => s.monitors)
 
   useEffect(() => {
+    const setProbes = (probes: any) => store.setState({ probes })
+    const setSessions = (sessions: any) => store.setState({ sessions })
+    const setIssues = (issues: any[]) => store.setState({ issues })
+    const setMonitors = (monitors: any[]) => store.setState({ monitors })
     fetch('/api/observability/probes').then((r) => r.json()).then(setProbes).catch(() => {})
     fetch(
       '/api/observability/sentry?path=/organizations/5th-galaxy-studios/sessions/&project=4511776642170880&field=crash_free_rate(session)&field=sum(session)&statsPeriod=24h',
@@ -110,7 +125,7 @@ export default function ObservabilityView() {
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setMonitors(Array.isArray(d) ? d : []))
       .catch(() => setMonitors([]))
-  }, [])
+  }, [store])
 
   const totals = sessions?.groups?.[0]?.totals ?? {}
   const rate = totals['crash_free_rate(session)']

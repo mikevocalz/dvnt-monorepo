@@ -84,8 +84,6 @@ export const GATED_FUNCTIONS: readonly string[] = [
   "add-comment",
   "video_create_room",
   "video_join_room",
-  "lynk-moq-token",
-  "lynk-livestream-token",
 ];
 
 /**

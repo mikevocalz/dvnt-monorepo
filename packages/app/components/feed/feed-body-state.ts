@@ -25,8 +25,9 @@ export function feedBodyState(input: {
   isError: boolean;
   spicy: boolean;
   postCount: number;
+  eventCount?: number;
 }): FeedBodyState {
-  if (input.postCount > 0) return "posts";
+  if (input.postCount > 0 || (input.eventCount ?? 0) > 0) return "posts";
   if (input.isLoading) return "loading";
   if (input.isError) return "error";
   return input.spicy ? "spicy-empty" : "empty";
@@ -34,6 +35,7 @@ export function feedBodyState(input: {
 
 export const FEED_COPY = {
   empty: "No posts yet — be the first to share something.",
+  spicyHomeEmpty: "No Spicy posts or events to show right now.",
   spicyEmpty: "No Spicy posts to show right now.",
   spicyOff: "Turn off Spicy",
   error: "Couldn't load the feed. Check your connection and try again.",

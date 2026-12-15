@@ -5,6 +5,7 @@ import { defaultTicketTypeName, ticketCategoryLabel } from "@dvnt/app/lib/ticket
  */
 
 import React from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -59,6 +60,7 @@ import { WeatherStrip } from "@dvnt/app/features/events";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { ticketDetailStore } from "../../../stores/ticket-detail-store";
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 // Tron's native Spinner pins itself to the start of its parent; these are the
@@ -167,9 +169,9 @@ function ViewTicketScreenContent() {
    */
   const ticket: Ticket | undefined = dbTicket ? dbToTicket(dbTicket) : undefined;
   const showToast = useUIStore((s) => s.showToast);
-  const [walletState, setWalletState] = React.useState<
-    "idle" | "loading" | "success"
-  >("idle");
+  const ui = ticketDetailStore.useCreate();
+  const walletState = useStore(ui, (s) => s.walletState);
+  const { setWalletState, setCancelingTransfer, setRefundStep } = ui.getState();
 
   // Services are separate purchases, never price-based admission upgrades.
   const { data: purchaseTiers = [] } = useTicketTypes(eventId);
@@ -202,10 +204,8 @@ function ViewTicketScreenContent() {
       ) ?? null
     );
   }, [pendingTransfers, dbTicket?.id]);
-  const [cancelingTransfer, setCancelingTransfer] = React.useState(false);
-  const [refundStep, setRefundStep] = React.useState<
-    "idle" | "confirm" | "loading"
-  >("idle");
+  const cancelingTransfer = useStore(ui, (s) => s.cancelingTransfer);
+  const refundStep = useStore(ui, (s) => s.refundStep);
   const handleCancelTransfer = React.useCallback(async () => {
     if (!outgoingTransfer?.id || cancelingTransfer) return;
     setCancelingTransfer(true);

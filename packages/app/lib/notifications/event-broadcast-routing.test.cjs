@@ -3,8 +3,20 @@ const assert = require('node:assert/strict');
 const ts = require('typescript');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const policy = {};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(`${__dirname}/../../features/sneaky-lynk/cohost-invite-policy.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: policy });
+const lynkDir = `${__dirname}/../../features/sneaky-lynk`;
+const loadLynk = (file, scope = {}) => {
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(`${lynkDir}/${file}`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, ...scope });
+  return exports;
+};
+// cohost-invite-policy.ts imports its refusal copy from errors.ts, which has no imports.
+const lynkErrors = loadLynk('errors.ts');
+const policy = loadLynk('cohost-invite-policy.ts', {
+  require: (name) => {
+    if (name === './errors.ts') return lynkErrors;
+    throw new Error(`Unexpected import: ${name}`);
+  },
+});
 const out = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(`${__dirname}/notificationRouter.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
   exports: out, console,

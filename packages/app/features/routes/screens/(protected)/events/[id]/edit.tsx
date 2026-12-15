@@ -19,7 +19,8 @@ import { SafeAreaView } from "@dvnt/app/components/ui/html";
  * Route: /(protected)/events/[id]/edit
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { DVNTAnimatedVideoView } from "@dvnt/app/components/media/DVNTAnimatedVideoView";
 import {
   View,
@@ -75,7 +76,7 @@ import { eventsApi } from "@dvnt/app/lib/api/events";
 import { addonsApi } from "@dvnt/app/lib/api/addons";
 import { saveAddonCatalog } from "@dvnt/app/lib/events/save-addon-catalog";
 import { catalogSaveNeedsReload } from "@dvnt/app/lib/events/catalog-save-error";
-import { addonRecordToDraft, type DraftAddon } from "@dvnt/app/features/events/create/addon-form";
+import { addonRecordToDraft } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditorNative } from "@dvnt/app/features/events/create/addons-editor.native";
 import { getSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
@@ -83,6 +84,11 @@ import { resolveEventSchedule } from "@dvnt/app/features/events/create/event-for
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
 import { useEventEditStore, eventAttendanceEditFields } from "@dvnt/app/lib/stores/event-edit-store";
+import {
+  eventEditScreenStore,
+  TIER_LEVELS,
+  type TierLevel,
+} from "../../../../stores/event-edit-screen-store";
 import { EventPublicationField } from "@dvnt/app/features/events/ui/event-publication-field";
 import {
   publishAtError,
@@ -115,25 +121,7 @@ import {
 import {
   ticketTypesApi,
   TICKET_TYPE_CATEGORIES,
-  type TicketTypeCategory,
 } from "@dvnt/app/lib/api/ticket-types";
-
-const TIER_LEVELS = ["free", "ga", "vip", "table"] as const;
-type TierLevel = (typeof TIER_LEVELS)[number];
-
-interface LocalTicketTier {
-  id?: string; // undefined = new (not yet saved)
-  name: string;
-  category: TicketTypeCategory;
-  priceDollars: string; // user types dollars, we convert to cents
-  quantity: string;
-  maxPerOrder: string;
-  tier: TierLevel;
-  description: string;
-  isActive: boolean;
-  // ISO string. Empty means sales open immediately on publish.
-  saleStart: string;
-}
 
 function EditEventScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -152,16 +140,84 @@ function EditEventScreenContent() {
   const { uploadMultiple, isUploading, progress: uploadProgress } = useMediaUpload({ folder: "events" });
 
   // Form state
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
-  const [locationData, setLocationData] = useState<LocationData | null>(null);
-  const [eventImages, setEventImages] = useState<string[]>([]);
-  const [eventDate, setEventDate] = useState(new Date());
-  const [endDate, setEndDate] = useState<Date | null>(null);
-  // Zone the pickers above are read in. eventDate/endDate hold that zone's
-  // wall clock as device-local Dates; save converts back to instants.
-  const [eventTz, setEventTz] = useState(deviceTimeZone);
+  const ui = eventEditScreenStore.useCreate();
+  const title = useStore(ui, (s) => s.title);
+  const description = useStore(ui, (s) => s.description);
+  const location = useStore(ui, (s) => s.location);
+  const locationData = useStore(ui, (s) => s.locationData);
+  const eventImages = useStore(ui, (s) => s.eventImages);
+  const eventDate = useStore(ui, (s) => s.eventDate);
+  const endDate = useStore(ui, (s) => s.endDate);
+  const eventTz = useStore(ui, (s) => s.eventTz);
+  const showDatePicker = useStore(ui, (s) => s.showDatePicker);
+  const showTimePicker = useStore(ui, (s) => s.showTimePicker);
+  const showEndDatePicker = useStore(ui, (s) => s.showEndDatePicker);
+  const showEndTimePicker = useStore(ui, (s) => s.showEndTimePicker);
+  const price = useStore(ui, (s) => s.price);
+  const maxAttendees = useStore(ui, (s) => s.maxAttendees);
+  const visibility = useStore(ui, (s) => s.visibility);
+  const isHidden = useStore(ui, (s) => s.isHidden);
+  const publishAt = useStore(ui, (s) => s.publishAt);
+  const dressCode = useStore(ui, (s) => s.dressCode);
+  const doorPolicy = useStore(ui, (s) => s.doorPolicy);
+  const lineup = useStore(ui, (s) => s.lineup);
+  const perks = useStore(ui, (s) => s.perks);
+  const youtubeVideoUrl = useStore(ui, (s) => s.youtubeVideoUrl);
+  const ticketingEnabled = useStore(ui, (s) => s.ticketingEnabled);
+  const ticketTiers = useStore(ui, (s) => s.ticketTiers);
+  const addons = useStore(ui, (s) => s.addons);
+  const originalAddonIds = useStore(ui, (s) => s.originalAddonIds);
+  const addonsDirty = useStore(ui, (s) => s.addonsDirty);
+  const openSalePickerIdx = useStore(ui, (s) => s.openSalePickerIdx);
+  const originalTierIds = useStore(ui, (s) => s.originalTierIds);
+  const flyerImage = useStore(ui, (s) => s.flyerImage);
+  const flyerMediaType = useStore(ui, (s) => s.flyerMediaType);
+  const flyerPosterImage = useStore(ui, (s) => s.flyerPosterImage);
+  const isLoading = useStore(ui, (s) => s.isLoading);
+  const isSaving = useStore(ui, (s) => s.isSaving);
+  const catalogNeedsReload = useStore(ui, (s) => s.catalogNeedsReload);
+  const hasChanges = useStore(ui, (s) => s.hasChanges);
+  const originalData = useStore(ui, (s) => s.originalData);
+  const {
+    setTitle,
+    setDescription,
+    setLocation,
+    setLocationData,
+    setEventImages,
+    setEventDate,
+    setEndDate,
+    setEventTz,
+    setShowDatePicker,
+    setShowTimePicker,
+    setShowEndDatePicker,
+    setShowEndTimePicker,
+    setPrice,
+    setMaxAttendees,
+    setVisibility,
+    setIsHidden,
+    setPublishAt,
+    setDressCode,
+    setDoorPolicy,
+    setLineup,
+    setPerks,
+    setYoutubeVideoUrl,
+    setTicketingEnabled,
+    setTicketTiers,
+    setAddons,
+    setOriginalAddonIds,
+    setAddonsDirty,
+    setOpenSalePickerIdx,
+    setOriginalTierIds,
+    setFlyerImage,
+    setFlyerMediaType,
+    setFlyerPosterImage,
+    setIsLoading,
+    setIsSaving,
+    setCatalogNeedsReload,
+    setHasChanges,
+    setOriginalData,
+  } = ui.getState();
+
   const schedule = useMemo(
     () =>
       resolveEventSchedule({
@@ -171,61 +227,19 @@ function EditEventScreenContent() {
       }),
     [eventDate, endDate, eventTz],
   );
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showTimePicker, setShowTimePicker] = useState(false);
-  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-  const [showEndTimePicker, setShowEndTimePicker] = useState(false);
   // V2 fields
-  const [price, setPrice] = useState("");
-  const [maxAttendees, setMaxAttendees] = useState("");
   const category = useEventEditStore((s) => s.category);
   const setCategory = useEventEditStore((s) => s.setCategory);
   const lynkRoomId = useEventEditStore((s) => s.lynkRoomId);
   const showAttendees = useEventEditStore((s) => s.showAttendees);
   const setShowAttendees = useEventEditStore((s) => s.setShowAttendees);
-  const [visibility, setVisibility] = useState("public");
-  // E06: hide, or schedule going public (typed wall clock, device-local ISO).
-  const [isHidden, setIsHidden] = useState(false);
-  const [publishAt, setPublishAt] = useState("");
-  const [dressCode, setDressCode] = useState("");
-  const [doorPolicy, setDoorPolicy] = useState("");
-  const [lineup, setLineup] = useState("");
-  const [perks, setPerks] = useState("");
-  const [youtubeVideoUrl, setYoutubeVideoUrl] = useState("");
-  const [ticketingEnabled, setTicketingEnabled] = useState(false);
-  const [ticketTiers, setTicketTiers] = useState<LocalTicketTier[]>([]);
-  const [addons, setAddons] = useState<DraftAddon[]>([]);
-  const [originalAddonIds, setOriginalAddonIds] = useState<string[]>([]);
-  const [addonsDirty, setAddonsDirty] = useState(false);
-  // Which tier currently has its "Sale starts" picker expanded. Indexed by
-  // array position because tiers without a server id share `undefined` as
-  // their identifier.
-  const [openSalePickerIdx, setOpenSalePickerIdx] = useState<number | null>(
-    null,
-  );
-  const [originalTierIds, setOriginalTierIds] = useState<Set<string>>(
-    new Set(),
-  );
-  const [flyerImage, setFlyerImage] = useState<string | null>(null);
-  const [flyerMediaType, setFlyerMediaType] = useState<"image" | "video">(
-    "image",
-  );
-  // The still kept as the POSTER when a video owns the hero, mirroring the
-  // create screen's two-slot model so an edit cannot drop one of the columns.
-  const [flyerPosterImage, setFlyerPosterImage] = useState<string | null>(null);
 
-  // Loading states
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [catalogNeedsReload, setCatalogNeedsReload] = useState(false);
   const saveLock = useRef(false);
   const screenMounted = useRef(true);
   useEffect(() => {
     screenMounted.current = true;
     return () => { screenMounted.current = false; };
   }, []);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [originalData, setOriginalData] = useState<any>(null);
 
   useEffect(() => {
     if (mayEdit) requestPermissions();

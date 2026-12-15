@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "node ../../scripts/lynk-orientation-build.cjs && tsc --noEmit && next build --webpack && node ../../scripts/lynk-orientation-build.cjs --bundle",
+    "build": "tsc --noEmit && next build --webpack",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

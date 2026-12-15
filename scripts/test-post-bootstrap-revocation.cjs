@@ -26,7 +26,9 @@ function harness(kind='feed') {
     const exp={};cache.set(file,exp);
     const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     new Function('require','exports',code)(name=>{
-      if(name==='react') return {useEffect:fn=>effects.push(fn),useRef:v=>{const i=refIndex++;return refs[i]??(refs[i]={current:v});},useState:v=>{if(state===undefined)state=v;return[state,x=>{state=x;}];}};
+      if(name==='react') return {useEffect:fn=>effects.push(fn),useRef:v=>{const i=refIndex++;return refs[i]??(refs[i]={current:v});},useMemo:factory=>(state??=factory())};
+      // The feed's bootstrap state is a real Zustand store; only React's binding is stubbed.
+      if(name==='zustand') return {createStore:require('zustand/vanilla').createStore,useStore:(store,select)=>select(store.getState())};
       if(name==='@tanstack/react-query')return {useQueryClient:()=>client,useMutation:options=>options};
       if(name==='react-native')return {Platform:{OS:'web'}};
       if(name==='@tanstack/pacer')return {debounce:fn=>fn};
@@ -59,7 +61,7 @@ function harness(kind='feed') {
   }
   const render=()=>{refIndex=0;const exports=load(`packages/app/lib/hooks/use-bootstrap-${kind}.ts`);exports[kind==='feed'?'useBootstrapFeed':'useBootstrapProfile']();effects.splice(0).forEach(fn=>fn());};
   const reset=(refetch=false,isCurrent)=>load('packages/app/lib/hooks/reset-follow-access-caches.ts').resetFollowAccessCaches(client,refetch,isCurrent);
-  return {client,render,requests,textRequests,reset,load,getState:()=>state,getAuthState:()=>authState,setMode:value=>{const old={nsfwEnabled};nsfwEnabled=value;for(const fn of modeListeners)fn({nsfwEnabled},old);},advanceSession:()=>epoch++,
+  return {client,render,requests,textRequests,reset,load,getState:()=>state?.getState(),getAuthState:()=>authState,setMode:value=>{const old={nsfwEnabled};nsfwEnabled=value;for(const fn of modeListeners)fn({nsfwEnabled},old);},advanceSession:()=>epoch++,
     switchAccount(id,authId){const old=authState;authState={...old,user:{id,authId}};for(const fn of listeners)fn(authState,old);},
   };
 }

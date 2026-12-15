@@ -8,7 +8,9 @@
  * - Memory-efficient with cleanup on unmount
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useEffect, useRef, useCallback, useMemo } from "react";
+import { useStore } from "zustand";
+import { createTypingIndicatorStore } from "./typing-indicator-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { Debouncer } from "@tanstack/pacer";
@@ -36,8 +38,10 @@ export function useTypingIndicator({
   conversationId,
   enabled = true,
 }: TypingIndicatorOptions): TypingIndicatorReturn {
-  const [typingUsers, setTypingUsers] = useState<string[]>([]);
-  const [isTyping, setIsTyping] = useState(false);
+  const store = useMemo(() => createTypingIndicatorStore(), []);
+  const typingUsers = useStore(store, (s) => s.typingUsers);
+  const isTyping = useStore(store, (s) => s.isTyping);
+  const { setIsTyping, addTypingUser, removeTypingUser } = store.getState();
   const user = useAuthStore((s) => s.user);
 
   const typingDebouncerRef = useRef<Debouncer<() => void> | null>(null);
@@ -130,9 +134,7 @@ export function useTypingIndicator({
         if (userId === user.id) return;
 
         if (typing) {
-          setTypingUsers((prev) =>
-            prev.includes(userId) ? prev : [...prev, userId],
-          );
+          addTypingUser(userId);
 
           // Auto-clear remote user after timeout — Debouncer per user (no setTimeout)
           if (remoteDebouncersRef.current[userId]) {
@@ -140,7 +142,7 @@ export function useTypingIndicator({
           } else {
             remoteDebouncersRef.current[userId] = new Debouncer(
               () => {
-                setTypingUsers((prev) => prev.filter((id) => id !== userId));
+                removeTypingUser(userId);
                 delete remoteDebouncersRef.current[userId];
               },
               { wait: TYPING_TIMEOUT },
@@ -148,7 +150,7 @@ export function useTypingIndicator({
           }
           remoteDebouncersRef.current[userId].maybeExecute();
         } else {
-          setTypingUsers((prev) => prev.filter((id) => id !== userId));
+          removeTypingUser(userId);
           if (remoteDebouncersRef.current[userId]) {
             remoteDebouncersRef.current[userId].cancel();
             delete remoteDebouncersRef.current[userId];

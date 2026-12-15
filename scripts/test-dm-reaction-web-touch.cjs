@@ -147,6 +147,7 @@ test('small movement retains hold, pen works, and leaving the bubble cancels a p
 test('production action sheet: received emoji selection, Escape/backdrop dismissal and repeated reopen clear stale selection', async () => {
   // Extract intact production nodes rather than recreating their event logic.
   // This isolates the action sheet from unrelated chat queries, realtime and media uploads.
+  // Sheet state runs through the real chat-screen Zustand store, as in ChatScreen.
   const source = fs.readFileSync(file, 'utf8');
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let sheet, reaction, escape;
@@ -159,18 +160,27 @@ test('production action sheet: received emoji selection, Escape/backdrop dismiss
   }
   visit(ast); assert.ok(sheet && reaction && escape, 'production action sheet, callback and Escape effect exist');
   const sourceWithHarness = source + `\nexport function ActionsForTest({onReaction}) {
-    const [showMessageActions,setShowMessageActions] = useState(false);
-    const [selectedMessage,setSelectedMessage] = useState(null);
+    const showMessageActions = useChatScreenStore(s=>s.showMessageActions);
+    const selectedMessage = useChatScreenStore(s=>s.selectedMessage);
+    const setShowMessageActions = useChatScreenStore(s=>s.setShowMessageActions);
+    const setSelectedMessage = useChatScreenStore(s=>s.setSelectedMessage);
     const currentUser = {id:'101'}, conversationActionId = '7', reactToMessage = onReaction;
     const handleCopy=()=>{}, handleStartEdit=()=>{}, handleUnsend=()=>{};
     const ${reaction}; ${escape};
     return <><button data-open onClick={()=>{setSelectedMessage({id:'41',sender:'them',text:'Incoming fixture',reactions:[]});setShowMessageActions(true)}}>Open fixture</button>
       <output>{JSON.stringify({showMessageActions,selected:selectedMessage?.id??null})}</output>{${sheet}}</>;
   }`;
+  const storeFile = path.resolve(__dirname, '../packages/app/lib/stores/chat-screen-store.ts');
+  const screenStore = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(storeFile, 'utf8'), { fileName:storeFile, compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022} }).outputText, {
+    exports: screenStore, require: name => { assert.equal(name, 'zustand'); return require('zustand'); },
+  }, { filename: storeFile });
+  screenStore.useChatScreenStore.getState().resetChatScreen();
   const exports = {};
   vm.runInNewContext(ts.transpileModule(sourceWithHarness, { fileName:file, compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX} }).outputText, {
     exports, window, console,
-    require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? require(name) : new Proxy({}, {get:()=>()=>null}),
+    require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? require(name)
+      : name.endsWith('/stores/chat-screen-store') ? screenStore : new Proxy({}, {get:()=>()=>null}),
   });
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host), calls = [];
   try {
@@ -188,5 +198,5 @@ test('production action sheet: received emoji selection, Escape/backdrop dismiss
     await open(); await click(overlay()); assert.equal(overlay(),null); assert.deepEqual(status(),{showMessageActions:false,selected:null});
     await open(); await click(overlay().querySelector('p')); assert.ok(overlay(),'inside sheet clicks must not dismiss');
     assert.equal(calls.length,1,'dismissal/reopening never reacts');
-  } finally { await React.act(()=>root.unmount()); host.remove(); }
+  } finally { await React.act(()=>root.unmount()); host.remove(); screenStore.useChatScreenStore.getState().resetChatScreen(); }
 });

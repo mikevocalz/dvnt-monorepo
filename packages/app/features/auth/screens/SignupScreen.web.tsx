@@ -1,8 +1,10 @@
 import { rememberSignupContinuation } from "../../../lib/auth/signup-continuation";
 import { authPathWithReturn, readReturnToFromUrl } from "../../../lib/auth/return-to";
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
+import { useSignupWebStore } from '../stores/signup-web-store';
+import { useScreenStoreLifecycle } from '../stores/use-screen-store-lifecycle';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useForm } from '@tanstack/react-form';
 import { useRouter } from 'solito/navigation';
@@ -50,17 +52,23 @@ const signupBirthDateError = (value: string) =>
 export function SignupScreen() {
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  useScreenStoreLifecycle(useSignupWebStore.getState().reset);
+  const isSubmitting = useSignupWebStore((s) => s.isSubmitting);
+  const setIsSubmitting = useSignupWebStore((s) => s.setIsSubmitting);
   // Hydration-safe restoration after Didit's full-page redirect.
-  const [activeStep, setActiveStep] = useState(0);
+  const activeStep = useSignupWebStore((s) => s.activeStep);
+  const setActiveStep = useSignupWebStore((s) => s.setActiveStep);
   useEffect(() => {
     try {
       if (window.sessionStorage.getItem('dvnt:signup:verification') === 'pending') setActiveStep(2);
     } catch { /* storage may be disabled */ }
   }, []);
-  const [verificationStartError, setVerificationStartError] = useState<string | null>(null);
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [legalDoc, setLegalDoc] = useState<null | 'terms' | 'privacy'>(null);
+  const verificationStartError = useSignupWebStore((s) => s.verificationStartError);
+  const setVerificationStartError = useSignupWebStore((s) => s.setVerificationStartError);
+  const agreedToTerms = useSignupWebStore((s) => s.agreedToTerms);
+  const setAgreedToTerms = useSignupWebStore((s) => s.setAgreedToTerms);
+  const legalDoc = useSignupWebStore((s) => s.legalDoc);
+  const setLegalDoc = useSignupWebStore((s) => s.setLegalDoc);
   const { setUser } = useAuthStore();
   const verification = useVerificationState();
   const startVerification = useStartVerification();

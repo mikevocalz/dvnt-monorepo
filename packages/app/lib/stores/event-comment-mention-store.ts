@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * @mention UI state for the web event-comments composer. Per project rule,
- * transient input state lives in Zustand (never React useState). Tracks the
+ * transient input state lives in Zustand (never React component state). Tracks the
  * caret position inside the composer so the screen can derive the active
  * `@query` and offer mention suggestions.
  */

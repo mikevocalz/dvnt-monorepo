@@ -26,6 +26,9 @@ on:
       - '.github/workflows/event-flyer.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   flyer-video:
     runs-on: ubuntu-24.04
@@ -53,7 +56,7 @@ jobs:
         timeout-minutes: 6
         run: |
           CODEC_VERSION=$(node -p "require('./packages/app/package.json').dependencies.mediabunny")
-          npm install --prefix "$RUNNER_TEMP/dvnt-flyer" --ignore-scripts --no-audit --no-fund --no-save "mediabunny@$CODEC_VERSION" esbuild@0.25.11 playwright@1.58.2 typescript@6.0.3 react@19.2.3 react-dom@19.2.3 jsdom@26.1.0
+          npm install --prefix "$RUNNER_TEMP/dvnt-flyer" --ignore-scripts --no-audit --no-fund --no-save "mediabunny@$CODEC_VERSION" esbuild@0.25.11 playwright@1.58.2 typescript@6.0.3 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 jsdom@26.1.0
       - name: Verify the pinned browser is present
         run: >-
           node -e 'const fs = require("node:fs");

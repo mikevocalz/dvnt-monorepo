@@ -2,7 +2,15 @@ import { freshDeviceObservation } from "@dvnt/app/lib/location/device-observatio
 import { useExactDistanceStore } from "@dvnt/app/lib/stores/exact-distance-store";
 import { useLocationSettings } from "@dvnt/app/lib/hooks/use-member-map";
 import { locationAllowedFor, useLocationAccessStore } from "@dvnt/app/lib/stores/location-access-store";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
+
+/** A re-render trigger for one hook instance whose output depends on the time. */
+const createClockStore = () =>
+  createStore<{ clock: number; tick: () => void }>()((set) => ({
+    clock: 0,
+    tick: () => set((s) => ({ clock: s.clock + 1 })),
+  }));
 import { serializeProximityWrite } from "@dvnt/app/lib/location/member-proximity-writes";
 import { proximityStorageError, useMemberProximitySyncStore } from "@dvnt/app/lib/stores/member-proximity-sync-store";
 import { useQuery } from "@tanstack/react-query";
@@ -161,7 +169,9 @@ export function useSyncMemberProximityPresence() {
   const sync = useMemberProximitySyncStore();
   const { data: verification, isLoading } = useVerificationState();
   const token = useRef(Symbol("proximity scope"));
-  const [, setClock] = useState(0);
+  const clockStore = useMemo(() => createClockStore(), []);
+  useStore(clockStore, (s) => s.clock);
+  const tick = clockStore.getState().tick;
   const sessionKey = locationAccess.settings?.sessionKey;
   const withdrawalPending = !!authId && sync.pendingWithdrawals[authId] === true;
   const current = sync.status && sync.status.owner === authId && sync.status.sessionKey === sessionKey && sync.status.epoch === syncEpoch ? sync.status : null;
@@ -179,7 +189,7 @@ export function useSyncMemberProximityPresence() {
   const expiresAt = location.cityVisibility?.expiresAt;
   useEffect(() => {
     if (!authId || !expiresAt || expiresAt <= Date.now()) return;
-    const timer = setTimeout(() => { setClock((value) => value + 1); void syncPresence(authId); }, expiresAt - Date.now() + 1);
+    const timer = setTimeout(() => { tick(); void syncPresence(authId); }, expiresAt - Date.now() + 1);
     return () => clearTimeout(timer);
   }, [authId, expiresAt]);
 
@@ -231,7 +241,9 @@ export function useMemberProximity(username: string | null | undefined) {
   const precise = useEventsLocationStore(s => s.preciseProximityGrant);
   const preciseOwner = useEventsLocationStore(s => s.preciseProximityOwnerAuthId);
   const cityVisibility = useEventsLocationStore(s => s.cityVisibility);
-  const [, setClock] = useState(0);
+  const clockStore = useMemo(() => createClockStore(), []);
+  useStore(clockStore, (s) => s.clock);
+  const tick = clockStore.getState().tick;
   const now = Date.now();
   const cityGrant = readCityVisibility(cityVisibility, now);
   const enabled = permitted && readPreciseProximityGrant(precise) &&
@@ -259,7 +271,7 @@ export function useMemberProximity(username: string | null | undefined) {
     result.dataUpdatedAt ? result.dataUpdatedAt + 60_000 : Infinity);
   useEffect(() => {
     if (!enabled || !Number.isFinite(deadline) || deadline <= Date.now()) return;
-    const timer = setTimeout(() => setClock(value => value + 1), deadline - Date.now() + 1);
+    const timer = setTimeout(tick, deadline - Date.now() + 1);
     return () => clearTimeout(timer);
   }, [enabled, deadline]);
   const fresh = result.dataUpdatedAt > 0 && result.dataUpdatedAt <= now && now < deadline;

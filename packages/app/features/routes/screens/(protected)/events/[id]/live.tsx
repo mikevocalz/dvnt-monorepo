@@ -29,8 +29,8 @@ import React, {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -46,6 +46,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { isLiveAdmission } from "@dvnt/app/lib/events/live-admission";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { eventLiveStore } from "../../../../stores/event-live-store";
 
 const BUCKET_COUNT = 30; // 30 minutes
 
@@ -81,18 +82,26 @@ export default function EventLiveScreen() {
   const eventId = parseInt(id || "0", 10);
   const router = useRouter();
 
-  const [eventTitle, setEventTitle] = useState<string | null>(null);
-  const [sold, setSold] = useState(0);
-  const [scannedCount, setScannedCount] = useState(0);
-  const [refunded, setRefunded] = useState(0);
-  const [recent, setRecent] = useState<ScanRow[]>([]);
-  const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
-
+  const liveUI = eventLiveStore.useCreate();
+  const eventTitle = useStore(liveUI, (s) => s.eventTitle);
+  const sold = useStore(liveUI, (s) => s.sold);
+  const scannedCount = useStore(liveUI, (s) => s.scannedCount);
+  const refunded = useStore(liveUI, (s) => s.refunded);
+  const recent = useStore(liveUI, (s) => s.recent);
+  const connected = useStore(liveUI, (s) => s.connected);
+  const loading = useStore(liveUI, (s) => s.loading);
   // Per-minute scan count rolling over last 30 minutes.
-  const [buckets, setBuckets] = useState<number[]>(() =>
-    Array(BUCKET_COUNT).fill(0),
-  );
+  const buckets = useStore(liveUI, (s) => s.buckets);
+  const {
+    setEventTitle,
+    setSold,
+    setScannedCount,
+    setRefunded,
+    setRecent,
+    setConnected,
+    setLoading,
+    setBuckets,
+  } = liveUI.getState();
 
   // Keep recents/buckets refs to avoid stale closures inside the
   // Realtime callback.

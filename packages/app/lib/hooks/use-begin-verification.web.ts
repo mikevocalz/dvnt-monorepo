@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import {
   useStartVerification,
   useRefreshVerificationStatus,
@@ -15,7 +16,8 @@ import { roomReturnPath } from "../auth/room-return";
 export function useBeginVerification() {
   const start = useStartVerification();
   const refresh = useRefreshVerificationStatus();
-  const [opened, setOpened] = useState(false);
+  const openedStore = useMemo(() => createStore<{ opened: boolean }>()(() => ({ opened: false })), []);
+  const opened = useStore(openedStore, (s) => s.opened);
   const active = useRef(true);
   const guard = useRef<ReturnType<typeof captureAuthContinuation> | null>(null);
   useEffect(() => {
@@ -38,7 +40,7 @@ export function useBeginVerification() {
       if (!stillCurrent()) return;
       if (result.url) {
         onboardingCheckpoint("verification.capture_start", { hosted: true });
-        setOpened(true);
+        openedStore.setState({ opened: true });
         window.open(result.url, "_blank", "noopener");
       }
       void refresh();

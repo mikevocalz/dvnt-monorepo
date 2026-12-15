@@ -35,7 +35,9 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { Image } from "expo-image";
-import { useCallback, useState, useRef, useMemo, useEffect } from "react";
+import { useCallback, useRef, useMemo, useEffect } from "react";
+import { useStore } from "zustand";
+import { messagesLynkStore, messagesStore } from "../../stores/messages-store";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { MessagesSkeleton } from "@dvnt/app/components/skeletons";
 import { EmptyState } from "@dvnt/app/components/ui/empty-state";
@@ -61,7 +63,7 @@ import {
   discoveryEventEntry,
   type LynkRecord,
 } from "@dvnt/app/features/sneaky-lynk";
-import { filterDiscoveryRooms, roomFormats, type RoomFormat } from "@dvnt/app/features/sneaky-lynk/discovery-filter";
+import { filterDiscoveryRooms, roomFormats } from "@dvnt/app/features/sneaky-lynk/discovery-filter";
 import { LiveRoomCard } from "@dvnt/app/features/sneaky-lynk";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { useFocusEffect } from "expo-router";
@@ -524,8 +526,10 @@ function SneakyLynkContent({
 
   const { rooms: allRooms, isLoading, isFetching, isError, refetch } = useLynkDiscovery(isActive);
   const handleRefresh = useCallback(() => { void refetch(); }, [refetch]);
-  const [search, setSearch] = useState("");
-  const [format, setFormat] = useState<RoomFormat>("All rooms");
+  const lynkUi = messagesLynkStore.useCreate();
+  const search = useStore(lynkUi, (s) => s.search);
+  const format = useStore(lynkUi, (s) => s.format);
+  const { setSearch, setFormat } = lynkUi.getState();
   const visibleRooms = filterDiscoveryRooms(allRooms, search, format);
   const liveRooms = visibleRooms.filter((room) => discoveryRoomState(room).live);
   const waitingRooms = visibleRooms.filter((room) => { const state = discoveryRoomState(room); return !state.live && !state.ended; });
@@ -920,9 +924,18 @@ function MessagesScreenContent() {
   const trace = useScreenTrace("Messages");
   useBootstrapMessages();
   const refreshMessageCounts = useRefreshMessageCounts();
-  const [deletingConversationId, setDeletingConversationId] = useState<
-    string | null
-  >(null);
+  const initialTab = useMemo(() => {
+    if (tab === "requests") return 1;
+    if (tab === "lynk") return 2;
+    return 0;
+  }, [tab]);
+  const ui = messagesStore.useCreate({ activeTab: initialTab });
+  const deletingConversationId = useStore(
+    ui,
+    (s) => s.deletingConversationId,
+  );
+  const activeTab = useStore(ui, (s) => s.activeTab);
+  const { setDeletingConversationId, setActiveTab } = ui.getState();
 
   const { data: inboxUnreadCount = 0, spamCount: spamUnreadCount = 0 } =
     useUnreadMessageCount();
@@ -1017,12 +1030,6 @@ function MessagesScreenContent() {
   } = useFilteredConversations("primary");
   const { data: spamRaw = [] } = useFilteredConversations("requests");
 
-  const initialTab = useMemo(() => {
-    if (tab === "requests") return 1;
-    if (tab === "lynk") return 2;
-    return 0;
-  }, [tab]);
-  const [activeTab, setActiveTab] = useState(initialTab);
   const pagerRef = useRef<PagerView>(null);
 
   const transformConversation = useCallback(

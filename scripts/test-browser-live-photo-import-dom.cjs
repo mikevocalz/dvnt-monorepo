@@ -24,7 +24,6 @@ const { build } = require('esbuild');
     const initial = () => ({ selectedMedia: [], caption: '', textSlides: [{ id: 'slide', content: '', order: 0 }], activeTextSlideIndex: 0, isNSFW: false, tags: [], postKind: 'media', textTheme: 'graphite' });
     export const fixture = { route: null, cropExports: [], publishFiles: [], invalidCrop: false, deferCrop: false, finishCrop: null, published: [], toasts: [], routes: [], deferGate: false, gate: null, progress: [], failPublish: false, deferPublish: false, finishPublish: null, scanResult: {flagged:false,incomplete:false}, publishLabels: [] };
     export const store = create((set) => ({ ...initial(), setSelectedMedia: selectedMedia => set({selectedMedia}), setCaption: caption => set({caption}), setPostKind: postKind => set({postKind}), setIsNSFW: isNSFW => set({isNSFW}), reset: () => set(initial()), setTextTheme: textTheme => set({textTheme}), setActiveTextSlideIndex: () => {}, updateTextSlide: () => {}, addTextSlide: () => {}, removeTextSlide: () => {}, addTag: () => {}, removeTag: () => {} }));
-    export const ui = create(set => ({ isSubmitLocked: false, tagInput: '', setTagInput: tagInput => set({tagInput}), setIsSubmitLocked: isSubmitLocked => set({isSubmitLocked}) }));
     export const camera = create(() => ({ result: null, clear: () => {} }));
   `;
   const mocks = {
@@ -65,7 +64,6 @@ const { build } = require('esbuild');
     '@dvnt/app/lib/stores/camera-result-store': `export {camera as useCameraResultStore} from 'composer-fixture';`,
     '@dvnt/app/lib/hooks/use-responsive-grid': `export const useResponsiveGrid = () => ({columns:2});`,
     './create-post-location.web': `export const CreatePostLocation = () => null;`,
-    './create-post-ui-store': `export {ui as useCreatePostUIStore} from 'composer-fixture';`,
   };
   try {
     await build({ stdin: { contents: `

@@ -1,8 +1,7 @@
 /**
  * Speaking detection (VAD) for the web Lynk room, on react-native-audio-api.
  *
- * MoQ carries no VAD (unlike Fishjam's useVAD), but it doesn't need to — the
- * audio is right here. Uses react-native-audio-api's `AudioContext` (the same
+ * Measures the local microphone, which is right here. Uses react-native-audio-api's `AudioContext` (the same
  * engine mobile uses, so the RMS/hysteresis logic is identical across
  * platforms) with an `AnalyserNode`, reporting "speaking" from short-term RMS
  * with hysteresis so a ring doesn't flicker between words.
@@ -29,7 +28,8 @@
  * keeps the tab's audio "in use" and drains battery.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { AudioContext } from "react-native-audio-api";
 import { decideSpeaking, type SpeakingOptions } from "./speaking-detection";
 
@@ -38,9 +38,11 @@ export function useSpeakingDetection(
   stream: MediaStream | null | undefined,
   { threshold = 0.045, hangMs = 350 }: SpeakingOptions = {},
 ): boolean {
-  const [speaking, setSpeaking] = useState(false);
+  const store = useMemo(() => createStore<{ speaking: boolean }>()(() => ({ speaking: false })), []);
+  const speaking = useStore(store, (s) => s.speaking);
 
   useEffect(() => {
+    const setSpeaking = (next: boolean) => store.setState({ speaking: next });
     if (!stream || typeof window === "undefined") {
       setSpeaking(false);
       return;
@@ -98,7 +100,7 @@ export function useSpeakingDetection(
       void ctx.close();
       setSpeaking(false);
     };
-  }, [stream, threshold, hangMs]);
+  }, [stream, threshold, hangMs, store]);
 
   return speaking;
 }

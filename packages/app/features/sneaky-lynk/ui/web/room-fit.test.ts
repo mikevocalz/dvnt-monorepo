@@ -1,13 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { URL } from "node:url";
 import { roomGalleryLayout } from "../guest-gallery-layout.ts";
+import { COMPACT_CLAMP, holdsClamp, REGULAR_CLAMP } from "../tile-aspect.ts";
 import { stageFloorClass } from "./room-fit.ts";
 
-const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const room = read("../../screens/room.web.tsx");
-const header = read("./room-header.tsx");
 const SHORT_LANDSCAPE = "[@media(max-height:500px)_and_(orientation:landscape)]";
 
 interface Viewport { name: string; width: number; height: number; bottom?: number; side?: number }
@@ -33,15 +29,15 @@ function budget({ width, height, bottom = 0, side = 0 }: Viewport, tileCount: nu
   return { stage, floor, stageWidth: width - 2 * Math.max(12, side) };
 }
 
-test("the room draws its short-landscape header, stage and dock from one orientation query", () => {
-  assert.match(room, /\$\{stageFloorClass\(stageTiles\.length\)\}/, "the stage section takes its floor from stageFloorClass");
-  assert.doesNotMatch(room, /"min-h-80" : "min-h-40"/, "no fixed stage floor bypasses the helper");
-  assert.doesNotMatch(room + header, /max-height:500px\)_and_\(min-width:600px\)/, "a 568px landscape phone is not treated as portrait");
-  for (const [name, source, utilities] of [
-    ["header", header, [`${SHORT_LANDSCAPE}:pb-1`]],
-    ["room", room, [`${SHORT_LANDSCAPE}:py-1`, `${SHORT_LANDSCAPE}:flex-row`, `${SHORT_LANDSCAPE}:max-w-[180px]`]],
-  ] as const) {
-    for (const utility of utilities) assert.ok(source.includes(utility), `${name} keeps ${utility}`);
+// Whether the room applies stageFloorClass to its stage, and whether the header,
+// stage and dock switch on this orientation query (so a 568x320 phone is not
+// treated as portrait), is checked on the rendered room with the production CSS:
+// scripts/test-lynk-room-wiring-dom.cjs. The budget below uses the helper's
+// real output.
+test("the stage floor is released only by the short-landscape orientation query", () => {
+  for (const tiles of [1, 2, 3, 7, 30]) {
+    const classes = stageFloorClass(tiles).split(" ");
+    assert.deepEqual(classes, [tiles > 2 ? "min-h-80" : "min-h-40", `${SHORT_LANDSCAPE}:min-h-0`], `${tiles} tiles`);
   }
 });
 
@@ -58,7 +54,12 @@ test("a seven-person room fits landscape phones down to 320px tall without scrol
     const layout = roomGalleryLayout(stageWidth, stage, 6);
     assert.ok(layout.contentHeight + layout.footerHeight <= stage, `${viewport.name}: the gallery fits its stage`);
     assert.equal(layout.rows, 1, `${viewport.name}: guests page sideways in one row`);
-    assert.ok(layout.tileWidth >= 140, `${viewport.name}: guest tiles keep a readable width, got ${layout.tileWidth}`);
+    // Under 700 wide the stage is a phone stage, so tiles are portrait or
+    // square (spec WS-2); a short row gives square tiles that still hold a
+    // 44px control.
+    const clamp = stageWidth >= 700 ? REGULAR_CLAMP : COMPACT_CLAMP;
+    assert.ok(holdsClamp({ width: layout.tileWidth, height: layout.tileHeight }, clamp), `${viewport.name}: ${layout.tileWidth}x${layout.tileHeight} holds the stage's clamp`);
+    assert.ok(layout.tileWidth >= 44 && layout.tileHeight >= 44, `${viewport.name}: guest tiles hold a 44px control, got ${layout.tileWidth}x${layout.tileHeight}`);
     assert.ok(layout.host.height >= 64, `${viewport.name}: the host keeps a visible picture, got ${layout.host.height}`);
   }
 });

@@ -7,8 +7,11 @@
  * Hiding wins over the schedule: a hidden event stays hidden after that time.
  */
 
+import { memo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createPublicationFieldStore, type PublicationFieldState } from "../stores/publication-field-store";
 import { semantic } from "@dvnt/app/lib/theme";
-import { memo, useState } from "react";
 import { Platform, Pressable, Switch, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { CalendarClock, EyeOff } from "lucide-react-native";
@@ -34,7 +37,10 @@ export const EventPublicationField = memo(function EventPublicationField({
   accent: string;
   muted: string;
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const storeRef = useRef<StoreApi<PublicationFieldState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createPublicationFieldStore();
+  const pickerOpen = useStore(storeRef.current, (s) => s.pickerOpen);
+  const { setPickerOpen, togglePickerOpen } = storeRef.current.getState();
   const picked = publishAt ? new Date(publishAt) : null;
   const label = picked
     ? picked.toLocaleString("en-US", {
@@ -75,7 +81,7 @@ export const EventPublicationField = memo(function EventPublicationField({
         pointerEvents={isHidden ? "none" : "auto"}
       >
         <Pressable
-          onPress={() => setPickerOpen((v) => !v)}
+          onPress={togglePickerOpen}
           accessibilityRole="button"
           accessibilityLabel="Go public at"
           accessibilityHint="When the event starts showing in Home, For You and search"

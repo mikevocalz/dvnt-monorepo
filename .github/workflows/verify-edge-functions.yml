@@ -13,6 +13,7 @@ name: verify edge functions
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/mobile/supabase/**"
       - "scripts/test-monthly-event-analytics-dom.cjs"
@@ -41,6 +42,11 @@ on:
       - "scripts/fixtures/free-units/**"
       - "scripts/verify-call-capacity.mjs"
       - ".github/workflows/verify-edge-functions.yml"
+      - "deno.lock"
+      - ".dvmrc"
+      - "package.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
   push:
     # Both branch names: `master` is the repo default, `main` is what
     # release PRs merge into. Listing only master meant every push check
@@ -72,9 +78,19 @@ on:
       - "scripts/test-free-units-cache-repair.cjs"
       - "scripts/fixtures/free-units/**"
       - "scripts/verify-call-capacity.mjs"
+      - "deno.lock"
+      - ".dvmrc"
+      - "package.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,6 +100,7 @@ jobs:
       - run: node scripts/verify-edge-functions.mjs
 
   monthly-platform-fee-analytics:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +119,7 @@ jobs:
         run: node scripts/test-monthly-event-analytics-dom.cjs
 
   verification-onboarding-contract:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Prevent a recurrence of the 2026-10-08 error: missing Didit secrets
     # must not look like a successful HTTP 200 or expose a bad redirect.
     # Pinned Playwright does not yet support ubuntu-latest (26.04).
@@ -120,6 +138,7 @@ jobs:
       - run: NODE_PATH="$PWD/apps/web/node_modules:$PWD/node_modules" node scripts/test-connect-onboarding-browser.cjs
 
   deno-shared-suites:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # 138 Deno.test cases under apps/mobile/supabase/functions/_shared that no
     # npm script reached before. They own the capacity constants.
     runs-on: ubuntu-latest
@@ -127,7 +146,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version-file: .dvmrc
       # --node-modules-dir=auto is REQUIRED here and must stay. This job runs
       # checkout + setup-deno with no pnpm install, so there is no node_modules
       # and Deno cannot resolve npm:@types/node on its own:
@@ -146,12 +165,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --prefix "$RUNNER_TEMP/shared-test-deps" --ignore-scripts --no-audit --no-fund typescript@5.9.2 zod@3.25.76
+      - run: npm install --prefix "$RUNNER_TEMP/shared-test-deps" --ignore-scripts --no-audit --no-fund typescript@5.9.2 zod@3.25.76 @electric-sql/pglite@0.3.14
       - name: All shared Node suites
         run: |
           mapfile -d '' tests < <(find apps/mobile/supabase/functions/_shared -type f \( -name '*.test.cjs' -o -name '*.test.mjs' \) -print0)
           test "${#tests[@]}" -gt 0
-          NODE_PATH="$RUNNER_TEMP/shared-test-deps/node_modules" node --test "${tests[@]}"
+          NODE_PATH="$RUNNER_TEMP/shared-test-deps/node_modules" node --test --test-concurrency=1 "${tests[@]}"
       - name: All shared Deno suites
         run: |
           mapfile -d '' tests < <(find apps/mobile/supabase/functions/_shared -type f -name '*.test.ts' -print0)
@@ -160,7 +179,82 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: '1'
 
+  deno-lock-current:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Deno rewrites the workspace section of deno.lock from every package.json
+    # it can see. A dependency removed from a package.json (react-native-moq
+    # and @moq/* in #372) stays in the lock until someone runs Deno again, and
+    # local runs then show an unrelated diff. --frozen fails on that drift.
+    # Refresh with the .dvmrc Deno version:
+    #   deno check apps/mobile/supabase/functions/ticket-embed/index.ts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: deno.lock matches every workspace package.json
+        run: deno check --frozen apps/mobile/supabase/functions/ticket-embed/index.ts
+
+  deno-type-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Supabase deploys edge functions without type-checking them, so type
+    # errors reached master unnoticed until #375 counted 86 of them (87 with
+    # the one in event-cancel that #377 also fixed). This runs `deno check`
+    # over every function entrypoint (and the _shared modules they import)
+    # and fails the PR on any new error. No pnpm install: --node-modules-dir=auto
+    # lets Deno fetch only what the functions import, and DENO_NO_PACKAGE_JSON
+    # keeps it from installing the app's npm workspace. Do not run this in a
+    # pnpm checkout with the flag; it flattens pnpm's node_modules.
+    #
+    # Every remote specifier is pinned to an exact version (enforced by
+    # scripts/verify-edge-functions.mjs), and the check runs --frozen against
+    # the root deno.lock, so a changed upstream build or a version missing
+    # from the lock fails here. The lock's `workspace` section describes the
+    # package.json workspace, which DENO_NO_PACKAGE_JSON hides, and --frozen
+    # would report its removal as drift. The step checks a copy without that
+    # section; deno-lock-current above guards the section itself.
+    # Refresh the lock after changing an edge-function import (Deno from .dvmrc,
+    # outside a pnpm checkout):
+    #   DENO_NO_PACKAGE_JSON=1 deno check --lock=deno.lock --node-modules-dir=auto <entrypoints>
+    # then restore the `workspace` section from master.
+    runs-on: ubuntu-latest
+    env:
+      DENO_NO_PACKAGE_JSON: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: Edge-function lock (root deno.lock without the workspace section)
+        run: jq 'del(.workspace)' deno.lock > "$RUNNER_TEMP/edge-functions.lock"
+      - name: deno check every function entrypoint
+        run: |
+          mapfile -d '' entrypoints < <(find apps/mobile/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -print0 | sort -z)
+          test "${#entrypoints[@]}" -gt 0
+          echo "Checking ${#entrypoints[@]} entrypoints"
+          deno check --lock="$RUNNER_TEMP/edge-functions.lock" --frozen --node-modules-dir=auto "${entrypoints[@]}"
+      # The _shared suites run in deno-shared-suites; these sit next to a
+      # single function (ticket_wallet_apple drives its real handler through
+      # a stubbed fetch). They run with --deny-net and no secrets in the job
+      # env: a suite that reaches the network fails with Deno's NotCapable
+      # error instead of passing or flaking on a live service.
+      - name: Function-level Deno suites (no network)
+        run: |
+          mapfile -d '' tests < <(find apps/mobile/supabase/functions -path apps/mobile/supabase/functions/_shared -prune -o -type f -name '*.test.ts' -print0)
+          test "${#tests[@]}" -gt 0
+          if ! deno test --lock="$RUNNER_TEMP/edge-functions.lock" --frozen --node-modules-dir=auto --deny-net --allow-env --allow-read "${tests[@]}"; then
+            echo "::error::Function-level Deno suites failed. They run with --deny-net; a 'NotCapable: Requires net access' error means a test reached the network. Stub fetch instead."
+            exit 1
+          fi
+
   call-admission-concurrency:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Boots a throwaway cluster from the runner's own Postgres and drives
     # twelve parallel connections through admit_call_participant and the media
     # lease. Fails loudly rather than skipping: --allow-skip is deliberately
@@ -180,6 +274,7 @@ jobs:
       - run: node scripts/verify-comp-claims.mjs
 
   users-write-lockdown:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Boots a throwaway cluster with production's public.users grants and
     # policies, proves the hole is reproduced, applies the lockdown migration
     # and asserts anon/authenticated get 42501 on every write. No --allow-skip,
@@ -195,6 +290,7 @@ jobs:
       - run: node scripts/verify-users-lockdown.mjs
 
   content-lockdown:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # posts writes, video_room_members.user_id reads and room_comments.author_id
     # reads/writes. Same shape as the job above: proves the holes exist in a
     # fixture copied from production, applies 20261003150100, 20261003150200
@@ -213,6 +309,7 @@ jobs:
       - run: node scripts/verify-content-lockdown.mjs
 
   admission-gate-rls:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Applies the verified-admission migration to a throwaway cluster that
     # reproduces the live policies, then checks row visibility and writes as
     # each persona (unverified, underage, old unverified, approved adult,
@@ -230,6 +327,7 @@ jobs:
       - run: node scripts/verify-admission-gate.mjs
 
   checkout-profile-sql:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Guest checkout creates or reuses a restricted profile. Duplicate
     # accounts under concurrent checkouts, contact fields readable by client
     # roles, and a restricted profile passing the RLS boundary are database
@@ -246,6 +344,7 @@ jobs:
       - run: node scripts/verify-checkout-profile.mjs
 
   event-publication:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Boots a throwaway cluster from the runner's own Postgres and runs the
     # hide / publish_at rule through can_view_event (behind the RESTRICTIVE
     # events policy), the listing RPCs, the share-token lookup and guest RSVP.
@@ -261,6 +360,7 @@ jobs:
       - run: node scripts/verify-event-publication.mjs
 
   brand-follow-backfill:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Replays the @DeviantEvents follow functions on a throwaway cluster and
     # checks the backfill batches, skips ineligible accounts, never duplicates
     # a follow or drifts the counts, and never has the brand follow old
@@ -277,6 +377,7 @@ jobs:
 
 
   event-lynk-lifecycle-backfill:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Applies the event Lynk lifecycle migration to a throwaway cluster seeded
     # with past, in-progress, future, cancelled and shared-room events, and
     # checks that only the in-progress ones go live and that a second apply is
@@ -294,6 +395,7 @@ jobs:
 
 
   event-consolidation:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Replays the consolidation migration on a throwaway cluster: destination
     # authorization, tier capacity against live holds and racing buyers,
     # NULL-tier tickets, and total_attendees on event_id moves. No
@@ -309,6 +411,7 @@ jobs:
       - run: node scripts/verify-event-consolidation.mjs
 
   cart-addon-followups:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Replays cart_create_hold, cart_complete_issuance and the cart cleanup
     # sweep on a throwaway cluster: parent add-on caps bind variant lines,
     # add-on purchases bind to a ticket on the cart, redeemable units get one
@@ -325,6 +428,7 @@ jobs:
       - run: node scripts/verify-cart-addon-followups.mjs
 
   event-financials-addons:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Replays the event_financials SQL and its order_addons triggers on a
     # throwaway cluster: coat-check revenue counts in gross, partial and full
     # add-on refunds come off it, and moving or deleting an add-on row

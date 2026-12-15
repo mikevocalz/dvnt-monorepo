@@ -45,7 +45,7 @@ async function createHarness() {
   let edgeHandler;
   const unused = () => { throw new Error('Unexpected unrelated account policy in fixture'); };
   loadTs('apps/mobile/supabase/functions/create-post/index.ts', {
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => admin },
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => admin },
     '../_shared/verify-session.ts': { verifySessionDetailed: async () => ({ ok: true, userId: 'fixture-owner' }) },
     '../_shared/resolve-user.ts': { resolveOrProvisionUser: async () => ({ id: 1, username: 'fixture', first_name: 'Fixture' }) },
     '../_shared/verified-admission.ts': { resolveVerifiedAdmission: async () => ({ state: 'allowed' }), admissionRefusal: unused },
@@ -54,6 +54,7 @@ async function createHarness() {
     '../_shared/spicy-post-refusal.ts': { spicyPostRefusal: unused },
     '../_shared/first-post-gate.ts': { firstPostRefusal: unused },
     '../_shared/post-caption.ts': loadTs('apps/mobile/supabase/functions/_shared/post-caption.ts', {}),
+    '../_shared/post-link.ts': loadTs('apps/mobile/supabase/functions/_shared/post-link.ts', {}),
   }, { Deno: { serve: fn => { edgeHandler = fn; }, env: { get: name => ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].includes(name) ? 'synthetic-fixture-only' : undefined } } });
   assert.equal(typeof edgeHandler, 'function');
 
@@ -105,7 +106,7 @@ async function createHarness() {
   const postAccess = loadTs('apps/mobile/supabase/functions/_shared/post-access.ts', { './spicy-access.ts': spicyAccess });
   let readHandler;
   loadTs('apps/mobile/supabase/functions/get-posts/index.ts', {
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => readAdmin },
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => readAdmin },
     '../_shared/verify-session.ts': { verifySession: async (_db, request) => {
       assert.equal(request.headers.get('Authorization'), 'Bearer fixture-token');
       return state.viewer;

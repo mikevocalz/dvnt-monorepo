@@ -9,6 +9,61 @@ const root = path.resolve(__dirname, '..');
 const paths = [...(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean), root];
 const resolve = name => require.resolve(name, { paths });
 
+// Renders the real web room (scripts/lib/web-room-harness.cjs) and records the
+// props it passes SecureCaptureBoundary for each phase the boundary must cover.
+// The room bundle fails to build if anything it imports is an anti-capture
+// package, so "no react-anticapture wrapper" is checked on the import graph.
+async function recordRoomBoundaryProps() {
+  const { openRoomWindow } = require('./lib/web-room-harness.cjs');
+  const h = await openRoomWindow({ forbidden: [/anticapture/i] });
+  const props = {};
+  const { f } = h;
+  const latest = () => f.boundaryProps.at(-1);
+  const plainPolicy = p => ({ enabled: p.enabled, roomId: p.roomId, sessionId: p.sessionId, userId: p.userId, userHandle: p.userHandle, mode: p.mode,
+    blackoutOnBlur: p.blackoutOnBlur, blackoutOnVisibilityHidden: p.blackoutOnVisibilityHidden, watermark: p.watermark, logEvents: p.logEvents });
+  for (const anonymous of [false, true]) {
+    const label = anonymous ? 'anonymous' : 'named';
+    f.uiStore.getState().reset();
+    f.uiStore.getState().setJoinAnonymous(anonymous);
+    f.deferJoin = true; f.pendingJoins.length = 0;
+    f.renderRoom();
+    await h.waitFor(() => f.pendingJoins.length === 1, 'room did not request admission');
+    await h.waitFor(() => latest()?.enabled !== undefined && f.uiStore.getState().phase === 'joining');
+    props['joining:' + label] = latest();
+    f.uiStore.getState().setPhase('connecting'); await h.settle();
+    props['connecting:' + label] = latest();
+    const admitted = f.admitted();
+    admitted.data.user = { ...admitted.data.user, isAnonymous: anonymous, anonLabel: anonymous ? 'fixture-anonymous' : undefined };
+    admitted.data.room.fishjamRoomId = 'fixture-session';
+    f.pendingJoins[0](admitted);
+    await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'room did not admit');
+    props['connected:' + label] = latest();
+    assert.ok(h.window.document.querySelector('[data-secure-capture-boundary="sneaky-lynk"] main[data-room-phase="connected"]'), 'the live room renders inside the boundary');
+    assert.doesNotMatch(h.text(), /@fixture-|· room /, 'the live room prints no watermark label');
+    // An admitted room that is no longer live keeps the boundary but disables it.
+    f.uiStore.getState().setPhase('error'); await h.settle();
+    props['idle:' + label] = latest();
+    f.clear(); await h.settle();
+  }
+  // Before admission the anonymous label is unknown, so the handle is the generic one.
+  const handle = (label, phase) => label === 'named' ? 'fixture-viewer' : phase === 'joining' || phase === 'connecting' ? 'anon' : 'fixture-anonymous';
+  for (const label of ['named', 'anonymous']) {
+    for (const phase of ['joining', 'connecting', 'connected', 'idle']) {
+      const policy = plainPolicy(props[phase + ':' + label]);
+      assert.deepEqual(policy, {
+        enabled: phase !== 'idle', roomId: 'fixture-room', sessionId: phase === 'joining' || phase === 'connecting' ? undefined : 'fixture-session',
+        userId: 'fixture-user', userHandle: handle(label, phase), mode: 'sneaky-lynk', blackoutOnBlur: true, blackoutOnVisibilityHidden: true,
+        watermark: false, logEvents: true,
+      }, `room boundary policy while ${phase} (${label})`);
+    }
+  }
+  const report = props['connected:named'].onCaptureAttempt;
+  report('print', 'secure_capture_print_shortcut');
+  assert.deepEqual(h.plain(f.captureAttempts), ['print'], 'the room forwards capture attempts to its capture broadcast');
+  f.captureAttempts.length = 0;
+  return { props, attempts: f.captureAttempts, close: h.close };
+}
+
 (async () => {
   const { Window } = await import(resolve('happy-dom'));
   // Narrower than the 1024px dock breakpoint: the SidePanel case below is about
@@ -21,13 +76,10 @@ const resolve = name => require.resolve(name, { paths });
   Object.defineProperty(window.navigator.clipboard, 'writeText', { configurable: true, value: async () => { clipboardWrites++; } });
   const previousFlag = process.env.EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION;
   process.env.EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION = 'true';
-  const room = fs.readFileSync(path.join(root, 'packages/app/features/sneaky-lynk/screens/room.web.tsx'), 'utf8');
-  const opening = room.match(/<SecureCaptureBoundary\b[\s\S]*?\n\s+>/)?.[0];
-  assert.ok(opening, 'the room retains its actual capture policy');
-  const boundarySource = fs.readFileSync(path.join(root, 'packages/app/lib/secure-capture/SecureCaptureBoundary.tsx'), 'utf8');
-  assert.doesNotMatch(boundarySource, /react-anticapture|<AntiCapture/);
-  const viewportSource = fs.readFileSync(path.join(root, 'packages/app/features/sneaky-lynk/ui/web/RoomViewport.tsx'), 'utf8');
-  assert.doesNotMatch(viewportSource, /anticapture-wrapper|alert-anticapture/);
+  // The live room's capture policy comes from the real room: render it and
+  // keep the props it hands SecureCaptureBoundary in each phase.
+  const harness = await recordRoomBoundaryProps();
+  const roomBoundaryProps = harness.props;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-watermark-'));
   let renderer, fixture;
   try {
@@ -37,14 +89,13 @@ const resolve = name => require.resolve(name, { paths });
         import {createRoot} from 'react-dom/client';
         import {SecureCaptureBoundary} from './packages/app/lib/secure-capture/SecureCaptureBoundary';
         import {ChatPanel} from './packages/app/features/sneaky-lynk/ui/web/room-panels';
-        export {act}; export const attempts=[]; export const sent=[]; export const commits=[]; export let clicks=0;
+        export {act}; export const sent=[]; export const commits=[]; export let clicks=0;
+        export const roomProps={};
         function RoomFixture({phase, joinAnonymous}) {
-          const id='fixture-room', roomSnapshot={fishjamRoomId:'fixture-session'};
-          const authUser={id:'fixture-user',username:'fixture-viewer'}, currentUser={anonLabel:'fixture-anonymous'};
-          const captureBroadcast={notifyLocalCapture:kind=>attempts.push(kind)};
+          const props=roomProps[phase+':'+(joinAnonymous?'anonymous':'named')];
           const [chat,setChat]=useState(false);
           useLayoutEffect(()=>{ commits.push(document.querySelector('[data-secure-capture-blackout]')?.getAttribute('data-secure-capture-blackout') ?? null); });
-          return (${opening}
+          return (<SecureCaptureBoundary {...props}>
             <main><video data-live-video /><button onClick={()=>clicks++}>Mute microphone</button><button onClick={()=>setChat(true)}>Open chat</button><p>Room description stays visible</p></main>
             <ChatPanel open={chat} onClose={()=>setChat(false)} comments={[]} currentUserId="fixture-user" roomId="fixture-room" onSend={async body=>{sent.push(body);return true;}} />
           </SecureCaptureBoundary>);
@@ -61,12 +112,17 @@ const resolve = name => require.resolve(name, { paths });
       outfile: path.join(dir, 'fixture.cjs'),
       plugins: [{name:'decorative-and-telemetry-only',setup(build) {
         const mocks={'@dvnt/observability':'export const addSentryBreadcrumb=()=>{};', '@dvnt/app/components/logo.web':'export default ()=>null;'};
-        build.onResolve({filter:/.*/},args=>mocks[args.path]?{path:args.path,namespace:'mock'}:undefined);
+        build.onResolve({filter:/.*/},args=>{
+          if(/anticapture/i.test(args.path))throw new Error('forbidden anti-capture import '+args.path+' from '+args.importer);
+          return mocks[args.path]?{path:args.path,namespace:'mock'}:undefined;
+        });
         build.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'js'}));
       }}],
     });
     fixture = require(path.join(dir, 'fixture.cjs'));
-    const {act, attempts} = fixture;
+    Object.assign(fixture.roomProps, roomBoundaryProps);
+    // Capture reports go through the room's own onCaptureAttempt to its broadcast hook.
+    const {act} = fixture, attempts = harness.attempts;
     const node = document.createElement('div'); document.body.append(node);
     const outside = document.createElement('button'); outside.textContent='Outside room'; document.body.append(outside);
     renderer = fixture.mount(node);
@@ -136,7 +192,7 @@ const resolve = name => require.resolve(name, { paths });
     await fire(document,'visibilitychange'); assertOpen();
     assert.equal(document.activeElement,input,'visibility-only recovery restores the chat input');
     assert.equal(node.querySelector('video'),video,'blackout never remounts the live media');
-    assert.deepEqual(attempts,[],'ambient interruptions and recovery do not accuse capture');
+    assert.equal(attempts.length,0,'ambient interruptions and recovery do not accuse capture');
 
     input.focus();
     await key(input,'p',{ctrlKey:true});
@@ -184,6 +240,6 @@ const resolve = name => require.resolve(name, { paths });
     if (renderer) await fixture.act(async()=>renderer.unmount());
     if (previousFlag === undefined) delete process.env.EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION;
     else process.env.EXPO_PUBLIC_SNEAKY_LYNK_WEB_CAPTURE_PROTECTION=previousFlag;
-    await window.happyDOM.close(); fs.rmSync(dir,{recursive:true,force:true});
+    await harness.close(); await window.happyDOM.close(); fs.rmSync(dir,{recursive:true,force:true});
   }
 })().then(()=>process.exit(0)).catch(error=>{console.error(error);process.exit(1);});

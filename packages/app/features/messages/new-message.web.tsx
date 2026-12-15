@@ -22,12 +22,13 @@
  *   select user → /feed/chat/{conversationId}, avatar/username → /profile/{username}.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Search, X } from "lucide-react";
 import { useNewMessageStore } from "@dvnt/app/lib/stores/comments-store";
+import { useMessagesSheetsStore } from "@dvnt/app/lib/stores/messages-sheets-store";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -161,7 +162,15 @@ export function NewMessageScreen({ onClose }: { onClose?: () => void }) {
   const showToast = useUIStore((s) => s.showToast);
   const queryClient = useQueryClient();
 
-  const [isCreatingConversation, setIsCreatingConversation] = useState(false);
+  const isCreatingConversation = useMessagesSheetsStore((s) => s.isCreating);
+  const setIsCreatingConversation = useMessagesSheetsStore(
+    (s) => s.setIsCreating,
+  );
+
+  useEffect(() => {
+    setIsCreatingConversation(false);
+    return () => setIsCreatingConversation(false);
+  }, [setIsCreatingConversation]);
 
   // SACRED QUERY — "All Users" batch when no search query (mirrors native).
   const { data: allUsersData, isLoading: isLoadingAll } = useQuery({
@@ -221,7 +230,13 @@ export function NewMessageScreen({ onClose }: { onClose?: () => void }) {
         setIsCreatingConversation(false);
       }
     },
-    [router, isCreatingConversation, showToast, queryClient],
+    [
+      router,
+      isCreatingConversation,
+      showToast,
+      queryClient,
+      setIsCreatingConversation,
+    ],
   );
 
   const handleProfilePress = useCallback(

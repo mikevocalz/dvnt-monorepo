@@ -35,7 +35,6 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
-  useState,
 } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -59,6 +58,7 @@ import {
   type MediaAttachment,
 } from "@dvnt/app/lib/stores/chat-store";
 import { useChatScreenStore } from "@dvnt/app/lib/stores/chat-screen-store";
+import { useChatWebUIStore } from "./stores/chat-web-ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { reactionsFromMetadata } from "@dvnt/app/lib/messages/reactions";
@@ -764,17 +764,17 @@ export function ChatScreen() {
       },
     ];
   }, [currentUser, isGroupChat, safeGroupMembers, viewerIsMember]);
-  const [showMembers, setShowMembers] = useState(false);
-  const [showAddMember, setShowAddMember] = useState(false);
+  const showMembers = useChatWebUIStore((s) => s.showMembers);
+  const setShowMembers = useChatWebUIStore((s) => s.setShowMembers);
+  const showAddMember = useChatWebUIStore((s) => s.showAddMember);
+  const setShowAddMember = useChatWebUIStore((s) => s.setShowAddMember);
+  const resetChatWebUI = useChatWebUIStore((s) => s.reset);
 
   // Live call attached to this group chat — powers the header Join button.
   // video_rooms.conversation_id is set by call_create when the caller launched
   // from this chat. RLS keeps the row invisible to anyone not invited.
-  const [liveCallRoom, setLiveCallRoom] = useState<{
-    uuid: string;
-    hasVideo: boolean;
-    participantCount: number;
-  } | null>(null);
+  const liveCallRoom = useChatWebUIStore((s) => s.liveCallRoom);
+  const setLiveCallRoom = useChatWebUIStore((s) => s.setLiveCallRoom);
   useEffect(() => {
     if (!showMembers) return;
     const onKey = (e: KeyboardEvent) => {
@@ -782,7 +782,7 @@ export function ChatScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showMembers]);
+  }, [showMembers, setShowMembers]);
   const groupMemberLookup = useMemo(() => {
     const lookup = new Map<
       string,
@@ -1093,7 +1093,7 @@ export function ChatScreen() {
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [isGroupChat, activeConvId]);
+  }, [isGroupChat, activeConvId, setLiveCallRoom]);
 
   // Rejoin the live call — navigates INTO the existing room (no isOutgoing,
   // no participantIds), so the call screen takes its join path on the room
@@ -1112,13 +1112,15 @@ export function ChatScreen() {
 
   // ── Cleanup on unmount ──
   useEffect(() => {
+    resetChatWebUI();
     return () => {
+      resetChatWebUI();
       resetChatScreen();
       hydratedConvIdRef.current = null;
       loadedRecipientConvIdRef.current = null;
       hasMarkedReadRef.current = null;
     };
-  }, [resetChatScreen]);
+  }, [resetChatScreen, resetChatWebUI]);
 
   // ── Mention suggestions ──
   const filteredUsers = useMemo(() => {

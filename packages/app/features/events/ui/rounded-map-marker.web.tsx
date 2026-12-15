@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { createPortal } from "react-dom";
 import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { createRoundedMapMarkerStore, type RoundedMapMarkerState } from "../stores/member-map-stores";
 
 /** DOM overlays can clip remote images without a CORS canvas or a new map ID. */
 export function RoundedMapMarker({ latitude, longitude, title, source, fallback, height = 44, width = 44, unframed = false, children, onClick }: {
@@ -11,8 +14,11 @@ export function RoundedMapMarker({ latitude, longitude, title, source, fallback,
 }) {
   const map = useMap();
   const maps = useMapsLibrary("maps");
-  const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<RoundedMapMarkerState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRoundedMapMarkerStore();
+  const container = useStore(storeRef.current, (state) => state.container);
+  const failedSource = useStore(storeRef.current, (state) => state.failedSource);
+  const { setContainer, setFailedSource } = storeRef.current.getState();
 
   useEffect(() => {
     if (!map || !maps) return;

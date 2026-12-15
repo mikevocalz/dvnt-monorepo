@@ -1,4 +1,12 @@
-/** Web room geometry for a host above swipeable pages of guests. */
+/**
+ * Web room geometry for a host above swipeable pages of guests.
+ *
+ * Every box holds the stage's aspect clamp (spec WS-2, tile-aspect.ts): a
+ * stage under 700 wide keeps the host and guests between 3:4 and 1:1, a wider
+ * stage between 4:3 and 16:9. Video covers each box, so the box is the picture.
+ */
+import { clampForStageWidth, clampSize, type AspectClamp } from "./tile-aspect.ts";
+
 const GAP = 8;
 const MAX_WIDTH = 1280;
 /** Narrowest guest tile that still shows a face and a name label. */
@@ -34,11 +42,11 @@ export interface RoomGalleryLayout {
 
 /**
  * Pick the grid that shows the most guests on one page; among grids that show
- * the same number, the one whose tiles hold the largest 4:3 picture. Video
+ * the same number, the one whose clamped tiles hold the largest picture. Video
  * fills the whole tile, so the tile itself is what gets measured. Six guests on
  * a laptop become 3 + 3, four on a tablet 2 + 2, and a phone keeps 2 x 2.
  */
-function guestGrid(width: number, guestHeight: number, gap: number, count: number) {
+function guestGrid(width: number, guestHeight: number, gap: number, count: number, clamp: AspectClamp) {
   const maxColumns = Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (MIN_TILE_WIDTH + gap))));
   const maxRows = guestHeight >= TWO_ROW_HEIGHT ? 2 : 1;
   let best = { columns: 1, rows: 1, shown: 0, picture: -1 };
@@ -47,7 +55,8 @@ function guestGrid(width: number, guestHeight: number, gap: number, count: numbe
       const shown = Math.min(count, columns * rows);
       const tileWidth = (width - gap * (columns - 1)) / columns;
       const tileHeight = (guestHeight - gap * (rows - 1)) / rows;
-      const picture = Math.min(tileWidth, tileHeight * CAMERA_ASPECT) ** 2;
+      const framed = clampSize(Math.min(tileWidth, Math.max(MIN_TILE_WIDTH, tileHeight * CAMERA_ASPECT)), tileHeight, clamp);
+      const picture = framed.width * framed.height;
       if (shown > best.shown || (shown === best.shown && picture > best.picture)) {
         best = { columns, rows, shown, picture };
       }
@@ -56,7 +65,12 @@ function guestGrid(width: number, guestHeight: number, gap: number, count: numbe
   return best;
 }
 
-/** Height is the measured stage space, after the room header and control dock. */
+/**
+ * Height is the measured stage space, after the room header and control dock.
+ *
+ * @deprecated Use `layoutRoom` from room-layout.ts. Kept until the web room
+ * screen moves onto it.
+ */
 export function roomGalleryLayout(
   availableWidth: number,
   availableHeight: number,
@@ -79,18 +93,22 @@ export function roomGalleryLayout(
   const hostHeight = count === 0 ? contentHeight
     : count === 1 ? evenSplit
     : Math.max(evenSplit, portraitFocus, Math.min(SHORT_STAGE_FOCUS, contentHeight - gap - GUEST_ROW_MIN));
-  const host = { width: Math.min(width, Math.floor(hostHeight * (portraitPhone ? 1 : CAMERA_ASPECT))), height: hostHeight };
+  const clamp = clampForStageWidth(width);
+  const host = clampSize(Math.min(width, Math.floor(hostHeight * (portraitPhone ? 1 : CAMERA_ASPECT))), hostHeight, clamp);
   const guestHeight = count > 0 ? Math.max(0, contentHeight - hostHeight - gap) : 0;
-  const { columns, rows } = guestGrid(width, guestHeight, gap, count);
+  const { columns, rows } = guestGrid(width, guestHeight, gap, count, clamp);
   const pageSize = columns * rows;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
-  const tileHeight = Math.max(0, Math.floor((guestHeight - gap * (rows - 1)) / rows));
+  const cellHeight = Math.max(0, Math.floor((guestHeight - gap * (rows - 1)) / rows));
   const cellWidth = Math.floor((width - gap * (columns - 1)) / columns);
-  // On very short stages keep enough width for the name and touch controls.
-  const framedWidth = Math.max(MIN_TILE_WIDTH, Math.floor(tileHeight * CAMERA_ASPECT));
-  const tileWidth = count === 1
-    ? host.width
-    : Math.max(0, Math.min(cellWidth, framedWidth));
+  // On very short stages keep enough width for the name and touch controls,
+  // then let the clamp settle the shape. One guest mirrors the host's box.
+  const framedWidth = Math.max(MIN_TILE_WIDTH, Math.floor(cellHeight * CAMERA_ASPECT));
+  const tile = count === 1
+    ? clampSize(Math.min(cellWidth, host.width), cellHeight, clamp)
+    : clampSize(Math.max(0, Math.min(cellWidth, framedWidth)), cellHeight, clamp);
+  const tileWidth = tile.width;
+  const tileHeight = tile.height;
   return {
     width, host, guestTop: hostHeight + gap, guestHeight, columns, rows,
     pageSize, pageCount, tileWidth, tileHeight, contentHeight, footerHeight, gap,

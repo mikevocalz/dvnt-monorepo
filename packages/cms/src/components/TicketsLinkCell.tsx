@@ -5,12 +5,15 @@
 // the admin (where each ticket's QR renders via TicketQRField). The count is
 // fetched client-side from the REST API so it needs no stored column.
 import React from 'react'
+import { createStore, useStore } from 'zustand'
 
 export default function TicketsLinkCell(props: any) {
   const eventId = props?.rowData?.id
-  const [count, setCount] = React.useState<number | null>(null)
+  const store = React.useMemo(() => createStore<{ count: number | null }>()(() => ({ count: null })), [])
+  const count = useStore(store, (s) => s.count)
 
   React.useEffect(() => {
+    const setCount = (count: number) => store.setState({ count })
     if (!eventId) return
     let alive = true
     fetch(`/payload-api/tickets?where[event][equals]=${eventId}&limit=0&depth=0`, {
@@ -22,7 +25,7 @@ export default function TicketsLinkCell(props: any) {
     return () => {
       alive = false
     }
-  }, [eventId])
+  }, [eventId, store])
 
   if (!eventId) return <span style={{ color: 'rgba(255,255,255,0.4)' }}>—</span>
 

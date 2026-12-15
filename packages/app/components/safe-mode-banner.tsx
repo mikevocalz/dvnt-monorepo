@@ -6,13 +6,15 @@
  * Provides a dismiss button and a "Report Issue" placeholder.
  */
 
-import { useState } from "react";
+import { useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { View, Text, Pressable, Linking } from "react-native";
 import { getBootDiagnostics } from "@dvnt/app/lib/boot-guard";
 import { semantic } from "@dvnt/app/lib/theme";
 
 export function SafeModeBanner() {
-  const [dismissed, setDismissed] = useState(false);
+  const store = useMemo(() => createStore<{ dismissed: boolean }>()(() => ({ dismissed: false })), []);
+  const dismissed = useStore(store, (s) => s.dismissed);
 
   if (dismissed) return null;
 
@@ -60,7 +62,7 @@ export function SafeModeBanner() {
         }}
       >
         <Pressable
-          onPress={() => setDismissed(true)}
+          onPress={() => store.setState({ dismissed: true })}
           style={{
             flex: 1,
             paddingVertical: 10,

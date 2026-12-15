@@ -6,7 +6,7 @@
  * POST /manage-promo-code { action: "create", event_id, code, discount_type, discount_value, max_uses? }
  * Creation accepts the owner or an accepted admin/editor; no direct client INSERT or payout access.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,
@@ -118,7 +118,7 @@ Deno.serve(withSentry("manage-promo-code", async (req: Request) => {
       ? "Only the event host or an accepted co-host/editor can create promo codes"
       : "Only the event host or an accepted admin can delete promo codes" }, 403);
 
-    if (creating) {
+    if (creating && createData) {
       const { data: created, error: createError } = await supabase
         .from("promo_codes").insert(createData).select("id, code").single();
       if (createError?.code === "23505") {

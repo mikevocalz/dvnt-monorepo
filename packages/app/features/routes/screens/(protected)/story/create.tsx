@@ -39,9 +39,10 @@ import {
   useCallback,
   useLayoutEffect,
   useEffect,
-  useState,
   useRef,
 } from "react";
+import { useStore } from "zustand";
+import { storyCreateStore } from "../../../stores/story-create-store";
 import { useCreateStory } from "@dvnt/app/lib/hooks/use-stories";
 import { useMediaUpload } from "@dvnt/app/lib/hooks/use-media-upload";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
@@ -95,7 +96,9 @@ const RAIL_LABEL_SHADOW = {
 } as const;
 
 function StoryVideoPreview({ uri }: { uri: string }) {
-  const [isPlaying, setIsPlaying] = useState(false);
+  const ui = storyCreateStore.useCreate();
+  const isPlaying = useStore(ui, (s) => s.isPlaying);
+  const { setIsPlaying } = ui.getState();
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = false;

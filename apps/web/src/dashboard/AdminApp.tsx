@@ -2,7 +2,9 @@
 // src/dashboard/AdminApp.tsx — DVNT moderation console.
 // Plain semantic HTML + CSS (ui.css). No react-native-web — robust, no
 // SSR/white-panel issues. Client-only (auth + fetch). Same DVNT design family.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { createStore, useStore } from 'zustand'
+import Link from 'next/link'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { adminQueryClient } from './lib/admin-session'
 import { AdminSignOut } from './AdminSignOut'
@@ -49,22 +51,28 @@ export function AdminApp() {
 }
 
 function Gate() {
-  const [state, setState] = useState<'loading' | 'in' | 'out' | 'signing-out'>('loading')
-  const [role, setRole] = useState<Role>('moderator')
+  const gate = useMemo(
+    () => createStore<{ state: 'loading' | 'in' | 'out' | 'signing-out'; role: Role }>()(() => ({ state: 'loading', role: 'moderator' })),
+    [],
+  )
+  const state = useStore(gate, s => s.state)
+  const role = useStore(gate, s => s.role)
   useEffect(() => {
     let active = true
+    // A sign-out started meanwhile wins over the session read.
+    const settle = (next: 'in' | 'out') => gate.setState(s => (s.state === 'signing-out' ? s : { state: next }))
     payload
       .me()
       .then(({ user }) => {
         if (!active) return
         if (user) {
-          setRole(user.role)
-          setState(current => current === 'signing-out' ? current : 'in')
-        } else setState(current => current === 'signing-out' ? current : 'out')
+          gate.setState({ role: user.role })
+          settle('in')
+        } else settle('out')
       })
-      .catch(() => { if (active) setState(current => current === 'signing-out' ? current : 'out') })
+      .catch(() => { if (active) settle('out') })
     return () => { active = false }
-  }, [])
+  }, [gate])
 
   if (state === 'signing-out') return <AdminSignOut autoStart />
   if (state === 'loading')
@@ -72,7 +80,7 @@ function Gate() {
   if (state === 'out') return <Login />
   return (
     <RoleProvider role={role}>
-      <Console onSignOut={() => setState('signing-out')} />
+      <Console onSignOut={() => gate.setState({ state: 'signing-out' })} />
     </RoleProvider>
   )
 }
@@ -80,10 +88,16 @@ function Gate() {
 function Console({ onSignOut }: { onSignOut: () => void }) {
   const { isSuperAdmin } = useRole()
   const tabs: [string, string][] = isSuperAdmin ? [...BASE_TABS, TEAM_TAB] : BASE_TABS
-  const [tab, setTab] = useState('overview')
-  const [editEventId, setEditEventId] = useState<string | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const go = (k: string) => { setTab(k); setEditEventId(null) }
+  const nav = useMemo(
+    () => createStore<{ tab: string; editEventId: string | null; menuOpen: boolean }>()(() => ({ tab: 'overview', editEventId: null, menuOpen: false })),
+    [],
+  )
+  const tab = useStore(nav, s => s.tab)
+  const editEventId = useStore(nav, s => s.editEventId)
+  const menuOpen = useStore(nav, s => s.menuOpen)
+  const setEditEventId = (id: string | null) => nav.setState({ editEventId: id })
+  const setMenuOpen = (open: boolean) => nav.setState({ menuOpen: open })
+  const go = (k: string) => nav.setState({ tab: k, editEventId: null })
 
   return (
     <>
@@ -119,7 +133,9 @@ function Console({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function HealthTab() {
-  const [sub, setSub] = useState<'app' | 'msgbtn'>('app')
+  const subTab = useMemo(() => createStore<{ sub: 'app' | 'msgbtn' }>()(() => ({ sub: 'app' })), [])
+  const sub = useStore(subTab, s => s.sub)
+  const setSub = (next: 'app' | 'msgbtn') => subTab.setState({ sub: next })
   return (
     <>
       <div style={{ display: 'flex', gap: 4, padding: '12px 24px 0' }}>
@@ -135,10 +151,12 @@ function Header({ tabs, active, onNav, onSignOut, onOpenMenu }: { tabs: [string,
   return (
     <header className="dv-header">
       <nav className="dv-nav">
-        <a href="/" className="dv-logo">
+        {/* "/" sits under the (frontend) root layout, so Next still does a full
+            document load from the admin, as the plain <a> did. */}
+        <Link href="/" prefetch={false} className="dv-logo">
           <img src="/dvnt-wordmark.svg" alt="DVNT" />
           <span>Admin</span>
-        </a>
+        </Link>
         <div className="dv-tabs">
           {tabs.map(([k, label]) => (
             <button key={k} className={`dv-tab${active === k ? ' is-active' : ''}`} onClick={() => onNav(k)}>
@@ -218,9 +236,9 @@ function Login() {
         >
           Continue with DVNT
         </a>
-        <a href="/admin/login?local=1" className="dv-link">
+        <Link href="/admin/login?local=1" prefetch={false} className="dv-link">
           Emergency legacy CMS sign-in
-        </a>
+        </Link>
       </div>
     </div>
   )

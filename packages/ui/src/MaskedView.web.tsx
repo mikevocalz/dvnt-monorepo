@@ -1,12 +1,13 @@
 import {
   useEffect,
+  useMemo,
   useRef,
-  useState,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from 'react';
 import { toPng } from 'html-to-image';
+import { createStore, useStore } from 'zustand';
 
 export interface MaskedViewProps {
   maskElement: ReactElement;
@@ -34,7 +35,8 @@ export function MaskedView({
   testID,
 }: MaskedViewProps) {
   const maskRef = useRef<HTMLDivElement>(null);
-  const [maskUrl, setMaskUrl] = useState<string | null>(null);
+  const store = useMemo(() => createStore<{ maskUrl: string | null }>()(() => ({ maskUrl: null })), []);
+  const maskUrl = useStore(store, (s) => s.maskUrl);
 
   useEffect(() => {
     const node = maskRef.current;
@@ -45,7 +47,7 @@ export function MaskedView({
     const raf = requestAnimationFrame(() => {
       toPng(node, { cacheBust: false, pixelRatio: 2 })
         .then((dataUrl) => {
-          if (!cancelled) setMaskUrl(dataUrl);
+          if (!cancelled) store.setState({ maskUrl: dataUrl });
         })
         .catch(() => {
           /* mask render failed — show content unmasked */
@@ -56,7 +58,7 @@ export function MaskedView({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [maskElement]);
+  }, [maskElement, store]);
 
   const maskStyles: CSSProperties = maskUrl
     ? {

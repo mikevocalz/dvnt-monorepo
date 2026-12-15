@@ -8,7 +8,8 @@
 
 import { View, Text, Pressable } from "react-native";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Megaphone } from "lucide-react-native";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -29,7 +30,8 @@ interface DeccellusAdSlotProps {
 }
 
 export function DeccellusAdSlot({ placementKey, style }: DeccellusAdSlotProps) {
-  const [ad, setAd] = useState<AdConfig | null>(null);
+  const store = useMemo(() => createStore<{ ad: AdConfig | null }>()(() => ({ ad: null })), []);
+  const ad = useStore(store, (s) => s.ad);
 
   useEffect(() => {
     let mounted = true;
@@ -43,7 +45,7 @@ export function DeccellusAdSlot({ placementKey, style }: DeccellusAdSlotProps) {
           .single();
 
         if (mounted && data) {
-          setAd(data);
+          store.setState({ ad: data });
         }
       } catch {
         // No ad configured — silent
@@ -52,7 +54,7 @@ export function DeccellusAdSlot({ placementKey, style }: DeccellusAdSlotProps) {
     return () => {
       mounted = false;
     };
-  }, [placementKey]);
+  }, [placementKey, store]);
 
   // No active ad — render nothing or placeholder
   if (!ad) return null;

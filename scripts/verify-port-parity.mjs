@@ -194,7 +194,12 @@ const NATIVE_ONLY_WIRING = new Set([
 const PLATFORM_SPECIFIC_WIRING = {
   // Native Lynk Back clears an Expo pending-link replay; web uses URL and
   // auth return helpers. Other web routes still legitimately use this store.
-  "sneaky-lynk/screens/room.web.tsx": new Set(["deep-link-store", "useDeepLinkStore"]),
+  // Native capture goes through the Fishjam SDK's device hooks
+  // (lib/lynk/useLocalMedia.native.ts). On web the conference owns capture
+  // (lib/lynk/FishjamConference.web.tsx) and the prejoin preview is
+  // PreJoinSetup's useCameraPreview (docs/adr/005).
+  "sneaky-lynk/screens/room.web.tsx": new Set(["deep-link-store", "useDeepLinkStore",
+    "useLocalMedia", "useLocalCameraPreview", "useLocalMicrophone"]),
   // Native's app-store read selects a feed key for optimistic writes. The web
   // editor deliberately never writes unconfirmed updates to feed caches; after
   // server confirmation it invalidates all scoped post queries instead.
@@ -236,6 +241,10 @@ const BUILTIN_HOOKS = new Set([
   "useSharedValue", "useAnimatedStyle", "useDerivedValue", "useAnimatedScrollHandler",
   "useAnimatedRef", "useScrollViewOffset", "useAnimatedReaction", "useFrameCallback",
   "useHeaderHeight", "useBottomTabBarHeight", "useLink", "useParams",
+  // Screen-local Zustand state (lib/stores/scoped-store.ts and
+  // lib/stores/screen-visit.ts), the replacement for useState/useReducer above:
+  // zustand's useStore reader, the per-instance store hook and the visit reset.
+  "useStore", "useCreate", "useScreenVisit",
 ]);
 
 const IGNORE_DIRS = new Set(["node_modules", ".claude", ".expo", "dist", "build"]);
@@ -284,13 +293,6 @@ const EQUIVALENT_WIRING = {
   // presence: web reads presence via the useUserPresence hook.
   usePresenceStore: ["useUserPresence"],
   "presence-store": ["useUserPresence", "use-user-presence"],
-  // MoQ transport: capture is owned by the hook, not the screen. The native
-  // LocalRoom still calls react-native-moq's useCamera/useMicrophone directly
-  // because it binds the track to <PublisherView camera={...} />; on web the
-  // same capture lives inside useLynkBroadcast (Publish.Source.Camera /
-  // .Microphone), so the screen holds one hook instead of three.
-  useCamera: ["useLynkBroadcast"],
-  useMicrophone: ["useLynkBroadcast"],
 };
 
 // Strip block + line comments so `use[A-Z]` / store paths inside comments don't
@@ -490,6 +492,14 @@ for (const original of originals) {
   if (!existsSync(join(PORT_DIR, rel))) continue;
   const retired = RETIRED_WIRING[rel] ?? {};
   const p = extractWiringWithDelegates(readPort(rel));
+  // The legacy payments store split into separate viewer-scoped finance and dispute stores.
+  const replacement = {
+    "settings/host-payments.tsx": "useHostFinanceUIStore",
+    "settings/host-disputes.tsx": "useHostDisputesUIStore",
+  }[rel];
+  if (replacement && p.usedHooks.has(replacement) && stripComments(readPort(rel)).includes(replacement + "(")) {
+    p.stores.add("payments-store");
+  }
   const dropped = (kind) =>
     original[kind].filter(
       (name) => !p[kind].has(name) && !(retired[kind] ?? []).includes(name),

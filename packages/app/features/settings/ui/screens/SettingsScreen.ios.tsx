@@ -10,7 +10,7 @@ import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spi
 
 import { Main, SafeAreaView } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
-import { useLayoutEffect, useState, useEffect } from "react";
+import { useLayoutEffect, useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 let Updates: typeof import("expo-updates") | null = null;
@@ -61,6 +61,7 @@ import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
 import { toast } from "@dvnt/app/lib/toast";
 import { confirm } from "@dvnt/app/lib/confirm";
 import { useBiometrics } from "@dvnt/app/lib/hooks/use-biometrics";
+import { useSettingsScreenStore } from "../../stores/settings-screen-store";
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 export default function SettingsScreenIOS() {
@@ -112,12 +113,28 @@ export default function SettingsScreenIOS() {
     });
   }, [navigation, colors, router]);
 
-  const [isDeleting, setIsDeleting] = useState(false);
+  const resetScreen = useSettingsScreenStore((s) => s.reset);
+  const resetOnFirstRender = useRef(true);
+  if (resetOnFirstRender.current) {
+    resetOnFirstRender.current = false;
+    resetScreen();
+  }
+  useEffect(() => resetScreen, [resetScreen]);
+
+  const isDeleting = useSettingsScreenStore((s) => s.isDeleting);
+  const setIsDeleting = useSettingsScreenStore((s) => s.setIsDeleting);
 
   // OTA Update state
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
+  const isCheckingUpdate = useSettingsScreenStore((s) => s.isCheckingUpdate);
+  const setIsCheckingUpdate = useSettingsScreenStore(
+    (s) => s.setIsCheckingUpdate,
+  );
+  const updateAvailable = useSettingsScreenStore((s) => s.updateAvailable);
+  const setUpdateAvailable = useSettingsScreenStore(
+    (s) => s.setUpdateAvailable,
+  );
+  const isDownloading = useSettingsScreenStore((s) => s.isDownloading);
+  const setIsDownloading = useSettingsScreenStore((s) => s.setIsDownloading);
 
   // Check for updates on mount
   useEffect(() => {
@@ -137,7 +154,7 @@ export default function SettingsScreenIOS() {
     if (!__DEV__) {
       checkForUpdate();
     }
-  }, []);
+  }, [setUpdateAvailable]);
 
   const handleCheckForUpdates = async () => {
     if (!Updates) {

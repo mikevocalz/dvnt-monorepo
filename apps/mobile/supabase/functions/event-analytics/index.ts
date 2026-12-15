@@ -1,3 +1,4 @@
+import { readSettlementSummary } from "../_shared/settlement-status.ts";
 /**
  * Event Analytics Edge Function
  *
@@ -23,7 +24,7 @@
  * the response is fast and dependable even when Stripe is flaky.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   jsonResponse,
@@ -450,6 +451,7 @@ Deno.serve(async (req: Request) => {
       title: event.title || "",
       revenue,
       monthlyPlatformFees,
+      settlement: await readSettlementSummary(supabase, authId, eventIdNum),
       ticketStats,
       attendanceBreakdown,
       tiers,

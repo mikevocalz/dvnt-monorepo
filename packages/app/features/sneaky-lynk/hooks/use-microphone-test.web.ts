@@ -4,7 +4,10 @@
  * every obsolete result is stopped, including Join/unmount/device switches.
  * STOP-THE-LINE: synthetic lifecycle/meter tests are not real Safari/hardware QA.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createMicrophoneTestStore, type MicrophoneTestState } from "../stores/microphone-test-store";
 
 function failure(error: unknown) {
   const name = error && typeof error === "object" && "name" in error ? error.name : "";
@@ -14,15 +17,19 @@ function failure(error: unknown) {
 }
 
 export function useMicrophoneTest(deviceId: string, allowed: boolean) {
-  const [requested, setRequested] = useState(false);
-  const [result, setResult] = useState<{ state: "off" | "requesting" | "ready" | "error"; level: number; message: string | null; stream: MediaStream | null }>({ state: "off", level: 0, message: null, stream: null });
+  const storeRef = useRef<StoreApi<MicrophoneTestState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMicrophoneTestStore();
+  const store = storeRef.current;
+  const requested = useStore(store, (s) => s.requested);
+  const result = useStore(store, (s) => s.result);
+  const { setRequested, setResult, updateResult } = store.getState();
   const cancelRef = useRef(() => {});
   const stop = useCallback(() => {
     cancelRef.current();
     setRequested(false);
     setResult({ state: "off", level: 0, message: null, stream: null });
-  }, []);
-  const start = useCallback(() => setRequested(true), []);
+  }, [setRequested, setResult]);
+  const start = useCallback(() => setRequested(true), [setRequested]);
   useEffect(() => {
     if (!allowed) stop();
   }, [allowed, stop]);
@@ -54,7 +61,7 @@ export function useMicrophoneTest(deviceId: string, allowed: boolean) {
         const track = acquired.getAudioTracks()[0];
         if (!track || track.readyState !== "live") throw new Error("No live microphone track");
         const usable = () => !!track && track.readyState === "live" && !track.muted;
-        const update = () => setResult(current => ({ ...current, state: usable() ? "ready" : "error", level: 0, stream: usable() ? acquired : null,
+        const update = () => updateResult(current => ({ ...current, state: usable() ? "ready" : "error", level: 0, stream: usable() ? acquired : null,
           message: usable() ? null : "Your microphone stopped sending audio. Check your device, then test again." }));
         track?.addEventListener("ended", update);
         track?.addEventListener("mute", update);
@@ -76,20 +83,20 @@ export function useMicrophoneTest(deviceId: string, allowed: boolean) {
               lastUpdate = now;
               analyser.getFloatTimeDomainData(samples);
               const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-              setResult(current => ({ ...current, level: usable() && context?.state === "running" ? Math.min(1, rms * 5) : 0,
+              updateResult(current => ({ ...current, level: usable() && context?.state === "running" ? Math.min(1, rms * 5) : 0,
                 message: usable() && context?.state !== "running" ? "Microphone connected. The level meter is paused by your browser." : current.state === "ready" ? null : current.message }));
             }
             frame = requestAnimationFrame(tick);
           };
           frame = requestAnimationFrame(tick);
         } catch {
-          setResult(current => ({ ...current, message: "Microphone connected. This browser can't show a level meter." }));
+          updateResult(current => ({ ...current, message: "Microphone connected. This browser can't show a level meter." }));
         }
       } catch (error) {
         if (!cancelled) { setRequested(false); setResult({ state: "error", level: 0, message: failure(error), stream: null }); }
       }
     })();
     return () => { cancel(); document.removeEventListener("visibilitychange", hidden); };
-  }, [requested, deviceId, allowed, stop]);
+  }, [requested, deviceId, allowed, stop, setRequested, setResult, updateResult]);
   return { ...result, testing: requested, start, stop };
 }

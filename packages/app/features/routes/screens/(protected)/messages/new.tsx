@@ -13,7 +13,9 @@ import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { Search, X } from "lucide-react-native";
 import { Image } from "expo-image";
 import { useNewMessageStore } from "@dvnt/app/lib/stores/comments-store";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
+import { useStore } from "zustand";
+import { newMessageStore } from "../../../stores/new-message-store";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,7 +33,12 @@ function NewMessageScreenContent() {
   const { searchQuery, setSearchQuery } = useNewMessageStore();
   const currentUser = useAuthStore((state) => state.user);
   const showToast = useUIStore((s) => s.showToast);
-  const [isCreatingConversation, setIsCreatingConversation] = useState(false);
+  const ui = newMessageStore.useCreate();
+  const isCreatingConversation = useStore(
+    ui,
+    (s) => s.isCreatingConversation,
+  );
+  const { setIsCreatingConversation } = ui.getState();
 
   // Fetch all users when no search query
   const { data: allUsersData, isLoading: isLoadingAll } = useQuery({

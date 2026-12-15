@@ -49,7 +49,9 @@ import {
   type TagCandidate,
 } from "@dvnt/app/features/tags";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import { createScreenStore } from "../../../stores/create-screen-store";
 import { UserMentionAutocomplete } from "@dvnt/app/components/ui/user-mention-autocomplete";
 import { Switch } from "react-native";
 import { useCameraResultStore } from "@dvnt/app/lib/stores/camera-result-store";
@@ -108,14 +110,21 @@ function CreateScreenContent() {
   } = useCreatePostStore();
   const { selectedMedia, setSelectedMedia, placedTags, setPlacedTags } =
     useCreatePostStore();
-  const [tagInput, setTagInput] = useState("");
-  const [showTagSheet, setShowTagSheet] = useState(false);
-  const [selectedTagUsers, setSelectedTagUsers] = useState<TagCandidate[]>([]);
+  const ui = createScreenStore.useCreate();
+  const tagInput = useStore(ui, (s) => s.tagInput);
+  const showTagSheet = useStore(ui, (s) => s.showTagSheet);
+  const selectedTagUsers = useStore(ui, (s) => s.selectedTagUsers);
+  const isSubmitLocked = useStore(ui, (s) => s.isSubmitLocked);
+  const {
+    setTagInput,
+    setShowTagSheet,
+    setSelectedTagUsers,
+    setIsSubmitLocked,
+  } = ui.getState();
   const { pickFromLibrary } = useMediaPicker();
   const publishPost = usePublishPost();
   const guardVerified = useVerifiedGate();
   const isSubmittingRef = useRef(false);
-  const [isSubmitLocked, setIsSubmitLocked] = useState(false);
   const showToast = useUIStore((s) => s.showToast);
   const { colors } = useColorScheme();
   const consumeCameraResult = useCameraResultStore((s) => s.consumeResult);

@@ -8,6 +8,7 @@ on:
       - "scripts/*ticket-embed*"
       - "scripts/verify-organizer-cancel-free.mjs"
       - "scripts/ticket_embed_sandbox*.py"
+      - "scripts/*ticket-embed-sandbox-fixture.sql"
       - "packages/ui/**"
       - "packages/config/**"
       - "supabase/**"
@@ -24,8 +25,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ticket-embed-commerce-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   purchase-scope:
     name: Determine whether real sandbox purchase is needed
@@ -92,6 +93,11 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createdb dvnt_checkout_failure_test
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d dvnt_checkout_failure_test -f scripts/test-checkout-failure-taxonomy.sql
+      - name: Sandbox fixture roll-forward — isolated PostgreSQL test
+        run: |
+          set -euo pipefail
+          sudo -u postgres createdb dvnt_sandbox_fixture_test
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d dvnt_sandbox_fixture_test -f scripts/test-ticket-embed-sandbox-fixture.sql
   browser-contract:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04

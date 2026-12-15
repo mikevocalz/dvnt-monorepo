@@ -1,8 +1,10 @@
 "use client";
-import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/ui/map-sharing-prompt";
-import { useMapSharingNavigation } from "@dvnt/app/features/events/ui/use-map-sharing-navigation.web";
+import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/map-sharing-prompt";
+import { useMapSharingNavigation } from "@dvnt/app/features/events/use-map-sharing-navigation.web";
 import { getGoogleMapsPublicKey } from "@dvnt/ui/google-maps-public-config";
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { createLocationControlsStore, type LocationControlsState } from "../stores/location-controls-store";
 import { useLocationSettings, useMapSharingConsent } from "@dvnt/app/lib/hooks/use-member-map";
 
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -11,8 +13,11 @@ export function LocationControls({ allowSharing = Boolean(getGoogleMapsPublicKey
   const location = useLocationSettings();
   const consent = useMapSharingConsent(allowSharing);
   const owner = useAuthStore(state => state.user?.authId);
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => { setConfirm(false); }, [owner]);
+  const storeRef = useRef<StoreApi<LocationControlsState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createLocationControlsStore();
+  const confirm = useStore(storeRef.current, (s) => s.confirm);
+  const setConfirm = useStore(storeRef.current, (s) => s.setConfirm);
+  useEffect(() => { setConfirm(false); }, [owner, setConfirm]);
   const shareAndOpenMap = useMapSharingNavigation(owner, consent.share);
   const share = async () => { if (allowSharing && await shareAndOpenMap() && useAuthStore.getState().user?.authId === owner) setConfirm(false); };
   const dismiss = () => { consent.cancel(); setConfirm(false); };

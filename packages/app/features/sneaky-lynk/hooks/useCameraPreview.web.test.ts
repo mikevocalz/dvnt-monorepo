@@ -13,14 +13,6 @@ let dirty = false;
 const changed = (a: unknown[] | undefined, b: unknown[]) => !a || b.some((d, i) => !Object.is(d, a[i]));
 const fakeReact = {
   useRef(value: unknown) { const i = cursor++; return (slots[i] ??= { value: { current: value } }).value; },
-  useState(initial: unknown) {
-    const i = cursor++;
-    const slot = (slots[i] ??= { value: initial });
-    return [slot.value, (next: unknown) => {
-      const value = typeof next === "function" ? (next as (v: unknown) => unknown)(slot.value) : next;
-      if (!Object.is(value, slot.value)) { slot.value = value; dirty = true; }
-    }];
-  },
   useCallback(fn: unknown, deps: unknown[]) {
     const i = cursor++;
     if (changed(slots[i]?.deps, deps)) slots[i] = { deps, value: fn };
@@ -29,7 +21,7 @@ const fakeReact = {
   useEffect(effect: () => void | (() => void), deps: unknown[]) {
     const i = cursor++;
     const old = slots[i];
-    if (changed(old?.deps, deps)) pending.push(() => { old?.cleanup?.(); slots[i] = { deps, cleanup: effect() }; });
+    if (changed(old?.deps, deps)) pending.push(() => { if (typeof old?.cleanup === "function") old.cleanup(); slots[i] = { deps, cleanup: effect() }; });
   },
   useSyncExternalStore(subscribe: (notify: () => void) => () => void, getSnapshot: () => unknown) {
     const i = cursor++;
@@ -39,8 +31,11 @@ const fakeReact = {
 };
 Reflect.set(globalThis, "__previewReact", fakeReact);
 const hooks = registerHooks({ resolve(specifier: string, context: { parentURL?: string }, next: (s: string, c: unknown) => unknown) {
+  if (specifier === "../stores/camera-preview-store") return next(specifier + ".ts", context);
+  if (specifier === "zustand" && context.parentURL?.includes("useCameraPreview.web.ts"))
+    return { url: `data:text/javascript,${encodeURIComponent("export const useStore = (store, select) => globalThis.__previewReact.useSyncExternalStore(store.subscribe, () => select(store.getState()));")}`, shortCircuit: true };
   if (specifier === "react" && context.parentURL?.includes("useCameraPreview.web.ts"))
-    return { url: `data:text/javascript,${encodeURIComponent("export const {useRef,useState,useCallback,useEffect,useSyncExternalStore} = globalThis.__previewReact;")}`, shortCircuit: true };
+    return { url: `data:text/javascript,${encodeURIComponent("export const {useRef,useCallback,useEffect,useSyncExternalStore} = globalThis.__previewReact;")}`, shortCircuit: true };
   return next(specifier, context);
 } });
 after(() => hooks.deregister());
@@ -84,13 +79,14 @@ function setTab(state: "visible" | "hidden") {
   for (const listener of [...visibilityListeners]) listener();
 }
 function reset() {
-  for (const slot of slots) slot?.cleanup?.();
+  for (const slot of slots) if (typeof slot?.cleanup === "function") slot.cleanup();
   slots = []; requests.length = 0; enabled = true; tab.visibilityState = "visible";
 }
 
 test("hiding the tab releases the camera; showing it again asks for the camera again", async () => {
   reset();
   render();
+  await Promise.resolve();
   assert.equal(requests.length, 1);
   const first = camera();
   requests[0].resolve(first.stream);
@@ -105,6 +101,7 @@ test("hiding the tab releases the camera; showing it again asks for the camera a
 
   setTab("visible");
   assert.equal(render().state, "requesting");
+  await Promise.resolve();
   assert.equal(requests.length, 2);
   const second = camera();
   requests[1].resolve(second.stream);
@@ -117,6 +114,7 @@ test("hiding the tab releases the camera; showing it again asks for the camera a
 test("a camera turned off while the tab was hidden stays off on return", async () => {
   reset();
   render();
+  await Promise.resolve();
   const first = camera();
   requests[0].resolve(first.stream);
   await settle();
@@ -134,6 +132,7 @@ test("a camera turned off while the tab was hidden stays off on return", async (
 test("a capture that resolves after the tab was hidden is stopped, never shown", async () => {
   reset();
   render();
+  await Promise.resolve();
   setTab("hidden");
   render();
   const late = camera();
@@ -150,5 +149,6 @@ test("a tab that opens hidden does not touch the camera until it is shown", asyn
   assert.equal(requests.length, 0);
   setTab("visible");
   render();
+  await Promise.resolve();
   assert.equal(requests.length, 1);
 });

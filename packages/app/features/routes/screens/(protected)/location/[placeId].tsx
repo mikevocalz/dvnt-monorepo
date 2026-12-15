@@ -18,7 +18,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { navigateToPost } from "@dvnt/app/lib/routes/post-routes";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useCallback } from "react";
+import { useStore } from "zustand";
 import { useQuery } from "@tanstack/react-query";
 import {
   MapPin,
@@ -44,6 +45,7 @@ import { searchApi } from "@dvnt/app/lib/api/search";
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { locationStore } from "../../../stores/location-store";
 
 /**
  * The grid was computed here from a module-scope `Dimensions.get("window")`,
@@ -243,7 +245,9 @@ function LocationScreenContent() {
   const { colors } = useColorScheme();
   const queryClient = useQueryClient();
 
-  const [location, setLocation] = useState<NormalizedLocation | null>(null);
+  const ui = locationStore.useCreate();
+  const location = useStore(ui, (s) => s.location);
+  const { setLocation } = ui.getState();
   const routeLocationName = normalizeLocationTerm(name) || normalizeLocationTerm(placeId);
   const locationMatchTerms = getLocationMatchTerms([name, formattedAddress, placeId]);
   const locationSearchLabel =

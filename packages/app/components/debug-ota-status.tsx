@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { View, Text, Pressable, Platform } from 'react-native';
 import { semantic } from "@dvnt/app/lib/theme";
 
@@ -10,8 +11,11 @@ try {
 } catch {}
 
 export function DebugOTAStatus() {
-  const [info, setInfo] = useState<any>(null);
-  const [checking, setChecking] = useState(false);
+  const store = useMemo(() => createStore<{ info: any; checking: boolean }>()(() => ({ info: null, checking: false })), []);
+  const info = useStore(store, (s) => s.info);
+  const checking = useStore(store, (s) => s.checking);
+  const setInfo = (next: any) => store.setState({ info: next });
+  const setChecking = (next: boolean) => store.setState({ checking: next });
 
   useEffect(() => {
     const getInfo = async () => {

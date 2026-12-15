@@ -27,6 +27,7 @@ import {
   Users,
   Radio,
 } from "lucide-react-native";
+import { color } from "@dvnt/app/lib/theme";
 
 interface EventActionSheetProps {
   visible: boolean;
@@ -40,6 +41,8 @@ interface EventActionSheetProps {
   eventStatus?: string;
   /** e.g. "Invite guests" on private events, where a link cannot open it. */
   shareLabel?: string;
+  /** Second line under Share when the link would not open (hidden, not public yet). */
+  shareHint?: string | null;
   onShare: () => void;
   onToggleLike: () => void;
   onAddToCalendar: () => void;
@@ -72,6 +75,7 @@ export function EventActionSheet({
   isLiked,
   eventStatus,
   shareLabel,
+  shareHint = null,
   onShare,
   onToggleLike,
   onAddToCalendar,
@@ -324,12 +328,16 @@ export function EventActionSheet({
         <Pressable
           onPress={() => runAfterClose(onShare)}
           style={styles.row}
+          accessibilityRole="button"
+          accessibilityLabel={shareLabel ?? "Share Event"}
+          accessibilityHint={shareHint ?? undefined}
         >
           <View style={[styles.iconCircle, { backgroundColor: "rgba(255,255,255,0.06)" }]}>
             <Share2 size={20} color={semantic.text} />
           </View>
           <View style={styles.rowTextWrap}>
             <Text style={styles.rowText}>{shareLabel ?? "Share Event"}</Text>
+            {shareHint ? <Text style={styles.rowSubtext}>{shareHint}</Text> : null}
           </View>
         </Pressable>
 
@@ -506,7 +514,7 @@ const styles = StyleSheet.create({
   },
   rowSubtext: {
     fontSize: 12,
-    color: "#71717a",
+    color: color.textDim,
     marginTop: 2,
   },
   divider: {

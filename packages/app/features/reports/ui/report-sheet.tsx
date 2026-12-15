@@ -9,7 +9,7 @@
  *   openReportSheet({ entityType: "post", entityId: String(post.id) })
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import BottomSheet, {
   BottomSheetView,
@@ -21,10 +21,10 @@ import { Flag, X, Check } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useReportSheetStore } from "@dvnt/app/lib/stores/report-sheet-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import { useReportSheetUIStore } from "./report-sheet-ui-store";
 import {
   reportsApi,
   REPORT_REASON_OPTIONS,
-  type ReportReason,
 } from "@dvnt/app/lib/api/reports";
 import { color } from "@dvnt/app/lib/theme";
 
@@ -38,10 +38,12 @@ export function ReportSheet() {
   const showToast = useUIStore((s) => s.showToast);
 
   const sheetRef = useRef<BottomSheet>(null);
-  const [selectedReason, setSelectedReason] = useState<ReportReason | null>(
-    null,
-  );
-  const [submitting, setSubmitting] = useState(false);
+  const selectedReason = useReportSheetUIStore((s) => s.selectedReason);
+  const submitting = useReportSheetUIStore((s) => s.submitting);
+  const setSelectedReason = useReportSheetUIStore((s) => s.setSelectedReason);
+  const setSubmitting = useReportSheetUIStore((s) => s.setSubmitting);
+  const resetForm = useReportSheetUIStore((s) => s.reset);
+  useEffect(() => resetForm, [resetForm]);
 
   useEffect(() => {
     if (visible) {
@@ -50,7 +52,7 @@ export function ReportSheet() {
     } else {
       sheetRef.current?.close();
     }
-  }, [visible]);
+  }, [visible, setSelectedReason]);
 
   const handleSheetChange = useCallback(
     (index: number) => {
@@ -104,7 +106,14 @@ export function ReportSheet() {
     } finally {
       setSubmitting(false);
     }
-  }, [target, selectedReason, submitting, showToast, closeReportSheet]);
+  }, [
+    target,
+    selectedReason,
+    submitting,
+    showToast,
+    closeReportSheet,
+    setSubmitting,
+  ]);
 
   const headerSubtitle = useMemo(() => {
     if (!target) return "";

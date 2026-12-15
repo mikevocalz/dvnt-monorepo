@@ -1,13 +1,17 @@
 /**
  * ParticipantActions Component
- * Bottom sheet action menu for role-scoped participant moderation.
- * Long-press a participant tile → Mute / Make Co-Host / Remove
+ * Bottom sheet for one person's tile. Everyone gets "Show whole picture" when
+ * the person's camera is on (this viewer only); a host or co-host also gets
+ * the role-scoped moderation rows: Mute / Make Co-Host / Remove.
  */
 
-import React, { useEffect, useRef, useState } from "react";
-import { Alert, View, Text, Pressable, Modal, StyleSheet } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createParticipantActionsSheetStore, type ParticipantActionsSheetState } from "../stores/participant-actions-sheet-store";
+import { AccessibilityInfo, Alert, View, Text, Pressable, Modal, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Mic, MicOff, Crown, UserMinus, X, EyeOff } from "lucide-react-native";
+import { Mic, MicOff, Crown, UserMinus, X, EyeOff, Check, Scan } from "lucide-react-native";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { SneakyUser } from "../types";
 import { getSneakyUserLabel } from "./user-labels";
@@ -30,6 +34,8 @@ interface ParticipantActionsProps {
   onDemote: (userId: string) => void | boolean | Promise<void | boolean>;
   onRemove: (userId: string) => void | boolean | Promise<void | boolean>;
   onClose: () => void;
+  /** Present when the person's camera is on. Changes only this viewer's tile. */
+  wholePicture?: { on: boolean; onToggle: () => void };
 }
 
 export function ParticipantActions({
@@ -43,6 +49,7 @@ export function ParticipantActions({
   onDemote,
   onRemove,
   onClose,
+  wholePicture,
 }: ParticipantActionsProps) {
   const insets = useSafeAreaInsets();
   const latest = useRef({ visible, actorRole, actorId, participant, onRemove, onClose });
@@ -50,8 +57,11 @@ export function ParticipantActions({
   const selection = JSON.stringify([visible, actorRole, actorId, participant?.userId, participant?.role]);
   const selectionRef = useRef({ key: selection, version: 0 });
   const inFlight = useRef(new Set<string>());
-  const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const actionsStoreRef = useRef<StoreApi<ParticipantActionsSheetState> | null>(null);
+  if (actionsStoreRef.current === null) actionsStoreRef.current = createParticipantActionsSheetStore();
+  const pending = useStore(actionsStoreRef.current, (s) => s.pending);
+  const error = useStore(actionsStoreRef.current, (s) => s.error);
+  const { setPending, setError } = actionsStoreRef.current.getState();
   if (selectionRef.current.key !== selection) {
     selectionRef.current = { key: selection, version: selectionRef.current.version + 1 };
   }
@@ -65,7 +75,8 @@ export function ParticipantActions({
 
   const { userId, user, role, isMicOn } = participant;
   const permissions = participantModeration(actorRole, actorId, userId, role);
-  if (!permissions.mute) return null;
+  const canModerate = permissions.mute;
+  if (!canModerate && !wholePicture) return null;
   const isCoHost = role === "co-host";
   const isAnon = user.isAnonymous;
   const label = getSneakyUserLabel(user);
@@ -138,8 +149,41 @@ export function ParticipantActions({
 
           {busy ? <Text accessibilityLiveRegion="polite" style={styles.actionDesc}>Updating participant…</Text> : null}
           {error?.key === actionKey ? <Text accessibilityRole="alert" style={[styles.actionDesc, { color: "#FCA5A5" }]}>{error.message}</Text> : null}
-          {/* Actions */}
-          {isMicOn ? (
+          {wholePicture ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel="Show whole picture"
+              accessibilityHint={`Shows all of ${label}'s video with bars around it. Only changes your view`}
+              accessibilityState={{ checked: wholePicture.on }}
+              style={styles.action}
+              onPress={() => {
+                wholePicture.onToggle();
+                // The sheet closes on choice, so say what changed.
+                AccessibilityInfo.announceForAccessibility(
+                  wholePicture.on ? `${label} fills the tile again` : `Showing ${label}'s whole picture`,
+                );
+                onClose();
+              }}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: "#FFFFFF14" }]}>
+                <Scan size={20} color="#FFFFFF" />
+              </View>
+              <View style={styles.actionText}>
+                <Text style={styles.actionTitle}>Show whole picture</Text>
+                <Text style={styles.actionDesc}>Only changes your view</Text>
+              </View>
+              {wholePicture.on ? (
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Check size={20} color="#FFFFFF" />
+                </View>
+              ) : null}
+            </Pressable>
+          ) : null}
+
+          {canModerate && wholePicture ? <View style={styles.divider} /> : null}
+
+          {/* Moderator actions */}
+          {!canModerate ? null : isMicOn ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Mute ${label}`}

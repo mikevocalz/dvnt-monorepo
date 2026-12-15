@@ -129,7 +129,7 @@ test("server refusal bodies from every rail shape open the popup", () => {
   const refusal = admissionRefusal(BLOCKED as AdmissionVerdict);
   // create-post / update-post / create-story / create-event / send-message / add-comment
   assert.equal(readAdmissionRefusal({ ok: false, error: { code: refusal.code, message: refusal.message } }), "verification_required");
-  // video_create_room / video_join_room / lynk-moq-token / lynk-livestream-token
+  // video_create_room / video_join_room / video_refresh_token
   assert.equal(
     readAdmissionRefusal({ ok: false, error: { code: "forbidden", message: refusal.message, detail: { reason: "underage" } } }),
     "underage",

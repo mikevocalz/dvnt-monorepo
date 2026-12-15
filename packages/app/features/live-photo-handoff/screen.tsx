@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { getAuthToken } from '@dvnt/app/lib/auth-client';
 import { uploadToServer } from '@dvnt/app/lib/server-upload';
 import { scheduleWebUpload } from '@dvnt/app/lib/media/web-upload-rate';
 import { uploadNativePairs } from './upload-native-pairs';
+import { useLivePhotoHandoffScreenStore } from './stores/live-photo-handoff-screen-store';
 import { color } from "@dvnt/app/lib/theme";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
@@ -20,15 +21,18 @@ export default function LivePhotoHandoffScreen() {
   const draft = typeof params.draft === 'string' ? params.draft : '';
   const userId = useAuthStore(state => state.user?.id);
   const insets = useSafeAreaInsets();
-  const [state, setState] = useState('loading');
-  const [message, setMessage] = useState('Checking your browser draft…');
-  const [busy, setBusy] = useState(false);
+  const state = useLivePhotoHandoffScreenStore(s => s.handoffState);
+  const message = useLivePhotoHandoffScreenStore(s => s.message);
+  const busy = useLivePhotoHandoffScreenStore(s => s.busy);
+  const { setHandoffState: setState, setMessage, setBusy } = useLivePhotoHandoffScreenStore.getState();
   const mounted = useRef(true);
   const generation = useRef(0);
   const selected = useRef<ImagePicker.ImagePickerAsset[]>([]);
   const uploaded = useRef(new Map<string, number>());
   const lock = useRef(false);
   const expiry = useRef(0);
+
+  useEffect(() => () => useLivePhotoHandoffScreenStore.getState().reset(), []);
 
   useEffect(() => {
     mounted.current = true;

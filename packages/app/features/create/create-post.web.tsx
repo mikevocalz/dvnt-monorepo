@@ -20,9 +20,11 @@ import { withLeasedHandoffScan } from "@dvnt/app/lib/media/handoff-upload-lease"
 import { clearReviewReturn, consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 
+import { PostLinkField, postLinkErrorId } from "@dvnt/app/components/post/post-link-field.web";
+import { parsePostLink } from "@dvnt/app/lib/posts/post-link";
 import { getCaptionMetrics, validatePostCaption, MAX_CAPTION_LENGTH, MAX_CAPTION_RAW_LENGTH } from "@dvnt/app/lib/posts/post-caption";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
   Hash,
@@ -91,22 +93,23 @@ const CreatePostLocation = dynamic(
 
 export function CreatePostScreen() {
   const router = useRouter();
+  const linkFieldId = useId();
   const handoffPendingRef = useRef(false);
-  const [handoffPending, setHandoffPending] = useState(false);
+  const handoffPending = useCreatePostUIStore((s) => s.handoffPending);
   const onHandoffPendingChange = useCallback((pending: boolean) => {
-    handoffPendingRef.current = pending; setHandoffPending(pending);
+    handoffPendingRef.current = pending; useCreatePostUIStore.getState().setHandoffPending(pending);
   }, []);
   const pendingMediaRef = useRef(false);
-  const [pendingMedia, setPendingMedia] = useState(false);
+  const pendingMedia = useCreatePostUIStore((s) => s.pendingMedia);
   const onPendingMediaChange = useCallback((pending: boolean) => {
     pendingMediaRef.current = pending;
-    setPendingMedia(pending);
+    useCreatePostUIStore.getState().setPendingMedia(pending);
   }, []);
   const mounted = useRef(true);
   const filePickVersion = useRef(0);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; filePickVersion.current += 1; useCreatePostUIStore.getState().setIsSubmitLocked(false); };
+    return () => { mounted.current = false; filePickVersion.current += 1; useCreatePostUIStore.getState().resetScreen(); };
   }, []);
 
   // Preview tiles scale with the window instead of being frozen at two across —
@@ -125,6 +128,10 @@ export function CreatePostScreen() {
     setSelectedMedia,
     caption,
     setCaption,
+    linkUrl,
+    setLinkUrl,
+    linkUrlChecked,
+    setLinkUrlChecked,
     textSlides,
     activeTextSlideIndex,
     setActiveTextSlideIndex,
@@ -147,7 +154,8 @@ export function CreatePostScreen() {
   const guardVerified = useVerifiedGate();
   const submittingRef = useRef(false);
   const scanAbort = useRef<AbortController | null>(null);
-  const [nudityReview, setNudityReview] = useState<(NudityReview & { fingerprint: string }) | null>(null);
+  const nudityReview = useCreatePostUIStore((s) => s.nudityReview);
+  const setNudityReview = useCreatePostUIStore((s) => s.setNudityReview);
   useEffect(() => () => scanAbort.current?.abort(), []);
 
   // Same hand-off as native `(tabs)/create.tsx`: the /feed/camera screen writes
@@ -187,8 +195,15 @@ export function CreatePostScreen() {
         slide.content.trim().length > 0 &&
         slide.content.trim().length <= TEXT_POST_MAX_LENGTH,
     );
-  const isValid = isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid;
+  const isLinkValid = parsePostLink(linkUrl).valid;
+  const isValid = isLinkValid && (isTextPost ? areTextSlidesValid : selectedMedia.length > 0 && selectedMedia.length <= MAX_PHOTOS && captionValidation.valid);
   const busy = ui.isSubmitLocked;
+  // An invalid link stays hidden until the field loses focus, so a plain
+  // disabled Share would give no reason. Keep Share operable in that case:
+  // pressing it shows the link error and moves focus to the field.
+  const linkBlocksShare = !isLinkValid && !busy && !pendingMedia && !handoffPending;
+  const shareDisabled = !linkBlocksShare && (!isValid || busy || pendingMedia || handoffPending);
+  const linkErrorShown = !isLinkValid && linkUrlChecked;
 
   // ---- Media intake (file input → object-URL MediaAssets) ----
 
@@ -227,6 +242,15 @@ export function CreatePostScreen() {
   };
 
   // ---- Publish (same upload + mutation path as native) ----
+
+  const handleShare = () => {
+    if (linkBlocksShare) {
+      setLinkUrlChecked(true);
+      document.getElementById(linkFieldId)?.focus();
+      return;
+    }
+    handlePost();
+  };
 
   const handlePost = () => {
     const operation = filePickVersion.current;
@@ -484,12 +508,14 @@ export function CreatePostScreen() {
           </div>
         ) : null}
 
+        {isTextPost ? <PostLinkField id={linkFieldId} value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
+
         {/* Text-card tags belong directly below the text, not above the editor. */}
         {isTextPost ? (
           <div className="mt-4">
             <div className="flex items-center gap-2">
-              <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-white/15 bg-[#111] px-3 h-11">
-                <Hash size={16} className="text-violet" strokeWidth={2.5} />
+              <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-white/40 bg-[#111] px-3 h-11">
+                <Hash size={16} className="text-[#8A40CF]" strokeWidth={2.5} />
                 <input
                   value={ui.tagInput}
                   onChange={(e) => ui.setTagInput(e.target.value.replace(/\s/g, ""))}
@@ -576,21 +602,25 @@ export function CreatePostScreen() {
               placeholder="Caption (optional). Add #hashtags here"
               maxLength={MAX_CAPTION_RAW_LENGTH}
               rows={3}
-              className="w-full resize-none rounded-xl border border-white/10 bg-white/6 px-3 py-2.5 text-[16px] text-white placeholder:text-white/35 outline-none focus:border-cyan-500/60"
+              className="w-full resize-none rounded-xl border border-white/40 bg-white/6 px-3 py-2.5 text-[16px] text-white placeholder:text-white/35 outline-none focus:border-cyan-400"
             />
             <p className="mt-1.5 text-xs text-white/40">Hashtags don’t count toward your caption limit.</p>
             <p className="mt-1.5 text-right text-xs text-white/40">{captionMetrics.characterCount}/{MAX_CAPTION_LENGTH}</p>
             {!captionValidation.valid ? <p role="alert" className="mt-1 text-xs text-red-400">{captionValidation.error}</p> : null}
           </div>
         ) : null}
+        {!isTextPost ? <PostLinkField id={linkFieldId} value={linkUrl} onChange={setLinkUrl} checked={linkUrlChecked} onCheck={() => setLinkUrlChecked(true)} disabled={busy} /> : null}
+
         {/* Publish after reviewing the draft, without returning to the header.
             Bottom content padding keeps this above the mobile navigation. */}
         <div className="mt-6" data-testid="composer-publish-footer">
           <button
             type="button"
-            onClick={handlePost}
-            disabled={!isValid || busy || pendingMedia || handoffPending}
-            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30"
+            onClick={handleShare}
+            disabled={shareDisabled}
+            aria-disabled={linkBlocksShare ? true : undefined}
+            aria-describedby={linkErrorShown ? postLinkErrorId(linkFieldId) : undefined}
+            className="min-h-12 w-full rounded-xl px-4 py-3 text-[16px] font-bold bg-cyan-500 text-white disabled:bg-white/8 disabled:text-white/30 aria-disabled:bg-white/8 aria-disabled:text-white/30"
           >
             {busy ? "Posting…" : "Share"}
           </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { create } from "zustand";
 import { useRouter } from "solito/navigation";
 import { ArrowLeft, Check, GripVertical } from "lucide-react";
@@ -38,7 +38,9 @@ const ASPECT_OPTIONS: AspectOption[] = [
 ];
 const DEFAULT_ASPECT = ASPECT_OPTIONS[1]; // feed default 4:5
 
-// ── Screen UI store (Zustand only — no useState) ─────────────────────────
+// ── Screen UI store (Zustand only) ───────────────────────────────────────
+type HeicPreview = { source: string; url: string | null };
+
 interface CropUIState {
   images: MediaAsset[];
   activeIndex: number;
@@ -51,6 +53,9 @@ interface CropUIState {
   croppedDone: Record<string, true>;
   isProcessing: boolean;
   error: string | null;
+  /** HEIC decode result for the active item's source; `url` is null when decoding failed. */
+  heicPreview: HeicPreview | null;
+  setHeicPreview: (value: HeicPreview | null | ((current: HeicPreview | null) => HeicPreview | null)) => void;
   setImages: (images: MediaAsset[]) => void;
   setActiveIndex: (i: number) => void;
   setArea: (id: string, area: Area) => void;
@@ -70,6 +75,8 @@ const useCropUIStore = create<CropUIState>((set, get) => ({
   croppedDone: {},
   isProcessing: false,
   error: null,
+  heicPreview: null,
+  setHeicPreview: (value) => set((s) => ({ heicPreview: typeof value === "function" ? value(s.heicPreview) : value })),
   setImages: (images) => set({ images }),
   setActiveIndex: (i) => set({ activeIndex: i }),
   setArea: (id, area) =>
@@ -107,6 +114,7 @@ const useCropUIStore = create<CropUIState>((set, get) => ({
       croppedDone: {},
       isProcessing: false,
       error: null,
+      heicPreview: null,
     }),
 }));
 
@@ -130,7 +138,8 @@ function needsHeicDecode(media: MediaAsset) {
 function useCropSource(media: MediaAsset | undefined) {
   const source = media ? srcOf(media) : null;
   const heic = Boolean(media && needsHeicDecode(media));
-  const [heicPreview, setHeicPreview] = useState<{ source: string; url: string | null } | null>(null);
+  const heicPreview = useCropUIStore((s) => s.heicPreview);
+  const setHeicPreview = useCropUIStore((s) => s.setHeicPreview);
   useEffect(() => {
     if (!source || !heic) return;
     let active = true;

@@ -14,7 +14,7 @@
  *    computation produces a negative organizer transfer at checkout.
  */
 
-import { isSpicyEventType } from "../../../lib/events/event-spicy.ts";
+import { resolveEventContentRating } from "../../../lib/events/event-spicy.ts";
 import type { EventType } from "@dvnt/app/lib/stores/create-event-store";
 import {
   deviceTimeZone,
@@ -94,6 +94,7 @@ export interface EventFormDraft {
   attachLynkRoom: boolean;
   /** Attendee profiles are opt-in for protected events; legacy drafts default off. */
   showAttendees?: boolean | null;
+  hideAttendees?: boolean;
   ticketingEnabled: boolean;
   ticketPrice: string;
   maxAttendees: string;
@@ -115,22 +116,32 @@ export function hasPaidTier(d: EventFormDraft): boolean {
 
 // ── Sneaky Lynk event inventory ───────────────────────────────────────
 
-/** Tickets a Sneaky Lynk event can sell: its room seats 50 including the host. */
-export const SNEAKY_LYNK_EVENT_MAX_TICKETS = 49;
+/**
+ * Tickets a Sneaky Lynk event can sell: one seat each, with one seat of the
+ * room seat cap (lynk_room_seat_cap(), lib/api/lynk-seat-cap.ts) held for the
+ * host. The server applies the same rule and also holds a co-host's seat.
+ */
+export function sneakyLynkEventMaxTickets(seatCap: number): number {
+  return seatCap - 1;
+}
 
 type InventoryDraft = Pick<
   EventFormDraft,
   "isOnline" | "attachLynkRoom" | "ticketingEnabled" | "maxAttendees" | "ticketTiers"
 >;
 
-/** A ticketed online event held in its Lynk room: every ticket is a seat in that room. */
+/** An online event held in its Lynk room: every admission uses a seat. */
 export function isSneakyLynkEventDraft(d: InventoryDraft): boolean {
-  return d.isOnline && d.attachLynkRoom && d.ticketingEnabled;
+  return d.isOnline && d.attachLynkRoom;
 }
 
-/** Quantity for the single default tier when the organizer leaves capacity blank. */
-export function defaultTierQuantity(d: InventoryDraft): number {
-  return isSneakyLynkEventDraft(d) ? SNEAKY_LYNK_EVENT_MAX_TICKETS : 200;
+/**
+ * Quantity for the single default tier when the organizer leaves capacity
+ * blank. A Sneaky Lynk event needs the seat cap; null when it isn't known.
+ */
+export function defaultTierQuantity(d: InventoryDraft, seatCap: number | null | undefined): number | null {
+  if (!isSneakyLynkEventDraft(d)) return 200;
+  return seatCap ? sneakyLynkEventMaxTickets(seatCap) : null;
 }
 
 /**
@@ -138,21 +149,45 @@ export function defaultTierQuantity(d: InventoryDraft): number {
  * guest pays and is turned away at a full room. Null when the draft is fine or
  * is not a Sneaky Lynk event.
  */
-export function sneakyLynkEventInventoryError(d: InventoryDraft): string | null {
-  if (!isSneakyLynkEventDraft(d)) return null;
-  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
+export function sneakyLynkEventInventoryError(
+  d: InventoryDraft,
+  guestLimit: number,
+): string | null {
+  if (!isSneakyLynkEventDraft(d) || !d.ticketingEnabled) return null;
+  const limit = `A Sneaky Lynk event seats ${guestLimit + 1} people including you, so it can offer up to ${guestLimit} tickets.`;
+  const lower = `Lower the capacity to ${guestLimit} or fewer.`;
   const admission = d.ticketTiers.filter((tier) => (tier.category ?? "admission") === "admission");
   if (admission.length === 0) {
-    const flat = d.maxAttendees.trim() ? Number(d.maxAttendees) : defaultTierQuantity(d);
-    if (!Number.isInteger(flat) || flat <= 0) return `${limit} Enter a whole number of tickets.`;
-    return flat > SNEAKY_LYNK_EVENT_MAX_TICKETS ? `${limit} Lower the capacity to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.` : null;
+    if (d.ticketTiers.length > 0) return "Add an admission tier so guests can enter. Add-ons do not include entry.";
+    const capacity = d.maxAttendees.trim();
+    if (!capacity) return null;
+    const flat = Number(capacity);
+    if (!/^\d+$/.test(capacity) || !Number.isSafeInteger(flat) || flat <= 0) {
+      return `${limit} Enter a whole number of tickets.`;
+    }
+    return flat > guestLimit ? `${limit} ${lower}` : null;
   }
   if (admission.some((tier) => !Number.isInteger(tier.quantity) || tier.quantity! <= 0)) {
     return `${limit} Set a quantity on every ticket tier.`;
   }
   const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
-  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
-    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer.`
+  return total > guestLimit
+    ? `${limit} Your tiers add up to ${total}; lower them to ${guestLimit} or fewer.`
+    : null;
+}
+
+/** Paid add-ons do not turn an otherwise free event into an expanded paid room. */
+export function hasPaidLynkAdmission(d: EventFormDraft): boolean {
+  if (!d.ticketingEnabled) return false;
+  return d.ticketTiers.length === 0
+    ? hasPaidTier(d)
+    : d.ticketTiers.some((tier) => (tier.category ?? "admission") === "admission" && tier.priceCents > 0);
+}
+
+/** The room API already applied the host subscription and the seat cap; reserve one seat for the host. */
+export function lynkGuestLimit(maxParticipants?: number): number | null {
+  return typeof maxParticipants === "number" && Number.isSafeInteger(maxParticipants) && maxParticipants >= 2
+    ? maxParticipants - 1
     : null;
 }
 
@@ -179,9 +214,10 @@ export function becomesSneakyLynkEvent(
  * sneaky_lynk_event_conversion trigger, which refuses the same edits; this
  * says why before the save is sent. Null when the event fits.
  */
-export function sneakyLynkConversionError(inventory: SneakyLynkConversionInventory): string | null {
-  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
-  if (inventory.ticketsSold > SNEAKY_LYNK_EVENT_MAX_TICKETS) {
+export function sneakyLynkConversionError(inventory: SneakyLynkConversionInventory, seatCap: number): string | null {
+  const max = sneakyLynkEventMaxTickets(seatCap);
+  const limit = `A Sneaky Lynk event seats ${seatCap} people including you, so it can sell up to ${max} tickets.`;
+  if (inventory.ticketsSold > max) {
     return `${limit} This event has already sold ${inventory.ticketsSold}, so it can't become a Sneaky Lynk event.`;
   }
   const admission = inventory.tiers.filter(
@@ -191,8 +227,8 @@ export function sneakyLynkConversionError(inventory: SneakyLynkConversionInvento
     return `${limit} Set a quantity on every ticket tier before making this a Sneaky Lynk event.`;
   }
   const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
-  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
-    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer before making this a Sneaky Lynk event.`
+  return total > max
+    ? `${limit} Your tiers add up to ${total}; lower them to ${max} or fewer before making this a Sneaky Lynk event.`
     : null;
 }
 
@@ -308,7 +344,10 @@ export interface BuiltEventMedia {
 }
 
 export function buildEventInsert(d: EventFormDraft, media: BuiltEventMedia = {}) {
-  const maxAttendees = d.maxAttendees ? parseInt(d.maxAttendees, 10) : undefined;
+  const maxAttendees =
+    isSneakyLynkEventDraft(d) && !d.ticketingEnabled
+      ? undefined
+      : d.maxAttendees ? parseInt(d.maxAttendees, 10) : undefined;
   const price = d.ticketingEnabled ? parseFloat(d.ticketPrice) || 0 : 0;
   const schedule = resolveEventSchedule(d);
 
@@ -324,6 +363,7 @@ export function buildEventInsert(d: EventFormDraft, media: BuiltEventMedia = {})
     visibility: d.visibility,
     isHidden: d.isHidden === true,
     showAttendees: d.showAttendees === true,
+    hideAttendees: d.hideAttendees === true,
     publishAt: publishAtLocalToInstant(d.publishAt, schedule.eventTz) ?? undefined,
     isOnline: d.isOnline,
     image: media.image,
@@ -349,7 +389,7 @@ export function buildEventInsert(d: EventFormDraft, media: BuiltEventMedia = {})
     lineup: d.lineup.length > 0 ? d.lineup : undefined,
     perks: d.perks.length > 0 ? d.perks : undefined,
     disclaimers: d.disclaimers.trim() || undefined,
-    nsfw: d.isNsfw || isSpicyEventType(d.eventType) || undefined,
+    nsfw: resolveEventContentRating(d.eventType, d.isNsfw).isSpicy || undefined,
   };
 }
 

@@ -10,7 +10,8 @@
  * - Race conditions during mount
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 
 export type ScreenPhase =
   | "idle"
@@ -64,8 +65,14 @@ const VALID_TRANSITIONS: Record<ScreenPhase, ScreenPhase[]> = {
 export function useScreenStateMachine(
   initialPhase: ScreenPhase = "idle"
 ): ScreenStateMachine {
-  const [phase, setPhase] = useState<ScreenPhase>(initialPhase);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(
+    () => createStore<{ phase: ScreenPhase; error: string | null }>()(() => ({ phase: initialPhase, error: null })),
+    // initialPhase seeds the machine once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const phase = useStore(store, (s) => s.phase);
+  const error = useStore(store, (s) => s.error);
   const phaseRef = useRef(phase);
 
   useEffect(() => {
@@ -104,10 +111,9 @@ export function useScreenStateMachine(
         console.log(`[StateMachine] ${currentPhase} → ${newPhase}`);
       }
 
-      setPhase(newPhase);
-      setError(errorMsg || null);
+      store.setState({ phase: newPhase, error: errorMsg || null });
     },
-    [canTransition]
+    [canTransition, store]
   );
 
   const isPhase = useCallback(
@@ -119,9 +125,8 @@ export function useScreenStateMachine(
     if (__DEV__) {
       console.log(`[StateMachine] Reset: ${phaseRef.current} → idle`);
     }
-    setPhase("idle");
-    setError(null);
-  }, []);
+    store.setState({ phase: "idle", error: null });
+  }, [store]);
 
   return {
     phase,

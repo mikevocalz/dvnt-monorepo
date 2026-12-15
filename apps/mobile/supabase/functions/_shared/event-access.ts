@@ -45,11 +45,23 @@ async function exists(query: any): Promise<boolean> {
   return !!data;
 }
 
+/** Co-organizer roles that host an event's Lynk (same rule as event-lynk-host.ts). */
+const LYNK_HOST_ROLES = ["admin", "editor"];
+
+/** How long before the start time a host may start a Sneaky Lynk event. */
+export const EVENT_LYNK_START_LEAD_MS = 15 * 60 * 1000;
+
 export async function eventRelationships(db: any, event: EventAccessRow, userId: string | null) {
   if (!userId) return { organizer: false, ticket: false, invited: false };
+  // In a ticketed Sneaky Lynk event everyone in the room who is not a host
+  // holds a ticket, staff included. A scanner or other staff role still opens
+  // the event (staff invite, below) but needs a ticket for the room.
+  const hostsOnly = isSneakyLynkEvent(event) && event.ticketing_enabled === true;
+  let coOrganizer = db.from("event_co_organizers")
+    .select("id").eq("event_id", event.id).eq("user_id", userId).eq("accepted", true);
+  if (hostsOnly) coOrganizer = coOrganizer.in("role", LYNK_HOST_ROLES);
   const [organizer, ticket, guestInvite, staffInvite] = await Promise.all([
-    userId === event.host_id ? Promise.resolve(true) : exists(db.from("event_co_organizers")
-      .select("id").eq("event_id", event.id).eq("user_id", userId).eq("accepted", true)),
+    userId === event.host_id ? Promise.resolve(true) : exists(coOrganizer),
     exists(db.from("tickets").select("id").eq("event_id", event.id).eq("user_id", userId)
       .in("status", ADMISSION_TICKET_STATUSES).eq("category", "admission")),
     exists(db.from("event_invites").select("id").eq("event_id", event.id)
@@ -66,12 +78,15 @@ export async function eventRelationships(db: any, event: EventAccessRow, userId:
 }
 
 /** Apply before inventory reservations, zero-cost issuance, or Stripe calls. */
-export async function canAccessEvent(db: any, eventId: number, userId: string | null): Promise<boolean> {
+export async function canAccessEvent(
+  db: any, eventId: number, userId: string | null, options?: { memberOnlyLynkCheckout?: boolean },
+): Promise<boolean> {
   if (!Number.isSafeInteger(eventId) || eventId <= 0) return false;
   const { data: event, error } = await db.from("events")
-    .select("id, host_id, visibility, status, is_hidden, publish_at").eq("id", eventId).maybeSingle();
+    .select("id, host_id, visibility, status, is_hidden, publish_at, location_type, lynk_room_id").eq("id", eventId).maybeSingle();
   if (error) throw new Error("Could not verify event access");
   if (!event || ["cancelled", "deleted"].includes(event.status)) return false;
+  if (!userId && options?.memberOnlyLynkCheckout && isSneakyLynkEvent(event)) return false;
   // A hidden or not-yet-published event admits the same people a private one
   // does: host, co-organizers, invitees and admission ticket holders.
   if (event.visibility !== "private" && !isUnpublished(event)) return true;
@@ -116,10 +131,10 @@ export function eventRoomDeadline(
 }
 
 export function hasEventRoomAdmission(
-  event: Pick<EventAccessRow, "ticketing_enabled">,
+  event: Pick<EventAccessRow, "ticketing_enabled" | "location_type" | "lynk_room_id">,
   access: { organizer: boolean; ticket: boolean; invited: boolean },
 ): boolean {
-  return access.organizer || (event.ticketing_enabled ? access.ticket : access.ticket || access.invited);
+  return access.organizer || ((event.ticketing_enabled || isSneakyLynkEvent(event)) ? access.ticket : access.ticket || access.invited);
 }
 
 export type EventRoomAccess =
@@ -142,9 +157,11 @@ export function decideEventRoomAccess(
   if (["cancelled", "deleted"].includes(event.status ?? ""))
     return deny("event_unavailable", "This event is no longer available", "conflict");
   // Even a room invite/old membership cannot replace admission to a paid event.
-  if (!hasEventRoomAdmission(event, access))
-    return deny(event.ticketing_enabled ? "event_ticket_required" : "event_invite_required",
-      event.ticketing_enabled ? "An active admission ticket is required for this event" : "This event requires an invitation");
+  if (!hasEventRoomAdmission(event, access)) {
+    const ticketRequired = event.ticketing_enabled || isSneakyLynkEvent(event);
+    return deny(ticketRequired ? "event_ticket_required" : "event_invite_required",
+      ticketRequired ? "An active admission ticket is required for this event" : "This event requires an invitation");
+  }
   if ((room.status != null && room.status !== "open") || ["ended", "cancelled"].includes(lifecycleState ?? ""))
     return deny("room_ended", "This Lynk has ended", "conflict");
   const start = Date.parse(event.start_date ?? "");
@@ -152,6 +169,13 @@ export function decideEventRoomAccess(
   const effectiveEnd = eventRoomDeadline(event, room);
   if (effectiveEnd !== null && now >= effectiveEnd)
     return deny("session_expired", "This event's live session has ended", "conflict");
+  // A host may start a Sneaky Lynk event from 15 minutes before its start
+  // time; joining is starting, so an earlier join is refused the same way.
+  if (access.organizer && !started && isSneakyLynkEvent(event) && now < start - EVENT_LYNK_START_LEAD_MS) {
+    const opensAt = new Date(start - EVENT_LYNK_START_LEAD_MS).toISOString();
+    return { ok: false, code: "conflict", message: "You can start this Lynk 15 minutes before its start time",
+      detail: { reason: "too_early", opensAt } };
+  }
   // The room opens when a host starts it, not when the clock reaches
   // start_date. Until then an eligible guest waits (event-lynk-room "wait").
   if (!access.organizer && !started)
@@ -162,7 +186,7 @@ export function decideEventRoomAccess(
 export async function resolveEventRoomAccess(db: any, room: any, userId: string): Promise<EventRoomAccess> {
   if (room.room_kind === "call") return { ok: true, linked: false, endsAt: room.ends_at ?? null };
   const { data: events, error } = await db.from("events")
-    .select("id, host_id, visibility, status, ticketing_enabled, start_date, end_date")
+    .select("id, host_id, visibility, status, ticketing_enabled, start_date, end_date, location_type, lynk_room_id")
     .eq("lynk_room_id", room.uuid).limit(2);
   if (error || events?.length > 1) throw new Error("Could not verify the linked event");
   const event = events?.[0] ?? null;

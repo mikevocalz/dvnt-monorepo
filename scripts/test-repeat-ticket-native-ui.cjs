@@ -22,6 +22,8 @@ const mocks = {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'lucide-react-native': { Ticket: Empty, Check: Empty, Clock: Empty, BellRing: Empty, BellOff: Empty },
   'react-native-reanimated': { __esModule: true, default: { View }, useSharedValue: (value) => React.useRef({ value }).current, useAnimatedStyle: (run) => run(), withRepeat: () => 0, withTiming: (v) => v, withSequence: () => 0, interpolate: () => 0 },
+  zustand: require('zustand'),
+  'zustand/vanilla': require('zustand/vanilla'),
 };
 // Theme tokens, spinner sizing and Tron's Spinner load for real, over this harness's react-native.
 const shipped = require('./lib/tron-harness.cjs').createLoader({ platform: 'web', reactNative: mocks['react-native'] });

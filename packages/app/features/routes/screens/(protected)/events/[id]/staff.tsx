@@ -9,11 +9,12 @@
  * invite-co-organizer edge function deployed earlier this session.
  */
 
+import React, { useCallback, useEffect, useMemo } from "react";
+import { useStore } from "zustand";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -38,6 +39,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { tierAccent } from "@dvnt/app/lib/theme/tier-colors";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { eventStaffStore } from "../../../../stores/event-staff-store";
 
 const ROLE_OPTIONS: { value: CoOrgRole; label: string; description: string }[] = [
   {
@@ -99,9 +101,11 @@ export default function EventStaffScreen() {
   const viewerId = useAuthStore((state) => state.user?.id);
   const authenticated = useAuthStore((state) => state.isAuthenticated);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [usernameInput, setUsernameInput] = useState("");
-  const [roleInput, setRoleInput] = useState<CoOrgRole>("scanner");
+  const staffUI = eventStaffStore.useCreate();
+  const inviteOpen = useStore(staffUI, (s) => s.inviteOpen);
+  const usernameInput = useStore(staffUI, (s) => s.usernameInput);
+  const roleInput = useStore(staffUI, (s) => s.roleInput);
+  const { setInviteOpen, setUsernameInput, setRoleInput } = staffUI.getState();
 
   const staffQuery = useQuery({
     queryKey: ["event-staff", eventId, viewerId],

@@ -43,7 +43,9 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
   };
   const bundle = await require(resolve('esbuild')).build({
     stdin: { resolveDir: rootDir, loader: 'tsx', contents: `
-      import React, {useState,useRef,useCallback,useEffect,useSyncExternalStore} from 'react';
+      import React, {useRef,useCallback,useEffect,useSyncExternalStore} from 'react';
+      import {useStore} from 'zustand';
+      import {sneakyLynkPreJoinStore,createSneakyLynkRoomEntryStore} from './packages/app/features/routes/stores/sneaky-lynk-room-store';
       import {getRoomEntryStatus} from './packages/app/features/sneaky-lynk/room-entry-status';
       import {normalizeLynkRoomId} from './packages/app/features/sneaky-lynk/room-links';
       import {authenticatedLynkAccount} from './packages/app/features/sneaky-lynk/room-entry-auth';
@@ -62,8 +64,9 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
       const router={replace:path=>f.routes.push(path)},useRouter=()=>router;
       const useCameraPermission=()=>({hasPermission:f.cameraPermission,requestPermission:async()=>{const result=f.cameraPending?await f.cameraPending:true;f.cameraPermission=result;return result}});
       const useMicrophonePermission=()=>({hasPermission:f.micPermission,requestPermission:async()=>{const result=f.micPending?await f.micPending:true;f.micPermission=result;return result}});
-      const useCamera=({enabled})=>{useEffect(()=>{f.preview=enabled;if(enabled)f.cameraStarts++;return()=>{f.preview=false}},[enabled]);return {track:true}};
+      const useLocalCameraPreview=(enabled)=>{useEffect(()=>{f.preview=enabled;if(enabled)f.cameraStarts++;return()=>{f.preview=false}},[enabled]);return {stream:enabled?{id:'preview'}:null,isFront:true,flip:async()=>{}}};
       const RoomVideo=()=> <div data-camera-preview/>;
+      const LynkConferenceProvider=({children})=>children;
       const Linking={openSettings:async()=>{}};
       const getLynkDisplayName=()=> 'Lynk',normalizeSneakyAnonLabel=label=>label;
       const sneakyLynkApi={getRoomById:f.lookup},getRoomEntryIdentity=f.readIdentity;
@@ -79,7 +82,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
     ` }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
     tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } },
     plugins: [{ name: 'native-entry-react', setup(build) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|zustand)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
     } }],
   });
   const mod = { exports: {} };
@@ -158,7 +161,17 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 
     f.identity = { kind: 'choice' }; f.hasVideo = false;
     await nextRoom('audio-only'); assert.equal(button('Turn camera on'), null);
-    await click(button('Join Lynk')); assert.equal(f.server.initialCameraOn, false); f.hasVideo = true;
+    assert.equal(button('Hide my profile with an anonymous label'), null);
+    assert.doesNotMatch(node.textContent, /Camera off|Only you can see/);
+    await click(button('Join Lynk'));
+    assert.equal(f.server.initialCameraOn, false);
+    assert.equal(f.server.initialMicOn, false);
+    assert.equal(f.server.anonymous, false);
+    f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17', resumable: true };
+    await nextRoom('audio-private'); noServer();
+    assert.equal(button('Rejoin Lynk'), null);
+    assert.equal(button('Join Lynk'), null);
+    f.identity = { kind: 'choice' }; f.hasVideo = true;
     f.deferVerification = true;
     await nextRoom('verification-old'); await click(button('Join Lynk')); noServer();
     const oldVerification = f.pendingVerification.at(-1);

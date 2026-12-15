@@ -3,8 +3,9 @@
  * Creates a new video room and assigns the creator as host
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { readLynkSubscription } from "../_shared/lynk-subscription.ts";
+import { readLynkRoomSeatCap } from "../_shared/lynk-seat-cap.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { canCreateLynkRtc, LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
@@ -34,13 +35,18 @@ const CreateRoomSchema = z.object({
   // Persisted at insertion; call limits never depend on a later update.
   roomKind: z.enum(["lynk", "call"]).default("lynk"),
   invitedUserIds: z.array(z.string().min(1)).max(100).default([]),
-  maxParticipants: z.number().int().min(2).max(50).default(10),
+  // A request for fewer seats than a Lynk room has. Every plan gets the room
+  // seat cap (lynk_room_seat_cap()); a larger request is held to it here and
+  // again by the clamp_lynk_room_seats trigger.
+  maxParticipants: z.number().int().min(2).optional(),
   /**
    * App-only room: video_join_room refuses to mint a peer token for a web
    * client. The only ENFORCED tier of Sneaky Lynk capture protection — the web
    * room's blackout/watermark/shortcut handling is deterrence + attribution.
    */
   appOnly: z.boolean().default(false),
+  // Accepted from clients that still send it. The server decides: every Lynk
+  // is created on the conference transport, whatever the client asks for.
   mediaTransport: z.literal(LYNK_RTC_TRANSPORT).optional(),
   // Links a call room to its group conversation so the chat header can offer
   // Join/Rejoin while the room is open.
@@ -242,13 +248,9 @@ Deno.serve(async (req) => {
       isPublic,
       invitedUserIds,
       appOnly,
-      mediaTransport,
       roomKind,
       conversationId,
     } = parsed.data;
-    if (mediaTransport && !canCreateLynkRtc({ roomKind, appOnly, hasVideo })) {
-      return errorResponse("validation_error", "WebRTC is available only for browser video Lynks");
-    }
     let { maxParticipants } = parsed.data;
     console.log("[video_create_room] Parsed data:", {
       title,
@@ -320,7 +322,14 @@ Deno.serve(async (req) => {
         console.error("[video_create_room] Subscription lookup failed:", error);
         return errorResponse("internal_error", "Could not verify your subscription. Please try again.");
       }
-      maxParticipants = Math.min(maxParticipants, subscription.maxParticipants);
+      let seatCap: number;
+      try {
+        seatCap = await readLynkRoomSeatCap(supabase);
+      } catch (error) {
+        console.error("[video_create_room] Seat cap read failed:", error);
+        return errorResponse("internal_error", "Could not read the room size. Please try again.");
+      }
+      maxParticipants = Math.min(maxParticipants ?? seatCap, seatCap);
       endsAt = subscription.sessionMinutes === null
         ? null
         : new Date(Date.now() + subscription.sessionMinutes * 60_000).toISOString();
@@ -360,7 +369,7 @@ Deno.serve(async (req) => {
     console.log("[video_create_room] Creating room...");
     const roomUuid = crypto.randomUUID();
     const roomInsert = {
-      ...(mediaTransport ? { media_transport: mediaTransport } : {}),
+      ...(canCreateLynkRtc({ roomKind }) ? { media_transport: LYNK_RTC_TRANSPORT } : {}),
       room_kind: roomKind,
       created_by: userId,
       title,

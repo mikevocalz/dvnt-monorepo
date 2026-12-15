@@ -1,6 +1,9 @@
+import React, { useEffect, useRef, memo } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCountdownStore, type CountdownState } from "../stores/countdown-store";
 import { color, semantic } from "@dvnt/app/lib/theme";
 import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
-import React, { useEffect, useState, memo } from "react";
 import { View, Text, StyleSheet } from "react-native";
 
 interface CountdownTimerProps {
@@ -59,7 +62,12 @@ export const CountdownTimer = memo(function CountdownTimer({
   targetDate,
   endDate,
 }: CountdownTimerProps) {
-  const [state, setState] = useState(() => computeState(targetDate, endDate));
+  const storeRef = useRef<StoreApi<CountdownState<TimerState>> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createCountdownStore<TimerState>(computeState(targetDate, endDate));
+  }
+  const state = useStore(storeRef.current, (s) => s.value);
+  const setState = storeRef.current.getState().setValue;
 
   useEffect(() => {
     const interval = setInterval(() => {

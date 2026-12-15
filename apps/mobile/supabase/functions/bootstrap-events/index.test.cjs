@@ -69,6 +69,8 @@ function harness({ session = null, failAttendanceQueries = false, onlyProtected 
       not:(key,operator,value)=>{assert.equal(operator,'is');assert.equal(value,null);return add(key,'not-null',null);},
       or:value=>{assert.match(value,/^publish_at\.is\.null,publish_at\.lte\./);return add('publish_at','publication',value.replace('publish_at.is.null,publish_at.lte.',''));},
       order(key){order=key;return query;},limit(value){limit=value;return query;},
+      // postgrest-js overrideTypes() only changes the static type and returns the builder.
+      overrideTypes(){return query;},
       single:async()=>{const result=execute();return {...result,data:result.data?.[0]||null};},
       maybeSingle:async()=>{const result=execute();return {...result,data:result.data?.[0]||null};},
       then:(resolve,reject)=>Promise.resolve(execute()).then(resolve,reject),
@@ -153,4 +155,16 @@ test('an entirely hidden list never queries RSVP identities or attendee profiles
   result.events.forEach(expectNoIdentities);
   assert.ok(!h.queries.some(query=>query.table==='event_rsvps'&&query.fields.includes('user_id')));
   assert.ok(!h.queries.some(query=>query.table==='users'&&query.fields==='auth_id, username, avatar_id'));
+});
+
+test('service-role bootstrap keeps ordinary opt-out out of its identity query and response', async () => {
+  const h = harness({session:{user:{id:'attendee'}}});
+  h.tables.events.find(e=>e.id===1).hide_attendees=true;
+  const data = await h.request();
+  const event = data.events.find(e=>e.id==='1');
+  expectNoIdentities(event);
+  assert.equal(event.hideAttendees,true);
+  const identityQuery = h.queries.find(q=>q.table==='event_rsvps'&&q.fields==='event_id, user_id');
+  assert.ok(identityQuery);
+  assert.ok(!identityQuery.filters.find(f=>f.operator==='in'&&f.key==='event_id').value.includes(1));
 });

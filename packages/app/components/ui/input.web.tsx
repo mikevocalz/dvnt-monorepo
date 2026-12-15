@@ -2,6 +2,7 @@ import * as React from 'react'
 import { TextInput, View, Text, Pressable, StyleSheet } from 'react-native'
 import type { TextInputInstance } from 'react-native'
 import { Eye, EyeOff } from 'lucide-react'
+import { createStore, useStore } from 'zustand'
 
 export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextInput> {
   label?: string
@@ -23,7 +24,12 @@ export const Input = React.forwardRef<TextInputInstance, InputProps>(
     { label, labelClassName, error, leftIcon, rightIcon, secureTextEntry, className, style, ...props },
     ref,
   ) => {
-    const [hidden, setHidden] = React.useState(!!secureTextEntry)
+    const store = React.useMemo(
+      () => createStore<{ hidden: boolean }>()(() => ({ hidden: !!secureTextEntry })),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- secureTextEntry seeds the toggle once per mount
+      [],
+    )
+    const hidden = useStore(store, (s) => s.hidden)
 
     // The label was rendered as loose <Text> next to the field with nothing
     // tying them together, so the input's only accessible name was its
@@ -58,7 +64,7 @@ export const Input = React.forwardRef<TextInputInstance, InputProps>(
 
           {secureTextEntry ? (
             <Pressable
-              onPress={() => setHidden((v) => !v)}
+              onPress={() => store.setState((s) => ({ hidden: !s.hidden }))}
               style={styles.toggle}
               hitSlop={8}
               // Icon-only control: without a name a screen reader announces

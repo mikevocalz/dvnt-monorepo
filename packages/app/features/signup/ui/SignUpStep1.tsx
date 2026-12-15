@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useMemo, useCallback, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import { Debouncer } from "@tanstack/pacer";
 import {
   View,
@@ -13,6 +14,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Button, Input } from "@dvnt/app/components/ui";
 import { FormInput } from "@dvnt/app/components/form";
 import { useSignupStore } from "@dvnt/app/lib/stores/signup-store";
+import { createSignUpStep1Store, type SignUpStep1State } from "../stores/signup-step1-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { DB } from "@dvnt/app/lib/supabase/db-map";
 import { CheckCircle2, XCircle, ShieldAlert } from "lucide-react-native";
@@ -257,12 +259,19 @@ function getPasswordStrength(password: string) {
 
 export function SignUpStep1() {
   const { formData, updateFormData, setActiveStep } = useSignupStore();
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [password, setPassword] = useState(formData?.password || "");
-  const [usernameStatus, setUsernameStatus] = useState<
-    "idle" | "checking" | "available" | "taken"
-  >("idle");
-  const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([]);
+  const storeRef = useRef<StoreApi<SignUpStep1State> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createSignUpStep1Store(formData?.password || "");
+  }
+  const store = storeRef.current;
+  const showDatePicker = useStore(store, (s) => s.showDatePicker);
+  const setShowDatePicker = useStore(store, (s) => s.setShowDatePicker);
+  const password = useStore(store, (s) => s.password);
+  const setPassword = useStore(store, (s) => s.setPassword);
+  const usernameStatus = useStore(store, (s) => s.usernameStatus);
+  const setUsernameStatus = useStore(store, (s) => s.setUsernameStatus);
+  const usernameSuggestions = useStore(store, (s) => s.usernameSuggestions);
+  const setUsernameSuggestions = useStore(store, (s) => s.setUsernameSuggestions);
   const checkRef = useRef<(name: string) => void>(() => {});
   const usernameDebouncer = useMemo(
     () =>
@@ -340,8 +349,10 @@ export function SignUpStep1() {
   );
 
   // Track if user is underage based on DOB in form
-  const [isUserUnderage, setIsUserUnderage] = useState(false);
-  const [dobError, setDobError] = useState("");
+  const isUserUnderage = useStore(store, (s) => s.isUserUnderage);
+  const setIsUserUnderage = useStore(store, (s) => s.setIsUserUnderage);
+  const dobError = useStore(store, (s) => s.dobError);
+  const setDobError = useStore(store, (s) => s.setDobError);
 
   const form = useForm({
     defaultValues: {

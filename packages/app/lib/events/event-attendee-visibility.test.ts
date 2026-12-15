@@ -51,3 +51,14 @@ test("redaction strips stale profiles but preserves aggregate counts and unrelat
   const optedIn = { ...event, showAttendees: true };
   assert.equal(sanitizeEventAttendance(optedIn), optedIn);
 });
+
+test("explicit hide wins for standard and protected events, preserving legacy defaults", () => {
+  const ordinary = { category: "party" };
+  const protectedEvent = { category: "sex_party", showAttendees: true };
+  for (const event of [ordinary, protectedEvent]) {
+    assert.equal(canShowEventAttendees({ ...event, hideAttendees: true }), false);
+    assert.equal(canShowEventAttendees({ ...event, hide_attendees: true, hideAttendees: false }), false);
+    assert.equal(canShowEventAttendees({ ...event, hide_attendees: false, hideAttendees: true }), true);
+    assert.equal(canShowEventAttendees(event), true);
+  }
+});

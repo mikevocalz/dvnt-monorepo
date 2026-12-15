@@ -30,6 +30,13 @@ function load(relative, adapters = {}) {
   const original = load('packages/app/lib/media/live-photo-original.ts');
   const edit = load('packages/app/features/crop/edit-state.ts');
   let pending, back, dimensions, exports, header;
+  const cropUtils = { CROP_ASPECT_RATIO: 0.8, consumePendingCrop: () => ({ media: pending }), getImageDimensions: async uri => { dimensions.push(uri); return { width: 300, height: 400, normalizedUri: uri }; } };
+  const scopedStore = load('packages/app/lib/stores/scoped-store.ts', { zustand: require('zustand') });
+  const cropStore = load('packages/app/features/routes/stores/crop-preview-store.ts', {
+    '@dvnt/app/features/crop/crop-utils': cropUtils,
+    '@dvnt/app/features/crop/edit-state': edit,
+    '../../../lib/stores/scoped-store': scopedStore,
+  });
   const Screen = load('packages/app/features/routes/screens/(protected)/crop-preview.tsx', {
     'react-native': { View: Host, Text: Host, Pressable: Host, ActivityIndicator: Host, ScrollView: Host, useWindowDimensions: () => ({ width: 300 }), StyleSheet: { create: x => x } },
     'expo-router': { useRouter: () => ({ back: () => back++ }), useNavigation: () => ({}) },
@@ -40,7 +47,9 @@ function load(relative, adapters = {}) {
     'lucide-react-native': { ArrowLeft: Host, Check: Host, RotateCcw: Host },
     '@dvnt/app/lib/hooks': { useColorScheme: () => ({ colors: {} }) },
     '@dvnt/app/features/crop/ImageCropView': { ImageCropView: Host },
-    '@dvnt/app/features/crop/crop-utils': { CROP_ASPECT_RATIO: 0.8, consumePendingCrop: () => ({ media: pending }), getImageDimensions: async uri => { dimensions.push(uri); return { width: 300, height: 400, normalizedUri: uri }; } },
+    '@dvnt/app/features/crop/crop-utils': cropUtils,
+    zustand: require('zustand'),
+    '../../stores/crop-preview-store': cropStore,
     '@dvnt/app/lib/stores/create-post-store': { useCreatePostStore: () => ({ selectedMedia: pending, setSelectedMedia: () => {} }) },
     '@dvnt/app/features/crop/edit-state': edit,
     '@dvnt/app/features/crop/EditToolbar': { EditToolbar: Host },

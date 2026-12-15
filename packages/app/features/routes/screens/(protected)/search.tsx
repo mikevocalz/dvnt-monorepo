@@ -27,7 +27,8 @@ import { Image } from "expo-image";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { useSearchStore } from "@dvnt/app/lib/stores/search-store";
 import { isVideoKind } from "@dvnt/app/lib/media/types";
-import { useEffect, useCallback, useMemo, useState } from "react";
+import { useEffect, useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import { Debouncer } from "@tanstack/pacer";
 import { SearchSkeleton, SearchResultsSkeleton } from "@dvnt/app/components/skeletons";
 import {
@@ -48,6 +49,7 @@ import {
 import { TextPostSurface } from "@dvnt/app/features/post";
 import { resolveTextPostPresentation } from "@dvnt/app/lib/posts/text-post";
 import { prefetchImagesBlocking } from "@dvnt/app/lib/perf/image-prefetch";
+import { searchScreenStore } from "../../stores/search-screen-store";
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { color, semantic } from "@dvnt/app/lib/theme";
@@ -385,14 +387,17 @@ function SearchScreenContent() {
   const insets = useSafeAreaInsets();
 
   // Location search state
-  const [searchMode, setSearchMode] = useState<"content" | "location">(
-    "content",
-  );
-  const [selectedLocation, setSelectedLocation] = useState<LocationData | null>(
-    null,
-  );
-  const [criticalAssetsReady, setCriticalAssetsReady] = useState(false);
-  const [activeAssetKey, setActiveAssetKey] = useState<string | null>(null);
+  const ui = searchScreenStore.useCreate();
+  const searchMode = useStore(ui, (s) => s.searchMode);
+  const selectedLocation = useStore(ui, (s) => s.selectedLocation);
+  const criticalAssetsReady = useStore(ui, (s) => s.criticalAssetsReady);
+  const activeAssetKey = useStore(ui, (s) => s.activeAssetKey);
+  const {
+    setSearchMode,
+    setSelectedLocation,
+    setCriticalAssetsReady,
+    setActiveAssetKey,
+  } = ui.getState();
   const isContentMode = searchMode === "content";
   const hasSearchQuery = debouncedSearch.trim().length >= 2;
 

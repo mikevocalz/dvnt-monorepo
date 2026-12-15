@@ -1,6 +1,9 @@
+import React, { memo, useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCollapsibleRowStore, type CollapsibleRowState } from "../stores/collapsible-row-store";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
-import React, { memo, useCallback, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ChevronDown } from "lucide-react-native";
 import Animated, {
@@ -21,13 +24,16 @@ export const CollapsibleRow = memo(function CollapsibleRow({
   title,
   content,
 }: CollapsibleRowProps) {
-  const [expanded, setExpanded] = useState(false);
+  const storeRef = useRef<StoreApi<CollapsibleRowState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCollapsibleRowStore();
+  const store = storeRef.current;
+  const expanded = useStore(store, (s) => s.expanded);
   const progress = useSharedValue(0);
 
   const toggle = useCallback(() => {
-    setExpanded((prev) => !prev);
+    store.getState().toggle();
     progress.value = withTiming(expanded ? 0 : 1, { duration: 250 });
-  }, [expanded, progress]);
+  }, [expanded, progress, store]);
 
   const chevronStyle = useAnimatedStyle(() => ({
     transform: [

@@ -12,11 +12,14 @@
  * which tier the user picked.
  */
 
+import React, { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createGuestCheckoutSheetStore, type GuestCheckoutSheetState } from "../stores/guest-checkout-sheet-store";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
-import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Modal,
   View,
@@ -68,9 +71,12 @@ export function GuestCheckoutSheet({
 }: GuestCheckoutSheetProps) {
   const { colors } = useColorScheme();
   const showToast = useUIStore((s) => s.showToast);
-  const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<GuestCheckoutSheetState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createGuestCheckoutSheetStore();
+  const email = useStore(storeRef.current, (s) => s.email);
+  const submitting = useStore(storeRef.current, (s) => s.submitting);
+  const formError = useStore(storeRef.current, (s) => s.formError);
+  const { setEmail, setSubmitting, setFormError } = storeRef.current.getState();
   const profile = useCheckoutProfileStore();
   const resetProfile = profile.reset;
   const fullNameRef = useRef<TextInputInstance>(null);

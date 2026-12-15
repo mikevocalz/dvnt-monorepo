@@ -59,7 +59,7 @@ const load = n => require(resolve(n));
   assert.ok((await buy.boundingBox()).height>=44);await fits('buy');
   if(rail==='web'){await buy.focus();await page.keyboard.press('Enter')}else await buy.click();assert.deepEqual(await calls(),[opened,bought+1],'buying never opens the Lynk');
   await page.addStyleTag({content:'html{font-size:24px}'});await fits('buy at 150% text');assert.ok((await buy.boundingBox()).height>=44);await page.addStyleTag({content:'html{font-size:16px}'});
-  await show({},{signedIn:false});const signIn=page.getByRole('button',{name:'Have a ticket? Sign in',exact:true});await signIn.waitFor();assert.ok((await signIn.boundingBox()).height>=44);await buy.waitFor();await fits('signed out');
+  await show({},{signedIn:false});const signIn=page.getByRole('button',{name:'Sign in to get a ticket',exact:true});await signIn.waitFor();assert.ok((await signIn.boundingBox()).height>=44);assert.equal(await page.getByRole('button',{name:'Get a ticket',exact:true}).count(),0);assert.equal(await card.getByRole('button').count(),1);await fits('signed out');
   await signIn.click();await page.waitForTimeout(30);assert.deepEqual(await calls(),[opened+1,bought+1]);
   await show({hasTicket:true});const enter=page.getByRole('button',{name:'Enter the waiting room',exact:true});await enter.waitFor();
   assert.match(await card.innerText(),/You have a ticket/);assert.match(await card.innerText(),/Starts in 2 h \d+ min/);assert.match(await card.innerText(),/your ticket is refunded automatically/);assert.equal(await page.getByTestId('event-lynk-buy').count(),0);assert.ok((await enter.boundingBox()).height>=44);await fits('upcoming');
@@ -72,6 +72,16 @@ const load = n => require(resolve(n));
   await show({ticketUnknown:true});await page.getByText('Checking your ticket…',{exact:true}).waitFor();assert.equal(await page.getByTestId('event-lynk-open').isDisabled(),true);assert.equal(await page.getByTestId('event-lynk-buy').count(),0);
   for(const [g,text] of [[{cancelled:true,hostNoShow:true,hasTicket:true},/within 15 minutes of the start time, so the event was cancelled\. Your ticket is refunded automatically\./],[{cancelled:true},/This event was cancelled/],[{ended:true,hasTicket:true,live:true},/This Lynk has ended/]]){
    await show(g);await page.getByText(text).first().waitFor();assert.equal(await card.getByRole('button').count(),0,'a statement has nothing to press');assert.doesNotMatch(await card.innerText(),/Live now|Get a ticket/);await fits('statement');}
+  await page.evaluate(()=>{window.fixture.cal=0;window.fixture.props.onAddToCalendar=()=>{window.fixture.cal++}});
+  await show({});const cal=page.getByRole('button',{name:'Add to calendar',exact:true});await cal.waitFor();assert.ok((await cal.boundingBox()).height>=44,'calendar target is at least 44 px');await fits('calendar');
+  if(rail==='web'){await cal.focus();await page.keyboard.press('Enter')}else await cal.click();assert.equal(await page.evaluate(()=>window.fixture.cal),1);
+  await show({hasTicket:true,live:true});await page.getByRole('button',{name:'Join',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Add to calendar'}).count(),0,'no calendar once live');
+  await show({admission:{priceCents:1500,varies:false,seatsLeft:3,soldOut:false}});await page.getByText('$15 · 3 seats left',{exact:true}).waitFor();await fits('offer');
+  await show({admission:{priceCents:1500,varies:false,seatsLeft:0,soldOut:true}});await page.getByText(/This Lynk is sold out/).waitFor();assert.equal(await page.getByTestId('event-lynk-buy').count(),0);assert.match(await card.innerText(),/Sold out/);await fits('sold out');
+  await show({cancelled:true,hostNoShow:true,hostNoShowKind:'ended_early',hasTicket:true});await page.getByText(/ended within 10 minutes of going live/).waitFor();
+  await show({hasTicket:true,lifecycle:'ended'});await page.getByText('This Lynk has ended',{exact:true}).waitFor();await page.waitForTimeout(30);assert.equal(await page.getByRole('button',{name:'Enter the waiting room'}).count(),0);
+  await page.evaluate(()=>{delete window.fixture.props.onAddToCalendar});
+  console.log('WS5 extra '+rail+' '+width+': calendar 44px + keyboard, offer, sold out, ended-early refund, server-ended holder');
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>{window.fixture.setup=true;window.fixture.enabled=false;window.fixture.render()});await page.getByRole('checkbox').check();await page.getByText('Created on publish · not live yet').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'setup fits viewport');await page.addStyleTag({content:'html{font-size:24px}'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'setup fits enlarged text');
   console.log('PASS '+rail+' '+width+': privacy, 30 bounded rows, focus/action, pending lock, error/retry, loading, terminal, live, signed out, guest, empty, and Sneaky Lynk event buy/upcoming/live/checking/ended/cancelled/no-show');await page.close();

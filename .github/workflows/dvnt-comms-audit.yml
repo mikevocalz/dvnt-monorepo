@@ -1,6 +1,7 @@
 name: DVNT communications safety contract
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/audit-dvnt-comms-readonly.sql'
       - 'scripts/test-dvnt-comms-audit.cjs'
@@ -8,8 +9,12 @@ on:
       - '.github/workflows/dvnt-comms-audit.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   aggregate-only-audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -3,7 +3,7 @@ import type { OwnIdentityLoad } from "../profile/own-identity";
 
 /**
  * Local UI/form state for the web Edit Profile screen. The native screen keeps
- * this in `useState`; per the project's Zustand-always rule the web port lifts it
+ * this in component state; per the project's Zustand-always rule the web port lifts it
  * into a store. The persisted text fields (name/bio/website/location) live in
  * `profile-store`; this holds the rest of the form's transient state.
  */

@@ -1,3 +1,4 @@
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
 /**
  * Edge Function: guest-checkout
  *
@@ -21,7 +22,7 @@
  *
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STRIPE_SECRET_KEY, PUBLIC_SITE_URL.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { priceGuestCheckout, GuestPriceError } from "../_shared/guest-checkout-pricing.ts";
 import { checkoutTicketLines } from "../_shared/checkout-line-items.ts";
 import { incrementPromoUsage } from "../_shared/apply-promo-code.ts";
@@ -31,7 +32,7 @@ import {
 } from "../_shared/tier-visibility.ts";
 import { isSalesClosed } from "../_shared/sales-cutoff.ts";
 import { tierSaleAvailabilityError } from "../_shared/tier-sale-availability.ts";
-import { isUnpublished } from "../_shared/event-access.ts";
+import { isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { deliverTicketBundleEmail } from "../_shared/ticket-email-delivery.ts";
 import { unwrapWebTicketContactRequest, checkFullName, checkPhone, isWebTicketContactRequest, parseCheckoutProfileFields, parseWebGuestTicketContact } from "../_shared/checkout-profile-fields.ts";
@@ -97,12 +98,13 @@ async function recordFreePromoterAttribution(supabase: any, order: {
 }
 
 
-async function stripePost(endpoint: string, body: Record<string, string>): Promise<any> {
+async function stripePost(endpoint: string, body: Record<string, string>, idempotencyKey?: string): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${endpoint}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: new URLSearchParams(body).toString(),
   });
@@ -221,17 +223,25 @@ Deno.serve(async (req) => {
     // Enforce guest eligibility here before quotes, holds, orders or payments.
     const { data: ev } = await supabase
       .from("events")
-      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at")
+      .select("id, title, visibility, status, ticketing_enabled, nsfw, host_id, fee_mode, attendee_name_requirement, end_date, start_date, is_hidden, publish_at, location_type, lynk_room_id")
       .eq("id", eventId)
       .single();
     // A guest has no account, so no relationship can open a hidden or
     // not-yet-published event: it reads as missing, like a private one.
     if (!ev || ev.visibility !== "public" || ev.nsfw === true || isUnpublished(ev)) return err("event_not_found", "Event not found.", 404);
+    if (isSneakyLynkEvent(ev)) return err("sign_in_required", "Sign in to get tickets for this Sneaky Lynk.", 401);
     if (ev.status === "cancelled" || ev.status === "canceled") return err("event_cancelled", "This event was cancelled.");
     if (ev.status !== "active")
       return err("event_unavailable", "Tickets aren't available for this event.", 409);
     // Card-not-present sales stop 30 min before the event ends — after
     // that the only legitimate way to sell is card-present (Tap to Pay).
+    // A Sneaky Lynk event ticket is a seat in the Lynk, and only a signed-in
+    // account can take a seat. Selling it to a guest would take payment for a
+    // ticket nobody can use until an account claims it, so it is refused here,
+    // before any quote, hold, order or payment.
+    if (isSneakyLynkEvent(ev)) {
+      return err("sign_in_required", "Sign in to buy a ticket. Your ticket is your seat in the Lynk.");
+    }
     if (isSalesClosed(ev)) return err("sales_closed", "Ticket sales have ended for this event.");
 
     // Attendee-name requirement (Eventbrite parity) — enforced before payment.
@@ -456,7 +466,47 @@ Deno.serve(async (req) => {
 
     // Hosted Checkout Session. Metadata mirrors what stripe-webhook reads for
     // guest event_ticket issuance (user_id omitted → treated as a guest).
-    const params: Record<string, string> = {
+    const orderSnapshot = {
+      currency: "usd",
+      user_id: null,
+      guest_email: guestEmail,
+      guest_phone: webContact ? null : guestPhone,
+      type: "event_ticket",
+      status: "payment_pending",
+      quantity,
+      subtotal_cents: fees.subtotal,
+      platform_fee_cents: fees.dvnt_total_fee,
+      // Moded breakdown: customer_charge == subtotal and buyer_* == 0 in
+      // absorb mode, so the columns can be written straight through.
+      total_cents: fees.customer_charge_amount,
+      buyer_pct_fee_cents: fees.buyer_pct_fee,
+      buyer_per_ticket_fee_cents: fees.buyer_per_ticket_fee,
+      buyer_fee_cents: fees.buyer_fee,
+      org_pct_fee_cents: fees.org_pct_fee,
+      org_per_ticket_fee_cents: fees.org_per_ticket_fee,
+      organizer_fee_cents: fees.organizer_fee,
+      dvnt_total_fee_cents: fees.dvnt_total_fee,
+      fee_policy_version: fees.fee_policy_version,
+      event_id: eventId,
+      ...pricing.orderFields,
+    };
+    const settlement = await prepareSettlementCheckout(supabase, { rail: "guest-checkout", order: orderSnapshot, selection: { ticket_type_id: ticketTypeId } }, idempotencyKey);
+
+    // Bind private contact to the exact prepared order before requesting a
+    // payment session. The same contact can replay, but cannot be reassigned.
+    const bindWebContact = async (orderId: string) => {
+      if (!webContact) return true;
+      const { error } = await supabase.rpc("set_web_ticket_order_contact", {
+        p_order_id: orderId, p_guest_email: webContact.email,
+        p_guest_username: webContact.username, p_guest_phone: webContact.phone,
+      });
+      return !error;
+    };
+    if (settlement && !await bindWebContact(settlement.orderId)) {
+      return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
+    }
+
+    let params: Record<string, string> = {
       mode: "payment",
       "payment_method_types[0]": "card",
       customer_email: guestEmail,
@@ -467,6 +517,7 @@ Deno.serve(async (req) => {
       expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
       success_url: `${SITE_URL}/checkout/success?email=${encodeURIComponent(guestEmail)}`,
       cancel_url: `${SITE_URL}/events`,
+      "metadata[charge_model]": "destination_charge",
       "metadata[type]": "event_ticket",
       "metadata[event_id]": String(eventId),
       "metadata[ticket_type_id]": ticketTypeId,
@@ -478,6 +529,7 @@ Deno.serve(async (req) => {
         ? { "metadata[attendee_names]": JSON.stringify(attendeeNames) }
         : {}),
       // Destination charge → organizer's connected account; DVNT keeps the fee.
+      "payment_intent_data[metadata][charge_model]": "destination_charge",
       "payment_intent_data[transfer_data][destination]": organizer.stripe_account_id,
       "payment_intent_data[application_fee_amount]": String(fees.application_fee_amount),
       "payment_intent_data[metadata][type]": "event_ticket",
@@ -498,7 +550,13 @@ Deno.serve(async (req) => {
       params[`line_items[${feeLine}][price_data][product_data][name]`] = "Service fee";
       params[`line_items[${feeLine}][quantity]`] = "1";
     }
-    const session = await stripePost("/checkout/sessions", params);
+    params = settlementStripeParams(settlement, params, true);
+    const session = await settlementProviderObject(supabase, settlement, params, true,
+      (key) => stripePost("/checkout/sessions", params, key));
+    await finalizeSettlementCheckout(supabase, settlement, {
+      checkoutSessionId: session.id,
+      paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
+    });
 
     // Reserve inventory for the redirect window. The stripe-webhook converts
     // this hold (status → converted) by payment_intent_id = session.id on
@@ -506,7 +564,9 @@ Deno.serve(async (req) => {
     // expired holds). Keyed to the Checkout Session id like the webhook expects.
     // Atomic hold — see create-payment-intent for the full rationale. 31 min
     // covers the hosted-Checkout redirect window.
-    const { data: guestHold, error: guestHoldErr } = await supabase.rpc(
+    const { data: guestHold, error: guestHoldErr } = settlement
+      ? await supabase.rpc("settlement_hosted_ticket_hold", { p_order_id: settlement.orderId, p_session_id: session.id })
+      : await supabase.rpc(
       "ticket_purchase_hold_atomic",
       {
         p_ticket_type_id: ticketTypeId,
@@ -521,7 +581,7 @@ Deno.serve(async (req) => {
       // Expire the hosted session so the guest cannot pay for inventory that
       // is no longer theirs.
       try {
-        await stripePost(`/checkout/sessions/${session.id}/expire`, {});
+        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {});
       } catch (e) {
         console.error(
           "[guest-checkout] hold failed AND session expire failed",
@@ -548,49 +608,20 @@ Deno.serve(async (req) => {
     // nothing to attach to. Fee columns are server-truth from computeFees;
     // in absorb mode the buyer-side fee is zeroed (organizer eats it) and
     // total is just the subtotal.
-    const orderInsert = supabase.from("orders").insert({
-      user_id: null,
-      guest_email: guestEmail,
-      guest_phone: webContact ? null : guestPhone,
-      type: "event_ticket",
-      status: "payment_pending",
-      quantity,
-      subtotal_cents: fees.subtotal,
-      platform_fee_cents: fees.dvnt_total_fee,
-      // Moded breakdown: customer_charge == subtotal and buyer_* == 0 in
-      // absorb mode, so the columns can be written straight through.
-      total_cents: fees.customer_charge_amount,
-      buyer_pct_fee_cents: fees.buyer_pct_fee,
-      buyer_per_ticket_fee_cents: fees.buyer_per_ticket_fee,
-      buyer_fee_cents: fees.buyer_fee,
-      org_pct_fee_cents: fees.org_pct_fee,
-      org_per_ticket_fee_cents: fees.org_per_ticket_fee,
-      organizer_fee_cents: fees.organizer_fee,
-      dvnt_total_fee_cents: fees.dvnt_total_fee,
-      fee_policy_version: fees.fee_policy_version,
-      event_id: eventId,
-      stripe_checkout_session_id: session.id,
-      ...pricing.orderFields,
-    });
-    if (webContact) {
-      const { data: order, error: orderError } = await orderInsert.select("id").single();
-      const contactResult = !orderError && order?.id
-        ? await supabase.rpc("set_web_ticket_order_contact", {
-            p_order_id: order.id, p_guest_email: webContact.email,
-            p_guest_username: webContact.username, p_guest_phone: webContact.phone,
-          })
-        : { error: orderError ?? { code: "missing_order" } };
-      if (contactResult.error) {
-        // The payment URL has not been shared. Expire the exact Stripe session
-        // and leave hold/order reconciliation to existing timeout handling.
+    if (!settlement) {
+      const orderInsert = supabase.from("orders").insert({
+        ...orderSnapshot, charge_model: "destination_charge", stripe_checkout_session_id: session.id,
+      });
+      const saved = webContact ? await orderInsert.select("id").single() : await orderInsert;
+      const savedContact = !webContact || (!saved.error && saved.data?.id && await bindWebContact(saved.data.id));
+      if (saved.error || !savedContact) {
+        // No URL has been shared. Expire the exact orphan session; inventory
+        // and the incomplete order remain under existing reconciliation.
         try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}); }
         catch { console.error("[guest-checkout] could not expire orphan checkout session"); }
-        console.error("[guest-checkout] guest contact capture failed:", contactResult.error.code);
-        return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
+        if (webContact) return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
+        return err("checkout_failed", "Could not save checkout order.", 500);
       }
-    } else {
-      const { error: guestOrderError } = await orderInsert;
-      if (guestOrderError) console.error("[guest-checkout] order insert failed:", guestOrderError);
     }
 
     // The profile is made when the webhook issues the tickets, not now: an
@@ -602,6 +633,7 @@ Deno.serve(async (req) => {
 
     return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), url: session.url });
   } catch (e) {
+    if (e instanceof SettlementCheckoutError) return err("checkout_reconciliation_required", e.message, e.status);
     if (e instanceof GuestPriceError) return err("invalid_discount", e.message, 400);
     console.error("[guest-checkout]", e);
     return err("internal_error", "Could not start checkout.", 500);

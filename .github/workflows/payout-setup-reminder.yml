@@ -1,6 +1,7 @@
 name: Payout reminder
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/supabase/functions/_shared/payout-setup-reminder*'
       - 'apps/mobile/supabase/functions/payout-setup-reminder/**'
@@ -10,10 +11,15 @@ on:
       - 'packages/app/components/payout-setup-reminder.native.tsx'
       - 'apps/web/src/components/payout-setup-reminder*'
       - '.github/workflows/payout-setup-reminder.yml'
+      - 'scripts/ci-install-payout-reminder*'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   reminder-contract:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +30,8 @@ jobs:
         with:
           node-version: '22'
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node --test scripts/ci-install-payout-reminder.test.cjs
+      - run: node scripts/ci-install-payout-reminder.cjs
       - run: node --test apps/mobile/supabase/functions/_shared/payout-setup-reminder.test.cjs
       - name: Typecheck web integration and native Expo screen
         run: |

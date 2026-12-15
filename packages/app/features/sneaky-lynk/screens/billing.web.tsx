@@ -39,7 +39,8 @@ import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
-import { LYNK_PAID_PLANS } from "@dvnt/app/lib/subscription/plans";
+import { LYNK_PAID_PLANS, planSneakyBullets } from "@dvnt/app/lib/subscription/plans";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import {
   lynkDurationLabel,
   lynkPeopleLabel,
@@ -50,12 +51,12 @@ import {
 } from "../stores/billing-store";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
-import { color, semantic } from "../../../lib/theme/tokens";
 
-const ACCENT = semantic.primary;
+const ACCENT = "#379ED8";
 
-// Plan names, prices, people and time limits all come from the plan catalogue
+// Plan names, prices and time limits come from the plan catalogue
 // (LYNK_PAID_PLANS), which a test holds equal to the server's enforced limits.
+// Room size is the server seat cap, the same on every plan.
 // The checkout still takes the legacy host_25 / host_50 ids.
 
 export function SneakyLynkBillingScreen() {
@@ -64,7 +65,8 @@ export function SneakyLynkBillingScreen() {
   const showToast = useUIStore((s) => s.showToast);
 
   const { entitlements, records, isLoading, isError, refetch: loadSubscription } = useEntitlements();
-  const { subscription, planInfo, isActive, isFree, canManageStripe, canCheckoutStandalone, store } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { subscription, planInfo, isActive, isFree, canManageStripe, canCheckoutStandalone, store } = billingSummary(records);
   const isPortalLoading = useSneakyBillingStore((s) => s.isPortalLoading);
   const showUpgradeModal = useSneakyBillingStore((s) => s.showUpgradeModal);
   const checkoutPlanId = useSneakyBillingStore((s) => s.checkoutPlanId);
@@ -203,10 +205,10 @@ export function SneakyLynkBillingScreen() {
     : null;
 
   return (
-    <div className="min-h-[100dvh] bg-ink text-white">
+    <div className="min-h-[100dvh] bg-[#06070d] text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -215,7 +217,7 @@ export function SneakyLynkBillingScreen() {
           aria-label="Back"
           className="w-9 h-9 shrink-0 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <ChevronLeft size={20} color={color.text} />
+          <ChevronLeft size={20} color="#fff" />
         </button>
         {/* min-w-0 + truncate: the display name is user-facing copy of
             unbounded length, and flex-1 alone lets it push the icon buttons
@@ -235,7 +237,7 @@ export function SneakyLynkBillingScreen() {
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-primary animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#379ED8] animate-spin" />
         </div>
       ) : isError ? (
         <main className="mx-auto max-w-2xl p-4" role="alert">
@@ -249,17 +251,17 @@ export function SneakyLynkBillingScreen() {
             className="rounded-2xl p-5 border"
             style={{
               backgroundColor: isActive
-                ? `${color.violet}10`
-                : color.surface,
-              borderColor: isActive ? `${color.violet}40` : color.surface2,
+                ? "#8A40CF10"
+                : "rgba(255,255,255,0.04)",
+              borderColor: isActive ? "#8A40CF40" : "rgba(255,255,255,0.08)",
             }}
           >
             <div className="flex items-center gap-3 mb-3">
               <span
                 className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: `${color.violet}20` }}
+                style={{ backgroundColor: "#8A40CF20" }}
               >
-                <Crown size={20} color={color.violet} />
+                <Crown size={20} color="#8A40CF" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-bold">
@@ -273,11 +275,11 @@ export function SneakyLynkBillingScreen() {
                 className="px-3 py-1 rounded-full text-xs font-semibold"
                 style={{
                   backgroundColor: isActive
-                    ? `${semantic.success}20`
+                    ? "#22c55e20"
                     : isPastDue
-                      ? `${semantic.danger}20`
+                      ? "#ef444420"
                       : "#88888820",
-                  color: isActive ? semantic.success : isPastDue ? semantic.danger : "#888",
+                  color: isActive ? "#22c55e" : isPastDue ? "#ef4444" : "#888",
                 }}
               >
                 {isActive
@@ -289,12 +291,14 @@ export function SneakyLynkBillingScreen() {
             </div>
 
             <ul className="flex gap-3 flex-wrap" aria-label="What your plan includes">
+              {seatCap !== undefined ? (
+                <li className="flex items-center gap-1 text-xs text-white/60">
+                  <Check size={13} color="#22c55e" aria-hidden="true" />
+                  {lynkPeopleLabel(seatCap)}
+                </li>
+              ) : null}
               <li className="flex items-center gap-1 text-xs text-white/60">
-                <Check size={13} color={semantic.success} aria-hidden="true" />
-                {lynkPeopleLabel(entitlements.maxParticipants)}
-              </li>
-              <li className="flex items-center gap-1 text-xs text-white/60">
-                <Check size={13} color={semantic.success} aria-hidden="true" />
+                <Check size={13} color="#22c55e" aria-hidden="true" />
                 {lynkDurationLabel(entitlements.sessionMinutes)}
               </li>
             </ul>
@@ -312,16 +316,16 @@ export function SneakyLynkBillingScreen() {
           {isPastDue ? (
             <div
               className="flex gap-3 p-4 rounded-2xl"
-              style={{ backgroundColor: `${semantic.danger}15` }}
+              style={{ backgroundColor: "#ef444415" }}
             >
-              <AlertCircle size={18} color={semantic.danger} className="shrink-0" />
+              <AlertCircle size={18} color="#ef4444" className="shrink-0" />
               <div className="flex-1">
                 <p className="text-sm">
                   Your last payment failed. Update your payment method to keep
                   access.
                 </p>
                 {subscription?.grace_period_ends_at ? (
-                  <p className="text-xs mt-1" style={{ color: semantic.danger }}>
+                  <p className="text-xs mt-1" style={{ color: "#ef4444" }}>
                     Access will be downgraded on{" "}
                     {new Date(
                       subscription.grace_period_ends_at,
@@ -344,7 +348,7 @@ export function SneakyLynkBillingScreen() {
               className="flex items-center justify-between rounded-2xl p-4 bg-white/[0.04] border border-white/8 text-left active:scale-[0.99] disabled:opacity-60"
             >
               <span className="flex items-center gap-3">
-                <ExternalLink size={18} color={color.text} />
+                <ExternalLink size={18} color="#fff" />
                 <span>
                   <span className="block text-sm font-semibold">
                     Manage Subscription
@@ -367,9 +371,9 @@ export function SneakyLynkBillingScreen() {
             type="button"
             onClick={() => store ? showToast("info", "Store subscription", `Manage your subscription in ${store}.`) : canCheckoutStandalone ? setShowUpgradeModal(true) : router.push("/settings/membership")}
             className="flex items-center justify-center gap-2 rounded-2xl py-4"
-            style={{ backgroundColor: color.violet }}
+            style={{ backgroundColor: "#8A40CF" }}
           >
-            <Zap size={16} color={color.text} />
+            <Zap size={16} color="#fff" />
             <span className="text-sm font-bold text-white">
               {store ? `Manage in ${store}` : canCheckoutStandalone ? (isFree ? "Upgrade Plan" : "Change Plan") : "Manage Membership"}
             </span>
@@ -411,7 +415,7 @@ export function SneakyLynkBillingScreen() {
                 style={{
                   borderColor: highlight
                     ? `${ACCENT}55`
-                    : color.hairline,
+                    : "rgba(255,255,255,0.1)",
                   backgroundColor: highlight
                     ? `${ACCENT}10`
                     : "rgba(255,255,255,0.03)",
@@ -425,12 +429,12 @@ export function SneakyLynkBillingScreen() {
                   </span>
                 </div>
                 <ul className="mb-3 flex flex-col gap-1">
-                  {plan.features.map((f) => (
+                  {planSneakyBullets(plan.features, seatCap).map((f) => (
                     <li
                       key={f}
                       className="flex items-center gap-2 text-xs text-white/70"
                     >
-                      <Check size={13} color={semantic.success} aria-hidden="true" />
+                      <Check size={13} color="#22c55e" aria-hidden="true" />
                       {f}
                     </li>
                   ))}
@@ -443,9 +447,9 @@ export function SneakyLynkBillingScreen() {
                   className="w-full rounded-xl py-3 text-sm font-bold disabled:opacity-50"
                   style={{
                     backgroundColor: current
-                      ? color.surface2
-                      : color.violet,
-                    color: color.text,
+                      ? "rgba(255,255,255,0.08)"
+                      : "#8A40CF",
+                    color: "#fff",
                   }}
                 >
                   {current

@@ -35,7 +35,8 @@ import { useReportSheetStore } from "@dvnt/app/lib/stores/report-sheet-store";
 import { useProfileStore } from "@dvnt/app/lib/stores/profile-store";
 import { Skeleton } from "@dvnt/app/components/ui/skeleton";
 
-import { useCallback, memo, useState, useMemo, useEffect, useRef } from "react";
+import { useCallback, memo, useMemo, useEffect, useRef } from "react";
+import { useStore } from "zustand";
 import { useUser, useFollow } from "@dvnt/app/lib/hooks";
 import { useProfilePosts } from "@dvnt/app/lib/hooks/use-posts";
 import { useUserEvents } from "@dvnt/app/lib/hooks/use-events";
@@ -59,6 +60,7 @@ import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { TierBadge } from "@dvnt/app/components/membership/TierBadge";
 import { useBadgeTier } from "@dvnt/app/lib/subscription/use-badge-tier";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { userProfileStore } from "../../../stores/user-profile-store";
 import { color } from "@dvnt/app/lib/theme";
 
 const GRID_GAP = 2;
@@ -619,16 +621,24 @@ function UserProfileScreenComponent() {
     followMutate({ userId: followTargetId, action, username });
   }, [followMutate, followTargetId, isFollowing, requestPending, username]);
 
-  // State for message button loading
-  const [isCreatingConversation, setIsCreatingConversation] = useState(false);
-  const [menuVisible, setMenuVisible] = useState(false);
-  const [isAvatarViewerOpen, setIsAvatarViewerOpen] = useState(false);
-  // Seeded from `?tab=` so an event page can land straight on this host's
-  // events. Re-seeds when the param or the profile changes, because this screen
-  // is reused across pushes and would otherwise keep the previous tab.
-  const [activeTab, setActiveTab] = useState<"posts" | "events">(
-    tabParam === "events" ? "events" : "posts",
-  );
+  // State for message button loading, the menu, the avatar viewer and the
+  // active tab. The tab is seeded from `?tab=` so an event page can land
+  // straight on this host's events. Re-seeds when the param or the profile
+  // changes, because this screen is reused across pushes and would otherwise
+  // keep the previous tab.
+  const ui = userProfileStore.useCreate({
+    activeTab: tabParam === "events" ? "events" : "posts",
+  });
+  const isCreatingConversation = useStore(ui, (s) => s.isCreatingConversation);
+  const menuVisible = useStore(ui, (s) => s.menuVisible);
+  const isAvatarViewerOpen = useStore(ui, (s) => s.isAvatarViewerOpen);
+  const activeTab = useStore(ui, (s) => s.activeTab);
+  const {
+    setIsCreatingConversation,
+    setMenuVisible,
+    setIsAvatarViewerOpen,
+    setActiveTab,
+  } = ui.getState();
   useEffect(() => {
     setActiveTab(tabParam === "events" ? "events" : "posts");
   }, [tabParam, username]);

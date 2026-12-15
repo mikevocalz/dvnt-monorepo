@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useStore } from "zustand";
 import { sendRoomMessage } from "../rooms-api";
 import {
   createRoomReactionEvent,
   emitRoomReaction,
   ROOM_REACTIONS,
 } from "../motion/room-reactions";
+import { createFlagStore, useInstanceStore } from "./instance-stores";
 
 export function RoomReactionDock({
   code,
@@ -19,7 +20,9 @@ export function RoomReactionDock({
   userId: string;
   seatIndex?: number | null;
 }) {
-  const [failed, setFailed] = useState(false);
+  const failedStore = useInstanceStore(createFlagStore);
+  const failed = useStore(failedStore, (s) => s.value);
+  const setFailed = useStore(failedStore, (s) => s.setValue);
 
   return (
     <div

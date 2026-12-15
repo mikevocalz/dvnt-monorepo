@@ -1,12 +1,14 @@
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
-import { useState } from "react";
-import { Platform, View } from "react-native";
+import { useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { signIn } from "@dvnt/app/lib/auth-client";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
 import type { AppUser } from "@dvnt/app/lib/auth-client";
+import { createAppleButtonStore, type AppleButtonState } from "../stores/apple-button-store";
 
 interface AppleButtonProps {
   onSuccess: (user: AppUser) => void;
@@ -14,7 +16,10 @@ interface AppleButtonProps {
 }
 
 export function AppleButton({ onSuccess, onError }: AppleButtonProps) {
-  const [isLoading, setIsLoading] = useState(false);
+  const storeRef = useRef<StoreApi<AppleButtonState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createAppleButtonStore();
+  const isLoading = useStore(storeRef.current, (s) => s.isLoading);
+  const setIsLoading = useStore(storeRef.current, (s) => s.setIsLoading);
 
   if (Platform.OS !== "ios") return null;
 

@@ -34,7 +34,13 @@ import { parseCaptionHashtags } from "@dvnt/app/lib/posts/post-caption";
  * but renders a graceful "open on mobile" notice instead of the native picker.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import {
+  createPostTileCoverStore,
+  type PostTileCoverState,
+} from "./post-tile-cover-store";
 import { isVideoKind } from "@dvnt/app/lib/media/types";
 import { useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -111,7 +117,10 @@ function UnlockedPostTile({ post, big = false }: { post: Post; big?: boolean }) 
   const rawCover = coverFor(post);
   // A cover URL that 404s would show the browser's broken-image glyph — treat a
   // load failure as "no cover" and fall through to the video/placeholder path.
-  const [coverFailed, setCoverFailed] = useState(false);
+  const coverRef = useRef<StoreApi<PostTileCoverState> | null>(null);
+  if (coverRef.current === null) coverRef.current = createPostTileCoverStore();
+  const coverFailed = useStore(coverRef.current, (s) => s.coverFailed);
+  const markCoverFailed = useStore(coverRef.current, (s) => s.markCoverFailed);
   const cover = coverFailed ? "" : rawCover;
   // No still image? If the only media we have is a video, paint its first frame
   // via <video preload="metadata"> (#t=0.1 nudges the frame, not a black poster).
@@ -163,7 +172,7 @@ function UnlockedPostTile({ post, big = false }: { post: Post; big?: boolean }) 
           src={cover}
           alt={post.caption ?? ""}
           loading="lazy"
-          onError={() => setCoverFailed(true)}
+          onError={markCoverFailed}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
       ) : canFrameGrab ? (

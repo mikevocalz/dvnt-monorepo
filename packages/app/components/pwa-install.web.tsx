@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { usePathname } from "solito/navigation";
 import { Share, MoreVertical, MonitorDown, Smartphone } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
@@ -62,7 +63,8 @@ function Step({
 
 /** Platform-aware add-to-home-screen instructions. Reused by the popup and settings. */
 export function PwaInstallContent({ onDone }: { onDone?: () => void }) {
-  const [installed, setInstalled] = useState(false);
+  const store = useMemo(() => createStore<{ installed: boolean }>()(() => ({ installed: false })), []);
+  const installed = useStore(store, (s) => s.installed);
   const ios = isIOS();
 
   const nativeInstall = async () => {
@@ -70,7 +72,7 @@ export function PwaInstallContent({ onDone }: { onDone?: () => void }) {
     deferredPrompt.prompt();
     const choice = await deferredPrompt.userChoice.catch(() => null);
     if (choice?.outcome === "accepted") {
-      setInstalled(true);
+      store.setState({ installed: true });
       onDone?.();
     }
     deferredPrompt = null;
@@ -146,7 +148,8 @@ function isWorkingSurface(pathname: string): boolean {
 
 /** Auto popup — mount once inside the signed-in shell. */
 export function PwaInstallPrompt() {
-  const [open, setOpen] = useState(false);
+  const store = useMemo(() => createStore<{ open: boolean }>()(() => ({ open: false })), []);
+  const open = useStore(store, (s) => s.open);
   const pathname = usePathname() ?? "";
 
   useEffect(() => {
@@ -155,15 +158,15 @@ export function PwaInstallPrompt() {
     if (typeof localStorage === "undefined") return;
     if (localStorage.getItem(DISMISS_KEY)) return;
     // Small delay so it doesn't collide with the first paint.
-    const t = setTimeout(() => setOpen(true), 1500);
+    const t = setTimeout(() => store.setState({ open: true }), 1500);
     return () => clearTimeout(t);
-  }, [pathname]);
+  }, [pathname, store]);
 
   const dismiss = () => {
     try {
       localStorage.setItem(DISMISS_KEY, "1");
     } catch {}
-    setOpen(false);
+    store.setState({ open: false });
   };
 
   return (

@@ -1,3 +1,4 @@
+import { PostLink } from "@dvnt/app/components/post/post-link.web";
 import { useLeasedPost } from "@dvnt/app/lib/media/use-post-media-lease";
 import { SpicyFollowGate } from "@dvnt/app/components/feed/spicy-follow-gate";
 import { useSpicyPostLocked } from "@dvnt/app/components/feed/spicy-lock";
@@ -44,7 +45,7 @@ import {
   usePostDetailUIStore,
   useLikesSheet,
 } from "@dvnt/app/lib/stores/post-detail-ui-store";
-import { WebCommentComposer } from "@dvnt/app/features/comments/ui/comment-composer.web";
+import { WebCommentComposer } from "@dvnt/app/features/comments/comment-composer.web";
 import { ThreadedComment } from "@dvnt/app/features/comments";
 import { Lightbox } from "@dvnt/app/components/lightbox.web";
 import { Dialog, Drawer } from "@dvnt/ui";
@@ -310,6 +311,10 @@ function UnlockedPostDetailScreen() {
               </button>
             ) : null}
           </div>
+        ) : null}
+
+        {post.linkUrl && !post.isSpicyLocked ? (
+          <div className="px-4 pb-2"><PostLink value={post.linkUrl} /></div>
         ) : null}
 
         {/* Tagged people (Instagram-style tap-to-reveal). */}

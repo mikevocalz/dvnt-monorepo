@@ -1,6 +1,6 @@
 import { View, Text, Pressable } from "react-native";
 import { Radio } from "lucide-react-native";
-import { usePendingCohostInvites } from "@dvnt/app/lib/hooks/use-lynk-cohost-invites";
+import { usePendingCohostInvites } from "../hooks/use-lynk-cohost-invites";
 import { useCohostInviteActions } from "../hooks/useCohostInviteActions";
 import { color, semantic } from "../../../lib/theme/tokens";
 

@@ -37,11 +37,16 @@ import {
 } from "lucide-react";
 import { FormField } from "@dvnt/ui";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { useOrganizerSetupUIStore } from "@dvnt/app/lib/stores/organizer-setup-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 
 const REQ_LABELS: Record<string, string> = {
   "individual.address.city": "city",
@@ -174,9 +179,12 @@ export function OrganizerSetupScreen() {
   const setIsLoading = useOrganizerSetupUIStore((s) => s.setIsLoading);
   const setIsOnboarding = useOrganizerSetupUIStore((s) => s.setIsOnboarding);
   const setDisplayName = useOrganizerSetupUIStore((s) => s.setDisplayName);
+  useScreenVisit(useOrganizerSetupUIStore);
 
   const checkStatus = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     const result = await organizerApi.getStatus();
+    if (!onThisVisit()) return;
     setStatus(result);
     setIsLoading(false);
   }, [setStatus, setIsLoading]);
@@ -280,6 +288,7 @@ export function OrganizerSetupScreen() {
   // flow calls (start for fresh accounts, update/resume for restricted ones),
   // returning a Stripe-hosted URL we navigate to.
   const handleStartOnboarding = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     setIsOnboarding(true);
     try {
       const result = isRestricted
@@ -297,7 +306,7 @@ export function OrganizerSetupScreen() {
     } catch (err: any) {
       showToast("error", "Error", err?.message || "Failed to open Stripe");
     } finally {
-      setIsOnboarding(false);
+      if (onThisVisit()) setIsOnboarding(false);
     }
   }, [showToast, isRestricted, setIsOnboarding]);
 
@@ -529,12 +538,12 @@ export function OrganizerSetupScreen() {
               <InfoCard
                 icon={<DollarSign size={18} color={semantic.success} />}
                 title="Revenue"
-                description="Receive ticket sales minus a 5% + $1/ticket platform fee and Stripe's standard processing rate."
+                description={ORGANIZER_TICKET_FEES_HINT}
               />
               <InfoCard
                 icon={<Banknote size={18} color="#3B82F6" />}
                 title="Payouts"
-                description="Funds release 5 business days after the event ends, transferred to your linked bank."
+                description={`${ORGANIZER_PAYOUT_GUIDANCE} ${ORGANIZER_PAYOUT_HISTORY_HINT}`}
               />
               <InfoCard
                 icon={<Shield size={18} color={palette.violet} />}

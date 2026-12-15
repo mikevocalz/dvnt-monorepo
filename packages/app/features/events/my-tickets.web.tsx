@@ -31,7 +31,13 @@ import { ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
  * Pending with no code"; cancelling still needs the app.
  */
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import {
+  createPendingTransferCardStore,
+  type PendingTransferCardState,
+} from "./stores/pending-transfer-card-store";
 import { useScrollRestoration } from "@dvnt/app/lib/hooks/use-scroll-restoration.web";
 import { CardLink } from "@dvnt/app/components/ui/card-link.web";
 import { useRouter } from "solito/navigation";
@@ -268,7 +274,10 @@ function PendingTransferCard({
   transfer: any;
   onAction: () => void;
 }) {
-  const [isActing, setIsActing] = useState(false);
+  const storeRef = useRef<StoreApi<PendingTransferCardState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createPendingTransferCardStore();
+  const isActing = useStore(storeRef.current, (st) => st.isActing);
+  const setIsActing = useStore(storeRef.current, (st) => st.setIsActing);
   const router = useRouter();
   const eventTitle = transfer.tickets?.events?.title || "Event";
   const tierName = transfer.tickets?.ticket_types?.name || "Ticket";

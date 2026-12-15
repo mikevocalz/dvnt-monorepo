@@ -1,7 +1,7 @@
 /** Authenticated projection for feed, profile and direct post reads.
  * Never fall back to returning the service-role query without post-access.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
 const headers = {
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     const editorProjection = mode === "detail" && body.editor === true && userId !== null;
     let query = db.from("posts").select(
       `
-      id, author_id, visibility, content, post_kind, text_theme, created_at, is_nsfw, location,
+      id, author_id, visibility, content, link_url, post_kind, text_theme, created_at, is_nsfw, location,
       likes_count, comments_count,
       author:users!posts_author_id_users_id_fk(id, username, first_name, verified, avatar:avatar_id(url)),
       media:posts_media(${editorProjection ? "id, " : ""}type, url, _order, mime_type, live_photo_video_url, thumbnail),

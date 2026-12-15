@@ -3,7 +3,9 @@
  * Blocking modal shown when user is kicked or banned
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { View, Text, Pressable } from "react-native";
 import { UserX, Ban, X } from "lucide-react-native";
 import BottomSheet, {
@@ -13,6 +15,7 @@ import BottomSheet, {
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { c } from "./styles";
 import type { EjectPayload } from "../types";
+import { createBanDurationStore, type BanDurationState } from "../stores/ban-duration-store";
 import { semantic } from "@dvnt/app/lib/theme/tokens";
 
 const SHEET_BG = {
@@ -223,7 +226,10 @@ export function ConfirmBanModal({
   onCancel,
 }: ConfirmBanModalProps) {
   const sheetRef = useRef<BottomSheet>(null);
-  const [duration, setDuration] = useState<number | undefined>(undefined);
+  const durationStoreRef = useRef<StoreApi<BanDurationState> | null>(null);
+  if (durationStoreRef.current === null) durationStoreRef.current = createBanDurationStore();
+  const duration = useStore(durationStoreRef.current, (s) => s.duration);
+  const { setDuration } = durationStoreRef.current.getState();
 
   const durations = [
     { label: "Permanent", value: undefined },

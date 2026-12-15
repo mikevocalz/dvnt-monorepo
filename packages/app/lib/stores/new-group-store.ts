@@ -24,7 +24,7 @@ interface NewGroupState {
 
 /**
  * Tiny Zustand store backing the New Group screen — search query, group name,
- * and the selected-members set (Law: state is Zustand, never useState).
+ * and the selected-members set (Law: state is Zustand, never component state).
  * A caller can supply its own domain limit; group chats do not inherit the audio-call cap.
  */
 export const useNewGroupStore = create<NewGroupState>((set, get) => ({

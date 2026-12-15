@@ -1,7 +1,8 @@
 "use client";
 import { useHandoffUploadLease } from "@dvnt/app/lib/media/use-handoff-upload-lease";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import { ArrowDown, ArrowUp, ImageIcon, ImagePlus, Trash2 } from "lucide-react";
 import type { MediaAsset } from "../../lib/hooks/use-media-picker";
 import { videoLimitsLabel } from "../../lib/media/video-pick-policy";
@@ -16,6 +17,8 @@ import {
   separateBrowserMedia,
   type BrowserPairedMedia,
 } from "./browser-media-intake";
+import { useBrowserMediaPickerStore } from "./stores/browser-media-picker-store";
+import { createStillPreviewStore, type StillPreviewState } from "./stores/still-preview-store";
 
 interface Props {
   selectedMedia: readonly MediaAsset[];
@@ -37,9 +40,12 @@ const isHeic = (mime?: string) => mime === "image/heic" || mime === "image/heif"
  * HEIC bytes are what upload; this only affects the card.
  */
 function useStillPreview(src: string, mime?: string): { url: string | null; failed: boolean; onError: () => void } {
-  const [decoded, setDecoded] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [needsDecode, setNeedsDecode] = useState(false);
+  const store = useRef<StoreApi<StillPreviewState> | null>(null);
+  if (store.current === null) store.current = createStillPreviewStore();
+  const decoded = useStore(store.current, (s) => s.decoded);
+  const failed = useStore(store.current, (s) => s.failed);
+  const needsDecode = useStore(store.current, (s) => s.needsDecode);
+  const { setDecoded, setFailed, setNeedsDecode } = store.current.getState();
   useEffect(() => {
     if (!needsDecode) return;
     let cancelled = false, url: string | null = null;
@@ -98,8 +104,10 @@ function MediaPreview({media,index,name}:{media:MediaAsset;index:number;name:str
 export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beginUpdate, onPendingChange, columns = 2 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const version = useRef(0);
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const pending = useBrowserMediaPickerStore((s) => s.pending);
+  const error = useBrowserMediaPickerStore((s) => s.error);
+  const { setPending, setError } = useBrowserMediaPickerStore.getState();
+  useEffect(() => () => useBrowserMediaPickerStore.getState().reset(), []);
   const changePending = (label: string | null) => {
     onPendingChange(label !== null);
     setPending(label);
@@ -213,7 +221,7 @@ export function BrowserMediaPicker({ selectedMedia, draftIdentity, disabled, beg
       aria-describedby="browser-media-help" aria-busy={pending !== null} className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3.5 font-semibold text-white disabled:opacity-40">
       <ImagePlus size={20} />Add Photos or Videos
     </button>
-    <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")}. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
+    <p className="mt-2 text-xs text-white/45">{videoLimitsLabel("post-video")} per upload. Larger videos can be prepared on supported browsers. Up to {MAX_BROWSER_POST_MEDIA} items per post.</p>
     <p id="browser-media-help" className="mt-2 text-xs leading-5 text-white/60">
       {onIOS
         ? "On iPhone and iPad, browsers receive only the still of a Live Photo, so it posts as a photo."

@@ -27,9 +27,12 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createStripePlanPickerStore, type StripePlanPickerState } from "../stores/stripe-plan-picker-store";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Animated, { FadeIn, FadeInUp, FadeOut } from "react-native-reanimated";
 import {
   Zap,
@@ -59,11 +62,14 @@ import {
   PLANS,
   PLAN_RANK,
   LYNK_PLANS,
+  lynkPeopleLabel,
   lynkPlanByLegacyId,
+  planSneakyBullets,
   isSubscriptionActive,
   planKeyFromRCProductId,
   type PlanKey,
 } from "@dvnt/app/lib/subscription";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import type {
   SneakyBilling,
   RCPackageLike,
@@ -154,6 +160,7 @@ function NativeSneakySubscriptionModal({
   const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { entitlements, records, isLoading, isError, refetch } = useEntitlements();
+  const seatCap = useLynkRoomSeatCap();
   const currentKey = entitlements.planKey;
 
   const purchasingPlanKey = useSneakyPurchaseStore((s) => s.purchasingPlanKey);
@@ -607,7 +614,7 @@ function NativeSneakySubscriptionModal({
                 </View>
 
                 <View className="gap-1">
-                  {p.features.map((f) => (
+                  {planSneakyBullets(p.features, seatCap).map((f) => (
                     <View key={f} className="flex-row items-center gap-2">
                       <Check size={12} color={semantic.success} />
                       <Text className="text-xs text-muted-foreground">{f}</Text>
@@ -726,13 +733,17 @@ function StripeSubscriptionModal({
 
   const authUser = useAuthStore((s) => s.user);
   const { entitlements, records, isLoading, isError, refetch } = useEntitlements();
-  const { canCheckoutStandalone } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { canCheckoutStandalone } = billingSummary(records);
   const canSell = !isLoading && !isError && canCheckoutStandalone;
   const showToast = useUIStore((s) => s.showToast);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [loadingPlanId, setLoadingPlanId] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<string>("host_25");
+  const pickerStoreRef = useRef<StoreApi<StripePlanPickerState> | null>(null);
+  if (pickerStoreRef.current === null) pickerStoreRef.current = createStripePlanPickerStore();
+  const loadingPlanId = useStore(pickerStoreRef.current, (s) => s.loadingPlanId);
+  const selectedPlan = useStore(pickerStoreRef.current, (s) => s.selectedPlan);
+  const { setLoadingPlanId, setSelectedPlan } = pickerStoreRef.current.getState();
   const isChangingPaidPlan =
     currentPlan === "host_25" || currentPlan === "host_50";
 
@@ -746,7 +757,7 @@ function StripeSubscriptionModal({
       return;
     }
     setSelectedPlan("host_25");
-  }, [currentPlan]);
+  }, [currentPlan, setSelectedPlan]);
 
   // Closing ends the attempt, so reopening and choosing again is a new
   // request rather than a replay of the last one.
@@ -858,7 +869,7 @@ function StripeSubscriptionModal({
         setLoadingPlanId(null);
       }
     },
-    [authUser, onClose, onSubscribed, showToast, canSell, refetch],
+    [authUser, onClose, onSubscribed, showToast, canSell, refetch, setLoadingPlanId],
   );
 
   if (!visible) return null;
@@ -950,7 +961,7 @@ function StripeSubscriptionModal({
                 onPress={() => !isCurrentPlan && !isFree && setSelectedPlan(plan.legacyId)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected, disabled: isCurrentPlan || isFree }}
-                accessibilityLabel={`${plan.name}, ${plan.priceLabel}, ${plan.peopleLabel}, ${plan.durationLabel}${isCurrentPlan ? ", current plan" : ""}`}
+                accessibilityLabel={`${plan.name}, ${plan.priceLabel}, ${seatCap !== undefined ? `${lynkPeopleLabel(seatCap)}, ` : ""}${plan.durationLabel}${isCurrentPlan ? ", current plan" : ""}`}
                 className="rounded-2xl p-4"
                 style={{
                   backgroundColor:
@@ -1018,7 +1029,7 @@ function StripeSubscriptionModal({
                 </View>
 
                 <View className="gap-1">
-                  {plan.features.map((f) => (
+                  {planSneakyBullets(plan.features, seatCap).map((f) => (
                     <View key={f} className="flex-row items-center gap-2">
                       <Check size={12} color={semantic.success} />
                       <Text className="text-xs text-muted-foreground">{f}</Text>

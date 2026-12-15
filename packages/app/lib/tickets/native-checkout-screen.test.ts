@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { URL } from "node:url";
 import { completeNativeTicketCheckout } from "./native-checkout-outcome.ts";
+import { createCountdownStore } from "../../features/events/stores/countdown-store.ts";
 import { color as palette, semantic } from "../theme/tokens.ts";
 import { smallSpinnerSize } from "../../components/spinner-size.ts";
 import { SPINNER_AS_INDICATOR } from "../../features/events/ui/spinner-layout.ts";
@@ -312,7 +313,11 @@ test("actual native CTA replaces buying with read-only recovery, including exist
       exports: {},
       useSafeAreaInsets: () => ({ bottom: 0 }),
       useSharedValue: () => ({ value: 0 }),
-      useState: () => [null, () => {}],
+      // The CTA's sale countdown is a real per-instance store; outside a React
+      // render the ref and selector hooks read it directly.
+      useRef: () => ({ current: null }),
+      useStore: (store: any, selector: (state: any) => unknown) => selector(store.getState()),
+      createCountdownStore,
       useEffect: () => {},
       useAnimatedStyle: () => ({}),
       styles: new Proxy({}, { get: (_, name) => name }),

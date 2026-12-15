@@ -31,6 +31,8 @@ export interface SneakyUser {
 }
 
 export interface SneakyRoom extends DiscoveryProof, DiscoveryEventFields {
+  /** The host's "Use this view for everyone" ("stage" | "speaker" | "grid"), when the server sends one. */
+  hostDefaultView?: string | null;
   mediaTransport?: LynkMediaTransport;
   id: string;
   createdBy: string;
@@ -88,7 +90,8 @@ export interface RoomEvent {
   createdAt: string;
 }
 
-export type LynkMediaTransport = "moq" | "fishjam-webrtc";
+/** Every Lynk runs on the Fishjam conference (docs/adr/005). */
+export type LynkMediaTransport = "fishjam-webrtc";
 
 export interface JoinRoomResponse {
   room: {

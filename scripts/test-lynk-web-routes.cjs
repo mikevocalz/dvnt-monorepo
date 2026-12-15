@@ -41,6 +41,10 @@ function request(raw, cookie=false) {
   // fails before middleware can conceal it.
   const shared = redirects.find(r=>r.source==='/sneaky-lynk/:path*');
   const short = redirects.find(r=>r.source==='/sl/:id');
+  // The removed Lynk Live route's URLs open the same Lynk in the room route.
+  for (const source of ['/lynk/:id','/feed/lynk/:id']) {
+    assert.equal(redirects.find(r=>r.source===source)?.destination,'/feed/sneaky-lynk/room/:id',source);
+  }
   assert.equal(shared?.destination,'/feed/sneaky-lynk/:path*');
   assert.equal(short?.destination,'/feed/sneaky-lynk/room/:id');
   const nextRedirect = raw => {

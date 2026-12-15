@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 import { useIsFocused } from "@react-navigation/native";
 import { View, Text } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -13,6 +14,7 @@ import { Check, Mail, AlertCircle } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { verifyEmailStore } from "../../stores/verify-email-store";
 import { Main } from "@dvnt/app/components/ui/html";
 
 /**
@@ -26,9 +28,9 @@ import { Main } from "@dvnt/app/components/ui/html";
  * Better Auth handles the token exchange via the callbackURL automatically.
  */
 export default function VerifyEmailScreen() {
-  const [status, setStatus] = useState<
-    "checking" | "success" | "error" | "waiting"
-  >("checking");
+  const ui = verifyEmailStore.useCreate();
+  const status = useStore(ui, (s) => s.status);
+  const { setStatus } = ui.getState();
   const { colors } = useColorScheme();
   const showToast = useUIStore((s) => s.showToast);
   const params = useGlobalSearchParams<{ token?: string }>();

@@ -11,13 +11,13 @@
  * anonymous. Responses carry author_handle and never author_id.
  *
  * Posting needs an active membership row in an open room and no active ban.
- * Deleting needs to be the author, or a room moderator per
- * can_user_moderate_room (the same check video_kick_user and video_ban_user
- * use). Banning an author goes through video_ban_user with the message's
+ * Deleting needs to be the author (not kicked or banned from the room), or a
+ * room moderator per can_user_moderate_room (the same check video_kick_user
+ * and video_ban_user use). Banning an author goes through video_ban_user with the message's
  * author_handle, which it resolves inside the room.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import {
@@ -108,14 +108,29 @@ Deno.serve(async (req) => {
       if (!comment) return errorResponse("not_found", "Message not found");
 
       let canModerate = false;
+      let authorRemoved = false;
       if (comment.author_id !== actorId) {
         const { data } = await supabase.rpc("can_user_moderate_room", {
           p_user_id: actorId,
           p_room_id: room.id,
         });
         canModerate = data === true;
+      } else {
+        const [{ data: member, error: memberError }, { data: isBanned, error: banError }] = await Promise.all([
+          supabase
+            .from("video_room_members")
+            .select("status")
+            .eq("room_id", room.id)
+            .eq("user_id", actorId)
+            .maybeSingle(),
+          supabase.rpc("is_user_banned_from_room", { p_user_id: actorId, p_room_id: room.id }),
+        ]);
+        if (memberError || banError) {
+          return errorResponse("internal_error", "Could not delete the message");
+        }
+        authorRemoved = member?.status === "kicked" || member?.status === "banned" || isBanned === true;
       }
-      if (!mayDeleteComment({ actorId, authorId: comment.author_id, canModerate })) {
+      if (!mayDeleteComment({ actorId, authorId: comment.author_id, canModerate, authorRemoved })) {
         return errorResponse("forbidden", "You cannot delete this message");
       }
 

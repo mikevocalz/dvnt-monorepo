@@ -26,9 +26,11 @@ import {
   type CloseFriend,
 } from "@dvnt/app/lib/hooks/use-close-friends";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
-import { useState, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import { useDebouncedCallback } from "@dvnt/app/lib/hooks/use-debounce";
 import * as Haptics from "expo-haptics";
+import { closeFriendsStore } from "../../stores/close-friends-store";
 import { color } from "@dvnt/app/lib/theme";
 
 const CF_ACCENT = color.signal;
@@ -42,8 +44,10 @@ function ManageCloseFriendsScreenContent() {
   const { data: closeFriendIdSet } = useCloseFriendIds();
   const toggleMutation = useToggleCloseFriend();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const ui = closeFriendsStore.useCreate();
+  const searchQuery = useStore(ui, (s) => s.searchQuery);
+  const debouncedQuery = useStore(ui, (s) => s.debouncedQuery);
+  const { setSearchQuery, setDebouncedQuery } = ui.getState();
 
   const debouncedSearch = useDebouncedCallback((q: string) => {
     setDebouncedQuery(q);

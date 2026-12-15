@@ -58,7 +58,7 @@ function extractFunction(file, name) {
         const clearTimeout=handle=>{if(handle.driver)handle.driver.timers.delete(handle.id);else globalThis.clearTimeout(handle.native);};
       `+fs.readFileSync(file,'utf8')}));
       build.onResolve({ filter: /^(react(?:\/.*)?|react-dom(?:\/.*)?|zustand(?:\/.*)?|@tanstack\/react-query)$/ }, ({path:name}) => ({path:resolve(name),external:!browserMode && name !== '@tanstack/react-query'}));
-      build.onResolve({ filter: /^(react-native|solito\/navigation|lucide-react|@dvnt\/ui|@dvnt\/app\/lib\/stores\/(?:ui-store|auth-store)|@dvnt\/app\/lib\/subscription\/use-entitlements|@dvnt\/app\/lib\/hooks\/use-verified-gate|@dvnt\/app\/lib\/api\/users|@dvnt\/app\/lib\/auth\/identity)$/ }, ({path:name}) => browserMode && name==='lucide-react' ? ({path:resolve(name)}) : ({path:name,namespace:'fixture'}));
+      build.onResolve({ filter: /^(react-native|solito\/navigation|lucide-react|@dvnt\/ui|@dvnt\/app\/lib\/stores\/(?:ui-store|auth-store)|@dvnt\/app\/lib\/subscription\/use-entitlements|@dvnt\/app\/lib\/hooks\/use-verified-gate|@dvnt\/app\/lib\/api\/users|@dvnt\/app\/lib\/api\/lynk-seat-cap|@dvnt\/app\/lib\/auth\/identity)$/ }, ({path:name}) => browserMode && name==='lucide-react' ? ({path:resolve(name)}) : ({path:name,namespace:'fixture'}));
       build.onResolve({ filter: /(?:api\/supabase|stores\/lynk-history-store)$/ }, ({path:name}) => ({path:name,namespace:'fixture'}));
       build.onResolve({ filter: /^@dvnt\/app\// }, ({path:name}) => ({path:path.join(ROOT,'packages/app',name.slice('@dvnt/app/'.length)+'.ts')}));
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({path:name}) => {
@@ -69,7 +69,8 @@ function extractFunction(file, name) {
         else if (name==='solito/navigation') contents=`export const useRouter=()=>({push:target=>globalThis.__lynkCreateFixture.navigations.push(target),back:()=>{}});`;
         else if (name.endsWith('auth-store')) contents=`import {create} from 'zustand';export const useAuthStore=create((set)=>({user:{id:'me',authId:'auth-me',username:'owner'},updateUser:updates=>set(state=>({user:{...state.user,...updates}}))}));`;
         else if (name.endsWith('ui-store')) contents=`export const useUIStore=selector=>selector({showToast:(...args)=>globalThis.__lynkCreateFixture.toasts.push(args)});`;
-        else if (name.endsWith('use-entitlements')) contents=`export const useEntitlements=()=>({entitlements:{planKey:'free',maxParticipants:5,sessionMinutes:15,monthlyHostSessions:3},isLoading:false,isError:globalThis.__lynkCreateFixture.membershipError,refetch:()=>globalThis.__lynkCreateFixture.membershipRetries++});`;
+        else if (name.endsWith('use-entitlements')) contents=`export const useEntitlements=()=>({entitlements:{planKey:'free',sessionMinutes:15,monthlyHostSessions:3},isLoading:false,isError:globalThis.__lynkCreateFixture.membershipError,refetch:()=>globalThis.__lynkCreateFixture.membershipRetries++});`;
+        else if (name.endsWith('api/lynk-seat-cap')) contents=`export const useLynkRoomSeatCap=()=>50;`;
         else if (name.endsWith('use-verified-gate')) contents=`export const useVerifiedGate=()=>((_,fn)=>{const f=globalThis.__lynkCreateFixture;if(f.pauseVerification)f.acceptVerification=fn;else fn();});`;
         else if (name.endsWith('lynk-history-store')) contents=`import {create} from 'zustand';export const useLynkHistoryStore=create(()=>({rooms:[],addRoom:room=>globalThis.__lynkCreateFixture.history.push(room)}));globalThis.__historyFixture=useLynkHistoryStore;`;
         else if (name.endsWith('auth/identity')) contents=`export const getCurrentUserRow=()=>{const f=globalThis.__lynkCreateFixture;f.identityCalls=(f.identityCalls||0)+1;return new Promise(resolve=>{f.finishIdentity=resolve;});};`;

@@ -13,7 +13,9 @@ import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/
  * - See check-in status
  */
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useEffect, useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import { eventOrganizerStore, type Ticket } from "../../../../stores/event-organizer-store";
 import { useFocusEffect } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import {
@@ -56,32 +58,32 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-store";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 
-interface Ticket {
-  category?: string | null;
-  id: string;
-  user?: {
-    username?: string;
-    name?: string;
-    avatar?: string;
-  };
-  status: "active" | "scanned" | "refunded" | "void" | "transfer_pending" | "valid" | "checked_in" | "revoked";
-  checked_in_at?: string | null;
-  checkedInAt?: string;
-  createdAt: string;
-}
-
 function EventOrganizerScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors } = useColorScheme();
   const showToast = useUIStore((s) => s.showToast);
   const duplicateLock = useRef(false);
-  const [eventTickets, setEventTickets] = useState<Ticket[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [loadedEventId, setLoadedEventId] = useState("");
+  const ui = eventOrganizerStore.useCreate();
+  const eventTickets = useStore(ui, (s) => s.eventTickets);
+  const isLoading = useStore(ui, (s) => s.isLoading);
+  const loadError = useStore(ui, (s) => s.loadError);
+  const loadedEventId = useStore(ui, (s) => s.loadedEventId);
+  const isRefreshing = useStore(ui, (s) => s.isRefreshing);
+  const isDownloading = useStore(ui, (s) => s.isDownloading);
+  const isSyncing = useStore(ui, (s) => s.isSyncing);
+  const refundingTicketId = useStore(ui, (s) => s.refundingTicketId);
+  const {
+    setEventTickets,
+    setIsLoading,
+    setLoadError,
+    setLoadedEventId,
+    setIsRefreshing,
+    setIsDownloading,
+    setIsSyncing,
+    setRefundingTicketId,
+  } = ui.getState();
   const requestSequence = useRef(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   // Dashboard now defers to the dedicated full-screen scanner route
   // so we don't ship two different scanner UIs for the same job.
 
@@ -135,8 +137,6 @@ function EventOrganizerScreenContent() {
     (s) => s.eventId === eventId,
   );
   const lastDownloaded = offlineStore.lastDownloaded[eventId];
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
 
   const handleDownloadForOffline = useCallback(async () => {
     setIsDownloading(true);
@@ -237,9 +237,6 @@ function EventOrganizerScreenContent() {
   };
 
   // ── Refund a ticket (host-initiated) ──
-  const [refundingTicketId, setRefundingTicketId] = useState<string | null>(
-    null,
-  );
   const handleRefundTicket = useCallback(
     async (ticketId: string, buyerName: string) => {
       if (!isOwner) return;

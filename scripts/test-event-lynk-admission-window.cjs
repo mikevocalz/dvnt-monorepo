@@ -138,3 +138,125 @@ test('event host/cohost acceptance keeps capacity, bans, stable anonymous identi
     }
   } finally { await h.db.close(); }
 });
+
+test('paid Lynk ticket records, scan, refund/rejoin, and host waiting', async () => {
+  const h = await fixture();
+  try {
+    await h.db.exec('ALTER TABLE events ADD COLUMN ticketing_enabled BOOLEAN DEFAULT true, ADD COLUMN visibility text DEFAULT \'public\'; CREATE TABLE tickets(id serial, event_id int, user_id text, status text, category text); CREATE TABLE event_co_organizers (id serial,event_id int,user_id text,accepted boolean); CREATE TABLE event_invites(id serial,event_id int,invited_user_id text,status text);');
+    const row=await h.add({ends_at:null}, {}, 'scheduled');
+    const room={...row.room, uuid:row.uuid, room_kind:'lynk'};
+    const db={from(table){
+      const filters=[];
+      const q={select(){return q},eq(k,v){filters.push([k,'=',v]);return q},in(k,v){filters.push([k,'= ANY',v]);return q},limit(n){q.n=n;return q},maybeSingle(){q.single=true;return q},then(resolve,reject){
+        const expr=filters.map(([k,op],i)=> k+' '+op+(op.includes('ANY')?'($'+(i+1)+')':' $'+(i+1))).join(' AND ');
+        return h.db.query('SELECT * FROM '+table+(expr?' WHERE '+expr:'')+(q.n?' LIMIT '+q.n:''),filters.map(f=>f[2]))
+         .then(r=>({data:q.single?r.rows[0]??null:r.rows,error:null})).then(resolve,reject);
+      }};return q;
+    }};
+    const verify=user=>policy.exports.resolveEventRoomAccess(db,room,user);
+    const denied=async (user, reason)=>{const result=await verify(user);assert.equal(result.ok,false, user);assert.equal(result.detail.reason,reason,user)};
+    const update=async(status)=>h.db.query('UPDATE tickets SET status=$1 WHERE user_id=\'guest\'',[status]);
+    await h.db.query("INSERT INTO tickets(event_id,user_id,status,category) VALUES ($1,'guest','active','admission'),($1,'add-on','active','add_on')",[row.event.id]);
+    await h.db.query("INSERT INTO event_invites(event_id,invited_user_id,status) VALUES ($1,'invite-only','accepted')",[row.event.id]);
+    await h.db.query("INSERT INTO event_co_organizers(event_id,user_id,accepted) VALUES ($1,'cohost',true)",[row.event.id]);
+    await denied('guest','waiting_for_host');
+    assert.equal((await verify('host')).ok,true);
+    assert.equal((await verify('cohost')).ok,true);
+    await h.db.exec("UPDATE event_lynk_lifecycle SET state='live'");
+    assert.equal((await verify('guest')).ok,true);
+    const initial=await h.admit(row.id,'guest',true);
+    assert.equal(initial.ok,true);
+    assert.equal(initial.memberRole,'participant');
+    await update('scanned');
+    assert.equal((await verify('guest')).ok,true);
+    const again=await h.admit(row.id,'guest',false);
+    assert.equal(again.ok,true);
+    assert.equal(again.current,1);
+    assert.equal(again.anonLabel,initial.anonLabel);
+    for(const state of ['refunded','cancelled','transferred','pending']){
+      await update(state);
+      await denied('guest','event_ticket_required');
+    }
+    await denied('invite-only','event_ticket_required');
+    await denied('add-on','event_ticket_required');
+    await denied('shared-link','event_ticket_required');
+    await update('active');
+    await h.db.exec("UPDATE event_lynk_lifecycle SET state='ended'");
+    await denied('guest','room_ended');
+    assert.equal((await h.admit(row.id,'guest')).ok,false);
+  } finally { await h.db.close(); }
+});
+
+test('RTC token leases follow event admission at claim, bind and commit, without widening room roles', async () => {
+  const h = await fixture();
+  try {
+    await h.db.exec(`
+      ALTER TABLE video_rooms ADD COLUMN has_video boolean DEFAULT true, ADD COLUMN is_public boolean DEFAULT false,
+        ADD COLUMN app_only boolean DEFAULT false, ADD COLUMN fishjam_room_id text;
+
+      -- Minimal dependencies for the earlier RTC migration's roster creation.
+      -- The tests below do not exercise these fixture-only roster shims.
+      CREATE SCHEMA auth;
+      CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;
+      CREATE FUNCTION public.viewer_in_lynk_room(integer) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+      CREATE FUNCTION public.viewer_hosts_lynk_room(integer) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+      CREATE FUNCTION public.lynk_room_roster(integer,integer) RETURNS integer LANGUAGE sql AS $$ SELECT 0 $$;
+      CREATE FUNCTION public.is_user_banned_from_room(p_user_id text,p_room_id integer)
+      RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM video_room_bans WHERE room_id=p_room_id AND user_id=p_user_id) $$;
+    `);
+    for (const name of ["20261208211832_lynk_rtc_conference.sql","20261209033441_lynk_rtc_public_web.sql","20261209035723_lynk_rtc_provider_id_width.sql","20261210032816_lynk_rtc_every_room.sql"]) await h.db.exec(migration(name));
+    await h.db.exec(migration('20261210200943_lynk_rtc_event_publisher_window.sql'));
+    const addRTC = async ({ linked, isPublic=false, expires=h.at(-2), eventEnd=h.at(2), hasVideo=true }) => {
+      const created = linked ? h.at(-48) : h.at(-4);
+      const { rows: [r] } = await h.db.query("INSERT INTO video_rooms(created_at,ends_at,is_public,has_video,media_transport) VALUES($1,$2,$3,$4,'fishjam-webrtc') RETURNING id,uuid", [created,expires,isPublic,hasVideo]);
+      if (linked) {
+        const { rows: [e] }=await h.db.query("INSERT INTO events(lynk_room_id,host_id,start_date,end_date) VALUES($1,'host',$2,$3) RETURNING id", [r.uuid,h.at(-1/60),eventEnd]);
+        r.eventId = e.id;
+        await h.db.query("INSERT INTO event_lynk_lifecycle VALUES($1,'live')", [r.eventId]);
+      }
+      return r;
+    };
+    const claim = async (r,user) => (await h.db.query("SELECT claim_lynk_rtc_media($1,$2,gen_random_uuid()) AS result",[r.uuid,user])).rows[0].result;
+    const bind = async (r,user) => (await h.db.query("SELECT bind_lynk_rtc_room($1,$2,(SELECT lease_id FROM lynk_rtc_media_leases WHERE room_id=$3),'provider-room') AS ok",[r.uuid,user,r.id])).rows[0].ok;
+    const commit = async (r,user) => (await h.db.query("SELECT commit_lynk_rtc_peer($1,$2,(SELECT lease_id FROM lynk_rtc_media_leases WHERE room_id=$3),'provider-room','provider-peer') AS role",[r.uuid,user,r.id])).rows[0].role;
+    const testRole = (r,user,role) => h.db.query("UPDATE video_room_members SET role=$1 WHERE room_id=$2 AND user_id=$3",[role,r.id,user]);
+    // A room linked before the event originally expired five minutes after
+    // creation. At its scheduled start atomic admission correctly opens it.
+    for (const isPublic of [false,true]) {
+      const event = await addRTC({linked:true,isPublic,expires:h.at(-48+5/60)});
+      assert.equal((await h.admit(event.id,'ticket-holder',true)).ok,true);
+      const lease = await claim(event,'ticket-holder');
+      assert.equal(lease.ok,true,`publisher claim must match admission for linked room (public=${isPublic})`);
+      assert.equal(await bind(event,'ticket-holder'),true);
+      assert.equal(await commit(event,'ticket-holder'),'participant');
+      await h.db.query("UPDATE event_lynk_lifecycle SET state='ended' WHERE event_id=$1",[event.eventId]);
+      assert.equal(await commit(event,'ticket-holder'),null,'terminal lifecycle rechecked at commit');
+      assert.equal((await h.admit(event.id,'ticket-holder')).ok,false);
+    }
+    const ended = await addRTC({linked:true, expires:null});
+    await h.admit(ended.id,'host');
+    await testRole(ended,'host','host');
+    assert.equal((await claim(ended,'host')).ok,true);
+    await h.db.query("UPDATE event_lynk_lifecycle SET state='cancelled' WHERE event_id=$1",[ended.eventId]);
+    assert.equal(await bind(ended,'host'),false,'terminal event also rechecked before binding provider room');
+    for (const [role, allowed] of [['host',true],['co-host',true],['speaker',true],['participant',true],['listener',false]]) {
+      const ordinary = await addRTC({linked:false, isPublic:role!=='host', expires:h.at(1),hasVideo:role!=='speaker'});
+      await h.admit(ordinary.id,'member');
+      await testRole(ordinary,'member',role);
+      assert.equal((await claim(ordinary,'stranger')).ok,false,'publisher requires the same active admitted member');
+      assert.equal((await claim(ordinary,'member')).ok,allowed,role);
+    }
+    const expired = await addRTC({linked:false, expires:h.at(1)});
+    await h.admit(expired.id,'member');
+    await h.db.query("UPDATE video_rooms SET ends_at=$1 WHERE id=$2",[h.at(-1),expired.id]);
+    assert.equal((await claim(expired,'member')).ok,false,'expired ordinary room stays closed');
+    const banned = await addRTC({linked:true,expires:null});
+    await h.admit(banned.id,'member');
+    await h.db.query("INSERT INTO video_room_bans(room_id,user_id) VALUES($1,'member')",[banned.id]);
+    assert.equal((await claim(banned,'member')).ok,false,'bans retain precedence');
+    for (const signature of ['lynk_admission_window_open(integer)','lock_lynk_rtc_publisher(uuid,text)','claim_lynk_rtc_media(uuid,text,uuid)','bind_lynk_rtc_room(uuid,text,uuid,text)','commit_lynk_rtc_peer(uuid,text,uuid,text,text)']) {
+      const p = (await h.db.query("SELECT has_function_privilege('anon',$1,'execute') AS anon, has_function_privilege('authenticated',$1,'execute') AS authenticated, has_function_privilege('service_role',$1,'execute') AS service", [signature])).rows[0];
+      assert.deepEqual(p,{anon:false,authenticated:false,service:true},signature);
+    }
+  } finally { await h.db.close(); }
+});

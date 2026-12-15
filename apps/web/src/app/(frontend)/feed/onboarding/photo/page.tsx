@@ -2,7 +2,8 @@
 
 import { consumeReviewReturn } from "@dvnt/app/lib/auth/review-return";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, ImagePlus, LoaderCircle } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -21,9 +22,21 @@ export default function NewMemberPhotoPage() {
   currentUserId.current = user?.id;
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(
+    () =>
+      createStore<{ preview: string | null; submitting: boolean; error: string | null }>()(() => ({
+        preview: null,
+        submitting: false,
+        error: null,
+      })),
+    [],
+  );
+  const preview = useStore(store, (s) => s.preview);
+  const submitting = useStore(store, (s) => s.submitting);
+  const error = useStore(store, (s) => s.error);
+  const setPreview = (next: string | null) => store.setState({ preview: next });
+  const setSubmitting = (next: boolean) => store.setState({ submitting: next });
+  const setError = (next: string | null) => store.setState({ error: next });
   const { uploadSingle } = useMediaUpload({ folder: "avatars", userId: user?.id });
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -98,7 +111,7 @@ export default function NewMemberPhotoPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FF5BFC]/30 bg-[#FF5BFC]/12">
             <Camera className="text-[#FF5BFC]" size={27} aria-hidden="true"/>
           </div>
-          <h1 className="text-4xl font-black leading-tight tracking-tight">First, show us who's here.</h1>
+          <h1 className="text-4xl font-black leading-tight tracking-tight">First, show us who&apos;s here.</h1>
           <p className="text-base leading-7 text-white/70">
             Every DVNT member needs a profile image. Add an image for your account before you create your first post and enter the rest of the community.
           </p>
@@ -119,7 +132,7 @@ export default function NewMemberPhotoPage() {
             <><CheckCircle2 size={19}/> Save photo &amp; create first post</>}
         </button>
         <p className="text-center text-xs text-white/45">
-          Your progress is saved to your DVNT account. If you leave and return, you'll resume where you stopped.
+          Your progress is saved to your DVNT account. If you leave and return, you&apos;ll resume where you stopped.
         </p>
       </div>
     </main>

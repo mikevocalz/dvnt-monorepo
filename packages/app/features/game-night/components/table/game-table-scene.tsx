@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { create } from "zustand";
 import {
   Platform,
   Pressable,
@@ -61,17 +62,21 @@ function getFontProvider() {
   return fontProviderPromise;
 }
 
+// The provider is one module-wide value, so every Label reads it from one
+// store: once it resolves, later Labels render with it on their first frame.
+const useFontProviderStore = create<{ provider: SkTypefaceFontProvider | null }>(
+  () => ({ provider: null }),
+);
+
 function useFontProvider() {
-  const [provider, setProvider] = useState<SkTypefaceFontProvider | null>(null);
+  const provider = useFontProviderStore((s) => s.provider);
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    let alive = true;
     void getFontProvider().then((v) => {
-      if (alive) setProvider(v);
+      if (useFontProviderStore.getState().provider !== v) {
+        useFontProviderStore.setState({ provider: v });
+      }
     });
-    return () => {
-      alive = false;
-    };
   }, []);
   return provider;
 }

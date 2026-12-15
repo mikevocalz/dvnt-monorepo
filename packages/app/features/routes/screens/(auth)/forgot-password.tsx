@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useStore } from "zustand";
 import { View, Text, Pressable, Linking } from "react-native";
 import { toast } from "@dvnt/app/lib/toast";
 import { useForm } from "@tanstack/react-form";
@@ -15,14 +16,17 @@ import {
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { requestPasswordReset } from "@dvnt/app/lib/auth-client";
 import { AppTrace, getErrorMessage } from "@dvnt/app/lib/diagnostics/app-trace";
+import { forgotPasswordStore } from "../../stores/forgot-password-store";
 import { Main } from "@dvnt/app/components/ui/html";
 
 const SUPPORT_EMAIL = "DeviantEventsDC@gmail.com";
 
 export default function ForgotPasswordScreen() {
   const { email: emailParam } = useLocalSearchParams<{ email?: string }>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const ui = forgotPasswordStore.useCreate();
+  const isSubmitting = useStore(ui, (s) => s.isSubmitting);
+  const submittedEmail = useStore(ui, (s) => s.submittedEmail);
+  const { setIsSubmitting, setSubmittedEmail } = ui.getState();
   const { colors } = useColorScheme();
 
   const defaultEmail = useMemo(

@@ -13,7 +13,9 @@
  * - Live-chat scroll with "↓ N new" pill (Twitch/Discord pattern)
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, memo } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { getSneakyUserLabel } from "@dvnt/app/lib/user-label";
 import {
   View,
@@ -27,8 +29,7 @@ import { LegendList } from "@dvnt/app/components/list";
 import { SheetHeader } from "@dvnt/app/components/ui/sheet-header";
 import { CommentComposerFooter } from "@dvnt/app/features/comments";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
-import { TrueSheet as TrueSheetComponent, type TrueSheet as TrueSheetType } from "@lodev09/react-native-true-sheet";
-const TrueSheet = TrueSheetComponent as unknown as React.ComponentType<any>;
+import { TrueSheet } from "@lodev09/react-native-true-sheet";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -49,6 +50,15 @@ import {
 } from "../api/comments";
 
 import { useRoomChat } from "../hooks/useRoomChat";
+import {
+  createChatSheetStore,
+  createCommentBubbleStore,
+  createThreadItemStore,
+  type ChatSheetState,
+  type CommentBubbleState,
+  type CommentReaction,
+  type ThreadItemState,
+} from "../stores/chat-sheet-store";
 import { color, semantic } from "../../../lib/theme/tokens";
 
 // ── Constants ────────────────────────────────────────────────────────
@@ -65,12 +75,6 @@ const PANEL_BG = "#1D1D21";
 const SHEET_BG = "#0D1019";
 
 // ── Types ────────────────────────────────────────────────────────────
-
-interface CommentReaction {
-  emoji: string;
-  userId: string;
-  username: string;
-}
 
 interface ChatSheetProps {
   isOpen: boolean;
@@ -143,7 +147,11 @@ const CommentBubble = memo(function CommentBubble({
   isReply?: boolean;
 }) {
   const opacity = comment.isOptimistic ? 0.6 : 1;
-  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const bubbleStoreRef = useRef<StoreApi<CommentBubbleState> | null>(null);
+  if (bubbleStoreRef.current === null) bubbleStoreRef.current = createCommentBubbleStore();
+  const bubbleStore = bubbleStoreRef.current;
+  const showReactionPicker = useStore(bubbleStore, (s) => s.showReactionPicker);
+  const { setShowReactionPicker, toggleReactionPicker } = bubbleStore.getState();
   const lastTapRef = useRef<number>(0);
   const authorName = getSneakyUserLabel(comment.author);
   const avatarName = comment.author?.username || authorName;
@@ -172,8 +180,8 @@ const CommentBubble = memo(function CommentBubble({
 
   const handleLongPress = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setShowReactionPicker((v) => !v);
-  }, []);
+    toggleReactionPicker();
+  }, [toggleReactionPicker]);
 
   return (
     <View
@@ -344,7 +352,10 @@ const ThreadItem = memo(function ThreadItem({
   onReact: (commentId: number, emoji: string) => void;
   commentReactions: Record<number, CommentReaction[]>;
 }) {
-  const [showReplies, setShowReplies] = useState(true);
+  const threadStoreRef = useRef<StoreApi<ThreadItemState> | null>(null);
+  if (threadStoreRef.current === null) threadStoreRef.current = createThreadItemStore();
+  const showReplies = useStore(threadStoreRef.current, (s) => s.showReplies);
+  const { setShowReplies } = threadStoreRef.current.getState();
   const replyCount = thread.replies?.length || 0;
 
   return (
@@ -454,20 +465,27 @@ export function ChatSheet({
   participants = [],
   enabled = true,
 }: ChatSheetProps) {
-  const sheetRef = useRef<React.ComponentRef<typeof TrueSheetComponent>>(null);
-  const inputRef = useRef<TextInputInstance>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof TrueSheet>>(null);
+  const inputRef = useRef<TextInput>(null);
   const listRef = useRef<any>(null);
 
-  const [inputText, setInputText] = useState("");
-  const [cursorPos, setCursorPos] = useState(0);
+  const chatStoreRef = useRef<StoreApi<ChatSheetState> | null>(null);
+  if (chatStoreRef.current === null) chatStoreRef.current = createChatSheetStore();
+  const chatStore = chatStoreRef.current;
+  const inputText = useStore(chatStore, (s) => s.inputText);
+  const cursorPos = useStore(chatStore, (s) => s.cursorPos);
+  const isSubmitting = useStore(chatStore, (s) => s.isSubmitting);
+  const replyingTo = useStore(chatStore, (s) => s.replyingTo);
+  const commentReactions = useStore(chatStore, (s) => s.commentReactions);
+  const isPinnedToBottom = useStore(chatStore, (s) => s.isPinnedToBottom);
+  const newMessagesCount = useStore(chatStore, (s) => s.newMessagesCount);
+  const typingUsers = useStore(chatStore, (s) => s.typingUsers);
+  const {
+    setInputText, clearSentText, setCursorPos, setIsSubmitting, setReplyingTo, toggleReaction,
+    setIsPinnedToBottom, addNewMessages, setNewMessagesCount, setTyping, clearTyping, clearAllTyping,
+  } = chatStore.getState();
   const { comments, loading: isLoadingComments, error: chatError, send } = useRoomChat({ roomId, currentUser, enabled });
   const sendingRef = useRef(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [replyingTo, setReplyingTo] = useState<RoomComment | null>(null);
-  const [commentReactions, setCommentReactions] = useState<Record<number, CommentReaction[]>>({});
-  const [isPinnedToBottom, setIsPinnedToBottom] = useState(true);
-  const [newMessagesCount, setNewMessagesCount] = useState(0);
-  const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
 
   const typingChannelRef = useRef<RealtimeChannel | null>(null);
   const lastTypingSentAtRef = useRef(0);
@@ -500,26 +518,18 @@ export function ChatSheet({
       const payload = msg.payload as { userId?: string; username?: string } | null;
       if (!payload?.userId || !payload?.username) return;
       if (payload.userId === typingSenderId) return;
-      setTypingUsers((prev) => ({ ...prev, [payload.userId!]: payload.username! }));
+      setTyping(payload.userId, payload.username);
       const existing = typingExpiryTimersRef.current[payload.userId];
       if (existing) clearTimeout(existing);
       typingExpiryTimersRef.current[payload.userId!] = setTimeout(() => {
-        setTypingUsers((prev) => {
-          const next = { ...prev };
-          delete next[payload.userId!];
-          return next;
-        });
+        clearTyping(payload.userId!);
         delete typingExpiryTimersRef.current[payload.userId!];
       }, 3000);
     });
     channel.on("broadcast", { event: "stopped" }, (msg) => {
       const payload = msg.payload as { userId?: string } | null;
       if (!payload?.userId || payload.userId === typingSenderId) return;
-      setTypingUsers((prev) => {
-        const next = { ...prev };
-        delete next[payload.userId!];
-        return next;
-      });
+      clearTyping(payload.userId!);
       const existing = typingExpiryTimersRef.current[payload.userId];
       if (existing) { clearTimeout(existing); delete typingExpiryTimersRef.current[payload.userId]; }
     });
@@ -531,9 +541,9 @@ export function ChatSheet({
       Object.values(typingExpiryTimersRef.current).forEach(clearTimeout);
       typingExpiryTimersRef.current = {};
       if (stopTypingTimerRef.current) { clearTimeout(stopTypingTimerRef.current); stopTypingTimerRef.current = null; }
-      setTypingUsers({});
+      clearAllTyping();
     };
-  }, [roomId, currentUser.id, typingSenderId, enabled]);
+  }, [roomId, currentUser.id, typingSenderId, enabled, setTyping, clearTyping, clearAllTyping]);
 
   const threads = useMemo(() => buildCommentThreads(comments), [comments]);
 
@@ -546,13 +556,13 @@ export function ChatSheet({
     lastServerId.current = latest;
     if (!previous || isPinnedToBottom || !isOpen || latest === previous) return;
     const incoming = comments.filter(comment => comment.id > previous && comment.authorId !== currentUser.id);
-    if (incoming.length) setNewMessagesCount(count => count + incoming.length);
-  }, [comments, currentUser.id, isOpen, isPinnedToBottom]);
+    if (incoming.length) addNewMessages(incoming.length);
+  }, [comments, currentUser.id, isOpen, isPinnedToBottom, addNewMessages]);
 
   const handleJumpToLatest = useCallback(() => {
     try { listRef.current?.scrollToEnd({ animated: true }); } catch {}
     setNewMessagesCount(0);
-  }, []);
+  }, [setNewMessagesCount]);
 
   // Scroll to bottom when sheet opens
   useEffect(() => {
@@ -563,7 +573,7 @@ export function ChatSheet({
       setIsPinnedToBottom(true);
     }, 240);
     return () => clearTimeout(t);
-  }, [isOpen]);
+  }, [isOpen, setNewMessagesCount, setIsPinnedToBottom]);
 
   // Mention detection from cursor position
   const mentionQuery = useMemo(() => {
@@ -603,7 +613,7 @@ export function ChatSheet({
         }
       }
     },
-    [currentUser.id, typingSenderId, typingSenderName],
+    [currentUser.id, typingSenderId, typingSenderName, setInputText],
   );
 
   const handleInsertMention = useCallback(
@@ -614,7 +624,7 @@ export function ChatSheet({
         setInputText(newText);
       }
     },
-    [inputText],
+    [inputText, setInputText],
   );
 
   const extractMentions = useCallback(
@@ -648,49 +658,42 @@ export function ChatSheet({
     setIsSubmitting(true);
     try {
       if (await send(body, { parentId, rootId, depth, mentions })) {
-        setInputText((text) => text.trim() === body ? "" : text);
+        clearSentText(body);
         setReplyingTo(null);
       }
     } finally {
       sendingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [inputText, replyingTo, enabled, send, extractMentions]);
+  }, [inputText, replyingTo, enabled, send, extractMentions, setIsSubmitting, clearSentText, setReplyingTo]);
 
   const handleReact = useCallback(
     (commentId: number, emoji: string) => {
       const reaction: CommentReaction = { emoji, userId: currentUser.id, username: currentUser.username };
-      setCommentReactions((prev) => {
-        const existing = prev[commentId] || [];
-        const alreadyReacted = existing.find((r) => r.emoji === emoji && r.userId === currentUser.id);
-        const updated = alreadyReacted
-          ? existing.filter((r) => !(r.emoji === emoji && r.userId === currentUser.id))
-          : [...existing, reaction];
-        return { ...prev, [commentId]: updated };
-      });
+      toggleReaction(commentId, reaction);
     },
-    [currentUser],
+    [currentUser, toggleReaction],
   );
 
   const handleReply = useCallback((comment: RoomComment) => {
     setReplyingTo(comment);
     setInputText(`@${getCommentAuthorLabel(comment)} `);
     inputRef.current?.focus();
-  }, []);
+  }, [setReplyingTo, setInputText]);
 
   const cancelReply = useCallback(() => {
     setReplyingTo(null);
     setInputText("");
-  }, []);
+  }, [setReplyingTo, setInputText]);
 
   const handleRequestClose = useCallback(() => {
     setReplyingTo(null);
     sheetRef.current?.dismiss();
-  }, []);
+  }, [setReplyingTo]);
 
   return (
     <TrueSheet
-      ref={sheetRef as any}
+      ref={sheetRef}
       detents={[0.72, 0.92]}
       cornerRadius={24}
       grabber
@@ -703,7 +706,7 @@ export function ChatSheet({
         } as any
       }
       backgroundColor={SHEET_BG}
-      onDismiss={onClose}
+      onDidDismiss={onClose}
       header={
         <View>
         {chatError ? <Text accessibilityRole="alert" style={{ color: color.signal, padding: 12 }}>{chatError}</Text> : null}

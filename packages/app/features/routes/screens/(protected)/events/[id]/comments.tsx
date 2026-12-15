@@ -4,11 +4,12 @@
  * Full comments page for an event with header title "Comments" and back button
  */
 
+import React, { useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import { semantic } from "@dvnt/app/lib/theme";
-import React, { useState, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -38,6 +39,7 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeHeader } from "@dvnt/app/lib/hooks/use-safe-header";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { eventCommentsScreenStore } from "../../../../stores/event-comments-screen-store";
 
 function EventCommentsScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,10 +50,13 @@ function EventCommentsScreenContent() {
   const showToast = useUIStore((s) => s.showToast);
   const eventId = id || "";
 
-  const [commentText, setCommentText] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [cursorPos, setCursorPos] = useState(0);
-  const inputRef = useRef<TextInputInstance>(null);
+  const commentsUI = eventCommentsScreenStore.useCreate();
+  const commentText = useStore(commentsUI, (s) => s.commentText);
+  const isSubmitting = useStore(commentsUI, (s) => s.isSubmitting);
+  const cursorPos = useStore(commentsUI, (s) => s.cursorPos);
+  const { setCommentText, setIsSubmitting, setCursorPos } =
+    commentsUI.getState();
+  const inputRef = useRef<TextInput>(null);
 
   const {
     data: comments = [],

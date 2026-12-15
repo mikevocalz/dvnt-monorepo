@@ -3,7 +3,9 @@
  * Bottom sheet showing room participants with moderation actions
  */
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { getSneakyUserLabel } from "@dvnt/app/lib/user-label";
 import { View, Text, Pressable } from "react-native";
 import { Image } from "expo-image";
@@ -25,6 +27,7 @@ import {
 } from "lucide-react-native";
 import { c, colors } from "./styles";
 import type { Participant, MemberRole } from "../types";
+import { createParticipantRowStore, type ParticipantRowState } from "../stores/participant-row-store";
 import { color as palette } from "@dvnt/app/lib/theme/tokens";
 
 interface ParticipantsSheetProps {
@@ -194,7 +197,10 @@ function ParticipantRow({
   });
   const initials = resolvedName.slice(0, 2).toUpperCase();
 
-  const [showActions, setShowActions] = React.useState(false);
+  const rowStoreRef = useRef<StoreApi<ParticipantRowState> | null>(null);
+  if (rowStoreRef.current === null) rowStoreRef.current = createParticipantRowStore();
+  const showActions = useStore(rowStoreRef.current, (s) => s.showActions);
+  const { setShowActions } = rowStoreRef.current.getState();
 
   return (
     <View className={c.listItemBorder}>

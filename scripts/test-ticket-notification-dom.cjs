@@ -51,7 +51,6 @@ const boundaries = {
   '@dvnt/app/features/settings/follow-requests-setting.web': 'export const FollowRequestsSetting=()=>null;',
   '@dvnt/app/features/settings/follow-requests-setting': 'export const FollowRequestsSetting=()=>null;',
 
-  'zustand': 'export const create=()=>()=>({});',
   'solito/navigation': 'export const useRouter=()=>({});',
   'expo-router': 'export const useRouter=()=>({});export const useFocusEffect=()=>{};',
   '@tanstack/react-query': 'export const useQuery=()=>({});export const useQueryClient=()=>({});',
@@ -75,8 +74,7 @@ const boundaries = {
   '@dvnt/app/lib/hooks/use-bootstrap-notifications': 'export const useBootstrapNotifications=()=>({});',
   // Invite cards are screen-level dependencies, outside these ticket-row assertions.
   // Their real web/native flows are exercised by test-lynk-cohost-invites.cjs.
-  '@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites': 'export const PendingCohostInvites=()=>null;',
-  '@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites': 'export const PendingCohostInvites=()=>null;',
+  '@dvnt/app/features/sneaky-lynk': 'export const PendingCohostInvites=()=>null;',
   '@dvnt/app/lib/api/notifications': 'export const notificationsApiClient={formatTimeAgo:()=>"3m ago"};',
   '@dvnt/app/lib/hooks/use-notifications-query': 'export const notificationKeys={};export const useBadges=()=>({});',
   '@dvnt/app/lib/stores/unread-counts-store': 'export const useUnreadCountsStore=()=>({});',

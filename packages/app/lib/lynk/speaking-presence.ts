@@ -2,11 +2,10 @@
  * Pure reducer behind `useSpeakingPresence`. No React and no Supabase, so the
  * merge rules are testable without a channel.
  *
- * MoQ's web player (`@moq/watch`) exposes no analyser for a remote publisher —
- * decoded audio goes straight to the output — so a remote speaking ring cannot
- * be computed locally the way the local one is. Each client therefore detects
- * its OWN voice activity and broadcasts the boolean; every other client just
- * merges what it receives. That is what these events are.
+ * Each client detects its OWN voice activity and broadcasts the boolean; every
+ * other client merges what it receives. That is what these events are. The web
+ * conference also reads Fishjam's server VAD (`speakingPeerIds` from
+ * `FishjamConference`).
  */
 
 import { peerIdForMember } from "../../features/video/lynk-participants.ts";

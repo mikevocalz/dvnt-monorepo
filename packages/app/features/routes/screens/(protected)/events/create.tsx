@@ -1,11 +1,15 @@
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
+import { feeRateLabel } from "@dvnt/app/lib/stripe/fee-calculator";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
-import { useEffect, useCallback, useMemo, useState, useRef } from "react";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { eventCreateStore } from "../../../stores/event-create-store";
 import * as Haptics from "expo-haptics";
 import { DVNTAnimatedVideoView } from "@dvnt/app/components/media/DVNTAnimatedVideoView";
 import {
@@ -57,8 +61,9 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
 import { useColorScheme, useMediaPicker } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk/api/supabase";
+import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
+import { resolveEventContentRating } from "@dvnt/app/lib/events/event-spicy";
 import {
   EVENT_VISIBILITY_OPTIONS,
   eventVisibilityCopy,
@@ -81,6 +86,7 @@ import {
 import { useCreateEvent } from "@dvnt/app/lib/hooks/use-events";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
 import { eventsApi } from "@dvnt/app/lib/api/events";
+import { lynkRoomSeatCapQuery } from "@dvnt/app/lib/api/lynk-seat-cap";
 import { eventDraftsApi } from "@dvnt/app/lib/api/event-drafts";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
@@ -122,7 +128,9 @@ import {
   resolveEventSchedule,
   sortPromoTemplates,
   defaultTierQuantity,
+  isSneakyLynkEventDraft,
   sneakyLynkEventInventoryError,
+  sneakyLynkEventMaxTickets,
 } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
@@ -198,14 +206,16 @@ function CreateEventScreenContent() {
   const showToast = useUIStore((s) => s.showToast);
   // Transient UI state: which tier currently has its "Sale starts" picker
   // open. Kept outside the draft store because it's not persisted.
-  const [openSalePickerTierId, setOpenSalePickerTierId] = useState<
-    string | null
-  >(null);
+  const createUI = eventCreateStore.useCreate();
+  const openSalePickerTierId = useStore(
+    createUI,
+    (s) => s.openSalePickerTierId,
+  );
   // Same pattern for the early-bird schedule rows: `${tierId}:${rowIndex}`
   // of the row whose "from" DateTimePicker is currently open.
-  const [openScheduleRowKey, setOpenScheduleRowKey] = useState<string | null>(
-    null,
-  );
+  const openScheduleRowKey = useStore(createUI, (s) => s.openScheduleRowKey);
+  const { setOpenSalePickerTierId, setOpenScheduleRowKey } =
+    createUI.getState();
   const {
     uploadMultiple,
     isUploading: isUploadingMedia,
@@ -285,7 +295,7 @@ function CreateEventScreenContent() {
   const setPublishAt = useCreateEventStore((s) => s.setPublishAt);
   const ageRestriction = useCreateEventStore((s) => s.ageRestriction);
   const setAgeRestriction = useCreateEventStore((s) => s.setAgeRestriction);
-  const isNsfw = useCreateEventStore((s) => s.isNsfw);
+  const manuallySpicy = useCreateEventStore((s) => s.isNsfw);
   const setIsNsfw = useCreateEventStore((s) => s.setIsNsfw);
   const isOnline = useCreateEventStore((s) => s.isOnline);
   const setIsOnline = useCreateEventStore((s) => s.setIsOnline);
@@ -335,6 +345,7 @@ function CreateEventScreenContent() {
   const totalSteps = useCreateEventStore((s) => s.totalSteps);
   const resetDraft = useCreateEventStore((s) => s.resetDraft);
   const eventType = useCreateEventStore((s) => s.eventType);
+  const { isSpicy: isNsfw, requiredByCategory } = resolveEventContentRating(eventType, manuallySpicy);
   const setEventType = useCreateEventStore((s) => s.setEventType);
   const disclaimers = useCreateEventStore((s) => s.disclaimers);
   const setDisclaimers = useCreateEventStore((s) => s.setDisclaimers);
@@ -636,9 +647,20 @@ function CreateEventScreenContent() {
         }
       }
 
-      const inventoryError = sneakyLynkEventInventoryError({
-        isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers,
-      });
+      // A Sneaky Lynk event is checked against the server's seat cap; publishing
+      // waits for it rather than guessing.
+      const inventoryDraft = { isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers };
+      let seatCap: number | null = null;
+      if (isSneakyLynkEventDraft(inventoryDraft)) {
+        try {
+          seatCap = await queryClient.fetchQuery(lynkRoomSeatCapQuery);
+        } catch {
+          showToast("error", "Couldn't check Lynk seats", "Your event has not been published. Please retry.");
+          return;
+        }
+      }
+      const inventoryError = seatCap === null ? null
+        : sneakyLynkEventInventoryError(inventoryDraft, sneakyLynkEventMaxTickets(seatCap));
       if (inventoryError) {
         showToast("error", "Too many tickets for this Lynk", inventoryError);
         return;
@@ -905,7 +927,7 @@ function CreateEventScreenContent() {
             : 0;
           const qty = maxAttendees
             ? parseInt(maxAttendees, 10)
-            : defaultTierQuantity({ isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers });
+            : defaultTierQuantity(inventoryDraft, seatCap) ?? 200;
           const tierName =
             ticketTierName.trim() ||
             (priceCents === 0 ? "Free" : "General Admission");
@@ -1610,15 +1632,16 @@ function CreateEventScreenContent() {
                   </View>
                   <View>
                     <Text className="text-sm font-semibold text-foreground">
-                      Spicy / 18+ Content
+                      Spicy content
                     </Text>
                     <Text className="text-xs text-muted-foreground">
-                      Marks event for mature audiences only
+                      {requiredByCategory ? "Required for this category" : "Separate from the event’s age requirement"}
                     </Text>
                   </View>
                 </View>
                 <Switch
                   value={isNsfw}
+                  disabled={requiredByCategory}
                   onValueChange={setIsNsfw}
                   trackColor={{ false: "#333", true: "#991b1b" }}
                   thumbColor={semantic.text}
@@ -2352,7 +2375,7 @@ function CreateEventScreenContent() {
                     Enable Paid Ticketing
                   </Text>
                   <Text className="text-xs text-muted-foreground mt-0.5">
-                    Sell tickets via Stripe (2.5% + $1/ticket buyer fee)
+                    {`Sell tickets via Stripe (${feeRateLabel()} buyer fee)`}
                   </Text>
                 </View>
                 <Switch
@@ -3248,7 +3271,7 @@ function CreateEventScreenContent() {
                   Buyer service fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="h-px bg-border my-1" />
@@ -3257,7 +3280,7 @@ function CreateEventScreenContent() {
                   Organizer platform fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="flex-row justify-between">
@@ -3291,9 +3314,7 @@ function CreateEventScreenContent() {
                 Payout Schedule
               </Text>
               <Text className="text-sm text-muted-foreground leading-5">
-                Payouts are released 2 business days after your event ends and
-                are subject to Stripe Connect's standard disbursement schedule.
-                Disputes or chargebacks will place payouts on hold.
+                {ORGANIZER_PAYOUT_GUIDANCE} {ORGANIZER_PAYOUT_HISTORY_HINT}
               </Text>
             </View>
 

@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuthStore } from '../../lib/stores/auth-store';
 import { useCreatePostStore } from '../../lib/stores/create-post-store';
 import { livePhotoHandoffApi } from '../../lib/api/live-photo-handoff';
-import { addHandoffAssets, captureHandoffDraft, draftFingerprint, restoreHandoffDraft, type HandoffDraft, type SavedHandoff } from './live-photo-handoff-draft';
+import { addHandoffAssets, captureHandoffDraft, draftFingerprint, restoreHandoffDraft, type HandoffDraft } from './live-photo-handoff-draft';
 import { deleteHandoffDraft, loadHandoffDraft, saveHandoffDraft } from './live-photo-handoff-storage.web';
+import { useNativeLivePhotoHandoffStore } from './stores/native-live-photo-handoff-store';
 
 const button = 'rounded-lg border border-white/20 px-3 py-2 text-sm disabled:opacity-50';
 const currentDraft = () => useCreatePostStore.getState();
@@ -18,15 +19,18 @@ const currentOwner = () => {
 export function NativeLivePhotoHandoff({ disabled, onPendingChange }: { disabled: boolean; onPendingChange: (pending: boolean) => void }) {
   const user = useAuthStore(state => state.user);
   const ownerId = user?.authId || user?.id ? String(user.authId || user.id) : null;
-  const [saved, setSaved] = useState<SavedHandoff | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [replaceConfirmed, setReplaceConfirmed] = useState(false);
+  const saved = useNativeLivePhotoHandoffStore(s => s.saved);
+  const loading = useNativeLivePhotoHandoffStore(s => s.loading);
+  const busy = useNativeLivePhotoHandoffStore(s => s.busy);
+  const error = useNativeLivePhotoHandoffStore(s => s.error);
+  const notice = useNativeLivePhotoHandoffStore(s => s.notice);
+  const replaceConfirmed = useNativeLivePhotoHandoffStore(s => s.replaceConfirmed);
+  const { setSaved, setLoading, setBusy, setError, setNotice, setReplaceConfirmed } = useNativeLivePhotoHandoffStore.getState();
   const epoch = useRef(0);
   const operation = useRef<number | null>(null);
   const baseline = useRef<string | null>(null);
+
+  useEffect(() => () => useNativeLivePhotoHandoffStore.getState().reset(), []);
 
   useEffect(() => {
     const version = ++epoch.current;

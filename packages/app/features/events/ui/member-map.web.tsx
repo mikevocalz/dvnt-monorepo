@@ -2,15 +2,25 @@
 import { nearbyEventPins } from "./nearby-event-pins";
 import { getGoogleMapsPublicKey } from "@dvnt/ui/google-maps-public-config";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { APIProvider, Map, useApiLoadingStatus, APILoadingStatus, useMap } from "@vis.gl/react-google-maps";
 import { clusterMapMembers } from "./member-map-clusters";
 import { RoundedMapMarker } from "./rounded-map-marker.web";
+import {
+  createFailedImageSourceStore,
+  createMapClusterStore,
+  createMemberMapWebStore,
+  type FailedImageSourceState,
+  type MapClusterState,
+  type MemberMapWebState,
+} from "../stores/member-map-stores";
 import { useRouter } from "solito/navigation";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { savedMapArea } from "./member-map-area";
 import { MapSharingConsent } from "../map-sharing-consent.web";
-import { LocationControls } from "@dvnt/app/features/settings/ui/LocationControls";
+import { LocationControls } from "@dvnt/app/features/settings";
 import { useLocationSettings, useMemberMapPresence, useNearbyMembers } from "@dvnt/app/lib/hooks/use-member-map";
 import { mapAvatarUrl, mapMemberInitials, mapMemberProfilePath, visibleMapMembers, type MapMember } from "./member-map-render-policy";
 
@@ -32,12 +42,15 @@ function MemberMapContent({ eventPins = [], selectedEventId, onSelectEvent, onOp
   const status = useApiLoadingStatus();
   const ready = status === APILoadingStatus.LOADED;
   const { sharing, enabled } = useLocationSettings();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const storeRef = useRef<StoreApi<MemberMapWebState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMemberMapWebStore(Date.now());
+  const settingsOpen = useStore(storeRef.current, (state) => state.settingsOpen);
+  const now = useStore(storeRef.current, (state) => state.now);
+  const { setSettingsOpen, setNow } = storeRef.current.getState();
   const savedCity = useEventsLocationStore((state) => state.activeCity);
   const savedArea = savedMapArea(savedCity);
   const presence = useMemberMapPresence(ready);
   const nearby = useNearbyMembers(ready);
-  const [now, setNow] = useState(Date.now);
   const router = useRouter();
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -105,7 +118,10 @@ function MemberMapContent({ eventPins = [], selectedEventId, onSelectEvent, onOp
 }
 
 function Avatar({ member }: { member: MapMember }) {
-  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<FailedImageSourceState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createFailedImageSourceStore();
+  const failedSource = useStore(storeRef.current, (state) => state.failedSource);
+  const setFailedSource = storeRef.current.getState().setFailedSource;
   const src = mapAvatarUrl(member.avatarUrl);
   return src && failedSource !== src
     ? <img src={src} alt="" referrerPolicy="no-referrer" className="w-11 h-11 shrink-0 rounded-sm object-cover" onError={() => setFailedSource(src)} />
@@ -135,8 +151,11 @@ function EventFlyerMarker({ pin, onClick }: { pin: EventMapPin; onClick: () => v
 /** Groups are derived from the current authorized members on every render. */
 function ClusteredMembers({ members, selfId, initialZoom, onOpen }: { members: MapMember[]; selfId?: string; initialZoom: number; onOpen: (member: MapMember) => void }) {
   const map = useMap();
-  const [zoom, setZoom] = useState(initialZoom);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const storeRef = useRef<StoreApi<MapClusterState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMapClusterStore(initialZoom);
+  const zoom = useStore(storeRef.current, (state) => state.zoom);
+  const selectedIds = useStore(storeRef.current, (state) => state.selectedIds);
+  const { setZoom, setSelectedIds, pruneSelectedIds } = storeRef.current.getState();
   const trigger = useRef<HTMLElement | null>(null);
   const closeButton = useRef<HTMLButtonElement | null>(null);
   const close = () => { setSelectedIds([]); if (trigger.current?.isConnected) trigger.current.focus(); };
@@ -152,10 +171,7 @@ function ClusteredMembers({ members, selfId, initialZoom, onOpen }: { members: M
   const selected = members.filter(member => selectedIds.includes(member.id)).sort((a, b) => Number(b.id === selfId) - Number(a.id === selfId));
   useEffect(() => {
     // Prune selection so a later re-opt-in cannot reopen an old chooser.
-    setSelectedIds(ids => {
-      const live = ids.filter(id => members.some(member => member.id === id));
-      return live.length === ids.length ? ids : live;
-    });
+    pruneSelectedIds(new Set(members.map(member => member.id)));
   }, [members]);
   return <>
     {clusterMapMembers(members, zoom).map(cluster => {

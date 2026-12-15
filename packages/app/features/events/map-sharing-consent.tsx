@@ -1,7 +1,7 @@
 import { semantic } from "@dvnt/app/lib/theme";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import { MAP_SHARING_DISCLOSURE, useMapSharingPrompt } from "./ui/map-sharing-prompt";
+import { MAP_SHARING_DISCLOSURE, useMapSharingPrompt } from "./map-sharing-prompt";
 
 export function MapSharingConsent({ active, promptOnly = false }: { active: boolean; promptOnly?: boolean }) {
   const owner = useAuthStore(state => state.user?.authId);

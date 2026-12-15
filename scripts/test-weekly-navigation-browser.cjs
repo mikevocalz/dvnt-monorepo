@@ -30,7 +30,7 @@ const fixtures = {
  '@dvnt/app/lib/stores/activity-store': `export const useActivityStore=()=>({});`,
  '@dvnt/app/lib/hooks/use-follow': `export const useFollow=()=>({});`,
  '@dvnt/app/lib/hooks/use-bootstrap-notifications': `export const useBootstrapNotifications=()=>{};`,
- '@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites': `export const PendingCohostInvites=()=>null;`,
+ '@dvnt/app/features/sneaky-lynk': `export const PendingCohostInvites=()=>null;`,
  '@dvnt/app/lib/api/notifications': `export const notificationsApiClient={};`,
  '@dvnt/app/lib/stores/ui-store': `export const useUIStore=()=>({});`,
  '@dvnt/app/lib/api/users': `export const usersApi={};`,

@@ -29,6 +29,7 @@ export function eventAttendanceEditFields(event: AttendanceEventSource) {
     category: typeof type === "string" ? type : "",
     lynkRoomId: typeof room === "string" && room.trim().length > 0 ? room : null,
     showAttendees: setting === true,
+    hideAttendees: (event.hide_attendees !== undefined ? event.hide_attendees : event.hideAttendees) === true,
   };
 }
 
@@ -85,6 +86,8 @@ interface EventEditState {
   category: string;
   lynkRoomId: string | null;
   showAttendees: boolean | null;
+  hideAttendees: boolean;
+  hideAttendeesChanged: boolean;
   visibility: string;
   /** E06: hidden from everyone but host, co-hosts, invitees, ticket holders. */
   isHidden: boolean;
@@ -125,6 +128,7 @@ interface EventEditState {
   setMaxAttendees: (v: string) => void;
   setCategory: (v: string) => void;
   setShowAttendees: (v: boolean) => void;
+  setAttendeeListVisible: (v: boolean) => void;
   setVisibility: (v: string) => void;
   setIsHidden: (v: boolean) => void;
   setPublishAt: (v: string) => void;
@@ -167,6 +171,8 @@ const initial = {
   category: "",
   lynkRoomId: null as string | null,
   showAttendees: false,
+  hideAttendees: false,
+  hideAttendeesChanged: false,
   visibility: "public",
   isHidden: false,
   publishAt: "",
@@ -207,6 +213,12 @@ export const useEventEditStore = create<EventEditState>((set) => ({
       ? { showAttendees: false } : {}),
   })),
   setShowAttendees: (v) => set({ showAttendees: v === true }),
+  setAttendeeListVisible: (v) => set((s) => isSensitiveAttendanceEvent({ eventType: s.category, lynkRoomId: s.lynkRoomId })
+    ? {
+      showAttendees: v === true,
+      ...(v === true && s.hideAttendees ? { hideAttendees: false, hideAttendeesChanged: true } : {}),
+    }
+    : { hideAttendees: v !== true, hideAttendeesChanged: true }),
   setVisibility: (v) => set({ visibility: v }),
   setIsHidden: (v) => set({ isHidden: v }),
   setPublishAt: (v) => set({ publishAt: v }),
@@ -266,6 +278,6 @@ export const useEventEditStore = create<EventEditState>((set) => ({
   setAddons: (v) =>
     set((s) => ({ addons: typeof v === "function" ? v(s.addons) : v })),
 
-  hydrate: (data) => set({ ...initial, ...data, showAttendees: data.showAttendees === true }),
+  hydrate: (data) => set({ ...initial, ...data, showAttendees: data.showAttendees === true, hideAttendees: data.hideAttendees === true }),
   reset: () => set({ ...initial }),
 }));

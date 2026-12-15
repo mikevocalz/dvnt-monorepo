@@ -27,7 +27,7 @@ import {
   CommentRow,
   type CommentData,
 } from "./ui/threaded-comment";
-import { WebCommentComposer } from "./ui/comment-composer.web";
+import { WebCommentComposer } from "./comment-composer.web";
 import type { Comment } from "@dvnt/app/lib/types";
 
 const ESTIMATED_ROW = 120;

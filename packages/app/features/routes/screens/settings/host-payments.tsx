@@ -16,7 +16,7 @@
  * - active → full dashboard with balance + nav
  */
 
-import { useEffect, useCallback, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -32,24 +32,18 @@ import {
   Palette,
   ChevronRight,
   CheckCircle,
-  Clock,
   AlertCircle,
   ExternalLink,
   ShieldAlert,
   CreditCard,
-  TrendingUp,
   Shield,
 } from "lucide-react-native";
 import { HostPaymentsDashboardSkeleton } from "@dvnt/app/components/skeletons";
-import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
-import type { PayoutSummary, ConnectAccount } from "@dvnt/app/lib/types/payments";
-import { color as palette, semantic } from "@dvnt/app/lib/theme";
-import { Main } from "@dvnt/app/components/ui/html";
-
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { balanceNeedsRecheck, financeOverviewRows } from "@dvnt/app/lib/payments/organizer-finance";
+import { useHostFinanceUIStore } from "@dvnt/app/features/settings/host-finance-ui-store";
 
 export default function HostPaymentsScreen() {
   const router = useRouter();
@@ -59,13 +53,13 @@ export default function HostPaymentsScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: true,
-      title: "Organizer Payments",
+      title: "Finance",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: semantic.text,
+      headerTintColor: "#fff",
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: semantic.text,
+        color: "#fff",
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -74,45 +68,43 @@ export default function HostPaymentsScreen() {
     });
   }, [navigation]);
 
-  const {
-    payoutSummary,
-    payoutSummaryLoading,
-    connectAccount,
-    connectLoading,
-    setPayoutSummary,
-    setPayoutSummaryLoading,
-    setConnectAccount,
-    setConnectLoading,
-  } = usePaymentsStore();
+  const viewer = useAuthStore((st) => (st.user?.id ? String(st.user.id) : null));
+  const authStatus = useAuthStore((st) => st.authStatus);
+  const ownerId = useHostFinanceUIStore((st) => st.ownerId);
+  const storedSnapshot = useHostFinanceUIStore((st) => st.snapshot);
+  const isLoading = useHostFinanceUIStore((st) => st.loading);
+  const loadError = useHostFinanceUIStore((st) => st.loadError);
+  const reloadToken = useHostFinanceUIStore((st) => st.reloadToken);
+  const begin = useHostFinanceUIStore((st) => st.begin);
+  const resolve = useHostFinanceUIStore((st) => st.resolve);
+  const fail = useHostFinanceUIStore((st) => st.fail);
+  const retry = useHostFinanceUIStore((st) => st.retry);
 
-  const loadData = useCallback(async () => {
-    setPayoutSummaryLoading(true);
-    setConnectLoading(true);
-    try {
-      const [summary, account] = await Promise.all([
-        hostPayoutsApi.getSummary(),
-        connectApi.getStatus(),
-      ]);
-      setPayoutSummary(summary);
-      setConnectAccount(account);
-    } catch (err) {
-      console.error("[HostPayments] loadData error:", err);
-    } finally {
-      setPayoutSummaryLoading(false);
-      setConnectLoading(false);
-    }
-  }, [
-    setPayoutSummary,
-    setPayoutSummaryLoading,
-    setConnectAccount,
-    setConnectLoading,
-  ]);
-
+  // Strict reads: a failed status check is an error, not "not connected", and
+  // a failed or unverified summary shows "Not available", not $0.00.
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!viewer) return;
+    let current = true;
+    begin(viewer);
+    (async () => {
+      try {
+        const account = await connectApi.getStatus({ strict: true });
+        const summary = account.status === "active"
+          ? await hostPayoutsApi.getSummary({ strict: true }).catch(() => null)
+          : null;
+        if (!current) return;
+        resolve(viewer, { account, payoutSummary: summary });
+      } catch (err) {
+        console.error("[HostPayments] load error:", err);
+        if (current) fail(viewer);
+      }
+    })();
+    return () => { current = false; };
+  }, [viewer, reloadToken, begin, resolve, fail]);
 
-  const isLoading = payoutSummaryLoading || connectLoading;
+  const snapshot = viewer && ownerId === viewer ? storedSnapshot : null;
+  const connectAccount = snapshot?.account ?? null;
+  const payoutSummary = snapshot?.payoutSummary ?? null;
   const accountStatus = connectAccount?.status ?? "not_started";
   const isActive = accountStatus === "active";
   const isRestricted = accountStatus === "restricted";
@@ -120,8 +112,25 @@ export default function HostPaymentsScreen() {
   const isNotStarted = accountStatus === "not_started";
 
   return (
-    <Main className="flex-1 bg-background">
-      {isLoading && !payoutSummary && !connectAccount ? (
+    <View className="flex-1 bg-background">
+      {!viewer && authStatus !== "loading" ? (
+        <View className="px-5 pt-8">
+          <Text className="text-sm text-foreground">Sign in to view your business payouts.</Text>
+        </View>
+      ) : loadError ? (
+        <View className="px-5 pt-8">
+          <Text accessibilityRole="alert" className="text-sm text-foreground">
+            Couldn't check your Stripe account. Try again before changing your setup.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={retry}
+            className="mt-4 min-h-11 self-start justify-center rounded-xl bg-primary px-4"
+          >
+            <Text className="font-sans-semibold text-primary-foreground">Try again</Text>
+          </Pressable>
+        </View>
+      ) : !connectAccount ? (
         <HostPaymentsDashboardSkeleton />
       ) : (
         <ScrollView
@@ -141,21 +150,21 @@ export default function HostPaymentsScreen() {
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
                 <View className="bg-primary/5 px-5 pt-5 pb-4">
                   <View className="w-14 h-14 rounded-2xl bg-primary/10 items-center justify-center mb-4">
-                    <CreditCard size={28} color={palette.violet} />
+                    <CreditCard size={28} color="#8A40CF" />
                   </View>
                   <Text className="text-xl font-sans-bold text-foreground">
                     Start Receiving Payouts
                   </Text>
                   <Text className="text-sm text-muted-foreground mt-1.5 leading-5">
-                    Connect your bank account through Stripe to receive ticket
-                    revenue from your events. Setup takes about 5 minutes.
+                    Connect a bank account through Stripe to receive ticket
+                    revenue from your events.
                   </Text>
                 </View>
                 <View className="px-5 pb-5 pt-4 gap-3">
                   <View className="flex-row items-center gap-2.5">
-                    <DollarSign size={14} color={semantic.success} />
+                    <DollarSign size={14} color="#22C55E" />
                     <Text className="text-xs text-muted-foreground">
-                      Revenue minus 5% platform fee + Stripe processing
+                      {ORGANIZER_TICKET_FEES_HINT}
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-2.5">
@@ -165,9 +174,9 @@ export default function HostPaymentsScreen() {
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-2.5">
-                    <Banknote size={14} color={palette.violet} />
+                    <Banknote size={14} color="#8A40CF" />
                     <Text className="text-xs text-muted-foreground">
-                      Payouts released 5 business days after events end
+                      {ORGANIZER_PAYOUT_GUIDANCE}
                     </Text>
                   </View>
                   <Pressable
@@ -242,7 +251,7 @@ export default function HostPaymentsScreen() {
               >
                 <View className="flex-row items-start gap-3">
                   <View className="w-10 h-10 rounded-xl bg-destructive/10 items-center justify-center">
-                    <ShieldAlert size={20} color={semantic.danger} />
+                    <ShieldAlert size={20} color="#EF4444" />
                   </View>
                   <View className="flex-1">
                     <Text className="text-[15px] font-sans-bold text-foreground">
@@ -263,7 +272,7 @@ export default function HostPaymentsScreen() {
                         </Text>
                       )}
                     <View className="flex-row items-center gap-1.5 mt-2.5">
-                      <ExternalLink size={13} color={semantic.danger} />
+                      <ExternalLink size={13} color="#EF4444" />
                       <Text className="text-xs font-sans-semibold text-destructive">
                         Update Verification
                       </Text>
@@ -274,53 +283,49 @@ export default function HostPaymentsScreen() {
             </Animated.View>
           )}
 
-          {/* ── Active: Balance Card ── */}
-          {isActive && payoutSummary && (
+          {/* ── Active: Payout overview ── */}
+          {isActive && (
             <Animated.View
               entering={FadeInDown.delay(50)
                 .duration(300)
                 .springify()
                 .damping(18)}
-              className="mx-4 mt-2 bg-card rounded-2xl border border-border p-5"
+              className="mx-4 mt-2 bg-card rounded-2xl border border-border px-5 py-4"
             >
-              <Text className="text-xs font-sans-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                Balance Overview
+              <Text accessibilityRole="header" className="text-base font-sans-semibold text-foreground">
+                Payout overview
               </Text>
-
-              <View className="flex-row gap-4">
-                <BalanceItem
-                  label="Available"
-                  amount={payoutSummary.availableBalanceCents}
-                  color={semantic.success}
-                />
-                <BalanceItem
-                  label="Pending"
-                  amount={payoutSummary.pendingBalanceCents}
-                  color="#EAB308"
-                />
-                <BalanceItem
-                  label="Total Paid"
-                  amount={payoutSummary.totalPayoutsCents}
-                  color="#3B82F6"
-                />
-              </View>
-
-              {payoutSummary.nextPayoutEstimate && (
-                <View className="flex-row items-center gap-2 mt-4 pt-3 border-t border-border">
-                  <Clock size={14} color="#666" />
-                  <Text className="text-xs text-muted-foreground">
-                    Next payout: {payoutSummary.nextPayoutEstimate}
+              <Text className="text-xs text-muted-foreground mt-0.5 mb-1">
+                From your connected Stripe account and DVNT payout records
+              </Text>
+              {financeOverviewRows(payoutSummary).map((row) => (
+                <View
+                  key={row.key}
+                  accessible
+                  accessibilityLabel={`${row.label}: ${row.value}`}
+                  className="flex-row justify-between gap-3 py-2.5 border-t border-border"
+                >
+                  <Text className="text-sm text-muted-foreground">{row.label}</Text>
+                  <Text className={`text-sm text-right flex-shrink ${row.confirmed ? "font-sans-semibold text-foreground" : "text-muted-foreground"}`}>
+                    {row.value}
                   </Text>
                 </View>
-              )}
-
-              {payoutSummary.totalEventsPaidOut > 0 && (
-                <View className="flex-row items-center gap-2 mt-2">
-                  <TrendingUp size={14} color="#666" />
-                  <Text className="text-xs text-muted-foreground">
-                    {payoutSummary.totalEventsPaidOut} event
-                    {payoutSummary.totalEventsPaidOut > 1 ? "s" : ""} paid out
+              ))}
+              {balanceNeedsRecheck(payoutSummary) && (
+                <View className="flex-row flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
+                  <Text className="text-xs text-muted-foreground flex-1">
+                    Couldn't confirm every figure, so those show as not available.
                   </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isLoading}
+                    onPress={retry}
+                    className="min-h-11 justify-center px-2"
+                  >
+                    <Text className="text-sm font-sans-semibold text-primary">
+                      {isLoading ? "Checking…" : "Check again"}
+                    </Text>
+                  </Pressable>
                 </View>
               )}
             </Animated.View>
@@ -336,7 +341,7 @@ export default function HostPaymentsScreen() {
               className="mx-4 mt-3"
             >
               <View className="bg-green-500/5 rounded-xl border border-green-500/15 px-4 py-2.5 flex-row items-center">
-                <CheckCircle size={14} color={semantic.success} />
+                <CheckCircle size={14} color="#22C55E" />
                 <Text className="text-xs font-sans-semibold text-green-400 ml-2 flex-1">
                   Stripe Connected
                 </Text>
@@ -356,9 +361,9 @@ export default function HostPaymentsScreen() {
           >
             <SectionHeader title="Financial" />
             <NavRow
-              icon={<Banknote size={20} color={semantic.success} />}
+              icon={<Banknote size={20} color="#22C55E" />}
               label="Payout History"
-              subtitle="View all payouts to your bank"
+              subtitle="Review DVNT payout records and net amounts"
               onPress={() => router.push("/settings/host-payouts" as any)}
             />
             <Divider />
@@ -371,8 +376,8 @@ export default function HostPaymentsScreen() {
             <Divider />
             <NavRow
               icon={<AlertTriangle size={20} color="#F97316" />}
-              label="Disputes & Chargebacks"
-              subtitle="Manage disputes and respond"
+              label="Disputes"
+              subtitle="See which orders need a response and when"
               onPress={() => router.push("/settings/host-disputes" as any)}
             />
           </Animated.View>
@@ -395,7 +400,7 @@ export default function HostPaymentsScreen() {
             />
             <Divider />
             <NavRow
-              icon={<Palette size={20} color={palette.violet} />}
+              icon={<Palette size={20} color="#8A40CF" />}
               label="Receipt Branding"
               subtitle="Logo and branding for receipts & invoices"
               onPress={() => router.push("/settings/host-branding" as any)}
@@ -403,25 +408,6 @@ export default function HostPaymentsScreen() {
           </Animated.View>
         </ScrollView>
       )}
-    </Main>
-  );
-}
-
-function BalanceItem({
-  label,
-  amount,
-  color,
-}: {
-  label: string;
-  amount: number;
-  color: string;
-}) {
-  return (
-    <View className="flex-1">
-      <Text className="text-xs text-muted-foreground">{label}</Text>
-      <Text className="text-lg font-sans-bold mt-0.5" style={{ color }}>
-        {formatCents(amount)}
-      </Text>
     </View>
   );
 }
@@ -449,6 +435,8 @@ function NavRow({
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${subtitle}`}
       onPress={onPress}
       className="flex-row items-center bg-card px-5 py-3.5 active:bg-secondary/50"
     >

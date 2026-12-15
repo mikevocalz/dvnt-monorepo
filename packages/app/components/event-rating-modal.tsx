@@ -4,7 +4,9 @@
  * Popup modal for rating an event with 5 stars and optional comment
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createEventRatingDraftStore } from "./event-rating-modal-store";
 import { Keyboard, View, Text, Pressable } from "react-native";
 import StarRating from "react-native-star-rating-widget";
 import { X } from "lucide-react-native";
@@ -35,9 +37,11 @@ export function EventRatingModal({
   const snapPoints = useMemo(() => ["68%", "92%"], []);
   const { colors } = useColorScheme();
   const showToast = useUIStore((s) => s.showToast);
-  const [rating, setRating] = useState(0);
-  const [comment, setComment] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const draft = useMemo(() => createEventRatingDraftStore(), []);
+  const rating = useStore(draft, (s) => s.rating);
+  const comment = useStore(draft, (s) => s.comment);
+  const isSubmitting = useStore(draft, (s) => s.isSubmitting);
+  const { setRating, setComment } = draft.getState();
 
   useEffect(() => {
     if (visible) {
@@ -59,7 +63,7 @@ export function EventRatingModal({
         }
       }
     },
-    [onClose, isSubmitting],
+    [onClose, isSubmitting, setRating, setComment],
   );
 
   const renderBackdrop = useCallback(

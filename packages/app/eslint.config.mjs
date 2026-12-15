@@ -157,4 +157,23 @@ export default [
       "no-barrel-files/no-barrel-files": "warn",
     },
   },
+  {
+    files: ["features/routes/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name=/^use(State|Reducer)$/]",
+          message:
+            "Zustand only: keep this state in a store (lib/stores/scoped-store.ts for per-instance state), not useState/useReducer.",
+        },
+        {
+          selector: "MemberExpression[property.name=/^use(State|Reducer)$/]",
+          message:
+            "Zustand only: keep this state in a store (lib/stores/scoped-store.ts for per-instance state), not React.useState/useReducer.",
+        },
+      ],
+    },
+  },
 ];

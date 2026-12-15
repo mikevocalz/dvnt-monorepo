@@ -4,28 +4,31 @@
  * remaining a regular RN tree until the authored Rive asset lands.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 import { Text, View } from "react-native";
 import { Avatar } from "../../../components/ui/avatar";
-import { fetchLeaderboard, type Leaderboard } from "../rooms-api";
+import { fetchLeaderboard } from "../rooms-api";
+import { createLeaderboardStore, useInstanceStore } from "./instance-stores";
 
 export function GameNightLeaderboard({
   mode = "classic",
 }: {
   mode?: "classic" | "duel";
 }) {
-  const [board, setBoard] = useState<Leaderboard | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const store = useInstanceStore(createLeaderboardStore);
+  const board = useStore(store, (s) => s.board);
+  const error = useStore(store, (s) => s.error);
 
   useEffect(() => {
     let live = true;
     fetchLeaderboard(mode)
       .then((next) => {
-        if (live) setBoard(next);
+        if (live) store.getState().setBoard(next);
       })
       .catch((cause) => {
         if (live) {
-          setError(
+          store.getState().setError(
             cause instanceof Error
               ? cause.message
               : "Couldn't load standings.",
@@ -35,7 +38,7 @@ export function GameNightLeaderboard({
     return () => {
       live = false;
     };
-  }, [mode]);
+  }, [mode, store]);
 
   if (error) {
     return (

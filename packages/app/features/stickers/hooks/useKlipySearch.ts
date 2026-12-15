@@ -4,7 +4,8 @@
  * Tab-aware query keys, automatic cancellation, autocomplete.
  */
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import { useQuery } from "@tanstack/react-query";
 import { Debouncer } from "@tanstack/pacer";
 import {
@@ -14,22 +15,31 @@ import {
   type KlipySearchResponse,
 } from "../api/klipy";
 import { useStickerStore } from "../stores/sticker-store";
+import {
+  createDebouncedValueStore,
+  type DebouncedValueState,
+} from "../stores/debounced-value-store";
 
 const DEBOUNCE_MS = 350;
 
 // ── Debounced search value ─────────────────────────────
 
 export function useDebouncedValue(value: string, ms = DEBOUNCE_MS): string {
-  const [debounced, setDebounced] = useState(value);
+  const storeRef = useRef<StoreApi<DebouncedValueState> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createDebouncedValueStore(value);
+  }
+  const store = storeRef.current;
+  const debounced = useStore(store, (s) => s.debounced);
 
   useEffect(() => {
     const debouncer = new Debouncer(
-      (v: string) => setDebounced(v),
+      (v: string) => store.getState().setDebounced(v),
       { wait: ms },
     );
     debouncer.maybeExecute(value);
     return () => debouncer.cancel();
-  }, [value, ms]);
+  }, [value, ms, store]);
 
   return debounced;
 }

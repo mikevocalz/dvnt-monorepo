@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createStoryViewerOverlayStore } from "./story-viewer-overlay-store";
 import { createPortal } from "react-dom";
 import { useRouter } from "solito/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,16 +65,34 @@ export function StoryViewerOverlay() {
   const viewer = useAuthStore((s) => s.user);
   const nextGroup = useStoryViewerStore((s) => s.nextGroup);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once; later sessions and groups are keyed in `selection`
+  const ui = useMemo(() => createStoryViewerOverlayStore({ viewSession, groupIndex, index: 0 }), []);
+  const {
+    setMounted,
+    setSelection,
+    setDeleteConfirmation,
+    setReplyText,
+    setSendingReply,
+    setComposerFocused,
+    setShowViewers,
+    addFloatingEmoji,
+    removeFloatingEmoji,
+    toggleShowTags,
+    setMuted,
+    setSize,
+    resetSegmentUi,
+  } = ui.getState();
+
   // Portal target only exists on the client; gate the portal until mounted.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useStore(ui, (s) => s.mounted);
+  useEffect(() => setMounted(true), [setMounted]);
 
   // Which segment inside the current group is playing — drives which item's
   // overlays are shown. react-insta-stories fires onStoryChange (onStoryStart)
   // on every segment start; reset to 0 whenever the group changes (the viewer
   // remounts for each explicit viewing session and group). Reopening a group
   // must discard the old player's internal index before a shorter list renders.
-  const [selection, setSelection] = useState({ viewSession, groupIndex, index: 0 });
+  const selection = useStore(ui, (s) => s.selection);
   const storyIndex = selection.viewSession === viewSession && selection.groupIndex === groupIndex ? selection.index : 0;
   const segmentEpoch = useRef(0);
   const activeSegmentEpoch = segmentEpoch.current;
@@ -89,7 +109,7 @@ export function StoryViewerOverlay() {
   // it optimistically and the list refetches behind that.
   const deleteStory = useDeleteStory();
   const deleteConfirmationKey = `${viewSession}:${groupIndex}:${storyIndex}:${viewer?.id ?? ""}`;
-  const [deleteConfirmation, setDeleteConfirmation] = useState<string | null>(null);
+  const deleteConfirmation = useStore(ui, (s) => s.deleteConfirmation);
   // Confirmation belongs to this account, segment and viewing session only.
   const confirmingDelete = deleteConfirmation === deleteConfirmationKey;
 
@@ -98,36 +118,29 @@ export function StoryViewerOverlay() {
   // the two platforms send the same thing.
   const queryClient = useQueryClient();
   const showToast = useUIStore((s) => s.showToast);
-  const [replyText, setReplyText] = useState("");
-  const [sendingReply, setSendingReply] = useState(false);
-  const [composerFocused, setComposerFocused] = useState(false);
-  const [showViewers, setShowViewers] = useState(false);
+  const replyText = useStore(ui, (s) => s.replyText);
+  const sendingReply = useStore(ui, (s) => s.sendingReply);
+  const composerFocused = useStore(ui, (s) => s.composerFocused);
+  const showViewers = useStore(ui, (s) => s.showViewers);
   // Reactions land as a floating emoji so the send is visible without a toast
   // interrupting the story.
-  const [floatingEmojis, setFloatingEmojis] = useState<
-    Array<{ id: number; emoji: string }>
-  >([]);
+  const floatingEmojis = useStore(ui, (s) => s.floatingEmojis);
   const emojiCounter = useRef(0);
   const lastReactionAt = useRef(0);
-  const [showTags, setShowTags] = useState(false);
+  const showTags = useStore(ui, (s) => s.showTags);
   // Browsers only autoplay muted video, so a story with sound opens silent and
   // says so. Native starts unmuted because it can.
-  const [muted, setMuted] = useState(true);
+  const muted = useStore(ui, (s) => s.muted);
   const frameRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    setReplyText("");
-    setSendingReply(false);
-    setComposerFocused(false);
-    setShowViewers(false);
-    setShowTags(false);
-    setFloatingEmojis([]);
-  }, [viewSession, groupIndex, storyIndex, viewer?.id, viewer?.authId]);
+    resetSegmentUi();
+  }, [viewSession, groupIndex, storyIndex, viewer?.id, viewer?.authId, resetSegmentUi]);
 
   // react-insta-stories positions its internal layers using the width/height
   // props as PIXEL values — passing "100%" breaks its layout math so segments
   // letterbox and preloaded ones bleed through. Feed it the real PORTRAIT frame
   // pixels: full viewport height, 9:16 width, clamped to the viewport width.
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const size = useStore(ui, (s) => s.size);
   useEffect(() => {
     const update = () => {
       const vw = window.innerWidth;
@@ -311,11 +324,8 @@ export function StoryViewerOverlay() {
     // means to send five DMs.
     const now = Date.now();
     const id = emojiCounter.current++;
-    setFloatingEmojis((prev) => [...prev, { id, emoji }]);
-    window.setTimeout(
-      () => setFloatingEmojis((prev) => prev.filter((f) => f.id !== id)),
-      1400,
-    );
+    addFloatingEmoji({ id, emoji });
+    window.setTimeout(() => removeFloatingEmoji(id), 1400);
     if (now - lastReactionAt.current < 1500) return;
     lastReactionAt.current = now;
     void sendStoryMessage({
@@ -508,7 +518,7 @@ export function StoryViewerOverlay() {
                 <div data-story-tags className="relative flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setShowTags((visible) => !visible)}
+                    onClick={toggleShowTags}
                     aria-label={`${storyTags.length} people tagged`}
                     aria-expanded={showTags}
                     className="flex min-h-11 items-center gap-2 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2 backdrop-blur-md"

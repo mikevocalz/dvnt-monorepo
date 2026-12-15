@@ -2,7 +2,7 @@
  * UI/transient state for the WEB post-detail screen.
  *
  * The native post screen (app/(protected)/post/[id].tsx) keeps these flags in
- * a mix of `useState` and dedicated stores (post-detail-screen-store, an
+ * a mix of component state and dedicated stores (post-detail-screen-store, an
  * app-root LikesSheet context). The web port can't use the native app-root
  * BottomSheet controller, so per the project's Zustand-always rule we lift all
  * the menu / confirm-dialog / likes-sheet UI flags into this one store.

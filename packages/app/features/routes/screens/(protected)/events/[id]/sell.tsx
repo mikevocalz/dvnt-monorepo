@@ -6,11 +6,12 @@
  * Pricing, fees, inventory holds and fulfillment all stay server-authoritative
  * through door-sell; this screen only drives Stripe Terminal.
  */
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -47,16 +48,7 @@ import {
 } from "@dvnt/app/lib/api/ticket-types";
 import { doorApi, terminalApi, type DoorQuote } from "@dvnt/app/lib/api/door";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
-
-type SalePhase =
-  | "connecting"
-  | "ready"
-  | "quoting"
-  | "creating"
-  | "waiting_for_tap"
-  | "fulfilling"
-  | "success"
-  | "error";
+import { doorSellStore } from "../../../../stores/door-sell-store";
 
 function terminalPrompt(input: string): string {
   const map: Record<string, string> = {
@@ -75,17 +67,29 @@ function TapToPaySeller({ eventId }: { eventId: number }) {
   const router = useRouter();
   const { data: event, isLoading: eventLoading } = useEvent(String(eventId));
   const { role, isLoading: roleLoading } = useEventRole(String(eventId));
-  const [selectedTierId, setSelectedTierId] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [quote, setQuote] = useState<DoorQuote | null>(null);
-  const [phase, setPhase] = useState<SalePhase>("connecting");
-  const [message, setMessage] = useState("Starting Tap to Pay…");
-  const [locationId, setLocationId] = useState<string | null>(null);
-  const [pendingIntent, setPendingIntent] =
-    useState<PaymentIntent.Type | null>(null);
-  const [orderId, setOrderId] = useState<string | null>(null);
+  const sellUI = doorSellStore.useCreate();
+  const selectedTierId = useStore(sellUI, (s) => s.selectedTierId);
+  const quantity = useStore(sellUI, (s) => s.quantity);
+  const email = useStore(sellUI, (s) => s.email);
+  const code = useStore(sellUI, (s) => s.code);
+  const quote = useStore(sellUI, (s) => s.quote);
+  const phase = useStore(sellUI, (s) => s.phase);
+  const message = useStore(sellUI, (s) => s.message);
+  const locationId = useStore(sellUI, (s) => s.locationId);
+  const pendingIntent = useStore(sellUI, (s) => s.pendingIntent);
+  const orderId = useStore(sellUI, (s) => s.orderId);
+  const {
+    setSelectedTierId,
+    setQuantity,
+    setEmail,
+    setCode,
+    setQuote,
+    setPhase,
+    setMessage,
+    setLocationId,
+    setPendingIntent,
+    setOrderId,
+  } = sellUI.getState();
   const connectingReader = useRef(false);
   const booted = useRef(false);
   // One key per sale attempt. A retry of the same sale reuses it so the

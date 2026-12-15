@@ -12,11 +12,18 @@
  * The invite is what makes the shared link open.
  */
 
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import {
+  createShareEventSheetStore,
+  type ShareEventSheetState,
+  type ShareEventUserResult as UserResult,
+} from "../stores/share-event-sheet-store";
 import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
 import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
 import { color as palette, semantic } from "@dvnt/app/lib/theme";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -58,13 +65,6 @@ interface ShareEventSheetProps {
   visibility?: string | null;
 }
 
-type UserResult = {
-  id: string;
-  authId: string;
-  username: string;
-  name: string;
-  avatar: string;
-};
 
 export function ShareEventSheet({
   visible,
@@ -86,24 +86,33 @@ export function ShareEventSheet({
 
   const isPrivate = visibility === "private";
 
-  const [query, setQuery] = useState("");
+  const storeRef = useRef<StoreApi<ShareEventSheetState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createShareEventSheetStore();
+  const query = useStore(storeRef.current, (s) => s.query);
   const debouncedQuery = useDebounce(query, 300);
-  const [results, setResults] = useState<UserResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const results = useStore(storeRef.current, (s) => s.results);
+  const searching = useStore(storeRef.current, (s) => s.searching);
+  const sendingTo = useStore(storeRef.current, (s) => s.sendingTo);
   // Private events: guests are picked first, then invited in ONE batch —
   // event-invite-guests rate-limits writes, so per-tap invites would cap out.
-  const [selected, setSelected] = useState<Map<string, UserResult>>(new Map());
-  const [inviting, setInviting] = useState(false);
+  const selected = useStore(storeRef.current, (s) => s.selected);
+  const inviting = useStore(storeRef.current, (s) => s.inviting);
+  const toggleSelect = useStore(storeRef.current, (s) => s.toggleSelected);
+  const {
+    setQuery,
+    setResults,
+    setSearching,
+    setSendingTo,
+    setInviting,
+    clearDraft,
+  } = storeRef.current.getState();
 
   useEffect(() => {
     if (visible) {
       bottomSheetRef.current?.snapToIndex(0);
     } else {
       bottomSheetRef.current?.close();
-      setQuery("");
-      setResults([]);
-      setSelected(new Map());
+      clearDraft();
     }
   }, [visible]);
 
@@ -165,15 +174,6 @@ export function ShareEventSheet({
       router,
     ],
   );
-
-  const toggleSelect = useCallback((user: UserResult) => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (next.has(user.id)) next.delete(user.id);
-      else next.set(user.id, user);
-      return next;
-    });
-  }, []);
 
   /**
    * Private events: one batched guest-list invite (access + notification +

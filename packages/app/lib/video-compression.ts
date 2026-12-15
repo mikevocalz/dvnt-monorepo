@@ -14,7 +14,7 @@
  */
 
 import * as LegacyFileSystem from "expo-file-system/legacy";
-import { withUploadTimeout } from "@dvnt/app/lib/media/upload-policy";
+import { sizeLimitForKind, withUploadTimeout } from "@dvnt/app/lib/media/upload-policy";
 import {
   isUsablePreparedCopy,
   planVideoUpload,
@@ -69,6 +69,7 @@ export interface ValidationResult {
 }
 
 export interface CompressionResult {
+  durationSec?: number | null;
   success: boolean;
   outputPath?: string;
   originalSize?: number;
@@ -437,6 +438,13 @@ export async function compressVideo(
 /**
  * Clean up compressed video file after upload
  */
+/** Post callers use the same existing native Expo compressor and budget. */
+export function prepareRegularPostVideo(
+  uri: string, onProgress?: (progress: CompressionProgress) => void, _sourceMime?: string,
+): Promise<CompressionResult> {
+  return compressVideo(uri, onProgress, sizeLimitForKind("post-video"));
+}
+
 export async function cleanupCompressedVideo(filePath: string): Promise<void> {
   try {
     if (filePath && filePath.includes("compressed_")) {

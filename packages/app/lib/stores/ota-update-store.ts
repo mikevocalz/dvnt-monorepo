@@ -10,7 +10,7 @@ interface OtaUpdateState {
   // Prompt lifecycle
   phase: OtaPhase;
   updateId: string | null;
-  // Check / download status (replaces useState in use-updates.ts)
+  // Check / download status (replaces component state in use-updates.ts)
   isChecking: boolean;
   isDownloading: boolean;
   isUpdateAvailable: boolean;

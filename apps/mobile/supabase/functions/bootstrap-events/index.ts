@@ -14,8 +14,12 @@
  * anonymous callers still get the event list — just with no viewer RSVP state.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { canShowEventAttendees, attendeeVisibleEventIds } from "../_shared/event-attendee-visibility.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
+import {
+  type AttendeeVisibilityEvent,
+  attendeeVisibleEventIds,
+  canShowEventAttendees,
+} from "../_shared/event-attendee-visibility.ts";
 import { verifySession } from "../_shared/verify-session.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -61,7 +65,8 @@ Deno.serve(async (req: Request) => {
       .gte("start_date", new Date().toISOString())
       .not("start_date", "is", null)
       .order("start_date", { ascending: true })
-      .limit(limit);
+      .limit(limit)
+      .overrideTypes<Array<AttendeeVisibilityEvent & Record<string, unknown>>, { merge: false }>();
 
     if (eventsErr) throw eventsErr;
 
@@ -201,6 +206,7 @@ Deno.serve(async (req: Request) => {
         event_type: event.event_type || null,
         lynkRoomId: event.lynk_room_id || null,
         showAttendees: event.show_attendees === true,
+        hideAttendees: event.hide_attendees === true,
         description: event.description,
         date: d ? d.getDate().toString().padStart(2, "0") : "--",
         month: d

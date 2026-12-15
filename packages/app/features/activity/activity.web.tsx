@@ -24,12 +24,14 @@ import { webEventDetailRoute } from "@dvnt/app/lib/events/event-detail-route";
  * Law 3 (NativeWind interop off): raw semantic HTML + Tailwind className only.
  * No <View>/<Text>. Avatars are rounded squares (rounded-xl), never circles.
  *
- * State (active tab) lives in a tiny zustand store (never useState for tab).
+ * State (active tab) lives in a tiny zustand store; per-row thumbnail and
+ * invite-button state lives in per-row stores (activity-row-stores.ts).
  */
 
 import { eventActivityRoute, activitySenderLabel } from "@dvnt/app/lib/activity/event-activity";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { create } from "zustand";
+import { useEffect, useMemo, useRef } from "react";
+import { create, useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { useRouter } from "solito/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { notificationKeys } from "@dvnt/app/lib/notifications/query-keys";
@@ -58,9 +60,17 @@ import {
 import { resolveRenderableMedia } from "@dvnt/app/lib/media/resolve-renderable";
 import { useActivityStore } from "@dvnt/app/lib/stores/activity-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import {
+  createCoOrgInviteStore,
+  createEventInviteAcceptStore,
+  createThumbErrorStore,
+  type CoOrgInviteState,
+  type EventInviteAcceptState,
+  type ThumbErrorState,
+} from "./activity-row-stores";
 import { useFollow } from "@dvnt/app/lib/hooks/use-follow";
 import { useBootstrapNotifications } from "@dvnt/app/lib/hooks/use-bootstrap-notifications";
-import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk";
 import { notificationsApiClient } from "@dvnt/app/lib/api/notifications";
 import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
@@ -139,7 +149,10 @@ function avatarUrl(avatar?: string): string {
 // dead <img>/<video>. Decodable mp4/webm still frame-grab their first frame via
 // <video>; HLS and browser-unsupported formats fall back to the placeholder.
 function PostThumb({ src, className }: { src: string; className: string }) {
-  const [errored, setErrored] = useState(false);
+  const thumbRef = useRef<StoreApi<ThumbErrorState> | null>(null);
+  if (thumbRef.current === null) thumbRef.current = createThumbErrorStore();
+  const errored = useStore(thumbRef.current, (s) => s.errored);
+  const setErrored = useStore(thumbRef.current, (s) => s.markErrored);
   const media = resolveRenderableMedia({ url: src });
 
   const placeholder = (
@@ -166,7 +179,7 @@ function PostThumb({ src, className }: { src: string; className: string }) {
         preload="metadata"
         tabIndex={-1}
         className={className}
-        onError={() => setErrored(true)}
+        onError={setErrored}
       />
     );
   }
@@ -179,7 +192,7 @@ function PostThumb({ src, className }: { src: string; className: string }) {
       src={media.posterUrl}
       alt=""
       className={className}
-      onError={() => setErrored(true)}
+      onError={setErrored}
     />
   );
 }
@@ -401,18 +414,18 @@ function getLikedDescriptor(item: LikedActivity): string {
 // ── New 4-action co-organizer invite buttons (privileged edge fn wrappers). ──
 function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
   const queryClient = useQueryClient();
-  const resolved = useRef<null | "accepted" | "declined">(null);
   const showToast = useUIStore((s) => s.showToast);
-  // Transient render flags held in refs (mirrors native local resolved/loading).
-  const [, force] = useForceUpdate();
-  const loading = useRef<null | "accept" | "decline">(null);
+  const inviteRef = useRef<StoreApi<CoOrgInviteState> | null>(null);
+  if (inviteRef.current === null) inviteRef.current = createCoOrgInviteStore();
+  const invite = inviteRef.current;
+  const resolved = useStore(invite, (s) => s.resolved);
+  const loading = useStore(invite, (s) => s.loading);
 
   const handle = async (action: "accept" | "decline") => {
     const viewerId = useAuthStore.getState().user?.id;
     if (!viewerId) return;
-    if (loading.current || resolved.current) return;
-    loading.current = action;
-    force();
+    if (invite.getState().loading || invite.getState().resolved) return;
+    invite.getState().setLoading(action);
     try {
       const fn =
         action === "accept"
@@ -428,7 +441,7 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
         }
       }
       if (useAuthStore.getState().user?.id !== viewerId) return;
-      resolved.current = action === "accept" ? "accepted" : "declined";
+      invite.getState().setResolved(action === "accept" ? "accepted" : "declined");
       showToast("success", action === "accept" ? "Accepted" : "Declined", "");
     } catch (err: any) {
       if (useAuthStore.getState().user?.id !== viewerId) return;
@@ -438,15 +451,14 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
         err?.message || "Try again.",
       );
     } finally {
-      loading.current = null;
-      force();
+      invite.getState().setLoading(null);
     }
   };
 
-  if (resolved.current) {
+  if (resolved) {
     return (
       <span className="ml-3 rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-white/60">
-        {resolved.current === "accepted" ? "Accepted" : "Declined"}
+        {resolved === "accepted" ? "Accepted" : "Declined"}
       </span>
     );
   }
@@ -459,10 +471,10 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
           e.stopPropagation();
           handle("decline");
         }}
-        disabled={!!loading.current}
+        disabled={!!loading}
         className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-white/60 disabled:opacity-60"
       >
-        {loading.current === "decline" ? "…" : "Decline"}
+        {loading === "decline" ? "…" : "Decline"}
       </button>
       <button
         type="button"
@@ -470,10 +482,10 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
           e.stopPropagation();
           handle("accept");
         }}
-        disabled={!!loading.current}
+        disabled={!!loading}
         className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
       >
-        {loading.current === "accept" ? "…" : "Accept"}
+        {loading === "accept" ? "…" : "Accept"}
       </button>
     </span>
   );
@@ -481,24 +493,24 @@ function CoOrgInviteActions({ inviteId }: { inviteId: string }) {
 
 // OLD co-organizer accept button (entityId = event_id, direct eventsApi call).
 function EventInviteAcceptButton({ entityId }: { entityId: string }) {
-  const accepted = useRef(false);
-  const loading = useRef(false);
   const showToast = useUIStore((s) => s.showToast);
-  const [, force] = useForceUpdate();
+  const inviteRef = useRef<StoreApi<EventInviteAcceptState> | null>(null);
+  if (inviteRef.current === null) inviteRef.current = createEventInviteAcceptStore();
+  const invite = inviteRef.current;
+  const accepted = useStore(invite, (s) => s.accepted);
+  const loading = useStore(invite, (s) => s.loading);
 
   const handleAccept = async () => {
-    if (loading.current || accepted.current) return;
-    loading.current = true;
-    force();
+    if (invite.getState().loading || invite.getState().accepted) return;
+    invite.getState().setLoading(true);
     try {
       await eventsApi.acceptCoOrganizerInvite(entityId);
-      accepted.current = true;
+      invite.getState().setAccepted(true);
       showToast("success", "Accepted", "You're now a co-organizer!");
     } catch (err: any) {
       showToast("error", "Error", err?.message || "Failed to accept invite");
     } finally {
-      loading.current = false;
-      force();
+      invite.getState().setLoading(false);
     }
   };
 
@@ -509,23 +521,16 @@ function EventInviteAcceptButton({ entityId }: { entityId: string }) {
         e.stopPropagation();
         handleAccept();
       }}
-      disabled={loading.current || accepted.current}
+      disabled={loading || accepted}
       className={`ml-3 rounded-lg px-4 py-2 text-[13px] font-semibold ${
-        accepted.current
+        accepted
           ? "border border-white/15 bg-transparent text-white/60"
           : "bg-emerald-600 text-white"
       } disabled:opacity-60`}
     >
-      {accepted.current ? "Joined" : loading.current ? "..." : "Accept"}
+      {accepted ? "Joined" : loading ? "..." : "Accept"}
     </button>
   );
-}
-
-// Minimal force-update helper (refs hold transient button state, mirroring
-// native's local component state without violating the "no useState for app
-// state" rule — these are pure render flags, not shared state).
-function useForceUpdate() {
-  return useReducer((x: number) => x + 1, 0);
 }
 
 export function ActivityRow({

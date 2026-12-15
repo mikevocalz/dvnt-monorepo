@@ -18,7 +18,7 @@
  * entry on each action. Best-effort — never blocks the action.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import webpush from "npm:web-push@3.6.7";
 import {
   verifySession,
@@ -431,6 +431,16 @@ Deno.serve(async (req: Request) => {
             .eq("accepted", false);
           update = invite.invited_by ? update.eq("invited_by", invite.invited_by) : update.is("invited_by", null);
           const { data: updated, error: updErr } = await update.select("id").maybeSingle();
+          // An admin or editor of a ticketed Sneaky Lynk event co-hosts its
+          // Lynk and takes a seat out of the room seat cap; when tickets fill
+          // every other seat, sneaky_lynk_cohost_seat_guard refuses the
+          // acceptance.
+          if (updErr?.code === "23514" && String(updErr.message).startsWith("event_seats_sold")) {
+            return json({
+              error: "Every seat for this Sneaky Lynk event is sold or held, so there’s no seat for a co-host. Ask the host to change your role to scanner.",
+              reason: "event_seats_sold",
+            }, 409, req);
+          }
           if (updErr) return json({ error: "Failed to accept. Try again." }, 503, req);
           if (!updated) {
             return json({ error: "Invite changed. Refresh your activity and try again." }, 409, req);

@@ -8,7 +8,10 @@
  * would fight the outer scroll.
  */
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createZonePickerStore, type ZonePickerState } from "../stores/zone-picker-store";
 import { View, Text, Pressable, TextInput } from "react-native";
 import { Globe } from "lucide-react-native";
 import {
@@ -31,7 +34,10 @@ export const EventZonePicker = memo(function EventZonePicker({
   accent: string;
   muted: string;
 }) {
-  const [query, setQuery] = useState("");
+  const storeRef = useRef<StoreApi<ZonePickerState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createZonePickerStore();
+  const query = useStore(storeRef.current, (s) => s.query);
+  const setQuery = storeRef.current.getState().setQuery;
   const when = at && !Number.isNaN(Date.parse(at)) ? Date.parse(at) : Date.now();
   const results = useMemo(
     () => (query.trim() ? searchTimeZones(query, 8, when) : []),

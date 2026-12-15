@@ -1,4 +1,5 @@
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useMemo,useRef } from "react";
+import { createStore,useStore } from "zustand";
 import { Modal,View,Text,Pressable,AppState } from "react-native";
 import { usePathname,useRouter } from "expo-router";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -16,17 +17,20 @@ export function PayoutSetupReminderNative(){
   const authenticated=useAuthStore(s=>s.isAuthenticated);
   const hydrated=useAuthStore(s=>s._hasHydrated);
   const id=user?.authId||String(user?.id||"");
-  const [reminder,setReminder]=useState<PayoutSetupReminderResponse|null>(null);
-  const [visible,setVisible]=useState(false);
-  const [revision,setRevision]=useState(0);
+  const store=useMemo(()=>createStore<{reminder:PayoutSetupReminderResponse|null;visible:boolean;revision:number}>()(()=>({reminder:null,visible:false,revision:0})),[]);
+  const reminder=useStore(store,s=>s.reminder);
+  const visible=useStore(store,s=>s.visible);
+  const revision=useStore(store,s=>s.revision);
+  const setReminder=(next:PayoutSetupReminderResponse)=>store.setState({reminder:next});
+  const setVisible=(next:boolean)=>store.setState({visible:next});
   const checked=useRef<string|null>(null);
   const normalized=path.startsWith("/feed")?path:`/feed${path==='/'?'':path}`;
   const permitted=payoutReminderAllowed(normalized);
   const key=`dvnt:payout-reminder:v1:${id}`;
   useEffect(()=>{
-    const sub=AppState.addEventListener("change",state=>{if(state==="active")setRevision(n=>n+1);});
+    const sub=AppState.addEventListener("change",state=>{if(state==="active")store.setState(s=>({revision:s.revision+1}));});
     return()=>sub.remove();
-  },[]);
+  },[store]);
   useEffect(()=>{
     if(!authenticated||!hydrated||!id||!permitted){setVisible(false);return;}
     if(shown.has(key)||checked.current===key)return;

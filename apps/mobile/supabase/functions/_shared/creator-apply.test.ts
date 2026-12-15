@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { applyForCreatorProgram, UNIQUE_VIOLATION } from "./creator-apply.ts";
 
 type Row = Record<string, unknown>;

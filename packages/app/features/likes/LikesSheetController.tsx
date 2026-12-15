@@ -24,8 +24,8 @@ import React, {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useLikesSheetStore } from "./likes-sheet-store";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
 import {
@@ -276,7 +276,10 @@ export function LikesSheetProvider({
   children: React.ReactNode;
 }) {
   const modalRef = useRef<BottomSheetModal>(null);
-  const [activePostId, setActivePostId] = useState<string | null>(null);
+  const activePostId = useLikesSheetStore((s) => s.activePostId);
+  const setActivePostId = useLikesSheetStore((s) => s.setActivePostId);
+  const resetSheet = useLikesSheetStore((s) => s.reset);
+  useEffect(() => resetSheet, [resetSheet]);
   const { colors } = useColorScheme();
   const snapPoints = useMemo(() => [...SHEET_SNAPS], []);
   const prefetchLikers = usePrefetchPostLikers();
@@ -320,16 +323,19 @@ export function LikesSheetProvider({
       // the "Something went wrong" screen instead of opening the sheet.
       console.error("[LikesSheet] open() caught exception:", err);
     }
-  }, []);
+  }, [setActivePostId]);
 
   const close = useCallback(() => {
     try {
-      logTap("LIKES_SHEET_CLOSE", activePostId || "none");
+      logTap(
+        "LIKES_SHEET_CLOSE",
+        useLikesSheetStore.getState().activePostId || "none",
+      );
       modalRef.current?.dismiss();
     } catch (err) {
       console.error("[LikesSheet] close() caught exception:", err);
     }
-  }, [activePostId]);
+  }, []);
 
   const prefetch = useCallback(
     (postId: string) => {
@@ -340,7 +346,7 @@ export function LikesSheetProvider({
 
   const handleDismiss = useCallback(() => {
     setActivePostId(null);
-  }, []);
+  }, [setActivePostId]);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (

@@ -14,6 +14,8 @@ const options = file => [...read(file).matchAll(/export const [A-Z_]+[^=]*= \[[\
 const mocks = {
   // Cache is an explicit offline boundary; verify save invalidations below.
   '@tanstack/react-query': `import {state} from 'fixture';const client={invalidateQueries:async input=>{state.invalidations.push(input)}};export const useQueryClient=()=>client;`,
+  // The server seat cap (lynk_room_seat_cap()) as it stands at launch.
+  '@dvnt/app/lib/api/lynk-seat-cap': `export const lynkRoomSeatCapQuery={queryKey:['lynk-room-seat-cap'],queryFn:async()=>50};export const useLynkRoomSeatCap=()=>50;`,
   '@dvnt/supabase': `export const supabase={};`,
   'fixture': `export const state={creates:[],updates:[],events:[],routes:[],toasts:[],invalidations:[]};export const event={id:'fixture-event',hostId:'fixture-owner',title:'Fixture edit event',startDate:'2099-12-31T20:00:00Z',event_tz:'UTC',location:'Test venue',category:'party',price:0,visibility:'public',ticketingEnabled:true};export const tier={id:'fixture-service-tier',name:'Coat check',category:'service',price_cents:1000,quantity_total:100,quantity_sold:0,max_per_user:10,tier_type:'ga',tier:'ga',is_active:true};`,
   'solito/navigation': `import {state} from 'fixture'; export const usePathname=()=>'/feed/events/create';export const useParams=()=>({id:'fixture-event'});export const useRouter=()=>({push:p=>state.routes.push(p),replace:p=>state.routes.push(p),back:()=>{}});`,
@@ -29,7 +31,7 @@ const mocks = {
   '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} import {state,tier} from 'fixture';export const ticketTypesApi={getByEvent:async()=>[{...tier}],create:async x=>{state.creates.push(x);return {id:'fixture-new-tier'}},update:async(eventId,id,x)=>{state.updates.push({eventId,id,...x});return true},deactivate:async()=>{}};`,
   '@dvnt/app/lib/api/addons': `${options('packages/app/lib/api/addons.ts')} ${read('packages/app/lib/api/addons.ts').match(/export const VARIANT_ADDON_TYPES[^;]+;/)[0]} ${read('packages/app/lib/api/addons.ts').match(/export const REDEEMABLE_DEFAULTS[^=]+= \{[\s\S]*?\n\};/)[0]} export const addonsApi={getByEvent:async()=>[]};`,
   '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>({connected:true,charges_enabled:true,payouts_enabled:true})};`,
-  '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={};`,
+  '@dvnt/app/features/sneaky-lynk': `export const sneakyLynkApi={};`,
   '@dvnt/app/lib/server-upload': `export const uploadToServer=()=>{throw Error('upload forbidden')};`,
   '@dvnt/app/lib/api/privileged': `export const inviteEventGuests=()=>{};`,
   '@dvnt/app/lib/api/users': `export const usersApi={searchUsers:async()=>[]};`,

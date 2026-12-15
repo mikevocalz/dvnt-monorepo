@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -26,6 +27,7 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useSafeHeader } from "@dvnt/app/lib/hooks/use-safe-header";
 import type { Comment } from "@dvnt/app/lib/types";
+import { commentRepliesStore } from "../../../../stores/comment-replies-store";
 import { color } from "@dvnt/app/lib/theme";
 
 // Tron's native Spinner pins itself to the start of its parent; these are the
@@ -77,12 +79,6 @@ function collectCommenters(
   return collected;
 }
 
-type ReplyTarget = {
-  structuralParentId: string;
-  replyToCommentId: string;
-  username: string;
-};
-
 function RepliesScreenContent() {
   const { commentId, postId, focusCommentId } = useLocalSearchParams<{
     commentId: string;
@@ -95,9 +91,11 @@ function RepliesScreenContent() {
   const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<LegendListRef>(null);
 
-  const [replyText, setReplyText] = useState("");
-  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
-  const [cursorPos, setCursorPos] = useState(0);
+  const ui = commentRepliesStore.useCreate();
+  const replyText = useStore(ui, (s) => s.replyText);
+  const replyTarget = useStore(ui, (s) => s.replyTarget);
+  const cursorPos = useStore(ui, (s) => s.cursorPos);
+  const { setReplyText, setReplyTarget, setCursorPos } = ui.getState();
 
   const { data: thread, isLoading } = useCommentThread(postId || "", commentId || "", 100);
   const createComment = useCreateComment();

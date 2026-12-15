@@ -1,11 +1,10 @@
 /**
  * Create Event Store — MMKV-persisted Zustand store
  *
- * Replaces all useState in create.tsx with a single persisted store.
+ * Replaces all component state in create.tsx with a single persisted store.
  * Draft auto-saves on every field change. User can resume after app restart.
  */
 
-import { isSpicyEventType } from "../events/event-spicy";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { mmkvStorage } from "@dvnt/app/lib/mmkv-zustand";
@@ -135,7 +134,7 @@ interface TicketTier {
 // Fields that persist as a draft
 interface DraftFields {
   clientRequestId: string | null;
-  preparedLynkRoom: { requestId: string; authId: string; roomId: string } | null;
+  preparedLynkRoom: { requestId: string; authId: string; roomId: string; maxParticipants?: number } | null;
   /** Server-backed named draft identity; null means this is only the local autosave. */
   serverDraftId: string | null;
   serverDraftRevision: number | null;
@@ -161,8 +160,10 @@ interface DraftFields {
   maxAttendees: string;
   youtubeUrl: string;
   attachLynkRoom: boolean;
+  eventLynkAudioOnly: boolean;
   /** Explicit organizer opt-in; missing and null legacy values stay off. */
   showAttendees: boolean | null;
+  hideAttendees: boolean;
   ticketingEnabled: boolean;
   visibility: VisibilityOption;
   /** E06: hidden from everyone but host, co-hosts, invitees, ticket holders. */
@@ -196,10 +197,11 @@ interface DraftFields {
   flyerFallbackImage: string | null;
   eventType: EventType | null;
   disclaimers: string;
+  // The organizer’s choice, not the effective rating required by the category.
   isNsfw: boolean;
 }
 
-// UI-only fields (not persisted, but in store to comply with no-useState rule)
+// UI-only fields (not persisted, but in store to comply with Zustand-only rule)
 interface UIFields {
   showDatePicker: boolean;
   showTimePicker: boolean;
@@ -258,7 +260,9 @@ interface CreateEventActions {
   setMaxAttendees: (v: string) => void;
   setYoutubeUrl: (v: string) => void;
   setAttachLynkRoom: (v: boolean) => void;
+  setEventLynkAudioOnly: (v: boolean) => void;
   setShowAttendees: (v: boolean) => void;
+  setAttendeeListVisible: (v: boolean) => void;
   setTicketingEnabled: (v: boolean) => void;
   setVisibility: (v: VisibilityOption) => void;
   setIsHidden: (v: boolean) => void;
@@ -356,7 +360,9 @@ const DRAFT_DEFAULTS: DraftFields = {
   maxAttendees: "",
   youtubeUrl: "",
   attachLynkRoom: false,
+  eventLynkAudioOnly: false,
   showAttendees: false,
+  hideAttendees: false,
   ticketingEnabled: false,
   visibility: "public",
   isHidden: false,
@@ -435,13 +441,23 @@ export const useCreateEventStore = create<CreateEventState>()(
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) && v
           ? { showAttendees: false } : {}),
       })),
+      setEventLynkAudioOnly: (v) => set((s) => ({
+        eventLynkAudioOnly: v,
+        ...(s.eventLynkAudioOnly !== v ? { preparedLynkRoom: null } : {}),
+      })),
       setShowAttendees: (v) => set({ showAttendees: v === true }),
+      setAttendeeListVisible: (v) => set((s) => isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
+        ? { showAttendees: v === true, ...(v === true ? { hideAttendees: false } : {}) }
+        : { hideAttendees: v !== true }),
       setTicketingEnabled: (v) => set({ ticketingEnabled: v }),
       setVisibility: (v) => set({ visibility: v }),
       setIsHidden: (v) => set({ isHidden: v }),
       setPublishAt: (v) => set({ publishAt: v }),
       setAgeRestriction: (v) => set({ ageRestriction: v }),
-      setIsOnline: (v) => set({ isOnline: v }),
+      setIsOnline: (v) => set((s) => ({
+        isOnline: v,
+        ...(s.eventLynkAudioOnly && s.isOnline !== v ? { preparedLynkRoom: null } : {}),
+      })),
       setDressCode: (v) => set({ dressCode: v }),
       setDoorPolicy: (v) => set({ doorPolicy: v }),
       setLineup: (v) => set((s) => ({ lineup: resolve(v, s.lineup) })),
@@ -454,14 +470,12 @@ export const useCreateEventStore = create<CreateEventState>()(
       setFlyerFallbackImage: (v) => set({ flyerFallbackImage: v }),
       setEventType: (v) => set((s) => ({
         eventType: v,
-        ...(isSpicyEventType(v) ? { isNsfw: true } : {}),
         ...(!isSensitiveAttendanceEvent({ eventType: s.eventType, lynkRoomId: s.attachLynkRoom ? "draft-room" : null }) &&
-          isSensitiveAttendanceEvent({ eventType: v,
-        ...(isSpicyEventType(v) ? { isNsfw: true } : {}), lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
+          isSensitiveAttendanceEvent({ eventType: v, lynkRoomId: s.attachLynkRoom ? "draft-room" : null })
           ? { showAttendees: false } : {}),
       })),
       setDisclaimers: (v) => set({ disclaimers: v }),
-      setIsNsfw: (v) => set((s) => ({ isNsfw: v || isSpicyEventType(s.eventType) })),
+      setIsNsfw: (v) => set({ isNsfw: v === true }),
       setServerDraftMeta: (id, revision) =>
         set({ serverDraftId: id, serverDraftRevision: revision }),
       setPromoterTemplates: (v) =>
@@ -472,6 +486,10 @@ export const useCreateEventStore = create<CreateEventState>()(
           ...UI_DEFAULTS,
           ...payload,
           showAttendees: payload.showAttendees === true,
+          hideAttendees: payload.hideAttendees === true,
+          // Older drafts don't record why Spicy was enabled. Keep a saved
+          // true until the organizer explicitly unchecks it.
+          isNsfw: payload.isNsfw === true,
           // A duplicated draft carries its source event's zone. A draft saved
           // without one (or with a zone Intl does not know) falls back to this
           // device's zone, which is what its wall clock was typed in.
@@ -646,7 +664,7 @@ export const useCreateEventStore = create<CreateEventState>()(
         if (Array.isArray(p.eventImages)) {
           p.eventImages = p.eventImages.filter((u) => !dead(u));
         }
-        return { ...current, ...p, showAttendees: p.showAttendees === true };
+        return { ...current, ...p, showAttendees: p.showAttendees === true, hideAttendees: p.hideAttendees === true, isNsfw: p.isNsfw === true };
       },
       partialize: (state) => ({
         clientRequestId: state.clientRequestId,
@@ -668,7 +686,9 @@ export const useCreateEventStore = create<CreateEventState>()(
         maxAttendees: state.maxAttendees,
         youtubeUrl: state.youtubeUrl,
         attachLynkRoom: state.attachLynkRoom,
+        eventLynkAudioOnly: state.eventLynkAudioOnly === true,
         showAttendees: state.showAttendees === true,
+        hideAttendees: state.hideAttendees === true,
         ticketingEnabled: state.ticketingEnabled,
         visibility: state.visibility,
         isHidden: state.isHidden,

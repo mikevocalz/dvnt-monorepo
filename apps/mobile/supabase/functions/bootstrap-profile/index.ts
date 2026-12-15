@@ -16,7 +16,7 @@
  * get the public profile with no viewer state and no spicy content.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
 
@@ -117,7 +117,7 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false })
       .range(0, GRID_PAGE_SIZE - 1);
 
-    const queries: Promise<any>[] = [
+    const queries: PromiseLike<any>[] = [
       // 1. Profile data
       supabase
         .from("users")

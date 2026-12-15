@@ -9,7 +9,8 @@
 // collapse/slide-away transition before the node leaves the tree. Ownership is
 // keyed on the Payload MEMBER id (resolved from /api/comments GET) — the client
 // session only exposes the Better Auth user id, a different id space.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { createStore, useStore } from 'zustand'
 import { Section, H2, UL, LI, Div, Span, P } from '@expo/html-elements'
 import { Pressable, TextInput } from 'react-native'
 import { SolitoImage } from 'solito/image'
@@ -27,6 +28,32 @@ const authorMemberId = (node: CommentNode): string | undefined => {
   return String(typeof a === 'object' ? a.id : a)
 }
 
+type CommentThreadState = {
+  tree: CommentNode[]
+  accessToken: string | undefined
+  viewerId: string | undefined
+}
+
+// One store per mounted thread, seeded from the server-rendered tree and session.
+const createCommentThreadStore = (seed: CommentThreadState) => createStore<CommentThreadState>()(() => seed)
+
+// Reply/edit/delete flags for one comment row; every row in the tree has its own.
+const createCommentItemStore = () =>
+  createStore<{ replying: boolean; editing: boolean; deleting: boolean }>()(() => ({
+    replying: false,
+    editing: false,
+    deleting: false,
+  }))
+
+// Draft text and request state for one open composer or edit form.
+const createCommentDraftStore = (body: string) =>
+  createStore<{ body: string; busy: boolean; err: string; appear: boolean }>()(() => ({
+    body,
+    busy: false,
+    err: '',
+    appear: false,
+  }))
+
 export function Comments({
   postId,
   initial,
@@ -38,15 +65,24 @@ export function Comments({
   accessToken?: string
   viewerId?: string
 }) {
-  const [tree, setTree] = useState<CommentNode[]>(initial)
+  const thread = useMemo(
+    () => createCommentThreadStore({ tree: initial, accessToken: tokenProp, viewerId: viewerProp }),
+    // Seeded once per mount; the session effect below fills in the client-side viewer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  const tree = useStore(thread, (s) => s.tree)
+  const setTree = (update: (tree: CommentNode[]) => CommentNode[]) => thread.setState((s) => ({ tree: update(s.tree) }))
   // The post page renders on the server and can't read the Better Auth session,
   // so resolve the token + viewer client-side. Without this, `authed` was always
   // false and the comment form never appeared / submitted. We also resolve the
   // viewer's MEMBER id from /api/comments so edit/delete affordances show on the
   // viewer's own comments.
-  const [accessToken, setAccessToken] = useState<string | undefined>(tokenProp)
-  const [viewerId, setViewerId] = useState<string | undefined>(viewerProp)
+  const accessToken = useStore(thread, (s) => s.accessToken)
+  const viewerId = useStore(thread, (s) => s.viewerId)
   useEffect(() => {
+    const setAccessToken = (token: string | undefined) => thread.setState({ accessToken: token })
+    const setViewerId = (id: string) => thread.setState({ viewerId: id })
     let alive = true
     getSession()
       .then((res: any) => {
@@ -63,7 +99,7 @@ export function Comments({
     return () => {
       alive = false
     }
-  }, [])
+  }, [thread])
   const authed = Boolean(accessToken)
 
   const addLocal = (node: any, parentId?: string) => {
@@ -139,9 +175,12 @@ function CommentItem({
   onRemove: (id: string) => void
   onEdit: (id: string, body: string, editedAt: string) => void
 }) {
-  const [replying, setReplying] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const flags = useMemo(() => createCommentItemStore(), [])
+  const replying = useStore(flags, (s) => s.replying)
+  const editing = useStore(flags, (s) => s.editing)
+  const deleting = useStore(flags, (s) => s.deleting)
+  const setReplying = (next: boolean) => flags.setState({ replying: next })
+  const setEditing = (next: boolean) => flags.setState({ editing: next })
   const author = typeof node.authorMember === 'object' ? node.authorMember : { username: 'Member', avatarUrl: undefined }
   const mine = Boolean(accessToken && viewerId && authorMemberId(node) === viewerId)
 
@@ -167,7 +206,7 @@ function CommentItem({
       return
     }
     // Play the collapse/slide-away, then drop the node once it has animated out.
-    setDeleting(true)
+    flags.setState({ deleting: true })
     toast.success('Comment deleted')
     setTimeout(() => onRemove(node.id), COLLAPSE_MS)
   }
@@ -208,7 +247,7 @@ function CommentItem({
       {!editing && (
         <Div style={actions as any}>
           {accessToken && (
-            <Pressable onPress={() => setReplying((r) => !r)}>
+            <Pressable onPress={() => flags.setState((s) => ({ replying: !s.replying }))}>
               <Span style={linkText as any}>Reply</Span>
             </Pressable>
           )}
@@ -276,9 +315,13 @@ function CommentForm({
   accessToken: string
   onAdded: (c: any) => void
 }) {
-  const [body, setBody] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
+  const draft = useMemo(() => createCommentDraftStore(''), [])
+  const body = useStore(draft, (s) => s.body)
+  const busy = useStore(draft, (s) => s.busy)
+  const err = useStore(draft, (s) => s.err)
+  const setBody = (next: string) => draft.setState({ body: next })
+  const setBusy = (next: boolean) => draft.setState({ busy: next })
+  const setErr = (next: string) => draft.setState({ err: next })
 
   const submit = async () => {
     if (!body.trim()) return
@@ -333,10 +376,18 @@ function EditForm({
   onCancel: () => void
   onSaved: (body: string, editedAt: string) => void
 }) {
-  const [body, setBody] = useState(initialBody)
-  const [busy, setBusy] = useState(false)
-  const [appear, setAppear] = useState(false)
-  useEffect(() => setAppear(true), [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the comment's body seeds the edit once per open
+  const draft = useMemo(() => createCommentDraftStore(initialBody), [])
+  const body = useStore(draft, (s) => s.body)
+  const busy = useStore(draft, (s) => s.busy)
+  const appear = useStore(draft, (s) => s.appear)
+  const setBody = (next: string) => draft.setState({ body: next })
+  const setBusy = (next: boolean) => draft.setState({ busy: next })
+  // Flip on the next frame, so the form mounts hidden and then transitions in.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => draft.setState({ appear: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [draft])
 
   const dirty = body.trim() && body.trim() !== initialBody.trim()
 
@@ -385,7 +436,8 @@ function EditForm({
 }
 
 function ReportButton({ commentId, reportedMemberId, accessToken }: { commentId: string; reportedMemberId: string; accessToken: string }) {
-  const [done, setDone] = useState(false)
+  const reported = useMemo(() => createStore<{ done: boolean }>()(() => ({ done: false })), [])
+  const done = useStore(reported, (s) => s.done)
   const report = async () => {
     const reason = typeof window !== 'undefined' ? window.prompt('Why are you reporting this comment?') ?? '' : ''
     const res = await fetch('/api/comments', {
@@ -393,7 +445,7 @@ function ReportButton({ commentId, reportedMemberId, accessToken }: { commentId:
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ commentId, reportedMemberId, reason }),
     })
-    if (res.ok) setDone(true)
+    if (res.ok) reported.setState({ done: true })
   }
   return (
     <Pressable onPress={report} disabled={done}>

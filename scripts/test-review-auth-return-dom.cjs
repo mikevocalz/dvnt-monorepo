@@ -48,6 +48,7 @@ function load(relative) {
     if (shipped.handles(name)) return shipped.require(name);
     const match = real.find(s => name.includes(s));
     if (match) return load(`packages/app/${match}.ts`);
+    if (name.startsWith('../stores/') && file.includes(`${path.sep}features${path.sep}`)) return load(path.relative(ROOT, path.resolve(path.dirname(file), name)+'.ts'));
     if (name.startsWith('.') && /(?:return-to|room-return|room-links|session-lifecycle|continuation-guard)(?:\.ts)?$/.test(name)) return load(path.relative(ROOT, path.resolve(path.dirname(file), name.replace(/\.ts$/, '')+'.ts')));
     if (name === 'react-native') return { View: box, Text: box, ScrollView: box, Pressable: button, StyleSheet: { create: x => x } };
     if (name.endsWith('/navigation')) return { useRouter: () => router, usePathname: () => state.pathname, useSearchParams: () => { if (state.suspendSearch) throw state.searchPromise; return new URLSearchParams(window.location.search); } };

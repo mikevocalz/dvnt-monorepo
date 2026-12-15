@@ -1,5 +1,6 @@
 import { sampleExactDistance } from "@dvnt/app/lib/location/sample-exact-distance";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { serializeProximityWrite } from "@dvnt/app/lib/location/member-proximity-writes";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -26,14 +27,18 @@ useLocationAccessStore.subscribe((next, previous) => {
         (previous.settings?.sessionKey && !next.settings?.sessionKey)) local.clear();
   }
 });
+type ConsentStatus = { owner: string | undefined; sessionKey: string | undefined; epoch: number;
+  request: symbol; intent: "enable" | "withdrawal"; busy: boolean; error: string | null };
 export function useExactDistanceConsent() {
   const owner = useAuthStore(s => s.user?.authId);
   const local = useExactDistanceStore();
   const access = useLocationAccessStore();
   const sessionKey = access.settings?.sessionKey;
   const withdrawalPending = !!owner && local.pendingWithdrawals[owner] === true;
-  const [status, setStatus] = useState<{ owner: string | undefined; sessionKey: string | undefined; epoch: number;
-    request: symbol; intent: "enable" | "withdrawal"; busy: boolean; error: string | null } | null>(null);
+  const statusStore = useMemo(() => createStore<{ status: ConsentStatus | null }>()(() => ({ status: null })), []);
+  const status = useStore(statusStore, s => s.status);
+  const setStatus = (next: ConsentStatus | null | ((previous: ConsentStatus | null) => ConsentStatus | null)) =>
+    statusStore.setState(s => ({ status: typeof next === "function" ? next(s.status) : next }));
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const currentStatus = status && status.owner === owner && status.sessionKey === sessionKey && status.epoch === consentEpoch ? status : null;

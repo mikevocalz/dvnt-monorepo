@@ -12,10 +12,13 @@
  */
 
 import { View, Text } from "react-native";
-import { useState } from "react";
+import { useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { Switch } from "@dvnt/app/components/ui/switch";
 import { revokeArrivalPresence } from "./arrival-presence";
 import { usePresenceConsentStore } from "./presence-consent-store";
+import { createArrivalConsentRowStore, type ArrivalConsentRowState } from "./arrival-consent-row-store";
 
 export function ArrivalConsentRow({
   eventId,
@@ -26,7 +29,10 @@ export function ArrivalConsentRow({
 }) {
   const consented = usePresenceConsentStore((s) => s.isConsented(eventId));
   const setConsent = usePresenceConsentStore((s) => s.setConsent);
-  const [busy, setBusy] = useState(false);
+  const rowStoreRef = useRef<StoreApi<ArrivalConsentRowState> | null>(null);
+  if (rowStoreRef.current === null) rowStoreRef.current = createArrivalConsentRowStore();
+  const busy = useStore(rowStoreRef.current, (s) => s.busy);
+  const { setBusy } = rowStoreRef.current.getState();
 
   const onToggle = async (next: boolean) => {
     setBusy(true);

@@ -19,15 +19,6 @@ patchedDependencies:
   '@fishjam-cloud/react-client@0.31.0':
     hash: 593479bc833dbeeb033fe42a62ef30ac558fc3deb2309d68df76e812735c1ad5
     path: pnpm-patches/@fishjam-cloud__react-client@0.31.0.patch
-  '@moq/net@0.4.3':
-    hash: 3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf
-    path: pnpm-patches/@moq__net@0.4.3.patch
-  '@moq/publish@0.5.2':
-    hash: 4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983
-    path: pnpm-patches/@moq__publish@0.5.2.patch
-  '@moq/watch@0.6.2':
-    hash: 0bfebe39b43f8a3eec833dd4f5200ddee4acc7938c79a2ffdde872e131d8f52b
-    path: pnpm-patches/@moq__watch@0.6.2.patch
   '@react-native-masked-view/masked-view@0.3.2':
     hash: f105162945497dfa77300b12193ff3cc3369f84b7b821319e6056bfad9d8b5c2
     path: pnpm-patches/@react-native-masked-view__masked-view@0.3.2.patch
@@ -462,9 +453,6 @@ importers:
       react-native-mmkv:
         specifier: ^4.3.2
         version: 4.3.2(react-native-nitro-modules@1.0.0-nightly.141.gd8c0fd3b1c0d(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-moq:
-        specifier: 0.3.0
-        version: 0.3.0(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-nitro-image:
         specifier: ^0.15.2
         version: 0.15.2(react-native-nitro-modules@1.0.0-nightly.141.gd8c0fd3b1c0d(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -1087,18 +1075,6 @@ importers:
       '@lodev09/react-native-true-sheet':
         specifier: ^3.10.0
         version: 3.11.10(7c0d21753a9decb73aa9d649a97b5204)
-      '@moq/net':
-        specifier: 0.4.3
-        version: 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/publish':
-        specifier: 0.5.2
-        version: 0.5.2(patch_hash=4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/signals':
-        specifier: 0.2.5
-        version: 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@moq/watch':
-        specifier: 0.6.2
-        version: 0.6.2(patch_hash=0bfebe39b43f8a3eec833dd4f5200ddee4acc7938c79a2ffdde872e131d8f52b)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
       '@nandorojo/galeria':
         specifier: ^3.0.0
         version: 3.0.3(expo@59.0.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -1186,9 +1162,6 @@ importers:
       '@vis.gl/react-google-maps':
         specifier: 1.8.3
         version: 1.8.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@zod/mini':
-        specifier: 4.5.0
-        version: 4.5.0(zod@4.5.0)
       babel-preset-expo:
         specifier: ~59.0.0
         version: 59.0.0(@babel/core@7.29.7)(@babel/runtime@7.29.7)(expo-widgets@59.0.0)(expo@59.0.0)(react-refresh@0.17.0)
@@ -1447,9 +1420,6 @@ importers:
       react-native-mmkv:
         specifier: ^4.3.2
         version: 4.3.2(react-native-nitro-modules@1.0.0-nightly.141.gd8c0fd3b1c0d(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-moq:
-        specifier: 0.3.0
-        version: 0.3.0(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-nitro-image:
         specifier: ^0.15.2
         version: 0.15.2(react-native-nitro-modules@1.0.0-nightly.141.gd8c0fd3b1c0d(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -1610,7 +1580,13 @@ importers:
       sharp:
         specifier: 0.35.3
         version: 0.35.3(@types/node@22.19.9)
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0))
     devDependencies:
+      '@types/react':
+        specifier: ~19.3.0
+        version: 19.3.0
       typescript:
         specifier: ~5.9.2
         version: 5.9.2
@@ -4296,59 +4272,6 @@ packages:
       monaco-editor: '>= 0.25.0 < 1'
       react: 19.3.0
       react-dom: 19.3.0
-
-  '@moq/flate@0.1.3':
-    resolution: {integrity: sha512-7vXSIozvt6hSYCYWRFoReYl8p+fqpSdCsO5imxjqslhpc/zl071aS732Jt/tJ441iqAQBS86FZQuP+xGb0j4Vw==}
-
-  '@moq/hang@0.5.2':
-    resolution: {integrity: sha512-GnzvG5QCsPM03KGmDyxQ5OqLcyZUG4qbyS149DeG26FpohoqBoKez7AzTN9pO2/l9H5Y6F+QcHHFEeklgBPlhw==}
-
-  '@moq/json@0.4.2':
-    resolution: {integrity: sha512-8Yib6A+nPqyHTdTqctp+IkkZZY0/E5CmuUQBTQxVPhRyTP2Hh9D9LZdunYncQGZOnolJGdwP98ZWYOqL66xcoA==}
-    peerDependencies:
-      '@zod/mini': ^4.5.0
-      zod: ^4.5.0
-
-  '@moq/loc@0.2.4':
-    resolution: {integrity: sha512-cwe0y+j7mfIuC+DOrfdLB1k5YU2+/xIfhnTv8VEiKLM5ZyfOZHblK3UwnrKqChcKkGFt3FkedRWFLMDIt9GCuA==}
-
-  '@moq/msf@0.3.1':
-    resolution: {integrity: sha512-ZM9aZEtK/3dudeM2t5N9lujIpqEeDDOi6uHQp63mYOsBLlEUFEKff6y6WLicJJxGT9BM3h0mxh1Sv9YBT6jceQ==}
-
-  '@moq/net@0.4.3':
-    resolution: {integrity: sha512-SK7pT4XJbq/7vqRzZLLbcCYmK9LQRhRhhAeWt4ueyfONQr/+jAzTTXAd7cLuwCtYQ05uoCCqp+Exk6/ZKMZkHw==}
-    peerDependencies:
-      '@zod/mini': ^4.5.0
-      zod: ^4.5.0
-
-  '@moq/pattern@0.2.1':
-    resolution: {integrity: sha512-NXlegs0abkYoIUkcxyJjnUHC1CGw8VkooAbuNKLK5AF0hCAyUWw1QNliHaLBty4K76qfrrvJK6cf7j31Z0KF0A==}
-
-  '@moq/publish@0.5.2':
-    resolution: {integrity: sha512-e7mtxtMn4bRTeHAcyb2jE++VBepA+t3BCrQrqQUmOoDCfhI/QK/p6/P6LP9W0ulQTTTwy2SgMII3QkLOizIudg==}
-
-  '@moq/qmux@0.3.3':
-    resolution: {integrity: sha512-Ez1GCVwpyNGB0eWvhKIXOjXrfRlMdmO0lpJ7gqInZFzsOsYTyML0WRgh24Itczp9Kev0CXsUA/K+XrGs1dRKUA==}
-
-  '@moq/signals@0.2.5':
-    resolution: {integrity: sha512-xjwLI2ZR771WdOKlSJHx07VLkkWlZCf0oGUG1Us7DbrwCf0AVSGmSoCg34Y7fE+os3whJWXAMjLa9bMobrQPIg==}
-    peerDependencies:
-      '@types/react': ^19.2.17
-      react: 19.3.0
-      solid-js: ^1.9.15
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      react:
-        optional: true
-      solid-js:
-        optional: true
-
-  '@moq/watch@0.6.2':
-    resolution: {integrity: sha512-s+sAqobks5gKMLII03MeknLGxFmJHX8+++GxLEtAOgGcUAgPWUttrcmvxHdDL5v6noEIRqHtEzfizZJ70l0D3w==}
-
-  '@moq/web-socket-stream@0.1.1':
-    resolution: {integrity: sha512-VKi/GE/CLqmbEZlgNbBLbAFk2pQTxT+KUD2DjCSoxqZxbS3KBe5BBZ0m3fila4fEGyll2JT5MmgEyVr4zkZEVA==}
 
   '@nandorojo/galeria@3.0.3':
     resolution: {integrity: sha512-RXO8qg4jlY5XU0q2F95PpKcXT0TBQc32OSu6cZsSljLvhHd1G/PqVfHmDoYsajjwSjBfCrdx86/wdVnQPrVaTA==}
@@ -11540,12 +11463,6 @@ packages:
   react-native-modalbox@2.0.2:
     resolution: {integrity: sha512-uSuoZ+siPPNqWGyw8NXhA/Aots7mOx2+qijFoeovequY0kczZEPZDd0ARHbzg+1cE3H3AATJEwGdkVA8lUxs0g==}
 
-  react-native-moq@0.3.0:
-    resolution: {integrity: sha512-Apzm4VciBAtNdDcf55D2YLJyaIyPYYUODHp79CqqgRsbk9waCtY9Z3JGQGl35epotgofWOJ0vugKDUTQrTcd2w==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: 0.89.0
-
   react-native-nitro-fetch@1.11.0:
     resolution: {integrity: sha512-zydBy/AT/jbgZN/l1Ae2jCiuL9adpP0aSk1Ewd2Hzh726P7vOjSir69IqFOl6ebOwCJqHdBlrtVGJZN2naxMew==}
     peerDependencies:
@@ -17239,141 +17156,6 @@ snapshots:
       monaco-editor: 0.55.1
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
-
-  '@moq/flate@0.1.3':
-    dependencies:
-      pako: 3.0.2
-
-  '@moq/hang@0.5.2(@types/react@19.3.0)(react@19.3.0)':
-    dependencies:
-      '@kixelated/libavjs-webcodecs-polyfill': 0.5.5
-      '@libav.js/variant-opus-af': 6.10.9
-      '@moq/json': 0.4.2(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-      '@moq/loc': 0.2.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@svta/cml-iso-bmff': 1.0.6(@svta/cml-utils@1.6.1)
-      '@svta/cml-utils': 1.6.1
-      '@zod/mini': 4.6.7(zod@4.6.5)
-      zod: 4.6.5
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/json@0.4.2(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)':
-    dependencies:
-      '@moq/flate': 0.1.3
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@zod/mini': 4.5.0(zod@4.5.0)
-      zod: 4.5.0
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/json@0.4.2(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)':
-    dependencies:
-      '@moq/flate': 0.1.3
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@zod/mini': 4.6.7(zod@4.6.5)
-      zod: 4.6.5
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/loc@0.2.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)':
-    dependencies:
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/msf@0.3.1(@types/react@19.3.0)(react@19.3.0)':
-    dependencies:
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)
-      '@zod/mini': 4.6.7(zod@4.6.5)
-      zod: 4.6.5
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@zod/mini': 4.5.0(zod@4.5.0)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.5.0
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.5))(react@19.3.0)(zod@4.6.5)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      '@zod/mini': 4.6.7(zod@4.6.5)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.6.5
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/pattern@0.2.1': {}
-
-  '@moq/publish@0.5.2(patch_hash=4bf3901aef612aba7c5aca317f5b87978ec06090f10cd301a161ea2121abc983)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)':
-    dependencies:
-      '@moq/hang': 0.5.2(@types/react@19.3.0)(react@19.3.0)
-      '@moq/json': 0.4.2(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      mediabunny: 1.61.5
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/qmux@0.3.3':
-    dependencies:
-      '@moq/web-socket-stream': 0.1.1
-
-  '@moq/signals@0.2.5(@types/react@19.3.0)(react@19.3.0)':
-    optionalDependencies:
-      '@types/react': 19.3.0
-      react: 19.3.0
-
-  '@moq/watch@0.6.2(patch_hash=0bfebe39b43f8a3eec833dd4f5200ddee4acc7938c79a2ffdde872e131d8f52b)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)':
-    dependencies:
-      '@moq/hang': 0.5.2(@types/react@19.3.0)(react@19.3.0)
-      '@moq/json': 0.4.2(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/msf': 0.3.1(@types/react@19.3.0)(react@19.3.0)
-      '@moq/net': 0.4.3(patch_hash=3c09f21b01210bfd83a7ea79d1a84645e3d89b3e3a400e2429ac6c15feb54bdf)(@types/react@19.3.0)(@zod/mini@4.5.0(zod@4.5.0))(react@19.3.0)(zod@4.5.0)
-      '@moq/signals': 0.2.5(@types/react@19.3.0)(react@19.3.0)
-      media-captions: 0.0.18
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/web-socket-stream@0.1.1': {}
 
   '@nandorojo/galeria@3.0.3(expo@59.0.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -26981,11 +26763,6 @@ snapshots:
   react-native-modalbox@2.0.2:
     dependencies:
       prop-types: 15.8.1
-
-  react-native-moq@0.3.0(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-native: 0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0)
 
   react-native-nitro-fetch@1.11.0(react-native-nitro-modules@1.0.0-nightly.141.gd8c0fd3b1c0d(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.14.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.89.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:

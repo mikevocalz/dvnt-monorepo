@@ -16,7 +16,10 @@
  *   - Stagger-fade entering animation on first 8 rows (50ms stride)
  */
 
-import React, { useCallback, useMemo, useEffect, useState, useRef } from "react";
+import React, { useCallback, useMemo, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createParticipantsPanelStore, type ParticipantsPanelState } from "../stores/participants-panel-store";
 import { Alert, BackHandler, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -352,7 +355,10 @@ export function RoomParticipantsSheet({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [query, setQuery] = useState("");
+  const searchStoreRef = useRef<StoreApi<ParticipantsPanelState> | null>(null);
+  if (searchStoreRef.current === null) searchStoreRef.current = createParticipantsPanelStore();
+  const query = useStore(searchStoreRef.current, (s) => s.search);
+  const { setSearch: setQuery } = searchStoreRef.current.getState();
   const latest = useRef({ visible, participants, localUserId, actorRole, onRemove, onManageParticipant });
   latest.current = { visible, participants, localUserId, actorRole, onRemove, onManageParticipant };
   const presentationKey = JSON.stringify([visible, localUserId, actorRole]);
@@ -407,7 +413,7 @@ export function RoomParticipantsSheet({
     if (!visible) { setQuery(""); return; }
     const back = BackHandler.addEventListener("hardwareBackPress", () => { onDismiss(); return true; });
     return () => back.remove();
-  }, [visible, onDismiss]);
+  }, [visible, onDismiss, setQuery]);
 
   const sortedParticipants = useMemo(
     () =>

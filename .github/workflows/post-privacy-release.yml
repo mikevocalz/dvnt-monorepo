@@ -2,13 +2,18 @@ name: Post privacy release integration
 on:
   # These boundaries compose across helpers and clients; do not path-filter them.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master, main]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   integrated-privacy:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,11 +26,11 @@ jobs:
           typescript@5.9.3 esbuild@0.25.12 @electric-sql/pglite@0.3.14
           react@19.2.3 react-dom@19.2.3 zustand@5.0.14 @tanstack/react-query@5.90.16
           happy-dom@20.0.11 jsdom@26.1.0 imagescript@3.20.2 lucide-react@1.30.0 zod@3.25.76
-      - name: Combined authorization, cache retirement and disabled media-delivery regressions
+      - name: Combined authorization (including Sneaky Lynk room access), cache retirement and disabled media-delivery regressions
         run: NODE_PATH="$RUNNER_TEMP/privacy-tests/node_modules" npm run test:privacy-release
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version-file: .dvmrc
       - name: Fail-closed verified admission
         run: npm run test:verified-admission-edge
         env:

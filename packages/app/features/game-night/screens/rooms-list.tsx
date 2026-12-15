@@ -1,19 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { listWatchableRooms, type WatchableRoom } from "../rooms-api";
+import { listWatchableRooms } from "../rooms-api";
+import { useRoomsListStore } from "../rooms-list-store";
 
 export default function GameNightRoomsListScreen() {
   const router = useRouter();
-  const [rooms, setRooms] = useState<WatchableRoom[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const rooms = useRoomsListStore((s) => s.rooms);
+  const refreshing = useRoomsListStore((s) => s.refreshing);
+  const error = useRoomsListStore((s) => s.error);
+  const { setRooms, setRefreshing, setError, reset } = useRoomsListStore.getState();
+  useEffect(() => {
+    reset();
+    return () => reset();
+  }, [reset]);
   const load = useCallback(async () => {
     setRefreshing(true);
     try { setRooms(await listWatchableRooms()); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load tables."); }
     finally { setRefreshing(false); }
-  }, []);
+  }, [setRooms, setRefreshing, setError]);
   useEffect(() => { void load(); }, [load]);
 
   return <View className="flex-1 bg-background px-5 pt-16">

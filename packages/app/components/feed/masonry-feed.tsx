@@ -23,7 +23,9 @@ import {
 } from "react-native";
 import type { HostInstance } from "react-native";
 import { Image } from "expo-image";
-import { useMemo, useCallback, memo, useEffect, useRef, useState, createContext, useContext } from "react";
+import { useMemo, useCallback, memo, useEffect, useRef, createContext, useContext } from "react";
+import { createStore, useStore } from "zustand";
+import { createMasonryFeedStore } from "./masonry-feed-store";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Play, Grid3x3 } from "lucide-react-native";
@@ -107,9 +109,11 @@ const MasonryViewport = createContext<{
 
 function useCellVisibility(ref: React.RefObject<HostInstance | null>, animated: boolean) {
   const viewport = useContext(MasonryViewport);
-  const [visible, setVisible] = useState(false);
+  const store = useMemo(() => createStore<{ visible: boolean }>()(() => ({ visible: false })), []);
+  const visible = useStore(store, (s) => s.visible);
   const enabled = viewport?.enabled ?? false;
   useEffect(() => {
+    const setVisible = (next: boolean) => store.setState({ visible: next });
     if (!animated || !enabled || !viewport) {
       setVisible(false);
       return;
@@ -123,7 +127,7 @@ function useCellVisibility(ref: React.RefObject<HostInstance | null>, animated: 
       });
     });
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [viewport, animated, enabled, ref]);
+  }, [viewport, animated, enabled, ref, store]);
   return visible && enabled;
 }
 
@@ -603,6 +607,8 @@ export function MasonryFeed() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { width: screenWidth } = useWindowDimensions();
+  const feedStore = useMemo(() => createMasonryFeedStore(), []);
+  const { setFirstPageMediaPrefetched, setContainerWidth, bumpViewportRevision } = feedStore.getState();
   const viewerId = useAuthStore((s) => s.user?.id) || "";
   const listRef = useRef<LegendListRef>(null);
   const tabBarInset = useTabBarInset();
@@ -699,8 +705,7 @@ export function MasonryFeed() {
     isError: eventsErrored,
   } = useEvents();
 
-  const [firstPageMediaPrefetched, setFirstPageMediaPrefetched] =
-    useState(false);
+  const firstPageMediaPrefetched = useStore(feedStore, (s) => s.firstPageMediaPrefetched);
   useEffect(() => {
     if (allPosts.length === 0 || firstPageMediaPrefetched) return;
 
@@ -738,7 +743,7 @@ export function MasonryFeed() {
   // layout insets the content region (~180pt on the 11"), so sizing columns
   // from the window overflowed the container and cut the last column off at
   // the screen edge. onLayout measures the region the feed actually owns.
-  const [containerWidth, setContainerWidth] = useState<number | null>(null);
+  const containerWidth = useStore(feedStore, (s) => s.containerWidth);
   const feedWidth = containerWidth ?? screenWidth;
   const numColumns = columnsForWidth(feedWidth);
   const columnWidth = columnWidthFor(feedWidth, numColumns);
@@ -763,17 +768,17 @@ export function MasonryFeed() {
     [filteredPosts, forYouEvents, sectionSize],
   );
   const playbackEnabled = useFeedPlaybackEnabled();
-  const containerRef = useRef<HostInstance>(null);
-  const [viewportRevision, setViewportRevision] = useState(0);
+  const containerRef = useRef<View>(null);
+  const viewportRevision = useStore(feedStore, (s) => s.viewportRevision);
   const viewportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshViewport = useCallback(() => {
     // Trailing measurement also runs when scrolling stops between samples.
     if (viewportTimer.current) return;
     viewportTimer.current = setTimeout(() => {
       viewportTimer.current = null;
-      setViewportRevision((revision) => revision + 1);
+      bumpViewportRevision();
     }, 80);
-  }, []);
+  }, [bumpViewportRevision]);
   useEffect(() => () => {
     if (viewportTimer.current) clearTimeout(viewportTimer.current);
   }, []);
@@ -782,10 +787,10 @@ export function MasonryFeed() {
   const handleContainerLayout = useCallback(
     (e: { nativeEvent: { layout: { width: number } } }) => {
       const w = Math.round(e.nativeEvent.layout.width);
-      if (w > 0) setContainerWidth((prev) => (prev === w ? prev : w));
+      if (w > 0) setContainerWidth(w);
       refreshViewport();
     },
-    [refreshViewport],
+    [refreshViewport, setContainerWidth],
   );
 
   const handlePress = useCallback(

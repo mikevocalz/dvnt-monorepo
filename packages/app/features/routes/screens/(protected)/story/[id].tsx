@@ -22,7 +22,9 @@ import { X, Send, Eye, Heart, Trash2 } from "lucide-react-native";
 import { DVNTLiquidGlass } from "@dvnt/app/components/media/DVNTLiquidGlass";
 import { DVNTGifView } from "@dvnt/app/components/media/DVNTGifView";
 import * as Haptics from "expo-haptics";
-import { useEffect, useCallback, useRef, useState, useMemo } from "react";
+import { useEffect, useCallback, useRef, useMemo } from "react";
+import { useStore } from "zustand";
+import { storyViewerRouteStore } from "../../../stores/story-viewer-route-store";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useQueryClient } from "@tanstack/react-query";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
@@ -718,7 +720,9 @@ function StoryViewerScreenContent() {
     setCurrentItemIndex,
   } = useStoryViewerStore();
   const insets = useSafeAreaInsets();
-  const [showVideoPoster, setShowVideoPoster] = useState(true);
+  const routeUi = storyViewerRouteStore.useCreate();
+  const showVideoPoster = useStore(routeUi, (s) => s.showVideoPoster);
+  const { setShowVideoPoster } = routeUi.getState();
   const storyChromeTopInset = Math.max(insets.top + 10, 22);
   const touchZonesTop = insets.top + 90;
 

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
-import { useMapSharingNavigation } from "./ui/use-map-sharing-navigation.web";
+import { useMapSharingNavigation } from "./use-map-sharing-navigation.web";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import { MAP_SHARING_DISCLOSURE, useMapSharingPrompt } from "./ui/map-sharing-prompt";
+import { MAP_SHARING_DISCLOSURE, useMapSharingPrompt } from "./map-sharing-prompt";
 
 type ConsentProps = { active: boolean; promptOnly?: boolean; controlsVisible?: boolean };
 export function MapSharingConsent({ active, promptOnly = false, controlsVisible = true }: ConsentProps) {

@@ -24,7 +24,8 @@ import {
   KeyboardController,
 } from "react-native-keyboard-controller";
 import { useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import * as Haptics from "expo-haptics";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
@@ -33,6 +34,10 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { useQueryClient } from "@tanstack/react-query";
 import { getOrCreateConversationCached } from "@dvnt/app/lib/hooks/use-conversation-resolution";
 import type { StoryItemCustomData } from "./story-adapter";
+import {
+  createStoryFooterStore,
+  type StoryFooterState,
+} from "../stores/story-footer-store";
 import { isSameUser } from "@dvnt/app/lib/profile/same-user";
 import type {
   IUserStoryItem,
@@ -202,13 +207,23 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((s) => s.user);
   const showToast = useUIStore((s) => s.showToast);
-  const [replyText, setReplyText] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [isInputFocused, setIsInputFocused] = useState(false);
-  const [reactionCounts, setReactionCounts] = useState<Record<string, number>>(
-    {},
-  );
-  const [showTally, setShowTally] = useState(false);
+  const footerStoreRef = useRef<StoreApi<StoryFooterState> | null>(null);
+  if (footerStoreRef.current === null) {
+    footerStoreRef.current = createStoryFooterStore();
+  }
+  const footerStore = footerStoreRef.current;
+  const replyText = useStore(footerStore, (s) => s.replyText);
+  const isSending = useStore(footerStore, (s) => s.isSending);
+  const isInputFocused = useStore(footerStore, (s) => s.isInputFocused);
+  const reactionCounts = useStore(footerStore, (s) => s.reactionCounts);
+  const showTally = useStore(footerStore, (s) => s.showTally);
+  const {
+    setReplyText,
+    setIsSending,
+    setIsInputFocused,
+    setReactionCounts,
+    setShowTally,
+  } = footerStore.getState();
   const tallyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const customData = (
@@ -279,7 +294,14 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
         );
       }
     },
-    [customData, isOwnStory, item, queryClient],
+    [
+      customData,
+      isOwnStory,
+      item,
+      queryClient,
+      setReactionCounts,
+      setShowTally,
+    ],
   );
 
   const handleSendReply = useCallback(async () => {
@@ -349,6 +371,9 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
     showToast,
     resume,
     queryClient,
+    setIsSending,
+    setReplyText,
+    setIsInputFocused,
   ]);
 
   return (

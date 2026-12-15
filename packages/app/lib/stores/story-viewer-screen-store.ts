@@ -2,7 +2,7 @@
  * Story Viewer Screen Store
  * 
  * Zustand store for story viewer screen ephemeral UI state.
- * Replaces useState calls to comply with project mandate.
+ * Replaces component-state calls to comply with project mandate.
  */
 
 import { create } from "zustand";

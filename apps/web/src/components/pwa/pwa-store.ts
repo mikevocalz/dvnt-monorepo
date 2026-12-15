@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 /**
  * PWA install-funnel state. Zustand only — per the project rule that app
- * state never lives in useState. The captured `beforeinstallprompt` event
+ * state never lives in component state. The captured `beforeinstallprompt` event
  * is held here as an opaque ref so any component can call `.prompt()`
  * without re-listening for the (one-shot) browser event.
  */

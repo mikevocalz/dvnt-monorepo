@@ -50,7 +50,9 @@ assert.ok(declared && Number(declared[1]) === lockedMajor && Number(declared[2])
     const payloads = { still, metadataOnly, withTrailer, motion };
     const uploads = [];
     const adapters = {
-      react: `export const useState = value => [value, () => {}]; export const useCallback = fn => fn;`,
+      react: `export const useMemo = factory => factory(); export const useCallback = fn => fn;`,
+      // Upload state lives in a real Zustand store; only React's binding is replaced.
+      zustand: `export { createStore } from 'zustand/vanilla'; export const useStore = (store, select) => select(store.getState());`,
       'react-native': `export const Platform = { OS: 'web' };`,
       // The encoder takes its module runtime from `expo` (older releases took
       // part of it from expo-modules-core). No requireNativeModule on purpose:
@@ -64,7 +66,7 @@ assert.ok(declared && Number(declared[1]) === lockedMajor && Number(declared[2])
       '@dvnt/app/lib/media/image-fit-deps': `export const imageFitDeps = {};`,
       '@dvnt/app/lib/media/getVideoThumbnail': `export const getVideoThumbnail = () => { throw Error('Unrelated thumbnail'); };`,
       '@dvnt/app/lib/media/image-processor': `export const generateBlurPlaceholder = async () => undefined;`,
-      '@dvnt/app/lib/video-compression': `export const compressVideo = () => { throw Error('Unexpected standalone video'); }; export const validateVideo = compressVideo; export const cleanupCompressedVideo = compressVideo;`,
+      '@dvnt/app/lib/video-compression': `export const compressVideo = () => { throw Error('Unexpected standalone video'); }; export const validateVideo = compressVideo; export const cleanupCompressedVideo = compressVideo; export const prepareRegularPostVideo = compressVideo;`,
       '@dvnt/app/lib/video-thumbnail': `export const generateVideoThumbnail = () => { throw Error('Unexpected thumbnail'); }; export const cleanupThumbnail = generateVideoThumbnail;`,
       'expo-image-manipulator': `import { manipulateAsync as encode, SaveFormat } from 'actual-expo-image-manipulator'; export { SaveFormat }; export async function manipulateAsync(uri, actions, options) { const result = await encode(uri, actions, options); window.encoderCalls.push({uri, actions, options, result}); return result; }`,
     };

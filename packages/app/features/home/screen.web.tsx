@@ -28,9 +28,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
+import { useHomeFeedLayoutStore } from "./home-feed-layout-store";
 import { useWindowDimensions } from "react-native";
 import { useRouter } from "solito/navigation";
 import { CardLink } from "@dvnt/app/components/ui/card-link.web";
@@ -206,7 +206,12 @@ export function HomeScreen() {
   const setNsfwEnabled = useAppStore((s) => s.setNsfwEnabled);
   // Live feed: refetch when other users post/delete (web has no pull-to-refresh).
   useFeedRealtime();
-  const { data: feedEvents } = useEvents();
+  const {
+    data: feedEvents,
+    isLoading: isLoadingEvents,
+    isError: isEventsError,
+    refetch: refetchEvents,
+  } = useEvents(nsfwEnabled ? { nsfw: true } : undefined, { homeFeed: true });
   // Reconcile hearts against the server, the way the native feeds do
   // (masonry-feed / feed both call this). Without it web had no path to
   // correct a like made on another device.
@@ -215,10 +220,11 @@ export function HomeScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const posts: Post[] = data?.pages?.flatMap((p: any) => p?.data ?? []) ?? [];
   const bodyState = feedBodyState({
-    isLoading,
-    isError,
+    isLoading: isLoading || (nsfwEnabled && isLoadingEvents),
+    isError: isError || (nsfwEnabled && isEventsError),
     spicy: nsfwEnabled,
     postCount: posts.length,
+    eventCount: nsfwEnabled ? feedEvents?.length : undefined,
   });
 
   // Size the grid from the ACTUAL container width (the shell's center column),
@@ -237,7 +243,10 @@ export function HomeScreen() {
   useEffect(() => {
     if (resetToTop) useFeedScrollStore.getState().consumeScrollToTop(scrollTrigger);
   }, [resetToTop, scrollTrigger]);
-  const [measuredW, setMeasuredW] = useState(0);
+  const measuredW = useHomeFeedLayoutStore((s) => s.measuredW);
+  const setMeasuredW = useHomeFeedLayoutStore((s) => s.setMeasuredW);
+  const resetLayout = useHomeFeedLayoutStore((s) => s.reset);
+  useEffect(() => resetLayout, [resetLayout]);
   useEffect(() => {
     const el = parentRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -248,7 +257,7 @@ export function HomeScreen() {
     ro.observe(el);
     setMeasuredW(Math.round(el.clientWidth));
     return () => ro.disconnect();
-  }, []);
+  }, [setMeasuredW]);
   const availW = measuredW || winW;
 
   const containerWidth = Math.max(1, Math.min(availW - 16, feedMode === "classic" ? 640 : MAX_W));
@@ -261,12 +270,11 @@ export function HomeScreen() {
 
   // Metadata is natural-height. Reserve the measured extent in BOTH columns,
   // and invalidate by width when text wraps after a responsive resize.
-  const [eventHeights, setEventHeights] = useState<Record<string, number>>({});
+  const eventHeights = useHomeFeedLayoutStore((s) => s.eventHeights);
+  const recordEventHeight = useHomeFeedLayoutStore((s) => s.recordEventHeight);
   const handleEventHeight = useCallback((id: string, width: number, height: number) => {
-    const key = feedEventCardMeasurementKey(id, width);
-    setEventHeights((previous) => Math.abs((previous[key] ?? 0) - height) < 0.5
-      ? previous : { ...previous, [key]: height });
-  }, []);
+    recordEventHeight(feedEventCardMeasurementKey(id, width), height);
+  }, [recordEventHeight]);
   const eventCardHeight = useCallback((width: number, event: Event) =>
     eventHeights[feedEventCardMeasurementKey(String(event.id), width)] ?? feedEventCardHeight(width),
   [eventHeights]);
@@ -289,6 +297,7 @@ export function HomeScreen() {
       posts,
       events: feedEvents ?? [],
       googleSlotsAllowed: false,
+      includeRemainingOrganicEvents: nsfwEnabled,
       eventId: (event) => String(event.id),
     });
     const tiles: PackTile<Post, Event>[] = slots.flatMap(
@@ -317,7 +326,7 @@ export function HomeScreen() {
       postHeight: cellHeight,
       eventHeight: eventCardHeight,
     }).columns;
-  }, [posts, feedEvents, numColumns, columnWidth, eventCardHeight]);
+  }, [posts, feedEvents, nsfwEnabled, numColumns, columnWidth, eventCardHeight]);
 
   // Infinite scroll — observe a sentinel near the end of the list inside the
   // scroller (replaces the virtualizer's last-item heuristic).
@@ -375,7 +384,10 @@ export function HomeScreen() {
             <p className="text-white/60 text-center">{FEED_COPY.error}</p>
             <button
               type="button"
-              onClick={() => refetch()}
+              onClick={() => {
+                if (isError) void refetch();
+                if (nsfwEnabled && isEventsError) void refetchEvents();
+              }}
               disabled={isRefetching}
               className="h-10 px-5 rounded-xl border border-white/15 bg-white/[0.06] text-white text-sm font-semibold disabled:opacity-50"
             >
@@ -384,7 +396,7 @@ export function HomeScreen() {
           </div>
         ) : bodyState === "spicy-empty" ? (
           <div className="flex flex-col items-center gap-4 pt-20 px-6">
-            <p className="text-white/60 text-center">{FEED_COPY.spicyEmpty}</p>
+            <p className="text-white/60 text-center">{FEED_COPY.spicyHomeEmpty}</p>
             <button
               type="button"
               onClick={() => setNsfwEnabled(false, "feed_empty_spicy_off")}

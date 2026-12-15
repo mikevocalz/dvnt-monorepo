@@ -2,7 +2,7 @@ import { clearSignupContinuation } from "../../../lib/auth/signup-continuation";
 import { loginPathWithReturn, readReturnToFromUrl } from "../../../lib/auth/return-to";
 import { useAuthStore } from "../../../lib/stores/auth-store";
 import { invalidateProfileCompletion } from "../../../lib/profile/profile-completion-invalidation";
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { useRouter, useSearchParams } from 'solito/navigation';
 import { toast } from '@dvnt/app/lib/toast';
@@ -11,12 +11,16 @@ import { authClient, resendVerificationEmail, submitEmailVerification } from '..
 import { Check, Mail, AlertCircle } from 'lucide-react';
 import { AUTH_PRIMARY_COLOR as P, AUTH_DESTRUCTIVE_COLOR as D } from './AuthScreens.shared';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
+import { useVerifyEmailStore } from '../stores/verify-email-store';
+import { useScreenStoreLifecycle } from '../stores/use-screen-store-lifecycle';
 import { color, semantic } from "@dvnt/app/lib/theme";
 
 type Status = 'checking' | 'success' | 'error' | 'waiting';
 
 export function VerifyEmailScreen() {
-  const [status, setStatus] = useState<Status>('checking');
+  useScreenStoreLifecycle(useVerifyEmailStore.getState().reset);
+  const status = useVerifyEmailStore((s) => s.status);
+  const setStatus = useVerifyEmailStore((s) => s.setStatus);
   // Next app uses Solito/Next routing (no TanStack RouterProvider).
   const router = useRouter();
   const search = useSearchParams()?.toString() ?? '';

@@ -202,7 +202,7 @@ function PayoutCard({
             <View className="flex-row items-center gap-2 mt-1">
               <Calendar size={12} color="#666" />
               <Text className="text-xs text-muted-foreground">
-                Released {formatDate(payout.releaseAt)}
+                Recorded {formatDate(payout.createdAt)}
               </Text>
             </View>
           </View>

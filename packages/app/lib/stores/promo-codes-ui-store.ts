@@ -2,7 +2,7 @@ import { create } from "zustand"
 
 /**
  * Promo Codes screen UI state (web). Project rule: screen-local UI state lives
- * in Zustand, never useState. Mirrors the native promo-codes screen's local
+ * in Zustand, never component state. Mirrors the native promo-codes screen's local
  * controls: the create sheet visibility and the create form draft (code,
  * discount type %/$, value, max uses).
  */

@@ -13,7 +13,9 @@
  * Falls back to the Skia scene when WebGL2 is unavailable or the module fails.
  */
 
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, type ReactNode } from "react";
+import { useStore } from "zustand";
+import { createFlagStore, useInstanceStore } from "../instance-stores";
 import { GameTable } from "./game-table.web";
 import type { GameTableProps, TableCard } from "./types";
 import { isCommitDrag } from "./table-logic";
@@ -1074,7 +1076,8 @@ export function WebGLAvailable(): boolean {
 export function ThreeTableScene(props: GameTableProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<CookoutTable3D | null>(null);
-  const [failed, setFailed] = useState(false);
+  const failedStore = useInstanceStore(createFlagStore);
+  const failed = useStore(failedStore, (s) => s.value);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -1083,14 +1086,14 @@ export function ThreeTableScene(props: GameTableProps) {
     sceneRef.current = table;
     let cancelled = false;
     void table.init(host).catch(() => {
-      if (!cancelled) setFailed(true);
+      if (!cancelled) failedStore.getState().setValue(true);
     });
     return () => {
       cancelled = true;
       table.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [failedStore]);
 
   useEffect(() => {
     sceneRef.current?.update(props);

@@ -1,5 +1,5 @@
 /**
- * DVNT-owned ingress for Fishjam WebRTC signaling (web Sneaky Lynk rooms).
+ * DVNT-owned ingress for Fishjam WebRTC signaling (Sneaky Lynk rooms, web and app).
  *
  * Some ISP DNS filters (seen on Optimum, Dec 2026) answer `fishjam.io` with a
  * block proxy, so the browser's peer socket closes with 1006 and the room has
@@ -13,11 +13,15 @@ const error = (status) => new Response(null, { status, headers: { "cache-control
 
 export async function forwardSignaling(request, env, upstream = fetch) {
   const origin = request.headers.get("Origin");
+  const url = new URL(request.url);
   const allowed = new Set((env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean));
+  // The app's WebSocket (React Native: OkHttp on Android, SocketRocket on iOS)
+  // sends this host's own origin when none is set. This host serves no pages,
+  // so no third-party site can run a browser script from that origin.
+  allowed.add(url.origin);
   if (!origin || !allowed.has(origin)) return error(403);
   if (request.method !== "GET") return error(405);
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426);
-  const url = new URL(request.url);
   const match = PATH.exec(url.pathname);
   // Only DVNT's own Fishjam app; this is not an open relay.
   if (!match || match[1] !== env.FISHJAM_APP_ID || url.search) return error(404);

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createPlacesAutocompleteStore } from "./places-autocomplete-store";
 import { useLocationSettings } from "@dvnt/app/lib/hooks/use-member-map";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
@@ -40,12 +42,15 @@ export function usePlacesAutocomplete({
   const deviceLat = useEventsLocationStore((s) => s.deviceLat);
   const deviceLng = useEventsLocationStore((s) => s.deviceLng);
 
-  const [input, setInput] = useState(value);
-  const [predictions, setPredictions] = useState<PlacesPrediction[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isSelecting, setIsSelecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showDropdown, setShowDropdown] = useState(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- value seeds the input once; the effect below follows it
+  const store = useMemo(() => createPlacesAutocompleteStore<PlacesPrediction>(value), []);
+  const input = useStore(store, (s) => s.input);
+  const predictions = useStore(store, (s) => s.predictions);
+  const isLoading = useStore(store, (s) => s.isLoading);
+  const isSelecting = useStore(store, (s) => s.isSelecting);
+  const error = useStore(store, (s) => s.error);
+  const showDropdown = useStore(store, (s) => s.showDropdown);
+  const { setInput, setPredictions, setIsLoading, setIsSelecting, setError, setShowDropdown } = store.getState();
   const requestIdRef = useRef(0);
   const suppressLookupRef = useRef(false);
   const sessionTokenRef = useRef<string | null>(null);

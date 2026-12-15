@@ -1,7 +1,9 @@
 "use client";
 
 import Stories from "react-insta-stories";
-import { useState } from "react";
+import { useLayoutEffect, useMemo } from "react";
+import { useStore } from "zustand";
+import { createStoryViewerStore, requestedIndexFor } from "./story-viewer-store";
 import type { Story } from "react-insta-stories/dist/interfaces";
 
 export interface StoryItem {
@@ -49,7 +51,6 @@ function StoryHeader(h: { heading?: string; subheading?: string; profileImage?: 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 12px" }}>
       {h.profileImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={h.profileImage}
           alt=""
@@ -96,22 +97,30 @@ export function StoryViewer({
   loop = false,
   paused = false,
 }: StoryViewerProps) {
-  const [activeIndex, setActiveIndex] = useState(currentIndex);
-  const [previousIndex, setPreviousIndex] = useState(currentIndex);
-  const [requestedIndex, setRequestedIndex] = useState(currentIndex);
-  // Do not echo the player's own onStoryStart back as a new currentIndex.
-  // The library treats even that same index as a seek and pauses it; cached
-  // images then have no second load event to restart their progress clock.
-  if (currentIndex !== previousIndex) {
-    setPreviousIndex(currentIndex);
-    if (currentIndex !== activeIndex) setRequestedIndex(currentIndex);
-  }
   // The library's video clock starts at zero until loaded-data supplies its
   // duration. Passing isPaused=false before that can finish the entire group
   // on the first animation frame, even for a valid video on a slow connection.
-  const [videoLoading, setVideoLoading] = useState(
-    stories[currentIndex]?.type === "video" || VIDEO_RE.test(stories[currentIndex]?.url ?? ""),
+  const store = useMemo(
+    () =>
+      createStoryViewerStore(
+        currentIndex,
+        stories[currentIndex]?.type === "video" || VIDEO_RE.test(stories[currentIndex]?.url ?? ""),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once per mount; later index props go through syncCurrentIndex
+    [],
   );
+  const activeIndex = useStore(store, (s) => s.activeIndex);
+  const setActiveIndex = useStore(store, (s) => s.setActiveIndex);
+  const videoLoading = useStore(store, (s) => s.videoLoading);
+  const setVideoLoading = useStore(store, (s) => s.setVideoLoading);
+  const syncCurrentIndex = useStore(store, (s) => s.syncCurrentIndex);
+  // Do not echo the player's own onStoryStart back as a new currentIndex.
+  // The library treats even that same index as a seek and pauses it; cached
+  // images then have no second load event to restart their progress clock.
+  const requestedIndex = useStore(store, (s) => requestedIndexFor(s, currentIndex));
+  useLayoutEffect(() => {
+    syncCurrentIndex(currentIndex);
+  }, [currentIndex, syncCurrentIndex]);
   const activeHeader = stories[activeIndex]?.header;
   const mapped: Story[] = stories.map((s) => ({
     url: s.url,

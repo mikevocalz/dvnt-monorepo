@@ -16,7 +16,12 @@ import { Mail, Phone, Trash2, Pencil } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
-import { useState, useCallback, useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect } from "react";
+import { useAccountUIStore } from "@dvnt/app/lib/stores/account-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 import { toast } from "@dvnt/app/lib/toast";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
 import { semantic } from "@dvnt/app/lib/theme";
@@ -27,32 +32,48 @@ export default function AccountScreen() {
   const { colors } = useColorScheme();
   const { user, setUser, logout } = useAuthStore();
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [name, setName] = useState(user?.name || "");
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const isEditing = useAccountUIStore((s) => s.isEditing);
+  const name = useAccountUIStore((s) => s.name);
+  const isSaving = useAccountUIStore((s) => s.isSaving);
+  const isDeleting = useAccountUIStore((s) => s.isDeleting);
+  const showDeleteConfirm = useAccountUIStore((s) => s.showDeleteConfirm);
+  const deleteConfirmText = useAccountUIStore((s) => s.deleteConfirmText);
+  const {
+    setIsEditing,
+    setName,
+    setIsSaving,
+    setIsDeleting,
+    setShowDeleteConfirm,
+    setDeleteConfirmText,
+  } = useAccountUIStore.getState();
+
+  // The draft starts from the signed-in name on every visit and is dropped on
+  // leave. Layout effects so the first painted frame already has the name.
+  useScreenVisit(useAccountUIStore);
+  useLayoutEffect(() => {
+    useAccountUIStore.getState().setName(useAuthStore.getState().user?.name || "");
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
       toast.error("Name is required");
       return;
     }
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsSaving(true);
     try {
       await usersApi.updateProfile({ name: name.trim() });
       if (user) {
         setUser({ ...user, name: name.trim() });
       }
-      setIsEditing(false);
+      if (onThisVisit()) setIsEditing(false);
       toast.success("Profile updated");
     } catch (error: any) {
       toast.error("Failed to save", {
         description: error?.message || "Please try again",
       });
     } finally {
-      setIsSaving(false);
+      if (onThisVisit()) setIsSaving(false);
     }
   }, [name, user, setUser]);
 
@@ -69,6 +90,7 @@ export default function AccountScreen() {
       return;
     }
 
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsDeleting(true);
     try {
       await deleteAccountPrivileged();
@@ -77,7 +99,7 @@ export default function AccountScreen() {
           "Your account and all associated data have been permanently deleted.",
         duration: 6000,
       });
-      setShowDeleteConfirm(false);
+      if (onThisVisit()) setShowDeleteConfirm(false);
       logout();
       router.replace("/login");
     } catch (err: any) {
@@ -85,7 +107,7 @@ export default function AccountScreen() {
         description: err?.message || "Something went wrong",
       });
     } finally {
-      setIsDeleting(false);
+      if (onThisVisit()) setIsDeleting(false);
     }
   };
 

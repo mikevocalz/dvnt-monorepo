@@ -12,7 +12,7 @@
  * decorative; capacity, watcher count and CTA text are still real DOM text.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "solito/navigation";
 import {
   AlertTriangle,
@@ -42,7 +42,13 @@ export function GameNightRoomsScreen() {
   const status = useRoomsListStore((s) => s.status);
   const setRooms = useRoomsListStore((s) => s.setRooms);
   const setStatus = useRoomsListStore((s) => s.setStatus);
-  const [query, setQuery] = useState("");
+  const query = useRoomsListStore((s) => s.query);
+  const setQuery = useRoomsListStore((s) => s.setQuery);
+  const resetScreen = useRoomsListStore((s) => s.resetScreen);
+  useEffect(() => {
+    resetScreen();
+    return () => resetScreen();
+  }, [resetScreen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,8 +83,10 @@ export function GameNightRoomsScreen() {
     [visibleRooms],
   );
 
-  const [startPending, setStartPending] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const startPending = useRoomsListStore((s) => s.startPending);
+  const startError = useRoomsListStore((s) => s.startError);
+  const setStartPending = useRoomsListStore((s) => s.setStartPending);
+  const setStartError = useRoomsListStore((s) => s.setStartError);
 
   const startRoom = useCallback(async () => {
     setStartError(null);
@@ -96,7 +104,7 @@ export function GameNightRoomsScreen() {
     } finally {
       setStartPending(false);
     }
-  }, [router]);
+  }, [router, setStartError, setStartPending]);
 
   return (
     <main className="min-h-dvh overflow-x-hidden bg-[#08090f] text-white">

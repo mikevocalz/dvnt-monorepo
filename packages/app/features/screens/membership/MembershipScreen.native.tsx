@@ -33,6 +33,8 @@ import {
 } from "react-native";
 import { useCallback, useEffect, useMemo } from "react";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
+import { planSneakyBullets } from "@dvnt/app/lib/subscription/plans";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import Animated from "react-native-reanimated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Crown, Globe, Store } from "lucide-react-native";
@@ -117,7 +119,8 @@ export interface MembershipScreenProps {
 
 export function MembershipScreen({ billing = null }: MembershipScreenProps) {
   const { entitlements, records, isLoading, isError } = useEntitlements();
-  const { isComplimentary } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { isComplimentary } = billingSummary(records);
   const queryClient = useQueryClient();
   const currentKey = entitlements.planKey;
 
@@ -447,7 +450,7 @@ export function MembershipScreen({ billing = null }: MembershipScreenProps) {
 
             {/* Same feature hierarchy as the web pricing page: Sneaky Lynk
                 (cyan) then Events (magenta). */}
-            <BulletGroup label="Sneaky Lynk" items={p.bullets.sneaky} accent={C.cyan} />
+            <BulletGroup label="Sneaky Lynk" items={planSneakyBullets(p.bullets.sneaky, seatCap)} accent={C.cyan} />
             <BulletGroup label="Events" items={p.bullets.events} accent={C.magenta} />
 
             {isPurchasable ? (

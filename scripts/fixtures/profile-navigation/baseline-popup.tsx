@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpRight, Camera, CheckCircle2, ImagePlus, PenLine, Sparkles } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
@@ -36,11 +37,19 @@ export function ProfileCompletionPopup() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const verificationPopupOpen = useVerifiedOnlyPromptStore((s) => s.open);
 
-  const [checkState, dispatchCheck] = useReducer(
-    profileCompletionCheckReducer,
-    INITIAL_PROFILE_COMPLETION_CHECK,
+  const popup = useMemo(
+    () =>
+      createStore<{
+        checkState: typeof INITIAL_PROFILE_COMPLETION_CHECK;
+        reload: number;
+      }>()(() => ({ checkState: INITIAL_PROFILE_COMPLETION_CHECK, reload: 0 })),
+    [],
   );
-  const [reload, setReload] = useState(0);
+  const checkState = useStore(popup, (s) => s.checkState);
+  const reload = useStore(popup, (s) => s.reload);
+  const dispatchCheck = (action: Parameters<typeof profileCompletionCheckReducer>[1]) =>
+    popup.setState((s) => ({ checkState: profileCompletionCheckReducer(s.checkState, action) }));
+  const setReload = (update: (n: number) => number) => popup.setState((s) => ({ reload: update(s.reload) }));
 
   const memberId = user?.authId || String(user?.id ?? "");
   const ready = hydrated && isAuthenticated && !!memberId;

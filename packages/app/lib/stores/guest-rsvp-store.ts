@@ -1,7 +1,7 @@
 /**
  * Guest RSVP sheet state (Phase 5.6.3b) — drives the no-account free-RSVP flow:
  * collect email/name/qty → OTP (rsvp-verify) → issue (rsvp-issue-guest). Zustand,
- * no useState (matches the event-detail UI stores).
+ * no component state (matches the event-detail UI stores).
  */
 import { create } from "zustand";
 

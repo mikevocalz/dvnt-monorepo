@@ -1,32 +1,56 @@
 // src/dashboard/screens/EventEditScreen.tsx — CS edit of a LIVE event (admin+).
 // Reads/writes the real public.events row via the app endpoints (safe fields:
 // title, status window, start/end, capacity, location).
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createEventEditFormStore } from '../lib/screen-stores'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
+
+type EditableEvent = NonNullable<ReturnType<typeof useEvent>['data']>
+
+// The form copies the event into local fields once. Keying it on the loaded
+// values remounts it with fresh fields whenever the server data changes.
+const eventFormKey = (ev: EditableEvent) =>
+  JSON.stringify([ev.title, ev.startsAt, ev.endsAt, ev.capacity, ev.location])
 
 export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const { canEditEvents } = useRole()
   const { data: ev, isLoading } = useEvent(eventId)
+
+  if (!canEditEvents) return <section><p className="dv-sub">You don&apos;t have permission to edit events.</p></section>
+  if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
+
+  return <EventEditForm key={eventFormKey(ev)} ev={ev} eventId={eventId} onClose={onClose} />
+}
+
+function EventEditForm({ ev, eventId, onClose }: { ev: EditableEvent; eventId: string; onClose: () => void }) {
   const update = useUpdateEvent()
 
-  const [title, setTitle] = useState('')
-  const [startsAt, setStartsAt] = useState('')
-  const [endsAt, setEndsAt] = useState('')
-  const [capacity, setCapacity] = useState('')
-  const [location, setLocation] = useState('')
-
-  useEffect(() => {
-    if (!ev) return
-    setTitle(ev.title ?? '')
-    setStartsAt(ev.startsAt?.slice(0, 16) ?? '')
-    setEndsAt(ev.endsAt?.slice(0, 16) ?? '')
-    setCapacity(ev.capacity != null ? String(ev.capacity) : '')
-    setLocation(ev.location ?? '')
-  }, [ev])
-
-  if (!canEditEvents) return <section><p className="dv-sub">You don't have permission to edit events.</p></section>
-  if (isLoading || !ev) return <section><p className="dv-sub">Loading event…</p></section>
+  // Seeded once per mount; the parent remounts this form when the event changes.
+  const form = useMemo(
+    () =>
+      createEventEditFormStore({
+        title: ev.title ?? '',
+        startsAt: ev.startsAt?.slice(0, 16) ?? '',
+        endsAt: ev.endsAt?.slice(0, 16) ?? '',
+        capacity: ev.capacity != null ? String(ev.capacity) : '',
+        location: ev.location ?? '',
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  const title = useStore(form, (s) => s.title)
+  const startsAt = useStore(form, (s) => s.startsAt)
+  const endsAt = useStore(form, (s) => s.endsAt)
+  const capacity = useStore(form, (s) => s.capacity)
+  const location = useStore(form, (s) => s.location)
+  const setField = useStore(form, (s) => s.setField)
+  const setTitle = (value: string) => setField('title', value)
+  const setStartsAt = (value: string) => setField('startsAt', value)
+  const setEndsAt = (value: string) => setField('endsAt', value)
+  const setCapacity = (value: string) => setField('capacity', value)
+  const setLocation = (value: string) => setField('location', value)
 
   const save = () => {
     update.mutate(

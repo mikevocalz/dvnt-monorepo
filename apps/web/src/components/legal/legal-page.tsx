@@ -7,7 +7,8 @@
  * accordions. All content is preserved verbatim from the vite version. The
  * shared GlassHeader + Footer come from the (marketing) route-group layout.
  */
-import { useState } from 'react';
+import { useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 
 // Brand display font (wordmark-style) for the big page title only.
 const DISPLAY = '"Republica-Minor", system-ui, sans-serif';
@@ -141,7 +142,9 @@ function FaqContent() {
       { question: 'How do I contact support?', answer: 'Email DeviantEventsDC@gmail.com for verification issues, safety reports, or technical help.' },
     ]},
   ];
-  const [open, setOpen] = useState<string | null>('What is DVNT?');
+  const faq = useMemo(() => createStore<{ open: string | null }>()(() => ({ open: 'What is DVNT?' })), []);
+  const open = useStore(faq, (s) => s.open);
+  const setOpen = (next: string | null) => faq.setState({ open: next });
   return (
     <>
       <PageHead kicker="FAQ" title="Questions before you enter." intro="A clear read on membership, verification, safety, privacy, ads, and support." />

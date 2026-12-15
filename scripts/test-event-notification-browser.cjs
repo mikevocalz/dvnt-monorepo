@@ -57,7 +57,7 @@ const boundaries = {
  '@dvnt/app/lib/media/use-post-preview-lease': `export const usePostPreviewLease=(_id,fallback)=>fallback;`,
  '@dvnt/app/features/settings/follow-requests-setting.web': `export const FollowRequestsSetting=()=>null;`,
  '@dvnt/app/features/settings/follow-requests-setting': `export const FollowRequestsSetting=()=>null;`,
-  'zustand': 'export const create=()=>()=>({});',
+  'zustand': "export const create=()=>()=>({});export {createStore} from 'zustand/vanilla';export {useStore} from 'zustand/react';",
   'solito/navigation': 'export const useRouter=()=>({});',
   'expo-router': 'export const useRouter=()=>({});export const useFocusEffect=()=>{};',
   '@tanstack/react-query': 'export const useQuery=()=>({});export const useQueryClient=()=>({});',
@@ -81,8 +81,7 @@ const boundaries = {
   '@dvnt/app/lib/hooks/use-bootstrap-notifications': 'export const useBootstrapNotifications=()=>({});',
   // Screen-level invite cards are covered by test-lynk-cohost-invites.cjs;
   // keep this fixture focused on real event notification rows and navigation.
-  '@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites': 'export const PendingCohostInvites=()=>null;',
-  '@dvnt/app/features/sneaky-lynk/ui/PendingCohostInvites': 'export const PendingCohostInvites=()=>null;',
+  '@dvnt/app/features/sneaky-lynk': 'export const PendingCohostInvites=()=>null;',
   '@dvnt/app/lib/api/notifications': 'export const notificationsApiClient={formatTimeAgo:()=>"3m ago"};',
   '@dvnt/app/lib/hooks/use-notifications-query': 'export const notificationKeys={};export const useBadges=()=>({});',
   '@dvnt/app/lib/stores/unread-counts-store': 'export const useUnreadCountsStore=()=>({});',
