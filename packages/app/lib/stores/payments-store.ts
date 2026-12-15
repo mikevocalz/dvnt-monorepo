@@ -6,6 +6,7 @@
  */
 
 import { create } from "zustand";
+import { registerUserDataReset } from "../utils/storage";
 import type {
   PaymentMethod,
   Order,
@@ -312,3 +313,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       checkoutLoading: false,
     }),
 }));
+
+// Payment methods, purchases, receipts and organizer balances belong to one
+// account: sign-out and account switches clear them.
+registerUserDataReset(() => usePaymentsStore.getState().reset());

@@ -39,7 +39,6 @@ import {
   Shield,
 } from "lucide-react-native";
 import { HostPaymentsDashboardSkeleton } from "@dvnt/app/components/skeletons";
-import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
@@ -80,8 +79,6 @@ export default function HostPaymentsScreen() {
   const resolve = useHostFinanceUIStore((st) => st.resolve);
   const fail = useHostFinanceUIStore((st) => st.fail);
   const retry = useHostFinanceUIStore((st) => st.retry);
-  const setPayoutSummary = usePaymentsStore((st) => st.setPayoutSummary);
-  const setConnectAccount = usePaymentsStore((st) => st.setConnectAccount);
 
   // Strict reads: a failed status check is an error, not "not connected", and
   // a failed or unverified summary shows "Not available", not $0.00.
@@ -97,15 +94,13 @@ export default function HostPaymentsScreen() {
           : null;
         if (!current) return;
         resolve(viewer, { account, payoutSummary: summary });
-        setConnectAccount(account);
-        setPayoutSummary(summary);
       } catch (err) {
         console.error("[HostPayments] load error:", err);
         if (current) fail(viewer);
       }
     })();
     return () => { current = false; };
-  }, [viewer, reloadToken, begin, resolve, fail, setConnectAccount, setPayoutSummary]);
+  }, [viewer, reloadToken, begin, resolve, fail]);
 
   const snapshot = viewer && ownerId === viewer ? storedSnapshot : null;
   const connectAccount = snapshot?.account ?? null;
