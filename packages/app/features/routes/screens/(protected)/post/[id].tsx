@@ -18,7 +18,6 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import React, {
   useCallback,
   useMemo,
-  useState,
   useEffect,
   useRef,
   memo,
@@ -116,6 +115,8 @@ import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { useMediaFrameStore } from "@dvnt/app/lib/stores/media-frame-store";
+import { useStore } from "zustand";
+import { postDetailStore } from "../../../stores/post-detail-store";
 import { ownsContent } from "@dvnt/app/lib/profile/same-user";
 
 /**
@@ -779,8 +780,10 @@ function PostDetailScreenContent() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const routePlaybackEnabled = useFeedPlaybackEnabled();
   const mediaViewport = useRef({ y: 0, height: 0, offset: 0, viewportHeight: 0 });
-  const [mediaVisible, setMediaVisible] = useState(true);
-  const [singleLightboxOpen, setSingleLightboxOpen] = useState(false);
+  const ui = postDetailStore.useCreate();
+  const mediaVisible = useStore(ui, (s) => s.mediaVisible);
+  const singleLightboxOpen = useStore(ui, (s) => s.singleLightboxOpen);
+  const { setMediaVisible, setSingleLightboxOpen } = ui.getState();
   const updateMediaVisibility = useCallback(() => {
     const { y, height, offset, viewportHeight } = mediaViewport.current;
     if (height > 0 && viewportHeight > 0) {

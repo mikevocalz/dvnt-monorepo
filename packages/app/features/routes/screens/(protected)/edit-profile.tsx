@@ -25,7 +25,9 @@ import { useProfileStore } from "@dvnt/app/lib/stores/profile-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useMediaUpload } from "@dvnt/app/lib/hooks/use-media-upload";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import { editProfileStore } from "../../stores/edit-profile-store";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { appendCacheBuster } from "@dvnt/app/lib/media/resolveAvatarUrl";
 import { useUpdateProfile } from "@dvnt/app/lib/hooks/use-profile";
@@ -34,7 +36,6 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import {
   fetchOwnIdentity,
   identityPatch,
-  type OwnIdentityLoad,
 } from "@dvnt/app/lib/profile/own-identity";
 import {
   IDENTITY_OPTIONS,
@@ -89,9 +90,39 @@ function EditProfileScreenContent() {
   const user = useAuthStore((state) => state.user);
   const showToast = useUIStore((s) => s.showToast);
   const updateProfile = useUpdateProfile();
-  const [isSaving, setIsSaving] = useState(false);
-  const [newAvatarUri, setNewAvatarUri] = useState<string | null>(null);
-  const [requiredPhoto, setRequiredPhoto] = useState(false);
+  const ui = editProfileStore.useCreate(() => ({
+    links: normalizeLinks((user as any)?.links),
+  }));
+  const isSaving = useStore(ui, (s) => s.isSaving);
+  const newAvatarUri = useStore(ui, (s) => s.newAvatarUri);
+  const requiredPhoto = useStore(ui, (s) => s.requiredPhoto);
+  const username = useStore(ui, (s) => s.username);
+  const usernameError = useStore(ui, (s) => s.usernameError);
+  const pronouns = useStore(ui, (s) => s.pronouns);
+  const gender = useStore(ui, (s) => s.gender);
+  const links = useStore(ui, (s) => s.links);
+  const newLink = useStore(ui, (s) => s.newLink);
+  const showPronouns = useStore(ui, (s) => s.showPronouns);
+  const showGender = useStore(ui, (s) => s.showGender);
+  const sexuality = useStore(ui, (s) => s.sexuality);
+  const eventAudience = useStore(ui, (s) => s.eventAudience);
+  const identityLoad = useStore(ui, (s) => s.identityLoad);
+  const {
+    setIsSaving,
+    setNewAvatarUri,
+    setRequiredPhoto,
+    setUsername,
+    setUsernameError,
+    setPronouns,
+    setGender,
+    setLinks,
+    setNewLink,
+    setShowPronouns,
+    setShowGender,
+    setSexuality,
+    setEventAudience,
+    setIdentityLoad,
+  } = ui.getState();
   useEffect(() => {
     let active = true;
     void fetchNewMemberProgress().then((p) => {
@@ -114,30 +145,16 @@ function EditProfileScreenContent() {
     setEditLocation,
   } = useProfileStore();
 
-  const [username, setUsername] = useState("");
-  const [usernameError, setUsernameError] = useState("");
-  const [pronouns, setPronouns] = useState("");
-  const [gender, setGender] = useState("");
-  const [links, setLinks] = useState<string[]>(() =>
-    normalizeLinks((user as any)?.links),
-  );
-  const [newLink, setNewLink] = useState("");
-  const [showPronouns, setShowPronouns] = useState(false);
-  const [showGender, setShowGender] = useState(false);
   // Identity + event audience. These are 30% of the profile-completion score
   // (weights 20 + 10) and, until now, existed ONLY on edit-profile.web and the
   // native welcome flow — so on mobile the two checklist rows that ask for them
   // pointed at this screen, where the fields did not exist. They could never be
   // completed, the ring could never reach 100%, and the card never hid.
-  const [sexuality, setSexuality] = useState<string[]>([]);
-  const [eventAudience, setEventAudience] = useState("");
+  //
   // gender/sexuality/eventAudience are read from the member's own row. Until
   // that read succeeds the fields cannot be edited and the save leaves them
   // out: the auth store can lack them, and hydrating blanks from it used to
   // write blanks over the stored values.
-  const [identityLoad, setIdentityLoad] = useState<OwnIdentityLoad>({
-    status: "loading",
-  });
   const identityReady = identityLoad.status === "ready";
   const loadIdentity = async (userId: string) => {
     setIdentityLoad({ status: "loading" });
