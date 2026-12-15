@@ -15,10 +15,7 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
   const storeRef = useRef<StoreApi<RoomChatState> | null>(null);
   if (storeRef.current === null) storeRef.current = createRoomChatStore();
   const store = storeRef.current;
-  const stateKey = useStore(store, (s) => s.key);
-  const comments = useStore(store, (s) => s.comments);
-  const loading = useStore(store, (s) => s.loading);
-  const error = useStore(store, (s) => s.error);
+  const state = useStore(store, (s) => s.timeline);
   const sendFailure = useStore(store, (s) => s.sendFailure);
   const generation = useRef(0);
   const owner = useRef(key);
@@ -67,6 +64,6 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
     return !!saved;
   }, [key, roomId, store]);
 
-  const visible = stateKey === key;
-  return { comments: visible ? comments : [], loading: !!key && (!visible || loading), error: visible ? (sendFailure ? "Message wasn't sent. Please try again." : error) : null, send };
+  const visible = state.key === key;
+  return { comments: visible ? state.comments : [], loading: !!key && (!visible || state.loading), error: visible ? (sendFailure ? "Message wasn't sent. Please try again." : state.error) : null, send };
 }

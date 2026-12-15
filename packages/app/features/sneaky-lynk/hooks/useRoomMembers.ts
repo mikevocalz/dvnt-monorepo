@@ -13,10 +13,7 @@ export function useRoomMembers(roomId: string, userId: string | undefined, enabl
   const storeRef = useRef<StoreApi<RoomMembersState> | null>(null);
   if (storeRef.current === null) storeRef.current = createRoomMembersStore();
   const store = storeRef.current;
-  const stateKey = useStore(store, (s) => s.key);
-  const members = useStore(store, (s) => s.members);
-  const error = useStore(store, (s) => s.error);
-  const ready = useStore(store, (s) => s.ready);
+  const state = useStore(store, (s) => s.snapshot);
   const installedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!key) return;
@@ -30,6 +27,6 @@ export function useRoomMembers(roomId: string, userId: string | undefined, enabl
     });
     return () => { active = false; installedKey.current = null; unsubscribe(); };
   }, [key, roomId, store]);
-  const current = !!key && installedKey.current === key && stateKey === key;
-  return { members: current ? members : EMPTY_MEMBERS, error: current && error, ready: current && ready };
+  const current = !!key && installedKey.current === key && state.key === key;
+  return { members: current ? state.members : EMPTY_MEMBERS, error: current && state.error, ready: current && state.ready };
 }

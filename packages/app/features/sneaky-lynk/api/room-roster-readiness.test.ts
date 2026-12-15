@@ -37,9 +37,11 @@ const { useRoomMembers } = await import("../hooks/useRoomMembers.ts");
 type RosterArgs = Parameters<typeof useRoomMembers>;
 let root: any = null;
 let latest: ReturnType<typeof useRoomMembers>;
+let renderCount = 0;
 let args: RosterArgs;
 function Probe({ hookArgs }: { hookArgs: RosterArgs }) {
   latest = useRoomMembers(...hookArgs);
+  renderCount += 1;
   return null;
 }
 after(async () => {
@@ -111,6 +113,17 @@ for (const [description, nextRoom, nextUser] of [
     assert.deepEqual(await deliver(() => callbacks.onSync(members)), { members, ready: true, error: false });
   });
 }
+
+test("a redelivered roster array re-renders with its current contents", async () => {
+  await reset(); await render(["room", "host", true]);
+  const members: any[] = [{ userId: "host", status: "active", role: "co-host" }];
+  await deliver(() => callbacks.onSync(members));
+  members[0] = { ...members[0], role: "participant" };
+  const before = renderCount;
+  const result = await deliver(() => callbacks.onSync(members));
+  assert.ok(renderCount > before, "the same array delivered again re-renders the room");
+  assert.equal((result.members[0] as any).role, "participant");
+});
 
 test("two mounted rosters keep separate stores", async () => {
   await reset();

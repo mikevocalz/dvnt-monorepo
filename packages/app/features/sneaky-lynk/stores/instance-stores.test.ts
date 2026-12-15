@@ -108,24 +108,28 @@ test("roster refresh failures keep the same room's last good roster and drop ano
   store.getState().begin("room-a");
   store.getState().sync("room-a", members);
   store.getState().fail("room-a");
-  assert.deepEqual(data(store), { key: "room-a", members, error: true, ready: true });
+  assert.deepEqual(store.getState().snapshot, { key: "room-a", members, error: true, ready: true });
   store.getState().fail("room-b");
-  assert.deepEqual(data(store), { key: "room-b", members: [], error: true, ready: false });
+  assert.deepEqual(store.getState().snapshot, { key: "room-b", members: [], error: true, ready: false });
+  const before = store.getState().snapshot;
+  store.getState().sync("room-b", members);
+  store.getState().sync("room-b", members);
+  assert.notEqual(store.getState().snapshot, before, "each delivery is a new snapshot, even with the same members array");
 });
 
 test("chat timelines settle their own pending comment and never show another key's", () => {
   const store = createRoomChatStore();
   store.getState().open("k1");
-  assert.equal(store.getState().loading, true);
+  assert.equal(store.getState().timeline.loading, true);
   store.getState().addPending("k1", comment(-1, "draft"));
   store.getState().settlePending(-1, null);
-  assert.deepEqual(store.getState().comments, [], "an unsaved comment is dropped");
+  assert.deepEqual(store.getState().timeline.comments, [], "an unsaved comment is dropped");
   assert.equal(store.getState().sendFailure, true);
   store.getState().addPending("k2", comment(-2));
-  assert.deepEqual(store.getState().comments.map((c) => c.id), [-2], "another key starts its own timeline");
+  assert.deepEqual(store.getState().timeline.comments.map((c) => c.id), [-2], "another key starts its own timeline");
   assert.equal(store.getState().sendFailure, false);
   store.getState().open("");
-  assert.equal(store.getState().loading, false, "no key, nothing to load");
+  assert.equal(store.getState().timeline.loading, false, "no key, nothing to load");
 });
 
 test("reactions keep at most the cap, oldest first out", () => {

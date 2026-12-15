@@ -1,14 +1,20 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { RoomMember } from "../../video/types";
 
-/** One roster snapshot, owned by one `useRoomMembers` call. `key` names the
- *  room/account it belongs to, so a late callback from a previous room or
- *  account can never be read as this one's roster. */
-export interface RoomMembersState {
+/** One roster snapshot. `key` names the room/account it belongs to, so a late
+ *  callback from a previous room or account can never be read as this one's. */
+export interface RoomMembersSnapshot {
   key: string;
   members: RoomMember[];
   error: boolean;
   ready: boolean;
+}
+
+/** The roster owned by one `useRoomMembers` call. Every delivery replaces the
+ *  snapshot object, so a server snapshot re-renders readers even when it
+ *  reuses the previous members array. */
+export interface RoomMembersState {
+  snapshot: RoomMembersSnapshot;
   /** A new subscription for `key`: nothing known yet. */
   begin: (key: string) => void;
   /** A full roster snapshot for `key`. */
@@ -18,14 +24,16 @@ export interface RoomMembersState {
   reset: () => void;
 }
 
-const initialRoomMembersState = { key: "", members: [] as RoomMember[], error: false, ready: false };
+const emptySnapshot = (): RoomMembersSnapshot => ({ key: "", members: [], error: false, ready: false });
 
 export function createRoomMembersStore(): StoreApi<RoomMembersState> {
   return createStore<RoomMembersState>()((set) => ({
-    ...initialRoomMembersState,
-    begin: (key) => set({ key, members: [], ready: false, error: false }),
-    sync: (key, members) => set({ key, members, error: false, ready: true }),
-    fail: (key) => set((s) => ({ key, members: s.key === key ? s.members : [], ready: s.key === key && s.ready, error: true })),
-    reset: () => set(initialRoomMembersState),
+    snapshot: emptySnapshot(),
+    begin: (key) => set({ snapshot: { key, members: [], ready: false, error: false } }),
+    sync: (key, members) => set({ snapshot: { key, members, error: false, ready: true } }),
+    fail: (key) => set(({ snapshot: s }) => ({
+      snapshot: { key, members: s.key === key ? s.members : [], ready: s.key === key && s.ready, error: true },
+    })),
+    reset: () => set({ snapshot: emptySnapshot() }),
   }));
 }

@@ -2,13 +2,19 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { RoomComment } from "../api/comments";
 import { mergeCommentSnapshot, reconcilePostedComment } from "../api/comment-sync.ts";
 
-/** One `useRoomChat` call's timeline. `key` names the room/identity the
- *  comments belong to; a timeline is never shown under another key. */
-export interface RoomChatState {
+/** A timeline and the room/identity `key` it belongs to. A timeline is never
+ *  shown under another key. */
+export interface RoomChatTimeline {
   key: string;
   comments: RoomComment[];
   loading: boolean;
   error: string | null;
+}
+
+/** One `useRoomChat` call's timeline and send state. Every update replaces the
+ *  timeline object, so readers re-render on each delivery. */
+export interface RoomChatState {
+  timeline: RoomChatTimeline;
   sendFailure: boolean;
   /** A new subscription for `key`, or none when `key` is empty. */
   open: (key: string) => void;
@@ -22,20 +28,29 @@ export interface RoomChatState {
   reset: () => void;
 }
 
-const initialRoomChatState = { key: "", comments: [] as RoomComment[], loading: false, error: null as string | null, sendFailure: false };
+const emptyTimeline = (): RoomChatTimeline => ({ key: "", comments: [], loading: false, error: null });
 
 export function createRoomChatStore(): StoreApi<RoomChatState> {
   return createStore<RoomChatState>()((set) => ({
-    ...initialRoomChatState,
-    open: (key) => set({ sendFailure: false, key, comments: [], loading: !!key, error: null }),
-    sync: (key, snapshot) => set((prev) => ({ key, comments: mergeCommentSnapshot(prev.key === key ? prev.comments : [], snapshot), loading: false, error: null })),
-    syncFailed: (error) => set({ loading: false, error }),
-    addPending: (key, pending) => set((prev) => ({ sendFailure: false, key, comments: [...(prev.key === key ? prev.comments : []), pending], loading: false })),
-    settlePending: (optimisticId, saved) => set((prev) => ({
+    timeline: emptyTimeline(),
+    sendFailure: false,
+    open: (key) => set({ sendFailure: false, timeline: { key, comments: [], loading: !!key, error: null } }),
+    sync: (key, snapshot) => set(({ timeline: prev }) => ({
+      timeline: { key, comments: mergeCommentSnapshot(prev.key === key ? prev.comments : [], snapshot), loading: false, error: null },
+    })),
+    syncFailed: (error) => set(({ timeline: prev }) => ({ timeline: { ...prev, loading: false, error } })),
+    addPending: (key, pending) => set(({ timeline: prev }) => ({
+      sendFailure: false,
+      timeline: { ...prev, key, comments: [...(prev.key === key ? prev.comments : []), pending], loading: false },
+    })),
+    settlePending: (optimisticId, saved) => set(({ timeline: prev }) => ({
       sendFailure: !saved,
-      comments: saved ? reconcilePostedComment(prev.comments, optimisticId, saved) : prev.comments.filter((c) => c.id !== optimisticId),
+      timeline: {
+        ...prev,
+        comments: saved ? reconcilePostedComment(prev.comments, optimisticId, saved) : prev.comments.filter((c) => c.id !== optimisticId),
+      },
     })),
     setSendFailure: (sendFailure) => set({ sendFailure }),
-    reset: () => set(initialRoomChatState),
+    reset: () => set({ timeline: emptyTimeline(), sendFailure: false }),
   }));
 }
