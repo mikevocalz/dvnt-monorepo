@@ -1002,7 +1002,9 @@
       "packages/cms": {
         "packageJson": {
           "dependencies": [
-            "npm:@payloadcms/storage-s3@4.0.0-canary.26"
+            "npm:@payloadcms/storage-s3@4.0.0-canary.26",
+            "npm:@types/react@~19.2.14",
+            "npm:zustand@^5.0.12"
           ]
         }
       },
