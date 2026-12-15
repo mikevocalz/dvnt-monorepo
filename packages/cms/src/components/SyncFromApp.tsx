@@ -4,7 +4,9 @@
 // into Payload's own `events` / `members` collections so the CMS lists are
 // populated. super_admin only (the endpoint enforces it); the button just calls
 // POST /api/app/sync and reports the upsert counts.
-import React, { useState } from 'react'
+import React, { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createActionStatusStore } from './action-status-store'
 
 type Count = { created: number; updated: number; total: number }
 type Result = {
@@ -16,8 +18,10 @@ type Result = {
 }
 
 export default function SyncFromApp() {
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<Result | null>(null)
+  const store = useMemo(() => createActionStatusStore<Result>(), [])
+  const busy = useStore(store, s => s.busy)
+  const result = useStore(store, s => s.result)
+  const { setBusy, setResult } = store.getState()
 
   const run = async () => {
     setBusy(true)

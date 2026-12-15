@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { useStore } from "zustand";
+import { createImageCropperStore } from "./image-cropper-store";
 import Cropper, { type Area } from "react-easy-crop";
 
 export interface ImageCropperProps {
@@ -22,8 +24,11 @@ export interface ImageCropperProps {
  * canvas to produce the final blob. Native sibling delegates to expo-image-manipulator.
  */
 export function ImageCropper({ src, aspect = 1, cropShape = "rect", onCropComplete, previewFilter }: ImageCropperProps) {
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
+  const store = useMemo(() => createImageCropperStore(), []);
+  const crop = useStore(store, (s) => s.crop);
+  const setCrop = useStore(store, (s) => s.setCrop);
+  const zoom = useStore(store, (s) => s.zoom);
+  const setZoom = useStore(store, (s) => s.setZoom);
 
   const onComplete = useCallback(
     (_: Area, areaPixels: Area) => onCropComplete?.(areaPixels),

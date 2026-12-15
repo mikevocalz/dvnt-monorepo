@@ -4,10 +4,10 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
-  useState,
   type CSSProperties,
   type UIEvent,
 } from 'react';
+import { createStore, useStore } from 'zustand';
 import type {
   PageScrollStateChangedEvent,
   PagerViewOnPageScrollEvent,
@@ -59,7 +59,8 @@ export function PagerView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const idleTimeoutRef = useRef<number | null>(null);
   const selectedPageRef = useRef(initialPage);
-  const [isReady, setIsReady] = useState(false);
+  const store = useMemo(() => createStore<{ isReady: boolean }>()(() => ({ isReady: false })), []);
+  const isReady = useStore(store, (s) => s.isReady);
   const pages = useMemo(() => Children.toArray(children), [children]);
 
   function scrollToPage(selectedPage: number, behavior: ScrollBehavior) {
@@ -85,11 +86,11 @@ export function PagerView({
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       scrollToPage(initialPage, 'auto');
-      setIsReady(true);
+      store.setState({ isReady: true });
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [initialPage]);
+  }, [initialPage, store]);
 
   useEffect(() => {
     return () => {

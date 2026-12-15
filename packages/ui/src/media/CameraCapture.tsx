@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createCameraCaptureStore } from "./camera-capture-store";
 import { View, Pressable , Text } from "react-native";
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 
@@ -22,8 +24,11 @@ export interface CameraCaptureProps {
 export function CameraCapture({ onCapture, facing = "back", onCancel }: CameraCaptureProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(() => createCameraCaptureStore(), []);
+  const busy = useStore(store, (s) => s.busy);
+  const setBusy = useStore(store, (s) => s.setBusy);
+  const error = useStore(store, (s) => s.error);
+  const setError = useStore(store, (s) => s.setError);
   const autoRequested = useRef(false);
 
   // On web the permissions query can stall or throw (Safari/Firefox lack the
@@ -35,7 +40,7 @@ export function CameraCapture({ onCapture, facing = "back", onCancel }: CameraCa
       autoRequested.current = true;
       requestPermission().catch(() => setError("Camera access could not be started."));
     }
-  }, [permission, requestPermission]);
+  }, [permission, requestPermission, setError]);
 
   if (!permission) {
     return (

@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 'use client'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
+import { createActionStatusStore } from './action-status-store'
 import { useAuth, useDocumentInfo, useField } from '@payloadcms/ui'
 import AccountAuthorPicker from './AccountAuthorPicker'
 import { loadOwnAuthorProfile } from './AuthorProfileLink'
@@ -20,16 +22,18 @@ export default function PostAuthorProfile() {
   const pending = useRef(false)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [profile, setProfile] = useState<{ editURL: string; name: string } | null>(null)
+  const store = useMemo(() => createActionStatusStore<{ editURL: string; name: string }>(), [])
+  const busy = useStore(store, s => s.busy)
+  const error = useStore(store, s => s.error)
+  const profile = useStore(store, s => s.result)
+  const { setBusy, setError, setResult: setProfile } = store.getState()
   useEffect(() => {
     requestID.current += 1
     pending.current = false
     setBusy(false)
     setError('')
     setProfile(null)
-  }, [id])
+  }, [id, setBusy, setError, setProfile])
   const setMe = async () => {
     if (pending.current) return
     pending.current = true
