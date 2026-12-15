@@ -85,6 +85,23 @@ function decodeCursor(raw: unknown): Cursor | typeof INVALID {
   }
 }
 
+/** Parallel Stripe lookups per page, kept well under Stripe's rate limit. */
+const STRIPE_LOOKUP_CONCURRENCY = 5;
+
+/** Maps with at most `limit` calls in flight; results keep input order. */
+async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 async function platformDisputeForIntent(paymentIntent: string): Promise<{ dispute: any; ok: boolean }> {
   try {
     const res = await stripeGet(`/disputes?payment_intent=${encodeURIComponent(paymentIntent)}&limit=1`);
@@ -191,15 +208,17 @@ Deno.serve(async (req: Request) => {
         nextOrders = { createdAt: last.created_at, id: String(last.id) };
       }
 
-      for (const o of page) {
-        // Every checkout path in this repo creates destination charges
-        // (transfer_data[destination] + application_fee_amount, no
-        // on_behalf_of). Stripe creates disputes on destination charges on
-        // the platform account, so this lookup carries no Stripe-Account
-        // header. https://docs.stripe.com/connect/destination-charges
-        const lookup = o.stripe_payment_intent_id
-          ? await platformDisputeForIntent(o.stripe_payment_intent_id)
-          : { dispute: null, ok: false };
+      // Every checkout path in this repo creates destination charges
+      // (transfer_data[destination] + application_fee_amount, no
+      // on_behalf_of). Stripe creates disputes on destination charges on
+      // the platform account, so this lookup carries no Stripe-Account
+      // header. https://docs.stripe.com/connect/destination-charges
+      const lookups = await mapWithConcurrency(page, STRIPE_LOOKUP_CONCURRENCY, (o: any) =>
+        o.stripe_payment_intent_id
+          ? platformDisputeForIntent(o.stripe_payment_intent_id)
+          : Promise.resolve({ dispute: null, ok: false }));
+      for (const [i, o] of page.entries()) {
+        const lookup = lookups[i];
         if (!lookup.ok || !lookup.dispute) coverageIncomplete = true;
         disputes.push(
           lookup.dispute

@@ -43,7 +43,7 @@ function database({ tables, failTable } = {}) {
 const due = Math.floor(Date.parse('2026-12-20T23:59:59Z') / 1000);
 const platformDispute = { id: 'du_order', status: 'needs_response', amount: 4250, currency: 'usd', reason: 'product_not_received', created: 1765000000, evidence_details: { due_by: due } };
 
-function setup({ orders, orgAccount = { host_id: 'staff', stripe_account_id: 'acct_test' }, connected = { data: [], has_more: false }, perIntent, failTable, stripeThrows } = {}) {
+function setup({ orders, orgAccount = { host_id: 'staff', stripe_account_id: 'acct_test' }, connected = { data: [], has_more: false }, perIntent, failTable, stripeThrows, intentDelay } = {}) {
   const tables = {
     organizer_accounts: orgAccount ? [orgAccount] : [],
     events: [{ id: 7, host_id: 'staff' }, { id: 8, host_id: 'someone-else' }],
@@ -56,6 +56,7 @@ function setup({ orders, orgAccount = { host_id: 'staff', stripe_account_id: 'ac
       stripeCalls.push({ url, account: init.headers['Stripe-Account'] || null });
       if (stripeThrows) throw new Error('network down');
       if (url.includes('payment_intent=')) {
+        if (intentDelay) await intentDelay(new URL(url).searchParams.get('payment_intent'));
         if (typeof perIntent === 'function') return Response.json(perIntent(new URL(url).searchParams.get('payment_intent')));
         return Response.json(perIntent ?? { data: [platformDispute], has_more: false });
       }
@@ -201,4 +202,30 @@ test('only the signed-in host\'s events are read', async () => {
   const f = setup({ orders: [{ id: 'other', event_id: 8, status: 'disputed', total_cents: 1, created_at: '2026-12-01T00:00:00Z', stripe_payment_intent_id: 'pi_x' }] });
   const { body } = await list(f);
   assert.equal(body.data.length, 0);
+});
+
+test('payment-intent lookups run at most five at a time and keep order and per-order failures', async () => {
+  const orders = Array.from({ length: 25 }, (_, i) => ({
+    id: `ord_${String(i).padStart(2, '0')}`, event_id: 7, status: 'disputed', total_cents: 1000,
+    created_at: `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
+    stripe_payment_intent_id: `pi_${i}`, events: { title: 'Fixture Night' },
+  }));
+  let inFlight = 0, peak = 0;
+  const f = setup({
+    orders,
+    // Later intents answer sooner, so completion order differs from page order.
+    intentDelay: async pi => { inFlight++; peak = Math.max(peak, inFlight); await new Promise(r => setTimeout(r, 30 - Number(pi.slice(3)))); inFlight--; },
+    perIntent: pi => pi === 'pi_7' ? { error: { message: 'rate limited' } } : { data: [{ ...platformDispute, id: `du_${pi.slice(3)}` }], has_more: false },
+  });
+  const started = Date.now();
+  const { status, body } = await list(f);
+  assert.equal(status, 200);
+  assert.equal(peak, 5, 'five lookups in flight, never more');
+  assert.ok(Date.now() - started < 25 * 30, 'lookups overlap instead of running one by one');
+  assert.deepEqual(body.data.map(d => d.orderId).sort(), orders.map(o => o.id), 'one row per order, none dropped or doubled');
+  for (const d of body.data.filter(x => x.status !== 'unverified')) assert.equal(d.id, `du_${Number(d.orderId.slice(4))}`, `${d.orderId} keeps its own dispute`);
+  const failed = body.data.find(d => d.orderId === 'ord_07');
+  assert.equal(failed.status, 'unverified', 'a failed lookup stays attached to its own order');
+  assert.equal(body.data.find(d => d.orderId === 'ord_08').id, 'du_8', 'neighbours keep their own dispute');
+  assert.equal(body.coverageIncomplete, true);
 });
