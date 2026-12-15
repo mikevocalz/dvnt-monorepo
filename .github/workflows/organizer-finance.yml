@@ -12,6 +12,14 @@ on:
       - 'packages/app/features/routes/screens/settings/host-*'
       - 'packages/app/features/events/organizer.web.tsx'
       - 'scripts/test-organizer-finance-dom.cjs'
+      - 'scripts/test-organizer-finance-reset.cjs'
+      - 'packages/app/lib/stripe/fee-*'
+      - 'apps/mobile/supabase/functions/_shared/fee-calculator.ts'
+      - 'packages/app/lib/stores/payments-store.ts'
+      - 'packages/app/lib/stores/auth-store.ts'
+      - 'packages/app/lib/utils/storage.ts'
+      - 'packages/app/features/events/event-create.web.tsx'
+      - 'packages/app/features/routes/screens/(protected)/events/create.tsx'
       - '.github/workflows/organizer-finance.yml'
   push:
     branches: [master]
@@ -39,8 +47,12 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/organizer-finance/node_modules
         run: node --test apps/mobile/supabase/functions/host-disputes/index.test.cjs apps/mobile/supabase/functions/host-payouts/summary.test.cjs
       - name: Shared Finance and dispute presentation rules
-        run: node --test packages/app/lib/payments/organizer-disputes.test.ts packages/app/lib/payments/organizer-finance.test.ts
+        run: node --test packages/app/lib/payments/organizer-disputes.test.ts packages/app/lib/payments/organizer-finance.test.ts packages/app/lib/stripe/fee-parity.test.ts packages/app/lib/stripe/fee-calculator.test.ts
       - name: Mounted web Finance, Disputes and event-management screens
         env:
           NODE_PATH: ${{ runner.temp }}/organizer-finance/node_modules
         run: node scripts/test-organizer-finance-dom.cjs
+      - name: Owner switch and sign-out clear organizer finance stores
+        env:
+          NODE_PATH: ${{ runner.temp }}/organizer-finance/node_modules
+        run: node scripts/test-organizer-finance-reset.cjs

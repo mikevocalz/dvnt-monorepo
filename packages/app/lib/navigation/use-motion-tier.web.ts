@@ -11,7 +11,8 @@
  * a laptop in low-power mode still gets `"full"`. Reduced-motion is the ceiling.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 
 export type MotionTier = "full" | "lite";
 
@@ -41,7 +42,9 @@ export function useMotionTier(): MotionTier {
   // Server render and first client paint must agree, so both start at "full"
   // and the effect corrects it — a hydration mismatch here would flash the very
   // animation the member asked the OS to suppress.
-  const [tier, setTier] = useState<MotionTier>("full");
+  const store = useMemo(() => createStore<{ tier: MotionTier }>()(() => ({ tier: "full" })), []);
+  const tier = useStore(store, (s) => s.tier);
+  const setTier = (next: MotionTier) => store.setState({ tier: next });
 
   useEffect(() => {
     const apply = () => setTier(resolveMotionTier());

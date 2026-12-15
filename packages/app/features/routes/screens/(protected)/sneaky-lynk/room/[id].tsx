@@ -43,7 +43,17 @@ import {
   VideoOff,
   Hand,
 } from "lucide-react-native";
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useEffect, useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import {
+  sneakyLynkLocalRoomStore,
+  sneakyLynkPreJoinStore,
+  createSneakyLynkRoomEntryStore,
+  sneakyLynkRoomLayoutStore,
+  sneakyLynkServerRoomStore,
+  type PresenceEvent,
+  type PresenceTone,
+} from "../../../../stores/sneaky-lynk-room-store";
 import {
   useCameraPermission,
   useMicrophonePermission,
@@ -163,14 +173,6 @@ function isClosedRoomError(message?: string | null) {
   return /no longer open|already ended|has ended|room not found|not found/i.test(
     message,
   );
-}
-
-type PresenceTone = "join" | "leave";
-
-interface PresenceEvent {
-  id: string;
-  label: string;
-  tone: PresenceTone;
 }
 
 function PresenceToast({ event }: { event: PresenceEvent }) {
@@ -341,19 +343,21 @@ function PreJoinScreen({
   const insets = useSafeAreaInsets();
   // Nothing captures until the user chooses it. A preview is local, never a
   // promise that the room can already see or hear this device.
-  const [anonymousChoice, setAnonymous] = useState(false);
+  const preJoin = sneakyLynkPreJoinStore.useCreate();
+  const anonymousChoice = useStore(preJoin, (s) => s.anonymousChoice);
+  const { setAnonymous, setCameraOn, setMicOn, setPermissionBusy, setPermissionError } = preJoin.getState();
   const identityLocked = identity.kind === "active";
   const anonymous = identity.kind === "active" ? identity.anonymous : anonymousChoice;
-  const [cameraOn, setCameraOn] = useState(false);
-  const [micOn, setMicOn] = useState(false);
-  const [permissionBusy, setPermissionBusy] = useState(false);
+  const cameraOn = useStore(preJoin, (s) => s.cameraOn);
+  const micOn = useStore(preJoin, (s) => s.micOn);
+  const permissionBusy = useStore(preJoin, (s) => s.permissionBusy);
   const permissionBusyRef = useRef(false);
   const previewLifetimeRef = useRef(false);
   useEffect(() => {
     previewLifetimeRef.current = true;
     return () => { previewLifetimeRef.current = false; };
   }, []);
-  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const permissionError = useStore(preJoin, (s) => s.permissionError);
   const { hasPermission: cameraPermission, requestPermission: requestCamera } = useCameraPermission();
   const { hasPermission: micPermission, requestPermission: requestMic } = useMicrophonePermission();
   const previewEnabled = hasVideo && cameraOn && cameraPermission && isCurrent();
@@ -465,6 +469,8 @@ function PreJoinScreen({
 
 // ── Router entry point ──────────────────────────────────────────────
 
+const sneakyLynkRoomEntryStore = createSneakyLynkRoomEntryStore<RoomEntryIdentity>();
+
 function SneakyLynkRoomScreenContent({
   billing = null,
 }: {
@@ -483,18 +489,28 @@ function SneakyLynkRoomScreenContent({
   const isFocused = useIsFocused();
   const focusedRef = useRef(isFocused);
   focusedRef.current = isFocused;
-  const [reviewGeneration, setReviewGeneration] = useState(0);
   const reviewEpochRef = useRef(0);
   const insets = useSafeAreaInsets();
   const accountKey = useAuthStore((state) => authenticatedLynkAccount(state) ?? "");
-  const [accountGeneration, setAccountGeneration] = useState(0);
+  const entryState = sneakyLynkRoomEntryStore.useCreate(() => ({
+    roomLookup: { key: JSON.stringify([id, accountKey, 0]), status: "loading", room: null, identity: null },
+  }));
+  const reviewGeneration = useStore(entryState, (s) => s.reviewGeneration);
+  const accountGeneration = useStore(entryState, (s) => s.accountGeneration);
+  const {
+    setReviewGeneration,
+    setAccountGeneration,
+    setLookupAttempt,
+    setReviewedJoin,
+    setRoomLookup,
+  } = entryState.getState();
   const accountEpochRef = useRef(0);
   const entryLifetimeRef = useRef(false);
   const exitedRef = useRef(false);
   const joinIntentRef = useRef(0);
   const joinedKeyRef = useRef<string | null>(null);
   const lookupBusyRef = useRef(false);
-  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const lookupAttempt = useStore(entryState, (s) => s.lookupAttempt);
   const entryKey = JSON.stringify([id, accountKey, accountGeneration]);
   const entryKeyRef = useRef(entryKey);
   if (entryKeyRef.current !== entryKey) {
@@ -541,19 +557,8 @@ function SneakyLynkRoomScreenContent({
 
   const roomHasVideo = hasVideoParam !== "0";
   const isServerRoom = !id?.startsWith("space-") && id !== "my-room";
-  const [reviewedJoin, setReviewedJoin] = useState<{
-    key: string;
-    anonymous: boolean;
-    cameraOn: boolean;
-    micOn: boolean;
-  } | null>(null);
-  const [roomLookup, setRoomLookup] = useState<{
-    key: string;
-    status: "loading" | "ready" | "error";
-    room: SneakyRoom | null;
-    identity: RoomEntryIdentity | null;
-    error?: string;
-  }>({ key: entryKey, status: "loading", room: null, identity: null });
+  const reviewedJoin = useStore(entryState, (s) => s.reviewedJoin);
+  const roomLookup = useStore(entryState, (s) => s.roomLookup);
   const currentLookup = roomLookup.key === entryKey ? roomLookup : null;
   const currentLookupRef = useRef(currentLookup);
   currentLookupRef.current = currentLookup;
@@ -726,9 +731,11 @@ function LocalRoom({
   } = useRoomStore();
 
   // Local video on/off state (CameraView doesn't have isCameraOn)
-  const [localVideoOn, setLocalVideoOn] = React.useState(roomHasVideo);
-  const [localMicEnabled, setLocalMicEnabled] = React.useState(false);
-  const [isFrontCamera, setIsFrontCamera] = React.useState(true);
+  const localState = sneakyLynkLocalRoomStore.useCreate({ localVideoOn: roomHasVideo });
+  const localVideoOn = useStore(localState, (s) => s.localVideoOn);
+  const localMicEnabled = useStore(localState, (s) => s.localMicEnabled);
+  const isFrontCamera = useStore(localState, (s) => s.isFrontCamera);
+  const { setLocalVideoOn, setLocalMicEnabled, setIsFrontCamera } = localState.getState();
   const handToggleInFlightRef = useRef(false);
 
   const localUser = buildLocalUser(authUser);
@@ -856,7 +863,8 @@ function LocalRoom({
   // (web Stripe + mobile RevenueCat IAP) and BOTH families (standalone Sneaky
   // tiers + DVNT membership) grant host powers — the legacy direct
   // sneaky_subscriptions read missed every RC-written row.
-  const [showTimesUpPaywall, setShowTimesUpPaywall] = useState(false);
+  const showTimesUpPaywall = useStore(localState, (s) => s.showTimesUpPaywall);
+  const { setShowTimesUpPaywall } = localState.getState();
   const { entitlements, isLoading: entitlementsLoading } = useEntitlements();
   // Same boolean the legacy check derived (active && plan_id !== "free"):
   // every paid plan grants unlimited session duration.
@@ -1097,11 +1105,30 @@ function ServerRoom({
     hideEject,
     reset,
   } = useRoomStore();
-  // Classified join-error surfaced by the premium error sheet. Follows
-  // the existing useState pattern in this screen; a full no-useState
-  // migration of ServerRoom lives with the rest of the Sneaky Lynk
-  // cleanup work, not this targeted fix.
-  const [joinError, setJoinError] = useState<ClassifiedError | null>(null);
+  const serverState = sneakyLynkServerRoomStore.useCreate(() => ({
+    isAppActive: AppState.currentState === "active",
+    roomSnapshot: initialRoom,
+    closedReason:
+      getRoomEntryStatus(initialRoom) === "ended"
+        ? "This Lynk has ended and can't be reopened."
+        : null,
+  }));
+  const {
+    setJoinError,
+    setIsAppActive,
+    setWaitingForHost,
+    setRoomSnapshot,
+    setClosedReason,
+    setPresenceEvent,
+    setIsLeaving,
+    setIsJoinRetrying,
+    setShowTimesUpPaywall,
+    setActionTarget,
+    setAllMuted,
+    setShowParticipantsSheet,
+  } = serverState.getState();
+  // Classified join-error surfaced by the premium error sheet.
+  const joinError = useStore(serverState, (s) => s.joinError);
   const joinErrorRef = useRef(joinError);
   joinErrorRef.current = joinError;
   const joinAttemptReasonRef = useRef<ClassifiedError["reason"] | null>(null);
@@ -1109,22 +1136,14 @@ function ServerRoom({
   const navigation = useNavigation();
   const focusedRef = useRef(isFocused);
   focusedRef.current = isFocused;
-  const [isAppActive, setIsAppActive] = useState(AppState.currentState === "active");
+  const isAppActive = useStore(serverState, (s) => s.isAppActive);
   // Event Lynk not started by a host yet: show the waiting room, not an
   // error. The ref lets the mount effect see it without re-running.
-  const [waitingForHost, setWaitingForHost] = useState(false);
+  const waitingForHost = useStore(serverState, (s) => s.waitingForHost);
   const waitingForHostRef = useRef(false);
-  const [roomSnapshot, setRoomSnapshot] = useState<SneakyRoom | null>(
-    initialRoom,
-  );
-  const [closedReason, setClosedReason] = useState<string | null>(
-    getRoomEntryStatus(initialRoom) === "ended"
-      ? "This Lynk has ended and can't be reopened."
-      : null,
-  );
-  const [presenceEvent, setPresenceEvent] = useState<PresenceEvent | null>(
-    null,
-  );
+  const roomSnapshot = useStore(serverState, (s) => s.roomSnapshot);
+  const closedReason = useStore(serverState, (s) => s.closedReason);
+  const presenceEvent = useStore(serverState, (s) => s.presenceEvent);
   const presenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Seeded from the pre-join answer, not from `true`. `reconcileDesiredMedia`
   // already applies these on join / reconnect / foreground, so seeding them is
@@ -1133,7 +1152,7 @@ function ServerRoom({
   const desiredMicEnabledRef = useRef(initialMicOn);
   const desiredVideoEnabledRef = useRef(roomHasVideo && initialCameraOn);
   const leavingRef = useRef(false);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const isLeaving = useStore(serverState, (s) => s.isLeaving);
   const leaveLifetimeRef = useRef({ active: false, epoch: 0 });
   useEffect(() => {
     leaveLifetimeRef.current = { active: true, epoch: leaveLifetimeRef.current.epoch + 1 };
@@ -1277,7 +1296,7 @@ function ServerRoom({
     return attempt;
   }, [id, roomHasVideo, showToast]);
   const joinRetryRef = useRef(false);
-  const [isJoinRetrying, setIsJoinRetrying] = useState(false);
+  const isJoinRetrying = useStore(serverState, (s) => s.isJoinRetrying);
   const runReviewedRetry = useCallback(async (isCurrent?: () => boolean) => {
     if (joinRetryRef.current) return false;
     joinRetryRef.current = true;
@@ -1452,7 +1471,7 @@ function ServerRoom({
   const hostBackgroundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const [showTimesUpPaywall, setShowTimesUpPaywall] = useState(false);
+  const showTimesUpPaywall = useStore(serverState, (s) => s.showTimesUpPaywall);
   // Host plan check — sourced from the canonical resolver (useEntitlements)
   // so BOTH rails (web Stripe + mobile RevenueCat IAP) and BOTH families
   // (standalone Sneaky tiers + DVNT membership) grant host powers — the
@@ -2086,12 +2105,10 @@ function ServerRoom({
     router.back();
   }, [router, hideEject]);
 
-  // ── CRITICAL: All useState MUST be called BEFORE early returns ────
-  const [actionTarget, setActionTarget] = useState<VideoParticipant | null>(
-    null,
-  );
-  const [allMuted, setAllMuted] = useState(false);
-  const [showParticipantsSheet, setShowParticipantsSheet] = useState(false);
+  // ── CRITICAL: All store reads MUST be called BEFORE early returns ────
+  const actionTarget = useStore(serverState, (s) => s.actionTarget);
+  const allMuted = useStore(serverState, (s) => s.allMuted);
+  const showParticipantsSheet = useStore(serverState, (s) => s.showParticipantsSheet);
 
   // ── Derived values that depend on videoRoom (also before early return) ─
   const roomUuid = videoRoom.room?.id || id;
@@ -2702,7 +2719,9 @@ function RoomLayout({
   });
   // The dock participates in flex layout, so the stage receives exactly the
   // remaining height on phones, landscape and devices with home indicators.
-  const [stageContentHeight, setStageContentHeight] = useState(0);
+  const layoutState = sneakyLynkRoomLayoutStore.useCreate();
+  const stageContentHeight = useStore(layoutState, (s) => s.stageContentHeight);
+  const { setStageContentHeight } = layoutState.getState();
   const isPractice = roomId.startsWith("space-") || roomId === "my-room";
   const connected = connectionState === "connected" && admitted;
   const statusLabel = isLeaving ? "LEAVING" : isPractice ? "PREVIEW" : recoveryExhausted ? "DISCONNECTED" : connected ? "LIVE" : admitted ? "RECONNECTING" : connectionState === "disconnected" ? "NOT CONNECTED" : "CONNECTING";

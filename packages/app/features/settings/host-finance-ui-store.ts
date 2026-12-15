@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ConnectAccount, PayoutSummary } from "@dvnt/app/lib/types/payments";
+import { registerUserDataReset } from "@dvnt/app/lib/utils/user-data-reset";
 
 export interface FinanceSnapshot {
   account: ConnectAccount;
@@ -10,6 +11,7 @@ export interface FinanceSnapshot {
  * Loaded Finance data for the signed-in organizer (web). Every write names the
  * viewer it belongs to, and readers ignore a snapshot whose `ownerId` is not
  * the current viewer, so one account's balances never render for another.
+ * Sign-out and account switches also clear it via `registerUserDataReset`.
  */
 interface HostFinanceUIState {
   ownerId: string | null;
@@ -40,3 +42,5 @@ export const useHostFinanceUIStore = create<HostFinanceUIState>((set, get) => ({
   setOnboardingError: (onboardingError) => set({ onboardingError }),
   reset: () => set(initial),
 }));
+
+registerUserDataReset(() => useHostFinanceUIStore.getState().reset());

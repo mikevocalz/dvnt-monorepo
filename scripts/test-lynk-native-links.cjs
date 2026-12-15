@@ -77,8 +77,8 @@ const layoutFakes = {
   'packages/app/lib/auth/hydrate-auth-profile': `export const hydrateAuthProfile=(profile)=>profile;`,
   'packages/app/lib/stores/onboarding-v2-store': `export const useOnboardingV2Store={getState:()=>({steps:{welcome:'done'}})};`,
 };
-const layoutReal = (key) => key.startsWith('packages/app/lib/deep-linking/') || [
-  'packages/app/lib/stores/deep-link-store', 'packages/app/features/sneaky-lynk/room-links', 'packages/app/lib/branding/lynk-branding',
+const layoutReal = (key) => key.startsWith('packages/app/lib/deep-linking/') || key.startsWith('packages/app/features/routes/stores/') || [
+  'packages/app/lib/stores/deep-link-store', 'packages/app/lib/stores/scoped-store', 'packages/app/features/sneaky-lynk/room-links', 'packages/app/lib/branding/lynk-branding',
   'packages/app/features/routes/screens/_layout', 'packages/app/features/routes/screens/(protected)/_layout', 'packages/app/features/routes/screens/(auth)/login',
 ].includes(key);
 
@@ -381,9 +381,10 @@ async function renderedLayoutReplay() {
   console.log('PASS repository AASA claims all supported Lynk URL spellings; physical OS association remains untested');
 
   let callbackResolve; const requests = [], browser = [], refreshes = [], effectCleanup = [];
-  const fakeReact = { useState: () => [false, () => {}], useRef: value => ({ current: value }), useEffect: callback => effectCleanup.push(callback()) };
+  const fakeReact = { useMemo: factory => factory(), useRef: value => ({ current: value }), useEffect: callback => effectCleanup.push(callback()) };
   const hook = load('packages/app/lib/hooks/use-begin-verification.ts', {
-    react: fakeReact, 'expo-router': { usePathname: () => '/sneaky-lynk/room/verified-room' },
+    react: fakeReact, zustand: { createStore: require('zustand/vanilla').createStore, useStore: (store, select) => select(store.getState()) },
+    'expo-router': { usePathname: () => '/sneaky-lynk/room/verified-room' },
     'expo-web-browser': { openBrowserAsync: async target => browser.push(target) },
     '@dvnt/app/lib/stores/auth-store': { useAuthStore: auth }, '@dvnt/app/lib/deep-linking/link-engine': engine,
     '@dvnt/app/features/sneaky-lynk/room-links': roomHelpers,

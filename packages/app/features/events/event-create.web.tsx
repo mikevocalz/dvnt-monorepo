@@ -25,7 +25,6 @@ import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/f
 import {
   useEffect,
   useRef,
-  useState,
   useId,
   Children,
   cloneElement,
@@ -54,6 +53,7 @@ import { EventAttendanceField } from "@dvnt/app/components/event/event-attendanc
 import { EventContentRatingField, EventContentRatingSummary } from "./create/event-content-rating.web";
 import { EventPublicationFieldWeb } from "@dvnt/app/features/events/ui/event-publication-picker.web";
 import { useCreateEventStore } from "@dvnt/app/lib/stores/create-event-store";
+import { useEventCreateWebStore, type RecoveredRoomLimit } from "./stores/event-create-web-store";
 import {
   saleWindowLabel,
   saleWindowLocalToInstant,
@@ -79,7 +79,7 @@ import { addonsApi } from "@dvnt/app/lib/api/addons";
 import { draftAddonToCreateParams } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
-import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { ORGANIZER_FEE_AGREEMENT, ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { useEventMediaPreupload } from "@dvnt/app/lib/hooks/use-event-media-preupload";
@@ -208,13 +208,24 @@ export function CreateEventScreen() {
   // Verified-only: hosting needs a verified account.
   const guardVerified = useVerifiedGate();
   const showToast = useUIStore((st) => st.showToast);
-  const [attempted, setAttempted] = useState(false);
-  const [recoveredRoomLimit, setRecoveredRoomLimit] = useState<{ roomId: string; limit: number } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const attempted = useEventCreateWebStore((st) => st.attempted);
+  const setAttempted = useEventCreateWebStore((st) => st.setAttempted);
+  const recoveredRoomLimit = useEventCreateWebStore((st) => st.recoveredRoomLimit);
+  const busy = useEventCreateWebStore((st) => st.busy);
   const publishLock = useRef(false);
+  // A publish can outlive the screen. Its late writes must not land on the
+  // next visit, which starts from a fresh store.
+  useEffect(() => () => useEventCreateWebStore.getState().reset(), []);
+  const setBusy = (v: boolean) => {
+    if (screenMounted.current) useEventCreateWebStore.getState().setBusy(v);
+  };
+  const setRecoveredRoomLimit = (v: RecoveredRoomLimit) => {
+    if (screenMounted.current) useEventCreateWebStore.getState().setRecoveredRoomLimit(v);
+  };
   const seatCapForDisplay = useLynkRoomSeatCap(isSneakyLynkEventDraft(s));
   const flyerPreparation = useEventFlyerPreparation();
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const showAdvanced = useEventCreateWebStore((st) => st.showAdvanced);
+  const toggleShowAdvanced = useEventCreateWebStore((st) => st.toggleShowAdvanced);
 
   useEffect(() => {
     // Local MMKV persistence is instant; this adds a debounced server copy so
@@ -1326,8 +1337,7 @@ export function CreateEventScreen() {
                           onChange={(e) => s.setAgreementAccepted(e.target.checked)}
                         />
                         <span>
-                          I accept the ticketing agreement (2.5% + $1/ticket per
-                          side).
+                          I accept the ticketing agreement. {ORGANIZER_FEE_AGREEMENT}
                           {errors.terms ? (
                             <span className={`block ${errCls}`}>{errors.terms}</span>
                           ) : null}
@@ -1450,7 +1460,7 @@ export function CreateEventScreen() {
 
             {/* Advanced — progressive disclosure */}
             <button
-              onClick={() => setShowAdvanced((v) => !v)}
+              onClick={toggleShowAdvanced}
               className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 h-12 text-sm font-semibold text-white/70"
             >
               More details (optional)

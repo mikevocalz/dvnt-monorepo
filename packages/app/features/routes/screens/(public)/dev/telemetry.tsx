@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
+import { useStore } from "zustand";
 import { ScrollView, View, Text, Pressable } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { AppTrace, type AppTraceEvent } from "@dvnt/app/lib/diagnostics/app-trace";
+import { telemetryPreviewStore } from "../../../stores/telemetry-preview-store";
 
 function formatTimestamp(ts: number): string {
   return new Date(ts).toLocaleTimeString("en-US", {
@@ -19,7 +21,9 @@ function formatContext(ctx: AppTraceEvent["ctx"]): string {
 }
 
 export default function TelemetryPreviewScreen() {
-  const [events, setEvents] = useState<AppTraceEvent[]>([]);
+  const ui = telemetryPreviewStore.useCreate();
+  const events = useStore(ui, (s) => s.events);
+  const { setEvents } = ui.getState();
 
   const refresh = useCallback(() => {
     const nextEvents = AppTrace.dump().slice(-80).reverse();

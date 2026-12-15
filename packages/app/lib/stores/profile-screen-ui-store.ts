@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Local UI state for the web Profile + UserProfile screens. The native screens
- * keep this in `useState`; per the project's Zustand-always rule the web port
+ * keep this in component state; per the project's Zustand-always rule the web port
  * lifts it into a store. Holds purely transient view state (the full-screen
  * avatar lightbox and the other-user action-sheet menu visibility).
  */

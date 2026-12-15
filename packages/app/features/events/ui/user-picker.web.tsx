@@ -9,10 +9,13 @@
  * (300ms) — typing never fires a query per keystroke.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Search, X } from "lucide-react";
 import { searchApi } from "@dvnt/app/lib/api/search";
+import { createUserPickerStore, type UserPickerState } from "../stores/user-picker-store";
 
 export interface PickedUser {
   id: string;
@@ -38,7 +41,10 @@ export function UserPicker({
   placeholder?: string;
   disabled?: boolean;
 }) {
-  const [debounced, setDebounced] = useState(query);
+  const storeRef = useRef<StoreApi<UserPickerState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createUserPickerStore(query);
+  const debounced = useStore(storeRef.current, (state) => state.debounced);
+  const setDebounced = storeRef.current.getState().setDebounced;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);

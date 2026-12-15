@@ -17,6 +17,10 @@ import {
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useHostBankVerificationUIStore } from "@dvnt/app/lib/stores/host-bank-verification-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 import { connectApi } from "@dvnt/app/lib/api/payments";
 import type { ConnectAccountStatus } from "@dvnt/app/lib/types/payments";
 
@@ -159,6 +163,7 @@ export function HostBankVerificationScreen() {
 
   const refreshing = useHostBankVerificationUIStore((s) => s.refreshing);
   const setRefreshing = useHostBankVerificationUIStore((s) => s.setRefreshing);
+  useScreenVisit(useHostBankVerificationUIStore);
 
   const loadStatus = useCallback(async () => {
     setConnectLoading(true);
@@ -203,9 +208,10 @@ export function HostBankVerificationScreen() {
   }, [setOnboardingLoading, showToast]);
 
   const handleRefresh = useCallback(async () => {
+    const onThisVisit = captureVisit(useHostBankVerificationUIStore);
     setRefreshing(true);
     await loadStatus();
-    setRefreshing(false);
+    if (onThisVisit()) setRefreshing(false);
   }, [loadStatus, setRefreshing]);
 
   const status: ConnectAccountStatus = connectAccount?.status ?? "not_started";

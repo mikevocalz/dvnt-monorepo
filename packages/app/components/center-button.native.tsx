@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { Platform, Pressable, View, ViewStyle } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { SafeAnimatedGlow } from "@dvnt/app/lib/safe-native-modules";
@@ -26,7 +27,9 @@ export function CenterButton({
   onPress,
   accessoryPlacement,
 }: CenterButtonProps) {
-  const [glowState, setGlowState] = useState<GlowState>("default");
+  const glowStore = useMemo(() => createStore<{ glowState: GlowState }>()(() => ({ glowState: "default" })), []);
+  const glowState = useStore(glowStore, (s) => s.glowState);
+  const setGlowState = (next: GlowState) => glowStore.setState({ glowState: next });
   const isHovered = useRef(false);
 
   const radiusByState = useMemo<Record<GlowState, number>>(

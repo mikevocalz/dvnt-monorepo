@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { createStore, useStore } from "zustand";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
@@ -9,8 +10,13 @@ import { getFollowIdentity, isFollowIdentityCurrent, getFollowIdentityRevision, 
 export function ProtectedPhotoPreview({ postId }: { postId?: string }) {
   const revision = useSyncExternalStore(subscribeFollowIdentityRevision, getFollowIdentityRevision, getFollowIdentityRevision);
   const session = useSyncExternalStore(subscribeSessionLifecycle, getSessionLifecycle, getSessionLifecycle);
-  const [preview, setPreview] = useState<{ id: string; revision: number; epoch: number; src: string } | null>(null);
+  const store = useMemo(
+    () => createStore<{ preview: { id: string; revision: number; epoch: number; src: string } | null }>()(() => ({ preview: null })),
+    [],
+  );
+  const preview = useStore(store, (s) => s.preview);
   useEffect(() => {
+    const setPreview = (next: { id: string; revision: number; epoch: number; src: string } | null) => store.setState({ preview: next });
     let active = true;
     setPreview(null);
     const identity = getFollowIdentity();
@@ -27,7 +33,7 @@ export function ProtectedPhotoPreview({ postId }: { postId?: string }) {
       } catch { /* Retain safe decorative background on any failure. */ }
     })();
     return () => { active = false; };
-  }, [postId, revision, session.epoch]);
+  }, [postId, revision, session.epoch, store]);
   if (!preview || preview.id !== postId || preview.revision !== revision || preview.epoch !== session.epoch || !getFollowIdentity()) return null;
   // The downloaded bytes are already irreversibly reduced and blurred. Removing
   // styles cannot reveal original detail. No CSS privacy/filter assumption.

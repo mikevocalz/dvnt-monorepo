@@ -1,22 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Volume2, VolumeX } from "lucide-react-native";
+import { createStore, useStore } from "zustand";
 import { feedAudio, syncFeedPlayer } from "./native-feed-playback";
 
 /** Route focus alone does not change when the application backgrounds. */
 export function useFeedPlaybackEnabled() {
   const focused = useIsFocused();
-  const [foreground, setForeground] = useState(
-    AppState.currentState === "active",
+  const store = useMemo(
+    () => createStore<{ foreground: boolean }>()(() => ({ foreground: AppState.currentState === "active" })),
+    [],
   );
+  const foreground = useStore(store, (s) => s.foreground);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) =>
-      setForeground(state === "active"),
+      store.setState({ foreground: state === "active" }),
     );
     return () => sub.remove();
-  }, []);
+  }, [store]);
   return focused && foreground;
 }
 
@@ -29,7 +32,8 @@ export function FeedInlineVideo({
   isPlaying: boolean;
 }) {
   const enabled = useFeedPlaybackEnabled();
-  const [muted, setMuted] = useState(true);
+  const store = useMemo(() => createStore<{ muted: boolean }>()(() => ({ muted: true })), []);
+  const muted = useStore(store, (s) => s.muted);
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
@@ -38,10 +42,10 @@ export function FeedInlineVideo({
   // Keep the button honest when another tile takes sound ownership.
   useEffect(() => {
     const subscription = player.addListener("mutedChange", ({ muted: next }) =>
-      setMuted(next),
+      store.setState({ muted: next }),
     );
     return () => subscription.remove();
-  }, [player]);
+  }, [player, store]);
   useEffect(() => {
     try {
       syncFeedPlayer(player, enabled && isPlaying, muted);
@@ -74,7 +78,7 @@ export function FeedInlineVideo({
         hitSlop={10}
         onPress={(event) => {
           event.stopPropagation();
-          setMuted((value) => !value);
+          store.setState((s) => ({ muted: !s.muted }));
         }}
         style={{
           position: "absolute",

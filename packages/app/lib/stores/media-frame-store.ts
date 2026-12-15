@@ -8,7 +8,7 @@ import { create } from "zustand";
  * property of the image, not of the render — reopening a post should not
  * re-measure.
  *
- * Zustand rather than `useState`: house rule, and it makes the cache shared
+ * Zustand rather than component state: house rule, and it makes the cache shared
  * rather than per-mount.
  */
 interface MediaFrameState {

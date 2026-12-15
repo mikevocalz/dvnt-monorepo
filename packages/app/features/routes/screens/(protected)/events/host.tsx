@@ -1,3 +1,4 @@
+import { OrganizerGuideLink } from "@dvnt/app/components/organizer-guide-link";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
 /**
@@ -13,7 +14,8 @@ import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
  * single-event admin surfaces (organizer / scanner / staff / attendees).
  */
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback } from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -47,6 +49,7 @@ import {
   type EventDraftSummary,
 } from "@dvnt/app/lib/api/event-drafts";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { hostDashboardSectionStore } from "../../../stores/host-dashboard-store";
 
 function formatMoney(cents: number): string {
   if (!Number.isFinite(cents)) return "$0";
@@ -193,7 +196,9 @@ function CollapsibleSection({
   events: HostDashboardEvent[];
   onEventPress: (id: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const sectionUI = hostDashboardSectionStore.useCreate();
+  const open = useStore(sectionUI, (s) => s.open);
+  const { setOpen } = sectionUI.getState();
   if (count === 0) return null;
   return (
     <View>
@@ -374,6 +379,7 @@ export default function HostDashboardScreen() {
         <View style={styles.header}>
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
+          <OrganizerGuideLink />
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
           {draftSection}
@@ -389,6 +395,7 @@ export default function HostDashboardScreen() {
         <View style={styles.header}>
           <DetailBackButton />
           <Text style={styles.headerTitle}>Host Dashboard</Text>
+          <OrganizerGuideLink />
         </View>
         <ScrollView
           contentContainerStyle={{ paddingBottom: 48 }}
@@ -425,6 +432,7 @@ export default function HostDashboardScreen() {
       <View style={styles.header}>
         <DetailBackButton />
         <Text style={styles.headerTitle}>Host Dashboard</Text>
+        <OrganizerGuideLink />
       </View>
 
       <ScrollView

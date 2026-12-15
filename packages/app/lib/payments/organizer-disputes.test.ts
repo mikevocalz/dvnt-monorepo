@@ -16,6 +16,7 @@ import {
   disputeStatusView,
   formatDisputeAmount,
   formatResponseDeadline,
+  mergeDisputePages,
   needsResponse,
   sortDisputeQueue,
 } from "./organizer-disputes.ts";
@@ -31,9 +32,14 @@ function dispute(over: Partial<Dispute>): Dispute {
 test("an outage or a missing coverage flag never reads as a verified empty queue", () => {
   assert.deepEqual(disputeListState({ result: null, failed: true }), { kind: "error" });
   assert.deepEqual(disputeListState({ result: null, failed: false }), { kind: "loading" });
-  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false }, failed: false }), { kind: "empty", verified: false });
-  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false, coverageIncomplete: true }, failed: false }), { kind: "empty", verified: false });
-  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false, coverageIncomplete: false }, failed: false }), { kind: "empty", verified: true });
+  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false }, failed: false }), { kind: "empty", verified: false, incomplete: true, hasMore: false });
+  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false, coverageIncomplete: true }, failed: false }), { kind: "empty", verified: false, incomplete: true, hasMore: false });
+  assert.deepEqual(disputeListState({ result: { data: [], hasMore: false, coverageIncomplete: false }, failed: false }), { kind: "empty", verified: true, incomplete: false, hasMore: false });
+  assert.deepEqual(
+    disputeListState({ result: { data: [], hasMore: true, cursor: "c1", coverageIncomplete: false }, failed: false }),
+    { kind: "empty", verified: false, incomplete: false, hasMore: true },
+    "an empty page with more to load is not a verified empty queue",
+  );
 });
 
 test("cases needing a response come first, earliest deadline first, then newest", () => {
@@ -54,6 +60,28 @@ test("cases needing a response come first, earliest deadline first, then newest"
   }
   assert.equal(actionSummary(3), "3 cases need a response. Earliest deadline first.");
   assert.equal(actionSummary(1), "1 case needs a response. Earliest deadline first.");
+});
+
+test("pages merge without duplicates and keep a failure sticky", () => {
+  const first = { data: [dispute({ id: "a" }), dispute({ id: "b" })], hasMore: true, cursor: "c1", coverageIncomplete: true };
+  const merged = mergeDisputePages(first, { data: [dispute({ id: "b", status: "won" }), dispute({ id: "c" })], hasMore: false, coverageIncomplete: false });
+  assert.deepEqual(merged.data.map(d => d.id), ["a", "b", "c"]);
+  assert.equal(merged.data[1].status, "won", "the later copy of a case wins");
+  assert.equal(merged.hasMore, false);
+  assert.equal(merged.cursor, undefined);
+  assert.equal(merged.coverageIncomplete, true, "an earlier failed page keeps the list unconfirmed");
+  const ok = mergeDisputePages({ ...first, coverageIncomplete: false }, { data: [], hasMore: true, cursor: "c2", coverageIncomplete: false });
+  assert.equal(ok.coverageIncomplete, false);
+  assert.equal(ok.cursor, "c2");
+});
+
+test("the server's \"unverified\" status is never shown as a Stripe state", () => {
+  const d = dispute({ providerVerified: true, status: "unverified", actionRequired: true, amountCents: null, currency: null, reason: null });
+  assert.equal(disputeStatusView(d).label, "Status unavailable");
+  assert.equal(formatDisputeAmount(d, "en-US"), "Amount unavailable");
+  assert.equal(needsResponse(d), false);
+  assert.match(disputeReasonLabel(d), /hasn't confirmed/);
+  assert.ok(disputeEvidenceChecklist({ ...d, reason: null }).length > 0);
 });
 
 test("an unverified case hides amount, status and response prompt", () => {

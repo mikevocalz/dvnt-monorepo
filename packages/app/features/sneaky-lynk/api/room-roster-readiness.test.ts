@@ -1,108 +1,153 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { delimiter, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 const { registerHooks } = createRequire(import.meta.url)("node:module");
 
-let slots: any[], cursor: number, pending: Array<() => void>, dirty: boolean;
+// useRoomMembers runs for real: real React (react-dom on happy-dom) and its
+// real per-call Zustand store. Only the roster subscription is replaced.
+const requireHere = createRequire(import.meta.url);
+const repoRoot = fileURLToPath(new URL("../../../../../", import.meta.url).href);
+const dependencyPaths = [repoRoot, join(repoRoot, "apps/web"), ...(process.env.NODE_PATH || "").split(delimiter).filter(Boolean)];
+const { Window } = await import(pathToFileURL(requireHere.resolve("happy-dom", { paths: dependencyPaths })).href);
+const domWindow = new Window();
+Object.assign(globalThis, { window: domWindow, document: domWindow.document, IS_REACT_ACT_ENVIRONMENT: true });
+// One React and one Zustand for the hook and the renderer, from the workspace
+// or CI's isolated tools (createRequire honors NODE_PATH; ESM alone does not).
+const dependency = (name: string) => requireHere.resolve(name, { paths: dependencyPaths });
+const React = requireHere(dependency("react"));
+const { createRoot } = requireHere(dependency("react-dom/client"));
+const sharedUrls: Record<string, string> = Object.fromEntries(["react", "zustand", "zustand/vanilla"].map((name) => [name, pathToFileURL(dependency(name)).href]));
+
 let callbacks: any;
-let run: () => any;
 const subscriptions: any[] = [];
-const fakeReact = {
-  useRef(value: unknown) { const i = cursor++; return slots[i] ??= { current: value }; },
-  useState(value: unknown) {
-    const i = cursor++;
-    if (!(i in slots)) slots[i] = value;
-    return [slots[i], (next: any) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; dirty = true; }];
-  },
-  useEffect(effect: () => any, deps: any[]) {
-    const i = cursor++;
-    const old = slots[i];
-    if (!old || deps.some((d, n) => !Object.is(d, old.deps[n]))) {
-      pending.push(() => { old?.cleanup?.(); slots[i] = { deps, cleanup: effect() }; });
-    }
-  },
-};
-(globalThis as any).__rosterReact = fakeReact;
 (globalThis as any).__rosterApi = { subscribeToMembers(_room: string, _change: unknown, options: any) {
   callbacks = options; subscriptions.push(options); return () => {};
 } };
 const url = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
-const mockReact = url('export const {useRef,useState,useEffect} = globalThis.__rosterReact;');
 const mockApi = url('export const videoApi = globalThis.__rosterApi;');
 const hooks = registerHooks({ resolve(specifier: string, context: any, next: any) {
-  if (context.parentURL?.includes("useRoomMembers.ts")) {
-    if (specifier === "react") return { url: mockReact, shortCircuit: true };
-    if (specifier === "../../video/api") return { url: mockApi, shortCircuit: true };
-  }
+  if (context.parentURL?.includes("useRoomMembers.ts") && specifier === "../../video/api") return { url: mockApi, shortCircuit: true };
+  if (specifier in sharedUrls && !context.parentURL?.includes("/node_modules/")) return { url: sharedUrls[specifier], shortCircuit: true };
   return next(specifier, context);
 } });
 const { useRoomMembers } = await import("../hooks/useRoomMembers.ts");
-after(() => hooks.deregister());
-function render(fn = run): ReturnType<typeof useRoomMembers> {
-  run = fn;
-  let result: any;
-  do { dirty = false; cursor = 0; pending = []; result = fn(); for (const apply of pending) apply(); } while (dirty);
-  return result;
-}
-function reset() { slots = []; cursor = 0; subscriptions.length = 0; }
 
-test("missing roster RPC never becomes a successful empty room; restoration recovers", () => {
-  reset();
-  assert.equal(render(() => useRoomMembers("room", "host", true)).ready, false);
-  callbacks.onError({ code: "PGRST202", status: 404 });
-  const failed = render();
+type RosterArgs = Parameters<typeof useRoomMembers>;
+let root: any = null;
+let latest: ReturnType<typeof useRoomMembers>;
+let renderCount = 0;
+let args: RosterArgs;
+function Probe({ hookArgs }: { hookArgs: RosterArgs }) {
+  latest = useRoomMembers(...hookArgs);
+  renderCount += 1;
+  return null;
+}
+after(async () => {
+  if (root) await React.act(async () => root.unmount());
+  hooks.deregister();
+  await domWindow.happyDOM.close();
+});
+/** Renders the hook with `next` (or the last arguments) and lets its effects settle. */
+async function render(next?: RosterArgs): Promise<ReturnType<typeof useRoomMembers>> {
+  if (next) args = next;
+  await React.act(async () => root.render(React.createElement(Probe, { hookArgs: args })));
+  return latest;
+}
+/** Delivers a subscription callback the way the network would, then re-reads the hook. */
+async function deliver(run: () => void): Promise<ReturnType<typeof useRoomMembers>> {
+  await React.act(async () => run());
+  return latest;
+}
+async function reset() {
+  if (root) await React.act(async () => root.unmount());
+  root = createRoot(domWindow.document.createElement("div"));
+  subscriptions.length = 0;
+}
+
+test("missing roster RPC never becomes a successful empty room; restoration recovers", async () => {
+  await reset();
+  assert.equal((await render(["room", "host", true])).ready, false);
+  const failed = await deliver(() => callbacks.onError({ code: "PGRST202", status: 404 }));
   assert.equal(failed.error, true);
   assert.equal(failed.ready, false);
   const members = [{ userId: "host", status: "active" }, { userId: "guest", status: "active" }];
-  callbacks.onSync(members);
-  assert.deepEqual(render(), { members, ready: true, error: false });
+  assert.deepEqual(await deliver(() => callbacks.onSync(members)), { members, ready: true, error: false });
 });
 
-test("later polling failures preserve the last good roster and readiness", () => {
-  reset(); render(() => useRoomMembers("room", "host", true));
+test("later polling failures preserve the last good roster and readiness", async () => {
+  await reset(); await render(["room", "host", true]);
   const members = [{ userId: "host", status: "active" }];
-  callbacks.onSync(members); render();
-  callbacks.onError(new Error("offline"));
-  const result = render();
+  await deliver(() => callbacks.onSync(members));
+  const result = await deliver(() => callbacks.onError(new Error("offline")));
   assert.equal(result.ready, true);
   assert.equal(result.members, members);
   assert.equal(result.error, true);
 });
 
-test("room/account switches and re-enabling wait for their own fresh snapshot", () => {
-  reset(); render(() => useRoomMembers("room", "host", true));
+test("room/account switches and re-enabling wait for their own fresh snapshot", async () => {
+  await reset(); await render(["room", "host", true]);
   const old = callbacks;
-  old.onSync([{ userId: "host" }]); render();
-  assert.equal(render(() => useRoomMembers("other", "guest", true)).ready, false);
-  old.onSync([{ userId: "host" }]);
-  assert.equal(render().ready, false);
-  callbacks.onSync([{ userId: "guest" }]); assert.equal(render().ready, true);
-  render(() => useRoomMembers("other", "guest", false));
-  assert.equal(render(() => useRoomMembers("other", "guest", true)).ready, false);
+  await deliver(() => old.onSync([{ userId: "host" }]));
+  assert.equal((await render(["other", "guest", true])).ready, false);
+  assert.equal((await deliver(() => old.onSync([{ userId: "host" }]))).ready, false);
+  assert.equal((await deliver(() => callbacks.onSync([{ userId: "guest" }]))).ready, true);
+  await render(["other", "guest", false]);
+  assert.equal((await render(["other", "guest", true])).ready, false);
 });
 
 for (const [description, nextRoom, nextUser] of [
   ["room only", "other", "host"],
   ["account only", "room", "guest"],
 ]) {
-  test(`${description} changes discard stale members, errors and callbacks`, () => {
-    reset(); render(() => useRoomMembers("room", "host", true));
+  test(`${description} changes discard stale members, errors and callbacks`, async () => {
+    await reset(); await render(["room", "host", true]);
     const old = callbacks;
-    old.onSync([{ userId: "host" }]); render();
-    old.onError(new Error("old failure")); render();
-    assert.deepEqual(render(() => useRoomMembers(nextRoom, nextUser, true)), { members: [], ready: false, error: false });
-    old.onSync([{ userId: "stale" }]); old.onError(new Error("late failure"));
-    assert.deepEqual(render(), { members: [], ready: false, error: false });
+    await deliver(() => old.onSync([{ userId: "host" }]));
+    await deliver(() => old.onError(new Error("old failure")));
+    assert.deepEqual(await render([nextRoom, nextUser, true]), { members: [], ready: false, error: false });
+    assert.deepEqual(await deliver(() => { old.onSync([{ userId: "stale" }]); old.onError(new Error("late failure")); }),
+      { members: [], ready: false, error: false });
     const members = [{ userId: nextUser }];
-    callbacks.onSync(members);
-    assert.deepEqual(render(), { members, ready: true, error: false });
+    assert.deepEqual(await deliver(() => callbacks.onSync(members)), { members, ready: true, error: false });
   });
 }
+
+test("a redelivered roster array re-renders with its current contents", async () => {
+  await reset(); await render(["room", "host", true]);
+  const members: any[] = [{ userId: "host", status: "active", role: "co-host" }];
+  await deliver(() => callbacks.onSync(members));
+  members[0] = { ...members[0], role: "participant" };
+  const before = renderCount;
+  const result = await deliver(() => callbacks.onSync(members));
+  assert.ok(renderCount > before, "the same array delivered again re-renders the room");
+  assert.equal((result.members[0] as any).role, "participant");
+});
+
+test("two mounted rosters keep separate stores", async () => {
+  await reset();
+  const second = createRoot(domWindow.document.createElement("div"));
+  let other: ReturnType<typeof useRoomMembers> | undefined;
+  function OtherProbe() { other = useRoomMembers("room-b", "guest", true); return null; }
+  await render(["room-a", "host", true]);
+  const first = subscriptions[0];
+  await React.act(async () => second.render(React.createElement(OtherProbe)));
+  const secondSubscription = subscriptions[1];
+  const members = [{ userId: "host", status: "active" }];
+  await deliver(() => first.onSync(members));
+  assert.deepEqual(latest, { members, ready: true, error: false });
+  assert.deepEqual(other, { members: [], ready: false, error: false }, "the other roster is untouched");
+  await deliver(() => secondSubscription.onError(new Error("offline")));
+  assert.deepEqual(latest, { members, ready: true, error: false }, "a failure in one roster never reaches the other");
+  assert.deepEqual(other, { members: [], ready: false, error: true });
+  await React.act(async () => second.unmount());
+});
 
 // Both room screens render through harnesses that replace only server, account
 // and media boundaries: scripts/lib/web-room-harness.cjs for the web room and
 // scripts/lib/native-room-harness.cjs for the native route and useVideoRoom.
-const requireScript = createRequire(import.meta.url);
+const requireScript = requireHere;
 const { openRoomWindow } = requireScript("../../../../../scripts/lib/web-room-harness.cjs");
 const { createNativeRoomHarness } = requireScript("../../../../../scripts/lib/native-room-harness.cjs");
 

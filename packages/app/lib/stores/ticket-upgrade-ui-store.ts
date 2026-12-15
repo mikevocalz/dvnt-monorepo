@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Local UI/flow state for the web Ticket Upgrade screen. The native screen
- * (`app/(protected)/ticket/upgrade/[id].tsx`) keeps this in `useState`; per the
+ * (`app/(protected)/ticket/upgrade/[id].tsx`) keeps this in component state; per the
  * project's Zustand-always rule the web port lifts it into a store. Mirrors the
  * native transient state: the selected upgrade tier id, the confirm-dialog open
  * flag, the in-flight confirming flag, and the upgrade lifecycle state

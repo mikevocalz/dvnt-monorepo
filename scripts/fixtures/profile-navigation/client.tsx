@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { SiteChrome } from 'profile-production/site-chrome';
@@ -21,7 +22,9 @@ function PopupHostProbe() {
 }
 
 export function FixtureRoot({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(true);
+  const host = useMemo(() => createStore<{ mounted: boolean }>()(() => ({ mounted: true })), []);
+  const mounted = useStore(host, (s) => s.mounted);
+  const setMounted = (next: boolean) => host.setState({ mounted: next });
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {

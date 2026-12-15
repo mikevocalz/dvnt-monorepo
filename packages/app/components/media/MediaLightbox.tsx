@@ -38,8 +38,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import { createMediaLightboxStore } from "./media-lightbox-store";
 import {
   Dimensions,
   Pressable,
@@ -110,15 +111,17 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
     : snapshotItems;
   const sheetRef = useRef<BottomSheetModal>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const [openIndex, setOpenIndex] = useState(0);
-  const [initialIndex, setInitialIndex] = useState(0);
+  const viewerStore = useMemo(() => createMediaLightboxStore(), []);
+  const openIndex = useStore(viewerStore, (s) => s.openIndex);
+  const initialIndex = useStore(viewerStore, (s) => s.initialIndex);
+  const { openAt, setOpenIndex, setClosed } = viewerStore.getState();
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPendingScroll = useCallback(() => {
     if (scrollTimer.current !== null) clearTimeout(scrollTimer.current);
     scrollTimer.current = null;
   }, []);
   useEffect(() => cancelPendingScroll, [cancelPendingScroll]);
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = useStore(viewerStore, (s) => s.isOpen);
   const playbackEnabled = useFeedPlaybackEnabled();
 
   const screenWidth = Dimensions.get("window").width;
@@ -136,9 +139,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
       if (!items.length) return;
       const clamped = Math.max(0, Math.min(index, items.length - 1));
       cancelPendingScroll();
-      setInitialIndex(clamped);
-      setOpenIndex(clamped);
-      setIsOpen(true);
+      openAt(clamped);
       onOpenChange?.(true);
       // Present the modal sheet. ref is stable because the modal is
       // ALWAYS mounted (just hidden when not presented), so there is no
@@ -157,7 +158,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
         });
       }, 80);
     },
-    [items.length, screenWidth, onOpenChange, cancelPendingScroll],
+    [items.length, screenWidth, onOpenChange, cancelPendingScroll, openAt],
   );
 
   const close = useCallback(() => {
@@ -191,7 +192,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
         ref={sheetRef}
         onDismiss={() => {
           cancelPendingScroll();
-          setIsOpen(false);
+          setClosed();
           onOpenChange?.(false);
         }}
         snapPoints={SNAP_POINTS as unknown as string[]}

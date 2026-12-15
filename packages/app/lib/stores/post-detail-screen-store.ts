@@ -2,9 +2,9 @@
  * Post Detail Screen Store
  * 
  * Zustand store for post detail screen ephemeral UI state.
- * Replaces useState calls to comply with project mandate.
+ * Replaces component-state calls to comply with project mandate.
  * 
- * CRITICAL: All screen-specific state must use Zustand, not useState.
+ * CRITICAL: All screen-specific state must use Zustand, not component state.
  */
 
 import { create } from "zustand";

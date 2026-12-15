@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { AccessibilityInfo, AppState } from "react-native";
 import * as Battery from "expo-battery";
 import * as Device from "expo-device";
@@ -26,7 +27,9 @@ async function resolveMotionTier(): Promise<MotionTier> {
 }
 
 export function useMotionTier() {
-  const [tier, setTier] = useState<MotionTier>("full");
+  const store = useMemo(() => createStore<{ tier: MotionTier }>()(() => ({ tier: "full" })), []);
+  const tier = useStore(store, (s) => s.tier);
+  const setTier = (next: MotionTier) => store.setState({ tier: next });
 
   useEffect(() => {
     let isMounted = true;

@@ -11,7 +11,10 @@
  * Transport-owned recovery is observed by default. Callers with an explicit
  * rejoin callback can opt into the machine's bounded recovery policy.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createRoomSessionStore, type RoomSessionState } from "../stores/room-session-store";
 
 import type { ConnectionPhase } from "@dvnt/ui";
 
@@ -109,13 +112,17 @@ export function useRoomSession(
   status: RoomTransportStatus,
   { onReconnect }: RoomSessionOptions = {},
 ): LynkSession {
-  const [session, setSession] = useState<LynkSession>(createSession);
+  const storeRef = useRef<StoreApi<RoomSessionState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRoomSessionStore();
+  const store = storeRef.current;
+  const session = useStore(store, (s) => s.session);
+  const { advance } = store.getState();
   const send = (event: LynkSessionEvent) =>
-    setSession((current) => transition(current, event));
+    advance((current) => transition(current, event));
 
   useEffect(() => {
-    setSession((current) => foldTransportStatus(current, status));
-  }, [status]);
+    advance((current) => foldTransportStatus(current, status));
+  }, [status, advance]);
 
   // Observability follows the session, not a mount: a room that is joining is
   // not yet a room, and one that has ended should not still be suppressing

@@ -12,8 +12,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import {
   AccessibilityInfo,
   PanResponder,
@@ -24,6 +25,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { createGroupCallStageStore, type GroupCallStageState } from "../../stores/group-call-stage-store";
 import { RTCView, useVAD } from "@fishjam-cloud/react-native-client";
 import type { PeerId } from "@fishjam-cloud/react-native-client";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
@@ -199,7 +201,12 @@ export function GroupCallStage({
 }: GroupCallStageProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [page, setPage] = useState(0);
+  const stageStoreRef = useRef<StoreApi<GroupCallStageState> | null>(null);
+  if (stageStoreRef.current === null) stageStoreRef.current = createGroupCallStageStore();
+  const stageStore = stageStoreRef.current;
+  const page = useStore(stageStore, (s) => s.page);
+  const speakerChip = useStore(stageStore, (s) => s.speakerChip);
+  const { setPage, setSpeakerChip } = stageStore.getState();
 
   const layout = useMemo(() => getGroupCallLayout(width, height), [width, height]);
 
@@ -240,7 +247,7 @@ export function GroupCallStage({
   );
   useEffect(() => {
     if (page !== pageModel.page) setPage(pageModel.page);
-  }, [page, pageModel.page]);
+  }, [page, pageModel.page, setPage]);
 
   const pageRef = useRef(pageModel);
   pageRef.current = pageModel;
@@ -249,7 +256,7 @@ export function GroupCallStage({
     if (next === pageRef.current.page) return;
     setPage(next);
     Haptics.selectionAsync().catch(() => {});
-  }, []);
+  }, [setPage]);
 
   const move = useCallback(
     (delta: -1 | 1) => {
@@ -318,10 +325,6 @@ export function GroupCallStage({
       ? `${speakers.offPage[0].label} is speaking`
       : `${speakers.offPage.length} people speaking`;
 
-  const [speakerChip, setSpeakerChip] = useState<{
-    page: number;
-    text: string;
-  } | null>(null);
   useEffect(() => {
     if (speakingPage === null || speakers.offPage.length === 0) {
       setSpeakerChip(null);
@@ -332,7 +335,7 @@ export function GroupCallStage({
       SPEAKER_CHIP_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [chipText, speakers.offPage.length, speakingPage]);
+  }, [chipText, speakers.offPage.length, speakingPage, setSpeakerChip]);
 
   const hasAnnouncedRef = useRef(false);
   useEffect(() => {

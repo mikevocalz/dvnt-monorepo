@@ -18,7 +18,7 @@ const session=()=>new Promise((resolve,reject)=>requests.push({resolve,reject}))
 const caches=new Map();
 function load(relative){const file=path.resolve(ROOT,relative);if(caches.has(file))return caches.get(file);const exports={};caches.set(file,exports);
  const requireModule=name=>{
-  if(name==='react'||name==='react/jsx-runtime')return require(name);
+  if(name==='react'||name==='react/jsx-runtime'||name==='zustand')return require(name);
   if(name==='solito/navigation'||name==='next/navigation')return {useRouter:()=>router,useSearchParams:()=>new URLSearchParams(window.location.search),usePathname:()=>window.location.pathname};
   if(name.includes('stores/auth-store'))return {useAuthStore:auth};
   if(name.includes('auth-client'))return {getSession:session,authClient:{getSession:session}};

@@ -3,11 +3,20 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const ts=require('typescript');
+function uploadStore(){
+ const exports={};
+ const code=ts.transpileModule(fs.readFileSync(path.join(__dirname,'media-upload-store.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function('require','exports',code)(()=>({createStore:require('zustand/vanilla').createStore}),exports);
+ return exports;
+}
 function fixture(){
  const writes=[];const exports={};
  const noop=()=>{};
  const imports={
-  react:{useState:value=>[value,noop],useCallback:fn=>fn},
+  react:{useMemo:factory=>factory(),useCallback:fn=>fn},
+  // Upload state lives in the real store; only React's binding is stubbed.
+  zustand:{useStore:(store,select)=>select(store.getState())},
+  './media-upload-store':uploadStore(),
   'react-native':{Platform:{OS:'ios'}},
   '@dvnt/app/lib/auth-client':{getAuthToken:async()=>'starting-session'},
   '@dvnt/app/lib/server-upload':{uploadToServer:async(uri,folder,progress,options)=>{writes.push({uri,folder,options});return {success:true,url:'https://fixture.invalid/'+writes.length};}},

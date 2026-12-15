@@ -12,7 +12,14 @@
  * for each, one person at a time.
  */
 
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useRef, useCallback } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import {
+  createCompTicketsModalStore,
+  type CompTicketsModalState,
+  type CompTier as Tier,
+} from "../stores/comp-tickets-modal-store";
 import {
   View,
   Text,
@@ -41,7 +48,6 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { tierAccent } from "@dvnt/app/lib/theme/tier-colors";
 import {
   COMP_QUANTITIES,
-  type CompQuantity,
   compClaimLinkLabel,
   canSubmitComp,
   parseCompRecipients,
@@ -50,16 +56,6 @@ import {
 import { canPickContact, pickContactPhone } from "@dvnt/app/lib/tickets/pick-contact-phone";
 import { useCompClaimSendStore } from "@dvnt/app/lib/stores/comp-claim-send-store";
 import type { ClaimSendStatus } from "@dvnt/app/lib/tickets/comp-claim-message";
-
-interface Tier {
-  id: string;
-  name: string;
-  tier?: string;
-  price_cents?: number;
-  quantity_total?: number | null;
-  quantity_sold?: number | null;
-  is_active?: boolean;
-}
 
 interface Props {
   visible: boolean;
@@ -79,13 +75,18 @@ export function CompTicketsModal({
   onSuccess,
 }: Props) {
   const showToast = useUIStore((s) => s.showToast);
-  const [tiers, setTiers] = useState<Tier[] | null>(null);
-  const [quantity, setQuantity] = useState<CompQuantity>(1);
-  const [tierId, setTierId] = useState<string | null>(null);
-  const [recipientsRaw, setRecipientsRaw] = useState("");
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<CompResult | null>(null);
+  const storeRef = useRef<StoreApi<CompTicketsModalState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCompTicketsModalStore();
+  const store = storeRef.current;
+  const tiers = useStore(store, (s) => s.tiers);
+  const quantity = useStore(store, (s) => s.quantity);
+  const tierId = useStore(store, (s) => s.tierId);
+  const recipientsRaw = useStore(store, (s) => s.recipientsRaw);
+  const note = useStore(store, (s) => s.note);
+  const sending = useStore(store, (s) => s.sending);
+  const result = useStore(store, (s) => s.result);
+  const { setTiers, setQuantity, setTierId, setRecipientsRaw, setNote, setSending, setResult } =
+    store.getState();
   const email = result ? compEmailPresentation(result) : null;
   const loadClaimLinks = useCompClaimSendStore((s) => s.load);
   const resetClaimLinks = useCompClaimSendStore((s) => s.reset);
@@ -93,12 +94,7 @@ export function CompTicketsModal({
   // Reset on open + load tiers.
   useEffect(() => {
     if (!visible) return;
-    setResult(null);
-    setTiers(null);
-    setTierId(null);
-    setQuantity(1);
-    setRecipientsRaw("");
-    setNote("");
+    store.getState().resetForOpen();
     resetClaimLinks();
     (async () => {
       try {
@@ -135,8 +131,7 @@ export function CompTicketsModal({
 
   // The system picker hands back only the chosen contact; nothing is stored.
   const handlePickContact = useCallback(async () => {
-    const append = (num: string) =>
-      setRecipientsRaw((prev) => (prev.trim() ? `${prev.trim()}, ${num}` : num));
+    const append = (num: string) => store.getState().appendRecipient(num);
     try {
       const picked = await pickContactPhone();
       if (!picked) return;

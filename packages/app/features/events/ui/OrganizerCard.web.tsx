@@ -9,7 +9,10 @@
  * through the shared useFollow mutation. DVNT branding: rounded-square avatar
  * (never circular), cyan #3FDCFF accent.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createOrganizerCardStore, type OrganizerCardState } from "../stores/organizer-card-store";
 import { useRouter } from "solito/navigation";
 import { BadgeCheck, ChevronRight, Globe, Check, Plus } from "lucide-react";
 import {
@@ -52,11 +55,14 @@ export function OrganizerCard({ eventId }: OrganizerCardProps) {
   const router = useRouter();
   const { data: org } = useEventOrganizer(eventId);
   const { data: coHosts } = useEventCoOrganizers(eventId);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const storeRef = useRef<StoreApi<OrganizerCardState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createOrganizerCardStore();
+  const pickerOpen = useStore(storeRef.current, (s) => s.pickerOpen);
+  const { setPickerOpen, togglePickerOpen, setFollowing } = storeRef.current.getState();
   const follow = useFollow();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  const [following, setFollowing] = useState(false);
+  const following = useStore(storeRef.current, (s) => s.following);
   useEffect(() => {
     if (org) setFollowing(org.isFollowing);
   }, [org?.isFollowing]);
@@ -107,7 +113,7 @@ export function OrganizerCard({ eventId }: OrganizerCardProps) {
         <div className="relative shrink-0">
           <button
             onClick={() =>
-              needsHostPicker(hosts) ? setPickerOpen((v) => !v) : goToEvents()
+              needsHostPicker(hosts) ? togglePickerOpen() : goToEvents()
             }
             aria-haspopup={needsHostPicker(hosts) ? "menu" : undefined}
             aria-expanded={needsHostPicker(hosts) ? pickerOpen : undefined}

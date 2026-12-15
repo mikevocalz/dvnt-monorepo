@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createCameraCaptureStore } from "./camera-capture-store";
 import { View, Pressable, Text } from "react-native";
 import type { CameraType } from "expo-camera";
 
@@ -25,9 +27,13 @@ export interface CameraCaptureProps {
 export function CameraCapture({ onCapture, facing = "back", onCancel }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(() => createCameraCaptureStore(), []);
+  const ready = useStore(store, (s) => s.ready);
+  const setReady = useStore(store, (s) => s.setReady);
+  const busy = useStore(store, (s) => s.busy);
+  const setBusy = useStore(store, (s) => s.setBusy);
+  const error = useStore(store, (s) => s.error);
+  const setError = useStore(store, (s) => s.setError);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +87,7 @@ export function CameraCapture({ onCapture, facing = "back", onCancel }: CameraCa
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [facing]);
+  }, [facing, setError, setReady]);
 
   const shoot = useCallback(() => {
     const video = videoRef.current;
@@ -106,7 +112,7 @@ export function CameraCapture({ onCapture, facing = "back", onCancel }: CameraCa
     } finally {
       setBusy(false);
     }
-  }, [busy, ready, facing, onCapture]);
+  }, [busy, ready, facing, onCapture, setBusy, setError]);
 
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>

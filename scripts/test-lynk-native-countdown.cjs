@@ -14,6 +14,7 @@ const resolve = name => require.resolve(name, { paths: deps });
   const f = global.__nativeCountdown = { listeners: new Set(), motion: new Set(), reduceMotion: false, animations: 0, stopped: 0 };
   const bundle = await require(resolve('esbuild')).build({ entryPoints: [path.join(__dirname, '../packages/ui/src/video/RoomTimer.native.tsx')], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', plugins: [{ name: 'native-boundary', setup(build) {
     build.onResolve({ filter: /^react(\/jsx-runtime)?$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+    build.onResolve({ filter: /^zustand$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
     build.onResolve({ filter: /^(react-native|lucide-react-native)$/ }, ({ path: name }) => ({ path: name, namespace: 'fixture' }));
     build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({ loader: 'jsx', contents: name === 'lucide-react-native' ? `export const Clock=()=>null;` : `
       import React from 'react';const f=globalThis.__nativeCountdown;

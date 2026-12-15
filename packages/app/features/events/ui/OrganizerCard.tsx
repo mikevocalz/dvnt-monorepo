@@ -9,7 +9,10 @@
  *
  * Web sibling: ./OrganizerCard.web.tsx
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createOrganizerCardStore, type OrganizerCardState } from "../stores/organizer-card-store";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { BadgeCheck, ChevronRight, Globe, Check, Plus } from "lucide-react-native";
@@ -87,10 +90,14 @@ export function OrganizerCard({
   const { data: fetchedCoHosts } = useEventCoOrganizers(eventId);
   const follow = useFollow();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const [hostPickerOpen, setHostPickerOpen] = useState(false);
+  const storeRef = useRef<StoreApi<OrganizerCardState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createOrganizerCardStore();
+  const hostPickerOpen = useStore(storeRef.current, (s) => s.pickerOpen);
+  const setHostPickerOpen = storeRef.current.getState().setPickerOpen;
 
   // Local follow state, seeded from the server and optimistically toggled.
-  const [following, setFollowing] = useState(false);
+  const following = useStore(storeRef.current, (s) => s.following);
+  const setFollowing = storeRef.current.getState().setFollowing;
   useEffect(() => {
     if (org) setFollowing(org.isFollowing);
   }, [org?.isFollowing]);

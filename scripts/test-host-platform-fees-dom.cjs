@@ -12,6 +12,7 @@ const fixtures={
  '@tanstack/react-virtual':`export const useVirtualizer=()=>({getVirtualItems:()=>[],getTotalSize:()=>0});`,
  'react-native':`export const View=({children,accessibilityLabel})=><div aria-label={accessibilityLabel}>{children}</div>;export const Text=({children})=><span>{children}</span>;export const Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>;export const ScrollView=({children})=><div>{children}</div>;export const ActivityIndicator=()=> <span>Loading</span>;export const RefreshControl=()=>null;export const StyleSheet={create:x=>x};export const Alert={alert(){}};`,
  'react-native-safe-area-context':`export const SafeAreaView=({children})=><div>{children}</div>;`, 'expo-image':`export const Image=()=>null;`,
+ 'expo-web-browser':`export const openBrowserAsync=async()=>{};`,
  '@dvnt/app/components/layout/detail-header':`export const DetailBackButton=()=>null;`,
 };
 fixtures['lucide-react']=fixtures['lucide-react-native']=['ArrowLeft','Calendar','ChevronDown','ChevronRight','Ticket','TrendingUp','FilePenLine','Trash2'].map(n=>`export const ${n}=()=>null;`).join('');

@@ -1,5 +1,5 @@
 import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   Camera,
   type CameraRef,
@@ -13,6 +13,7 @@ import { Button } from "@dvnt/app/components/ui";
 import { persistVerificationPhoto } from "@dvnt/app/lib/media";
 import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore";
 import { Canvas, Path, Line, Shadow } from "@shopify/react-native-skia";
+import { useFaceScanStore } from "../../stores/face-scan-store";
 
 const PURPLE = "#8A40CF";
 const WHITE = "#FFFFFF";
@@ -147,11 +148,24 @@ export default function FaceScanTab() {
   const camRef = useRef<CameraRef>(null);
   const { hasPermission, requestPermission } = useCameraPermission();
 
-  const [capturedUri, setCapturedUri] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState(0);
-  const [cameraLayout, setCameraLayout] = useState({ width: 0, height: 0 });
+  const resetFaceScan = useFaceScanStore((s) => s.reset);
+  const resetOnFirstRender = useRef(true);
+  if (resetOnFirstRender.current) {
+    resetOnFirstRender.current = false;
+    resetFaceScan();
+  }
+  useEffect(() => resetFaceScan, [resetFaceScan]);
+
+  const capturedUri = useFaceScanStore((s) => s.capturedUri);
+  const busy = useFaceScanStore((s) => s.busy);
+  const isScanning = useFaceScanStore((s) => s.isScanning);
+  const scanProgress = useFaceScanStore((s) => s.scanProgress);
+  const cameraLayout = useFaceScanStore((s) => s.cameraLayout);
+  const setCapturedUri = useFaceScanStore((s) => s.setCapturedUri);
+  const setBusy = useFaceScanStore((s) => s.setBusy);
+  const setIsScanning = useFaceScanStore((s) => s.setIsScanning);
+  const setScanProgress = useFaceScanStore((s) => s.setScanProgress);
+  const setCameraLayout = useFaceScanStore((s) => s.setCameraLayout);
 
   const faceComplete = useVerificationStore((s) => s.faceComplete);
   const storedFaceUri = useVerificationStore((s) => s.faceImageUri);

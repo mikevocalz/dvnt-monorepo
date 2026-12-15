@@ -13,7 +13,7 @@ interface CreateStoryState {
   uploadProgress: number;
   showMediaPicker: boolean;
   currentIndex: number;
-  // UI state (previously useState)
+  // UI state (previously component state)
   isSharing: boolean;
   visibility: "public" | "close_friends";
   taggedUsers: TaggedUser[];

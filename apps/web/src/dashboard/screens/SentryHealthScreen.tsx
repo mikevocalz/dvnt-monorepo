@@ -5,7 +5,9 @@
  * release health, and quick links to Sentry issues.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
+import { createMetricsScreenStore, type Period } from '../lib/screen-stores';
 import {
   fetchSentryHealthOverview,
   fetchAllFeatureHealth,
@@ -18,32 +20,37 @@ import type {
   DashboardFilters,
 } from '@dvnt/observability/dashboard';
 
-type Period = '24h' | '7d' | '30d';
-
 export function SentryHealthScreen() {
-  const [period, setPeriod] = useState<Period>('7d');
-  const [overview, setOverview] = useState<SentryHealthOverview | null>(null);
-  const [features, setFeatures] = useState<FeatureHealthCard[]>([]);
-  const [releases, setReleases] = useState<ReleaseHealth[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const screen = useMemo(
+    () =>
+      createMetricsScreenStore<{
+        overview: SentryHealthOverview | null;
+        features: FeatureHealthCard[];
+        releases: ReleaseHealth[];
+      }>({ overview: null, features: [], releases: [] }),
+    [],
+  );
+  const period = useStore(screen, (s) => s.period);
+  const overview = useStore(screen, (s) => s.data.overview);
+  const features = useStore(screen, (s) => s.data.features);
+  const releases = useStore(screen, (s) => s.data.releases);
+  const loading = useStore(screen, (s) => s.loading);
+  const error = useStore(screen, (s) => s.error);
+  const { setPeriod } = screen.getState();
   // A10 cards: DB + CDN probe status via the public probe fan-out (no token).
-  const [probes, setProbes] = useState<any | null>(null);
+  const probeStore = useMemo(() => createStore<{ probes: any | null }>()(() => ({ probes: null })), []);
+  const probes = useStore(probeStore, (s) => s.probes);
 
   useEffect(() => {
     fetch('/api/observability/probes')
       .then((r) => r.json())
-      .then(setProbes)
-      .catch(() => setProbes(null));
-  }, []);
+      .then((probes) => probeStore.setState({ probes }))
+      .catch(() => probeStore.setState({ probes: null }));
+  }, [probeStore]);
 
-  useEffect(() => {
-    loadData();
-  }, [period]);
-
-  async function loadData() {
-    setLoading(true);
-    setError(null);
+  const loadData = useCallback(async () => {
+    const { start, succeed, fail } = screen.getState();
+    start();
     try {
       const filters: DashboardFilters = { period };
       const [overviewData, featureData, releaseData] = await Promise.all([
@@ -51,15 +58,15 @@ export function SentryHealthScreen() {
         fetchAllFeatureHealth(period),
         fetchReleaseHealth(),
       ]);
-      setOverview(overviewData);
-      setFeatures(featureData);
-      setReleases(releaseData);
+      succeed({ overview: overviewData, features: featureData, releases: releaseData });
     } catch (err: any) {
-      setError(err?.message ?? 'Failed to load Sentry health data');
-    } finally {
-      setLoading(false);
+      fail(err?.message ?? 'Failed to load Sentry health data');
     }
-  }
+  }, [period, screen]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   if (error) {
     return (

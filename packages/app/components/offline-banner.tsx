@@ -18,7 +18,7 @@
  *   - Single selector on `phase` — nothing else in the app re-renders
  *     on connectivity changes.
  *   - Reanimated shared values = UI-thread state, not React state, so
- *     no useState anywhere per the project policy.
+ *     no component state anywhere per the project policy.
  *   - Scroll-position safe (absolute positioning, no layout push).
  *   - Flap-debounced upstream — banner never appears for brief dips.
  */
@@ -50,7 +50,7 @@ export function OfflineBanner() {
 
   // Drive surface state from the store phase + a short "reconnected"
   // flash. Using a ref + shared values instead of component state so we
-  // honor the project state policy (no useState). Reanimated shared
+  // honor the project state policy (no component state). Reanimated shared
   // values are UI-thread state, not React state.
   const surfaceRef = useRef<Surface>("hidden");
   const translateY = useSharedValue(-100);

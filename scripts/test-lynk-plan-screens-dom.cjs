@@ -36,6 +36,7 @@ const PLANS_FILE = app('lib/subscription/plans.ts');
 // Files that run for real; every other import outside the screens is a fake or
 // an inert stub.
 const REAL = [/\/lib\/subscription\/(?!use-entitlements|subscription-records)[^/]+\.ts$/, /\/features\/sneaky-lynk\/stores\/[^/]+\.ts$/,
+  /\/features\/routes\/stores\/[^/]+\.ts$/, /\/lib\/stores\/scoped-store\.ts$/,
   /\/features\/sneaky-lynk\/create-room-policy\.ts$/, /\/features\/sneaky-lynk\/room-links\.ts$/];
 
 // The second pass changes every Lynk fact the catalogue owns, then derives the

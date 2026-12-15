@@ -28,7 +28,7 @@ const dependency = (name) => require(resolve(name));
     entryPoints: [path.join(__dirname, '../packages/app/features/sneaky-lynk/ui/RoomStage.tsx')],
     bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
     plugins: [{ name: 'native-stage-views-adapter', setup(build) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|zustand|zustand\/vanilla)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
       build.onResolve({ filter: /^(react-native|react-native-safe-area-context|\.\/VideoGrid|\.\/RoomVideoPlayback)$/ }, ({ path: name }) => ({ path: name, namespace: 'adapter' }));
       build.onLoad({ filter: /.*/, namespace: 'adapter' }, ({ path: name }) => ({ loader: 'jsx', contents: name === 'react-native' ? `
         import React, {useLayoutEffect} from 'react';

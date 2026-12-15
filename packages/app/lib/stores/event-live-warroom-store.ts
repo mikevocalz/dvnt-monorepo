@@ -3,12 +3,12 @@ import { create } from "zustand"
 /**
  * Event War Room (Live) — screen-local state (web).
  *
- * Project rule: screen-local state lives in Zustand, never useState. The native
+ * Project rule: screen-local state lives in Zustand, never component state. The native
  * `app/(protected)/events/[id]/live.tsx` holds sold / scanned / refunded
  * counters, the rolling 30-minute scans-per-minute buckets, the last-20 live
  * check-in feed, the connection flag, and a loading flag in component state.
  * This store mirrors that exact shape so the web port can reproduce the
- * realtime rollup + feed logic without useState. None of this changes the
+ * realtime rollup + feed logic without component state. None of this changes the
  * server contract — it only relocates the same state.
  */
 

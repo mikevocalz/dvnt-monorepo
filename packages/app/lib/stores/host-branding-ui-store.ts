@@ -5,7 +5,7 @@ import { create } from "zustand";
  * the persisted branding object through `usePaymentsStore` (branding slice) and
  * `brandingApi`; per the project's Zustand-always rule this holds the transient
  * web-only state (freshly-picked logo object URLs + saving flag) instead of
- * `useState`.
+ * component state.
  */
 interface HostBrandingUIState {
   /** Object URL of a freshly-picked color logo (pre-upload). */

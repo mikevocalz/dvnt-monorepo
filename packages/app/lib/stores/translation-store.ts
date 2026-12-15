@@ -1,6 +1,6 @@
-import { create } from "zustand";
+import { create, createStore, useStore } from "zustand";
 import { mmkv } from "@dvnt/app/lib/mmkv-zustand";
-import { useState, useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import DVNTTranslationModule from "@dvnt/app/modules/dvnt-translation/src/TranslationModule";
 import { translateText as nativeTranslate } from "@dvnt/app/modules/dvnt-translation/src";
 
@@ -149,12 +149,13 @@ export function useContentTranslation(
   const contentHash = hashContent(originalText, "en", targetLang);
 
   // Capability: null=checking, false=unavailable, true=available
-  const [isCapable, setIsCapable] = useState<boolean | null>(null);
+  const capability = useMemo(() => createStore<{ isCapable: boolean | null }>()(() => ({ isCapable: null })), []);
+  const isCapable = useStore(capability, (s) => s.isCapable);
 
   useEffect(() => {
     let cancelled = false;
     checkNativeCapability().then((capable) => {
-      if (!cancelled) setIsCapable(capable);
+      if (!cancelled) capability.setState({ isCapable: capable });
     });
     return () => {
       cancelled = true;

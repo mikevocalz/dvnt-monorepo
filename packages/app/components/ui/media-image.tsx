@@ -9,7 +9,8 @@
 
 import { Image } from "expo-image";
 import { View, Pressable } from "react-native";
-import { useState } from "react";
+import { useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { ImageOff } from "lucide-react-native";
 
 interface MediaImageProps {
@@ -33,7 +34,8 @@ export function MediaImage({
   onPress,
   showErrorPlaceholder = true,
 }: MediaImageProps) {
-  const [hasError, setHasError] = useState(false);
+  const store = useMemo(() => createStore<{ hasError: boolean }>()(() => ({ hasError: false })), []);
+  const hasError = useStore(store, (s) => s.hasError);
 
   const showFallback = !uri || hasError;
 
@@ -67,7 +69,7 @@ export function MediaImage({
         transition={0}
         cachePolicy="memory-disk"
         recyclingKey={uri ?? undefined}
-        onError={() => setHasError(true)}
+        onError={() => store.setState({ hasError: true })}
       />
     </View>
   );

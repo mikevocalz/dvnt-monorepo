@@ -7,6 +7,10 @@ import { Dialog } from "@dvnt/ui";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAccountUIStore } from "@dvnt/app/lib/stores/account-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
 
@@ -44,6 +48,9 @@ export function AccountScreen() {
     setDeleteConfirmText,
   } = useAccountUIStore();
 
+  // Each visit starts clean and leaving drops the draft, as on native.
+  useScreenVisit(useAccountUIStore);
+
   // Hydrate the name draft from the authed user on mount / user change.
   useEffect(() => {
     setName(user?.name || "");
@@ -55,18 +62,19 @@ export function AccountScreen() {
       showToast("error", "Name is required");
       return;
     }
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsSaving(true);
     try {
       await usersApi.updateProfile({ name: name.trim() });
       if (user) {
         setUser({ ...user, name: name.trim() });
       }
-      setIsEditing(false);
+      if (onThisVisit()) setIsEditing(false);
       showToast("success", "Profile updated");
     } catch (error: any) {
       showToast("error", "Failed to save", error?.message || "Please try again");
     } finally {
-      setIsSaving(false);
+      if (onThisVisit()) setIsSaving(false);
     }
   };
 
@@ -81,6 +89,7 @@ export function AccountScreen() {
       return;
     }
 
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsDeleting(true);
     try {
       await deleteAccountPrivileged();
@@ -89,13 +98,13 @@ export function AccountScreen() {
         "Account deleted",
         "Your account and all associated data have been permanently deleted.",
       );
-      setShowDeleteConfirm(false);
+      if (onThisVisit()) setShowDeleteConfirm(false);
       logout();
       router.replace("/auth/login");
     } catch (err: any) {
       showToast("error", "Failed to delete account", err?.message || "Something went wrong");
     } finally {
-      setIsDeleting(false);
+      if (onThisVisit()) setIsDeleting(false);
     }
   };
 

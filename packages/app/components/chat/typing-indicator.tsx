@@ -6,7 +6,28 @@
 
 import { View, Text } from "react-native";
 import { Motion } from "@legendapp/motion";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
+
+/** Animated dot count for one typing indicator; each chat row ticks its own. */
+const createDotsStore = () =>
+  createStore<{ dots: number; advance: () => void }>()((set) => ({
+    dots: 0,
+    advance: () => set((s) => ({ dots: (s.dots + 1) % 4 })),
+  }));
+
+function useAnimatedDots(visible: boolean) {
+  const store = useMemo(() => createDotsStore(), []);
+  const dots = useStore(store, (s) => s.dots);
+  useEffect(() => {
+    if (!visible) return;
+
+    const interval = setInterval(store.getState().advance, 400);
+
+    return () => clearInterval(interval);
+  }, [visible, store]);
+  return dots;
+}
 
 interface TypingIndicatorProps {
   username?: string;
@@ -14,18 +35,7 @@ interface TypingIndicatorProps {
 }
 
 export function TypingIndicator({ username, visible }: TypingIndicatorProps) {
-  const [dots, setDots] = useState(0);
-
-  // Animate dots
-  useEffect(() => {
-    if (!visible) return;
-
-    const interval = setInterval(() => {
-      setDots((prev) => (prev + 1) % 4);
-    }, 400);
-
-    return () => clearInterval(interval);
-  }, [visible]);
+  const dots = useAnimatedDots(visible);
 
   if (!visible) return null;
 
@@ -68,17 +78,7 @@ export function TypingIndicator({ username, visible }: TypingIndicatorProps) {
  * Compact typing indicator for inline use
  */
 export function TypingIndicatorInline({ visible }: { visible: boolean }) {
-  const [dots, setDots] = useState(0);
-
-  useEffect(() => {
-    if (!visible) return;
-
-    const interval = setInterval(() => {
-      setDots((prev) => (prev + 1) % 4);
-    }, 400);
-
-    return () => clearInterval(interval);
-  }, [visible]);
+  const dots = useAnimatedDots(visible);
 
   if (!visible) return null;
 

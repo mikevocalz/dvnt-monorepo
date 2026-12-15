@@ -3,7 +3,7 @@ import type { CompQuantity } from "../tickets/comp-recipients"
 
 /**
  * Attendees roster UI state (web). Project rule: screen-local UI state lives
- * in Zustand, never useState. Mirrors the native attendees screen's local
+ * in Zustand, never component state. Mirrors the native attendees screen's local
  * controls: the status filter chip and the (un-debounced) search input. The
  * 200ms debounce is applied at the consumer via @tanstack/react-pacer, exactly
  * like native.

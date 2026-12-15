@@ -1,7 +1,7 @@
 /**
  * Payment Methods UI Store — web-local view state for the Payment Methods screen.
  *
- * Project rule: never useState on web. All dialog/add-card flags + the in-flight
+ * Project rule: never component state on web. All dialog/add-card flags + the in-flight
  * setup-intent client secret live here in Zustand. Data (the methods list /
  * loading / error) stays in the shared `payments-store`; this store only holds
  * ephemeral UI flags for the add-card Dialog, the remove-confirm Dialog, and the

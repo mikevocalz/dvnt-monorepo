@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 type Lighting = "ok" | "low" | "high";
 
 type Guidance = {
@@ -11,14 +9,14 @@ type Guidance = {
 
 // Simplified version without face detection - provides static guidance
 // Face detection can be re-enabled once package compatibility is resolved
-export function useFaceGuidance() {
-  const [guidance] = useState<Guidance>({
-    hint: "Position your face inside the frame",
-    lighting: "ok",
-    lightingMessage: "Good lighting",
-    hasFace: true,
-  });
+const STATIC_GUIDANCE: Guidance = {
+  hint: "Position your face inside the frame",
+  lighting: "ok",
+  lightingMessage: "Good lighting",
+  hasFace: true,
+};
 
+export function useFaceGuidance() {
   // Return undefined frameProcessor - camera will work without face detection
-  return { guidance, frameProcessor: undefined };
+  return { guidance: STATIC_GUIDANCE, frameProcessor: undefined };
 }

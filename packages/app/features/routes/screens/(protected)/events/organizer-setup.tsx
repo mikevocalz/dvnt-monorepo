@@ -12,7 +12,7 @@
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Animated, {
@@ -43,6 +43,11 @@ import {
 } from "@dvnt/app/lib/api/organizer";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { useOrganizerSetupUIStore } from "@dvnt/app/lib/stores/organizer-setup-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
@@ -122,13 +127,19 @@ function OrganizerSetupContent() {
   const showToast = useUIStore((s) => s.showToast);
   const userAuthId = useAuthStore((s) => s.user?.authId);
 
-  const [status, setStatus] = useState<OrganizerStatus>({ connected: false });
-  const [isLoading, setIsLoading] = useState(true);
-  const [isOnboarding, setIsOnboarding] = useState(false);
+  const status = useOrganizerSetupUIStore((s) => s.status);
+  const isLoading = useOrganizerSetupUIStore((s) => s.isLoading);
+  const isOnboarding = useOrganizerSetupUIStore((s) => s.isOnboarding);
+  const setStatus = useOrganizerSetupUIStore((s) => s.setStatus);
+  const setIsLoading = useOrganizerSetupUIStore((s) => s.setIsLoading);
+  const setIsOnboarding = useOrganizerSetupUIStore((s) => s.setIsOnboarding);
+  useScreenVisit(useOrganizerSetupUIStore);
   const celebratedRef = useRef(false);
 
   const checkStatus = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     const result = await organizerApi.getStatus();
+    if (!onThisVisit()) return;
     setStatus(result);
     setIsLoading(false);
   }, []);
@@ -245,6 +256,7 @@ function OrganizerSetupContent() {
   );
 
   const handleStartOnboarding = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     setIsOnboarding(true);
     try {
       const result = isRestricted
@@ -262,7 +274,7 @@ function OrganizerSetupContent() {
     } catch (err: any) {
       showToast("error", "Error", err.message || "Failed to open Stripe");
     } finally {
-      setIsOnboarding(false);
+      if (onThisVisit()) setIsOnboarding(false);
     }
   }, [showToast, isRestricted, openStripeUrl]);
 

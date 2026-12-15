@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import type { SneakyUser } from "../types";
 import { broadcastSenderId } from "../api/comment-anonymity";
+import { createRoomReactionsStore, type RoomReactionsState } from "../stores/room-reactions-store";
 
 const REACTION_TTL_MS = 2400;
 
@@ -44,22 +47,25 @@ export function useRoomReactions({
   currentUser,
   cap = FALLBACK_REACTION_CAP,
 }: UseRoomReactionsOptions) {
-  const [reactions, setReactions] = useState<RoomReaction[]>([]);
+  const storeRef = useRef<StoreApi<RoomReactionsState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRoomReactionsStore();
+  const store = storeRef.current;
+  const reactions = useStore(store, (s) => s.reactions);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const removeReaction = useCallback((id: string) => {
-    setReactions((prev) => prev.filter((reaction) => reaction.id !== id));
+    store.getState().remove(id);
 
     if (timersRef.current[id]) {
       clearTimeout(timersRef.current[id]);
       delete timersRef.current[id];
     }
-  }, []);
+  }, [store]);
 
   const enqueueReaction = useCallback(
     (reaction: RoomReaction) => {
-      setReactions((prev) => [...prev.slice(-(cap - 1)), reaction]);
+      store.getState().enqueue(reaction, cap);
 
       if (timersRef.current[reaction.id]) {
         clearTimeout(timersRef.current[reaction.id]);
@@ -69,7 +75,7 @@ export function useRoomReactions({
         removeReaction(reaction.id);
       }, REACTION_TTL_MS);
     },
-    [removeReaction, cap],
+    [removeReaction, cap, store],
   );
 
   // Reaction broadcasts reach the whole channel. An anonymous member sends a

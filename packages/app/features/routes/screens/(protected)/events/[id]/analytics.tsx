@@ -1,3 +1,4 @@
+import { settlementSummaryLines } from "@dvnt/app/lib/payments/settlement-status";
 /**
  * Event Analytics — Organizer Dashboard
  *
@@ -6,6 +7,8 @@
  */
 
 import React, { useCallback } from "react";
+import { useStore } from "zustand";
+import { eventAnalyticsScreenStore } from "../../../../stores/event-analytics-screen-store";
 import {
   View,
   Text,
@@ -136,6 +139,9 @@ function EventAnalyticsContent() {
     (roleQuery.role === "owner" || roleQuery.role === "admin");
   const month = useEventAnalyticsStore((s) => s.month);
   const setMonth = useEventAnalyticsStore((s) => s.setMonth);
+  const exportUI = eventAnalyticsScreenStore.useCreate();
+  const isExporting = useStore(exportUI, (s) => s.isExporting);
+  const { setIsExporting } = exportUI.getState();
   const shiftMonth = (delta: number) => {
     const [year, mon] = month.split("-").map(Number);
     const d = new Date(Date.UTC(year, mon - 1 + delta, 1));
@@ -161,8 +167,6 @@ function EventAnalyticsContent() {
 
   const promoterLeaderboard = canView && leaderboardQuery.isSuccess &&
     leaderboardQuery.fetchStatus !== "paused" ? leaderboardQuery.data : undefined;
-
-  const [isExporting, setIsExporting] = React.useState(false);
 
   const handleRefresh = useCallback(() => {
     if (canView) refetch();
@@ -330,6 +334,9 @@ function EventAnalyticsContent() {
         }
       >
         {/* ── Top-line stats ── */}
+<View style={{ padding: 16, gap: 6 }}><Text style={{ color: "white", fontWeight: "600" }}>Settlement status</Text>
+            {settlementSummaryLines(data.settlement, "organizer").map((line, i) => <Text key={i} style={{ color: "#b8b8c5" }}>{line}</Text>)}
+            <Text style={{ color: "#9090a0", fontSize: 12 }}>Amounts are gross transfers; bank totals may be reduced by fees or adjustments.</Text></View>
         <View style={styles.statGrid}>
           <StatCard
             icon={<DollarSign size={16} color="#22c55e" />}
