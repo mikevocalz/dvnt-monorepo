@@ -1,3 +1,4 @@
+import { OrganizerGuideLink } from "@dvnt/app/components/organizer-guide-link";
 import { useMemo, useLayoutEffect } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { Main } from "@dvnt/app/components/ui/html";
@@ -179,6 +180,7 @@ export function LegalPage({ slug, title }: LegalPageProps) {
             className="flex-1 px-4 py-6"
             showsVerticalScrollIndicator={false}
           >
+            {slug === "faq" && <OrganizerGuideLink />}
             {page?.lastUpdated && (
               <Text className="mb-2 text-xs text-muted-foreground">
                 Last updated: {page.lastUpdated}
