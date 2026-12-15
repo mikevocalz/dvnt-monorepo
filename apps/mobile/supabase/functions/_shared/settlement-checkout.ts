@@ -70,6 +70,7 @@ export async function legacyCheckoutIdempotencyKey(rail: string, attemptKey: str
 }
 /** A replayed legacy create returns a provider object an earlier request of the
  * same attempt already saved. That request owns the hold and order; reuse them. */
+// deno-lint-ignore no-explicit-any
 export async function legacyCheckoutAlreadySaved(db: any, attemptKey: string | null | undefined, hosted: boolean,
   provider: {id: string; status?: string}): Promise<boolean> {
   const ended = hosted ? ["expired", "complete"] : ["canceled", "succeeded", "processing", "requires_capture"];
