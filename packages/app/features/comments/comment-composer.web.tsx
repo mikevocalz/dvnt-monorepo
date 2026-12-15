@@ -2,8 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { create } from "zustand";
-import { CommentGif, CommentGifPicker } from "./comment-gif.web";
-import { watchCommentComposerViewport } from "./comment-composer-viewport.web";
+import { CommentGif, CommentGifPicker } from "./ui/comment-gif.web";
+import { watchCommentComposerViewport } from "./ui/comment-composer-viewport.web";
 import { Send } from "lucide-react";
 import { useCreateComment } from "@dvnt/app/lib/hooks/use-comments";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";

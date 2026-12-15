@@ -1,7 +1,7 @@
 /** Authenticated projection for feed, profile and direct post reads.
  * Never fall back to returning the service-role query without post-access.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
 const headers = {

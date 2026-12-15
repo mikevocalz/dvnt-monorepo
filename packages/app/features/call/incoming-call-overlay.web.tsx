@@ -26,7 +26,7 @@ import {
   type IncomingCallEvent,
   type IncomingCallState,
 } from "@dvnt/app/features/call/incoming-call-lifecycle";
-import { useWebRingtone } from "./use-web-ringtone";
+import { useWebRingtone } from "./ui/use-web-ringtone";
 
 /**
  * Ringing state, in a store rather than `useState` — the same shape the native

@@ -3,7 +3,7 @@
  * Block/unblock a user with Better Auth verification
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 
@@ -43,7 +43,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "unauthorized",
         "Missing or invalid Authorization header",
-        401,
       );
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
