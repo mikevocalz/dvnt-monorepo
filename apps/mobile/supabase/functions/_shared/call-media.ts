@@ -3,7 +3,7 @@
  * prior peer before returning another token. SQL owns admission and lease fencing.
  * Provider paths/shapes match video_join_room and video_kick_user.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   CALL_HUMAN_CAPACITY,
   CALL_MEDIA_LEASE_SECONDS,

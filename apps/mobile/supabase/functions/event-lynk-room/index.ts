@@ -34,7 +34,7 @@
  * co-organizer. Every read that decides access fails closed with a 500.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import {
   canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent,

@@ -9,7 +9,10 @@
 -- pg_cron job runs it daily, so the fixture never ages out.
 --
 -- It refuses to touch anything but a published widget whose allowed origin is a
--- Vercel preview host, so a mistaken run against production changes nothing.
+-- Vercel preview host. Everything runs in one transaction, so a mistaken run
+-- against production (no sandbox widget) fails and leaves no schema behind.
+
+BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS sandbox_fixture;
 REVOKE ALL ON SCHEMA sandbox_fixture FROM PUBLIC;
@@ -66,3 +69,5 @@ SELECT cron.schedule(
   '17 4 * * *',
   $cron$SELECT sandbox_fixture.roll_ticket_embed_event('b6c1f0a4-5d2e-4c8b-9a3f-7e1d2c4b5a60')$cron$
 );
+
+COMMIT;

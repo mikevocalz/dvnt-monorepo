@@ -8,7 +8,7 @@
  * Deploy: supabase functions deploy toggle-follow --no-verify-jwt --project-ref npfjanxturvmjyevoyfo
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveOrProvisionUser } from "../_shared/resolve-user.ts";
 import { checkRateLimit, WRITE_LIMIT } from "../_shared/rate-limit.ts";
@@ -298,17 +298,17 @@ async function sendFollowRequestPush(
   targetId: number,
   transition: { notifyRequest?: boolean; notifyApproval?: boolean; notificationVersion?: string },
 ) {
+  // Approval pushes are not sent; only a new request notifies the owner.
   if (transition.notifyRequest !== true || transition.notifyApproval === true || !transition.notificationVersion) return;
-  const approved = transition.notifyApproval === true;
-  const followerId = approved ? targetId : actorId;
-  const ownerId = approved ? actorId : targetId;
+  const followerId = actorId;
+  const ownerId = targetId;
   // Recheck the exact incarnation/transition, not merely a newer request from
   // the same pair. Cancellation, decline or unfollow makes this push ineligible.
   const { data: request, error: requestError } = await db.from("follow_requests")
     .select("status")
     .eq("follower_id", followerId).eq("following_id", ownerId)
     .eq("updated_at", transition.notificationVersion)
-    .eq("status", approved ? "approved" : "pending").maybeSingle();
+    .eq("status", "pending").maybeSingle();
   if (requestError || !request) return;
   const { data: blocks, error: blockError } = await db.from("blocks")
     .select("blocker_id")
@@ -321,17 +321,14 @@ async function sendFollowRequestPush(
   const { data: tokens, error: tokenError } = await db.from("push_tokens")
     .select("token").eq("user_id", targetId);
   if (tokenError || !tokens?.length) return;
-  const type = approved ? "follow_request_approved" : "follow_request";
+  const type = "follow_request";
   const username = typeof actor?.username === "string" && actor.username.trim()
     ? actor.username.trim() : null;
-  const url = approved
-    ? username ? `https://dvntapp.live/profile/${encodeURIComponent(username)}` : "https://dvntapp.live/activity"
-    : "https://dvntapp.live/settings/privacy#follow-requests";
+  const url = "https://dvntapp.live/settings/privacy#follow-requests";
   const messages = tokens.map((entry: { token: string }) => ({
     to: entry.token,
-    title: approved ? "Follow request accepted" : "Follow request",
-    body: approved ? `${actor?.username || "A member"} accepted your follow request`
-      : `${actor?.username || "Someone"} requested to follow you. Review on dvntapp.live in your browser: Settings > Privacy > Follow requests.`,
+    title: "Follow request",
+    body: `${actor?.username || "Someone"} requested to follow you. Review on dvntapp.live in your browser: Settings > Privacy > Follow requests.`,
     data: { type, senderId: String(actorId), senderUsername: username || undefined, entityType: "user", entityId: String(actorId), url },
     sound: "default",
     channelId: "default",

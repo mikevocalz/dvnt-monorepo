@@ -69,6 +69,8 @@ function harness({ session = null, failAttendanceQueries = false, onlyProtected 
       not:(key,operator,value)=>{assert.equal(operator,'is');assert.equal(value,null);return add(key,'not-null',null);},
       or:value=>{assert.match(value,/^publish_at\.is\.null,publish_at\.lte\./);return add('publish_at','publication',value.replace('publish_at.is.null,publish_at.lte.',''));},
       order(key){order=key;return query;},limit(value){limit=value;return query;},
+      // postgrest-js overrideTypes() only changes the static type and returns the builder.
+      overrideTypes(){return query;},
       single:async()=>{const result=execute();return {...result,data:result.data?.[0]||null};},
       maybeSingle:async()=>{const result=execute();return {...result,data:result.data?.[0]||null};},
       then:(resolve,reject)=>Promise.resolve(execute()).then(resolve,reject),

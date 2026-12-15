@@ -20,7 +20,7 @@ import { useRouter } from "solito/navigation";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { savedMapArea } from "./member-map-area";
 import { MapSharingConsent } from "../map-sharing-consent.web";
-import { LocationControls } from "@dvnt/app/features/settings/ui/LocationControls";
+import { LocationControls } from "@dvnt/app/features/settings";
 import { useLocationSettings, useMemberMapPresence, useNearbyMembers } from "@dvnt/app/lib/hooks/use-member-map";
 import { mapAvatarUrl, mapMemberInitials, mapMemberProfilePath, visibleMapMembers, type MapMember } from "./member-map-render-policy";
 

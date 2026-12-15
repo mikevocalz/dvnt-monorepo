@@ -22,7 +22,7 @@ const PwaInstallPrompt = dynamic(
 
 const IncomingCallOverlay = dynamic(
   () =>
-    import('@dvnt/app/features/call/ui/incoming-call-overlay.web').then(
+    import('@dvnt/app/features/call/incoming-call-overlay.web').then(
       (module) => module.IncomingCallOverlay,
     ),
   { ssr: false },

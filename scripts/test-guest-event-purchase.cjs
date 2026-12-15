@@ -117,7 +117,7 @@ Object.assign(mocks['@dvnt/ui'], { Dialog: Object.assign(Empty, { Root: Empty, C
 for (const relative of ['lib/tickets/pricing', 'lib/tickets/guest-purchase-state', 'lib/events/event-detail-state', 'lib/events/event-detail-route', 'lib/events/event-discovery', 'lib/events/event-time', 'lib/events/event-zone', 'lib/events/event-lynk', 'lib/auth/return-to']) {
   mocks['@dvnt/app/' + relative] = load(path.join(ROOT, 'packages/app', relative + '.ts'));
 }
-app('features/sneaky-lynk/hooks/useEventLynkLive', { useEventLynkLive: (roomId, options) => { scenario.liveChecks.push({ roomId, ...options }); return options.enabled && scenario.lynkLive === true; } });
+app('features/sneaky-lynk/useEventLynkLive', { useEventLynkLive: (roomId, options) => { scenario.liveChecks.push({ roomId, ...options }); return options.enabled && scenario.lynkLive === true; } });
 mocks['./ticket-upgrade-benefits'] = load(path.join(ROOT, 'packages/app/features/events/ticket-upgrade-benefits.ts'));
 const exportsObject = {};
 const compiled = ts.transpileModule(source, { fileName: detailFile, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: 'react', target: ts.ScriptTarget.ES2022 } });
