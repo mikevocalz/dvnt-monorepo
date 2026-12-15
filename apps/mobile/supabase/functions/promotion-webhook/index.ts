@@ -11,7 +11,7 @@
  * Idempotent: re-processing the same event is safe.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 
 const STRIPE_WEBHOOK_SECRET =
   Deno.env.get("STRIPE_PROMOTION_WEBHOOK_SECRET") || "";

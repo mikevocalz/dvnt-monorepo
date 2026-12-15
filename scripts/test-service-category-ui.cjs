@@ -30,7 +30,7 @@ const mocks = {
   '@dvnt/app/lib/api/ticket-types': `${options('packages/app/lib/api/ticket-types.ts')} import {state,tier} from 'fixture';export const ticketTypesApi={getByEvent:async()=>[{...tier}],create:async x=>{state.creates.push(x);return {id:'fixture-new-tier'}},update:async(eventId,id,x)=>{state.updates.push({eventId,id,...x});return true},deactivate:async()=>{}};`,
   '@dvnt/app/lib/api/addons': `${options('packages/app/lib/api/addons.ts')} ${read('packages/app/lib/api/addons.ts').match(/export const VARIANT_ADDON_TYPES[^;]+;/)[0]} ${read('packages/app/lib/api/addons.ts').match(/export const REDEEMABLE_DEFAULTS[^=]+= \{[\s\S]*?\n\};/)[0]} export const addonsApi={getByEvent:async()=>[]};`,
   '@dvnt/app/lib/api/organizer': `export const organizerApi={getStatus:async()=>({connected:true,charges_enabled:true,payouts_enabled:true})};`,
-  '@dvnt/app/features/sneaky-lynk/api/supabase': `export const sneakyLynkApi={};`,
+  '@dvnt/app/features/sneaky-lynk': `export const sneakyLynkApi={};`,
   '@dvnt/app/lib/server-upload': `export const uploadToServer=()=>{throw Error('upload forbidden')};`,
   '@dvnt/app/lib/api/privileged': `export const inviteEventGuests=()=>{};`,
   '@dvnt/app/lib/api/users': `export const usersApi={searchUsers:async()=>[]};`,

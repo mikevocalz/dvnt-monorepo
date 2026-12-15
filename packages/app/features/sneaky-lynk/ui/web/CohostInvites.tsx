@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Radio } from "lucide-react";
-import { useMyAuthId, usePendingCohostInvites } from "@dvnt/app/lib/hooks/use-lynk-cohost-invites";
+import { useMyAuthId, usePendingCohostInvites } from "../../hooks/use-lynk-cohost-invites";
 import { useCohostInviteActions } from "../../hooks/useCohostInviteActions";
 
 const ACCENT = "#379ED8";

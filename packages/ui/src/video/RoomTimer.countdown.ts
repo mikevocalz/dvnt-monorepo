@@ -12,7 +12,7 @@
  * server-side; this never decides anything, it only counts down to what the
  * server already knows and calls `onTimeUp` so the UI can react.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export const FREE_ROOM_DURATION_MS = 5 * 60 * 1000;
 /** Warn before expiry; limited rooms show their countdown from the start. */
@@ -63,22 +63,39 @@ export function useRoomCountdown(
   const deadline = endsAt === undefined ? (startedAt ?? NaN) + durationMs : endsAt === null ? NaN : Date.parse(endsAt);
   const [now, setNow] = useState(() => Date.now());
   const onTimeUpRef = useRef(onTimeUp);
-  onTimeUpRef.current = onTimeUp;
+  // A layout effect runs after commit and before the passive effect below, so
+  // the first tick and every later one call the committed `onTimeUp`.
+  useLayoutEffect(() => {
+    onTimeUpRef.current = onTimeUp;
+  });
   const firedRef = useRef<number | null>(null);
 
-  const refresh = useCallback(() => {
-    const current = Date.now();
-    setNow(current);
+  const fireIfDue = useCallback((current: number) => {
     if (Number.isFinite(deadline) && current >= deadline && firedRef.current !== deadline) {
       firedRef.current = deadline;
       onTimeUpRef.current?.();
     }
   }, [deadline]);
 
+  const refresh = useCallback(() => {
+    const current = Date.now();
+    setNow(current);
+    fireIfDue(current);
+  }, [fireIfDue]);
+
   useEffect(() => {
     const tick = refresh;
     const interval = setInterval(tick, 1000);
-    tick();
+    // Mount or new deadline: a room already over fires now, and `now` is
+    // re-read so the badge does not show the old clock until the next tick.
+    // The state write goes through a microtask, which still lands before the
+    // browser paints or runs the next timer.
+    let disposed = false;
+    const mountedAt = Date.now();
+    fireIfDue(mountedAt);
+    queueMicrotask(() => {
+      if (!disposed) setNow(mountedAt);
+    });
     // Browsers throttle timers in the background. Recompute from the server
     // instant immediately on return, never restart a local five-minute budget.
     const browserDocument = typeof document !== 'undefined' && typeof document.addEventListener === 'function' && typeof document.removeEventListener === 'function' ? document : null;
@@ -87,11 +104,12 @@ export function useRoomCountdown(
     browserDocument?.addEventListener('visibilitychange', onVisible);
     browserWindow?.addEventListener('pageshow', tick);
     return () => {
+      disposed = true;
       clearInterval(interval);
       browserDocument?.removeEventListener('visibilitychange', onVisible);
       browserWindow?.removeEventListener('pageshow', tick);
     };
-  }, [refresh]);
+  }, [refresh, fireIfDue]);
 
   return { ...countdownAt(0, deadline, now), refresh };
 }

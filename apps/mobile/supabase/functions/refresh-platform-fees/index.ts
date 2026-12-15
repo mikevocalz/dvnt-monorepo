@@ -2,7 +2,7 @@
  * recovery is imported or invoked. Only pre-enrolled reporting rows are claimed.
  * Activating this function and its separate schedule requires explicit approval.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { reconcilePlatformFeeSnapshots } from "../_shared/platform-fee-refund.ts";
 
 const secret = Deno.env.get("CRON_SECRET") || "";

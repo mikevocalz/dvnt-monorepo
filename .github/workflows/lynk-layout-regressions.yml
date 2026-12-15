@@ -80,7 +80,10 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/lynk-layout/node_modules
         run: |
-          node -e "require('esbuild').buildSync({entryPoints:['packages/ui/src/video/RoomTimer.countdown.test.ts'],bundle:true,platform:'node',format:'cjs',outfile:process.env.RUNNER_TEMP+'/lynk-countdown-pure.cjs',nodePaths:[process.env.NODE_PATH]})"
+          # React and happy-dom stay external: bundled, React cannot reach Node's
+          # setImmediate and queues act() work on MessageChannels that keep the
+          # test process alive after every test has passed.
+          node -e "require('esbuild').buildSync({entryPoints:['packages/ui/src/video/RoomTimer.countdown.test.ts'],bundle:true,platform:'node',format:'cjs',outfile:process.env.RUNNER_TEMP+'/lynk-countdown-pure.cjs',nodePaths:[process.env.NODE_PATH],external:['react','react-dom','happy-dom']})"
           node --test "$RUNNER_TEMP/lynk-countdown-pure.cjs"
       - name: Preserve web media and capture guards without watermarks
         env:

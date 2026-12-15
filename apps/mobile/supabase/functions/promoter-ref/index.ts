@@ -6,7 +6,7 @@
  * status and discount policy; this is durable attribution intent, not authority.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { escapeLikePattern } from "../_shared/apply-promoter-code.ts";

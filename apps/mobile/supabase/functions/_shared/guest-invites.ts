@@ -63,13 +63,16 @@ export function routeGuestRecipient(raw: unknown): GuestRoute {
     : { route: "member", username: norm.value, raw: text };
 }
 
+/** A recipient that survived parsing: a member handle or an email. */
+export type DeliverableGuestRoute = Exclude<GuestRoute, { route: "skip" }>;
+
 /** Parse + dedupe a batch. Same person twice is one invite, not two. */
 export function parseGuestRecipients(raws: unknown[]): {
-  routes: GuestRoute[];
+  routes: DeliverableGuestRoute[];
   skipped: { recipient: string; reason: string }[];
 } {
   const seen = new Set<string>();
-  const routes: GuestRoute[] = [];
+  const routes: DeliverableGuestRoute[] = [];
   const skipped: { recipient: string; reason: string }[] = [];
   for (const raw of raws) {
     const route = routeGuestRecipient(raw);

@@ -15,6 +15,10 @@ const boundaries = {
   '@dvnt/app/lib/stores/auth-store': `
     const state={user:{id:'fixture'},isAuthenticated:true,authStatus:'authenticated',setUser(user){state.user=user;state.isAuthenticated=!!user;state.authStatus=user?'authenticated':'unauthenticated'}};
     export const useAuthStore={getState:()=>state};`,
+  // This page mounts AdminApp outside Next, so there is no App Router for
+  // next/link to use (it reads process.env and the router context). Render
+  // its anchor, which is what Next emits for these links.
+  'next/link': `export default function Link({href,prefetch,...props}){return <a href={href} {...props}/>}`,
 };
 (async () => {
   const bundle = await esbuild.build({
