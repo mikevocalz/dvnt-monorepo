@@ -1,0 +1,46 @@
+name: Organizer Finance and Disputes
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/supabase/functions/host-disputes/**'
+      - 'apps/mobile/supabase/functions/host-payouts/**'
+      - 'apps/mobile/supabase/functions/_shared/payment-safety.test.cjs'
+      - 'packages/app/lib/payments/organizer-*'
+      - 'packages/app/lib/types/payments.ts'
+      - 'packages/app/lib/api/payments.ts'
+      - 'packages/app/features/settings/host-*'
+      - 'packages/app/features/routes/screens/settings/host-*'
+      - 'packages/app/features/events/organizer.web.tsx'
+      - 'scripts/test-organizer-finance-dom.cjs'
+      - '.github/workflows/organizer-finance.yml'
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  organizer-finance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated offline test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/organizer-finance" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.28.1 typescript@5.9.2 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 happy-dom@20.10.3
+      - name: Real host-disputes and host-payouts handlers with stubbed Stripe
+        env:
+          NODE_PATH: ${{ runner.temp }}/organizer-finance/node_modules
+        run: node --test apps/mobile/supabase/functions/host-disputes/index.test.cjs apps/mobile/supabase/functions/host-payouts/summary.test.cjs
+      - name: Shared Finance and dispute presentation rules
+        run: node --test packages/app/lib/payments/organizer-disputes.test.ts packages/app/lib/payments/organizer-finance.test.ts
+      - name: Mounted web Finance, Disputes and event-management screens
+        env:
+          NODE_PATH: ${{ runner.temp }}/organizer-finance/node_modules
+        run: node scripts/test-organizer-finance-dom.cjs

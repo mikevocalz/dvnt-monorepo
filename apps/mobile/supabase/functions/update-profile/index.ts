@@ -427,8 +427,8 @@ Deno.serve(async (req) => {
       updateError = null;
     }
 
-    if (updateError) {
-      console.error("[Edge:update-profile] Update error:", updateError.message);
+    if (updateError || !updatedUser) {
+      console.error("[Edge:update-profile] Update error:", updateError?.message);
       return errorResponse("internal_error", "Failed to update profile");
     }
 

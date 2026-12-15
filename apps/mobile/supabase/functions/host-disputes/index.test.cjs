@@ -1,0 +1,125 @@
+// node --test apps/mobile/supabase/functions/host-disputes/index.test.cjs
+// Runs the real host-disputes handler with an in-memory database and a stubbed
+// Stripe API, and checks that a dispute list is only reported complete when
+// every source answered.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { harness } = require('../_shared/payment-safety.test.cjs');
+
+function database({ tables, failTable } = {}) {
+  return { from(table) {
+    const filters = []; let single = false; let limit = Infinity;
+    const run = () => {
+      if (table === failTable) return { data: null, error: { message: `${table} unavailable` } };
+      const rows = (tables[table] || []).filter(r => filters.every(f => f(r))).slice(0, limit);
+      return { data: single ? rows[0] ?? null : rows, error: null };
+    };
+    const q = {
+      select: () => q, order: () => q, not: () => q,
+      eq: (k, v) => { filters.push(r => r[k] === v); return q; },
+      in: (k, vs) => { filters.push(r => vs.includes(r[k])); return q; },
+      limit: n => { limit = n; return q; },
+      maybeSingle: async () => { single = true; return run(); },
+      single: async () => { single = true; return run(); },
+      then: (ok, bad) => Promise.resolve(run()).then(ok, bad),
+    };
+    return q;
+  } };
+}
+
+const due = Math.floor(Date.parse('2026-12-20T23:59:59Z') / 1000);
+const platformDispute = { id: 'du_order', status: 'needs_response', amount: 4250, currency: 'usd', reason: 'product_not_received', created: 1765000000, evidence_details: { due_by: due } };
+
+function setup({ orders, orgAccount = { host_id: 'staff', stripe_account_id: 'acct_test' }, connected = { data: [], has_more: false }, perIntent, failTable, stripeThrows } = {}) {
+  const tables = {
+    organizer_accounts: orgAccount ? [orgAccount] : [],
+    events: [{ id: 7, host_id: 'staff' }, { id: 8, host_id: 'someone-else' }],
+    orders: orders ?? [{ id: 'ord_1', event_id: 7, status: 'disputed', total_cents: 4250, created_at: '2026-12-01T00:00:00Z', stripe_payment_intent_id: 'pi_1', events: { title: 'Fixture Night' } }],
+  };
+  const stripeCalls = [];
+  const h = harness({
+    database: database({ tables, failTable }),
+    stripeFetch: async (url, init) => {
+      stripeCalls.push({ url, account: init.headers['Stripe-Account'] || null });
+      if (stripeThrows) throw new Error('network down');
+      if (url.includes('payment_intent=')) return Response.json(perIntent ?? { data: [platformDispute], has_more: false });
+      return Response.json(connected);
+    },
+  });
+  return { h, stripeCalls };
+}
+
+async function list(f) {
+  const response = await f.h.invoke('host-disputes', { action: 'list' });
+  return { status: response.status, body: await response.json() };
+}
+
+test('a matched order and a complete Stripe listing report a verified, complete queue', async () => {
+  const f = setup();
+  const { status, body } = await list(f);
+  assert.equal(status, 200);
+  assert.equal(body.coverageIncomplete, false);
+  assert.equal(body.data.length, 1);
+  const [d] = body.data;
+  assert.equal(d.id, 'du_order');
+  assert.equal(d.providerVerified, true);
+  assert.equal(d.orderId, 'ord_1');
+  assert.equal(d.amountCents, 4250);
+  assert.equal(d.actionRequired, true);
+  assert.equal(d.evidenceDueBy, '2026-12-20T23:59:59.000Z');
+  assert.equal(d.resolvedAt, null, 'never invents a resolution date');
+  assert.ok(f.stripeCalls.some(c => c.account === 'acct_test'), 'connected account is listed');
+});
+
+test('an order Stripe cannot match is unverified and marks the queue incomplete', async () => {
+  const f = setup({ perIntent: { data: [] } });
+  const { body } = await list(f);
+  assert.equal(body.coverageIncomplete, true);
+  assert.equal(body.data[0].providerVerified, false);
+  assert.equal(body.data[0].actionRequired, false);
+  assert.equal(body.data[0].evidenceDueBy, null);
+});
+
+test('a Stripe error object or network failure never yields a complete list', async () => {
+  for (const scenario of [{ perIntent: { error: { message: 'rate limited' } } }, { stripeThrows: true }]) {
+    const { body } = await list(setup(scenario));
+    assert.equal(body.coverageIncomplete, true, JSON.stringify(scenario));
+  }
+  const { body } = await list(setup({ orders: [], connected: { error: { message: 'no access' } } }));
+  assert.equal(body.data.length, 0);
+  assert.equal(body.coverageIncomplete, true, 'an empty list after a Stripe error is not a verified empty list');
+});
+
+test('more Stripe pages than fetched marks the queue incomplete', async () => {
+  const { body } = await list(setup({ orders: [], connected: { data: [{ ...platformDispute, id: 'du_direct', status: 'appeal_needs_response' }], has_more: true } }));
+  assert.equal(body.coverageIncomplete, true);
+  assert.equal(body.data[0].actionRequired, true, 'appeals that need a response are actionable');
+  assert.equal(body.data[0].orderId, null);
+});
+
+test('no disputed orders and an empty connected listing is a verified empty queue', async () => {
+  const { body } = await list(setup({ orders: [] }));
+  assert.deepEqual(body.data, []);
+  assert.equal(body.coverageIncomplete, false);
+});
+
+test('an organizer without a connected Stripe account gets their local cases, not a 403', async () => {
+  const f = setup({ orgAccount: null, orders: [] });
+  const { status, body } = await list(f);
+  assert.equal(status, 200);
+  assert.equal(body.coverageIncomplete, false);
+  assert.ok(!f.stripeCalls.some(c => c.account), 'no connected-account call without an account');
+});
+
+test('a database read failure is an error, never an empty list', async () => {
+  for (const table of ['events', 'orders', 'organizer_accounts']) {
+    const { status } = await list(setup({ failTable: table }));
+    assert.equal(status, 500, table);
+  }
+});
+
+test('only the signed-in host\'s events are read', async () => {
+  const f = setup({ orders: [{ id: 'other', event_id: 8, status: 'disputed', total_cents: 1, created_at: '2026-12-01T00:00:00Z', stripe_payment_intent_id: 'pi_x' }] });
+  const { body } = await list(f);
+  assert.equal(body.data.length, 0);
+});
