@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version-file: .dvmrc
       - name: Check actual Edge Function types
         run: deno check --no-config apps/mobile/supabase/functions/protected-photo-preview/index.ts apps/mobile/supabase/functions/post-media-lease/index.ts
       - name: Real Deno image codecs and allocation bounds
