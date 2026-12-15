@@ -1,4 +1,3 @@
-import type { ScanCredentialKind } from "@dvnt/app/lib/tickets/scan-verdict";
 /**
  * Ticket Scanner Screen — VisionCamera QR Code Scanner
  *
@@ -15,7 +14,8 @@ import {
   ScrollView,
 } from "react-native";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -53,6 +53,11 @@ import { useOfflineCheckinStore } from "@dvnt/app/lib/stores/offline-checkin-sto
 import { getCurrentUserIdSync } from "@dvnt/app/lib/auth/identity";
 import * as Haptics from "expo-haptics";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import {
+  eventScannerStore,
+  type ScanHistoryEntry,
+  type ScanResult,
+} from "../../../../stores/event-scanner-store";
 
 // Lazy-load VisionCamera to prevent crashes if not installed
 let Camera: any = null;
@@ -79,32 +84,6 @@ const hasVisionCamera =
   useCameraDevice != null &&
   useCameraPermission != null &&
   useBarcodeScannerOutput != null;
-
-type ScanResult = {
-  type: "success" | "error" | "already_scanned" | "not_found";
-  /** "addon" when the scanned QR was an order_addons redemption. */
-  kind?: ScanCredentialKind;
-  name?: string;
-  tierName?: string;
-  message?: string;
-  /** Server rejection code / typed no-verdict reason — drives the title. */
-  reason?: string | null;
-  /** Order add-ons shown on the result card ("VIP table ×1 — unredeemed"). */
-  addons?: ScanAddonSummary[];
-  /** already_scanned: the ORIGINAL check-in facts from the server CAS. */
-  checkedInAt?: string | null;
-  checkedInByName?: string | null;
-  /** Duplicate verdict painted from LOCAL knowledge (<300ms) pending server. */
-  optimistic?: boolean;
-};
-
-type ScanHistoryEntry = {
-  id: string;
-  type: ScanResult["type"];
-  name?: string;
-  tierName?: string;
-  timestamp: number;
-};
 
 // ── AddonRows ─────────────────────────────────────────────────────────────────
 // Order add-ons on the scan result card: "VIP table ×1 — unredeemed".
@@ -519,11 +498,19 @@ function ScannerWithCamera({ eventId }: { eventId: string }) {
   // Always call useCameraPermission unconditionally (no ternary)
   const { hasPermission, requestPermission } = useCameraPermission();
 
-  const [torchOn, setTorchOn] = useState(false);
-  const [scanResult, setScanResult] = useState<ScanResult | null>(null);
-  const [scanCount, setScanCount] = useState(0);
-  const [scanHistory, setScanHistory] = useState<ScanHistoryEntry[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
+  const scannerUI = eventScannerStore.useCreate();
+  const torchOn = useStore(scannerUI, (s) => s.torchOn);
+  const scanResult = useStore(scannerUI, (s) => s.scanResult);
+  const scanCount = useStore(scannerUI, (s) => s.scanCount);
+  const scanHistory = useStore(scannerUI, (s) => s.scanHistory);
+  const showHistory = useStore(scannerUI, (s) => s.showHistory);
+  const {
+    setTorchOn,
+    setScanResult,
+    setScanCount,
+    setScanHistory,
+    setShowHistory,
+  } = scannerUI.getState();
   const lastScannedRef = useRef<string>("");
   const cooldownRef = useRef(false);
 

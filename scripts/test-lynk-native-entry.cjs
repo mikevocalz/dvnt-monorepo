@@ -43,7 +43,9 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
   };
   const bundle = await require(resolve('esbuild')).build({
     stdin: { resolveDir: rootDir, loader: 'tsx', contents: `
-      import React, {useState,useRef,useCallback,useEffect,useSyncExternalStore} from 'react';
+      import React, {useRef,useCallback,useEffect,useSyncExternalStore} from 'react';
+      import {useStore} from 'zustand';
+      import {sneakyLynkPreJoinStore,createSneakyLynkRoomEntryStore} from './packages/app/features/routes/stores/sneaky-lynk-room-store';
       import {getRoomEntryStatus} from './packages/app/features/sneaky-lynk/room-entry-status';
       import {normalizeLynkRoomId} from './packages/app/features/sneaky-lynk/room-links';
       import {authenticatedLynkAccount} from './packages/app/features/sneaky-lynk/room-entry-auth';
@@ -79,7 +81,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
     ` }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
     tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } },
     plugins: [{ name: 'native-entry-react', setup(build) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|zustand)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
     } }],
   });
   const mod = { exports: {} };

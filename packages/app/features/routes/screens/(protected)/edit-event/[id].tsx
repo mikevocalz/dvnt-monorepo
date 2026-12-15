@@ -25,7 +25,9 @@ import {
   Clock,
 } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
-import { useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect } from "react";
+import { useStore } from "zustand";
+import { editEventStore } from "../../../stores/edit-event-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { Motion } from "@legendapp/motion";
 import { supabase } from "@dvnt/app/lib/supabase/client";
@@ -45,20 +47,37 @@ function EditEventScreenContent() {
   const showToast = useUIStore((state) => state.showToast);
   const queryClient = useQueryClient();
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
-  const [startDate, setStartDate] = useState(new Date());
-  const [endDate, setEndDate] = useState(new Date());
-  const [price, setPrice] = useState("");
-  const [maxAttendees, setMaxAttendees] = useState("");
-  const [isOnline, setIsOnline] = useState(false);
-  const [coverImageUrl, setCoverImageUrl] = useState("");
-  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
-  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isFetching, setIsFetching] = useState(true);
-  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const ui = editEventStore.useCreate();
+  const title = useStore(ui, (s) => s.title);
+  const description = useStore(ui, (s) => s.description);
+  const location = useStore(ui, (s) => s.location);
+  const startDate = useStore(ui, (s) => s.startDate);
+  const endDate = useStore(ui, (s) => s.endDate);
+  const price = useStore(ui, (s) => s.price);
+  const maxAttendees = useStore(ui, (s) => s.maxAttendees);
+  const isOnline = useStore(ui, (s) => s.isOnline);
+  const coverImageUrl = useStore(ui, (s) => s.coverImageUrl);
+  const showStartDatePicker = useStore(ui, (s) => s.showStartDatePicker);
+  const showEndDatePicker = useStore(ui, (s) => s.showEndDatePicker);
+  const isLoading = useStore(ui, (s) => s.isLoading);
+  const isFetching = useStore(ui, (s) => s.isFetching);
+  const isUploadingCover = useStore(ui, (s) => s.isUploadingCover);
+  const {
+    setTitle,
+    setDescription,
+    setLocation,
+    setStartDate,
+    setEndDate,
+    setPrice,
+    setMaxAttendees,
+    setIsOnline,
+    setCoverImageUrl,
+    setShowStartDatePicker,
+    setShowEndDatePicker,
+    setIsLoading,
+    setIsFetching,
+    setIsUploadingCover,
+  } = ui.getState();
 
   // Fetch event data
   useEffect(() => {
