@@ -11,6 +11,7 @@ import {
   bindRoomSnapshotChanges,
   createRoomSnapshotSync,
 } from "../sneaky-lynk/api/room-snapshot-sync";
+import type { PrivateRoomMessage } from "../sneaky-lynk/api/private-room-chat";
 import type {
   VideoRoom,
   JoinRoomResponse,
@@ -382,7 +383,7 @@ export const videoApi = {
         // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
-        roomAppearanceMemberId: m.is_anonymous ? m.member_id : undefined,
+        roomMemberId: Object.hasOwn(m, "room_nickname") && Number.isInteger(m.member_id) ? m.member_id : undefined,
         roomAppearanceSupported: m.is_anonymous && Object.hasOwn(m, "room_nickname"),
         roomNickname: m.is_anonymous ? m.room_nickname ?? null : null,
         roomAvatarPreset: m.is_anonymous ? m.room_avatar_preset ?? null : null,
@@ -403,6 +404,31 @@ export const videoApi = {
       p_preset: avatarPreset,
     });
     if (error || data !== true) throw new Error("This room identity could not be changed");
+  },
+
+  async readPrivateRoomChat(roomId: string, memberId: number, peerId: number | null): Promise<PrivateRoomMessage[]> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room is unavailable");
+    const { data, error } = await supabase.rpc("lynk_private_chat_read", {
+      p_room_id: internalRoomId,
+      p_self_member_id: memberId,
+      p_peer_member_id: peerId,
+    });
+    if (error || !Array.isArray(data)) throw new Error("Private chat is unavailable");
+    return data as PrivateRoomMessage[];
+  },
+
+  async sendPrivateRoomChat(roomId: string, memberId: number, peerId: number, requestId: string, body: string): Promise<void> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room is unavailable");
+    const { data, error } = await supabase.rpc("lynk_private_chat_send", {
+      p_room_id: internalRoomId,
+      p_self_member_id: memberId,
+      p_peer_member_id: peerId,
+      p_request_id: requestId,
+      p_body: body,
+    });
+    if (error || data !== true) throw new Error("Private message could not be sent");
   },
 
   /** Get public rooms. */

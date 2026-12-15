@@ -258,6 +258,76 @@ if (!branchUrl) {
     }
   });
 
+  test('private room chat is same-room pair-only, never All chat, and closes on leave, block and expiry', async () => {
+    const db = await openPglite();
+    try {
+      for (const sql of before) await db.exec(sql);
+      await db.exec(fix);
+      await db.exec("create table public.users (id serial primary key, auth_id text unique); create table public.blocks (blocker_id integer, blocked_id integer)");
+      await db.exec(readText(path.join(migrationDir, '20261215222400_lynk_private_chat.sql')));
+      const { room, people } = await seed(db, 'private');
+      const second = await seed(db, 'other-room');
+      for (const user of [...Object.values(people), ...Object.values(second.people)]) await db.query('insert into public.users(auth_id) values ($1)', [user]);
+      const memberId = async (r, person) => (await db.query('select id from public.video_room_members where room_id=$1 and user_id=$2', [r.id, person]))[0].id;
+      const a = await memberId(room, people.anonymous);
+      const b = await memberId(room, people.member);
+      const third = await memberId(room, people.host);
+      const other = await memberId(second.room, second.people.member);
+      const readDm = 'select * from public.lynk_private_chat_read($1,$2,$3)';
+      const sendDm = 'select public.lynk_private_chat_send($1,$2,$3,$4,$5) as sent';
+      const args = [room.id, a, b, randomUUID(), 'Private 🎉'];
+      const sendAs = async (who, parameters) => {
+        await db.exec('begin');
+        try {
+          await db.exec('set local role authenticated');
+          await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: 'authenticated', sub: who })]);
+          const [row] = await db.query(sendDm, parameters);
+          await db.exec('commit');
+          return row.sent;
+        } catch (error) {
+          await db.exec('rollback');
+          throw error;
+        }
+      };
+      assert.equal(await sendAs(people.host, args), false, 'host cannot impersonate sender');
+      assert.equal(await sendAs(people.anonymous, [room.id, a, other, randomUUID(), 'cross-room']), false);
+      assert.equal(await sendAs(people.anonymous, [room.id, a, a, randomUUID(), 'self']), false);
+      assert.equal(await sendAs(people.anonymous, [room.id, a, b, randomUUID(), '  ']), false);
+      assert.equal(await sendAs(people.anonymous, args), true);
+      assert.equal(await sendAs(people.anonymous, args), true, 'network retry idempotent');
+      assert.equal(await sendAs(people.anonymous, [room.id, a, b, args[3], 'changed']), false);
+      assert.equal(await sendAs(people.member, [room.id, b, a, randomUUID(), 'Private reply']), true);
+      const sender = await as(db, 'authenticated', people.anonymous, readDm, [room.id, a, b]);
+      const recipient = await as(db, 'authenticated', people.member, readDm, [room.id, b, a]);
+      assert.deepEqual(sender.map(({ body, mine }) => ({ body, mine })), [{ body:'Private reply', mine:false }, { body:'Private 🎉', mine:true }]);
+      assert.deepEqual(recipient.map(({ body, mine }) => ({ body, mine })), [{ body:'Private reply', mine:true }, { body:'Private 🎉', mine:false }]);
+      assert.deepEqual(Object.keys(recipient[0]).sort(), ['body','created_at','message_id','mine','peer_member_id']);
+      assert.equal(recipient[0].peer_member_id, a, 'recipient gets room-local id only');
+      assert.deepEqual(await as(db, 'authenticated', people.host, readDm, [room.id, third, null]), []);
+      assert.deepEqual(await as(db, 'authenticated', people.host, readDm, [room.id, a, b]), []);
+      assert.deepEqual(await as(db, 'authenticated', people.outsider, readDm, [room.id, a, b]), []);
+      assert.deepEqual(await as(db, 'authenticated', second.people.member, readDm, [room.id, other, null]), []);
+      await denied(db, 'authenticated', people.member, 'select * from public.lynk_private_messages');
+      await denied(db, 'anon', null, readDm, [room.id, b, a]);
+      assert.ok(!(await read(db, people.member, 'chat', room)).some((row) => row.body.includes('Private')));
+      assert.deepEqual((await as(db, 'authenticated', people.member, readDm, [room.id, b, null])).map((row) => row.body), ['Private reply']);
+      await db.query("update public.video_room_members set status='left' where id=$1", [a]);
+      assert.equal(await sendAs(people.member, [room.id,b,a,randomUUID(),'after leave']), false);
+      assert.deepEqual(await as(db, 'authenticated', people.member, readDm, [room.id,b,a]), []);
+      await db.query("update public.video_room_members set status='active' where id=$1", [a]);
+      assert.deepEqual(await as(db, 'authenticated', people.member, readDm, [room.id,b,a]), recipient, 'fresh authorized reconnect resumes');
+      await db.query('insert into public.blocks select x.id,y.id from public.users x, public.users y where x.auth_id=$1 and y.auth_id=$2',[people.anonymous,people.member]);
+      assert.deepEqual(await as(db, 'authenticated', people.member, readDm, [room.id,b,a]), []);
+      assert.equal(await sendAs(people.anonymous, [room.id,a,b,randomUUID(),'blocked']), false);
+      await db.exec('delete from public.blocks');
+      await db.query("update public.video_rooms set ends_at=now()-interval '1 second' where id=$1", [room.id]);
+      assert.deepEqual(await as(db, 'authenticated', people.member, readDm, [room.id,b,a]), []);
+      assert.equal(await sendAs(people.anonymous, [room.id,a,b,randomUUID(),'expired']), false);
+    } finally {
+      await db.close();
+    }
+  });
+
   test('a failure before commit leaves the previous helpers and grants in place', async () => {
     const db = await openPglite();
     try {

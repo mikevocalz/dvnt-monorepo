@@ -150,7 +150,7 @@ export interface WebMember {
   roomNickname?: string | null;
   roomAvatarPreset?: string | null;
   roomAppearanceSupported?: boolean;
-  roomAppearanceMemberId?: number;
+  roomMemberId?: number;
 }
 
 export function SquareAvatar({
@@ -392,6 +392,7 @@ export function ChatPanel({
   loading = false,
   error = null,
   disabled = false,
+  onPrivateChat,
   roomId,
 }: {
   open: boolean;
@@ -402,6 +403,7 @@ export function ChatPanel({
   loading?: boolean;
   error?: string | null;
   disabled?: boolean;
+  onPrivateChat?: () => void;
   /** Optional identity boundary for a room reused without remounting. */
   roomId?: string;
 }) {
@@ -556,7 +558,10 @@ export function ChatPanel({
         return true;
       }}>
       <div className="shrink-0 border-b border-white/[0.06] px-4 py-3">
-        <p className="text-xs leading-5 text-white/60">Messages are visible to everyone in this Lynk.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs leading-5 text-white/60">All chat · Visible to everyone in this Lynk.</p>
+          {onPrivateChat && <button type="button" onClick={onPrivateChat} className={`min-h-11 rounded-lg px-3 text-xs font-semibold hover:bg-white/10 ${FOCUS_RING}`}>Private chat</button>}
+        </div>
       </div>
       <div
         ref={scrollRef}
@@ -878,6 +883,7 @@ export function ParticipantsPanel({
   onMute,
   onUnmute,
   onMuteAll,
+  onDirectChat,
   speakingByUserId,
 }: {
   open: boolean;
@@ -894,6 +900,7 @@ export function ParticipantsPanel({
   onMute: (userId: string) => RoomActionResult;
   onUnmute: (userId: string) => RoomActionResult;
   onMuteAll?: () => RoomActionResult;
+  onDirectChat?: (memberId: number) => void;
   /** Live voice activity, so a row can say "speaking" rather than just showing a mic. */
   speakingByUserId?: Record<string, boolean>;
 }) {
@@ -942,6 +949,9 @@ export function ParticipantsPanel({
             </div>
           </div>
           {isRoomHost ? <Crown size={16} color={ACCENT} aria-hidden="true" /> : null}
+          {!isSelf && member.roomMemberId != null && onDirectChat ?
+            <button type="button" aria-label={`Chat privately with ${name}`} onClick={() => onDirectChat(member.roomMemberId!)} className={`min-h-11 rounded-lg bg-white/5 px-3 text-xs font-semibold hover:bg-white/10 ${FOCUS_RING}`}>Chat</button>
+            : null}
         </div>
         {canModerate && !isSelf && !isRoomHost ? (
           <div role="group" aria-label={`Manage ${name}`} className={`mt-3 grid gap-1.5 border-t border-white/[0.06] pt-3 ${audioOnly ? "grid-cols-2" : "grid-flow-col auto-cols-fr"}`}>

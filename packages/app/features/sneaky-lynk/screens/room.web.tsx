@@ -92,6 +92,7 @@ import { useFullRoomRetry } from "../hooks/useFullRoomRetry";
 import { getSneakyUserLabel } from "../ui/user-labels";
 import { roomDisplayAvatar } from "../api/room-appearance";
 import { RoomAppearanceEditor } from "../ui/web/RoomAppearanceEditor";
+import { PrivateRoomChatPanel } from "../ui/web/PrivateRoomChatPanel";
 import { participantModeration } from "../ui/moderation-permissions";
 import {
   bannerPhaseFor,
@@ -520,16 +521,19 @@ function RoomInner({
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
   const panelsDocked = useDockedRoomPanels();
   const videoPanelKey = useStore(roomStore, (s) => s.videoPanelKey);
+  const directChatTarget = useStore(roomStore, (s) => s.directChatTarget);
+  const setDirectChatTarget = useStore(roomStore, (s) => s.setDirectChatTarget);
   // A docked panel leaves every other toggle reachable, so opening one has to
   // close the rest itself: the column holds one panel, never a stack.
   const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices" | "video", videoKey: string | null = null) => {
     setVideoPanelKey(panel === "video" ? videoKey : null);
     useRoomUIStore.getState().setTileControlsKey(null);
+    setDirectChatTarget(null);
     if (panel === "chat") openChat(); else closeChat();
     if (panel === "hands") openHandQueue(); else closeHandQueue();
     setParticipantsOpen(panel === "participants");
     setDeviceSettingsOpen(panel === "devices");
-  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen, setVideoPanelKey]);
+  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen, setVideoPanelKey, setDirectChatTarget]);
   const isPaidHost = useRoomUIStore((s) => s.isPaidHost);
   const setIsPaidHost = useRoomUIStore((s) => s.setIsPaidHost);
   const timerStartedAt = useRoomUIStore((s) => s.timerStartedAt);
@@ -1397,7 +1401,9 @@ function RoomInner({
   // ── Build tiles: local capture + roster × conference media ────────────────
   // Identity is the Supabase roster; a member's media is found by the Fishjam
   // peer id the server committed to their row (`rtcPeerId`).
-  const localAppearance = members.find((member) => member.userId === localUserId && member.isAnonymous);
+  const localRoomMember = members.find((member) => member.userId === localUserId && member.status === "active");
+  const localAppearance = localRoomMember?.isAnonymous ? localRoomMember : undefined;
+  const privateChatMemberId = admitted ? localRoomMember?.roomMemberId : undefined;
   const localName = joinAnonymous
     ? localAppearance?.roomNickname || "You"
     : authUser?.username || authUser?.name || "You";
@@ -1791,13 +1797,13 @@ function RoomInner({
             <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#379ED8]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
             <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
           </div>
-          {admitted && localAppearance?.roomAppearanceSupported && localAppearance.roomAppearanceMemberId != null ? (
+          {admitted && localAppearance?.roomAppearanceSupported && localAppearance.roomMemberId != null ? (
             <RoomAppearanceEditor
               key={JSON.stringify([id, localUserId])}
               initialName={localAppearance.roomNickname}
               initialPreset={localAppearance.roomAvatarPreset}
               onSave={(nickname, preset) => {
-                const memberId = localAppearance.roomAppearanceMemberId;
+                const memberId = localAppearance.roomMemberId;
                 if (memberId == null) return Promise.reject(new Error("Room identity is unavailable"));
                 return videoApi.setMyRoomAppearance(id, memberId, nickname, preset);
               }}
@@ -1810,8 +1816,9 @@ function RoomInner({
       {/* Chat (side-panel) */}
       <ChatPanel
         roomId={id}
-        open={isChatOpen}
+        open={isChatOpen && directChatTarget == null}
         onClose={closeChat}
+        onPrivateChat={privateChatMemberId != null ? () => setDirectChatTarget("inbox") : undefined}
         comments={comments}
         onSend={sendChat}
         currentUserId={localUserId}
@@ -1819,6 +1826,20 @@ function RoomInner({
         error={chatError}
         disabled={!admitted}
       />
+
+      {isChatOpen && directChatTarget != null && privateChatMemberId != null ? (
+        <PrivateRoomChatPanel
+          key={JSON.stringify([id, privateChatMemberId, directChatTarget])}
+          target={directChatTarget}
+          members={members}
+          onClose={() => { setDirectChatTarget(null); closeChat(); }}
+          onAll={() => setDirectChatTarget(null)}
+          onInbox={() => setDirectChatTarget("inbox")}
+          onSelect={setDirectChatTarget}
+          onRead={(peerId) => videoApi.readPrivateRoomChat(id, privateChatMemberId, peerId)}
+          onSend={(peerId, requestId, body) => videoApi.sendPrivateRoomChat(id, privateChatMemberId, peerId, requestId, body)}
+        />
+      ) : null}
 
       {/* Hand-queue moderation (host) */}
       <HandQueuePanel
@@ -1849,6 +1870,10 @@ function RoomInner({
         onMute={muteOne}
         onUnmute={unmuteOne}
         onMuteAll={muteAll}
+        onDirectChat={privateChatMemberId != null ? (memberId) => {
+          showPanel("chat");
+          setDirectChatTarget(memberId);
+        } : undefined}
         speakingByUserId={speakingByUserId}
       />
 

@@ -58,7 +58,7 @@ export interface RoomMember {
   leftAt?: string;
   /** Room-local self-authored presentation, never used to match a media peer. */
   roomAppearanceSupported?: boolean;
-  roomAppearanceMemberId?: number;
+  roomMemberId?: number;
   roomNickname?: string | null;
   roomAvatarPreset?: string | null;
   // Populated from users table
