@@ -9,7 +9,7 @@
  * `useHostDisputesUIStore`, keyed by the signed-in viewer.
  */
 
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { View, Text, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "expo-router";
@@ -19,7 +19,6 @@ import { AlertTriangle, Clock, ShieldAlert } from "lucide-react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
 import {
@@ -73,33 +72,61 @@ export default function HostDisputesScreen() {
   const authStatus = useAuthStore((s) => s.authStatus);
   const open = useHostDisputesUIStore((s) => s.open);
   const close = useHostDisputesUIStore((s) => s.close);
-  const hostDisputesLoading = usePaymentsStore((s) => s.hostDisputesLoading);
-  const setHostDisputes = usePaymentsStore((s) => s.setHostDisputes);
-  const setHostDisputesLoading = usePaymentsStore((s) => s.setHostDisputesLoading);
+  const pending = useHostDisputesUIStore((s) => s.pending);
+  const loadingMore = useHostDisputesUIStore((s) => s.loadingMore);
+  const moreFailed = useHostDisputesUIStore((s) => s.moreFailed);
+  const beginMore = useHostDisputesUIStore((s) => s.beginMore);
+  const appendPage = useHostDisputesUIStore((s) => s.appendPage);
+  const failMore = useHostDisputesUIStore((s) => s.failMore);
+
+  const loadMore = useCallback(async () => {
+    if (!viewer) return;
+    const cursor = beginMore(viewer);
+    if (!cursor) return;
+    try {
+      appendPage(viewer, cursor, await hostDisputesApi.list(cursor, { strict: true }));
+    } catch (err) {
+      console.error("[HostDisputes] load more error:", err);
+      failMore(viewer);
+    }
+  }, [viewer, beginMore, appendPage, failMore]);
 
   useEffect(() => {
     if (!viewer) return;
     let current = true;
     begin(viewer);
-    setHostDisputesLoading(true);
     hostDisputesApi
       .list(undefined, { strict: true })
-      .then((data) => {
-        if (!current) return;
-        resolve(viewer, data);
-        setHostDisputes(data.data);
-      })
+      .then((data) => { if (current) resolve(viewer, data); })
       .catch((err) => {
         console.error("[HostDisputes] load error:", err);
         if (current) fail(viewer);
-      })
-      .finally(() => { if (current) setHostDisputesLoading(false); });
+      });
     return () => {
       current = false;
-      setHostDisputesLoading(false);
       close();
     };
-  }, [viewer, reloadToken, begin, resolve, fail, close, setHostDisputes, setHostDisputesLoading]);
+  }, [viewer, reloadToken, begin, resolve, fail, close]);
+
+  const footer = (state: ReturnType<typeof disputeListState>) =>
+    (state.kind === "list" || state.kind === "empty") && state.hasMore ? (
+      <View className="items-center px-4 pt-2 pb-4 gap-2">
+        <Text accessibilityRole={moreFailed ? "alert" : undefined} className="text-sm text-muted-foreground text-center">
+          {moreFailed ? DISPUTE_COPY.loadMoreFailed : DISPUTE_COPY.moreToLoad}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ busy: loadingMore, disabled: loadingMore }}
+          disabled={loadingMore}
+          onPress={loadMore}
+          className="min-h-11 justify-center rounded-xl border border-border px-5"
+        >
+          <Text className="text-sm font-sans-semibold text-primary">
+            {loadingMore ? DISPUTE_COPY.loadingMore : DISPUTE_COPY.loadMore}
+          </Text>
+        </Pressable>
+      </View>
+    ) : null;
 
   const state = useMemo(
     () => disputeListState({
@@ -110,7 +137,7 @@ export default function HostDisputesScreen() {
   );
 
   const banner = state.kind === "error" ? DISPUTE_COPY.loadFailed
-    : (state.kind === "list" && state.incomplete) || (state.kind === "empty" && !state.verified) ? DISPUTE_COPY.incomplete
+    : (state.kind === "list" || state.kind === "empty") && state.incomplete ? DISPUTE_COPY.incomplete
     : null;
 
   const header = (
@@ -157,12 +184,14 @@ export default function HostDisputesScreen() {
           </Text>
         </Animated.View>
       )}
+      {state.kind === "empty" && footer(state)}
 
       {state.kind === "list" && (
         <LegendList
           data={state.disputes}
           keyExtractor={(item: Dispute) => item.id}
           ListHeaderComponent={header}
+          ListFooterComponent={footer(state)}
           renderItem={({ item, index }: { item: Dispute; index: number }) => (
             <DisputeCard
               dispute={item}
@@ -174,7 +203,7 @@ export default function HostDisputesScreen() {
           estimatedItemSize={130}
           contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 20 }}
           onRefresh={refresh}
-          refreshing={hostDisputesLoading}
+          refreshing={pending && !!result}
         />
       )}
     </View>
