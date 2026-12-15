@@ -6,6 +6,7 @@ const ROOT=path.resolve(__dirname,'..'),deps=(process.env.NODE_PATH||'').split(p
 const {build}=require(resolve('esbuild'));
 const O='00000000-0000-4000-8000-000000000001',Q='00000000-0000-4000-8000-000000000003',S='00000000-0000-4000-8000-000000000002';
 const fixtures={
+ 'next/link':`export default function Link({href,children,...rest}){return <a href={href} {...rest}>{children}</a>;}`,
  'fixture':`import {create} from 'zustand';export const route=create(()=>({order_id:'${O}'}));export const auth=create(()=>({user:{id:'buyer'}}));export const state={calls:[],quote:null,payment:null,lost:false,gate:null,releases:[],provider:[],cancel:false};`,
  'solito/navigation':`import {route} from 'fixture';export const useSearchParams=()=>new URLSearchParams(route());`,
  'expo-router':`import {route} from 'fixture';export const useLocalSearchParams=()=>route();export const useRouter=()=>({replace:()=>{}});`,
