@@ -35,5 +35,5 @@ export {
 export { WeatherGPUEngine } from "./WeatherGPUEngine";
 
 // Hooks
-export { useEventsTabVisibility } from "./hooks/useEventsTabVisibility";
+export { useEventsTabVisibility } from "./useEventsTabVisibility";
 export { useWeatherRefresh } from "./hooks/useWeatherRefresh";

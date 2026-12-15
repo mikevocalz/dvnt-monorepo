@@ -16,7 +16,7 @@ import { projectVisiblePosts } from "../_shared/post-access.ts";
  * inherently private: callers without a valid session get 401.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, CORS_HEADERS } from "../_shared/verify-session.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";

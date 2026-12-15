@@ -16,7 +16,7 @@ import {
   classifyReconciledFailure,
 } from "../_shared/checkout-failure.ts";
 import { withHeartbeat, tryClaimJob, releaseJob } from "../_shared/heartbeat.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { handleCartPaymentIntentSucceeded } from "../_shared/cart-issuance.ts";
 import { issueTicketsForCheckoutSession } from "../_shared/session-issuance.ts";

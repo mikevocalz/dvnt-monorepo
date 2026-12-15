@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { Elements } from '@stripe/react-stripe-js';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 
@@ -37,8 +37,13 @@ export function StripeProvider({
     () => (publishableKey ? loadStripe(publishableKey) : Promise.resolve(null)),
     [publishableKey],
   );
+  // getStripe is only called from event handlers, after commit, so writing the
+  // ref in a layout effect keeps it current while the context value (and every
+  // consumer) stays stable across key changes.
   const latestPromiseRef = useRef(localPromise);
-  latestPromiseRef.current = localPromise;
+  useLayoutEffect(() => {
+    latestPromiseRef.current = localPromise;
+  }, [localPromise]);
 
   const value = useMemo<StripeContextValue>(
     () => ({

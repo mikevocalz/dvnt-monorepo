@@ -5,7 +5,7 @@
 // `enforce = true`, that fallback would admit every unverified account. These
 // cases pin the direction so the lenient version cannot come back unnoticed.
 
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { resolveVerifiedAdmission } from "./verified-admission.ts";
 
 type Result = { data?: unknown; error?: { message: string; code?: string } | null };

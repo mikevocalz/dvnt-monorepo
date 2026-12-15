@@ -32,6 +32,7 @@ import {
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { hostPayoutsApi } from "@dvnt/app/lib/api/payments";
+import { ORGANIZER_PAYOUT_GUIDANCE } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import {
   PAYOUT_STATUS_CONFIG,
   type PayoutRecord,
@@ -58,6 +59,8 @@ function PayoutCard({ payout }: { payout: PayoutRecord }) {
   const statusConfig =
     PAYOUT_STATUS_CONFIG[payout.status] || PAYOUT_STATUS_CONFIG.pending;
 
+  const recordedDate = formatDate(payout.createdAt);
+
   return (
     <div className="rounded-2xl border border-white/10 bg-white/4 p-4">
       {/* Title + status */}
@@ -66,10 +69,12 @@ function PayoutCard({ payout }: { payout: PayoutRecord }) {
           <p className="truncate text-[15px] font-semibold text-white">
             {payout.eventTitle}
           </p>
-          <span className="mt-1 flex items-center gap-2 text-xs text-white/60">
-            <Calendar size={12} color="#666" />
-            Released {formatDate(payout.releaseAt)}
-          </span>
+          {recordedDate ? (
+            <span className="mt-1 flex items-center gap-2 text-xs text-white/60">
+              <Calendar size={12} color="#666" />
+              Recorded {recordedDate}
+            </span>
+          ) : null}
         </div>
         <span
           style={{ backgroundColor: statusConfig.bg, color: statusConfig.text }}
@@ -299,6 +304,7 @@ export function HostPayoutsScreen() {
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 py-4">
+        <p className="mb-4 text-sm text-white/60">{ORGANIZER_PAYOUT_GUIDANCE}</p>
         {/* Recovery + instant surfaces sit above the history list */}
         {!showInitialLoading ? (
           <>
@@ -329,7 +335,7 @@ export function HostPayoutsScreen() {
               No payouts yet
             </p>
             <p className="mt-1 text-sm text-white/60">
-              Payouts are released after your events end
+              Recorded payouts will appear here.
             </p>
           </div>
         ) : (

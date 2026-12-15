@@ -22,9 +22,9 @@ const ago = (ms) => new Date(Date.now() - ms).toISOString();
 // lock; its cases run against real migrations in
 // scripts/test-sneaky-lynk-event-seats.cjs. Here `claim` scripts its answer and
 // `claimReason` the cancel_reason it writes.
-function harness(actor, membership, status = 'published', { event = {}, lifecycle = null, headers = {}, body = { eventId: 42 }, sessions = [], claimError = false, claim = 'not_no_show', claimReason = null } = {}) {
+function harness(actor, membership, status = 'published', { event = {}, lifecycle = null, headers = {}, body = { eventId: 42 }, sessions = [], claimError = false, claim = 'not_no_show', claimReason = null, guestEmail = null } = {}) {
   let handler;
-  const calls = [], refunds = [], claims = [];
+  const calls = [], refunds = [], claims = [], emails = [];
   const row = { ...event };
   const db = { rpc: async (name, params) => {
     claims.push([name, params.p_event_id]);
@@ -43,7 +43,7 @@ function harness(actor, membership, status = 'published', { event = {}, lifecycl
         if (table === 'event_lynk_lifecycle') data = lifecycle;
         if (table === 'event_co_organizers') data = membership && call.filters.every(([key, value]) =>
           Array.isArray(value) ? value.includes(membership[key]) : membership[key] === value) ? membership : null;
-        if (table === 'orders') data = [{ id: 'order-fixture', status: 'paid', stripe_payment_intent_id: 'pi_fixture', total_cents: 1000 }];
+        if (table === 'orders') data = [{ id: 'order-fixture', status: 'paid', stripe_payment_intent_id: 'pi_fixture', total_cents: 1000, guest_email: guestEmail }];
         return Promise.resolve({ data, error: null }).then(resolve);
       },
     };
@@ -59,11 +59,11 @@ function harness(actor, membership, status = 'published', { event = {}, lifecycl
     Deno: { env: { get: () => 'fixture' }, serve: fn => { handler = fn; } },
     require: name => name.includes('supabase-js') ? { createClient: () => db }
       : name.includes('rate-limit') ? { checkRateLimit: () => ({ allowed: true }) }
-      : name.includes('send-resend') ? { broadcast: () => ({}), sendResendEmail: async () => {} }
+      : name.includes('send-resend') ? { broadcast: (content) => content, sendResendEmail: async (mail) => { emails.push(mail); } }
       : name.includes('event-lynk-no-show') ? loadShared(name)
       : { verifySession: async () => { sessions.push(1); return actor; }, corsHeaders: () => ({}), optionsResponse: () => new Response(null, { status: 204 }) },
   });
-  return { calls, refunds, sessions, claims, run: () => handler(new Request('https://fixture.invalid', {
+  return { calls, refunds, sessions, claims, emails, run: () => handler(new Request('https://fixture.invalid', {
     method: 'POST', headers, body: JSON.stringify(body),
   })) };
 }
@@ -161,4 +161,28 @@ test('the sweep path needs the exact cron secret and the no-show marker', async 
   const user = harness('staff', null, 'published', { body: sweep.body, event: lynkEvent() });
   assert.equal((await user.run()).status, 403, 'a signed-in user cannot claim the system path');
   assert.equal(user.refunds.length, 0);
+});
+
+test('the refund email names the no-show rule that applied', async () => {
+  const cases = [
+    [NO_SHOW, 'Fixture was cancelled because the host didn’t start it within 15 minutes of its start time.'],
+    [SHORT, 'Fixture was cancelled because the host ended it within 10 minutes of going live and didn’t restart it.'],
+  ];
+  for (const [reason, line] of cases) {
+    const h = harness(null, null, 'published', { ...sweep, event: lynkEvent(), claim: 'cancelled', claimReason: reason, guestEmail: 'guest@fixture.invalid' });
+    const body = await (await h.run()).json();
+    assert.equal(body.ok, true, JSON.stringify(body));
+    assert.equal(h.emails.length, 1);
+    assert.equal(h.emails[0].to, 'guest@fixture.invalid');
+    const [first, ...rest] = h.emails[0].message.split('\n\n');
+    assert.equal(first, line);
+    assert.match(rest.join(' '), /refunded in full/);
+  }
+});
+
+test('a host cancellation email keeps the host’s own reason', async () => {
+  const h = harness('owner', null, 'published', { body: { eventId: 42, reason: 'Venue flooded' }, guestEmail: 'guest@fixture.invalid' });
+  await h.run();
+  assert.equal(h.emails.length, 1);
+  assert.match(h.emails[0].message, /^Fixture has been cancelled by the host\.\n\nReason: Venue flooded/);
 });

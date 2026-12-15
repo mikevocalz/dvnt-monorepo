@@ -21,7 +21,7 @@ import { watchNotificationFields } from "../_shared/watch-notification.ts";
  * host can't accidentally page everyone five times.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,

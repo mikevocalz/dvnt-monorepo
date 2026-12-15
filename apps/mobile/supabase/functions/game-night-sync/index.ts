@@ -12,7 +12,7 @@
  * is ignored. The service role is the sole writer.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import * as Y from "https://esm.sh/yjs@13.6.27";
 import {
   corsHeaders,
