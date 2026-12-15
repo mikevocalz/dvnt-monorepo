@@ -126,6 +126,9 @@ async function checkTransitionStackIsRouterStack() {
 // The Expo Router files under apps/mobile must hand the router the shared
 // layouts checked above. Bundle each route file with its shared layout swapped
 // for a sentinel and compare the default export the router would mount.
+// Neither shared layout has named exports today. If one gains
+// unstable_settings or ErrorBoundary, packages/app/features/routes/
+// mobile-route-shims.test.ts fails until the route forwards it.
 async function checkMobileRoutesUseSharedLayouts() {
   for (const suffix of ['_layout', 'sneaky-lynk/_layout']) {
     const shared = '@dvnt/app/features/routes/screens/(protected)/' + suffix;
@@ -138,12 +141,11 @@ async function checkMobileRoutesUseSharedLayouts() {
       } }],
     });
     const layout = function SharedLayout() { return null; };
-    globalThis.__sharedLayout = { __esModule: true, default: layout, unstable_settings: { initialRouteName: suffix } };
+    globalThis.__sharedLayout = { __esModule: true, default: layout };
     const loaded = { exports: {} };
     new Function('require', 'module', 'exports', bundle.outputFiles[0].text)((name) => { throw Error('Unexpected runtime import ' + name); }, loaded, loaded.exports);
     delete globalThis.__sharedLayout;
     assert.equal(loaded.exports.default, layout, suffix + ': the mobile route mounts the shared layout');
-    assert.deepEqual(loaded.exports.unstable_settings, { initialRouteName: suffix }, suffix + ': route settings come from the shared layout');
   }
   console.log('PASS apps/mobile (protected) and sneaky-lynk routes export the shared layouts (bundled, sentinel identity).');
 }

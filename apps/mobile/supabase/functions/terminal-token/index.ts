@@ -15,7 +15,7 @@
  *  - No location mapping → 409 with an actionable error, not a fallback
  *    that silently collects unscoped.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { canSellAtDoor } from "../_shared/door-sale.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";

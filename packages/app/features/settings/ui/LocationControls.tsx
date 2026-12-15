@@ -1,4 +1,4 @@
-import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/ui/map-sharing-prompt";
+import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/map-sharing-prompt";
 import { useEffect, useState } from "react";
 import { View, Text, Pressable, Switch } from "react-native";
 import { useLocationSettings, useMapSharingConsent } from "@dvnt/app/lib/hooks/use-member-map";

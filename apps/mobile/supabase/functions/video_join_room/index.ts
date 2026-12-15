@@ -3,7 +3,7 @@
  * Joins a user to a video room and mints a Fishjam token
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { provisionCallMedia } from "../_shared/call-media.ts";
 import { eventRoomDeadline, resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";

@@ -40,6 +40,7 @@ import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import {
   lynkDurationLabel,
   lynkPeopleLabel,
@@ -61,7 +62,8 @@ function BillingScreenContent({
   const showToast = useUIStore((s) => s.showToast);
 
   const { entitlements, records, isLoading, isError, refetch: loadSubscription } = useEntitlements();
-  const { subscription, planInfo, isActive, isFree, canManageStripe, store } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { subscription, planInfo, isActive, isFree, canManageStripe, store } = billingSummary(records);
   const billingUi = sneakyLynkBillingStore.useCreate();
   const isPortalLoading = useStore(billingUi, (s) => s.isPortalLoading);
   const showUpgradeModal = useStore(billingUi, (s) => s.showUpgradeModal);
@@ -214,12 +216,14 @@ function BillingScreenContent({
             </View>
 
             <View className="flex-row flex-wrap gap-3" accessibilityRole="list">
-              <View className="flex-row items-center gap-1">
-                <Check size={13} color="#22c55e" />
-                <Text className="text-xs text-muted-foreground">
-                  {lynkPeopleLabel(entitlements.maxParticipants)}
-                </Text>
-              </View>
+              {seatCap !== undefined ? (
+                <View className="flex-row items-center gap-1">
+                  <Check size={13} color="#22c55e" />
+                  <Text className="text-xs text-muted-foreground">
+                    {lynkPeopleLabel(seatCap)}
+                  </Text>
+                </View>
+              ) : null}
               <View className="flex-row items-center gap-1">
                 <Check size={13} color="#22c55e" />
                 <Text className="text-xs text-muted-foreground">

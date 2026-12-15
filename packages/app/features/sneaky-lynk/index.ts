@@ -55,6 +55,10 @@ export {
   normalizeSneakyAnonLabel,
 } from "./ui/user-labels";
 
+// Platform-forked (.tsx native, .web.tsx web); the extensionless path lets each
+// bundler pick its own leg.
+export { PendingCohostInvites } from "./ui/PendingCohostInvites";
+
 export { resolveCreatedRoomId, roomInviteeIds } from "./create-room-policy";
 export { useLynkInviteSearch } from "./hooks/useLynkInviteSearch";
 export { useLynkDiscovery } from "./hooks/useLynkDiscovery";

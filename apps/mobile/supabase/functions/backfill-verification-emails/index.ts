@@ -27,7 +27,7 @@
  *   - one recipient's failure records last_error and the run continues.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { MAX_ATTEMPTS, transition } from "../_shared/brand-outbox.ts";
 import {
   batchDelayMs,

@@ -14,7 +14,7 @@
  * anonymous callers still get the event list — just with no viewer RSVP state.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   type AttendeeVisibilityEvent,
   attendeeVisibleEventIds,
