@@ -18,7 +18,7 @@ on:
       - "packages/app/features/events/ui/share-event-to-story.web.tsx"
       - "packages/app/features/events/ui/event-menu-item.web.tsx"
       - "packages/app/features/events/ui/event-action-sheet.tsx"
-      - "packages/app/features/routes/screens/(protected)/events/[[]id]/index.tsx"
+      - 'packages/app/features/routes/screens/(protected)/events/\[id\]/index.tsx'
       - "packages/app/lib/theme/tokens.ts"
       - "packages/app/features/home/screen.web.tsx"
       - "packages/app/features/messages/chat.web.tsx"

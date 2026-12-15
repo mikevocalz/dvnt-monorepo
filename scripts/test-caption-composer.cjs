@@ -49,6 +49,7 @@ import {useCreatePostStore} from '@dvnt/app/lib/stores/create-post-store';
 import {DEFAULT_TEXT_POST_THEME,TEXT_POST_THEMES} from '@dvnt/app/lib/posts/text-post';
 import {useEditPostStore} from './packages/app/features/post/edit-post-store';
 import {state} from 'caption-fixture';
+import {POST_LINK_ERROR} from '@dvnt/app/lib/posts/post-link';
 import {clearUserDataFromStorage,registerUserDataReset} from '@dvnt/app/lib/utils/storage';
 window.IS_REACT_ACT_ENVIRONMENT=true;
 const check=(value,message)=>{if(!value)throw new Error(message)};
@@ -108,6 +109,27 @@ window.runCaptionScenarios=async()=>{
   check(store.getState().caption===caption,'pasted caption reaches real draft store intact');
   check(document.body.textContent.includes('2200/2200'),'prose-only counter at boundary');
   check(!button('Share').disabled,'valid caption plus hashtags can share');
+  // A half-typed link blocks Share before the field has shown its error.
+  // Share stays operable, explains itself on press and never publishes.
+  await flush(()=>store.getState().setLinkUrl('example.com'));
+  const linkInput=document.querySelector('input[type="url"]');
+  const linkAlert=()=>Array.from(document.querySelectorAll('[role="alert"]')).find(node=>node.textContent===POST_LINK_ERROR);
+  check(!linkAlert(),'no link error before the field is left or Share is pressed');
+  check(!button('Share').disabled&&button('Share').getAttribute('aria-disabled')==='true','an invalid link leaves Share focusable but marked unavailable');
+  check(!button('Share').hasAttribute('aria-describedby'),'Share points at no message while none is shown');
+  await flush(()=>button('Share').click());
+  check(state.published.length===0&&state.uploads.length===0,'pressing Share with an invalid link does not publish');
+  check(!!linkAlert(),'pressing Share shows the link error');
+  check(document.activeElement===linkInput,'pressing Share moves focus to the link field');
+  check(button('Share').getAttribute('aria-describedby')===linkAlert().id,'Share is described by the link error');
+  check(linkInput.getAttribute('aria-describedby')===linkAlert().id,'the link field is described by the same error');
+  await flush(()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(linkInput,'https://example.com/a');linkInput.dispatchEvent(new Event('input',{bubbles:true}))});
+  check(!linkAlert()&&!button('Share').hasAttribute('aria-disabled')&&!button('Share').hasAttribute('aria-describedby'),'a valid link clears the error and restores Share');
+  await flush(()=>store.getState().setLinkUrl(''));
+  await flush(()=>{store.getState().setLinkUrl('example.com');store.getState().setCaption('x'.repeat(2201))});
+  check(button('Share').getAttribute('aria-disabled')==='true','an invalid link keeps Share explainable alongside other draft errors');
+  await flush(()=>store.getState().setLinkUrl(''));
+  await setInput(caption);
   await setInput('x'+caption);
   check(button('Share').disabled,'overlong prose disables Share');
   check(!!document.querySelector('[role="alert"]'),'overlong caption shows explanation');
