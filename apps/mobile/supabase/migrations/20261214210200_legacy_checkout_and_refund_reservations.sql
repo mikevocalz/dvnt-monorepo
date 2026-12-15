@@ -11,7 +11,8 @@
 -- the Stripe idempotency window reconciles against the saved refund instead
 -- of creating another one.
 --
--- Service role only. Clients cannot read, write or execute any of it.
+-- RPC only: the tables are closed to every role, service_role included, and
+-- the service role reaches them through the four functions below.
 BEGIN;
 SET LOCAL lock_timeout='5s';
 
@@ -24,7 +25,7 @@ CREATE TABLE public.legacy_checkout_attempts (
   completed_at timestamptz
 );
 ALTER TABLE public.legacy_checkout_attempts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.legacy_checkout_attempts FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.legacy_checkout_attempts FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.claim_legacy_checkout_attempt(p_stripe_key text, p_rail text, p_lease_seconds integer DEFAULT 90)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -74,7 +75,7 @@ CREATE TABLE public.legacy_ticket_refunds (
   recorded_at timestamptz
 );
 ALTER TABLE public.legacy_ticket_refunds ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.legacy_ticket_refunds FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.legacy_ticket_refunds FROM PUBLIC, anon, authenticated, service_role;
 
 -- Returns the reservation that owns this ticket's refund. The caller sends
 -- the saved request_key, never its own, so every retry reuses the first key.

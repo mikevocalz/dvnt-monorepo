@@ -105,6 +105,16 @@ test('a legacy checkout attempt is claimed once, refused while leased, and keeps
   await assert.rejects(one(db,"select public.claim_legacy_checkout_attempt($1,'ticket-checkout') v",[KEY]),/rail mismatch/);
  }finally{await db.close();}
 });
+test('the reservation tables are closed to every role, service_role included; RPCs are service_role only',async()=>{
+ const db=await productionPath();try{
+  for(const role of ['anon','authenticated','service_role'])for(const t of ['legacy_checkout_attempts','legacy_ticket_refunds'])
+   assert.equal(await one(db,`select has_table_privilege($1,'public.${t}','SELECT,INSERT,UPDATE,DELETE') v`,[role]),false,role+' '+t);
+  for(const f of ['claim_legacy_checkout_attempt(text,text,integer)','complete_legacy_checkout_attempt(text,text)','begin_legacy_ticket_refund(text,text,integer,text,text)','record_legacy_ticket_refund(text,text)']){
+   assert.equal(await one(db,`select has_function_privilege('service_role','public.${f}','EXECUTE') v`),true,f);
+   for(const role of ['anon','authenticated'])assert.equal(await one(db,`select has_function_privilege($1,'public.${f}','EXECUTE') v`,[role]),false,role+' '+f);
+  }
+ }finally{await db.close();}
+});
 test('a ticket refund reservation keeps the first request key and its recorded refund',async()=>{
  const db=await productionPath();try{
   const begin=key=>one(db,"select public.begin_legacy_ticket_refund('ticket-1','pi_fixture',2500,'buyer',$1) v",[key]);

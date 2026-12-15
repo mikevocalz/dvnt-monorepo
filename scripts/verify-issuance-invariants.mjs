@@ -84,6 +84,8 @@ const RPC_ONLY_TABLES = new Map([
   ["event_staff_email_outbox", "20261124221500_web_staff_email_invite_foundation.sql"],
   ["event_staff_email_rate_budget", "20261124221600_web_staff_email_route_policy.sql"],
   ["web_member_purchase_receipt_intents", "20261125103000_web_member_purchase_receipts.sql"],
+  ["legacy_checkout_attempts", "20261214210200_legacy_checkout_and_refund_reservations.sql"],
+  ["legacy_ticket_refunds", "20261214210200_legacy_checkout_and_refund_reservations.sql"],
 ]);
 
 const RPC_RLS = /\balter\s+table\s+public\.TABLE\s+enable\s+row\s+level\s+security\s*;/i;
