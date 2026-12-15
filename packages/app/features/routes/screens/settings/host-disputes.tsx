@@ -1,90 +1,43 @@
 /**
- * Host Disputes & Chargebacks Screen
+ * Host Disputes Screen (native)
  *
- * Lists disputes/chargebacks with status, amounts, deadlines.
- * Shows action-required badges and evidence submission deadlines.
+ * The organizer's dispute queue: cases needing a response first, earliest
+ * deadline first, with verified amount, deadline (with time zone) and what to
+ * gather. A failed load is an error with retry, and an incomplete list is
+ * never shown as "no disputes". Presentation rules are shared with web
+ * (`lib/payments/organizer-disputes`); loaded data lives in the Zustand
+ * `useHostDisputesUIStore`, keyed by the signed-in viewer.
  */
 
-import { useEffect, useCallback, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { View, Text, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
 import { useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import {
-  AlertTriangle,
-  Clock,
-  ShieldAlert,
-  CheckCircle,
-  XCircle,
-} from "lucide-react-native";
+import { AlertTriangle, Clock, ShieldAlert } from "lucide-react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
+import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
-const DISPUTE_STATUS_CONFIG: Record<
-  string,
-  { bg: string; text: string; label: string }
-> = {
-  needs_response: {
-    bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
-    label: "Needs Response",
-  },
-  warning_needs_response: {
-    bg: "rgba(249, 115, 22, 0.15)",
-    text: "#F97316",
-    label: "Warning",
-  },
-  under_review: {
-    bg: "rgba(59, 130, 246, 0.15)",
-    text: "#3B82F6",
-    label: "Under Review",
-  },
-  warning_under_review: {
-    bg: "rgba(59, 130, 246, 0.15)",
-    text: "#3B82F6",
-    label: "Under Review",
-  },
-  won: {
-    bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
-    label: "Won",
-  },
-  lost: {
-    bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
-    label: "Lost",
-  },
-  charge_refunded: {
-    bg: "rgba(168, 85, 247, 0.15)",
-    text: "#A855F7",
-    label: "Refunded",
-  },
-  warning_closed: {
-    bg: "rgba(107, 114, 128, 0.15)",
-    text: "#6B7280",
-    label: "Closed",
-  },
-};
+import {
+  DISPUTE_COPY,
+  DISPUTE_TONE_COLORS,
+  actionSummary,
+  disputeEvidenceChecklist,
+  disputeListState,
+  disputeReasonLabel,
+  disputeStatusView,
+  formatDisputeAmount,
+  formatDisputeDate,
+  formatResponseDeadline,
+  needsResponse,
+} from "@dvnt/app/lib/payments/organizer-disputes";
+import { useHostDisputesUIStore } from "@dvnt/app/features/settings/host-disputes-ui-store";
 
 export default function HostDisputesScreen() {
-  const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
@@ -106,63 +59,111 @@ export default function HostDisputesScreen() {
     });
   }, [navigation]);
 
-  const {
-    hostDisputes,
-    hostDisputesLoading,
-    setHostDisputes,
-    setHostDisputesLoading,
-  } = usePaymentsStore();
-
-  const loadDisputes = useCallback(async () => {
-    setHostDisputesLoading(true);
-    try {
-      const result = await hostDisputesApi.list();
-      setHostDisputes(result.data);
-    } catch (err) {
-      console.error("[HostDisputes] load error:", err);
-    } finally {
-      setHostDisputesLoading(false);
-    }
-  }, [setHostDisputes, setHostDisputesLoading]);
+  const viewer = useAuthStore((s) => (s.user?.id ? String(s.user.id) : null));
+  const ownerId = useHostDisputesUIStore((s) => s.ownerId);
+  const result = useHostDisputesUIStore((s) => s.result);
+  const failed = useHostDisputesUIStore((s) => s.failed);
+  const reloadToken = useHostDisputesUIStore((s) => s.reloadToken);
+  const selectedId = useHostDisputesUIStore((s) => s.selectedId);
+  const begin = useHostDisputesUIStore((s) => s.begin);
+  const resolve = useHostDisputesUIStore((s) => s.resolve);
+  const fail = useHostDisputesUIStore((s) => s.fail);
+  const retry = useHostDisputesUIStore((s) => s.retry);
+  const open = useHostDisputesUIStore((s) => s.open);
+  const close = useHostDisputesUIStore((s) => s.close);
+  const hostDisputesLoading = usePaymentsStore((s) => s.hostDisputesLoading);
+  const setHostDisputes = usePaymentsStore((s) => s.setHostDisputes);
+  const setHostDisputesLoading = usePaymentsStore((s) => s.setHostDisputesLoading);
 
   useEffect(() => {
-    loadDisputes();
-  }, [loadDisputes]);
+    if (!viewer) return;
+    let current = true;
+    begin(viewer);
+    setHostDisputesLoading(true);
+    hostDisputesApi
+      .list(undefined, { strict: true })
+      .then((data) => {
+        if (!current) return;
+        resolve(viewer, data);
+        setHostDisputes(data.data);
+      })
+      .catch((err) => {
+        console.error("[HostDisputes] load error:", err);
+        if (current) fail(viewer);
+      })
+      .finally(() => { if (current) setHostDisputesLoading(false); });
+    return () => {
+      current = false;
+      setHostDisputesLoading(false);
+      close();
+    };
+  }, [viewer, reloadToken, begin, resolve, fail, close, setHostDisputes, setHostDisputesLoading]);
+
+  const state = useMemo(
+    () => disputeListState({
+      result: viewer && ownerId === viewer ? result : null,
+      failed: !!viewer && ownerId === viewer && failed,
+    }),
+    [viewer, ownerId, result, failed],
+  );
+
+  const banner = state.kind === "error" ? DISPUTE_COPY.loadFailed
+    : (state.kind === "list" && state.incomplete) || (state.kind === "empty" && !state.verified) ? DISPUTE_COPY.incomplete
+    : null;
+
+  const header = (
+    <View className="px-4 pt-2">
+      {state.kind === "list" ? (
+        <Text className="text-sm text-muted-foreground mb-3">{actionSummary(state.actionCount)}</Text>
+      ) : null}
+      {banner ? (
+        <View
+          accessibilityRole={state.kind === "error" ? "alert" : undefined}
+          className="mb-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-4 py-3"
+        >
+          <Text className="text-sm text-foreground">{banner}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} className="mt-2 min-h-11 justify-center self-start">
+            <Text className="text-sm font-sans-semibold text-primary">Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View className="flex-1 bg-background">
-      {hostDisputesLoading && hostDisputes.length === 0 && (
-        <PaymentsListSkeleton rows={4} />
-      )}
+      {state.kind === "loading" && <PaymentsListSkeleton rows={4} />}
 
-      {!hostDisputesLoading && hostDisputes.length === 0 && (
-        <Animated.View
-          entering={FadeIn.duration(400)}
-          className="flex-1 items-center justify-center px-8"
-        >
-          <ShieldAlert size={56} color="rgba(255,255,255,0.1)" />
-          <Text className="text-lg font-sans-semibold text-foreground mt-4">
-            No disputes
+      {(state.kind === "error" || state.kind === "empty") && header}
+
+      {state.kind === "empty" && (
+        <Animated.View entering={FadeIn.duration(400)} className="flex-1 items-center justify-center px-8">
+          <ShieldAlert size={56} color="rgba(255,255,255,0.25)" />
+          <Text accessibilityRole="header" className="text-lg font-sans-semibold text-foreground mt-4">
+            {state.verified ? DISPUTE_COPY.emptyVerifiedTitle : DISPUTE_COPY.emptyUnverifiedTitle}
           </Text>
           <Text className="text-sm text-muted-foreground text-center mt-1">
-            Great news! You have no disputes or chargebacks.
+            {state.verified ? DISPUTE_COPY.emptyVerifiedBody : DISPUTE_COPY.emptyUnverifiedBody}
           </Text>
         </Animated.View>
       )}
 
-      {hostDisputes.length > 0 && (
+      {state.kind === "list" && (
         <LegendList
-          data={hostDisputes}
+          data={state.disputes}
           keyExtractor={(item: Dispute) => item.id}
+          ListHeaderComponent={header}
           renderItem={({ item, index }: { item: Dispute; index: number }) => (
-            <DisputeCard dispute={item} index={index} />
+            <DisputeCard
+              dispute={item}
+              index={index}
+              expanded={selectedId === item.id}
+              onPress={() => (selectedId === item.id ? close() : open(item.id))}
+            />
           )}
-          estimatedItemSize={110}
-          contentContainerStyle={{
-            paddingTop: 8,
-            paddingBottom: insets.bottom + 20,
-          }}
-          onRefresh={loadDisputes}
+          estimatedItemSize={130}
+          contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 20 }}
+          onRefresh={retry}
           refreshing={hostDisputesLoading}
         />
       )}
@@ -170,66 +171,79 @@ export default function HostDisputesScreen() {
   );
 }
 
-function DisputeCard({ dispute, index }: { dispute: Dispute; index: number }) {
-  const statusConfig =
-    DISPUTE_STATUS_CONFIG[dispute.status] || DISPUTE_STATUS_CONFIG.under_review;
+function DisputeCard({
+  dispute,
+  index,
+  expanded,
+  onPress,
+}: {
+  dispute: Dispute;
+  index: number;
+  expanded: boolean;
+  onPress: () => void;
+}) {
+  const status = disputeStatusView(dispute);
+  const colors = DISPUTE_TONE_COLORS[status.tone];
+  const amount = formatDisputeAmount(dispute);
+  const deadline = formatResponseDeadline(dispute.evidenceDueBy);
+  const opened = formatDisputeDate(dispute.createdAt);
+  const subject = dispute.eventTitle || (dispute.orderId ? `Order ${dispute.orderId}` : "Charge on your Stripe account");
+  const act = needsResponse(dispute);
 
   return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 50)
-        .duration(300)
-        .springify()
-        .damping(18)}
-    >
-      <View className="mx-4 mb-3 bg-card rounded-2xl border border-border p-4">
+    <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 50).duration(300).springify().damping(18)}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${amount}, ${subject}, ${status.label}${act ? `, respond by ${deadline ?? "the deadline in Stripe"}` : ""}`}
+        accessibilityHint={expanded ? "Hides what to gather" : "Shows the reason and what to gather"}
+        onPress={onPress}
+        className="mx-4 mb-3 bg-card rounded-2xl border border-border p-4 active:opacity-80"
+      >
         <View className="flex-row items-start justify-between mb-2">
           <View className="flex-1 mr-3">
-            <Text className="text-[15px] font-sans-semibold text-foreground">
-              {formatCents(dispute.amountCents)} dispute
-            </Text>
-            <Text className="text-xs text-muted-foreground mt-0.5">
-              {dispute.reason}
-            </Text>
+            <Text className="text-[15px] font-sans-semibold text-foreground">{amount}</Text>
+            <Text className="text-xs text-muted-foreground mt-0.5" numberOfLines={1}>{subject}</Text>
           </View>
-          <View
-            className="rounded-full px-2.5 py-1"
-            style={{ backgroundColor: statusConfig.bg }}
-          >
-            <Text
-              className="text-[10px] font-sans-bold"
-              style={{ color: statusConfig.text }}
-            >
-              {statusConfig.label}
-            </Text>
+          <View className="rounded-md px-2 py-1" style={{ backgroundColor: colors.bg }}>
+            <Text className="text-xs font-sans-semibold" style={{ color: colors.text }}>{status.label}</Text>
           </View>
         </View>
 
-        {dispute.actionRequired && (
+        {act && (
           <View className="flex-row items-center gap-2 bg-destructive/10 rounded-xl p-3 mt-1">
-            <AlertTriangle size={14} color="#EF4444" />
-            <Text className="text-xs text-destructive font-sans-semibold flex-1">
-              {dispute.actionDescription || "Response required"}
+            <AlertTriangle size={14} color="#F87171" />
+            <Text className="text-xs font-sans-semibold flex-1" style={{ color: "#FCA5A5" }}>
+              {deadline ? `Respond by ${deadline}` : DISPUTE_COPY.noDeadline}
             </Text>
-            {dispute.evidenceDueBy && (
-              <Text className="text-[10px] text-destructive">
-                Due {formatDate(dispute.evidenceDueBy)}
-              </Text>
-            )}
+          </View>
+        )}
+
+        {expanded && (
+          <View className="mt-3 gap-2">
+            <Text className="text-sm text-foreground">{disputeReasonLabel(dispute)}</Text>
+            {dispute.providerVerified !== true ? (
+              <Text className="text-sm text-muted-foreground">{DISPUTE_COPY.unverifiedDetail}</Text>
+            ) : null}
+            {act ? (
+              <>
+                <Text className="text-sm font-sans-semibold text-foreground">What to gather</Text>
+                {disputeEvidenceChecklist(dispute).map((line) => (
+                  <Text key={line} className="text-sm text-muted-foreground">{`• ${line}`}</Text>
+                ))}
+                <Text className="text-sm text-muted-foreground">{DISPUTE_COPY.submitInStripe}</Text>
+              </>
+            ) : null}
           </View>
         )}
 
         <View className="flex-row items-center gap-3 mt-2 pt-2 border-t border-border">
-          <Clock size={12} color="#666" />
+          <Clock size={12} color="#9CA3AF" />
           <Text className="text-xs text-muted-foreground">
-            Opened {formatDate(dispute.createdAt)}
+            {opened ? `Opened ${opened}` : "Opened date unavailable"}
           </Text>
-          {dispute.resolvedAt && (
-            <Text className="text-xs text-muted-foreground">
-              • Resolved {formatDate(dispute.resolvedAt)}
-            </Text>
-          )}
         </View>
-      </View>
+      </Pressable>
     </Animated.View>
   );
 }

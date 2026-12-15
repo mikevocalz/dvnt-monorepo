@@ -21,7 +21,7 @@
  * content max-w-2xl. No list of N items here, so no TanStack Virtual needed.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
   X,
@@ -40,9 +40,10 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
-import type { ConnectAccount, PayoutSummary } from "@dvnt/app/lib/types/payments";
 import { hostPayoutsApi, connectApi } from "@dvnt/app/lib/api/payments";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { balanceNeedsRecheck, financeOverviewRows } from "@dvnt/app/lib/payments/organizer-finance";
+import { useHostFinanceUIStore } from "./host-finance-ui-store";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -90,65 +91,52 @@ function NavRow({
   );
 }
 
-type FinanceSnapshot = { account: ConnectAccount; payoutSummary: PayoutSummary | null };
-
-function money(value: number, verified: boolean) {
-  return verified && Number.isSafeInteger(value)
-    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100)
-    : "Not available";
-}
-
-function releaseDate(value?: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "numeric", timeZoneName: "short" }).format(date)
-    : null;
-}
-
 export function HostPaymentsScreen() {
   const viewer = useAuthStore((s) => s.authStatus === "authenticated" ? s.user?.id : null);
   const authStatus = useAuthStore((s) => s.authStatus);
   if (!viewer) return <main className="p-6 text-sm text-white/80">{authStatus === "loading"
     ? "Loading Finance…" : "Sign in to view your business payouts."}</main>;
-  // Mount a new workspace on account change so no prior owner's financial data can flash.
-  return <FinanceWorkspace key={viewer} />;
+  // Data is keyed by viewer in the store so no prior owner's balances can flash.
+  return <FinanceWorkspace viewer={String(viewer)} />;
 }
 
-function FinanceWorkspace() {
+function FinanceWorkspace({ viewer }: { viewer: string }) {
   const router = useRouter();
-  const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null);
-  const [isLoading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [reload, setReload] = useState(0);
+  const ownerId = useHostFinanceUIStore(s => s.ownerId);
+  const storedSnapshot = useHostFinanceUIStore(s => s.snapshot);
+  const isLoading = useHostFinanceUIStore(s => s.loading);
+  const loadError = useHostFinanceUIStore(s => s.loadError);
+  const reloadToken = useHostFinanceUIStore(s => s.reloadToken);
+  const onboardingError = useHostFinanceUIStore(s => s.onboardingError);
+  const begin = useHostFinanceUIStore(s => s.begin);
+  const resolve = useHostFinanceUIStore(s => s.resolve);
+  const fail = useHostFinanceUIStore(s => s.fail);
+  const retry = useHostFinanceUIStore(s => s.retry);
+  const setOnboardingError = useHostFinanceUIStore(s => s.setOnboardingError);
   const onboardingLoading = usePaymentsStore(s => s.onboardingLoading);
   const setOnboardingLoading = usePaymentsStore(s => s.setOnboardingLoading);
-  const [onboardingError, setOnboardingError] = useState(false);
   const alive = useRef(false);
+  const snapshot = ownerId === viewer ? storedSnapshot : null;
 
   useEffect(() => {
     alive.current = true;
     let current = true;
+    begin(viewer);
     (async () => {
-      setLoading(true);
-      setLoadError(false);
       try {
         const account = await connectApi.getStatus({ strict: true });
+        // A summary failure leaves the account usable; the overview then
+        // shows "Not available" instead of $0.00.
         const payoutSummary = account.status === "active"
           ? await hostPayoutsApi.getSummary({ strict: true }).catch(() => null)
           : null;
-        if (current) setSnapshot({ account, payoutSummary });
+        if (current) resolve(viewer, { account, payoutSummary });
       } catch {
-        if (current) {
-          setSnapshot(null);
-          setLoadError(true);
-        }
-      } finally {
-        if (current) setLoading(false);
+        if (current) fail(viewer);
       }
     })();
     return () => { current = false; alive.current = false; };
-  }, [reload]);
+  }, [viewer, reloadToken, begin, resolve, fail]);
 
   async function startOnboarding() {
     setOnboardingLoading(true);
@@ -167,7 +155,7 @@ function FinanceWorkspace() {
 
   const connectAccount = snapshot?.account;
   const payoutSummary = snapshot?.payoutSummary;
-  const displayRelease = releaseDate(payoutSummary?.nextReleaseAt);
+  const overview = financeOverviewRows(payoutSummary);
   const accountStatus = connectAccount?.status ?? "not_started";
   const isActive = accountStatus === "active";
   const isRestricted = accountStatus === "restricted";
@@ -195,9 +183,9 @@ function FinanceWorkspace() {
       {loadError ? (
         <main className="mx-auto w-full max-w-2xl px-4 py-10">
           <p role="alert" className="text-sm text-white/80">Couldn’t check your Stripe account. Try again before changing your setup.</p>
-          <button type="button" onClick={() => { setLoading(true); setLoadError(false); setReload(n => n + 1); }} className="mt-4 min-h-11 rounded-xl bg-cyan-300 px-4 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">Try again</button>
+          <button type="button" onClick={retry} className="mt-4 min-h-11 rounded-xl bg-cyan-300 px-4 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">Try again</button>
         </main>
-      ) : isLoading && !connectAccount ? (
+      ) : !connectAccount ? (
         <main role="status" aria-busy="true" className="mx-auto w-full max-w-2xl px-4 py-8">
           <p className="text-sm text-white/75">Loading Finance…</p>
           <div aria-hidden="true" className="mt-4 h-40 rounded-2xl border border-white/10 bg-white/4 motion-safe:animate-pulse" />
@@ -216,8 +204,8 @@ function FinanceWorkspace() {
                   Start Receiving Payouts
                 </p>
                 <p className="mt-1.5 text-sm leading-5 text-white/60">
-                  Connect your bank account through Stripe to receive ticket
-                  revenue from your events. Setup takes about 5 minutes.
+                  Connect a bank account through Stripe to receive ticket
+                  revenue from your events.
                 </p>
               </div>
               <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
@@ -337,40 +325,25 @@ function FinanceWorkspace() {
               <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3 border-b border-white/10 px-5 py-5 sm:px-6">
                 <div>
                   <h2 id="payout-overview" className="text-xl font-semibold leading-tight">Payout overview</h2>
-                  <p className="mt-1 text-sm text-white/70">Your connected business Stripe account</p>
+                  <p className="mt-1 text-sm text-white/70">From your connected Stripe account and DVNT payout records</p>
                 </div>
                 <button type="button" onClick={() => router.push("/settings/host-bank-verification")}
                   className="min-h-11 rounded-lg px-2 text-left text-sm font-semibold text-cyan-300 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-cyan-200">
-                  Verify destination
+                  Bank & verification
                 </button>
               </div>
               <dl className="divide-y divide-white/10 px-5 text-sm sm:px-6">
-                <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Available in Stripe</dt>
-                  <dd className="text-right font-semibold tabular-nums">{money(payoutSummary?.availableBalanceCents ?? NaN, payoutSummary?.balanceVerified === true)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Still processing</dt>
-                  <dd className="text-right font-semibold tabular-nums">{money(payoutSummary?.pendingBalanceCents ?? NaN, payoutSummary?.balanceVerified === true)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Next payout on record</dt>
-                  <dd className="min-w-0 text-right font-semibold tabular-nums">{displayRelease && Number.isSafeInteger(payoutSummary?.nextRecordedNetCents)
-                    ? money(payoutSummary?.nextRecordedNetCents ?? NaN, true) : "Not confirmed"}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Scheduled DVNT release</dt>
-                  <dd className="min-w-0 text-right font-semibold">{displayRelease ?? "No confirmed date"}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-3">
-                  <dt className="text-white/75">Bank arrival</dt>
-                  <dd className="text-right text-white/90">Check Stripe</dd>
-                </div>
+                {overview.map((row) => (
+                  <div key={row.key} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-3">
+                    <dt className="text-white/75">{row.label}</dt>
+                    <dd className={`min-w-0 text-right tabular-nums ${row.confirmed ? "font-semibold text-white" : "text-white/80"}`}>{row.value}</dd>
+                  </div>
+                ))}
               </dl>
-              {payoutSummary?.balanceVerified !== true ? (
+              {balanceNeedsRecheck(payoutSummary) ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-3 sm:px-6">
-                  <p className="text-sm text-white/75">Couldn’t verify the Stripe balance.</p>
-                  <button type="button" disabled={isLoading} onClick={() => setReload(n => n + 1)}
+                  <p className="text-sm text-white/75">Couldn’t confirm your Stripe balance, so amounts show as not available.</p>
+                  <button type="button" disabled={isLoading} onClick={retry}
                     className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200 disabled:opacity-60">
                     {isLoading ? "Checking…" : "Check again"}
                   </button>

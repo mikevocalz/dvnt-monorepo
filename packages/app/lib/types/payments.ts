@@ -32,6 +32,9 @@ export type DisputeStatus =
   | "warning_closed"
   | "needs_response"
   | "under_review"
+  | "appeal_needs_response"
+  | "appeal_under_review"
+  | "prevented"
   | "charge_refunded"
   | "won"
   | "lost";

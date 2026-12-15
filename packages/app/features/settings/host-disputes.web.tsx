@@ -1,320 +1,238 @@
 "use client";
 
 /**
- * Host Disputes & Chargebacks — web (port of native
- * `app/settings/host-disputes.tsx`).
+ * Host Disputes — web. The organizer's dispute queue: cases needing a
+ * response first, earliest deadline first, each with its verified amount,
+ * deadline (with time zone) and what to gather. Evidence is submitted in the
+ * connected Stripe dashboard; DVNT never submits or closes a dispute.
  *
- * Law 1 (data wiring is sacred): the list payload comes from the EXACT native
- * data flow — `usePaymentsStore` for `hostDisputes` / `hostDisputesLoading` /
- * setters and `hostDisputesApi.list()` to fetch, called inside the same load
- * effect as native. Status chips read from the same `DISPUTE_STATUS_CONFIG`
- * map keyed off `dispute.status`. Money via `formatCents` like native.
- *
- * Law 3: raw semantic HTML + Tailwind only (NativeWind interop off). No
- * View/Text. List = TanStack Virtual (never FlatList/FlashList). Tapping a row
- * opens the respond/detail kit `Dialog` (selected id lives in a Zustand store,
- * never useState). Status chips are badges, never pills. Sticky header titled
- * "Disputes", content max-w-2xl, bg #06070d, accent cyan #3FDCFF.
+ * Data: `hostDisputesApi.list(undefined, { strict: true })` so a failed load
+ * shows an error, never an empty list. Presentation rules live in
+ * `lib/payments/organizer-disputes` (shared with native). Loaded data and the
+ * selected case live in `useHostDisputesUIStore` (Zustand, keyed by viewer).
+ * List rows are virtualised with TanStack Virtual; the detail is the kit
+ * `Dialog`, which traps focus and returns it to the row on close.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  AlertTriangle,
-  Clock,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Clock, ShieldAlert, X } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
+import {
+  DISPUTE_COPY,
+  DISPUTE_TONE_COLORS,
+  actionSummary,
+  disputeEvidenceChecklist,
+  disputeListState,
+  disputeReasonLabel,
+  disputeStatusView,
+  formatDisputeAmount,
+  formatDisputeDate,
+  formatResponseDeadline,
+  needsResponse,
+} from "@dvnt/app/lib/payments/organizer-disputes";
 import { useHostDisputesUIStore } from "./host-disputes-ui-store";
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+const ROW_HEIGHT = 140;
+
+function StatusBadge({ dispute }: { dispute: Dispute }) {
+  const view = disputeStatusView(dispute);
+  const colors = DISPUTE_TONE_COLORS[view.tone];
+  return (
+    <span
+      style={{ backgroundColor: colors.bg, color: colors.text }}
+      className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold"
+    >
+      {view.label}
+    </span>
+  );
 }
 
-function disputeAmount(dispute: Dispute): string {
-  if (!Number.isSafeInteger(dispute.amountCents) || !/^[a-z]{3}$/i.test(dispute.currency)) return "Amount unavailable";
-  const money = new Intl.NumberFormat(undefined, { style: "currency", currency: dispute.currency });
-  return money.format(dispute.amountCents / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2));
+function DeadlineCallout({ dispute }: { dispute: Dispute }) {
+  const deadline = formatResponseDeadline(dispute.evidenceDueBy);
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2">
+      <AlertTriangle size={14} color="#F87171" aria-hidden="true" />
+      <span className="flex-1 text-xs font-semibold text-red-300">
+        {deadline ? `Respond by ${deadline}` : DISPUTE_COPY.noDeadline}
+      </span>
+    </span>
+  );
 }
 
-function responseDeadline(value: string) {
-  const date = new Date(value);
-  return !Number.isFinite(date.getTime()) ? null : new Intl.DateTimeFormat(undefined, {
-    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "numeric", timeZoneName: "short",
-  }).format(date);
-}
-
-function statusFor(dispute: Dispute) {
-  return dispute.providerVerified !== true
-    ? { bg: "rgba(107, 114, 128, 0.15)", text: "#D1D5DB", label: "Status unavailable" }
-    : DISPUTE_STATUS_CONFIG[dispute.status] ?? { bg: "rgba(107, 114, 128, 0.15)", text: "#D1D5DB", label: "Status unavailable" };
-}
-
-function needsResponse(dispute: Dispute) {
-  return dispute.providerVerified === true && dispute.actionRequired;
-}
-
-// Verbatim port of the native DISPUTE_STATUS_CONFIG map.
-const DISPUTE_STATUS_CONFIG: Record<
-  string,
-  { bg: string; text: string; label: string }
-> = {
-  needs_response: {
-    bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
-    label: "Needs Response",
-  },
-  warning_needs_response: {
-    bg: "rgba(249, 115, 22, 0.15)",
-    text: "#F97316",
-    label: "Warning",
-  },
-  under_review: {
-    bg: "rgba(59, 130, 246, 0.15)",
-    text: "#3B82F6",
-    label: "Under Review",
-  },
-  warning_under_review: {
-    bg: "rgba(59, 130, 246, 0.15)",
-    text: "#3B82F6",
-    label: "Under Review",
-  },
-  won: {
-    bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
-    label: "Won",
-  },
-  lost: {
-    bg: "rgba(239, 68, 68, 0.15)",
-    text: "#EF4444",
-    label: "Lost",
-  },
-  charge_refunded: {
-    bg: "rgba(168, 85, 247, 0.15)",
-    text: "#A855F7",
-    label: "Refunded",
-  },
-  warning_closed: {
-    bg: "rgba(107, 114, 128, 0.15)",
-    text: "#6B7280",
-    label: "Closed",
-  },
-};
-
-const ROW_HEIGHT = 122; // card + 12px gap (taller when action-required)
-
-function DisputeCard({
-  dispute,
-  onPress,
-}: {
-  dispute: Dispute;
-  onPress: () => void;
-}) {
-  const statusConfig = statusFor(dispute);
-  const deadline = needsResponse(dispute) && dispute.evidenceDueBy ? responseDeadline(dispute.evidenceDueBy) : null;
-
+function DisputeRow({ dispute, onPress }: { dispute: Dispute; onPress: () => void }) {
+  const opened = formatDisputeDate(dispute.createdAt);
+  const subject = dispute.eventTitle || (dispute.orderId ? `Order ${dispute.orderId}` : "Charge on your Stripe account");
   return (
     <button
       type="button"
       onClick={onPress}
-      className="block w-full rounded-xl border border-white/10 bg-white/4 p-4 text-left hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-cyan-300"
+      aria-haspopup="dialog"
+      className="block w-full rounded-xl border border-white/10 bg-white/4 p-4 text-left hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
     >
-      {/* Top row: amount + reason + status */}
-      <span className="mb-2 flex items-start justify-between gap-3">
+      <span className="flex items-start justify-between gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold text-white">
-            {dispute.providerVerified === true ? disputeAmount(dispute) : "Disputed order"}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-white/60">
-            {dispute.eventTitle || (dispute.orderId ? `Order ${dispute.orderId}` : "Connected Stripe account")}
-          </span>
+          <span className="block text-[15px] font-semibold text-white">{formatDisputeAmount(dispute)}</span>
+          <span className="mt-0.5 block truncate text-sm text-white/70">{subject}</span>
         </span>
-        <span
-          style={{ backgroundColor: statusConfig.bg, color: statusConfig.text }}
-          className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold"
-        >
-          {statusConfig.label}
-        </span>
+        <StatusBadge dispute={dispute} />
       </span>
-
-      {/* Action-required callout */}
-      {needsResponse(dispute) ? (
-        <span className="mt-1 flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
-          <AlertTriangle size={14} color="#EF4444" />
-          <span className="flex-1 text-xs font-semibold text-red-400">
-            {dispute.actionDescription || "Response required"}
-          </span>
-          <span className="text-xs text-red-300">{deadline ? `Due ${deadline}` : "Check Stripe for the deadline"}</span>
-        </span>
-      ) : null}
-
-      {/* Footer: opened / resolved */}
-      <span className="mt-2 flex items-center gap-3 border-t border-white/10 pt-2">
-        <Clock size={12} color="#666" />
-        <span className="text-xs text-white/60">
-          Opened {formatDate(dispute.createdAt)}
-        </span>
-        {dispute.resolvedAt ? (
-          <span className="text-xs text-white/60">
-            • Resolved {formatDate(dispute.resolvedAt)}
-          </span>
-        ) : null}
+      {needsResponse(dispute) ? <DeadlineCallout dispute={dispute} /> : null}
+      <span className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2 text-xs text-white/65">
+        <Clock size={12} aria-hidden="true" />
+        {opened ? `Opened ${opened}` : "Opened date unavailable"}
       </span>
     </button>
   );
 }
 
 export function HostDisputesScreen() {
-  const viewer = useAuthStore(s => s.authStatus === "authenticated" ? s.user?.id : null);
-  const authStatus = useAuthStore(s => s.authStatus);
-  if (!viewer) return <main className="p-6 text-sm text-white/80">{authStatus === "loading" ? "Loading Disputes…" : "Sign in to review disputes."}</main>;
-  return <DisputeWorkspace key={viewer} />;
+  const viewer = useAuthStore((s) => (s.authStatus === "authenticated" ? s.user?.id : null));
+  const authStatus = useAuthStore((s) => s.authStatus);
+  if (!viewer) {
+    return (
+      <main className="min-h-[100dvh] bg-[#06070d] p-6 text-sm text-white/80">
+        {authStatus === "loading" ? "Loading disputes…" : "Sign in to review disputes."}
+      </main>
+    );
+  }
+  return <DisputeWorkspace viewer={String(viewer)} />;
 }
 
-function DisputeWorkspace() {
+function DisputeWorkspace({ viewer }: { viewer: string }) {
   const router = useRouter();
-
-  const [loaded, setLoaded] = useState<{ data: Dispute[]; incomplete: boolean } | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const disputesLoading = usePaymentsStore(s => s.hostDisputesLoading);
-  const setHostDisputesLoading = usePaymentsStore(s => s.setHostDisputesLoading);
-  const [reload, setReload] = useState(0);
-  const selectedId = useHostDisputesUIStore(s => s.selectedId);
-  const openDispute = useHostDisputesUIStore(s => s.open);
-  const closeDispute = useHostDisputesUIStore(s => s.close);
+  const ownerId = useHostDisputesUIStore((s) => s.ownerId);
+  const result = useHostDisputesUIStore((s) => s.result);
+  const failed = useHostDisputesUIStore((s) => s.failed);
+  const reloadToken = useHostDisputesUIStore((s) => s.reloadToken);
+  const selectedId = useHostDisputesUIStore((s) => s.selectedId);
+  const begin = useHostDisputesUIStore((s) => s.begin);
+  const resolve = useHostDisputesUIStore((s) => s.resolve);
+  const fail = useHostDisputesUIStore((s) => s.fail);
+  const retry = useHostDisputesUIStore((s) => s.retry);
+  const openDispute = useHostDisputesUIStore((s) => s.open);
+  const closeDispute = useHostDisputesUIStore((s) => s.close);
+  const setHostDisputesLoading = usePaymentsStore((s) => s.setHostDisputesLoading);
 
   useEffect(() => {
     let current = true;
+    begin(viewer);
     setHostDisputesLoading(true);
-    hostDisputesApi.list(undefined, { strict: true }).then(result => {
-      if (current) setLoaded({ data: result.data, incomplete: result.coverageIncomplete !== false });
-    }).catch(() => { if (current) setLoadError(true); }).finally(() => { if (current) setHostDisputesLoading(false); });
-    return () => { current = false; setHostDisputesLoading(false); closeDispute(); };
-  }, [closeDispute, reload, setHostDisputesLoading]);
+    hostDisputesApi
+      .list(undefined, { strict: true })
+      .then((data) => { if (current) resolve(viewer, data); })
+      .catch(() => { if (current) fail(viewer); })
+      .finally(() => { if (current) setHostDisputesLoading(false); });
+    return () => {
+      current = false;
+      setHostDisputesLoading(false);
+      closeDispute();
+    };
+  }, [viewer, reloadToken, begin, resolve, fail, closeDispute, setHostDisputesLoading]);
 
-  const hostDisputes = useMemo(() => [...(loaded?.data ?? [])].sort((a, b) => {
-    const deadline = (d: Dispute) => d.evidenceDueBy ? Date.parse(d.evidenceDueBy) || Infinity : Infinity;
-    if (needsResponse(a) !== needsResponse(b)) return Number(needsResponse(b)) - Number(needsResponse(a));
-    if (needsResponse(a) && deadline(a) !== deadline(b)) return deadline(a) < deadline(b) ? -1 : 1;
-    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
-  }), [loaded]);
-  const actionCount = hostDisputes.filter(needsResponse).length;
-  const selected = selectedId ? hostDisputes.find(d => d.id === selectedId) ?? null : null;
-  const selectedStatus = selected ? statusFor(selected) : null;
-  const selectedDeadline = selected?.evidenceDueBy ? responseDeadline(selected.evidenceDueBy) : null;
+  const state = useMemo(
+    () => disputeListState({ result: ownerId === viewer ? result : null, failed: ownerId === viewer && failed }),
+    [ownerId, viewer, result, failed],
+  );
+  const disputes = state.kind === "list" ? state.disputes : [];
+  const selected = selectedId ? disputes.find((d) => d.id === selectedId) ?? null : null;
   const selectedOrder = selected?.orderId ? String(selected.orderId) : null;
 
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
-    count: hostDisputes.length,
+    count: disputes.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
   });
 
-  const showInitialLoading = !loaded && !loadError;
-  const showEmpty = !!loaded && hostDisputes.length === 0;
+  const banner = state.kind === "error" ? DISPUTE_COPY.loadFailed
+    : (state.kind === "list" && state.incomplete) || (state.kind === "empty" && !state.verified) ? DISPUTE_COPY.incomplete
+    : null;
 
   return (
     <div className="min-h-[100dvh] bg-[#06070d] text-white">
-      {/* Sticky header */}
       <div
         className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
-        <span className="w-9" />
+        <span className="w-11" />
         <h1 className="text-[17px] font-semibold">Disputes</h1>
         <button
+          type="button"
           onClick={() => router.back()}
           aria-label="Close"
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/8 focus-visible:outline-2 focus-visible:outline-cyan-300 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color="#fff" aria-hidden="true" />
         </button>
       </div>
 
-      <main aria-busy={disputesLoading || showInitialLoading} className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+      <main aria-busy={state.kind === "loading"} className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
         <header className="mb-4 border-b border-white/10 pb-4">
           <h2 className="text-xl font-semibold">Dispute queue</h2>
-          <p className="mt-1 text-sm text-white/75">{actionCount > 0
-            ? `${actionCount} ${actionCount === 1 ? "case needs" : "cases need"} a response. Earliest deadline first.`
-            : "Check the disputed order, response deadline, and current status."}</p>
+          <p className="mt-1 text-sm text-white/75">
+            {state.kind === "list" ? actionSummary(state.actionCount) : "Buyer disputes on your ticket sales, with what to send and when."}
+          </p>
         </header>
-        {loadError || loaded?.incomplete ? (
-          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-4 py-3">
-            <p className="text-sm text-white/85">{loadError ? "Couldn’t load disputes. Try again before assuming no response is due." : "This list may be incomplete. Check Stripe for any additional cases or deadlines."}</p>
-            <button type="button" onClick={() => { setLoaded(null); setLoadError(false); setReload(n => n + 1); }} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200">Try again</button>
+
+        {banner ? (
+          <div role={state.kind === "error" ? "alert" : "status"} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-4 py-3">
+            <p className="text-sm text-white/85">{banner}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200"
+            >
+              Try again
+            </button>
           </div>
         ) : null}
-        {showInitialLoading ? (
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-[110px] animate-pulse rounded-2xl border border-white/8 bg-white/4"
-              />
+
+        {state.kind === "loading" ? (
+          <div role="status" className="flex flex-col gap-3">
+            <span className="sr-only">Loading disputes…</span>
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} aria-hidden="true" className="h-[120px] rounded-2xl border border-white/8 bg-white/4 motion-safe:animate-pulse" />
             ))}
           </div>
-        ) : showEmpty ? (
-          <div className="flex flex-col items-center justify-center px-8 py-24 text-center">
-            <ShieldAlert size={56} color="rgba(255,255,255,0.1)" />
-            <p className="mt-4 text-lg font-semibold text-white">{loaded?.incomplete ? "No cases loaded" : "No disputes found"}</p>
-            <p className="mt-1 text-sm text-white/70">
-              {loaded.incomplete ? "This isn’t a confirmed empty list." : "New cases will appear here with their response deadlines."}
+        ) : state.kind === "empty" ? (
+          <div className="flex flex-col items-center justify-center px-8 py-20 text-center">
+            <ShieldAlert size={48} color="rgba(255,255,255,0.25)" aria-hidden="true" />
+            <p className="mt-4 text-lg font-semibold text-white">
+              {state.verified ? DISPUTE_COPY.emptyVerifiedTitle : DISPUTE_COPY.emptyUnverifiedTitle}
+            </p>
+            <p className="mt-1 max-w-sm text-sm text-white/70">
+              {state.verified ? DISPUTE_COPY.emptyVerifiedBody : DISPUTE_COPY.emptyUnverifiedBody}
             </p>
           </div>
-        ) : loadError ? null : (
-          <div
-            ref={parentRef}
-            className="overflow-y-auto"
-            style={{ maxHeight: "calc(100dvh - 140px)" }}
-          >
-            <div
-              className="relative w-full"
-              style={{ height: virtualizer.getTotalSize() }}
-            >
+        ) : state.kind === "list" ? (
+          <div ref={parentRef} className="overflow-y-auto" style={{ maxHeight: "calc(100dvh - 220px)" }}>
+            <ul aria-label="Disputes" className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((item) => {
-                const dispute = hostDisputes[item.index];
+                const dispute = disputes[item.index];
                 if (!dispute) return null;
                 return (
-                  <div
+                  <li
                     key={dispute.id}
                     data-index={item.index}
                     ref={virtualizer.measureElement}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      transform: `translateY(${item.start}px)`,
-                      paddingBottom: 12,
-                    }}
+                    style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)`, paddingBottom: 12 }}
                   >
-                    <DisputeCard
-                      dispute={dispute}
-                      onPress={() => openDispute(dispute.id)}
-                    />
-                  </div>
+                    <DisputeRow dispute={dispute} onPress={() => openDispute(dispute.id)} />
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
-        )}
+        ) : null}
       </main>
 
-      {/* Respond / detail — kit Dialog */}
       <Dialog
         open={!!selected}
         onClose={closeDispute}
@@ -322,15 +240,17 @@ function DisputeWorkspace() {
         footer={
           <>
             <button
+              type="button"
               onClick={closeDispute}
-              className="flex-1 rounded-xl border border-white/10 py-3 font-semibold text-white active:bg-white/5"
+              className="min-h-11 flex-1 rounded-xl border border-white/10 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-300 active:bg-white/5"
             >
               Close
             </button>
             {selectedOrder ? (
-              <button type="button"
-                onClick={() => { router.push(`/settings/order/${encodeURIComponent(selectedOrder)}`); closeDispute(); }}
-                className="flex-1 rounded-xl bg-cyan-300 py-3 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+              <button
+                type="button"
+                onClick={() => { closeDispute(); router.push(`/settings/order/${encodeURIComponent(selectedOrder)}`); }}
+                className="min-h-11 flex-1 rounded-xl bg-cyan-300 py-3 font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
               >
                 View order
               </button>
@@ -341,40 +261,28 @@ function DisputeWorkspace() {
         {selected ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-lg font-bold text-white">
-                {selected.providerVerified === true ? disputeAmount(selected) : "Disputed amount unavailable"}
-              </span>
-              {selectedStatus ? (
-                <span
-                  style={{
-                    backgroundColor: selectedStatus.bg,
-                    color: selectedStatus.text,
-                  }}
-                  className="rounded-full px-2.5 py-1 text-[10px] font-bold"
-                >
-                  {selectedStatus.label}
-                </span>
-              ) : null}
+              <span className="text-lg font-bold text-white">{formatDisputeAmount(selected)}</span>
+              <StatusBadge dispute={selected} />
             </div>
-
-            <p className="text-sm text-white/75">{selected.providerVerified === true ? selected.reason.replaceAll("_", " ") : "Stripe hasn’t confirmed this case in DVNT."}</p>
-
-            {needsResponse(selected) ? (
-              <div className="flex items-center gap-2 rounded-xl bg-red-500/10 p-3">
-                <AlertTriangle size={14} color="#EF4444" />
-                <span className="flex-1 text-xs font-semibold text-red-400">
-                  {selected.actionDescription || "Response required"}
-                </span>
-                <span className="text-xs text-red-300">{selectedDeadline ? `Due ${selectedDeadline}` : "Check Stripe for the deadline"}</span>
-              </div>
+            <p className="text-sm text-white/80">{disputeReasonLabel(selected)}</p>
+            {selected.providerVerified !== true ? (
+              <p className="text-sm text-white/75">{DISPUTE_COPY.unverifiedDetail}</p>
             ) : null}
-
-            {needsResponse(selected) ? <p className="text-sm text-white/75">Gather the receipt, ticket delivery or check-in record, and any refund or cancellation messages. Submit relevant evidence in your connected Stripe dashboard.</p> : null}
+            {needsResponse(selected) ? (
+              <>
+                <DeadlineCallout dispute={selected} />
+                <div>
+                  <p className="text-sm font-semibold text-white">What to gather</p>
+                  <ul className="mt-1 list-disc pl-5 text-sm text-white/80">
+                    {disputeEvidenceChecklist(selected).map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                  <p className="mt-2 text-sm text-white/75">{DISPUTE_COPY.submitInStripe}</p>
+                </div>
+              </>
+            ) : null}
             <div className="flex flex-col gap-1 border-t border-white/10 pt-3 text-xs text-white/70">
-              <span>Opened {formatDate(selected.createdAt)}</span>
-              {selected.resolvedAt ? (
-                <span>Resolved {formatDate(selected.resolvedAt)}</span>
-              ) : null}
+              <span>{formatDisputeDate(selected.createdAt) ? `Opened ${formatDisputeDate(selected.createdAt)}` : "Opened date unavailable"}</span>
+              {selected.eventTitle ? <span>Event: {selected.eventTitle}</span> : null}
             </div>
           </div>
         ) : null}
