@@ -18,7 +18,12 @@ import {
   Plus,
   Smartphone,
 } from "lucide-react-native";
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import {
+  sneakyLynkCreateStore,
+  type SneakyLynkInvitee,
+} from "../../../stores/sneaky-lynk-create-store";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
@@ -33,12 +38,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 
-type Invitee = {
-  id: string;
-  authId: string;
-  username: string;
-  avatar: string;
-};
+type Invitee = SneakyLynkInvitee;
 
 function CreateLynkScreenContent() {
   const entitlementState = useEntitlements();
@@ -55,15 +55,27 @@ function CreateLynkScreenContent() {
   const authUser = useAuthStore((s) => s.user);
   const addRoom = useLynkHistoryStore((s) => s.addRoom);
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [hasVideo, setHasVideo] = useState(false);
-  const [isPublic, setIsPublic] = useState(true);
-  const [appOnly, setAppOnly] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [inviteSearch, setInviteSearch] = useState("");
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [invitees, setInvitees] = useState<Invitee[]>([]);
+  const draft = sneakyLynkCreateStore.useCreate();
+  const title = useStore(draft, (s) => s.title);
+  const description = useStore(draft, (s) => s.description);
+  const hasVideo = useStore(draft, (s) => s.hasVideo);
+  const isPublic = useStore(draft, (s) => s.isPublic);
+  const appOnly = useStore(draft, (s) => s.appOnly);
+  const isCreating = useStore(draft, (s) => s.isCreating);
+  const inviteSearch = useStore(draft, (s) => s.inviteSearch);
+  const createError = useStore(draft, (s) => s.createError);
+  const invitees = useStore(draft, (s) => s.invitees);
+  const {
+    setTitle,
+    setDescription,
+    setHasVideo,
+    setIsPublic,
+    setAppOnly,
+    setIsCreating,
+    setInviteSearch,
+    setCreateError,
+    setInvitees,
+  } = draft.getState();
   const captureOwner = useLynkCreateScope(() => {
     draftRevisionRef.current += 1;
     creatingRef.current = false;

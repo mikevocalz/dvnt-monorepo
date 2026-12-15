@@ -4,7 +4,9 @@ import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-er
 import { prepareEventLynkRoom } from "@dvnt/app/lib/events/prepare-event-lynk-room";
 import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/flyer-layout";
 import { SafeAreaView } from "@dvnt/app/components/ui/html";
-import { useEffect, useCallback, useMemo, useState, useRef } from "react";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { eventCreateStore } from "../../../stores/event-create-store";
 import * as Haptics from "expo-haptics";
 import { DVNTAnimatedVideoView } from "@dvnt/app/components/media/DVNTAnimatedVideoView";
 import {
@@ -200,14 +202,16 @@ function CreateEventScreenContent() {
   const showToast = useUIStore((s) => s.showToast);
   // Transient UI state: which tier currently has its "Sale starts" picker
   // open. Kept outside the draft store because it's not persisted.
-  const [openSalePickerTierId, setOpenSalePickerTierId] = useState<
-    string | null
-  >(null);
+  const createUI = eventCreateStore.useCreate();
+  const openSalePickerTierId = useStore(
+    createUI,
+    (s) => s.openSalePickerTierId,
+  );
   // Same pattern for the early-bird schedule rows: `${tierId}:${rowIndex}`
   // of the row whose "from" DateTimePicker is currently open.
-  const [openScheduleRowKey, setOpenScheduleRowKey] = useState<string | null>(
-    null,
-  );
+  const openScheduleRowKey = useStore(createUI, (s) => s.openScheduleRowKey);
+  const { setOpenSalePickerTierId, setOpenScheduleRowKey } =
+    createUI.getState();
   const {
     uploadMultiple,
     isUploading: isUploadingMedia,

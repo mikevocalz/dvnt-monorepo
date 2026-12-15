@@ -48,7 +48,8 @@ import {
 } from "@dvnt/app/lib/tickets/ticket-library";
 import { ticketPath } from "@dvnt/app/lib/tickets/ticket-identity";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useStore } from "zustand";
 import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@dvnt/app/components/ui/skeleton";
 import {
@@ -56,6 +57,7 @@ import {
   CONTENT_MAX_WIDTH,
 } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { myTicketsTransferCardStore } from "../../../stores/my-tickets-store";
 import { useMotionTier } from "@dvnt/app/lib/navigation/use-motion-tier";
 import { color } from "@dvnt/app/lib/theme";
 
@@ -279,7 +281,9 @@ function PendingTransferCard({
 }) {
   const showToast = useUIStore((s) => s.showToast);
   // Local to one card's in-flight button press — UI state, not app state.
-  const [isActing, setIsActing] = useState(false);
+  const cardUI = myTicketsTransferCardStore.useCreate();
+  const isActing = useStore(cardUI, (s) => s.isActing);
+  const { setIsActing } = cardUI.getState();
 
   const eventTitle = transfer.tickets?.events?.title || "Event";
   const tierName = transfer.tickets?.ticket_types?.name || "Ticket";
