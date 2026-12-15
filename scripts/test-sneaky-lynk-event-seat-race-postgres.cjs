@@ -157,23 +157,25 @@ async function main() {
     assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${k.tier}'`), '25');
 
     // 8. Lowering the cap to 12 while a checkout holds a tier row: the
-    //    reconciliation waits for it, trims unsold inventory, reports the
-    //    oversold event and cancels no ticket. Back to 50 afterwards.
+    //    reconciliation does not wait for it. The held event is reported
+    //    busy, the oversold one is reported over, nothing is cancelled, and
+    //    a later call fits the busy event. Back to 50 afterwards.
     const roomy = event({ total: 40, sold: 5 });
     const oversold = event({ total: 30, sold: 20 });
     const ticketsBefore = run('SELECT count(*) FROM tickets');
     const checkout = worker(`BEGIN; SELECT 1 FROM ticket_types WHERE id='${roomy.tier}' FOR UPDATE; SELECT pg_advisory_xact_lock(715008); SELECT pg_sleep(${HOLD_UNDER_LOCK_TIMEOUT}); COMMIT;`);
     await waitForLock(715008);
-    const lower = worker('UPDATE lynk_room_config SET seat_cap = 12;');
-    await assertBlocked(lower);
-    assert.equal((await checkout).ok, true);
-    const lowered = await lower;
+    const lowered = await worker('UPDATE lynk_room_config SET seat_cap = 12;');
     assert.equal(lowered.ok, true, lowered.out);
     assert.equal(run('SELECT lynk_room_seat_cap()'), '12');
-    assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${roomy.tier}'`), '11');
     assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${oversold.tier}'`), '20');
-    assert.equal(run(`SELECT event_id || ':' || guest_seats || ':' || sold_or_held || ':' || over_by FROM lynk_event_seat_overage WHERE event_id IN (${roomy.id},${oversold.id})`),
-      `${oversold.id}:11:20:9`);
+    assert.equal(run(`SELECT string_agg(event_id || ':' || guest_seats || ':' || sold_or_held || ':' || status, ',' ORDER BY event_id) FROM lynk_event_seat_overage WHERE event_id IN (${roomy.id},${oversold.id})`),
+      `${roomy.id}:11:5:busy,${oversold.id}:11:20:over`);
+    assert.equal((await checkout).ok, true);
+    assert.equal(run(`SELECT trimmed FROM reconcile_lynk_event_seats() WHERE event_id=${roomy.id}`), '29');
+    assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${roomy.tier}'`), '11');
+    assert.equal(run(`SELECT string_agg(event_id || ':' || status, ',') FROM lynk_event_seat_overage WHERE event_id IN (${roomy.id},${oversold.id})`),
+      `${oversold.id}:over`);
     assert.equal(run('SELECT count(*) FROM tickets'), ticketsBefore, 'no ticket was cancelled');
     assert.equal(run(`SELECT count(*) FROM tickets WHERE status <> 'active'`), '0');
     assert.equal(run(`SELECT updated_at > now() - interval '1 minute' FROM lynk_room_config`), 't');
@@ -207,7 +209,29 @@ async function main() {
     assert.match(raised10.out, /up to 11 guests/);
     assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${n.tier}'`), '10');
     run('UPDATE lynk_room_config SET seat_cap = 50');
-    console.log('PASS: conversion and tier races in both orders, co-host naming against tier raises in both orders, concurrent namings, paid room sizing against tier raises in both orders, cap lowered to 12 under a held tier row, tier raises against a cap change in both orders.');
+
+    // 11. A sale-side writer holds an event's tier row and inventory lock,
+    //     then raises the tier while a cap-lowering transaction is open. The
+    //     reconciliation must skip the event (busy) instead of waiting for
+    //     that row: waiting closed a lock cycle (the raise waits for the cap
+    //     row), and deadlock detection failed the writer with 40P01.
+    const p = event({ total: 30 });
+    const writer = worker(`BEGIN; UPDATE ticket_types SET quantity_total=quantity_total WHERE id='${p.tier}'; SELECT pg_advisory_xact_lock(715011); SELECT pg_sleep(${HOLD}); UPDATE ticket_types SET quantity_total=31 WHERE id='${p.tier}'; COMMIT;`);
+    await waitForLock(715011);
+    const capChange = worker(`BEGIN; ALTER TABLE lynk_room_config DISABLE TRIGGER lynk_room_config_cap_changed; UPDATE lynk_room_config SET seat_cap = 12; SELECT 'R:' || event_id || ':' || coalesce(trim_error, 'ok') FROM reconcile_lynk_event_seats() WHERE event_id = ${p.id}; ALTER TABLE lynk_room_config ENABLE TRIGGER lynk_room_config_cap_changed; SELECT pg_sleep(${HOLD + 1}); COMMIT;`);
+    const [writerResult, capResult] = await Promise.all([writer, capChange]);
+    assert.doesNotMatch(writerResult.out, /deadlock|40P01/, 'the writer never meets a deadlock');
+    assert.equal(capResult.ok, true, capResult.out);
+    assert.match(capResult.out, new RegExp(`R:${p.id}:busy`), 'the reconciliation skips the held event instead of waiting');
+    assert.equal(writerResult.ok, false, 'the raise is checked against the new cap once the change commits');
+    assert.match(writerResult.out, /up to 11 guests/);
+    assert.equal(run(`SELECT status FROM lynk_event_seat_overage WHERE event_id=${p.id}`), 'busy');
+    // A later call fits the busy event and clears it from the report.
+    assert.equal(run(`SELECT trimmed FROM reconcile_lynk_event_seats() WHERE event_id=${p.id}`), '19');
+    assert.equal(run(`SELECT quantity_total FROM ticket_types WHERE id='${p.tier}'`), '11');
+    assert.equal(run(`SELECT count(*) FROM lynk_event_seat_overage WHERE event_id=${p.id}`), '0');
+    run('UPDATE lynk_room_config SET seat_cap = 50');
+    console.log('PASS: conversion and tier races in both orders, co-host naming against tier raises in both orders, concurrent namings, paid room sizing against tier raises in both orders, cap lowered to 12 under a held tier row, tier raises against a cap change in both orders, a held event skipped (busy) instead of a deadlock.');
   } finally {
     if (!branchUrl) query('postgres', 'DROP DATABASE ' + db);
   }
