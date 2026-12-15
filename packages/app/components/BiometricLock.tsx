@@ -17,7 +17,9 @@
  * - All guards are MODULE-LEVEL variables that survive component remounts
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useStore } from "zustand";
+import { createBiometricLockStore } from "./biometric-lock-store";
 import { View, Text, Pressable, AppState } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
@@ -138,10 +140,12 @@ export function BiometricLock() {
   const callActive =
     callPhase !== "idle" && callPhase !== "call_ended" && callPhase !== "error";
 
-  const [isLocked, setIsLocked] = useState(false);
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [biometricName, setBiometricName] = useState("Face ID");
+  const store = useMemo(() => createBiometricLockStore(), []);
+  const isLocked = useStore(store, (s) => s.isLocked);
+  const isAuthenticating = useStore(store, (s) => s.isAuthenticating);
+  const error = useStore(store, (s) => s.error);
+  const biometricName = useStore(store, (s) => s.biometricName);
+  const { setIsLocked, setIsAuthenticating, setError, setBiometricName } = store.getState();
 
   useEffect(() => {
     if (!DEV_BIOMETRIC_BYPASS) return;

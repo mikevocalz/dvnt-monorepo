@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Tiny per-screen search store for the web Followers / Following list screens.
- * Project rule: search state lives in Zustand, never useState. Kept separate
+ * Project rule: search state lives in Zustand, never component state. Kept separate
  * from the global `useSearchStore` so the followers/following filter never
  * collides with the app-wide search box.
  */

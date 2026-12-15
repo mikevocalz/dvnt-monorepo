@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store.ts";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store.ts";
 
 /**
  * Video preview playback on the story create screen (`story/create`). Each
@@ -14,5 +14,4 @@ export const storyCreateStore = createScopedStore<StoryCreateState>(
     isPlaying: false,
     setIsPlaying: fieldSetter(set, "isPlaying"),
   }),
-  "storyCreateStore",
 );

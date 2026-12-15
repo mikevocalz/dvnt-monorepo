@@ -11,13 +11,9 @@
  * Messages that arrive while the sheet is closed count as unread (except the
  * viewer's own) so the floating Chat button can show a badge.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useStore } from "zustand";
+import { createStore, type StoreApi } from "zustand/vanilla";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -25,13 +21,36 @@ const useIsomorphicLayoutEffect =
 /** Pixels from the bottom that still count as "at the newest message". */
 const AT_BOTTOM_SLOP_PX = 40;
 
+export interface ChatSheetScrollState {
+  showNewPill: boolean;
+  unread: number;
+  setShowNewPill: (showNewPill: boolean) => void;
+  addUnread: () => void;
+  /** Sheet opened or jumped to newest: nothing is unread or below the fold. */
+  markSeen: () => void;
+}
+
+/** One store per hook call; two chat sheets never share unread counts. */
+export function createChatSheetScrollStore() {
+  return createStore<ChatSheetScrollState>((set) => ({
+    showNewPill: false,
+    unread: 0,
+    setShowNewPill: (showNewPill) => set({ showNewPill }),
+    addUnread: () => set((s) => ({ unread: s.unread + 1 })),
+    markSeen: () => set({ showNewPill: false, unread: 0 }),
+  }));
+}
+
 export function useChatSheetScroll(open: boolean) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const atBottom = useRef(true);
   const openRef = useRef(open);
   openRef.current = open;
-  const [showNewPill, setShowNewPill] = useState(false);
-  const [unread, setUnread] = useState(0);
+  const storeRef = useRef<StoreApi<ChatSheetScrollState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createChatSheetScrollStore();
+  const store = storeRef.current;
+  const showNewPill = useStore(store, (s) => s.showNewPill);
+  const unread = useStore(store, (s) => s.unread);
 
   const scrollToBottom = useCallback(() => {
     const el = listRef.current;
@@ -42,18 +61,17 @@ export function useChatSheetScroll(open: boolean) {
   useIsomorphicLayoutEffect(() => {
     if (!open) return;
     atBottom.current = true;
-    setShowNewPill(false);
-    setUnread(0);
+    store.getState().markSeen();
     scrollToBottom();
-  }, [open, scrollToBottom]);
+  }, [open, scrollToBottom, store]);
 
   const onScroll = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
     atBottom.current =
       el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_SLOP_PX;
-    if (atBottom.current) setShowNewPill(false);
-  }, []);
+    if (atBottom.current) store.getState().setShowNewPill(false);
+  }, [store]);
 
   /**
    * Call once per live message, after it has been added to the rows.
@@ -63,20 +81,20 @@ export function useChatSheetScroll(open: boolean) {
     (msg: { fromMe: boolean; listed: boolean }) => {
       if (!msg.listed) return;
       if (!openRef.current) {
-        if (!msg.fromMe) setUnread((n) => n + 1);
+        if (!msg.fromMe) store.getState().addUnread();
         return;
       }
       if (atBottom.current) requestAnimationFrame(scrollToBottom);
-      else setShowNewPill(true);
+      else store.getState().setShowNewPill(true);
     },
-    [scrollToBottom],
+    [scrollToBottom, store],
   );
 
   const jumpToNewest = useCallback(() => {
     scrollToBottom();
     atBottom.current = true;
-    setShowNewPill(false);
-  }, [scrollToBottom]);
+    store.getState().setShowNewPill(false);
+  }, [scrollToBottom, store]);
 
   return {
     listRef,

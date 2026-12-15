@@ -14,12 +14,13 @@ import { EVENT_FLYER_ASPECT, EVENT_FLYER_GUIDANCE } from "@dvnt/app/lib/events/f
  * ticketTypesApi.create/update/deactivate for the per-tier CRUD diff.
  *
  * Conventions: NativeWind interop OFF — Tailwind className on raw DOM tags only,
- * no <View>/<Text>. State lives in the dedicated Zustand edit store (never
- * useState). Date/time via <input type="datetime-local">. Cover/flyer via file
- * input + object-URL preview (9:16 portrait). Navigation via solito useRouter.
+ * no <View>/<Text>. The draft lives in the shared Zustand edit store; catalog
+ * load status and upload progress live in ./stores/event-edit-web-store.
+ * Date/time via <input type="datetime-local">. Cover/flyer via file input +
+ * object-URL preview (9:16 portrait). Navigation via solito useRouter.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useEventFlyerPreparation } from "@dvnt/app/lib/media/use-event-flyer-preparation.web";
 import { useParams, useRouter } from "solito/navigation";
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
@@ -48,6 +49,7 @@ import {
   showsGuestList,
 } from "@dvnt/app/lib/events/event-visibility-copy";
 import { useEventGuestStore } from "@dvnt/app/lib/stores/event-guest-store";
+import { useEventEditWebStore } from "./stores/event-edit-web-store";
 import { getAuthToken } from "@dvnt/app/lib/auth-client";
 import { getAuthIdFromStore } from "@dvnt/app/lib/auth/identity";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
@@ -176,15 +178,18 @@ export function EventEditScreen() {
   }, [id]);
   const flyerRef = useRef<HTMLInputElement>(null);
   const flyerPreparation = useEventFlyerPreparation(id);
-  const [tierLoadFailed, setTierLoadFailed] = useState(false);
-  const [addonLoadFailed, setAddonLoadFailed] = useState(false);
-  const [catalogPending, setCatalogPending] = useState(true);
+  const tierLoadFailed = useEventEditWebStore((st) => st.tierLoadFailed);
+  const addonLoadFailed = useEventEditWebStore((st) => st.addonLoadFailed);
+  const catalogPending = useEventEditWebStore((st) => st.catalogPending);
+  const { setTierLoadFailed, setAddonLoadFailed, setCatalogPending, setUploadPct } =
+    useEventEditWebStore.getState();
+  useEffect(() => () => useEventEditWebStore.getState().reset(), []);
   // The shared store can retain the last draft after navigation. A reopened
   // editor must fetch fresh catalog rows, even for the same event ID.
   const hydrationScope = useRef<string | null>(null);
   // A flyer video upload can run for minutes; a bare "Saving…" for that long
   // reads as a hung app, which is what "it won't let me upload" looks like.
-  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const uploadPct = useEventEditWebStore((st) => st.uploadPct);
   const coverRef = useRef<HTMLInputElement>(null);
 
   // ── Prefill from the fetched event (mirrors native fetchEvent) ──

@@ -1,5 +1,5 @@
 import type { NormalizedLocation } from "@dvnt/app/lib/types/location";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Resolved place on the location screen (`(protected)/location/[placeId]`), one instance per mounted place. */
 export interface LocationState {
@@ -12,5 +12,4 @@ export const locationStore = createScopedStore<LocationState>(
     location: null,
     setLocation: fieldSetter(set, "location"),
   }),
-  "locationStore",
 );

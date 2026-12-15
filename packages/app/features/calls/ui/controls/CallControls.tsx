@@ -15,7 +15,10 @@
  * - IN_CALL_AUDIO: Mute, Speaker, Escalate-to-Video, End (never auto-hides)
  */
 
-import { useCallback, useRef, useState, useEffect } from "react";
+import { useCallback, useRef, useEffect } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createVisibilityStore, type VisibilityState } from "../../stores/visibility-store";
 import { View, Pressable, Text, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -67,7 +70,10 @@ export function CallControls({
   participantCount = 0,
 }: CallControlsProps) {
   const insets = useSafeAreaInsets();
-  const [visible, setVisible] = useState(true);
+  const visibilityStoreRef = useRef<StoreApi<VisibilityState> | null>(null);
+  if (visibilityStoreRef.current === null) visibilityStoreRef.current = createVisibilityStore(true);
+  const visible = useStore(visibilityStoreRef.current, (s) => s.visible);
+  const { setVisible } = visibilityStoreRef.current.getState();
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-hide controls after 5s in IN_CALL_VIDEO only (audio never hides)
@@ -78,7 +84,7 @@ export function CallControls({
     if (isInCallVideo) {
       hideTimerRef.current = setTimeout(() => setVisible(false), 5000);
     }
-  }, [isInCallVideo]);
+  }, [isInCallVideo, setVisible]);
 
   useEffect(() => {
     setVisible(true);
@@ -86,12 +92,12 @@ export function CallControls({
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, [mode, resetHideTimer]);
+  }, [mode, resetHideTimer, setVisible]);
 
   const showControls = useCallback(() => {
     setVisible(true);
     resetHideTimer();
-  }, [resetHideTimer]);
+  }, [resetHideTimer, setVisible]);
 
   const wrap = useCallback(
     (fn: () => void) => () => {

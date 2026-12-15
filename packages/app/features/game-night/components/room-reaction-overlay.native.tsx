@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import {
   subscribeRoomReactions,
   type RoomReactionEvent,
 } from "../motion/room-reactions";
+import { createReactionOverlayStore, useInstanceStore } from "./instance-stores";
 
 const TTL_MS = 1700;
 const MAX_VISIBLE = 7;
@@ -55,15 +57,18 @@ function ReactionBubble({ event }: { event: RoomReactionEvent }) {
  * game-night-hud.riv + the validated native runtime are in the repo.
  */
 export function RoomReactionOverlay({ roomId }: { roomId: number }) {
-  const [events, setEvents] = useState<RoomReactionEvent[]>([]);
+  const store = useInstanceStore(() =>
+    createReactionOverlayStore<RoomReactionEvent>(MAX_VISIBLE),
+  );
+  const events = useStore(store, (s) => s.events);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
     const unsubscribe = subscribeRoomReactions((event) => {
       if (event.roomId !== roomId) return;
-      setEvents((current) => [...current, event].slice(-MAX_VISIBLE));
+      store.getState().push(event);
       const timer = setTimeout(() => {
-        setEvents((current) => current.filter((item) => item.id !== event.id));
+        store.getState().remove(event.id);
         timers.current.delete(event.id);
       }, TTL_MS);
       timers.current.set(event.id, timer);
@@ -73,7 +78,7 @@ export function RoomReactionOverlay({ roomId }: { roomId: number }) {
       for (const timer of timers.current.values()) clearTimeout(timer);
       timers.current.clear();
     };
-  }, [roomId]);
+  }, [roomId, store]);
 
   return (
     <View pointerEvents="none" style={styles.layer}>

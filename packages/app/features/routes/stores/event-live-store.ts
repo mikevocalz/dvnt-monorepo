@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export const LIVE_BUCKET_COUNT = 30;
 
@@ -48,5 +48,4 @@ export const eventLiveStore = createScopedStore<EventLiveState>(
     setLoading: fieldSetter(set, "loading"),
     setBuckets: fieldSetter(set, "buckets"),
   }),
-  "eventLiveStore",
 );

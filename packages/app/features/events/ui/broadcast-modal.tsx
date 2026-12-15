@@ -10,7 +10,10 @@
  * Send and producing duplicate alerts.
  */
 
-import React, { useState, useCallback } from "react";
+import React, { useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createBroadcastModalStore, type BroadcastModalState } from "../stores/broadcast-modal-store";
 import {
   View,
   Text,
@@ -57,16 +60,13 @@ export function BroadcastModal({
   eventTitle,
   attendeeCount,
 }: Props) {
-  const [message, setMessage] = useState("");
-  const [audience, setAudience] = useState<BroadcastAudience>("all");
-  const [sending, setSending] = useState(false);
+  const storeRef = useRef<StoreApi<BroadcastModalState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createBroadcastModalStore();
+  const message = useStore(storeRef.current, (s) => s.message);
+  const audience = useStore(storeRef.current, (s) => s.audience);
+  const sending = useStore(storeRef.current, (s) => s.sending);
+  const { setMessage, setAudience, setSending, reset } = storeRef.current.getState();
   const showToast = useUIStore((s) => s.showToast);
-
-  const reset = useCallback(() => {
-    setMessage("");
-    setAudience("all");
-    setSending(false);
-  }, []);
 
   const handleClose = useCallback(() => {
     if (sending) return;

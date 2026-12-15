@@ -1,9 +1,11 @@
 /** @jsxImportSource react */
 'use client'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
+import { createAccountAuthorPickerStore, type AuthorAccount } from './account-author-picker-store'
 import { useAuth, useDocumentInfo, useField } from '@payloadcms/ui'
 
-type Account = { id: string | number; name: string; avatarUrl: string | null }
+type Account = AuthorAccount
 const idOf = (value: any) => value && typeof value === 'object' ? value.id : value
 const same = (a: any, b: any) => String(idOf(a) ?? '') === String(idOf(b) ?? '')
 
@@ -14,16 +16,18 @@ export default function AccountAuthorPicker() {
   const { id } = useDocumentInfo()
   const { value: authors, setValue } = useField<any[]>({ path: 'authors' })
   const { value: creator } = useField<any>({ path: 'createdBy' })
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [selected, setSelected] = useState<Account | null>(null)
-  const [nextPage, setNextPage] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [result, setResult] = useState<{ name: string; editURL: string } | null>(null)
-  const [retry, setRetry] = useState(0)
+  const store = useMemo(() => createAccountAuthorPickerStore(), [])
+  const query = useStore(store, s => s.query)
+  const page = useStore(store, s => s.page)
+  const accounts = useStore(store, s => s.accounts)
+  const selected = useStore(store, s => s.selected)
+  const nextPage = useStore(store, s => s.nextPage)
+  const loading = useStore(store, s => s.loading)
+  const busy = useStore(store, s => s.busy)
+  const error = useStore(store, s => s.error)
+  const result = useStore(store, s => s.result)
+  const retry = useStore(store, s => s.retry)
+  const { setQuery, setPage, setAccounts, setSelected, setNextPage, setLoading, setBusy, setError, setResult, bumpRetry, resetForDocument } = store.getState()
   const currentID = useRef(id)
   currentID.current = id
   const generation = useRef(0)
@@ -34,8 +38,8 @@ export default function AccountAuthorPicker() {
   useEffect(() => { active.current = true; return () => { active.current = false; generation.current++ } }, [])
   useEffect(() => {
     generation.current++; pending.current = false
-    setBusy(false); setQuery(''); setPage(1); setAccounts([]); setSelected(null); setResult(null); setError('')
-  }, [id])
+    resetForDocument()
+  }, [id, resetForDocument])
   const preferredID = idOf(creator) ?? user?.id
   useEffect(() => {
     const controller = new AbortController()
@@ -57,7 +61,7 @@ export default function AccountAuthorPicker() {
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }, 200)
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [id, query, page, preferredID, retry])
+  }, [id, query, page, preferredID, retry, setAccounts, setError, setLoading, setNextPage, setSelected])
   const add = async () => {
     if (!selected || pending.current) return
     pending.current = true; setBusy(true); setError(''); setResult(null)
@@ -101,6 +105,6 @@ export default function AccountAuthorPicker() {
     <button type="button" disabled={!selected || busy} onClick={add}>{busy ? 'Adding account…' : 'Add account as author'}</button>
     {selected && <p>Selected: {selected.name}. Save Draft or Publish applies the byline.</p>}
     {result && <p role="status">Added {result.name}. <a href={result.editURL} target="_blank" rel="noopener noreferrer">Edit linked author profile</a></p>}
-    {error && <p role="alert">{error} <button type="button" onClick={() => setRetry(v => v + 1)}>Reload accounts</button></p>}
+    {error && <p role="alert">{error} <button type="button" onClick={bumpRetry}>Reload accounts</button></p>}
   </section>
 }

@@ -65,12 +65,23 @@ const configSources = [...configSrc.matchAll(/source:\s*'([^']+)'/g)]
   ),
 );
 
+/** Next serves apps/web/public/* at the site root, outside the page tree. */
+const PUBLIC_DIR = path.join(ROOT, 'apps/web/public');
+function isPublicFile(p) {
+  try {
+    return fs.statSync(path.join(PUBLIC_DIR, p)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** Resolves? Static routes win over dynamic ones, same as Next. */
 function resolves(p) {
   return (
     compiled.some((c) => !c.dynamic && c.re.test(p)) ||
     compiled.some((c) => c.dynamic && c.re.test(p)) ||
-    configSources.some((re) => re.test(p))
+    configSources.some((re) => re.test(p)) ||
+    isPublicFile(p)
   );
 }
 

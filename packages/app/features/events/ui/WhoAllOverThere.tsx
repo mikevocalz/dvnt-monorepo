@@ -4,7 +4,7 @@
  * Expires 24h after the event ends.
  */
 
-import React, { memo, useCallback, useRef, useEffect, useState } from "react";
+import React, { memo, useCallback, useRef, useEffect } from "react";
 import {
   View,
   Text,

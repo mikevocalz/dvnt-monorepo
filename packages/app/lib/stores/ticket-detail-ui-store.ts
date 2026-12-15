@@ -33,7 +33,7 @@ interface TicketDetailUIState {
 }
 
 /**
- * Transient UI state for the web Ticket Detail screen (Zustand, never useState).
+ * Transient UI state for the web Ticket Detail screen (Zustand, never component state).
  * Holds the async-generated QR data url, the transfer dialog + its search query,
  * and the per-action loading/success states for share/transfer/cancel/refund.
  */

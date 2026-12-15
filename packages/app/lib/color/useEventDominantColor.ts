@@ -16,7 +16,8 @@
  * same event do ONE extraction and ONE write-back (first-writer-wins; the edge fn
  * is idempotent regardless).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { extractDominantColor } from "./extractDominantColor";
 import { FALLBACK_COLOR, normalizeHex, type ExtractInput } from "./normalizeColor";
@@ -85,14 +86,23 @@ export function useEventDominantColor(input: UseEventColorInput): EventColor {
   const key = keyFor(input);
   const hasMedia = !!(input.imageUrl || input.videoUrl);
 
-  const [state, setState] = useState<EventColor>(() => {
-    if (dbColor) return { color: dbColor, source: "db", isLoading: false };
-    const cached = resolved.get(key);
-    if (cached) return { color: cached, source: "extracted", isLoading: false };
-    return { color: FALLBACK_COLOR, source: "fallback", isLoading: hasMedia };
-  });
+  const store = useMemo(
+    () =>
+      createStore<{ value: EventColor }>()(() => {
+        if (dbColor) return { value: { color: dbColor, source: "db", isLoading: false } };
+        const cached = resolved.get(key);
+        if (cached) return { value: { color: cached, source: "extracted", isLoading: false } };
+        return { value: { color: FALLBACK_COLOR, source: "fallback", isLoading: hasMedia } };
+      }),
+    // Seeded once per mount, like the initial state it replaces; the effect below follows changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const state = useStore(store, (s) => s.value);
 
   useEffect(() => {
+    const setState = (next: EventColor | ((current: EventColor) => EventColor)) =>
+      store.setState((s) => ({ value: typeof next === "function" ? next(s.value) : next }));
     // DB color wins — never extract or refetch when it's set.
     if (dbColor) {
       setState({ color: dbColor, source: "db", isLoading: false });

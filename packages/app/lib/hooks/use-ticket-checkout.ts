@@ -7,7 +7,7 @@
  * Falls back to Stripe Checkout (browser redirect) if PaymentSheet
  * initialization fails for any reason.
  *
- * STATE: isLoading lives in usePaymentsStore.checkoutLoading (no useState).
+ * STATE: isLoading lives in usePaymentsStore.checkoutLoading (no component state).
  */
 
 import { useCallback } from "react";

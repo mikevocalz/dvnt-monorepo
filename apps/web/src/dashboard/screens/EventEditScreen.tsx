@@ -1,7 +1,9 @@
 // src/dashboard/screens/EventEditScreen.tsx — CS edit of a LIVE event (admin+).
 // Reads/writes the real public.events row via the app endpoints (safe fields:
 // title, status window, start/end, capacity, location).
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { createEventEditFormStore } from '../lib/screen-stores'
 import { useEvent, useUpdateEvent } from '../lib/hooks'
 import { useRole } from '../lib/role'
 
@@ -25,11 +27,30 @@ export function EventEditScreen({ eventId, onClose }: { eventId: string; onClose
 function EventEditForm({ ev, eventId, onClose }: { ev: EditableEvent; eventId: string; onClose: () => void }) {
   const update = useUpdateEvent()
 
-  const [title, setTitle] = useState(ev.title ?? '')
-  const [startsAt, setStartsAt] = useState(ev.startsAt?.slice(0, 16) ?? '')
-  const [endsAt, setEndsAt] = useState(ev.endsAt?.slice(0, 16) ?? '')
-  const [capacity, setCapacity] = useState(ev.capacity != null ? String(ev.capacity) : '')
-  const [location, setLocation] = useState(ev.location ?? '')
+  // Seeded once per mount; the parent remounts this form when the event changes.
+  const form = useMemo(
+    () =>
+      createEventEditFormStore({
+        title: ev.title ?? '',
+        startsAt: ev.startsAt?.slice(0, 16) ?? '',
+        endsAt: ev.endsAt?.slice(0, 16) ?? '',
+        capacity: ev.capacity != null ? String(ev.capacity) : '',
+        location: ev.location ?? '',
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  const title = useStore(form, (s) => s.title)
+  const startsAt = useStore(form, (s) => s.startsAt)
+  const endsAt = useStore(form, (s) => s.endsAt)
+  const capacity = useStore(form, (s) => s.capacity)
+  const location = useStore(form, (s) => s.location)
+  const setField = useStore(form, (s) => s.setField)
+  const setTitle = (value: string) => setField('title', value)
+  const setStartsAt = (value: string) => setField('startsAt', value)
+  const setEndsAt = (value: string) => setField('endsAt', value)
+  const setCapacity = (value: string) => setField('capacity', value)
+  const setLocation = (value: string) => setField('location', value)
 
   const save = () => {
     update.mutate(

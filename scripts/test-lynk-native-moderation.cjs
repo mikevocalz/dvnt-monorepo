@@ -109,7 +109,7 @@ async function productionRouteModeration() {
         name: "native-moderation-boundaries",
         setup(build) {
           build.onResolve(
-            { filter: /^(react|react\/jsx-runtime)$/ },
+            { filter: /^(react|react\/jsx-runtime|zustand|zustand\/vanilla)$/ },
             ({ path: n }) => ({ path: resolve(n), external: true }),
           );
           build.onResolve(

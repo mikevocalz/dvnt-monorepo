@@ -7,8 +7,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import { createLocationFieldStore } from "./location-autocomplete-store";
 import {
   ActivityIndicator,
   Linking,
@@ -256,20 +257,30 @@ export function LocationAutocompleteInstagram({
   const sheetRef = useRef<BottomSheetModal>(null);
   const searchInputRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["78%"], []);
-  const [query, setQuery] = useState(value || "");
-  const [predictions, setPredictions] = useState<GooglePlace[]>([]);
-  const [recentLocations, setRecentLocations] = useState<RecentLocation[]>([]);
-  const [currentLocation, setCurrentLocation] = useState<LocationData | null>(
-    null,
+  const store = useMemo(
+    () => createLocationFieldStore<GooglePlace, RecentLocation, LocationData>(value || "", !HAS_GOOGLE_PLACES_KEY),
+    // value seeds the query once per mount; the effect below follows later values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
-  const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingLocation, setIsLoadingLocation] = useState(false);
-  const [locationBlocked, setLocationBlocked] = useState<{
-    canOpenSettings: boolean;
-  } | null>(null);
-  const [googleApiUnavailable, setGoogleApiUnavailable] = useState(
-    !HAS_GOOGLE_PLACES_KEY,
-  );
+  const query = useStore(store, (s) => s.query);
+  const predictions = useStore(store, (s) => s.predictions);
+  const recentLocations = useStore(store, (s) => s.recentLocations);
+  const currentLocation = useStore(store, (s) => s.currentLocation);
+  const isLoading = useStore(store, (s) => s.isLoading);
+  const isLoadingLocation = useStore(store, (s) => s.isLoadingLocation);
+  const locationBlocked = useStore(store, (s) => s.locationBlocked);
+  const googleApiUnavailable = useStore(store, (s) => s.googleApiUnavailable);
+  const {
+    setQuery,
+    setPredictions,
+    setRecentLocations,
+    setCurrentLocation,
+    setIsLoading,
+    setIsLoadingLocation,
+    setLocationBlocked,
+    setGoogleApiUnavailable,
+  } = store.getState();
 
   const fetchDebouncerRef = useRef(
     new Debouncer(

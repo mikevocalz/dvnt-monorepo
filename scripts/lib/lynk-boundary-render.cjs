@@ -32,7 +32,7 @@ function dependencyResolver() {
 const resolveDependency = dependencyResolver();
 const requireDependency = (name) => require(resolveDependency(name));
 
-const EXTERNAL = new Set(["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "zustand", "zustand/middleware", "zod"]);
+const EXTERNAL = new Set(["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "zustand", "zustand/vanilla", "zustand/middleware", "zod"]);
 // Keys React and the module interop read on component types and module objects.
 const NOT_INERT = new Set(["prototype", "$$typeof", "defaultProps", "contextTypes", "contextType", "childContextTypes", "getDerivedStateFromProps", "getDerivedStateFromError", "propTypes", "_context", "compare", "render", "type", "then", "displayName", "getDefaultProps", "_payload", "_init", "__esModule", "toJSON", "constructor", "length", "name", "caller", "arguments", "nodeType", "tagName", "asymmetricMatch"]);
 

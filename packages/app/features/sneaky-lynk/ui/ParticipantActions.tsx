@@ -5,7 +5,10 @@
  * the role-scoped moderation rows: Mute / Make Co-Host / Remove.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createParticipantActionsSheetStore, type ParticipantActionsSheetState } from "../stores/participant-actions-sheet-store";
 import { AccessibilityInfo, Alert, View, Text, Pressable, Modal, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Mic, MicOff, Crown, UserMinus, X, EyeOff, Check, Scan } from "lucide-react-native";
@@ -53,8 +56,11 @@ export function ParticipantActions({
   const selection = JSON.stringify([visible, actorRole, actorId, participant?.userId, participant?.role]);
   const selectionRef = useRef({ key: selection, version: 0 });
   const inFlight = useRef(new Set<string>());
-  const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const actionsStoreRef = useRef<StoreApi<ParticipantActionsSheetState> | null>(null);
+  if (actionsStoreRef.current === null) actionsStoreRef.current = createParticipantActionsSheetStore();
+  const pending = useStore(actionsStoreRef.current, (s) => s.pending);
+  const error = useStore(actionsStoreRef.current, (s) => s.error);
+  const { setPending, setError } = actionsStoreRef.current.getState();
   if (selectionRef.current.key !== selection) {
     selectionRef.current = { key: selection, version: selectionRef.current.version + 1 };
   }

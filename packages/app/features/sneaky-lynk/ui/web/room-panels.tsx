@@ -19,7 +19,13 @@
  * className only, no <View>/<Text>. Avatars are rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createParticipantActionsStore, type ParticipantActionsState } from "../../stores/participant-actions-store";
+import { createSquareAvatarStore, type SquareAvatarState } from "../../stores/square-avatar-store";
+import { createChatPanelStore, type ChatPanelState } from "../../stores/chat-panel-store";
+import { createParticipantsPanelStore, type ParticipantsPanelState } from "../../stores/participants-panel-store";
 import {
   AlertCircle,
   ArrowDown,
@@ -98,11 +104,15 @@ function useParticipantActions(externalPending?: ReadonlySet<string>) {
   const inFlight = useRef(new Set<string>());
   const externalPendingRef = useRef(externalPending);
   externalPendingRef.current = externalPending;
-  const [localPending, setPending] = useState<Set<string>>(() => new Set());
+  const storeRef = useRef<StoreApi<ParticipantActionsState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createParticipantActionsStore();
+  const store = storeRef.current;
+  const localPending = useStore(store, (s) => s.pending);
   // The room owns shared requests across panel dismissal/reopening. Local
   // state also locks repeated clicks before the parent's update commits.
   const pending = new Set([...localPending, ...(externalPending ?? [])]);
-  const [error, setError] = useState<string | null>(null);
+  const error = useStore(store, (s) => s.error);
+  const { setPending, setError } = store.getState();
   const run = async (id: string, action: () => RoomActionResult) => {
     const shared = externalPendingRef.current;
     if (inFlight.current.has(id) || inFlight.current.has("*") || shared?.has(id) || shared?.has("*") ||
@@ -147,7 +157,10 @@ export function SquareAvatar({
   name: string;
   size: number;
 }) {
-  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<SquareAvatarState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createSquareAvatarStore();
+  const failedUri = useStore(storeRef.current, (s) => s.failedUri);
+  const { setFailedUri } = storeRef.current.getState();
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() || "?";
   if (uri && uri !== failedUri) {
     return (
@@ -387,12 +400,17 @@ export function ChatPanel({
   /** Optional identity boundary for a room reused without remounting. */
   roomId?: string;
 }) {
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [draftLength, setDraftLength] = useState(0);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [emojiIndex, setEmojiIndex] = useState(0);
-  const [emojiHint, setEmojiHint] = useState<string | null>(null);
+  const chatStoreRef = useRef<StoreApi<ChatPanelState> | null>(null);
+  if (chatStoreRef.current === null) chatStoreRef.current = createChatPanelStore();
+  const chatStore = chatStoreRef.current;
+  const sending = useStore(chatStore, (s) => s.sending);
+  const sendError = useStore(chatStore, (s) => s.sendError);
+  const draftLength = useStore(chatStore, (s) => s.draftLength);
+  const emojiOpen = useStore(chatStore, (s) => s.emojiOpen);
+  const emojiIndex = useStore(chatStore, (s) => s.emojiIndex);
+  const emojiHint = useStore(chatStore, (s) => s.emojiHint);
+  const hasNewMessages = useStore(chatStore, (s) => s.hasNewMessages);
+  const { setSending, setSendError, setDraftLength, setEmojiOpen, toggleEmojiOpen, setEmojiIndex, setEmojiHint, setHasNewMessages } = chatStore.getState();
   const emojiTrayId = useId();
   const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
   const emojiButtons = useRef<Array<HTMLButtonElement | null>>([]);
@@ -406,7 +424,6 @@ export function ChatPanel({
   const draftScope = `${roomId ?? ""}:${currentUserId ?? ""}`;
   const scopeRef = useRef(draftScope);
   const scopeVersion = useRef(0);
-  const [hasNewMessages, setHasNewMessages] = useState(false);
   const composerHintId = useId();
   const sendErrorId = useId();
 
@@ -423,7 +440,7 @@ export function ChatPanel({
     setDraftLength(0);
     setEmojiOpen(false);
     setEmojiHint(null);
-  }, [draftScope]);
+  }, [draftScope, setSending, setSendError, setDraftLength, setEmojiOpen, setEmojiHint]);
 
   useEffect(() => {
     if (!open) composingRef.current = false;
@@ -431,7 +448,7 @@ export function ChatPanel({
       setEmojiOpen(false);
       setEmojiHint(null);
     }
-  }, [open, disabled]);
+  }, [open, disabled, setEmojiOpen, setEmojiHint]);
 
   useEffect(() => {
     if (emojiOpen) emojiButtons.current[0]?.focus({ preventScroll: true });
@@ -471,7 +488,7 @@ export function ChatPanel({
     setHasNewMessages(false);
     const list = scrollRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, []);
+  }, [setHasNewMessages]);
 
   // Do not yank a reader out of history. A deletion or an older-history
   // snapshot also must not be announced as a new message.
@@ -485,7 +502,7 @@ export function ChatPanel({
     if (!open) return;
     if (pinnedToLatest.current) jumpToLatest();
     else if (hasIncoming) setHasNewMessages(true);
-  }, [open, comments, jumpToLatest]);
+  }, [open, comments, jumpToLatest, setHasNewMessages]);
 
   const submit = useCallback(
     async (event: React.FormEvent) => {
@@ -523,7 +540,7 @@ export function ChatPanel({
         }
       }
     },
-    [onSend, disabled, jumpToLatest],
+    [onSend, disabled, jumpToLatest, setSending, setSendError, setDraftLength],
   );
 
   return (
@@ -653,7 +670,7 @@ export function ChatPanel({
             onClick={() => {
               setEmojiIndex(0);
               setEmojiHint(null);
-              setEmojiOpen((value) => !value);
+              toggleEmojiOpen();
             }}
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-white/85 hover:text-white disabled:opacity-40 ${emojiOpen ? "border-[#379ED8]/45 bg-[#379ED8]/15" : "border-white/10 bg-white/[0.06] hover:bg-white/10"} ${FOCUS_RING}`}>
             <Smile size={19} aria-hidden="true" />
@@ -875,7 +892,10 @@ export function ParticipantsPanel({
   /** Live voice activity, so a row can say "speaking" rather than just showing a mic. */
   speakingByUserId?: Record<string, boolean>;
 }) {
-  const [search, setSearch] = useState("");
+  const panelStoreRef = useRef<StoreApi<ParticipantsPanelState> | null>(null);
+  if (panelStoreRef.current === null) panelStoreRef.current = createParticipantsPanelStore();
+  const search = useStore(panelStoreRef.current, (s) => s.search);
+  const { setSearch } = panelStoreRef.current.getState();
   const actions = useParticipantActions(externalPending);
   const active = members.filter((m) => m.status === "active");
   // Use the authoritative active roster, not the initial join role: promotion,

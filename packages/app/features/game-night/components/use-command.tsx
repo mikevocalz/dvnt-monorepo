@@ -9,7 +9,9 @@
  * not linger forever. `run` wraps the RPC; `pending`/`error` feed the button.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import { createCommandController, type CommandController } from "./command-store";
 
 const ERROR_MESSAGES: Record<string, string> = {
   room_full: "Room is full — you can still watch",
@@ -43,45 +45,23 @@ export function friendlyError(err: unknown): string {
 }
 
 export function useCommand() {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
-  const inFlight = useRef(false);
-  const mounted = useRef(true);
+  const ref = useRef<CommandController | null>(null);
+  if (ref.current === null) ref.current = createCommandController(friendlyError);
+  const controller = ref.current;
+  const pending = useStore(controller.store, (s) => s.pending);
+  const error = useStore(controller.store, (s) => s.error);
 
-  useEffect(
-    () => () => {
-      mounted.current = false;
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    controller.activate();
+    return () => controller.dispose();
+  }, [controller]);
 
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
-    // Synchronous lock: two clicks in the same frame must not both fire —
-    // each caller mints a fresh command UUID, so the server cannot dedupe.
-    if (inFlight.current) return false;
-    inFlight.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      await fn();
-      return true;
-    } catch (err) {
-      if (!mounted.current) return false;
-      setError(friendlyError(err));
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => {
-        if (mounted.current) setError(null);
-      }, 6000);
-      return false;
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setPending(false);
-    }
-  }, []);
-
-  return { pending, error, run, clearError: () => setError(null) };
+  return {
+    pending,
+    error,
+    run: controller.run,
+    clearError: controller.clearError,
+  };
 }
 
 export function CommandError({ message }: { message: string | null }) {

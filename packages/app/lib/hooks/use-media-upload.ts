@@ -15,7 +15,9 @@
  * 6. Clean up temp files
  */
 
-import { useState, useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { useStore } from "zustand";
+import { createMediaUploadStore } from "./media-upload-store";
 import { sizeLimitForKind } from "@dvnt/app/lib/media/upload-policy";
 import { uploadLivePhotoPair } from "@dvnt/app/lib/media/live-photo-upload";
 import { uploadSingleImage } from "@dvnt/app/lib/media/single-image-upload";
@@ -158,12 +160,21 @@ function uploadMimeForVideo(
 export function useMediaUpload(options: UseMediaUploadOptions = {}) {
   const { folder = "uploads", userId, onSuccess, onError } = options;
 
-  const [isUploading, setIsUploading] = useState(false);
-  const [isCompressing, setIsCompressing] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [compressionProgress, setCompressionProgress] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const store = useMemo(() => createMediaUploadStore(), []);
+  const isUploading = useStore(store, (s) => s.isUploading);
+  const isCompressing = useStore(store, (s) => s.isCompressing);
+  const progress = useStore(store, (s) => s.progress);
+  const compressionProgress = useStore(store, (s) => s.compressionProgress);
+  const error = useStore(store, (s) => s.error);
+  const statusMessage = useStore(store, (s) => s.statusMessage);
+  const {
+    setIsUploading,
+    setIsCompressing,
+    setProgress,
+    setCompressionProgress,
+    setError,
+    setStatusMessage,
+  } = store.getState();
 
   const uploadSingle = useCallback(
     async (uri: string): Promise<UploadResult> => {

@@ -1,5 +1,5 @@
 import type { ReplyTarget } from "./comments-store";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Composer on the comment replies screen (`(protected)/comments/replies/[commentId]`). */
 export interface CommentRepliesState {
@@ -20,5 +20,4 @@ export const commentRepliesStore = createScopedStore<CommentRepliesState>(
     setReplyTarget: fieldSetter(set, "replyTarget"),
     setCursorPos: fieldSetter(set, "cursorPos"),
   }),
-  "commentRepliesStore",
 );

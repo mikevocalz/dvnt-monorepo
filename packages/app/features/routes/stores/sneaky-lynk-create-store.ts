@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type SneakyLynkInvitee = {
   id: string;
@@ -50,5 +50,4 @@ export const sneakyLynkCreateStore = createScopedStore<SneakyLynkCreateState>(
     setCreateError: fieldSetter(set, "createError"),
     setInvitees: fieldSetter(set, "invitees"),
   }),
-  "sneakyLynkCreateStore",
 );

@@ -12,7 +12,7 @@ interface GuestTicketUIState {
 }
 
 /**
- * Transient UI state for the web Guest Ticket screen (Zustand, never useState).
+ * Transient UI state for the web Guest Ticket screen (Zustand, never component state).
  * Holds only the async-generated QR data url and its load lifecycle — the
  * ticket/event data itself comes from the React Query call to the same
  * `get-guest-ticket` edge function native uses.

@@ -12,7 +12,8 @@
  * server-side; this never decides anything, it only counts down to what the
  * server already knows and calls `onTimeUp` so the UI can react.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createStore, useStore } from 'zustand';
 
 export const FREE_ROOM_DURATION_MS = 5 * 60 * 1000;
 /** Warn before expiry; limited rooms show their countdown from the start. */
@@ -49,6 +50,18 @@ export function countdownAt(
   };
 }
 
+/** The ticking clock for one mounted countdown; each timer owns its own. */
+export interface CountdownClockState {
+  now: number;
+  setNow: (now: number) => void;
+}
+
+export const createCountdownClock = (now: number = Date.now()) =>
+  createStore<CountdownClockState>()((set) => ({
+    now,
+    setNow: (next) => set({ now: next }),
+  }));
+
 /**
  * Ticks once a second and fires `onTimeUp` exactly once. `onTimeUp` is held in
  * a ref so a caller passing an inline arrow does not restart the interval on
@@ -61,7 +74,9 @@ export function useRoomCountdown(
   endsAt?: string | null,
 ): Countdown & { refresh: () => void } {
   const deadline = endsAt === undefined ? (startedAt ?? NaN) + durationMs : endsAt === null ? NaN : Date.parse(endsAt);
-  const [now, setNow] = useState(() => Date.now());
+  const clock = useMemo(() => createCountdownClock(), []);
+  const now = useStore(clock, (s) => s.now);
+  const setNow = useStore(clock, (s) => s.setNow);
   const onTimeUpRef = useRef(onTimeUp);
   // A layout effect runs after commit and before the passive effect below, so
   // the first tick and every later one call the committed `onTimeUp`.
@@ -81,7 +96,7 @@ export function useRoomCountdown(
     const current = Date.now();
     setNow(current);
     fireIfDue(current);
-  }, [fireIfDue]);
+  }, [fireIfDue, setNow]);
 
   useEffect(() => {
     const tick = refresh;
@@ -109,7 +124,7 @@ export function useRoomCountdown(
       browserDocument?.removeEventListener('visibilitychange', onVisible);
       browserWindow?.removeEventListener('pageshow', tick);
     };
-  }, [refresh, fireIfDue]);
+  }, [refresh, fireIfDue, setNow]);
 
   return { ...countdownAt(0, deadline, now), refresh };
 }

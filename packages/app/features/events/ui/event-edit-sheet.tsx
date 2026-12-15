@@ -1,10 +1,12 @@
 import React, {
-  useState,
   useEffect,
   useCallback,
   useMemo,
   useRef,
 } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createEventEditSheetStore, type EventEditSheetState } from "../stores/event-edit-sheet-store";
 import {
   View,
   Text,
@@ -89,25 +91,49 @@ export function EventEditSheet({
   const { uploadMultiple, isUploading } = useMediaUpload({ folder: "events" });
 
   // Form state
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
-  const [eventDate, setEventDate] = useState(new Date());
-  const [endDate, setEndDate] = useState<Date | null>(null);
-  const [eventImages, setEventImages] = useState<string[]>([]);
-  const [dressCode, setDressCode] = useState("");
-  const [doorPolicy, setDoorPolicy] = useState("");
-  const [entryWindow, setEntryWindow] = useState("");
-  const [lineup, setLineup] = useState("");
-  const [perks, setPerks] = useState("");
-  const [youtubeVideoUrl, setYoutubeVideoUrl] = useState("");
-  const [price, setPrice] = useState("");
-  const [maxAttendees, setMaxAttendees] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showTimePicker, setShowTimePicker] = useState(false);
-  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-  const [showEndTimePicker, setShowEndTimePicker] = useState(false);
+  const storeRef = useRef<StoreApi<EventEditSheetState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createEventEditSheetStore(new Date());
+  const store = storeRef.current;
+  const title = useStore(store, (s) => s.title);
+  const description = useStore(store, (s) => s.description);
+  const location = useStore(store, (s) => s.location);
+  const eventDate = useStore(store, (s) => s.eventDate);
+  const endDate = useStore(store, (s) => s.endDate);
+  const eventImages = useStore(store, (s) => s.eventImages);
+  const dressCode = useStore(store, (s) => s.dressCode);
+  const doorPolicy = useStore(store, (s) => s.doorPolicy);
+  const entryWindow = useStore(store, (s) => s.entryWindow);
+  const lineup = useStore(store, (s) => s.lineup);
+  const perks = useStore(store, (s) => s.perks);
+  const youtubeVideoUrl = useStore(store, (s) => s.youtubeVideoUrl);
+  const price = useStore(store, (s) => s.price);
+  const maxAttendees = useStore(store, (s) => s.maxAttendees);
+  const isSaving = useStore(store, (s) => s.isSaving);
+  const showDatePicker = useStore(store, (s) => s.showDatePicker);
+  const showTimePicker = useStore(store, (s) => s.showTimePicker);
+  const showEndDatePicker = useStore(store, (s) => s.showEndDatePicker);
+  const showEndTimePicker = useStore(store, (s) => s.showEndTimePicker);
+  const {
+    setTitle,
+    setDescription,
+    setLocation,
+    setEventDate,
+    setEndDate,
+    setEventImages,
+    setDressCode,
+    setDoorPolicy,
+    setEntryWindow,
+    setLineup,
+    setPerks,
+    setYoutubeVideoUrl,
+    setPrice,
+    setMaxAttendees,
+    setIsSaving,
+    setShowDatePicker,
+    setShowTimePicker,
+    setShowEndDatePicker,
+    setShowEndTimePicker,
+  } = store.getState();
 
   // Populate form from initialData
   useEffect(() => {
@@ -206,7 +232,7 @@ export function EventEditSheet({
     if (result && result.length > 0) {
       try {
         const persistedUris = await persistEventDraftAssets(result);
-        setEventImages((prev) => [...prev, ...persistedUris].slice(0, 5));
+        store.getState().appendEventImages(persistedUris, 5);
       } catch (error) {
         console.error("[EventEditSheet] Failed to persist images:", error);
         showToast(
@@ -219,8 +245,8 @@ export function EventEditSheet({
   }, [eventImages.length, persistEventDraftAssets, pickFromLibrary, showToast]);
 
   const removeImage = useCallback((index: number) => {
-    setEventImages((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+    store.getState().removeEventImage(index);
+  }, [store]);
 
   const handleDateChange = useCallback(
     (_event: unknown, selectedDate?: Date) => {

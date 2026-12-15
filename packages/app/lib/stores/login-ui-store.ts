@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Login screen UI state. Per project rule, transient screen state lives in
- * Zustand (not React useState). Holds the submit-in-flight flag for the web
+ * Zustand (not React component state). Holds the submit-in-flight flag for the web
  * login form.
  */
 interface LoginUiState {

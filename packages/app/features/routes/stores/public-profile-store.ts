@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Avatar viewer on the public profile screen (`(public)/profile/[username]`), one instance per mounted profile. */
 export interface PublicProfileState {
@@ -11,5 +11,4 @@ export const publicProfileStore = createScopedStore<PublicProfileState>(
     isAvatarViewerOpen: false,
     setIsAvatarViewerOpen: fieldSetter(set, "isAvatarViewerOpen"),
   }),
-  "publicProfileStore",
 );

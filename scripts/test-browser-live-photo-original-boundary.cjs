@@ -42,7 +42,9 @@ assert.equal(`~${expoPackage.version}`, pinnedExpo, 'exercise the encoder versio
     const payloads = { still, metadataOnly, withTrailer, motion };
     const uploads = [];
     const adapters = {
-      react: `export const useState = value => [value, () => {}]; export const useCallback = fn => fn;`,
+      react: `export const useMemo = factory => factory(); export const useCallback = fn => fn;`,
+      // Upload state lives in a real Zustand store; only React's binding is replaced.
+      zustand: `export { createStore } from 'zustand/vanilla'; export const useStore = (store, select) => select(store.getState());`,
       'react-native': `export const Platform = { OS: 'web' };`,
       expo: `export class SharedObject { release() {} } export class SharedRef extends SharedObject {} export class NativeModule {}`,
       'expo-modules-core': `export const registerWebModule = Module => new Module(); export const useReleasingSharedObject = create => create(); export class CodedError extends Error { constructor(code, message) { super(message); this.code = code; } }`,

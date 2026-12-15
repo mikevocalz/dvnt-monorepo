@@ -3,10 +3,12 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { View, Text, Pressable, Animated, Easing, useWindowDimensions } from "react-native";
+import { createDisclosureStore, type DisclosureState } from "../stores/disclosure-store";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Flag,
@@ -242,7 +244,10 @@ export function ControlsBar({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const dock = controlsLayout(width, insets.left, insets.right, hasVideo ? 5 : 4);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const pickerStoreRef = useRef<StoreApi<DisclosureState> | null>(null);
+  if (pickerStoreRef.current === null) pickerStoreRef.current = createDisclosureStore();
+  const showEmojiPicker = useStore(pickerStoreRef.current, (s) => s.open);
+  const { setOpen: setShowEmojiPicker, toggle: toggleEmojiPicker } = pickerStoreRef.current.getState();
   const dockVisibility = useRef(
     new Animated.Value(overlayOpen ? 0 : 1),
   ).current;
@@ -258,7 +263,7 @@ export function ControlsBar({
       easing: overlayOpen ? Easing.in(Easing.cubic) : Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [dockVisibility, overlayOpen, reduceMotion]);
+  }, [dockVisibility, overlayOpen, reduceMotion, setShowEmojiPicker]);
 
   const controlsTranslateY = dockVisibility.interpolate({
     inputRange: [0, 1],
@@ -500,7 +505,7 @@ export function ControlsBar({
             disabled={disabled || isLeaving || !onSendReaction}
             label={showEmojiPicker ? "Close reactions" : "Open reactions"}
             active={showEmojiPicker}
-            onPress={() => setShowEmojiPicker((prev) => !prev)}
+            onPress={toggleEmojiPicker}
             icon={<Heart size={21} color="#FF7BB8" />}
           />
 

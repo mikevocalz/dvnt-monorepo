@@ -3,7 +3,9 @@
  * Fetches the payload, pushes it to the native Live Activity bridge,
  * and exposes state for UI consumption.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { AppState } from "react-native";
 
 import { fetchLiveSurface } from "../api";
@@ -13,6 +15,7 @@ import {
   updateLiveActivity,
 } from "../native/ios-bridge";
 import type { LiveSurfacePayload } from "../types";
+import { createLiveSurfaceStore, type LiveSurfaceState } from "../stores/live-surface-store";
 
 interface UseLiveSurfaceOptions {
   /** Auto-fetch on mount and app foreground. Default: true */
@@ -44,9 +47,13 @@ export function useLiveSurface(
     refreshInterval = FIFTEEN_MINUTES,
   } = opts;
 
-  const [payload, setPayload] = useState<LiveSurfacePayload | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isLiveActivityEnabled, setIsLiveActivityEnabled] = useState(false);
+  const storeRef = useRef<StoreApi<LiveSurfaceState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createLiveSurfaceStore();
+  const store = storeRef.current;
+  const payload = useStore(store, (s) => s.payload);
+  const isLoading = useStore(store, (s) => s.isLoading);
+  const isLiveActivityEnabled = useStore(store, (s) => s.isLiveActivityEnabled);
+  const { setPayload, setIsLoading, setIsLiveActivityEnabled } = store.getState();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -64,7 +71,7 @@ export function useLiveSurface(
     } finally {
       setIsLoading(false);
     }
-  }, [lat, lng]);
+  }, [lat, lng, setPayload, setIsLoading, setIsLiveActivityEnabled]);
 
   const end = useCallback(() => {
     endLiveActivity();

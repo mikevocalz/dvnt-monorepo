@@ -1,5 +1,6 @@
 /** One entitlement read path for Stripe, RevenueCat, and legacy Sneaky plans. */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { Platform } from "react-native";
 import { entitlementAuthState, readAuthenticatedEntitlements } from "./entitlement-auth-state";
 import { useQuery } from "@tanstack/react-query";
@@ -53,17 +54,18 @@ export function useEntitlements(): UseEntitlementsResult {
       read: () => fetchSubscriptionRecords(supabase, userId as string),
     }),
   });
-  const [now, setNow] = useState(() => Date.now());
+  const clock = useMemo(() => createStore<{ now: number }>()(() => ({ now: Date.now() })), []);
+  const now = useStore(clock, (s) => s.now);
   const boundary = nextEntitlementBoundary(query.data ?? [], Date.now());
   useEffect(() => {
     if (!enabled || boundary === null) return;
     // setTimeout overflows beyond ~24 days. Reevaluate long periods safely.
     const timer = setTimeout(() => {
-      setNow(Date.now());
+      clock.setState({ now: Date.now() });
       void query.refetch();
     }, Math.min(Math.max(boundary - Date.now(), 0) + 1, 2_147_483_647));
     return () => clearTimeout(timer);
-  }, [enabled, boundary, now, query.refetch]);
+  }, [enabled, boundary, now, query.refetch, clock]);
 
   const isLoading = auth.loading || (enabled && query.isPending);
   const identityError = auth.identityError;

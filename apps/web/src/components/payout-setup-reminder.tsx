@@ -1,5 +1,6 @@
 "use client";
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useMemo,useRef } from "react";
+import { createStore,useStore } from "zustand";
 import { usePathname,useRouter } from "next/navigation";
 import { Wallet,ArrowUpRight } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
@@ -19,14 +20,16 @@ export function PayoutSetupReminder(){
   const hydrated=useAuthStore(s=>s._hasHydrated);
   const member=useAuthStore(s=>s.user);
   const verifying=useVerifiedOnlyPromptStore(s=>s.open);
-  const [prompt,setPrompt]=useState<PayoutSetupReminderResponse|null>(null);
-  const [open,setOpen]=useState(false);
+  const store=useMemo(()=>createStore<{prompt:PayoutSetupReminderResponse|null;open:boolean}>()(()=>({prompt:null,open:false})),[]);
+  const prompt=useStore(store,s=>s.prompt);
+  const open=useStore(store,s=>s.open);
   const checked=useRef<string|null>(null);
   const id=member?.authId||String(member?.id||"");
   const eligiblePath=payoutReminderAllowed(path);
   const key=`dvnt:payout-reminder:v1:${id}`;
 
   useEffect(()=>{
+    const setOpen=(next:boolean)=>store.setState({open:next});
     if(!authenticated||!hydrated||!id||!eligiblePath||verifying){setOpen(false);return;}
     if(shown.has(key)||checked.current===key)return;
     try{if(sessionStorage.getItem(key)==='dismissed'){shown.add(key);return;}}catch{}
@@ -42,17 +45,16 @@ export function PayoutSetupReminder(){
         if(cancelled||!status.eligible||!status.needsSetup||!status.route)return;
         // Avoid overlaying the mandatory profile gate or another modal.
         if(document.querySelector('[data-testid="profile-completion-popup"]')){checked.current=null;return;}
-        setPrompt(status);
-        setOpen(true);
+        store.setState({prompt:status,open:true});
       }catch{
         // A failed Stripe status read never becomes a false accusation.
         checked.current=null;
       }finally{settled=true;}
     })();
     return()=>{cancelled=true;if(!settled && checked.current===key)checked.current=null;};
-  },[authenticated,hydrated,id,key,eligiblePath,verifying,path]);
+  },[authenticated,hydrated,id,key,eligiblePath,verifying,path,store]);
   const close=()=>{
-    setOpen(false);
+    store.setState({open:false});
     shown.add(key);
     try{sessionStorage.setItem(key,'dismissed');}catch{}
   };

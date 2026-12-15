@@ -11,7 +11,8 @@
  *   of the app header. Per-section gating (members-only comments / attendees)
  *   happens inside the screen.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { View, StyleSheet } from "react-native";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, usePathname } from "solito/navigation";
@@ -63,8 +64,13 @@ export function WebAppShell({
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authStatus = useAuthStore((s) => s.authStatus);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
-  const [sessionError, setSessionError] = useState(false);
-  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const sessionStore = useMemo(
+    () => createStore<{ sessionError: boolean; sessionAttempt: number }>()(() => ({ sessionError: false, sessionAttempt: 0 })),
+    [],
+  );
+  const sessionError = useStore(sessionStore, (s) => s.sessionError);
+  const sessionAttempt = useStore(sessionStore, (s) => s.sessionAttempt);
+  const setSessionError = (next: boolean) => sessionStore.setState({ sessionError: next });
   const needsRoomSession = requireAuth && /^\/feed\/sneaky-lynk\/room(?:\/|$)/.test(pathname);
   // Sub-screens that render their own top header get no global header from
   // SiteChrome, so they need no header-clearance padding either.
@@ -182,7 +188,7 @@ export function WebAppShell({
           <h1 className="text-2xl font-semibold">{sessionError ? "Unable to confirm your sign-in" : "Checking your sign-in"}</h1>
           <p className="text-sm leading-6 text-white/65">{sessionError ? "Check your connection and try again to continue to this Lynk." : "Getting this room ready for your signed-in account."} Your camera and microphone stay off.</p>
         </div>
-        {sessionError ? <button type="button" onClick={() => setSessionAttempt(n => n + 1)} className="min-h-12 w-full max-w-sm rounded-xl bg-[#3FDCFF] px-5 py-3 font-semibold text-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try again</button> : null}
+        {sessionError ? <button type="button" onClick={() => sessionStore.setState(s => ({ sessionAttempt: s.sessionAttempt + 1 }))} className="min-h-12 w-full max-w-sm rounded-xl bg-[#3FDCFF] px-5 py-3 font-semibold text-[#06070D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try again</button> : null}
       </section>
     );
     return null;

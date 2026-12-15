@@ -6,7 +6,7 @@ import {
   type EditAction,
   type EditState,
 } from "@dvnt/app/features/crop/edit-state";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 type MediaDimensions = Map<string, { width: number; height: number }>;
 
@@ -53,5 +53,4 @@ export const cropPreviewStore = createScopedStore<CropPreviewState>(
       }),
     setBaseAspectRatio: fieldSetter(set, "baseAspectRatio"),
   }),
-  "cropPreviewStore",
 );

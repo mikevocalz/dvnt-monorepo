@@ -34,6 +34,15 @@ function load(rel, modules) {
   return module.exports;
 }
 
+// The notice keeps its retry state in a real per-instance Zustand store.
+function noticeStoreModules() {
+  const vanilla = require(resolve('zustand/vanilla'));
+  return {
+    zustand: require(resolve('zustand')), 'zustand/vanilla': vanilla,
+    '../stores/room-connection-notice-store': load('packages/app/features/sneaky-lynk/stores/room-connection-notice-store.ts', { 'zustand/vanilla': vanilla }),
+  };
+}
+
 function nativeHosts() {
   const h = React.createElement;
   const style = value => (typeof value === 'function' ? value({ pressed: false }) : value);
@@ -62,7 +71,7 @@ const byText = (node, text) => [...node.querySelectorAll('button')].find(button 
 test('native: an exhausted connection offers Rejoin that runs the retry path once per press', async () => {
   const { RoomConnectionNotice } = load('packages/app/features/sneaky-lynk/ui/RoomConnectionNotice.tsx', {
     react: React, 'react/jsx-runtime': require(resolve('react/jsx-runtime')), 'react-native': nativeHosts(),
-    'lucide-react-native': new Proxy({}, { get: () => () => null }),
+    'lucide-react-native': new Proxy({}, { get: () => () => null }), ...noticeStoreModules(),
   });
   let calls = 0, finish, leaves = 0;
   const onRetry = () => { calls += 1; return new Promise(done => { finish = done; }); };
@@ -97,7 +106,7 @@ test('native: an exhausted connection offers Rejoin that runs the retry path onc
 test('native: the pre-admission Try again still shares the same single-flight retry', async () => {
   const { RoomConnectionNotice } = load('packages/app/features/sneaky-lynk/ui/RoomConnectionNotice.tsx', {
     react: React, 'react/jsx-runtime': require(resolve('react/jsx-runtime')), 'react-native': nativeHosts(),
-    'lucide-react-native': new Proxy({}, { get: () => () => null }),
+    'lucide-react-native': new Proxy({}, { get: () => () => null }), ...noticeStoreModules(),
   });
   let calls = 0;
   const view = await mount(React.createElement(RoomConnectionNotice, { status: 'disconnected', admitted: false, onRetry: () => { calls += 1; return new Promise(() => {}); } }));

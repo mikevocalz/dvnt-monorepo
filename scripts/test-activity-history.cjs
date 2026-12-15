@@ -84,7 +84,10 @@ test('real TanStack head commit cannot drop an appended page and cancelled head 
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let factory;
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'history' &&
+    // `const { history, revisions } = useMemo(factory, deps)`: the factory also
+    // creates the Zustand store that re-renders readers when the history changes.
+    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) &&
+        node.name.elements.some(element => element.name.getText(ast) === 'history') &&
         node.initializer && ts.isCallExpression(node.initializer)) factory = node.initializer.arguments[0];
     ts.forEachChild(node, visit);
   }
@@ -96,9 +99,10 @@ test('real TanStack head commit cannot drop an appended page and cancelled head 
     exports: exported, queryClient: client, viewerId: '23',
     createActivityHistory: create, fetchActivityPage: fetchPage,
     activityKeys: { list: id => ['activities', id] },
-    useAuthStore: { getState: () => ({ user: { id: '23' } }) }, historyChanged() {},
+    useAuthStore: { getState: () => ({ user: { id: '23' } }) },
+    createStore: require('zustand/vanilla').createStore,
   });
-  const history = exported.make();
+  const { history } = exported.make();
   const queryFn = async () => {
     const rows = await history.refresh();
     if (++headCalls === 2) { headComputed(); await heldHead; }

@@ -32,7 +32,7 @@ import {
   isAdmissionUpgradeCategory,
   isAdmissionUpgradeSource,
 } from "@dvnt/app/lib/tickets/upgrade-purpose";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -63,6 +63,7 @@ import { supabase } from "@dvnt/app/lib/supabase/client";
 import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useTicketUpgradeUIStore } from "@dvnt/app/lib/stores/ticket-upgrade-ui-store";
+import { useTicketUpgradeTiersStore } from "./stores/ticket-upgrade-tiers-store";
 import {
   useTicketStore,
   type TicketTierLevel,
@@ -235,7 +236,9 @@ export function TicketUpgradeScreen() {
     route.resolution.kind === "ticket" ? route.resolution.ticket : undefined;
 
   // Tiers for this event — loaded from the same source native uses.
-  const [allTiers, setAllTiers] = useState<TicketTypeRecord[] | null>(null);
+  const allTiers = useTicketUpgradeTiersStore((s) => s.allTiers);
+  const setAllTiers = useTicketUpgradeTiersStore((s) => s.setAllTiers);
+  useEffect(() => () => useTicketUpgradeTiersStore.getState().reset(), []);
 
   // Reset the flow store whenever we land on a different event ticket.
   useEffect(() => {

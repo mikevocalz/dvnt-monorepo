@@ -11,22 +11,19 @@
  *
  * Mirrors the private branch of share-event-sheet.tsx on native.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Check, Link2, Search } from "lucide-react";
 import { BottomSheet } from "@dvnt/app/components/bottom-sheet.web";
 import { useDebounce } from "@dvnt/app/lib/hooks/use-debounce";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import {
+  useInviteGuestsSheetStore,
+  type InviteGuestResult,
+} from "../stores/invite-guests-sheet-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { messagesApi } from "@dvnt/app/lib/api/messages-impl";
 import { inviteEventGuests } from "@dvnt/app/lib/api/privileged";
 
-type UserResult = {
-  id: string;
-  authId: string;
-  username: string;
-  name: string;
-  avatar: string;
-};
 
 export function InviteGuestsSheet({
   open,
@@ -46,21 +43,34 @@ export function InviteGuestsSheet({
   eventLocation?: string;
 }) {
   const showToast = useUIStore((s) => s.showToast);
-  const [query, setQuery] = useState("");
+  const query = useInviteGuestsSheetStore((s) => s.query);
+  const setQuery = useInviteGuestsSheetStore((s) => s.setQuery);
   const debouncedQuery = useDebounce(query, 300);
-  const [results, setResults] = useState<UserResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [selected, setSelected] = useState<Map<string, UserResult>>(new Map());
-  const [inviting, setInviting] = useState(false);
+  const results = useInviteGuestsSheetStore((s) => s.results);
+  const searching = useInviteGuestsSheetStore((s) => s.searching);
+  const selected = useInviteGuestsSheetStore((s) => s.selected);
+  const toggle = useInviteGuestsSheetStore((s) => s.toggleSelected);
+  const inviting = useInviteGuestsSheetStore((s) => s.inviting);
   // Strict-mode-safe stale-response guard.
   const searchSeq = useRef(0);
+  // An invite can outlive the sheet; its late writes must not reach the store
+  // a later mount reads.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      searchSeq.current += 1;
+      useInviteGuestsSheetStore.getState().reset();
+    };
+  }, []);
+  const { setResults, setSearching } = useInviteGuestsSheetStore.getState();
+  const setInviting = (v: boolean) => {
+    if (mounted.current) useInviteGuestsSheetStore.getState().setInviting(v);
+  };
 
   useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setResults([]);
-      setSelected(new Map());
-    }
+    if (!open) useInviteGuestsSheetStore.getState().clearDraft();
   }, [open]);
 
   useEffect(() => {
@@ -74,20 +84,12 @@ export function InviteGuestsSheet({
     usersApi
       .searchUsers(q, 20)
       .then(({ docs }) => {
-        if (seq === searchSeq.current) setResults(docs as UserResult[]);
+        if (seq === searchSeq.current) setResults(docs as InviteGuestResult[]);
       })
       .finally(() => {
         if (seq === searchSeq.current) setSearching(false);
       });
   }, [debouncedQuery]);
-
-  const toggle = (user: UserResult) =>
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (next.has(user.id)) next.delete(user.id);
-      else next.set(user.id, user);
-      return next;
-    });
 
   const invite = async () => {
     if (inviting || selected.size === 0) return;

@@ -17,7 +17,8 @@
  * top-padding still lives in each page/layout.
  */
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { usePathname, useRouter } from 'solito/navigation';
 import { memberEventRoute } from '@dvnt/app/lib/auth/member-event-route';
 import { useGuestCheckoutStore } from '@dvnt/app/lib/stores/guest-checkout-store';
@@ -83,8 +84,9 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
   // synchronously, so a signed-in visitor's FIRST client render could pick the
   // AppShell branch while the server HTML was the marketing branch — a React
   // hydration mismatch. First client render must match SSR; swap after mount.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mountStore = useMemo(() => createStore<{ mounted: boolean }>()(() => ({ mounted: false })), []);
+  const mounted = useStore(mountStore, (s) => s.mounted);
+  useEffect(() => mountStore.setState({ mounted: true }), [mountStore]);
 
   // Supabase JWT bridge for the WEB app. Mobile does this in its Expo Router
   // _layout; the web never did, so its supabase client stayed `anon` and EVERY

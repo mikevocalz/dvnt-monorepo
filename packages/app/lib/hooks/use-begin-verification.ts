@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { usePathname } from "expo-router";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { parseIncomingUrl, isLynkRoomLink } from "@dvnt/app/lib/deep-linking/link-engine";
@@ -18,7 +19,8 @@ import { onboardingCheckpoint } from "@dvnt/observability/flows";
 export function useBeginVerification() {
   const start = useStartVerification();
   const refresh = useRefreshVerificationStatus();
-  const [opened, setOpened] = useState(false);
+  const openedStore = useMemo(() => createStore<{ opened: boolean }>()(() => ({ opened: false })), []);
+  const opened = useStore(openedStore, (s) => s.opened);
   const pathname = usePathname();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
@@ -47,7 +49,7 @@ export function useBeginVerification() {
       if (!isCurrent()) return;
       if (result.url) {
         onboardingCheckpoint("verification.capture_start", { hosted: true });
-        setOpened(true);
+        openedStore.setState({ opened: true });
         await WebBrowser.openBrowserAsync(result.url);
       }
       if (isCurrent()) void refresh();

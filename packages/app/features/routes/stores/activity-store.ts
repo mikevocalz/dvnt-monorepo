@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store.ts";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store.ts";
 
 export const ACTIVITY_TABS = [
   "All",
@@ -34,7 +34,6 @@ export const activityStore = createScopedStore<ActivityState>(
     setIsMarkingAllRead: fieldSetter(set, "isMarkingAllRead"),
     setPendingFollows: fieldSetter(set, "pendingFollows"),
   }),
-  "activityStore",
 );
 
 /**
@@ -56,7 +55,6 @@ export const activityInviteAcceptStore =
       setAccepted: fieldSetter(set, "accepted"),
       setLoading: fieldSetter(set, "loading"),
     }),
-    "activityInviteAcceptStore",
   );
 
 /**
@@ -78,5 +76,4 @@ export const activityCoOrgInviteStore =
       setResolved: fieldSetter(set, "resolved"),
       setLoading: fieldSetter(set, "loading"),
     }),
-    "activityCoOrgInviteStore",
   );

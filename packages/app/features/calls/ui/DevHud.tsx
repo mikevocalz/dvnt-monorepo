@@ -13,7 +13,10 @@
  * REF: https://docs.fishjam.io/how-to/react-native/list-other-peers
  */
 
-import { useState } from "react";
+import { useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createVisibilityStore, type VisibilityState } from "../stores/visibility-store";
 import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMicrophone } from "@fishjam-cloud/react-native-client";
@@ -47,10 +50,13 @@ export function DevHud({
   roomId,
 }: DevHudProps) {
   // Hooks first, then the gate. __DEV__ reads as constant, but the rule is
-  // about shape: three hooks behind a condition is the same defect as three
+  // about shape: hooks behind a condition is the same defect as three
   // behind a loading guard, and it only takes one bundler flag to bite.
   const insets = useSafeAreaInsets();
-  const [expanded, setExpanded] = useState(true);
+  const expandedStoreRef = useRef<StoreApi<VisibilityState> | null>(null);
+  if (expandedStoreRef.current === null) expandedStoreRef.current = createVisibilityStore(true);
+  const expanded = useStore(expandedStoreRef.current, (s) => s.visible);
+  const { setVisible: setExpanded } = expandedStoreRef.current.getState();
   const audioState = audioSession.getState();
   const mic = useMicrophone();
 

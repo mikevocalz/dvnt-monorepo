@@ -6,7 +6,8 @@
  * and Solito navigation. The viewport layer uses a real <nav> portalled to
  * body; native never imports this .web file.
  */
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { createStore, useStore } from "zustand";
 import { createPortal } from "react-dom";
 import { Pressable, Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import { useRouter, usePathname } from "solito/navigation";
@@ -75,8 +76,9 @@ export function WebTabBar() {
   // Keep SSR and the first client render identical. Portalling only after mount
   // also avoids reading document on the server. The portal keeps fixed chrome
   // outside scrolling, transformed or paint-contained app/layout ancestors.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mountStore = useMemo(() => createStore<{ mounted: boolean }>()(() => ({ mounted: false })), []);
+  const mounted = useStore(mountStore, (s) => s.mounted);
+  useEffect(() => mountStore.setState({ mounted: true }), [mountStore]);
   const viewportRef = useRef<HTMLElement>(null);
   // Event detail also opens keyboard-bearing sheets (checkout/reviews). Keep
   // tracking the visible bottom after they close, not just inside editors.

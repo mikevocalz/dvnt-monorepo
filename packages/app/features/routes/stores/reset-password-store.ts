@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type ResetStatus = "checking" | "ready" | "success" | "invalid";
 
@@ -17,5 +17,4 @@ export const resetPasswordStore = createScopedStore<ResetPasswordState>(
     setStatus: fieldSetter(set, "status"),
     setIsSubmitting: fieldSetter(set, "isSubmitting"),
   }),
-  "resetPasswordStore",
 );

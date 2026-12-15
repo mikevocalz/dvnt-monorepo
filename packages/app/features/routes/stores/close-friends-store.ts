@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Search box on the manage close friends screen (`(protected)/close-friends`). */
 export interface CloseFriendsState {
@@ -15,5 +15,4 @@ export const closeFriendsStore = createScopedStore<CloseFriendsState>(
     setSearchQuery: fieldSetter(set, "searchQuery"),
     setDebouncedQuery: fieldSetter(set, "debouncedQuery"),
   }),
-  "closeFriendsStore",
 );

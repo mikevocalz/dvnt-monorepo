@@ -3,7 +3,8 @@
  * Face ID / Touch ID for app security
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useCallback, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 
@@ -19,12 +20,21 @@ interface BiometricState {
 }
 
 export function useBiometrics() {
-  const [state, setState] = useState<BiometricState>({
-    isAvailable: false,
-    biometricType: "none",
-    isEnabled: false,
-    isAuthenticating: false,
-  });
+  const store = useMemo(
+    () =>
+      createStore<BiometricState>()(() => ({
+        isAvailable: false,
+        biometricType: "none",
+        isEnabled: false,
+        isAuthenticating: false,
+      })),
+    [],
+  );
+  const isAvailable = useStore(store, (s) => s.isAvailable);
+  const biometricType = useStore(store, (s) => s.biometricType);
+  const isEnabled = useStore(store, (s) => s.isEnabled);
+  const isAuthenticating = useStore(store, (s) => s.isAuthenticating);
+  const state: BiometricState = { isAvailable, biometricType, isEnabled, isAuthenticating };
 
   // Check if biometrics are available on this device
   const checkAvailability = useCallback(async () => {
@@ -55,26 +65,25 @@ export function useBiometrics() {
       const enabled = await SecureStore.getItemAsync(BIOMETRIC_ENABLED_KEY);
       const isEnabled = enabled === "true";
 
-      setState((prev) => ({
-        ...prev,
+      store.setState({
         isAvailable,
         biometricType,
         isEnabled: isAvailable && isEnabled,
-      }));
+      });
 
       return { isAvailable, biometricType };
     } catch (error) {
       console.error("[Biometrics] Check availability failed:", error);
       return { isAvailable: false, biometricType: "none" as BiometricType };
     }
-  }, []);
+  }, [store]);
 
   // Authenticate with biometrics
   const authenticate = useCallback(
     async (
       promptMessage: string = "Authenticate to continue",
     ): Promise<{ success: boolean; error?: string }> => {
-      setState((prev) => ({ ...prev, isAuthenticating: true }));
+      store.setState({ isAuthenticating: true });
 
       try {
         const result = await LocalAuthentication.authenticateAsync({
@@ -84,7 +93,7 @@ export function useBiometrics() {
           fallbackLabel: "Use Password",
         });
 
-        setState((prev) => ({ ...prev, isAuthenticating: false }));
+        store.setState({ isAuthenticating: false });
 
         if (result.success) {
           return { success: true };
@@ -95,14 +104,14 @@ export function useBiometrics() {
           };
         }
       } catch (error: any) {
-        setState((prev) => ({ ...prev, isAuthenticating: false }));
+        store.setState({ isAuthenticating: false });
         return {
           success: false,
           error: error?.message || "Authentication error",
         };
       }
     },
-    [],
+    [store],
   );
 
   // Enable biometric authentication
@@ -122,7 +131,7 @@ export function useBiometrics() {
       const result = await authenticate("Enable biometric authentication");
       if (result.success) {
         await SecureStore.setItemAsync(BIOMETRIC_ENABLED_KEY, "true");
-        setState((prev) => ({ ...prev, isEnabled: true }));
+        store.setState({ isEnabled: true });
         return true;
       }
       return false;
@@ -130,17 +139,17 @@ export function useBiometrics() {
       console.error("[Biometrics] Enable failed:", error);
       return false;
     }
-  }, [authenticate]);
+  }, [authenticate, store]);
 
   // Disable biometric authentication
   const disable = useCallback(async (): Promise<void> => {
     try {
       await SecureStore.deleteItemAsync(BIOMETRIC_ENABLED_KEY);
-      setState((prev) => ({ ...prev, isEnabled: false }));
+      store.setState({ isEnabled: false });
     } catch (error) {
       console.error("[Biometrics] Disable failed:", error);
     }
-  }, []);
+  }, [store]);
 
   // Get friendly name for biometric type
   const getBiometricName = useCallback((): string => {

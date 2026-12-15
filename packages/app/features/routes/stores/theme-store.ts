@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Selected option on the theme settings screen (`settings/theme`); DVNT is dark-only. */
 export interface ThemeState {
@@ -11,5 +11,4 @@ export const themeStore = createScopedStore<ThemeState>(
     selectedTheme: "dark",
     setSelectedTheme: fieldSetter(set, "selectedTheme"),
   }),
-  "themeStore",
 );

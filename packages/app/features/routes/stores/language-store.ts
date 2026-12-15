@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Highlighted language on the language settings screen (`settings/language`). */
 export interface LanguageState {
@@ -11,5 +11,4 @@ export const languageStore = createScopedStore<LanguageState>(
     selectedLanguage: "",
     setSelectedLanguage: fieldSetter(set, "selectedLanguage"),
   }),
-  "languageStore",
 );

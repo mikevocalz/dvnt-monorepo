@@ -26,7 +26,8 @@ function load(relative, adapters = {}) {
     let options;
     let selection = [pair(0), pair(1), { type: 'image', uri: 'file:///still.jpg', mimeType: 'image/jpeg' }, pair(2)];
     const hook = load(relative, {
-      react: { useCallback: fn => fn, useState: initial => [initial, () => {}] },
+      react: { useCallback: fn => fn, useMemo: factory => factory() },
+      zustand: { createStore: require('zustand/vanilla').createStore, useStore: (store, select) => select(store.getState()) },
       'react-native': { Platform: { OS: 'ios' } },
       'expo-image-picker': {
         requestCameraPermissionsAsync: async () => ({ status: 'granted' }),

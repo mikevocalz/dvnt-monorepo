@@ -84,9 +84,11 @@ function load(relative) {
   if(name==='../api/addons')return fixture['@dvnt/app/lib/api/addons'];
   if(name==='@dvnt/app/features/events/create/addons-editor.native')return load('packages/app/features/events/create/addons-editor.native.tsx');
   if(name.startsWith('@dvnt/app/lib/events/') || name==='@dvnt/app/lib/stores/event-edit-store' || name==='@dvnt/app/features/events/create/addon-form' || name==='@dvnt/app/features/events/create/event-form' || name==='@dvnt/app/lib/tickets/pricing' || name==='@dvnt/app/lib/tickets/ticket-category')return load('packages/app/'+name.slice(10)+'.ts');
+  // Screen-local Zustand stores are real, not stubbed.
+  if(/^\.\.?\/stores\/[\w-]+-store$/.test(name))return load(path.resolve(path.dirname(file),name)+'.ts');
   if(name.startsWith('.')){
    const stem=path.resolve(path.dirname(file),name);
-   if(stem.includes('/packages/app/features/routes/stores/') || !/features\/events\/event-edit|features\/routes.*edit/.test(file)){
+   if(stem.includes('/packages/app/features/routes/stores/') || stem.endsWith('/packages/app/lib/stores/scoped-store') || !/features\/events\/event-edit|features\/routes.*edit/.test(file)){
     for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix)&&fs.statSync(stem+suffix).isFile())return load(stem+suffix);
    }
   }

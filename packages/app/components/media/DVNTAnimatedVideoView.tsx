@@ -5,7 +5,8 @@
  */
 import { View, ViewStyle } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, type ComponentProps } from "react";
+import { createStore, useStore } from "zustand";
 
 interface DVNTAnimatedVideoViewProps {
   uri: string;
@@ -46,10 +47,12 @@ function AnimatedVideoAsset({
   //
   // Latched, not mirrored: once a card has been visible we keep its player so
   // scrolling back and forth doesn't re-fetch and re-decode on every pass.
-  const [shouldLoad, setShouldLoad] = useState(isPlaying);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once; the effect below latches it on
+  const loadStore = useMemo(() => createStore<{ shouldLoad: boolean }>()(() => ({ shouldLoad: isPlaying })), []);
+  const shouldLoad = useStore(loadStore, (s) => s.shouldLoad);
   useEffect(() => {
-    if (isPlaying) setShouldLoad(true);
-  }, [isPlaying]);
+    if (isPlaying) loadStore.setState({ shouldLoad: true });
+  }, [isPlaying, loadStore]);
 
   const player = useVideoPlayer(shouldLoad ? uri : null, (p) => {
     p.loop = true;

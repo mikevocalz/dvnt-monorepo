@@ -1,4 +1,6 @@
-import { createElement, useEffect, useState, type ComponentType } from "react";
+import { createElement, useEffect, type ComponentType } from "react";
+import { useStore } from "zustand";
+import { createFlagStore, useInstanceStore } from "../instance-stores";
 import type { GameTableProps } from "./types";
 
 type RendererModule = {
@@ -20,17 +22,18 @@ export const canUseEnhanced = enhancement.canUseEnhanced as () => Promise<boolea
 /** Presentational switch only. Game state remains in the screen, so a renderer
  * downgrade cannot reset a round or discard a selection. */
 export function TableRenderer(props: GameTableProps) {
-  const [enhanced, setEnhanced] = useState(false);
+  const enhancedStore = useInstanceStore(createFlagStore);
+  const enhanced = useStore(enhancedStore, (s) => s.value);
 
   useEffect(() => {
     let mounted = true;
     void canUseEnhanced().then((available: boolean) => {
-      if (mounted) setEnhanced(available);
+      if (mounted) enhancedStore.getState().setValue(available);
     });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [enhancedStore]);
 
   return createElement(enhanced ? EnhancedTable : GameTable, props);
 }

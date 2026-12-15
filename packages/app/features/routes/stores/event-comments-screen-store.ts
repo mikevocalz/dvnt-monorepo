@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Composer draft, submit flag and caret position on the event comments screen (`events/[id]/comments`). */
 export interface EventCommentsScreenState {
@@ -20,5 +20,4 @@ export const eventCommentsScreenStore =
       setIsSubmitting: fieldSetter(set, "isSubmitting"),
       setCursorPos: fieldSetter(set, "cursorPos"),
     }),
-    "eventCommentsScreenStore",
   );

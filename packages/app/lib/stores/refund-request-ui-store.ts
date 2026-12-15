@@ -6,7 +6,7 @@ import type { RefundRequest } from "../types/payments";
  * Mirrors the native screen-local store in `app/settings/refund-request.tsx`
  * (reason / notes / isSubmitting / submitted) so the data flow is identical:
  * the real `purchasesApi.requestRefund` mutation consumes `reason` + `notes`.
- * Law: state is Zustand, never useState.
+ * Law: state is Zustand, never component state.
  */
 export interface RefundRequestUIState {
   reason: RefundRequest["reason"] | null;

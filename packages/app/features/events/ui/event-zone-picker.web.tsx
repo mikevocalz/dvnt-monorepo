@@ -8,7 +8,10 @@
  * caption under the field names it in plain words.
  */
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createZonePickerStore, type ZonePickerState } from "../stores/zone-picker-store";
 import {
   QUICK_ZONES,
   searchTimeZones,
@@ -25,7 +28,10 @@ export function EventZonePickerWeb({
   /** Instant used for the abbreviation (the event start), so PDT vs PST is right. */
   at?: string | null;
 }) {
-  const [query, setQuery] = useState("");
+  const storeRef = useRef<StoreApi<ZonePickerState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createZonePickerStore();
+  const query = useStore(storeRef.current, (s) => s.query);
+  const setQuery = storeRef.current.getState().setQuery;
   const listId = useId();
   const labelId = useId();
   const when = at && !Number.isNaN(Date.parse(at)) ? Date.parse(at) : Date.now();

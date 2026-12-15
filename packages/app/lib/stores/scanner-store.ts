@@ -4,7 +4,7 @@ import type { ScanAddonSummary } from "@dvnt/app/lib/api/tickets"
 
 /**
  * Ticket scanner UI state (web). Project rule: screen-local UI state lives in
- * Zustand, never useState. Mirrors the native scanner screen's local state:
+ * Zustand, never component state. Mirrors the native scanner screen's local state:
  * the current scan-result overlay, the running scanned count, and the recent
  * scan history list. The data path (scan / check-in mutation) is untouched —
  * this store only holds the transient result + history that native kept in
@@ -63,7 +63,7 @@ interface ScannerState {
   scanCount: number
   scanHistory: ScanHistoryEntry[]
   /**
-   * The typed-code fallback's field. Here rather than in a useState because
+   * The typed-code fallback's field. Here rather than in component state because
    * the project rule is Zustand for screen state — and because the door needs
    * it to survive the verdict overlay mounting over the input.
    */

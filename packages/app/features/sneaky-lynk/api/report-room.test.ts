@@ -87,7 +87,8 @@ test("a refused or failed insert reports a plain failure without server text", a
 });
 
 // ── Header: every role gets one wide Report control and one overflow item ──
-// RoomHeader rendered with happy-dom; lucide icons are its only import.
+// RoomHeader rendered with happy-dom; React and Zustand load from the test
+// dependencies, and lucide icons are its only other import.
 const probeDeps = process.env.LYNK_PROBE_DEPS;
 const dep = (name: string) => load(probeDeps ? load.resolve(name, { paths: [probeDeps] }) : name);
 const depPath = (name: string) => (probeDeps ? load.resolve(name, { paths: [probeDeps] }) : load.resolve(name));
@@ -103,7 +104,7 @@ async function mountHeader() {
     bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic",
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     plugins: [{ name: "header-boundaries", setup(build: any) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path }: any) => ({ path: depPath(path), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|zustand|zustand\/vanilla)$/ }, ({ path }: any) => ({ path: depPath(path), external: true }));
       build.onResolve({ filter: /^lucide-react$/ }, () => ({ path: "icons", namespace: "boundary" }));
       build.onLoad({ filter: /.*/, namespace: "boundary" }, () => ({ loader: "js", contents: ["ArrowLeft", "Flag", "Hand", "MoreHorizontal", "Settings2", "Share2", "Users", "Volume2", "VolumeX"].map((name) => `export const ${name} = () => null;`).join("\n") }));
     } }],

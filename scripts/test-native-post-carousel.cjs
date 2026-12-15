@@ -105,6 +105,7 @@ const ts = require('typescript');
   const cache = new Map();
   const adapters = {
     react: React,
+    zustand: require('zustand'),
     'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': native,
     'expo-live-photo': { LivePhotoView: Native },
@@ -146,7 +147,10 @@ const ts = require('typescript');
     cache.set(filename, mod);
     mod.require = (name) => {
       if (name in adapters) return adapters[name];
-      if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), `${name}.tsx`));
+      if (name.startsWith('.')) {
+        const base = path.resolve(path.dirname(filename), name);
+        return load(['.tsx', '.ts'].map((ext) => base + ext).find((file) => fs.existsSync(file)));
+      }
       throw new Error(`Unexpected import ${name}`);
     };
     mod._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {

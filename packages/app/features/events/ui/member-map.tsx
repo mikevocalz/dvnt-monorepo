@@ -1,5 +1,7 @@
 import { nearbyEventPins } from "./nearby-event-pins";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useImage } from "expo-image";
 import { MAP_MARKER_RADIUS, roundedNativeMapIcon, roundedNativeMapPlaceholder } from "./native-map-icon";
@@ -16,6 +18,16 @@ import { useLocationSettings, useMemberMapPresence, useNearbyMembers } from "@dv
 import { mapAvatarUrl, mapMemberInitials, mapMemberProfilePath, visibleMapMembers, type MapMember } from "./member-map-render-policy";
 
 import { clusterMapMembers } from "./member-map-clusters";
+import {
+  createMapAvatarStore,
+  createMapIconSourceStore,
+  createMapClusterStore,
+  createMemberMapStore,
+  type MapAvatarState,
+  type MapClusterState,
+  type MapIconSourceState,
+  type MemberMapState,
+} from "../stores/member-map-stores";
 import { nativeMapClusterIcon, nativeMapClusterPlaceholder, CLUSTER_ICON_WIDTH, CLUSTER_ICON_HEIGHT } from "./native-map-cluster-icon";
 
 // Keep the existing expo-maps provider. An unlinked Expo Go build must not
@@ -44,19 +56,16 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
   const savedArea = savedMapArea(savedCity);
   const presence = useMemberMapPresence(Boolean(NativeMap));
   const nearby = useNearbyMembers(Boolean(NativeMap));
-  const [now, setNow] = useState(Date.now);
-  const [icons, setIcons] = useState<Record<string, LoadedIcon>>({});
+  const storeRef = useRef<StoreApi<MemberMapState<LoadedIcon>> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMemberMapStore<LoadedIcon>(Date.now());
+  const store = storeRef.current;
+  const now = useStore(store, (state) => state.now);
+  const icons = useStore(store, (state) => state.icons);
+  const registerIcon = useStore(store, (state) => state.registerIcon);
+  const setNow = store.getState().setNow;
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
-  const registerIcon = useCallback((id: string, icon: LoadedIcon | null) => {
-    setIcons((current) => {
-      if (current[id] === icon || (!current[id] && !icon)) return current;
-      const next = { ...current };
-      if (icon) next[id] = icon; else delete next[id];
-      return next;
-    });
   }, []);
   const leaseLive = nearby.data?.expiresAt && Date.parse(nearby.data.expiresAt) > now;
   const members = sharing && !nearby.isError && leaseLive ? visibleMapMembers([...(nearby.data?.self ? [nearby.data.self] : []), ...(nearby.data?.members || [])], now) : [];
@@ -73,10 +82,13 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
     coordinates: { latitude: viewportArea?.latitude ?? 39.5, longitude: viewportArea?.longitude ?? -98.35 },
     zoom: ownArea ? 12 : savedArea ? 8 : 3,
   }), [viewportArea?.latitude, viewportArea?.longitude, Boolean(ownArea), Boolean(savedArea), presence.area?.expiresAt]);
-  const [zoom, setZoom] = useState(cameraPosition.zoom);
+  const clusterRef = useRef<StoreApi<MapClusterState> | null>(null);
+  if (clusterRef.current === null) clusterRef.current = createMapClusterStore(cameraPosition.zoom);
+  const zoom = useStore(clusterRef.current, (state) => state.zoom);
+  const { setZoom, setSelectedIds } = clusterRef.current.getState();
   useEffect(() => setZoom(cameraPosition.zoom), [cameraPosition]);
   const groups = clusterMapMembers(members, zoom);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedIds = useStore(clusterRef.current, (state) => state.selectedIds);
   const selectedMembers = members.filter(member => selectedIds.includes(member.id));
   useEffect(() => {
     const currentIds = selectedMembers.map(member => member.id);
@@ -166,7 +178,10 @@ export default function MemberMap({ events = [], onOpenEvent }: { events?: Event
 
 function MapIcon({ id, source, label, color, height, register }: { id: string; source: string | null; label: string; color: string; height: number; register: (id: string, icon: LoadedIcon | null) => void }) {
   const placeholder = useMemo(() => roundedNativeMapPlaceholder(label, color, height), [label, color, height]);
-  const [roundedSource, setRoundedSource] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<MapIconSourceState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMapIconSourceStore();
+  const roundedSource = useStore(storeRef.current, (state) => state.source);
+  const setRoundedSource = storeRef.current.getState().setSource;
   useEffect(() => {
     let current = true;
     setRoundedSource(null);
@@ -192,13 +207,19 @@ function LoadedMapIcon({ id, source, height, register }: { id: string; source: s
 }
 
 function Avatar({ member }: { member: MapMember }) {
-  const [failed, setFailed] = useState(false);
+  const storeRef = useRef<StoreApi<MapAvatarState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMapAvatarStore();
+  const failed = useStore(storeRef.current, (state) => state.failed);
+  const setFailed = storeRef.current.getState().setFailed;
   const source = mapAvatarUrl(member.avatarUrl);
   return source && !failed ? <Image source={{ uri: source }} onError={() => setFailed(true)} style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS }} /> : <View style={{ width: 44, height: 44, borderRadius: MAP_MARKER_RADIUS, backgroundColor: '#8A40CF', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '700' }}>{mapMemberInitials(member)}</Text></View>;
 }
 
 function ClusterIcon({ id, members, selfId, register }: { id: string; members: MapMember[]; selfId?: string; register: (id: string, icon: LoadedIcon | null) => void }) {
-  const [source, setSource] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<MapIconSourceState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMapIconSourceStore();
+  const source = useStore(storeRef.current, (state) => state.source);
+  const setSource = storeRef.current.getState().setSource;
   const signature = JSON.stringify(members.map(member => [member.id, member.avatarUrl, member.displayName, member.username]));
   useEffect(() => {
     let current = true;

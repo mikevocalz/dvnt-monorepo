@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Form and load state of the legacy event editor (`edit-event/[id]`). */
 export interface EditEventState {
@@ -63,5 +63,4 @@ export const editEventStore = createScopedStore<EditEventState>(
     setIsFetching: fieldSetter(set, "isFetching"),
     setIsUploadingCover: fieldSetter(set, "isUploadingCover"),
   }),
-  "editEventStore",
 );

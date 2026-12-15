@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Sign-in form on the login screen (`(auth)/login`). */
 export interface LoginState {
@@ -11,5 +11,4 @@ export const loginStore = createScopedStore<LoginState>(
     isSubmitting: false,
     setIsSubmitting: fieldSetter(set, "isSubmitting"),
   }),
-  "loginStore",
 );

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { TextInput, View, Text, Pressable, Platform } from 'react-native'
 import { Eye, EyeOff } from 'lucide-react-native'
 import { cn } from '@dvnt/app/lib/cn'
+import { createStore, useStore } from 'zustand'
 
 export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextInput> {
   label?: string
@@ -13,7 +14,12 @@ export interface InputProps extends React.ComponentPropsWithoutRef<typeof TextIn
 
 export const Input = React.forwardRef<TextInput, InputProps>(
   ({ label, labelClassName, error, leftIcon, rightIcon, secureTextEntry, className, ...props }, ref) => {
-    const [hidden, setHidden] = React.useState(!!secureTextEntry)
+    const store = React.useMemo(
+      () => createStore<{ hidden: boolean }>()(() => ({ hidden: !!secureTextEntry })),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- secureTextEntry seeds the toggle once per mount
+      [],
+    )
+    const hidden = useStore(store, (s) => s.hidden)
 
     return (
       <View className="gap-1">
@@ -42,7 +48,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(
           />
 
           {secureTextEntry ? (
-            <Pressable onPress={() => setHidden((v) => !v)} className="ml-2">
+            <Pressable onPress={() => store.setState((s) => ({ hidden: !s.hidden }))} className="ml-2">
               {hidden ? <Eye size={18} color="rgba(255,255,255,0.65)" /> : <EyeOff size={18} color="rgba(255,255,255,0.65)" />}
             </Pressable>
           ) : rightIcon ? (

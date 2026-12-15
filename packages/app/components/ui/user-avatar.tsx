@@ -14,7 +14,8 @@
 
 import { View, Text, Animated, Easing } from "react-native";
 import { Image } from "expo-image";
-import { memo, useEffect, useRef, useState, useCallback } from "react";
+import { memo, useEffect, useMemo, useRef, useCallback } from "react";
+import { createStore, useStore } from "zustand";
 import { LinearGradient } from "expo-linear-gradient";
 import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
 
@@ -190,7 +191,8 @@ function UserAvatarComponent({
   // initials. No isLoading state — the image snaps in from cache and
   // the shimmer overlay used to BE the "trickle" the user complained
   // about, so it's gone.
-  const [hasError, setHasError] = useState(false);
+  const store = useMemo(() => createStore<{ hasError: boolean }>()(() => ({ hasError: false })), []);
+  const hasError = useStore(store, (s) => s.hasError);
 
   const resolvedUri = resolveAvatarUrl(uri);
   const showImage = Boolean(resolvedUri) && !hasError;
@@ -201,7 +203,7 @@ function UserAvatarComponent({
   const gradient = getGradient(username);
   const fontSize = Math.round(sizeValue * 0.4);
 
-  const handleError = useCallback(() => setHasError(true), []);
+  const handleError = useCallback(() => store.setState({ hasError: true }), [store]);
 
   const avatarContent = (
     <View

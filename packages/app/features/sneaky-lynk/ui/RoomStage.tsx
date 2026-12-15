@@ -10,7 +10,12 @@
  * The screen owns the viewer's choices (room-view-store.ts) and passes them in.
  */
 import { participantModeration } from "./moderation-permissions";
-import React, { memo, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createSpeechHoldStore, type SpeechHoldState } from "../stores/speech-hold-store";
+import { createMeasuredSizeStore, type MeasuredSizeState, type Size } from "../stores/measured-size-store";
+import { createDisclosureStore, type DisclosureState } from "../stores/disclosure-store";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoTile, type VideoParticipant } from "./VideoGrid";
@@ -64,7 +69,10 @@ const VIEW_BAR_MIN_STAGE = VIEW_BAR_HEIGHT + 52 + 96;
 
 function useSpeechHold(speaking: ReadonlySet<string>, present: readonly string[], selfId: string, fallback: string | null) {
   const speechRef = useRef<SpeechState>(EMPTY_SPEECH);
-  const [held, setHeld] = useState<{ main: string | null; chip: string | null; recent: string[] }>({ main: null, chip: null, recent: [] });
+  const holdStoreRef = useRef<StoreApi<SpeechHoldState> | null>(null);
+  if (holdStoreRef.current === null) holdStoreRef.current = createSpeechHoldStore();
+  const holdStore = holdStoreRef.current;
+  const held = useStore(holdStore, (s) => s.held);
   const speakingKey = [...speaking].sort().join("|");
   const inputs = useRef({ present, selfId, fallback, speakingKey });
   inputs.current = { present, selfId, fallback, speakingKey };
@@ -74,7 +82,7 @@ function useSpeechHold(speaking: ReadonlySet<string>, present: readonly string[]
       const now = Date.now();
       const current = inputs.current;
       speechRef.current = recordSpeech(speechRef.current, current.speakingKey ? current.speakingKey.split("|") : [], now);
-      setHeld((previous) => {
+      holdStore.getState().hold((previous) => {
         const main = nextMainSpeaker(previous.main, speechRef.current, now, { present: current.present, fallback: current.fallback, selfId: current.selfId });
         const chip = nextChipSpeaker(previous.chip, speechRef.current, now, { present: current.present, selfId: current.selfId });
         const recent = recentSpeakerIds(speechRef.current);
@@ -89,7 +97,7 @@ function useSpeechHold(speaking: ReadonlySet<string>, present: readonly string[]
     const timer = setInterval(step, SPEECH_TICK_MS);
     // One more read after the last voice stops, so the 1 s quiet release lands.
     return () => { clearInterval(timer); setTimeout(step, SPEECH_TICK_MS * 5); };
-  }, [speakingKey]);
+  }, [speakingKey, holdStore]);
 
   return held;
 }
@@ -122,8 +130,14 @@ function RoomStageLayout({
     participantModeration(actor?.role, actor?.id, participant.id, participant.role).mute;
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
-  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const sizeStoreRef = useRef<StoreApi<MeasuredSizeState<Size | null>> | null>(null);
+  if (sizeStoreRef.current === null) sizeStoreRef.current = createMeasuredSizeStore<Size | null>(null);
+  const sizeStore = sizeStoreRef.current;
+  const measured = useStore(sizeStore, (s) => s.size);
+  const viewMenuStoreRef = useRef<StoreApi<DisclosureState> | null>(null);
+  if (viewMenuStoreRef.current === null) viewMenuStoreRef.current = createDisclosureStore();
+  const viewMenuOpen = useStore(viewMenuStoreRef.current, (s) => s.open);
+  const { setOpen: setViewMenuOpen, toggle: toggleViewMenu } = viewMenuStoreRef.current.getState();
   const platform: LayoutPlatform = Math.min(screenWidth, screenHeight) >= 600 ? "tablet" : "phone";
 
   const people = useMemo<StagePerson[]>(
@@ -216,8 +230,7 @@ function RoomStageLayout({
       onLayout={({ nativeEvent: { layout: box } }) => {
         const width = Math.round(box.width);
         const height = Math.round(box.height);
-        setMeasured((current) => current?.width === width && current.height === height
-          ? current : { width, height });
+        sizeStore.getState().measure(width, height);
       }}
       style={[styles.root, { paddingLeft: insets?.left || 0, paddingRight: insets?.right || 0 }]}
     >
@@ -227,7 +240,7 @@ function RoomStageLayout({
             accessibilityRole="button"
             accessibilityLabel={`View: ${VIEW_LABELS[view]}`}
             accessibilityState={{ expanded: viewMenuOpen }}
-            onPress={() => setViewMenuOpen((open) => !open)}
+            onPress={toggleViewMenu}
             style={styles.viewButton}
           >
             <Text style={styles.viewButtonText}>View: {VIEW_LABELS[view]}</Text>

@@ -4,7 +4,9 @@
 // The native SDK has a different version and may occupy the workspace root.
 import { FishjamClient, FishjamProvider, useConnection, usePeers, useVAD, Variant, type PeerId } from "@dvnt/fishjam-web-sdk";
 import { decodeQualityPlan, variantForPeer } from "../../features/sneaky-lynk/ui/web/stage-wiring";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
+import { createCaptureStore, createConferenceRuntimeStore } from "./fishjam-conference-store";
 import type { AudioOutputRouter } from "./audio-output-router";
 import type { LynkState } from "./lynkState";
 import { configuredLynkRtcIngress, lynkConnectBase } from "./rtc-ingress";
@@ -104,9 +106,11 @@ function usePublishedDevice(
   // Negotiation does not block subsequent permission requests or release.
   const acquisition = useRef<Promise<void>>(Promise.resolve());
   const browserMicPrompt = useRef(false);
-  const [preview, setPreview] = useState<MediaStream | null>(null);
-  const [published, setPublished] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const capture = useMemo(() => createCaptureStore(), []);
+  const preview = useStore(capture, (s) => s.preview);
+  const published = useStore(capture, (s) => s.published);
+  const error = useStore(capture, (s) => s.error);
+  const { setPreview, setPublished, setError } = capture.getState();
   const label = kind === "camera" ? "Camera" : "Microphone";
   const stop = useCallback(() => {
     cancel.current();
@@ -219,7 +223,8 @@ type SdkPeer = ReturnType<typeof usePeers>["remotePeers"][number];
 function useConferenceStreams(peers: SdkPeer[], allowed: string, self: string, enabled: boolean, audioOnly: boolean) {
   const cache = useRef(new WeakMap<MediaStreamTrack, MediaStream>());
   const stable = useRef<ConferenceStreams>(new Map());
-  const [, setRevision] = useState(0);
+  const revisionStore = useMemo(() => createStore<{ revision: number }>()(() => ({ revision: 0 })), []);
+  useStore(revisionStore, (s) => s.revision);
   const allowedIds = useMemo(() => new Set(allowed.split("\n").filter(Boolean)), [allowed]);
   const asStream = (track: MediaStreamTrack | null | undefined) => {
     if (!track || track.readyState !== "live" || track.muted) return null;
@@ -248,7 +253,7 @@ function useConferenceStreams(peers: SdkPeer[], allowed: string, self: string, e
     previous.get(id)?.video !== peer.video || previous.get(id)?.audio !== peer.audio)) stable.current = next;
   const observedKey = [...observed].map((track) => track.id).sort().join("\n");
   useEffect(() => {
-    const sync = () => setRevision((n) => n + 1);
+    const sync = () => revisionStore.setState((s) => ({ revision: s.revision + 1 }));
     for (const track of observed) {
       for (const event of ["mute", "unmute", "ended"]) track.addEventListener(event, sync);
     }
@@ -306,16 +311,31 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   const identityRejected = useRef(false);
   const reauth = useRef(false);
   const setupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [visible, setVisible] = useState(() => typeof document === "undefined" || !document.hidden);
-  const [cameraEnabled, setCameraEnabled] = useState(false);
-  const [micEnabled, setMicEnabled] = useState(false);
-  const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [refreshingGrant, setRefreshingGrant] = useState(false);
-  const [ended, setEnded] = useState(false);
-  const [cameraRetry, setCameraRetry] = useState(0);
-  const [micRetry, setMicRetry] = useState(0);
+  const runtime = useMemo(
+    () => createConferenceRuntimeStore(typeof document === "undefined" || !document.hidden),
+    [],
+  );
+  const visible = useStore(runtime, (s) => s.visible);
+  const cameraEnabled = useStore(runtime, (s) => s.cameraEnabled);
+  const micEnabled = useStore(runtime, (s) => s.micEnabled);
+  const connectionError = useStore(runtime, (s) => s.connectionError);
+  const refreshingGrant = useStore(runtime, (s) => s.refreshingGrant);
+  const ended = useStore(runtime, (s) => s.ended);
+  const cameraRetry = useStore(runtime, (s) => s.cameraRetry);
+  const micRetry = useStore(runtime, (s) => s.micRetry);
+  const audioBlocked = useStore(runtime, (s) => s.audioBlocked);
+  const {
+    setVisible,
+    setCameraEnabled,
+    setMicEnabled,
+    setConnectionError,
+    setRefreshingGrant,
+    setEnded,
+    retryCamera,
+    retryMic,
+    setAudioBlocked,
+  } = runtime.getState();
   const blocked = useRef(new Set<HTMLAudioElement>());
-  const [audioBlocked, setAudioBlocked] = useState(false);
   const reportBlocked = useCallback((element: HTMLAudioElement, value: boolean) => {
     if (value) blocked.current.add(element); else blocked.current.delete(element);
     if (alive.current) setAudioBlocked(blocked.current.size > 0);
@@ -407,8 +427,8 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
   const microphoneError = microphone.error;
   stopDevices.current = { camera: camera.stop, microphone: microphone.stop };
   const retryCapture = useCallback(() => {
-    if (cameraError) setCameraRetry((value) => value + 1);
-    if (microphoneError) setMicRetry((value) => value + 1);
+    if (cameraError) retryCamera();
+    if (microphoneError) retryMic();
   }, [cameraError, microphoneError]);
   const remote = useConferenceStreams(remotePeers, authorizedPeerIds, grant.peerId, identityMatches && !ended && !connectionError, audioOnly);
   const state: LynkState = ended ? "ended" : (refreshingGrant && !joined) ? "reconnecting" : connectionError ? "error" : reconnecting ? "reconnecting" :
@@ -429,7 +449,7 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
     // Even if mute and release are batched in one render, reacquire instead
     // of trying to reuse the track we just stopped. The lock gates capture.
     // A mic the guest left off has no track to replace.
-    if (micEnabled) setMicRetry((value) => value + 1);
+    if (micEnabled) retryMic();
   }, [micEnabled]);
   const offlineRecovery = useRef<{ sawInterruption: boolean; onlineAt: number | null } | null>(null);
   const retryMedia = useCallback(() => {
@@ -553,7 +573,10 @@ function ConferenceRuntime(props: Props & { client: FishjamClient }) {
 const connectBase = (appId: string) => lynkConnectBase(appId, configuredLynkRtcIngress());
 
 export function FishjamConference(props: Props) {
-  const [client] = useState(() => new FishjamClient({ reconnect }));
+  // One client per mounted conference; a rebuilt client would drop the room.
+  const clientRef = useRef<FishjamClient | null>(null);
+  if (clientRef.current === null) clientRef.current = new FishjamClient({ reconnect });
+  const client = clientRef.current;
   return <FishjamProvider fishjamId={connectBase(props.grant.appId)} fishjamClient={client} persistLastDevice={false}>
     <ConferenceRuntime {...props} client={client} />
   </FishjamProvider>;

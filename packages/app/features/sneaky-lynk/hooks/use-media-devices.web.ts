@@ -1,17 +1,24 @@
 /** Browser device inventory only. Never requests capture or stores device IDs
  * outside this room's in-memory UI lifetime. Missing devices stay explicit;
  * never silently substitute a different camera for a person's reviewed choice. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createMediaDevicesStore, type MediaDevicesState } from "../stores/media-devices-store";
 
 export function useMediaDevices(refreshKey?: unknown) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision(value => value + 1), []);
+  const storeRef = useRef<StoreApi<MediaDevicesState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createMediaDevicesStore();
+  const store = storeRef.current;
+  const devices = useStore(store, (s) => s.devices);
+  const error = useStore(store, (s) => s.error);
+  const revision = useStore(store, (s) => s.revision);
+  const refresh = useCallback(() => store.getState().bumpRevision(), [store]);
   useEffect(() => {
     let current = true;
     let request = 0;
     const media = navigator.mediaDevices;
+    const { setDevices, setError } = store.getState();
     const update = async () => {
       const id = ++request;
       try {
@@ -25,6 +32,6 @@ export function useMediaDevices(refreshKey?: unknown) {
     void update();
     media?.addEventListener?.("devicechange", update);
     return () => { current = false; media?.removeEventListener?.("devicechange", update); };
-  }, [refreshKey, revision]);
+  }, [refreshKey, revision, store]);
   return { devices, error, refresh };
 }

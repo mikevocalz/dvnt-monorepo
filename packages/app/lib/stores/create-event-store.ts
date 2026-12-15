@@ -1,7 +1,7 @@
 /**
  * Create Event Store — MMKV-persisted Zustand store
  *
- * Replaces all useState in create.tsx with a single persisted store.
+ * Replaces all component state in create.tsx with a single persisted store.
  * Draft auto-saves on every field change. User can resume after app restart.
  */
 
@@ -201,7 +201,7 @@ interface DraftFields {
   isNsfw: boolean;
 }
 
-// UI-only fields (not persisted, but in store to comply with no-useState rule)
+// UI-only fields (not persisted, but in store to comply with Zustand-only rule)
 interface UIFields {
   showDatePicker: boolean;
   showTimePicker: boolean;

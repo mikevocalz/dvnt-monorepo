@@ -9,7 +9,7 @@ import { resetFollowAccessCaches } from "@dvnt/app/lib/hooks/reset-follow-access
  *
  * Rules:
  * - UI reads ONLY from this hook
- * - No local useState for liked/likesCount
+ * - No local component state for liked/likesCount
  * - Optimistic updates with rollback
  * - Button disabled while mutation in-flight
  */

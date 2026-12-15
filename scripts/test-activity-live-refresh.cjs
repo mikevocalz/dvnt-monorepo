@@ -28,9 +28,9 @@ async function fixture() {
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(ROOT,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{
       exports, console:{log(){},warn(){},error(){}}, Date, Set, Map, Promise,
       require:n=>{
-        if(n==='react')return {useEffect:fn=>{effect=fn;},useReducer:()=>[0,()=>{}],useMemo:(fn,deps)=>{if(!memoDeps||deps.some((v,i)=>v!==memoDeps[i])){memo=fn();memoDeps=deps;}return memo;}};
+        if(n==='react')return {useEffect:fn=>{effect=fn;},useMemo:(fn,deps)=>{if(!memoDeps||deps.some((v,i)=>v!==memoDeps[i])){memo=fn();memoDeps=deps;}return memo;}};
         if(n==='@tanstack/react-query')return {useQuery:opts=>{options=opts;return {};},useQueryClient:()=>client};
-        if(n==='zustand')return {create:init=>{state=init(p=>Object.assign(state,typeof p==='function'?p(state):p),()=>state);return {getState:()=>state};}};
+        if(n==='zustand')return {create:init=>{state=init(p=>Object.assign(state,typeof p==='function'?p(state):p),()=>state);return {getState:()=>state};},createStore:require('zustand/vanilla').createStore,useStore:(store,select)=>select(store.getState())};
         if(n.endsWith('/api/notifications'))return {notificationsApiClient:api};
         if(n.endsWith('/stores/auth-store'))return {useAuthStore:authStore};
         if(n.endsWith('/stores/activity-store'))return load('packages/app/lib/stores/activity-store.ts');

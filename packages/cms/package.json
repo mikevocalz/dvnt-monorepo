@@ -14,7 +14,11 @@
     "./components/*": "./src/components/*.tsx"
   },
   "dependencies": {
-    "@payloadcms/storage-s3": "4.0.0-canary.26"
+    "@payloadcms/storage-s3": "4.0.0-canary.26",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.14"
   },
   "peerDependencies": {
     "@payloadcms/db-postgres": "4.0.0-canary.26",

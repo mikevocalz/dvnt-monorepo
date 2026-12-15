@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store.ts";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store.ts";
 
 /** Busy flag of one pending-transfer card on My Tickets (`events/my-tickets`); one instance per card. */
 export interface MyTicketsTransferCardState {
@@ -12,5 +12,4 @@ export const myTicketsTransferCardStore =
       isActing: false,
       setIsActing: fieldSetter(set, "isActing"),
     }),
-    "myTicketsTransferCardStore",
   );

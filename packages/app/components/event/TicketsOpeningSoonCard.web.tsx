@@ -16,7 +16,8 @@
  * is worse than an absent one.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { createStore, useStore } from 'zustand';
 import { BellRing, BellOff } from 'lucide-react';
 
 type Countdown =
@@ -66,11 +67,16 @@ export function TicketsOpeningSoonCard({
   notifyEnabled,
   onToggleNotify,
 }: TicketsOpeningSoonCardProps) {
-  const [countdown, setCountdown] = useState<Countdown>(() =>
-    computeCountdown(saleStart),
+  const store = useMemo(
+    () => createStore<{ countdown: Countdown }>()(() => ({ countdown: computeCountdown(saleStart) })),
+    // Seeded once per mount; the effect below follows saleStart.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
+  const countdown = useStore(store, (s) => s.countdown);
 
   useEffect(() => {
+    const setCountdown = (next: Countdown) => store.setState({ countdown: next });
     setCountdown(computeCountdown(saleStart));
     // Only tick while there is something to count down to — an open or unknown
     // sale never changes, and a 1s interval on every event page would keep the
@@ -78,7 +84,7 @@ export function TicketsOpeningSoonCard({
     if (!saleStart || Date.parse(saleStart) <= Date.now()) return;
     const id = setInterval(() => setCountdown(computeCountdown(saleStart)), 1000);
     return () => clearInterval(id);
-  }, [saleStart]);
+  }, [saleStart, store]);
 
   const countdownText = useMemo(() => {
     if (countdown.kind === 'open') return 'Sales open now';

@@ -1,5 +1,5 @@
 import type { AppTraceEvent } from "@dvnt/app/lib/diagnostics/app-trace";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Trace event list on the telemetry dev preview (`(public)/dev/telemetry`). */
 export interface TelemetryPreviewState {
@@ -12,5 +12,4 @@ export const telemetryPreviewStore = createScopedStore<TelemetryPreviewState>(
     events: [],
     setEvents: fieldSetter(set, "events"),
   }),
-  "telemetryPreviewStore",
 );

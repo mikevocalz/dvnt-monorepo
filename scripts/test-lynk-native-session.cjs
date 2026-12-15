@@ -30,7 +30,7 @@ const resolve = name => require.resolve(name, { paths: deps });
     entryPoints: [path.join(rootDir, 'packages/app/features/video/hooks/useVideoRoom.ts')],
     bundle: true, write: false, platform: 'node', format: 'cjs',
     plugins: [{ name: 'session-boundaries', setup(build) {
-      build.onResolve({ filter: /^(react|zustand)$/ }, ({path:p}) => ({path: resolve(p), external: true}));
+      build.onResolve({ filter: /^(react|zustand|zustand\/vanilla)$/ }, ({path:p}) => ({path: resolve(p), external: true}));
       build.onResolve({ filter: /^(react-native|.*useLynkConference\.native|.*audioSession|.*auth-store|\.\.\/api|\.\.\/useRoomLifecycle)$/ }, ({path:p}) => ({path:p, namespace:'session-fake'}));
       build.onLoad({filter:/.*/,namespace:'session-fake'}, ({path:p}) => ({loader:'js', contents:
         p === 'react-native' ? `export const AppState={addEventListener(){return {remove(){}}}};` :

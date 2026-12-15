@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { useStoryViewerStore } from "@dvnt/app/lib/stores/story-viewer-store";
 import { useLightboxStore } from "@dvnt/app/lib/stores/lightbox-store";
 import { WebFeedPlayback, type PlaybackState } from "./web-video-playback";
@@ -13,7 +14,9 @@ export function useFeedVideo(
   const controller = useRef<WebFeedPlayback | null>(null);
   const syncPlayback = useRef<(() => void) | null>(null);
   const activeRef = useRef(enabled);
-  const [state, setState] = useState<PlaybackState>({ muted: true, blocked: false });
+  const playbackState = useMemo(() => createStore<PlaybackState>()(() => ({ muted: true, blocked: false })), []);
+  const muted = useStore(playbackState, (s) => s.muted);
+  const blocked = useStore(playbackState, (s) => s.blocked);
   // A half-visible neighbouring carousel slide must never autoplay. Keep its
   // controller/observer mounted while selection transfers to the next slide.
   useEffect(() => {
@@ -30,7 +33,7 @@ export function useFeedVideo(
   useEffect(() => {
     const video = ref.current;
     if (!source || !video) return;
-    const playback = new WebFeedPlayback(video, setState);
+    const playback = new WebFeedPlayback(video, playbackState.setState);
     controller.current = playback;
     let visible = false;
     const sync = () => playback.setActive(
@@ -53,6 +56,6 @@ export function useFeedVideo(
       controller.current = null;
       syncPlayback.current = null;
     };
-  }, [source]);
-  return { ref, ...state, toggleSound: () => controller.current?.toggleSound(), play: () => controller.current?.play() };
+  }, [source, playbackState]);
+  return { ref, muted, blocked, toggleSound: () => controller.current?.toggleSound(), play: () => controller.current?.play() };
 }

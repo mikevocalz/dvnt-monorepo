@@ -15,7 +15,9 @@ test('upload preview hook hides expired/revoked leases and suppresses stale asyn
  let timer,requests=[],flag=true;
  const api={};const code=ts.transpileModule(fs.readFileSync('packages/app/lib/media/use-handoff-upload-lease.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInNewContext(code,{exports:api,Date:{now:()=>clock},setTimeout:fn=>(timer=fn,1),clearTimeout:()=>{timer=undefined},require:name=>{
-  if(name==='react')return {useState:initial=>{const at=index++;if(!(at in slots))slots[at]=initial;return [slots[at],value=>{slots[at]=typeof value==='function'?value(slots[at]):value}]},useEffect:(fn,deps)=>{if(JSON.stringify(deps)!==effectDeps){cleanup?.();effectDeps=JSON.stringify(deps);cleanup=fn()}}};
+  // The hook keeps its lease in a real Zustand store; only React's binding is stubbed.
+  if(name==='zustand')return {createStore:require('zustand/vanilla').createStore,useStore:(store,select)=>select(store.getState())};
+  if(name==='react')return {useMemo:factory=>{const at=index++;if(!(at in slots))slots[at]=factory();return slots[at]},useEffect:(fn,deps)=>{if(JSON.stringify(deps)!==effectDeps){cleanup?.();effectDeps=JSON.stringify(deps);cleanup=fn()}}};
   if(name.includes('continuation-guard'))return {captureAuthContinuation:()=>{const own=epoch;return {isCurrent:()=>own===epoch,release(){}}}};
   if(name.includes('auth-store'))return {useAuthStore:{subscribe:fn=>(authChanged=fn,()=>{})}};
   if(name.includes('session-lifecycle'))return {subscribeSessionLifecycle:fn=>(sessionChanged=fn,()=>{})};

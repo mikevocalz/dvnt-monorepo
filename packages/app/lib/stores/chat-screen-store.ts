@@ -2,7 +2,7 @@
  * Chat Screen State Store
  *
  * Manages chat screen-specific UI state (recipient, loading, group info).
- * Replaces useState calls to comply with project Zustand-only mandate.
+ * Replaces component-state calls to comply with project Zustand-only mandate.
  *
  * CRITICAL: This is ephemeral screen state, NOT persisted.
  * State is cleared when navigating away from chat screen.

@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type ReplyTarget = {
   structuralParentId: string;
@@ -25,5 +25,4 @@ export const commentsStore = createScopedStore<CommentsState>(
     setReplyTarget: fieldSetter(set, "replyTarget"),
     setCursorPos: fieldSetter(set, "cursorPos"),
   }),
-  "commentsStore",
 );
