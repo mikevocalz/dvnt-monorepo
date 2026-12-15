@@ -1,5 +1,5 @@
 import {
-  useState,
+  useMemo,
   createContext,
   useContext,
   ReactNode,
@@ -19,6 +19,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Motion } from "@legendapp/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect } from "react";
+import { createStore, useStore } from "zustand";
 
 interface PopoverContextType {
   open: boolean;
@@ -46,13 +47,14 @@ export function Popover({
   open: controlledOpen,
   onOpenChange,
 }: PopoverProps) {
-  const [internalOpen, setInternalOpen] = useState(false);
+  const store = useMemo(() => createStore<{ open: boolean }>()(() => ({ open: false })), []);
+  const internalOpen = useStore(store, (s) => s.open);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
 
   const setOpen = (value: boolean) => {
     if (!isControlled) {
-      setInternalOpen(value);
+      store.setState({ open: value });
     }
     onOpenChange?.(value);
   };

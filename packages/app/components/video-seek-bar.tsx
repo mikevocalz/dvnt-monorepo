@@ -1,6 +1,8 @@
 import { View, Dimensions, PanResponder } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
-import { useRef, useState, useEffect, useCallback } from "react"
+import { useRef, useEffect, useCallback, useMemo } from "react"
+import { useStore } from "zustand"
+import { createVideoSeekBarStore } from "./video-seek-bar-store"
 import Animated, { 
   useSharedValue, 
   useAnimatedStyle, 
@@ -29,8 +31,10 @@ export function VideoSeekBar({
   barWidth = SCREEN_WIDTH - 32
 }: VideoSeekBarProps) {
   const opacity = useSharedValue(0)
-  const [isDragging, setIsDragging] = useState(false)
-  const [localProgress, setLocalProgress] = useState(0)
+  const store = useMemo(() => createVideoSeekBarStore(), [])
+  const isDragging = useStore(store, (s) => s.isDragging)
+  const localProgress = useStore(store, (s) => s.localProgress)
+  const { setIsDragging, setLocalProgress } = store.getState()
   const barRef = useRef<View>(null)
   const barX = useRef(0)
 

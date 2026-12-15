@@ -1,4 +1,6 @@
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
+import { useStore } from "zustand";
+import { createPostMediaCarouselStore } from "./post-media-carousel-store";
 import { ScrollView, Text, View } from "react-native";
 import { DVNTMediaRenderer } from "./DVNTMediaRenderer";
 import { DVNTAnimatedVideoView } from "./DVNTAnimatedVideoView";
@@ -81,10 +83,10 @@ export const PostMediaCarousel = memo(function PostMediaCarousel({
   onSlideChange: (index: number) => void;
   children?: ReactNode;
 }) {
-  // Per-carousel state starts at zero even if another post's screen is still
-  // mounted underneath. The screen's shared slide store is only for overlays.
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const store = useMemo(() => createPostMediaCarouselStore(), []);
+  const currentSlide = useStore(store, (s) => s.currentSlide);
+  const lightboxOpen = useStore(store, (s) => s.lightboxOpen);
+  const { setCurrentSlide, setLightboxOpen } = store.getState();
   const activeSlide = Math.min(currentSlide, Math.max(0, media.length - 1));
   const { lightboxMedia, lightboxIndices } = useMemo(() => {
     const items: (PostCarouselMedia & { url: string })[] = [];
@@ -105,7 +107,7 @@ export const PostMediaCarousel = memo(function PostMediaCarousel({
     )));
     setCurrentSlide(next);
     onSlideChange(next);
-  }, [media.length, onSlideChange, width]);
+  }, [media.length, onSlideChange, width, setCurrentSlide]);
 
   return (
     <MediaLightbox media={lightboxMedia} onOpenChange={setLightboxOpen}>

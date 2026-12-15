@@ -57,7 +57,6 @@ import {
   memo,
   useMemo,
   useRef,
-  useState,
   type ElementRef,
 } from "react";
 import { FeedInlineVideo, useFeedPlaybackEnabled } from "./feed-inline-video";

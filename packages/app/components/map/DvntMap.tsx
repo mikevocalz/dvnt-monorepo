@@ -18,7 +18,8 @@
  * - "user" pins use DVNT accent pink (#FF6DC1).
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import {
   View,
   Text,
@@ -171,7 +172,9 @@ function DvntMapInner({
   const hasReportedReadyRef = useRef(false);
   const hasMountedRef = useRef(false);
   const isUnmountedRef = useRef(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const loadingStore = useMemo(() => createStore<{ isLoading: boolean }>()(() => ({ isLoading: true })), []);
+  const isLoading = useStore(loadingStore, (s) => s.isLoading);
+  const setIsLoading = useCallback((next: boolean) => loadingStore.setState({ isLoading: next }), [loadingStore]);
 
   useEffect(() => {
     return () => {
@@ -218,7 +221,7 @@ function DvntMapInner({
       hasReportedReadyRef.current = true;
       onMapReady?.();
     }
-  }, [onMapReady]);
+  }, [onMapReady, setIsLoading]);
 
   const handleMapLoaded = useCallback(() => finishLoading(), [finishLoading]);
   const handleCameraMove = useCallback(() => finishLoading(), [finishLoading]);

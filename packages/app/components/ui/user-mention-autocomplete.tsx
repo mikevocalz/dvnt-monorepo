@@ -4,7 +4,9 @@
  * Provides @ mention functionality for post captions
  */
 
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useCallback, useMemo, useEffect } from "react";
+import { useStore } from "zustand";
+import { createMentionFieldStore } from "./user-mention-autocomplete-store";
 import {
   View,
   Text,
@@ -54,8 +56,10 @@ export function UserMentionAutocomplete({
   onMentionSelect,
 }: UserMentionAutocompleteProps) {
   const { colors } = useColorScheme();
-  const [cursorPosition, setCursorPosition] = useState(0);
-  const [showSuggestions, setShowSuggestions] = useState(false);
+  const store = useMemo(() => createMentionFieldStore(), []);
+  const cursorPosition = useStore(store, (s) => s.cursorPosition);
+  const showSuggestions = useStore(store, (s) => s.showSuggestions);
+  const { setCursorPosition, setShowSuggestions } = store.getState();
 
   const mentionQuery = useMemo(
     () => extractMentionQuery(value, cursorPosition),
