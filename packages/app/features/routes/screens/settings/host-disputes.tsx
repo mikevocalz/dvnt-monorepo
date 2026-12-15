@@ -69,6 +69,8 @@ export default function HostDisputesScreen() {
   const resolve = useHostDisputesUIStore((s) => s.resolve);
   const fail = useHostDisputesUIStore((s) => s.fail);
   const retry = useHostDisputesUIStore((s) => s.retry);
+  const refresh = useHostDisputesUIStore((s) => s.refresh);
+  const authStatus = useAuthStore((s) => s.authStatus);
   const open = useHostDisputesUIStore((s) => s.open);
   const close = useHostDisputesUIStore((s) => s.close);
   const hostDisputesLoading = usePaymentsStore((s) => s.hostDisputesLoading);
@@ -130,6 +132,14 @@ export default function HostDisputesScreen() {
     </View>
   );
 
+  if (!viewer && authStatus !== "loading") {
+    return (
+      <View className="flex-1 bg-background px-5 pt-8">
+        <Text className="text-sm text-foreground">Sign in to review disputes.</Text>
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-background">
       {state.kind === "loading" && <PaymentsListSkeleton rows={4} />}
@@ -163,7 +173,7 @@ export default function HostDisputesScreen() {
           )}
           estimatedItemSize={130}
           contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 20 }}
-          onRefresh={retry}
+          onRefresh={refresh}
           refreshing={hostDisputesLoading}
         />
       )}

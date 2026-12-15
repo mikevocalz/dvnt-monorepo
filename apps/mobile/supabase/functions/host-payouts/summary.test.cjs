@@ -56,6 +56,7 @@ test('a readable Stripe balance is reported as verified with the host\'s next da
   assert.equal(body.availableBalanceCents, 2500);
   assert.equal(body.pendingBalanceCents, 700);
   assert.equal(body.payoutHistoryVerified, true);
+  assert.equal(body.nextPayoutVerified, true);
   assert.equal(body.nextReleaseAt, '2026-12-18T17:00:00Z', 'undated and other hosts\' payouts are skipped');
   assert.equal(body.nextRecordedNetCents, 12345);
 });
@@ -71,6 +72,7 @@ test('a Stripe error or outage leaves the balance unverified instead of a confir
 test('a payouts read failure is flagged and never reported as a scheduled release', async () => {
   const { body } = await summary({ failTable: 'payouts' });
   assert.equal(body.payoutHistoryVerified, false);
+  assert.equal(body.nextPayoutVerified, false);
   assert.equal(body.nextReleaseAt, null);
   assert.equal(body.nextRecordedNetCents, null);
 });

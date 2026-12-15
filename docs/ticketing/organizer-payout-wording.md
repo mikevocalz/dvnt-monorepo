@@ -20,7 +20,7 @@ Open an event's management screen and choose **Finance** (event owners only). Th
 | DVNT release date | DVNT `payouts` record | When DVNT plans to release that payout, with time zone. Not a bank date. |
 | Bank arrival | Stripe | Always "Shown in Stripe after release". DVNT does not promise a deposit date. |
 
-When DVNT cannot read the Stripe balance, the first two rows say **Not available** and a **Check again** button appears. They never show $0.00 in that case. If the Stripe account status itself can't be read, the screen shows an error with **Try again**; it does not show the account as disconnected.
+When DVNT cannot read the Stripe balance, the first two rows say **Not available**; when it cannot read its own payout records, the two DVNT rows do. Either way a **Check again** button appears, and nothing shows $0.00 or "None scheduled" for data DVNT couldn't read. A dated payout with no recorded amount shows **Amount not recorded**. If the Stripe account status itself can't be read, the screen shows an error with **Try again**; it does not show the account as disconnected.
 
 **Payout History** lists DVNT payout records. The **Recorded** date is when DVNT created the record; it does not confirm a release or a bank deposit. **Bank & verification** opens the Stripe account and verification settings. For fees, point organizers to their event reports rather than quoting a rate in help text or captions.
 

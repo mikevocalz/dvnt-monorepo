@@ -43,3 +43,16 @@ test("without a release date there is no payout amount or bank promise", () => {
   assert.equal(v.nextRecord, "None scheduled");
   assert.ok(!Object.values(v).some(x => /business day|arrive by|deposited/i.test(x)));
 });
+
+test("a failed payout-record read is unavailable, not \"none scheduled\"", () => {
+  const v = values({ ...base, nextPayoutVerified: false, nextReleaseAt: null, nextRecordedNetCents: null });
+  assert.equal(v.nextRecord, FINANCE_UNAVAILABLE);
+  assert.equal(v.release, FINANCE_UNAVAILABLE);
+  assert.equal(balanceNeedsRecheck({ ...base, nextPayoutVerified: false }), true);
+});
+
+test("a dated payout without a recorded amount says so", () => {
+  const v = values({ ...base, nextRecordedNetCents: null });
+  assert.equal(v.nextRecord, "Amount not recorded");
+  assert.match(v.release, /Dec 18, 2026/);
+});

@@ -221,6 +221,8 @@ export interface PayoutSummary {
   availableBalanceCents: number;
   balanceVerified?: boolean;
   payoutHistoryVerified?: boolean;
+  /** False when DVNT could not read its pending payout records. */
+  nextPayoutVerified?: boolean;
   nextReleaseAt?: string | null;
   nextRecordedNetCents?: number | null;
   pendingBalanceCents: number;

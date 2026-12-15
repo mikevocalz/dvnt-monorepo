@@ -173,6 +173,7 @@ Deno.serve(async (req: Request) => {
           pendingBalanceCents: pendingCents,
           balanceVerified,
           payoutHistoryVerified: !payoutHistoryError,
+          nextPayoutVerified: !nextPayoutError,
           nextReleaseAt: !nextPayoutError ? nextPayout?.release_at ?? null : null,
           nextRecordedNetCents: !nextPayoutError ? nextPayout?.net_cents ?? null : null,
           instantAvailableCents,

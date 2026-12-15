@@ -342,7 +342,7 @@ function FinanceWorkspace({ viewer }: { viewer: string }) {
               </dl>
               {balanceNeedsRecheck(payoutSummary) ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-3 sm:px-6">
-                  <p className="text-sm text-white/75">Couldn’t confirm your Stripe balance, so amounts show as not available.</p>
+                  <p className="text-sm text-white/75">Couldn’t confirm every figure, so those show as not available.</p>
                   <button type="button" disabled={isLoading} onClick={retry}
                     className="min-h-11 rounded-lg px-2 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200 disabled:opacity-60">
                     {isLoading ? "Checking…" : "Check again"}

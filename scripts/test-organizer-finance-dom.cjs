@@ -77,7 +77,7 @@ const d=(o)=>({orderId:null,providerVerified:true,status:'under_review',amountCe
   await withScreen('finance',async()=>{
    assert.equal(row('Available in Stripe'),'Not available');assert.equal(row('Still processing in Stripe'),'Not available');
    assert.ok(!text().includes('$0.00'),'unverified balance is never $0.00');
-   assert.match(text(),/Couldn’t confirm your Stripe balance/);
+   assert.match(text(),/Couldn’t confirm every figure/);
    const calls=f.state.calls.connect;f.state.summary=summary;await quiet(()=>flush(()=>button('Check again').click()));
    assert.ok(f.state.calls.connect>calls);assert.equal(row('Available in Stripe'),'$25.00');
   });ok('Finance shows an unverified balance as not available and recovers on Check again');

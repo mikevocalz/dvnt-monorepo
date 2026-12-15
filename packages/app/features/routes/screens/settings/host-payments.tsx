@@ -70,6 +70,7 @@ export default function HostPaymentsScreen() {
   }, [navigation]);
 
   const viewer = useAuthStore((st) => (st.user?.id ? String(st.user.id) : null));
+  const authStatus = useAuthStore((st) => st.authStatus);
   const ownerId = useHostFinanceUIStore((st) => st.ownerId);
   const storedSnapshot = useHostFinanceUIStore((st) => st.snapshot);
   const isLoading = useHostFinanceUIStore((st) => st.loading);
@@ -117,7 +118,11 @@ export default function HostPaymentsScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      {loadError ? (
+      {!viewer && authStatus !== "loading" ? (
+        <View className="px-5 pt-8">
+          <Text className="text-sm text-foreground">Sign in to view your business payouts.</Text>
+        </View>
+      ) : loadError ? (
         <View className="px-5 pt-8">
           <Text accessibilityRole="alert" className="text-sm text-foreground">
             Couldn't check your Stripe account. Try again before changing your setup.
@@ -314,7 +319,7 @@ export default function HostPaymentsScreen() {
               {balanceNeedsRecheck(payoutSummary) && (
                 <View className="flex-row flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
                   <Text className="text-xs text-muted-foreground flex-1">
-                    Couldn't confirm your Stripe balance, so amounts show as not available.
+                    Couldn't confirm every figure, so those show as not available.
                   </Text>
                   <Pressable
                     accessibilityRole="button"

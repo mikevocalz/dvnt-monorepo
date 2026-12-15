@@ -32,7 +32,7 @@ export const useHostFinanceUIStore = create<HostFinanceUIState>((set, get) => ({
   ...initial,
   reloadToken: 0,
   begin: (ownerId) => set(get().ownerId === ownerId
-    ? { loading: true, loadError: false }
+    ? { loading: true, loadError: false, onboardingError: false }
     : { ...initial, ownerId }),
   resolve: (ownerId, snapshot) => { if (get().ownerId === ownerId) set({ snapshot, loading: false, loadError: false }); },
   fail: (ownerId) => { if (get().ownerId === ownerId) set({ snapshot: null, loading: false, loadError: true }); },

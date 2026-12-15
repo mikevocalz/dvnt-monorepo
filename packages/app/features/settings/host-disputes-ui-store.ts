@@ -17,6 +17,8 @@ interface HostDisputesUIState {
   resolve: (ownerId: string, result: PaginatedResponse<Dispute>) => void;
   fail: (ownerId: string) => void;
   retry: () => void;
+  /** Reload while keeping the current list on screen (pull-to-refresh). */
+  refresh: () => void;
   open: (id: string) => void;
   close: () => void;
   reset: () => void;
@@ -27,10 +29,11 @@ const initial = { ownerId: null, result: null, failed: false, selectedId: null }
 export const useHostDisputesUIStore = create<HostDisputesUIState>((set, get) => ({
   ...initial,
   reloadToken: 0,
-  begin: (ownerId) => set(get().ownerId === ownerId ? { result: null, failed: false } : { ...initial, ownerId }),
+  begin: (ownerId) => set(get().ownerId === ownerId ? { failed: false } : { ...initial, ownerId }),
   resolve: (ownerId, result) => { if (get().ownerId === ownerId) set({ result, failed: false }); },
   fail: (ownerId) => { if (get().ownerId === ownerId) set({ result: null, failed: true }); },
   retry: () => set((s) => ({ result: null, failed: false, reloadToken: s.reloadToken + 1 })),
+  refresh: () => set((s) => ({ reloadToken: s.reloadToken + 1 })),
   open: (id) => set({ selectedId: id }),
   close: () => set({ selectedId: null }),
   reset: () => set(initial),
