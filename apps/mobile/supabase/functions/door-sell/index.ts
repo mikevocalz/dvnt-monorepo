@@ -27,7 +27,7 @@
  *    metadata.type "event_ticket" + is_door_sale).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { computeFeesWithMode } from "../_shared/fee-calculator.ts";
 import {
   enforceTierVisibility,

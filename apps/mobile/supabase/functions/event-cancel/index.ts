@@ -47,7 +47,7 @@
  * client re-invokes to resume (see eventsApi.cancelEventWithRefunds).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   verifySession,
   corsHeaders,
@@ -336,10 +336,15 @@ Deno.serve(async (req: Request) => {
       if (o.stripe_payment_intent_id) handledPIs.add(o.stripe_payment_intent_id);
     }
 
-    const cancelledLine = hostNoShow
-      ? `${event.title || "This event"} was cancelled because the host did not start it.`
-      : `${event.title || "This event"} has been cancelled by the host.` +
-        (effectiveReason ? `\n\nReason: ${effectiveReason}` : "");
+    // A no-show refund names which of the two no-show rules applied, the
+    // same split the push and in-app notice below make.
+    const eventName = event.title || "This event";
+    const cancelledLine = !hostNoShow
+      ? `${eventName} has been cancelled by the host.` +
+        (effectiveReason ? `\n\nReason: ${effectiveReason}` : "")
+      : reason === HOST_SHORT_SESSION_REASON
+      ? `${eventName} was cancelled because the host ended it within 10 minutes of going live and didn’t restart it.`
+      : `${eventName} was cancelled because the host didn’t start it within 15 minutes of its start time.`;
     const emailContent = (kind: "refund" | "notice") =>
       broadcast({
         eventTitle: event.title || "Your event",

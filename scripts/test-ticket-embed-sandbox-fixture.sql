@@ -19,6 +19,33 @@ LANGUAGE sql AS $$
   RETURNING 1::bigint
 $$;
 
+-- A database without the sandbox embed (production) must reject the file and
+-- keep nothing from it: no schema, no function, no cron job. Errors are
+-- expected here, so stop-on-error is off until the check.
+\set ON_ERROR_STOP 0
+\ir ticket-embed-sandbox-fixture.sql
+-- The same embed id bound to a production origin is refused the same way.
+INSERT INTO public.events VALUES (2, 'active', now() - interval '3 days', now() - interval '3 days', NULL, NULL, now());
+INSERT INTO public.event_ticket_widgets VALUES
+  ('b6c1f0a4-5d2e-4c8b-9a3f-7e1d2c4b5a60', 2, true, 'https://dvntapp.live');
+\ir ticket-embed-sandbox-fixture.sql
+\set ON_ERROR_STOP 1
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sandbox_fixture') THEN
+    RAISE EXCEPTION 'a refused apply left the sandbox_fixture schema behind';
+  END IF;
+  IF EXISTS (SELECT 1 FROM cron.job) THEN
+    RAISE EXCEPTION 'a refused apply scheduled a cron job';
+  END IF;
+  IF (SELECT end_date FROM public.events WHERE id = 2) > now() THEN
+    RAISE EXCEPTION 'a refused apply changed the production-bound event';
+  END IF;
+END;
+$$;
+DELETE FROM public.event_ticket_widgets;
+DELETE FROM public.events;
+
 -- The state the fixture was in when the purchase job broke: the event ended
 -- and the only tier was closed and nearly sold out.
 INSERT INTO public.events VALUES

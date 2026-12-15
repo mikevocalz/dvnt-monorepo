@@ -39,7 +39,8 @@ import { requireBetterAuthToken } from "@dvnt/app/lib/auth/identity";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
-import { LYNK_PAID_PLANS } from "@dvnt/app/lib/subscription/plans";
+import { LYNK_PAID_PLANS, planSneakyBullets } from "@dvnt/app/lib/subscription/plans";
+import { useLynkRoomSeatCap } from "@dvnt/app/lib/api/lynk-seat-cap";
 import {
   lynkDurationLabel,
   lynkPeopleLabel,
@@ -53,8 +54,9 @@ import { billingSummary } from "@dvnt/app/lib/subscription/billing-summary";
 
 const ACCENT = "#379ED8";
 
-// Plan names, prices, people and time limits all come from the plan catalogue
+// Plan names, prices and time limits come from the plan catalogue
 // (LYNK_PAID_PLANS), which a test holds equal to the server's enforced limits.
+// Room size is the server seat cap, the same on every plan.
 // The checkout still takes the legacy host_25 / host_50 ids.
 
 export function SneakyLynkBillingScreen() {
@@ -63,7 +65,8 @@ export function SneakyLynkBillingScreen() {
   const showToast = useUIStore((s) => s.showToast);
 
   const { entitlements, records, isLoading, isError, refetch: loadSubscription } = useEntitlements();
-  const { subscription, planInfo, isActive, isFree, canManageStripe, canCheckoutStandalone, store } = billingSummary(records, entitlements);
+  const seatCap = useLynkRoomSeatCap();
+  const { subscription, planInfo, isActive, isFree, canManageStripe, canCheckoutStandalone, store } = billingSummary(records);
   const isPortalLoading = useSneakyBillingStore((s) => s.isPortalLoading);
   const showUpgradeModal = useSneakyBillingStore((s) => s.showUpgradeModal);
   const checkoutPlanId = useSneakyBillingStore((s) => s.checkoutPlanId);
@@ -288,10 +291,12 @@ export function SneakyLynkBillingScreen() {
             </div>
 
             <ul className="flex gap-3 flex-wrap" aria-label="What your plan includes">
-              <li className="flex items-center gap-1 text-xs text-white/60">
-                <Check size={13} color="#22c55e" aria-hidden="true" />
-                {lynkPeopleLabel(entitlements.maxParticipants)}
-              </li>
+              {seatCap !== undefined ? (
+                <li className="flex items-center gap-1 text-xs text-white/60">
+                  <Check size={13} color="#22c55e" aria-hidden="true" />
+                  {lynkPeopleLabel(seatCap)}
+                </li>
+              ) : null}
               <li className="flex items-center gap-1 text-xs text-white/60">
                 <Check size={13} color="#22c55e" aria-hidden="true" />
                 {lynkDurationLabel(entitlements.sessionMinutes)}
@@ -424,7 +429,7 @@ export function SneakyLynkBillingScreen() {
                   </span>
                 </div>
                 <ul className="mb-3 flex flex-col gap-1">
-                  {plan.features.map((f) => (
+                  {planSneakyBullets(plan.features, seatCap).map((f) => (
                     <li
                       key={f}
                       className="flex items-center gap-2 text-xs text-white/70"

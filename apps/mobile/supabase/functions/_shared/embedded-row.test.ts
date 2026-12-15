@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { embeddedOne } from "./embedded-row.ts";
 
 Deno.test("embeddedOne reads a to-one embed in either shape", () => {

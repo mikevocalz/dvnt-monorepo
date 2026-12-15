@@ -38,7 +38,7 @@ function entry(name, values) {
   const capture = (deps) => { dependencies = deps; return () => new Response(null); };
   const deno = { env: { get: (key) => values[key] }, serve: () => { registrations++; } };
   load(path.join(__dirname, '..', name, 'index.ts'), {
-    'https://esm.sh/@supabase/supabase-js@2': { createClient: () => { databaseCalls++; return {}; } },
+    'https://esm.sh/@supabase/supabase-js@2.112.2': { createClient: () => { databaseCalls++; return {}; } },
     '../_shared/ticket-embed-settings.ts': { createEmbedSettingsHandler: capture },
     '../_shared/ticket-embed-commerce.ts': { createTicketEmbedHandler: capture },
     '../_shared/verify-session.ts': { verifySession: async () => 'owner-fixture', corsHeaders: () => ({}) },

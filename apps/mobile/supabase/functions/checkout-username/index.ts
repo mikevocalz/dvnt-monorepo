@@ -15,7 +15,7 @@
  *
  * Deno env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { checkUsername } from "../_shared/checkout-profile-fields.ts";
 import { consumeDbRateLimit } from "../_shared/db-rate-limit.ts";
 

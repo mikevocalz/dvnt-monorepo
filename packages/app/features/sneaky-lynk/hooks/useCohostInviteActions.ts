@@ -3,7 +3,7 @@ import { getBridgeRequestEpoch } from "@dvnt/app/lib/supabase/client";
 import { useRouter } from "solito/navigation";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
-import { useMyAuthId, useRespondToCohostInvite, type LynkCohostInvite } from "@dvnt/app/lib/hooks/use-lynk-cohost-invites";
+import { useMyAuthId, useRespondToCohostInvite, type LynkCohostInvite } from "./use-lynk-cohost-invites";
 import { cohostInviteErrorMessage, cohostRoomRoute } from "../cohost-invite-policy";
 
 /** No late navigation or feedback after an account switch or dismissed surface. */

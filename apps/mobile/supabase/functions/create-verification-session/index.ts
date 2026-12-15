@@ -7,7 +7,7 @@
  * Didit v3: POST https://verification.didit.me/v3/session/
  * with x-api-key, workflow_id, vendor_data and optional callback.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import { withSentry } from "../_shared/sentry.ts";
 import { checkAdultBirthDate } from "../_shared/age-policy.ts";
