@@ -124,7 +124,7 @@ export function useRoomCountdown(
       browserDocument?.removeEventListener('visibilitychange', onVisible);
       browserWindow?.removeEventListener('pageshow', tick);
     };
-  }, [refresh, fireIfDue]);
+  }, [refresh, fireIfDue, setNow]);
 
   return { ...countdownAt(0, deadline, now), refresh };
 }
