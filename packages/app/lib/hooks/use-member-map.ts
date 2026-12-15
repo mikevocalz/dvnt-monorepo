@@ -1,6 +1,12 @@
 import { useExactDistanceStore } from "@dvnt/app/lib/stores/exact-distance-store";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useStore } from "zustand";
+import {
+  createLocationSettingsUiStore,
+  createMapSharingConsentStore,
+  createMemberMapPresenceStore,
+} from "./member-map-stores";
 import { AppState, Platform } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { memberMapApi, type LocationSettings } from "@dvnt/app/lib/api/member-map";
@@ -70,11 +76,13 @@ export function useLocationSettings() {
   const owner = useAuthStore((s) => s.user?.authId ?? null);
   const state = useLocationAccessStore();
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  const [error, setError] = useState<string | null>(null);
-  const [failedEnable, setFailedEnable] = useState<"overall" | "sharing" | null>(null);
+  const ui = useMemo(() => createLocationSettingsUiStore(Date.now()), []);
+  const busy = useStore(ui, (s) => s.busy);
+  const now = useStore(ui, (s) => s.now);
+  const error = useStore(ui, (s) => s.error);
+  const failedEnable = useStore(ui, (s) => s.failedEnable);
+  const { setBusy, setNow, setError, setFailedEnable } = ui.getState();
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [setNow]);
   const errorGeneration = useRef(0);
   useEffect(() => {
     selectLocationOwner(owner);
@@ -173,8 +181,10 @@ export function useLocationSettings() {
 export function useMapSharingConsent(active: boolean) {
   const owner = useAuthStore((s) => s.user?.authId ?? null);
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const consent = useMemo(() => createMapSharingConsentStore(), []);
+  const busy = useStore(consent, (s) => s.busy);
+  const error = useStore(consent, (s) => s.error);
+  const { setBusy, setError } = consent.getState();
   const lifetime = useRef(0);
   const pending = useRef<{ owner: string; revision: number; writing: boolean } | null>(null);
   const activeRef = useRef(active);
@@ -300,12 +310,12 @@ export function useMemberMapPresence(active: boolean) {
   const access = useLocationSettings();
   const generation = useLocationAccessStore((s) => s.generation);
   const client = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const [isUpdating, setUpdating] = useState(false);
-  const [now, setNow] = useState(Date.now);
-  const [localArea, setLocalArea] = useState<{
-    owner: string; generation: number; latitude: number; longitude: number; expiresAt: string;
-  } | null>(null);
+  const presence = useMemo(() => createMemberMapPresenceStore(Date.now()), []);
+  const error = useStore(presence, (s) => s.error);
+  const isUpdating = useStore(presence, (s) => s.isUpdating);
+  const now = useStore(presence, (s) => s.now);
+  const localArea = useStore(presence, (s) => s.localArea);
+  const { setError, setUpdating, setNow, setLocalArea, expireLocalArea } = presence.getState();
   const lifecycle = useRef(0);
   const activeRef = useRef(active);
   const inFlight = useRef<{ run: number; owner: string; generation: number } | null>(null);
@@ -314,8 +324,8 @@ export function useMemberMapPresence(active: boolean) {
   const locationSucceeded = useRef(false);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   activeRef.current = active;
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  useEffect(() => { setLocalArea((area) => area && Date.parse(area.expiresAt) <= now ? null : area); }, [now]);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [setNow]);
+  useEffect(() => { expireLocalArea(now); }, [now, expireLocalArea]);
   useEffect(() => {
     activeRef.current = active;
     lifecycle.current += 1;

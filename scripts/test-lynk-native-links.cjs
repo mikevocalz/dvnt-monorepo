@@ -381,9 +381,10 @@ async function renderedLayoutReplay() {
   console.log('PASS repository AASA claims all supported Lynk URL spellings; physical OS association remains untested');
 
   let callbackResolve; const requests = [], browser = [], refreshes = [], effectCleanup = [];
-  const fakeReact = { useState: () => [false, () => {}], useRef: value => ({ current: value }), useEffect: callback => effectCleanup.push(callback()) };
+  const fakeReact = { useMemo: factory => factory(), useRef: value => ({ current: value }), useEffect: callback => effectCleanup.push(callback()) };
   const hook = load('packages/app/lib/hooks/use-begin-verification.ts', {
-    react: fakeReact, 'expo-router': { usePathname: () => '/sneaky-lynk/room/verified-room' },
+    react: fakeReact, zustand: { createStore: require('zustand/vanilla').createStore, useStore: (store, select) => select(store.getState()) },
+    'expo-router': { usePathname: () => '/sneaky-lynk/room/verified-room' },
     'expo-web-browser': { openBrowserAsync: async target => browser.push(target) },
     '@dvnt/app/lib/stores/auth-store': { useAuthStore: auth }, '@dvnt/app/lib/deep-linking/link-engine': engine,
     '@dvnt/app/features/sneaky-lynk/room-links': roomHelpers,

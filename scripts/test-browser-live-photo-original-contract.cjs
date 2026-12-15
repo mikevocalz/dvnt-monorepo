@@ -49,8 +49,12 @@ const preparedPostBytes = Buffer.from("synthetic MP4 prepared by the separate br
 const preparedPostUri = blobURL(preparedPostBytes, "video/mp4");
 const cleaned = [];
 const unexpected = () => { throw Error('Unrelated media branch'); };
+const zustandBinding = { createStore: require('zustand/vanilla').createStore, useStore: (store, select) => select(store.getState()) };
 const {useMediaUpload} = load('packages/app/lib/hooks/use-media-upload.ts', {
-  react:{useState:value=>[value,()=>{}],useCallback:fn=>fn}, 'react-native':{Platform:{OS:'web'}},
+  // Upload state lives in a real Zustand store; only React's binding is stubbed.
+  react:{useMemo:factory=>factory(),useCallback:fn=>fn}, 'react-native':{Platform:{OS:'web'}},
+  zustand:zustandBinding,
+  './media-upload-store':load('packages/app/lib/hooks/media-upload-store.ts',{zustand:zustandBinding}),
   '@dvnt/app/lib/media/upload-policy':policy,
   '@dvnt/app/lib/media/browser-file-mime':fileMime,
   '@dvnt/app/lib/media/live-photo-upload':load('packages/app/lib/media/live-photo-upload.ts'),

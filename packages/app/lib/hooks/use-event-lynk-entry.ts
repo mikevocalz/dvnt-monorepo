@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { createStore, useStore } from "zustand";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { eventLynkTooEarlyMessage } from "@dvnt/app/features/sneaky-lynk/errors";
 
@@ -23,7 +24,9 @@ export function useEventLynkEntry(options: {
   const current = useRef({ scope, mounted: true });
   current.current.scope = scope;
   const flight = useRef<symbol | null>(null);
-  const [isOpening, setOpening] = useState(false);
+  const openingStore = useMemo(() => createStore<{ isOpening: boolean }>()(() => ({ isOpening: false })), []);
+  const isOpening = useStore(openingStore, (s) => s.isOpening);
+  const setOpening = (next: boolean) => openingStore.setState({ isOpening: next });
   useEffect(() => {
     current.current.mounted = true;
     return () => { current.current.mounted = false; };
