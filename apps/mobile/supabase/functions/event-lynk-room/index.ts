@@ -37,7 +37,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import {
-  canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent,
+  canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent, linkedLynkAdultDenial,
 } from "../_shared/event-access.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
@@ -52,7 +52,7 @@ export const WAIT_HEARTBEAT_MS = 5_000;
 /** A guest not seen for this long has left the waiting room. */
 export const WAITING_FRESH_MS = 30_000;
 const EVENT_COLUMNS =
-  "id,host_id,visibility,status,ticketing_enabled,start_date,end_date,lynk_room_id,location_type";
+  "id,host_id,visibility,status,ticketing_enabled,start_date,end_date,lynk_room_id,location_type,age_restriction";
 
 function json(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -83,6 +83,10 @@ async function handleWait(req: Request, db: any, actor: string, body: any) {
 
   const state = await lifecycleState(db, event.id);
   const access = await eventRelationships(db, event, actor);
+  if (isSneakyLynkEvent(event) && access.ticket && !access.organizer) {
+    const denied = await linkedLynkAdultDenial(db, event, actor);
+    if (denied) return fail(req, denied.reason === "verification_unavailable" ? 503 : 403, denied.message, denied.reason);
+  }
   const { data: room, error: roomError } = await db.from("video_rooms")
     .select("status,created_at,ends_at").eq("uuid", roomId).maybeSingle();
   if (roomError) throw new ReadError("room");

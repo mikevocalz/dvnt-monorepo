@@ -1,4 +1,4 @@
-import { canAccessEvent } from "../_shared/event-access.ts";
+import { canAccessEvent, eventLynkCheckoutAdultDenial } from "../_shared/event-access.ts";
 /**
  * cart-create-hold Edge Function
  *
@@ -244,6 +244,8 @@ Deno.serve(async (req: Request) => {
     if (!(await canAccessEvent(supabase, Number(body.eventId), authId))) {
       return errorResponse("Event not found or invitation required", 404);
     }
+    const adultDenial = await eventLynkCheckoutAdultDenial(supabase, Number(body.eventId), authId);
+    if (adultDenial) return errorResponse(adultDenial.message, adultDenial.reason === "verification_unavailable" ? 503 : 403);
 
     console.log("[cart-create-hold] hold create requested", {
       cartId: body.cartId,

@@ -83,7 +83,7 @@ function checkout(rail, patch = {}, options = {}) {
     },
   };
   const stubs = {
-    "event-access.ts": { canAccessEvent: async () => true },
+    "event-access.ts": { canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async () => null },
     "verify-session.ts": { verifySession: async () => options.guest || options.anonymous ? null : "buyer-1" },
     "member-phone.ts": { requireMemberPhone: async () => ({ ok: true }) },
     "hmac-qr.ts": { createSignedQrPayload: async (id) => {

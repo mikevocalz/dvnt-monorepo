@@ -1,5 +1,5 @@
 import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
-import { canAccessEvent } from "../_shared/event-access.ts";
+import { canAccessEvent, eventLynkCheckoutAdultDenial } from "../_shared/event-access.ts";
 /**
  * cart-checkout Edge Function
  *
@@ -251,6 +251,8 @@ Deno.serve(withSentry("cart-checkout", async (req: Request) => {
     if (!await canAccessEvent(supabase, Number(cart.event_id), authId)) {
       return errorResponse("Event not found or invitation required", 404);
     }
+    const adultDenial = await eventLynkCheckoutAdultDenial(supabase, Number(cart.event_id), authId);
+    if (adultDenial) return errorResponse(adultDenial.message, adultDenial.reason === "verification_unavailable" ? 503 : 403);
 
     const cartReadyError = requireCartReady(cart as CartRow);
     if (cartReadyError) return cartReadyError;

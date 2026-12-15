@@ -52,7 +52,7 @@ function harness(config = {}) {
   }};
   const stubs = {
     'verify-session.ts': { verifySession: async () => config.unauthenticated ? null : 'staff', corsHeaders: () => ({}), jsonResponse: (data, status = 200) => Response.json(data, { status }), errorResponse: (error, status = 400) => Response.json({ error }, { status }) },
-    'event-access.ts': { canAccessEvent: async () => true },
+    'event-access.ts': { canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async () => null },
     'verified-admission.ts': { resolveVerifiedAdmission: async () => ({ state: 'allowed' }) },
     'tier-visibility.ts': { enforceTierVisibility: async () => null },
     'rate-limit.ts': { checkRateLimit: () => ({ allowed: true }) },

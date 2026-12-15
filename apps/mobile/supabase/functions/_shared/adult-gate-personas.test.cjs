@@ -184,7 +184,7 @@ function harness({ policy = ENFORCED, stubs = {} } = {}) {
     'resolve-user.ts': { resolveOrProvisionUser: async (_db, authId) => fake.tables.users.find(u => u.auth_id === authId) || null },
     'rate-limit.ts': { checkRateLimit: () => ({ allowed: true }), WRITE_LIMIT: {} },
     'sentry.ts': { withSentry: (_name, fn) => fn, captureEdge: async () => {} },
-    'event-access.ts': { resolveEventRoomAccess: async () => ({ allowed: true }), canAccessEvent: async () => true },
+    'event-access.ts': { resolveEventRoomAccess: async () => ({ allowed: true }), canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async () => null },
     'call-media.ts': { provisionCallMedia: async () => ({}) },
     ...stubs,
   };

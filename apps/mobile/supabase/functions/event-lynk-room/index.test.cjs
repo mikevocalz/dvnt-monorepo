@@ -41,6 +41,8 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
       end_date: new Date(Date.now() + 5 * HOUR).toISOString(),
       lynk_room_id: 'room-uuid', title: 'Basement Set', ...event,
     }],
+    verified_admission_policy: [{ id: 1, denylist: [] }],
+    identity_verifications: ['ann','bo','cy','late','new','scanner'].map(name => ({user_id: name + '-auth', status:'passed', date_of_birth:'1990-01-01'})),
     event_co_organizers: coOrganizers,
     tickets: ['ann', 'bo', 'cy', 'late'].map((u) => ({ event_id: 9, user_id: `${u}-auth`, status: 'active', category: 'admission' })),
     event_invites: [],
@@ -1033,4 +1035,22 @@ test('status reports lifecycle to anyone who can view the event, and an ended ro
   assert.equal(cancelled.status, 404, 'a cancelled event is not viewable through this read');
   const hidden = harness({ event: { location_type: 'virtual', visibility: 'private' } });
   assert.equal((await hidden.call('stranger-auth', { action: 'status', event_id: 9 })).status, 404);
+});
+
+test('lobby does not queue an unverified admission ticket holder', async () => {
+  const h = harness({ event: { location_type: 'virtual' } });
+  h.tables.identity_verifications = [];
+  const result=await h.wait('ann-auth');
+  assert.equal(result.status,403);
+  assert.equal(result.body.reason,'verification_required');
+  assert.equal(h.tables.event_lynk_waiting.length,0);
+});
+
+test('free event RSVP refuses an unverified member without issuing a ticket', async () => {
+  const h = harness({ event: { location_type: 'virtual', ticketing_enabled: false, visibility: 'public' } });
+  h.tables.identity_verifications = [];
+  const result = await h.rsvp('new-auth');
+  assert.equal(result.status,403);
+  assert.equal(result.body.error.code,'verification_required');
+  assert.equal(h.tables.tickets.some(t => t.user_id === 'new-auth'),false);
 });
