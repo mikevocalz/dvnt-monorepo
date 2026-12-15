@@ -70,7 +70,7 @@ function edgeFixture() {
   let handler;
   const admin={rpc:async(...args)=>{state.calls.push(plain(args));return state.result;}};
   const load=loader({
-    'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>admin},
+    'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>admin},
     '../_shared/verify-session.ts':{verifySessionDetailed:async()=>state.session},
     '../_shared/resolve-user.ts':{resolveOrProvisionUser:async()=>({id:101,username:'fixture'})},
   },{Response,Deno:{env:{get:()=> 'fixture-only'},serve:fn=>{handler=fn;}}});

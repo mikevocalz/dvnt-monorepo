@@ -15,7 +15,7 @@
  * - Decline/Cancel: reverts ticket to active
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { createSignedQrPayload } from "../_shared/hmac-qr.ts";
 import { voidWalletPass } from "../_shared/wallet-push.ts";

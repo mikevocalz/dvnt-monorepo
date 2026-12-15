@@ -6,5 +6,4 @@
 // fall through to the OS light-mode container background.
 import "../global.css";
 
-export * from '@dvnt/app/features/routes/screens/_layout';
 export { default } from '@dvnt/app/features/routes/screens/_layout';

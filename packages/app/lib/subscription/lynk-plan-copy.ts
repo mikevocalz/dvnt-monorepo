@@ -14,8 +14,8 @@ export function lynkPriceLabel(priceCents: number): string {
   return priceCents === 0 ? "Free" : `${formatUsd(priceCents)} a month`;
 }
 
-export function lynkPeopleLabel(maxParticipants: number): string {
-  return `Up to ${maxParticipants} people per Lynk`;
+export function lynkPeopleLabel(seatCap: number): string {
+  return `Up to ${seatCap} people per Lynk`;
 }
 
 /** `null` is how the catalogue and the server spell "no time limit". */

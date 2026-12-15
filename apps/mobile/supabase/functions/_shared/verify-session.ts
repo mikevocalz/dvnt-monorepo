@@ -152,8 +152,10 @@ export function errorResponse(message: string, status = 400): Response {
 }
 
 /**
- * Standard OPTIONS response for CORS preflight.
+ * Standard OPTIONS response for CORS preflight. Pass the request so the
+ * preflight reflects the same allowed Origin as the function's other
+ * responses; without it the headers equal CORS_HEADERS.
  */
-export function optionsResponse(): Response {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export function optionsResponse(req?: Request): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(req) });
 }

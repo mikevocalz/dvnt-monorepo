@@ -4,7 +4,7 @@
  * Only allowed if: membership active, not banned, no kick/ban since last token, token not revoked
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";

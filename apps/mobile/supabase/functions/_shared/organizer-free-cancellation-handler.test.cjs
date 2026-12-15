@@ -3,7 +3,7 @@ function load(file,deps,extra={}){const exports={};vm.runInNewContext(ts.transpi
 const shared=load(path.join(__dirname,'organizer-free-cancellation.ts'),{});
 const body={ticket_id:'11111111-1111-1111-1111-111111111111',event_id:80,expected_owner_id:'holder',reason:'Wrong event'};
 function fixture({actor='host',allowed=true,result={data:{ok:true,changed:true},error:null}}={}){let handler;const calls=[];const response=(x,status=200)=>new Response(JSON.stringify(x),{status});load(path.join(__dirname,'../organizer-cancel-free-ticket/index.ts'),{
-'https://esm.sh/@supabase/supabase-js@2':{createClient:()=>({rpc:async(...args)=>{calls.push(args);return result;}})},
+'https://esm.sh/@supabase/supabase-js@2.112.2':{createClient:()=>({rpc:async(...args)=>{calls.push(args);return result;}})},
 '../_shared/verify-session.ts':{verifySession:async()=>actor,jsonResponse:response,errorResponse:(error,status)=>response({error},status),optionsResponse:()=>response({})},
 '../_shared/rate-limit.ts':{checkRateLimit:()=>({allowed})},
 '../_shared/organizer-free-cancellation.ts':shared,

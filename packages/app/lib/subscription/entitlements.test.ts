@@ -33,30 +33,26 @@ function sub(p: Partial<SubscriptionRecord>): SubscriptionRecord {
 test("no subscription resolves to Free", () => {
   const e = resolveEntitlements(null, NOW);
   assert.equal(e.planKey, "free");
-  assert.equal(e.maxParticipants, 5);
   assert.equal(e.sessionMinutes, 5);
   assert.equal(e.monthlyHostSessions, null);
   assert.equal(e.faceForAccess, false);
 });
 
-test("Sneaky Tier 1: 25 ppl, unlimited duration, host controls", () => {
+test("Sneaky Tier 1: unlimited duration, host controls", () => {
   const e = resolveEntitlements(sub({ productFamily: "sneaky_lynk", planKey: "sneaky_tier_1" }), NOW);
-  assert.equal(e.maxParticipants, 25);
   assert.equal(e.sessionMinutes, null);
   assert.equal(e.monthlyHostSessions, null);
   assert.ok(e.blockAccounts && e.faceForAccess && e.muteChat && e.monitorRooms);
 });
 
-test("Sneaky Tier 2: 50 ppl", () => {
+test("Sneaky Tier 2: unlimited duration", () => {
   const e = resolveEntitlements(sub({ productFamily: "sneaky_lynk", planKey: "sneaky_tier_2" }), NOW);
-  assert.equal(e.maxParticipants, 50);
   assert.equal(e.sessionMinutes, null);
 });
 
 test("DVNT Core includes Sneaky access + 1 event/quarter", () => {
   const e = resolveEntitlements(sub({ planKey: "dvnt_core" }), NOW);
   assert.ok(e.sneakyLynkAccess);
-  assert.equal(e.maxParticipants, 10);
   assert.equal(e.monthlyHostSessions, 3);
   assert.ok(e.faceForAccess && e.blockAccounts && e.muteChat);
   assert.ok(e.memberBadge && e.priorityRsvp);
@@ -64,9 +60,8 @@ test("DVNT Core includes Sneaky access + 1 event/quarter", () => {
   assert.equal(e.eventAllowancePeriod, "quarter");
 });
 
-test("DVNT Insider: 20 ppl, 5 sessions/mo, early ticket access, 1 event/month", () => {
+test("DVNT Insider: 5 sessions/mo, early ticket access, 1 event/month", () => {
   const e = resolveEntitlements(sub({ planKey: "dvnt_insider" }), NOW);
-  assert.equal(e.maxParticipants, 20);
   assert.equal(e.monthlyHostSessions, 5);
   assert.ok(e.eventNetworkingRooms && e.earlyTicketAccess);
   assert.equal(e.eventAllowance, 1);
@@ -75,7 +70,6 @@ test("DVNT Insider: 20 ppl, 5 sessions/mo, early ticket access, 1 event/month", 
 
 test("DVNT VIP: unlimited sessions, any produced event, vip admission", () => {
   const e = resolveEntitlements(sub({ planKey: "dvnt_vip" }), NOW);
-  assert.equal(e.maxParticipants, 50);
   assert.equal(e.monthlyHostSessions, null);
   assert.equal(e.eventAllowance, null);
   assert.ok(e.anyProducedEventAccess && e.vipAdmission && e.expeditedEntry && e.coatCheck);
@@ -114,20 +108,23 @@ test("canceled honors remaining paid period", () => {
   assert.equal(resolveEntitlements(ended, NOW), FREE_ENTITLEMENTS);
 });
 
-test("canCreateRoom enforces participant + monthly host limits", () => {
+test("canCreateRoom holds every plan to the server seat cap and counts monthly host sessions", () => {
   const free = FREE_ENTITLEMENTS;
-  assert.equal(canCreateRoom(free, { participants: 5 }).allowed, true); // 5 ok
-  assert.equal(canCreateRoom(free, { participants: 6 }).allowed, false); // over cap
-  // free hosts unlimited short rooms (no monthly count cap), just 5min/5ppl:
-  assert.equal(canCreateRoom(free, { participants: 5, sessionsThisMonth: 99 }).allowed, true);
-
   const core = resolveEntitlements(sub({ planKey: "dvnt_core" }), NOW);
-  assert.equal(canCreateRoom(core, { participants: 10, sessionsThisMonth: 2 }).allowed, true);
-  assert.equal(canCreateRoom(core, { participants: 10, sessionsThisMonth: 3 }).allowed, false); // used all 3
-  assert.equal(canCreateRoom(core, { participants: 11, sessionsThisMonth: 0 }).allowed, false); // over ppl
-
   const vip = resolveEntitlements(sub({ planKey: "dvnt_vip" }), NOW);
-  assert.equal(canCreateRoom(vip, { participants: 50, sessionsThisMonth: 99 }).allowed, true); // unlimited
+  for (const ent of [free, core, vip]) {
+    assert.equal(canCreateRoom(ent, { participants: 50, seatCap: 50 }).allowed, true, ent.planKey);
+    const over = canCreateRoom(ent, { participants: 51, seatCap: 50 });
+    assert.equal(over.allowed, false, ent.planKey);
+    assert.equal(over.reason, "A Lynk holds up to 50 people, hosts included.");
+    assert.equal(over.upsell, undefined, "no plan raises the room size");
+    assert.equal(canCreateRoom(ent, { participants: 13, seatCap: 12 }).allowed, false, "the cap is read, not written in");
+  }
+  // free hosts unlimited 5-minute rooms (no monthly count cap):
+  assert.equal(canCreateRoom(free, { participants: 50, seatCap: 50, sessionsThisMonth: 99 }).allowed, true);
+  assert.equal(canCreateRoom(core, { participants: 10, seatCap: 50, sessionsThisMonth: 2 }).allowed, true);
+  assert.equal(canCreateRoom(core, { participants: 10, seatCap: 50, sessionsThisMonth: 3 }).allowed, false); // used all 3
+  assert.equal(canCreateRoom(vip, { participants: 50, seatCap: 50, sessionsThisMonth: 99 }).allowed, true); // unlimited
 });
 
 test("roomDurationLimitSeconds: free 300s, paid unlimited", () => {

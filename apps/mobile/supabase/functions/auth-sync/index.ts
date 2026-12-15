@@ -12,7 +12,7 @@
  * 5. Return the user row
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { ensureBrandFollows } from "../_shared/brand-follow.ts";
 
 const corsHeaders = {

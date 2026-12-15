@@ -1,6 +1,6 @@
 /** Audio-only Lynk speaking grants. Video co-host controls use their existing endpoint. */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { resolveRoomMemberTarget } from "../_shared/room-member-handle.ts";
 import { consumeDbRateLimit } from "../_shared/db-rate-limit.ts";

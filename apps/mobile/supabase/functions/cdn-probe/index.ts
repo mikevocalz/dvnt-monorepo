@@ -10,7 +10,7 @@
  * the storage API on first run (BUNNY_ACCESS_KEY is already in the edge env
  * for media-upload; never in any client bundle).
  */
-import * as Sentry from "npm:@sentry/deno@10";
+import * as Sentry from "npm:@sentry/deno@10.78.0";
 import { withSentry, captureEdge } from "../_shared/sentry.ts";
 import { recordHeartbeat } from "../_shared/heartbeat.ts";
 

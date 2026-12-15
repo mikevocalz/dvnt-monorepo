@@ -117,7 +117,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "internal_error",
         "RESEND_API_KEY not configured",
-        500,
       );
     }
 
@@ -135,7 +134,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "validation_error",
         "template and to are required",
-        400,
       );
     }
 
@@ -143,7 +141,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "validation_error",
         `Unknown template: ${template}`,
-        400,
       );
     }
 
@@ -166,7 +163,6 @@ Deno.serve(async (req) => {
           return errorResponse(
             "validation_error",
             "data.url is required for confirm-email template",
-            400,
           );
         }
         const email = buildConfirmEmail(data?.name || "", url);
@@ -180,7 +176,6 @@ Deno.serve(async (req) => {
           return errorResponse(
             "validation_error",
             "data.url is required for reset-password template",
-            400,
           );
         }
         const email = buildResetPasswordEmail(url);
@@ -216,7 +211,6 @@ Deno.serve(async (req) => {
       return errorResponse(
         "email_delivery_failed",
         `Resend API returned ${resendResponse.status}`,
-        502,
       );
     }
 

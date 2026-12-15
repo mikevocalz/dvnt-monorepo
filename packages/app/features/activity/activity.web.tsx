@@ -70,7 +70,7 @@ import {
 } from "./activity-row-stores";
 import { useFollow } from "@dvnt/app/lib/hooks/use-follow";
 import { useBootstrapNotifications } from "@dvnt/app/lib/hooks/use-bootstrap-notifications";
-import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk/ui/web/CohostInvites";
+import { PendingCohostInvites } from "@dvnt/app/features/sneaky-lynk";
 import { notificationsApiClient } from "@dvnt/app/lib/api/notifications";
 import { useBadges } from "@dvnt/app/lib/hooks/use-notifications-query";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
