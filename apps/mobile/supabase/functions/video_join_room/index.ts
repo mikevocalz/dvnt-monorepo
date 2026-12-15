@@ -438,7 +438,17 @@ Deno.serve(async (req) => {
 
       // Audio-only rooms admit verified profiles only. Refuse the request
       // rather than exposing the profile of someone who chose anonymity.
-      const namedAudioRoom = room.room_kind === "lynk" && room.has_video === false;
+      const eventAttendee = eventAccess.linked && !isHostOrCoHost;
+      if (eventAttendee) {
+        const { data: privacyReady, error: privacyError } = await supabase.rpc("event_lynk_uses_room_id", {
+          p_room_id: internalRoomId,
+        });
+        if (privacyError || privacyReady !== true) {
+          return errorResponse("conflict", "Could not establish your event room identity. Try again.");
+        }
+        anonymous = true;
+      }
+      const namedAudioRoom = !eventAccess.linked && room.room_kind === "lynk" && room.has_video === false;
       if (namedAudioRoom && anonymous) {
         return errorResponse("forbidden", "Audio Lynks require joining with your verified profile.", {
           reason: "audio_profile_required",
@@ -516,6 +526,10 @@ Deno.serve(async (req) => {
           reason: "audio_existing_alias",
         });
       }
+      if (eventAttendee && admittedMember.isAnonymous !== true) {
+        // Fail closed until the event privacy migration is available.
+        return errorResponse("conflict", "Could not establish your event room identity. Try again.");
+      }
       memberRole = admittedMember.memberRole || "participant";
       anonymous = admittedMember.isAnonymous === true;
       anonLabel = anonymous ? normalizeAnonLabel(admittedMember.anonLabel) : null;
@@ -575,6 +589,7 @@ Deno.serve(async (req) => {
           fishjamRoomId: grant.roomId,
           fishjamAppId,
           hasVideo: room.has_video === true,
+          eventLinked: eventAccess.linked,
           isPublic: room.is_public === true,
           topic: room.topic || "",
           description: room.description || "",

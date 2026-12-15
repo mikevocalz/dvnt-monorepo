@@ -220,12 +220,18 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Event Lynks deliver moderation by opaque room handle.
+    const { data: roomEventHandle } = await supabase.rpc("event_lynk_event_handle", {
+      p_room_id: internalRoomId, p_user_id: userId,
+    });
+    const moderationTargets = typeof roomEventHandle === "string" && roomEventHandle !== userId
+      ? [userId, roomEventHandle] : [userId];
     // Check for any kick/ban events since last token
     const { data: recentKickBan } = await supabase
       .from("video_room_events")
       .select("*")
       .eq("room_id", internalRoomId)
-      .eq("target_id", userId)
+      .in("target_id", moderationTargets)
       .in("type", ["member_kicked", "member_banned", "eject"])
       .order("created_at", { ascending: false })
       .limit(1)

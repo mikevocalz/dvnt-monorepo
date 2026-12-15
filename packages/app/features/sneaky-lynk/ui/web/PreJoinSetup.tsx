@@ -17,11 +17,12 @@ function isPreviewPlaying(element: HTMLVideoElement | null, stream: MediaStream 
     !element.paused && element.readyState >= 2 && element.videoWidth > 0;
 }
 
-export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = false, onJoin }: {
+export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = false, eventRoom = false, onJoin }: {
   roomTitle: string;
   roomHasVideo: boolean;
   identity?: RoomEntryIdentity;
   recovering?: boolean;
+  eventRoom?: boolean;
   /** Preparation runs only after the account gate allows this exact entry. */
   onJoin: (anonymous: boolean, prepareJoin: () => void) => void;
 }) {
@@ -160,7 +161,10 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         </div> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        {identity?.kind === "active" ? <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5" role="status">
+        {eventRoom ? <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+          <p className="font-semibold">Event room identity</p>
+          <p className="mt-2 text-xs leading-5 text-white/60">Verified attendees use a room alias. Your app profile stays hidden from other attendees.</p>
+        </div> : identity?.kind === "active" ? <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5" role="status">
           <p className="font-semibold">{anonymous ? `${recovering ? "Rejoining" : "Joining"} as ${identity.anonLabel || "Anon"}` : recovering ? "Rejoining with your profile" : "Joining with your profile"}</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Your identity stays the same while your room membership is active. Your camera and microphone choices are yours.</p>
           <p className="mt-2 text-xs leading-5 text-white/60">Going back does not end this Lynk or remove your existing membership. This device shares media only after you join.</p>
@@ -176,7 +180,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         </div>
         </>}
         <div className="rounded-2xl border border-white/10 p-5">
-          <p className="mb-2 font-semibold">Your privacy, your choice</p>
+          <p className="mb-2 font-semibold">{eventRoom ? "Your privacy in the room" : "Your privacy, your choice"}</p>
           <p className="text-xs leading-5 text-white/60">Anonymous mode hides your profile, not your voice, camera or what you share. Recording is prohibited, but no room can prevent someone using another device to capture it.</p>
           <p className="mt-2 text-xs leading-5 text-white/60">By joining, you agree to DVNT community guidelines. Some screenshot attempts may notify the room.</p>
         </div>
@@ -185,7 +189,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
           <p className="flex items-center gap-2">{cameraReady ? <Video size={16} aria-hidden="true" /> : <VideoOff size={16} aria-hidden="true" />}{roomHasVideo ? cameraReady ? "Camera ready" : "You'll join with your camera off" : "Camera off for this audio room"}</p>
           {cameraReady ? <p className="mt-1 pl-6 text-xs leading-5 text-white/60">Others can see your camera only after you join.</p> : null}
           <p className="mt-1 flex items-center gap-2">{micOn ? <Mic size={16} aria-hidden="true" /> : <MicOff size={16} aria-hidden="true" />}{micOn ? "Mic on if your room role allows it" : "Microphone muted"}</p>
-          <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? `You'll appear as ${(identity?.kind === "active" && identity.anonLabel) || "Anon"}` : "You'll join with your profile"}</p>
+          {!eventRoom && <p className="mt-2 border-t border-white/8 pt-2 text-xs text-white/60">{anonymous ? `You'll appear as ${(identity?.kind === "active" && identity.anonLabel) || "Anon"}` : "You'll join with your profile"}</p>}
         </div>
         <button type="button" onClick={join} className={`min-h-12 w-full rounded-xl bg-[#BF1839] px-4 py-3 font-bold text-white hover:brightness-110 ${focus}`}>
           {joinLabel}

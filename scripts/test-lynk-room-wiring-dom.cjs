@@ -40,8 +40,8 @@ const fixture = `
   export const f = window.fixture = { actions:[], toasts:[], routes:[], sent:[], reports:[], reportMode:'ok', captures:[], captureHooks:[], broadcasts:[], roster:[], membersSync:null };
   function roster() {
     const c = useFixture.getState();
-    return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName},
-      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),rtcPeerId:'peer-publisher-'+(i+1),role:'participant',status:'active',handRaised:false,displayName:'Participant '+(i+1)}))];
+    return [{userId:localUser.id,role:c.role,status:'active',handRaised:false,displayName:localUser.displayName, ...c.appearance},
+      ...Array.from({length:c.publishers-1},(_,i)=>({userId:'publisher-'+String(i+1).padStart(2,'0'),rtcPeerId:'peer-publisher-'+(i+1),role:'participant',status:'active',handRaised:false,displayName:'Participant '+(i+1), roomMemberId:71+i, ...c.remoteAppearance}))];
   }
   f.configure = patch => { useFixture.setState(patch); f.roster=roster(); f.membersSync?.(f.roster); };
   f.roster = roster();
@@ -66,10 +66,23 @@ const fixture = `
   export const videoApi = {
     subscribeToMembers:(_id,_change,options)=>{f.membersSync=options.onSync;queueMicrotask(()=>f.membersSync?.(f.roster));return()=>{f.membersSync=null}},
     subscribeToRoomEvents:()=>()=>{},
+    readPrivateRoomChat:async (roomId, memberId, target) => {
+      f.directRead = [roomId, memberId, target];
+      return f.directRows ?? [];
+    },
+    sendPrivateRoomChat:async (roomId, memberId, target, requestId, body) => {
+      f.directSend = [roomId, memberId, target, requestId, body];
+      f.directRows = [{message_id:1,peer_member_id:target,mine:true,body,created_at:new Date().toISOString()}];
+    },
+    setMyRoomAppearance:async (roomId, memberId, nickname, preset) => {
+      f.appearanceWrite = [roomId, memberId, nickname, preset];
+      if (f.failAppearance) throw new Error('SECRET');
+      f.configure({appearance:{...useFixture.getState().appearance, roomNickname:nickname, roomAvatarPreset:preset}});
+    },
     muteAll:record('muteAll'),unmuteAll:record('unmuteAll'),mutePeer:record('mute'),unmutePeer:record('unmute'),
     promotePeer:record('promote'),demotePeer:record('demote'),kickUser:record('kick'),changeRole:record('changeRole'),
   };
-  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:localUser,token:'fixture-peer-token',
+  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:{...localUser,isAnonymous:true,anonLabel:'Anon 7'},token:'fixture-peer-token',
     room:{id:'fixture-room',title:'Friday friends',hasVideo:true,endsAt:f.deadline,mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async()=>{f.actions.push('joinRoom');return joined()}, getRoomById:async id=>({id,title:'Friday friends',hasVideo:true,status:'open',isLive:true}),
     endRoom:record('endRoom'), leaveRoom:record('leaveRoom'), toggleHand:record('toggleHand') };
@@ -132,6 +145,7 @@ async function buildFixture() {
       import {useRoomUIStore} from './${lynk}stores/room-ui-store';
       import {useFixture,f} from 'fixture';
       f.stageFloorClass=stageFloorClass;f.plans=PLANS;
+      f.setAnonymous=value=>useRoomUIStore.getState().setJoinAnonymous(value);
       f.expireSession=()=>useRoomUIStore.getState().setShowTimeUp(true);f.closeTimeUp=()=>useRoomUIStore.getState().setShowTimeUp(false);
       function App(){const c=useFixture();return <RoomInner id="fixture-room" roomHasVideo isCreator={c.role==='host'} onRejoin={()=>true}/>;}
       f.root=createRoot(document.getElementById('root'));f.root.render(<App/>);
@@ -244,6 +258,58 @@ async function buildFixture() {
     }
     await setViewport(390, 844);
     console.log('PASS stage floor comes from stageFloorClass (2 and 7 tiles) and the short-landscape query, not a width query, switches header, stage and dock (568x320 through 1024x768).');
+
+    // The actual room renders the editor only after the server provides anonymous appearance support.
+    button('Audio and camera settings').click();
+    assert.equal(document.querySelector('input[name="nickname"]'), null, 'named participant has no anonymous identity editor');
+    f.setAnonymous(true);
+    f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:true, roomMemberId:7}});
+    await waitFor(() => document.querySelector('input[name="nickname"]'), 'anonymous room identity editor');
+    const nickname = document.querySelector('input[name="nickname"]');
+    nickname.value = 'Orbit Pilot';
+    document.querySelector('input[name="avatar"][value="nova"]').checked = true;
+    f.failAppearance = true;
+    button('Save room identity').click();
+    await waitFor(() => document.body.textContent.includes("Couldn't save your room identity."), 'safe save failure');
+    assert.doesNotMatch(document.body.textContent, /SECRET/);
+    assert.equal(nickname.value, 'Orbit Pilot', 'draft survives failed save');
+    f.failAppearance = false;
+    button('Save room identity').click();
+    await waitFor(() => document.body.textContent.includes('Room identity saved.'), 'room identity success');
+    assert.deepEqual([...f.appearanceWrite], ['fixture-room', 7, 'Orbit Pilot', 'nova']);
+    assert.ok(document.querySelector('[data-tile] img[src="/lynk-avatars/nova.svg"]'), 'saved alias avatar renders on the local room tile');
+    assert.doesNotMatch(document.querySelector('[data-tile]').textContent, /Local Host/);
+    button('Audio and camera settings').click();
+    f.configure({remoteAppearance: {isAnonymous:true, anonLabel:'Anon 9', roomNickname:'Orbit guest'}});
+    button('Participants').click();
+    await waitFor(() => button('Chat privately with Orbit guest'), 'alias-only private chat action');
+    button('Chat privately with Orbit guest').click();
+    await waitFor(() => document.querySelector('#lynk-private-message') && !button('Send privately').disabled, 'private room chat opens');
+    assert.deepEqual([...f.directRead], ['fixture-room', 7, 71]);
+    document.querySelector('#lynk-private-message').value = 'private note ✨';
+    const allSends = f.sent.length;
+    button('Send privately').click();
+    await waitFor(() => document.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'), 'private message sent');
+    assert.deepEqual([...f.directSend].filter((_, i) => i !== 3), ['fixture-room', 7, 71, 'private note ✨']);
+    assert.equal(f.sent.length, allSends, 'no delivery into existing All chat');
+    button('All chat').click();
+    await waitFor(() => document.querySelector('[data-room-chat-messages]'), 'back to All chat');
+    assert.doesNotMatch(document.querySelector('[data-room-chat-messages]').textContent, /private note/);
+    button('Private chat').click();
+    await waitFor(() => f.directRead?.[2] === null && button('Orbit guestprivate note ✨'), 'private inbox access');
+    button('Close', dialog('Private chat')).click();
+    await setViewport(1200, 800);
+    button('Participants').click();
+    await waitFor(() => button('Chat privately with Orbit guest'), 'desktop participant private chat action');
+    button('Chat privately with Orbit guest').click();
+    await waitFor(() => document.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'), 'desktop reopened private conversation');
+    const desktopPanel = document.querySelector('[aria-label="Private messages"]').closest('aside');
+    button('Close', desktopPanel).click();
+    await setViewport(390, 844);
+    console.log('PASS private chat: use room-only alias, send privately, keep All chat separate, reopen on desktop.');
+    f.configure({appearance: undefined, remoteAppearance: undefined});
+    f.setAnonymous(false);
+    console.log('PASS anonymous room identity: safe failure, same-room save and roster-driven avatar.');
 
     // ── Capture boundary and notification ──────────────────────────────────
     const boundary = document.querySelector('[data-secure-capture-boundary="sneaky-lynk"]');

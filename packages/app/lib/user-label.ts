@@ -14,6 +14,7 @@ interface MinimalUser {
   displayName?: string;
   isAnonymous?: boolean;
   anonLabel?: string | null;
+  roomNickname?: string | null;
 }
 
 type MinimalSneakyUser = MinimalUser;
@@ -29,7 +30,7 @@ export function getSneakyUserLabel(user?: MinimalSneakyUser | null): string {
   if (!user) return "Guest";
 
   if (user.isAnonymous) {
-    return normalizeSneakyAnonLabel(user.anonLabel) || "Anonymous";
+    return user.roomNickname?.trim() || normalizeSneakyAnonLabel(user.anonLabel) || "Anonymous";
   }
 
   return user.displayName || user.username || "Guest";
