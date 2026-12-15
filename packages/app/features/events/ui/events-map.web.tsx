@@ -1,8 +1,9 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useEventsScreenStore } from "@dvnt/app/lib/stores/events-screen-store";
+import { useEventsMapFocusStore } from "../stores/events-map-focus-store";
 import type { Event } from "@dvnt/app/lib/hooks/use-events";
 import { eventMapApi } from "@dvnt/app/lib/api/event-map";
 import { eventMapIds, eventMapPins, eventListAllowsMap, attachEventMapFlyers } from "@dvnt/app/lib/events/event-map";
@@ -33,7 +34,9 @@ export default function EventsMap({ events, onClose, onOpenEvent }: {
   const selectedId = useEventsScreenStore((state) => state.selectedMapEventId);
   const rememberSelectedId = useEventsScreenStore((state) => state.setSelectedMapEventId);
   // A prior event selection must not override automatic own-area centering on map open.
-  const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
+  const focusedEventId = useEventsMapFocusStore((state) => state.focusedEventId);
+  const setFocusedEventId = useEventsMapFocusStore((state) => state.setFocusedEventId);
+  useEffect(() => () => useEventsMapFocusStore.getState().reset(), []);
   const setSelectedId = (id: string | null) => { rememberSelectedId(id); setFocusedEventId(id); };
   const selected = pins.find((pin) => pin.id === selectedId) || pins[0];
   const missing = Math.max(0, events.length - pins.length);
