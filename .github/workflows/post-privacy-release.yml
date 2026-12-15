@@ -30,7 +30,7 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/privacy-tests/node_modules" npm run test:privacy-release
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version-file: .dvmrc
       - name: Fail-closed verified admission
         run: npm run test:verified-admission-edge
         env:

@@ -42,7 +42,7 @@ function errResp(code: string, message: string, status = 400): Response {
 
 // ── SHA-1 hash (for manifest.json) ──────────────────────────────────
 
-async function sha1Hex(data: Uint8Array): Promise<string> {
+async function sha1Hex(data: Uint8Array<ArrayBuffer>): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-1", data);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -51,9 +51,9 @@ async function sha1Hex(data: Uint8Array): Promise<string> {
 
 // ── Minimal ZIP builder (no dependencies) ───────────────────────────
 
-function buildZip(files: { name: string; data: Uint8Array }[]): Uint8Array {
-  const entries: { name: Uint8Array; data: Uint8Array; offset: number }[] = [];
-  const parts: Uint8Array[] = [];
+function buildZip(files: { name: string; data: Uint8Array<ArrayBuffer> }[]): Uint8Array<ArrayBuffer> {
+  const entries: { name: Uint8Array<ArrayBuffer>; data: Uint8Array<ArrayBuffer>; offset: number }[] = [];
+  const parts: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
 
   for (const file of files) {
@@ -146,7 +146,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(data: Uint8Array): number {
+function crc32(data: Uint8Array<ArrayBuffer>): number {
   let crc = 0xffffffff;
   for (let i = 0; i < data.length; i++) {
     crc = CRC_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
@@ -156,7 +156,7 @@ function crc32(data: Uint8Array): number {
 
 // ── PEM parsing ─────────────────────────────────────────────────────
 
-function pemToBytes(pem: string): Uint8Array {
+function pemToBytes(pem: string): Uint8Array<ArrayBuffer> {
   const b64 = pem
     .replace(/-----BEGIN [A-Z ]+-----/g, "")
     .replace(/-----END [A-Z ]+-----/g, "")
@@ -377,11 +377,11 @@ function buildPassJson(opts: {
 // Uses node-forge for pure-JS PKCS#7 detached signature generation.
 
 function signManifest(
-  manifestData: Uint8Array,
+  manifestData: Uint8Array<ArrayBuffer>,
   certPem: string,
   keyPem: string,
   wwdrPem: string,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const signerCert = forge.pki.certificateFromPem(certPem);
   const privateKey = forge.pki.privateKeyFromPem(keyPem);
   const wwdrCert = forge.pki.certificateFromPem(wwdrPem);
@@ -503,10 +503,10 @@ Deno.serve(async (req) => {
     const { data: ticketData, error: ticketError } = await supabaseAdmin
       .from("tickets")
       .select(
-        "id, event_id, ticket_type_id, user_id, status, qr_token, purchase_amount_cents, cart_id, " +
-          "wallet_serial_number, wallet_auth_token, " +
-          "ticket_types(name), " +
-          "events(title, start_date, end_date, location, location_name, cover_image_url, host_id)",
+        `id, event_id, ticket_type_id, user_id, status, qr_token, purchase_amount_cents, cart_id,
+          wallet_serial_number, wallet_auth_token,
+          ticket_types(name),
+          events(title, start_date, end_date, location, location_name, cover_image_url, host_id)`,
       )
       .eq("id", ticketId)
       .single();
@@ -630,7 +630,7 @@ Deno.serve(async (req) => {
     const logo2xPng = createMinimalPng(320, 100, [138, 64, 207]);
 
     // ── 8. Build manifest.json ───────────────────────────────
-    const passFiles: { name: string; data: Uint8Array }[] = [
+    const passFiles: { name: string; data: Uint8Array<ArrayBuffer> }[] = [
       { name: "pass.json", data: passJsonBytes },
       { name: "icon.png", data: iconPng },
       { name: "icon@2x.png", data: icon2xPng },
@@ -669,7 +669,7 @@ Deno.serve(async (req) => {
 
     // ── 11. Update wallet_pass_updated_at timestamp ────────────
     // This allows detecting stale passes after ticket upgrades
-    await supabase
+    await supabaseAdmin
       .from("tickets")
       .update({ wallet_pass_updated_at: new Date().toISOString() })
       .eq("id", ticketId);
@@ -699,7 +699,7 @@ function createMinimalPng(
   width: number,
   height: number,
   rgb: [number, number, number],
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   // Build raw pixel data (filter byte + RGB for each row)
   const rawRows: number[] = [];
   for (let y = 0; y < height; y++) {
@@ -733,10 +733,10 @@ function createMinimalPng(
   return result;
 }
 
-function deflateStore(data: Uint8Array): Uint8Array {
+function deflateStore(data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   // Minimal deflate: zlib header (78 01) + stored blocks + adler32
   const maxBlock = 65535;
-  const blocks: Uint8Array[] = [];
+  const blocks: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
 
   while (offset < data.length) {
@@ -786,7 +786,7 @@ function deflateStore(data: Uint8Array): Uint8Array {
   return result;
 }
 
-function buildPngChunk(type: string, data: Uint8Array): Uint8Array {
+function buildPngChunk(type: string, data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   const typeBytes = new TextEncoder().encode(type);
   const chunk = new Uint8Array(4 + 4 + data.length + 4);
   const view = new DataView(chunk.buffer);
@@ -801,7 +801,7 @@ function buildPngChunk(type: string, data: Uint8Array): Uint8Array {
   return chunk;
 }
 
-function buildIhdrChunk(width: number, height: number): Uint8Array {
+function buildIhdrChunk(width: number, height: number): Uint8Array<ArrayBuffer> {
   const data = new Uint8Array(13);
   const view = new DataView(data.buffer);
   view.setUint32(0, width, false);
@@ -814,15 +814,15 @@ function buildIhdrChunk(width: number, height: number): Uint8Array {
   return buildPngChunk("IHDR", data);
 }
 
-function buildIdatChunk(deflated: Uint8Array): Uint8Array {
+function buildIdatChunk(deflated: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   return buildPngChunk("IDAT", deflated);
 }
 
-function buildIendChunk(): Uint8Array {
+function buildIendChunk(): Uint8Array<ArrayBuffer> {
   return buildPngChunk("IEND", new Uint8Array(0));
 }
 
 // PNG uses the same CRC-32 polynomial as ZIP but big-endian output
-function pngCrc32(data: Uint8Array): number {
+function pngCrc32(data: Uint8Array<ArrayBuffer>): number {
   return crc32(data);
 }

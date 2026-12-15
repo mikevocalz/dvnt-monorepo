@@ -42,6 +42,11 @@ on:
       - "docs/ticketing/free-units-*.sql"
       - "scripts/verify-call-capacity.mjs"
       - ".github/workflows/verify-edge-functions.yml"
+      - "deno.lock"
+      - ".dvmrc"
+      - "package.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
   push:
     # Both branch names: `master` is the repo default, `main` is what
     # release PRs merge into. Listing only master meant every push check
@@ -73,6 +78,11 @@ on:
       - "scripts/test-free-units-cache-repair.cjs"
       - "docs/ticketing/free-units-*.sql"
       - "scripts/verify-call-capacity.mjs"
+      - "deno.lock"
+      - ".dvmrc"
+      - "package.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -136,7 +146,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version-file: .dvmrc
       # --node-modules-dir=auto is REQUIRED here and must stay. This job runs
       # checkout + setup-deno with no pnpm install, so there is no node_modules
       # and Deno cannot resolve npm:@types/node on its own:
@@ -168,6 +178,60 @@ jobs:
           deno test --node-modules-dir=auto --no-lock --allow-net --allow-env --allow-read "${tests[@]}"
         env:
           DENO_NO_PACKAGE_JSON: '1'
+
+  deno-lock-current:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Deno rewrites the workspace section of deno.lock from every package.json
+    # it can see. A dependency removed from a package.json (react-native-moq
+    # and @moq/* in #372) stays in the lock until someone runs Deno again, and
+    # local runs then show an unrelated diff. --frozen fails on that drift.
+    # Refresh with the .dvmrc Deno version:
+    #   deno check apps/mobile/supabase/functions/ticket-embed/index.ts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: deno.lock matches every workspace package.json
+        run: deno check --frozen apps/mobile/supabase/functions/ticket-embed/index.ts
+
+  deno-type-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Supabase deploys edge functions without type-checking them, so type
+    # errors reached master unnoticed until #375 counted 86 of them. This runs
+    # `deno check` over every function entrypoint (and the _shared modules
+    # they import) and fails the PR on any new error. Same flags as the
+    # shared suites above: no pnpm install, so --node-modules-dir=auto lets
+    # Deno fetch only what the functions import, and DENO_NO_PACKAGE_JSON
+    # keeps it from installing the app's npm workspace. Do not run this in a
+    # pnpm checkout with the flag; it flattens pnpm's node_modules.
+    runs-on: ubuntu-latest
+    env:
+      DENO_NO_PACKAGE_JSON: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - name: deno check every function entrypoint
+        run: |
+          mapfile -d '' entrypoints < <(find apps/mobile/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -print0 | sort -z)
+          test "${#entrypoints[@]}" -gt 0
+          echo "Checking ${#entrypoints[@]} entrypoints"
+          deno check --no-lock --node-modules-dir=auto "${entrypoints[@]}"
+      # The _shared suites run in deno-shared-suites; these sit next to a
+      # single function (ticket_wallet_apple drives its real handler).
+      - name: Function-level Deno suites
+        run: |
+          mapfile -d '' tests < <(find apps/mobile/supabase/functions -path apps/mobile/supabase/functions/_shared -prune -o -type f -name '*.test.ts' -print0)
+          test "${#tests[@]}" -gt 0
+          deno test --no-lock --node-modules-dir=auto --allow-net --allow-env --allow-read "${tests[@]}"
 
   call-admission-concurrency:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
