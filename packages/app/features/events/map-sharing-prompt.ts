@@ -4,7 +4,7 @@ import type { StoreApi } from "zustand/vanilla";
 import { Platform } from "react-native";
 import { mmkvStorage } from "@dvnt/app/lib/mmkv-zustand";
 import { useLocationSettings, useMapSharingConsent } from "@dvnt/app/lib/hooks/use-member-map";
-import { createMapSharingPromptStore, type MapSharingPromptState } from "../stores/map-sharing-prompt-store";
+import { createMapSharingPromptStore, type MapSharingPromptState } from "./stores/map-sharing-prompt-store";
 
 export const MAP_SHARING_DISCLOSURE = "Your avatar, profile name and approximate location (about 1 km) will be visible to eligible nearby DVNT members. This choice follows your account across devices and future sign-ins until you turn sharing off. Each device still needs its own location permission. Only foreground updates are used. Your pin disappears after 15 minutes without a fresh location. Signing out stops updates from that device, but does not turn off your account preference; offline sign-out can leave its last pin visible for up to 15 minutes. Stop sharing turns it off across your account. This also turns on DVNT device location and does not enable precise distance sharing.";
 // Negative UI preference only, scoped to this account on this device.
