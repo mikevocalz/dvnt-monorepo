@@ -43,6 +43,13 @@ async function stripeGet(
   return res.json();
 }
 
+/** Stripe dispute statuses that need the organizer to send evidence. */
+const RESPONSE_STATUSES = new Set([
+  "needs_response",
+  "warning_needs_response",
+  "appeal_needs_response",
+]);
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return errorResponse("Method not allowed", 405);
@@ -62,16 +69,15 @@ Deno.serve(async (req: Request) => {
     const userId = await verifySession(supabase, req);
     if (!userId) return errorResponse("Unauthorized", 401);
 
-    // Verify organizer
-    const { data: orgAccount } = await supabase
+    // Organizers without a connected Stripe account still get their local
+    // disputed orders; only the connected-account listing is skipped.
+    const { data: orgAccount, error: orgError } = await supabase
       .from("organizer_accounts")
       .select("stripe_account_id")
       .eq("host_id", userId)
-      .single();
+      .maybeSingle();
 
-    if (!orgAccount?.stripe_account_id) {
-      return errorResponse("Not an organizer", 403);
-    }
+    if (orgError) throw orgError;
 
     const body = await req.json();
     const { action } = body;
@@ -114,7 +120,7 @@ Deno.serve(async (req: Request) => {
           const piDisputes = await stripeGet(
             `/disputes?payment_intent=${o.stripe_payment_intent_id}&limit=1`,
           );
-          if (piDisputes.data?.length > 0) {
+          if (Array.isArray(piDisputes?.data) && piDisputes.data.length > 0) {
             stripeDispute = piDisputes.data[0];
           }
         } catch (e) {
@@ -142,9 +148,7 @@ Deno.serve(async (req: Request) => {
 
       // Parse Stripe dispute status
       if (stripeDispute) {
-        const needsResponse =
-          stripeDispute.status === "needs_response" ||
-          stripeDispute.status === "warning_needs_response";
+        const needsResponse = RESPONSE_STATUSES.has(stripeDispute.status);
 
         dispute.actionRequired = needsResponse;
 
@@ -163,7 +167,7 @@ Deno.serve(async (req: Request) => {
 
     // Also check Stripe directly for disputes on the connected account
     // that may not have orders yet (e.g. from direct charges)
-    if (STRIPE_SECRET_KEY) {
+    if (STRIPE_SECRET_KEY && orgAccount?.stripe_account_id) {
       try {
         const stripeDisputes = await stripeGet(
           `/disputes?limit=20`,
@@ -185,13 +189,10 @@ Deno.serve(async (req: Request) => {
                 reason: sd.reason || "general",
                 createdAt: new Date(sd.created * 1000).toISOString(),
                 eventTitle: "",
-                actionRequired:
-                  sd.status === "needs_response" ||
-                  sd.status === "warning_needs_response",
-                actionDescription:
-                  sd.status === "needs_response"
-                    ? "Submit evidence before deadline"
-                    : null,
+                actionRequired: RESPONSE_STATUSES.has(sd.status),
+                actionDescription: RESPONSE_STATUSES.has(sd.status)
+                  ? "Submit evidence before deadline"
+                  : null,
                 evidenceDueBy: sd.evidence_details?.due_by
                   ? new Date(sd.evidence_details.due_by * 1000).toISOString()
                   : null,
