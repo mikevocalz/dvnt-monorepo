@@ -144,8 +144,8 @@ const require = createRequire(import.meta.url);
 
 test("inline component pauses on background/blur, resumes, unmutes and cleans up", (t) => {
   let ts: any;
-  const zustandVanilla = require("zustand/vanilla");
-  try { ts = require("typescript"); }
+  let zustandVanilla: any;
+  try { ts = require("typescript"); zustandVanilla = require("zustand/vanilla"); }
   catch (error) {
     // Existing dependency-free feed gates run before installing tools. The
     // dedicated feed-motion CI installs TypeScript and requires this test.
