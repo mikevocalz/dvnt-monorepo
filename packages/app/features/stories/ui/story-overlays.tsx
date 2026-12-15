@@ -44,6 +44,7 @@ import type {
   RenderCustomButton,
   RenderCustomText,
 } from "react-native-insta-story";
+import { color } from "@dvnt/app/lib/theme";
 
 // ── Reaction Tally Display ──────────────────────────────────────────
 
@@ -91,7 +92,7 @@ function ReactionTally({ counts }: { counts: Record<string, number> }) {
           {count > 1 && (
             <Text
               style={{
-                color: "#fff",
+                color: color.text,
                 fontSize: 14,
                 fontWeight: "700",
                 marginLeft: 4,
@@ -110,7 +111,7 @@ function ReactionTally({ counts }: { counts: Record<string, number> }) {
 
 export const StoryCloseButton: RenderCustomButton = ({ onPress }) => {
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close story"
       onPress={onPress}
       hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
       activeOpacity={0.6}
@@ -123,7 +124,7 @@ export const StoryCloseButton: RenderCustomButton = ({ onPress }) => {
         backgroundColor: "rgba(0,0,0,0.3)",
       }}
     >
-      <X size={20} color="#fff" strokeWidth={2.5} />
+      <X size={20} color={color.text} strokeWidth={2.5} />
     </TouchableOpacity>
   );
 };
@@ -183,10 +184,10 @@ export const StoryHeaderText: RenderCustomText = ({ profileName, item }) => {
           className="flex-row items-center ml-2 rounded-full px-2 py-0.5"
           style={{ backgroundColor: "rgba(252, 37, 58, 0.25)" }}
         >
-          <Star size={10} color="#FC253A" fill="#FC253A" />
+          <Star size={10} color={color.signal} fill={color.signal} />
           <Text
             className="text-xs font-semibold ml-1"
-            style={{ color: "#FC253A" }}
+            style={{ color: color.signal }}
           >
             Close Friends
           </Text>
@@ -415,7 +416,7 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
             <TextInput
               style={{
                 flex: 1,
-                color: "#fff",
+                color: color.text,
                 fontSize: 15,
                 paddingVertical: 6,
                 paddingHorizontal: 12,
@@ -438,7 +439,7 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
             />
 
             {/* Send button — always visible */}
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Send reply"
               onPress={
                 replyText.trim().length > 0 ? handleSendReply : undefined
               }
@@ -450,14 +451,14 @@ export const StoryFooter: RenderCustomButton = ({ onPress, item, ...rest }) => {
                 borderRadius: 18,
                 backgroundColor:
                   replyText.trim().length > 0
-                    ? "#8A40CF"
+                    ? color.violet
                     : "rgba(255,255,255,0.15)",
                 alignItems: "center",
                 justifyContent: "center",
                 opacity: isSending ? 0.5 : 1,
               }}
             >
-              <Send size={17} color="#fff" strokeWidth={2} />
+              <Send size={17} color={color.text} strokeWidth={2} />
             </Pressable>
           </DVNTLiquidGlass>
         </View>

@@ -19,7 +19,7 @@ const required=[
 ];
 const schemaOnly=process.argv.includes("--schema-only");
 const file=process.argv.find(p=>p.endsWith(".json"))||
- "docs/release/dvnt-prod-release-gate.example.json";
+ "scripts/fixtures/release-evidence/dvnt-prod-release-gate.example.json";
 const results=JSON.parse(fs.readFileSync(file,"utf8"));
 assert.equal(results.schemaVersion,1);
 const keys=new Set();

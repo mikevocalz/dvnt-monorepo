@@ -1,3 +1,8 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
 import { EventFollowupSettings } from "@dvnt/app/features/events/ui/followup-settings.native";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
@@ -963,14 +968,14 @@ function EditEventScreenContent() {
         <Text className="text-lg font-semibold text-foreground">
           Edit Event
         </Text>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Save changes"
           onPress={handleSave}
           disabled={catalogNeedsReload || !hasChanges || isSaving || isUploading}
           hitSlop={12}
           style={{ opacity: hasChanges && !isSaving && !isUploading ? 1 : 0.5 }}
         >
           {isSaving || isUploading ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.primary} label="Saving event" style={SPINNER_AS_INDICATOR} />
           ) : (
             <Check
               size={24}
@@ -985,7 +990,7 @@ function EditEventScreenContent() {
       {isUploading && (
         <View accessibilityLiveRegion="polite" className="px-4 py-3 bg-card border-b border-border">
           <Text className="text-sm text-muted-foreground mb-2">Uploading event media…</Text>
-          <Progress value={uploadProgress} />
+          <Progress accessibilityLabel="Event media upload progress" value={uploadProgress} />
         </View>
       )}
 
@@ -1008,11 +1013,11 @@ function EditEventScreenContent() {
                     style={{ width: 100, height: 100, borderRadius: 12 }}
                     contentFit="cover"
                   />
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Remove image"
                     onPress={() => removeImage(index)}
                     className="absolute -top-2 -right-2 bg-destructive rounded-full p-1"
                   >
-                    <X size={14} color="#fff" />
+                    <X size={14} color={semantic.text} />
                   </Pressable>
                   {index === 0 && (
                     <View className="absolute bottom-1 left-1 bg-black/60 px-2 py-0.5 rounded">
@@ -1079,7 +1084,7 @@ function EditEventScreenContent() {
                   contentFit="contain"
                 />
               )}
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove flyer"
                 onPress={() => {
                   setFlyerImage(null);
                   setFlyerMediaType("image");
@@ -1087,7 +1092,7 @@ function EditEventScreenContent() {
                 }}
                 className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 items-center justify-center"
               >
-                <X size={16} color="#fff" />
+                <X size={16} color={semantic.text} />
               </Pressable>
               <View className="absolute bottom-2 left-2 bg-amber-500/90 px-2 py-1 rounded-lg">
                 <Text className="text-xs font-medium text-white">
@@ -1487,7 +1492,7 @@ function EditEventScreenContent() {
                 >
                   <Text
                     style={{
-                      color: selected ? "#fff" : colors.foreground,
+                      color: selected ? semantic.text : colors.foreground,
                       fontSize: 13,
                       fontWeight: selected ? "600" : "400",
                     }}
@@ -1504,7 +1509,7 @@ function EditEventScreenContent() {
           <View
             className="mt-3 p-3 rounded-xl"
             style={{
-              backgroundColor: "rgba(255,255,255,0.04)",
+              backgroundColor: palette.surface,
               borderWidth: 1,
               borderColor: "rgba(255,255,255,0.06)",
             }}
@@ -1634,17 +1639,17 @@ function EditEventScreenContent() {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 4,
-                  backgroundColor: "rgba(138,64,207,0.15)",
+                  backgroundColor: tokenAlpha(palette.violet, 0.15),
                   paddingHorizontal: 12,
                   paddingVertical: 6,
                   borderRadius: 10,
                   borderWidth: 1,
-                  borderColor: "rgba(138,64,207,0.3)",
+                  borderColor: tokenAlpha(palette.violet, 0.3),
                 }}
               >
-                <Plus size={14} color="#8A40CF" />
+                <Plus size={14} color={palette.violet} />
                 <Text
-                  style={{ color: "#8A40CF", fontSize: 13, fontWeight: "600" }}
+                  style={{ color: palette.violet, fontSize: 13, fontWeight: "600" }}
                 >
                   Add Tier
                 </Text>
@@ -1675,11 +1680,11 @@ function EditEventScreenContent() {
                   borderWidth: 1,
                   borderColor:
                     tier.tier === "vip"
-                      ? "rgba(138,64,207,0.3)"
+                      ? tokenAlpha(palette.violet, 0.3)
                       : tier.tier === "table"
                         ? "rgba(255,91,252,0.3)"
                         : tier.tier === "free"
-                          ? "rgba(63,220,255,0.3)"
+                          ? tokenAlpha(semantic.info, 0.3)
                           : "rgba(52,162,223,0.3)",
                 }}
               >
@@ -1705,11 +1710,11 @@ function EditEventScreenContent() {
                         backgroundColor:
                           tier.tier === lvl
                             ? lvl === "vip"
-                              ? "#8A40CF"
+                              ? palette.violet
                               : lvl === "table"
-                                ? "#FF5BFC"
+                                ? palette.magenta
                                 : lvl === "free"
-                                  ? "#3FDCFF"
+                                  ? semantic.info
                                   : "#34A2DF"
                             : "transparent",
                         borderWidth: 1,
@@ -1720,7 +1725,7 @@ function EditEventScreenContent() {
                       <Text
                         style={{
                           color:
-                            tier.tier === lvl ? "#fff" : colors.mutedForeground,
+                            tier.tier === lvl ? semantic.text : colors.mutedForeground,
                           fontSize: 11,
                           fontWeight: "600",
                           textTransform: "uppercase",
@@ -2012,7 +2017,7 @@ function EditEventScreenContent() {
                     >
                       <Text
                         style={{
-                          color: "#8A40CF",
+                          color: palette.violet,
                           fontSize: 12,
                           fontWeight: "700",
                         }}
@@ -2025,7 +2030,7 @@ function EditEventScreenContent() {
                 {openSalePickerIdx === idx && (
                   <View
                     style={{
-                      backgroundColor: "rgba(255,255,255,0.04)",
+                      backgroundColor: palette.surface,
                       borderRadius: 8,
                       overflow: "hidden",
                       marginBottom: 10,
@@ -2071,8 +2076,8 @@ function EditEventScreenContent() {
                     gap: 4,
                   }}
                 >
-                  <X size={14} color="#ef4444" />
-                  <Text style={{ color: "#ef4444", fontSize: 12 }}>
+                  <X size={14} color={semantic.danger} />
+                  <Text style={{ color: semantic.danger, fontSize: 12 }}>
                     Remove tier
                   </Text>
                 </Pressable>

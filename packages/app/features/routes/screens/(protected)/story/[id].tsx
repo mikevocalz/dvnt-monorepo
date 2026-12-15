@@ -6,8 +6,6 @@ import {
   Pressable,
   Dimensions,
   useWindowDimensions,
-  Alert,
-  ActivityIndicator,
   Platform,
 } from "react-native";
 import {
@@ -83,6 +81,10 @@ import {
   getSystemFontWeight,
   shouldUseSystemFontFallback,
 } from "@dvnt/app/features/stories-editor/utils/text-support";
+import { color as themeColor } from "@dvnt/app/lib/theme";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 const { width, height } = Dimensions.get("window");
 const LONG_PRESS_DELAY = 300;
@@ -287,7 +289,7 @@ function TextOnlyStoryViewer({
             />
             <Text
               style={{
-                color: item.textColor || "#FFFFFF",
+                color: item.textColor || themeColor.text,
                 fontSize,
                 lineHeight: fontSize * 1.16,
                 textAlign: "center",
@@ -366,7 +368,7 @@ function StoryViewerLoadingState({
             borderCurve: "continuous" as any,
             backgroundColor: "rgba(18,18,24,0.9)",
             borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.08)",
+            borderColor: themeColor.surface2,
             paddingHorizontal: 24,
             paddingVertical: 26,
             alignItems: "center",
@@ -377,10 +379,10 @@ function StoryViewerLoadingState({
             gap: 14,
           }}
         >
-          <ActivityIndicator color="#FFFFFF" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={themeColor.text} label="Loading" style={SPINNER_FOLLOWS_PARENT} />
           <Text
             style={{
-              color: "#FFFFFF",
+              color: themeColor.text,
               fontSize: 18,
               fontWeight: "800",
               letterSpacing: -0.2,
@@ -408,7 +410,7 @@ function ProgressBar({ progress }: { progress: SharedValue<number> }) {
   const animatedStyle = useAnimatedStyle(() => ({
     width: `${progress.value * 100}%`,
     height: "100%",
-    backgroundColor: "#fff",
+    backgroundColor: themeColor.text,
   }));
 
   return <Animated.View style={animatedStyle} />;
@@ -1301,47 +1303,39 @@ function StoryViewerScreenContent() {
       player?.pause();
     } catch {}
 
-    Alert.alert(
-      "Delete Story",
-      "This story will be permanently deleted. This action cannot be undone.",
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-          onPress: () => {
-            isPaused.current = false;
-            if (isSafeToOperate()) {
-              safePlay(player, isMountedRef, "StoryViewer");
-            }
-          },
+    void confirm({
+      title: "Delete Story",
+      message: "This story will be permanently deleted. This action cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) {
+        isPaused.current = false;
+        if (isSafeToOperate()) {
+          safePlay(player, isMountedRef, "StoryViewer");
+        }
+        return;
+      }
+      deleteStoryMutation.mutate(viewableStoryId, {
+        onSuccess: () => {
+          showToast("success", "Deleted", "Story deleted");
+          markExiting();
+          if (router.canDismiss()) {
+            router.dismiss();
+          } else {
+            router.back();
+          }
         },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            deleteStoryMutation.mutate(viewableStoryId, {
-              onSuccess: () => {
-                showToast("success", "Deleted", "Story deleted");
-                markExiting();
-                if (router.canDismiss()) {
-                  router.dismiss();
-                } else {
-                  router.back();
-                }
-              },
-              onError: (err: any) => {
-                showToast(
-                  "error",
-                  "Error",
-                  err?.message || "Failed to delete story",
-                );
-                isPaused.current = false;
-              },
-            });
-          },
+        onError: (err: any) => {
+          showToast(
+            "error",
+            "Error",
+            err?.message || "Failed to delete story",
+          );
+          isPaused.current = false;
         },
-      ],
-    );
+      });
+    });
   }, [
     viewableStoryId,
     player,
@@ -1686,7 +1680,7 @@ function StoryViewerScreenContent() {
           alignItems: "center",
         }}
       >
-        <Text style={{ color: "#fff" }}>Story not found</Text>
+        <Text style={{ color: themeColor.text }}>Story not found</Text>
         <Pressable
           onPress={() => router.back()}
           style={{
@@ -1697,7 +1691,7 @@ function StoryViewerScreenContent() {
             borderRadius: 20,
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "600" }}>Go Back</Text>
+          <Text style={{ color: themeColor.text, fontWeight: "600" }}>Go Back</Text>
         </Pressable>
       </View>
     );
@@ -1879,13 +1873,13 @@ function StoryViewerScreenContent() {
                     height: 46,
                     borderRadius: 12,
                     borderWidth: 1.5,
-                    borderColor: "rgba(255,255,255,0.4)",
+                    borderColor: themeColor.textFaint,
                   }}
                 />
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
-                      color: "#fff",
+                      color: themeColor.text,
                       fontWeight: "700",
                       fontSize: 14,
                       textShadowColor: "rgba(0,0,0,0.9)",
@@ -1912,7 +1906,7 @@ function StoryViewerScreenContent() {
                   ) : null}
                 </View>
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Close"
                 onPress={() => {
                   if (isExitingRef.current) return;
                   markExiting();
@@ -1952,7 +1946,7 @@ function StoryViewerScreenContent() {
               >
                 <Text
                   style={{
-                    color: "#fff",
+                    color: themeColor.text,
                     fontSize: 11,
                     fontWeight: "800",
                     letterSpacing: 0.35,
@@ -2043,7 +2037,7 @@ function StoryViewerScreenContent() {
                       />
                       <Text
                         style={{
-                          color: "#fff",
+                          color: themeColor.text,
                           fontSize: 13,
                           fontWeight: "600",
                         }}
@@ -2060,7 +2054,7 @@ function StoryViewerScreenContent() {
                     style={{ width: 20, height: 20, borderRadius: 5 }}
                   />
                   <Text
-                    style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}
+                    style={{ color: themeColor.text, fontSize: 12, fontWeight: "600" }}
                   >
                     {storyTags.length === 1
                       ? `@${storyTags[0].username}`
@@ -2112,7 +2106,7 @@ function StoryViewerScreenContent() {
                   zIndex: 60,
                 }}
               >
-                <Eye size={16} color="#fff" />
+                <Eye size={16} color={themeColor.text} />
                 <View
                   style={{
                     minWidth: 18,
@@ -2122,10 +2116,10 @@ function StoryViewerScreenContent() {
                 >
                   {viewerCountLoading ||
                   (viewerCountFetching && viewerCount == null) ? (
-                    <ActivityIndicator size="small" color="#fff" />
+                    <Spinner size={smallSpinnerSize(Platform.OS)} color={themeColor.text} label="Loading viewer count" style={SPINNER_FOLLOWS_PARENT} />
                   ) : (
                     <Text
-                      style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}
+                      style={{ color: themeColor.text, fontSize: 13, fontWeight: "700" }}
                     >
                       {viewerCount ?? 0}
                     </Text>
@@ -2240,7 +2234,7 @@ function StoryViewerScreenContent() {
                   <TextInput
                     style={{
                       flex: 1,
-                      color: "#fff",
+                      color: themeColor.text,
                       fontSize: 15,
                       paddingVertical: 6,
                       paddingHorizontal: 12,
@@ -2255,7 +2249,7 @@ function StoryViewerScreenContent() {
                     onSubmitEditing={handleSendReply}
                     editable={!isSendingReply}
                   />
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Send reply"
                     onPress={
                       replyText.trim().length > 0 ? handleSendReply : undefined
                     }
@@ -2267,14 +2261,14 @@ function StoryViewerScreenContent() {
                       borderRadius: 18,
                       backgroundColor:
                         replyText.trim().length > 0
-                          ? "#8A40CF"
+                          ? themeColor.violet
                           : "rgba(255,255,255,0.15)",
                       alignItems: "center",
                       justifyContent: "center",
                       opacity: isSendingReply ? 0.5 : 1,
                     }}
                   >
-                    <Send size={17} color="#fff" strokeWidth={2} />
+                    <Send size={17} color={themeColor.text} strokeWidth={2} />
                   </Pressable>
                 </DVNTLiquidGlass>
               </View>

@@ -4,9 +4,9 @@ import {
   Text,
   ScrollView,
   Pressable,
-  Alert,
-  ActivityIndicator,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 
 import { Main, SafeAreaView } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
@@ -58,9 +58,11 @@ import { SettingsSection } from "../SettingsSection";
 import { SettingsListItem } from "../SettingsListItem";
 import { Switch } from "@dvnt/app/components/ui/switch";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { useBiometrics } from "@dvnt/app/lib/hooks/use-biometrics";
 import { useSettingsScreenStore } from "../../stores/settings-screen-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 export default function SettingsScreenIOS() {
   const router = useRouter();
@@ -97,6 +99,8 @@ export default function SettingsScreenIOS() {
             }
           }}
           hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Close settings"
           style={{
             marginLeft: 8,
             padding: 4,
@@ -165,23 +169,21 @@ export default function SettingsScreenIOS() {
         setIsDownloading(true);
         await Updates.fetchUpdateAsync();
         setIsDownloading(false);
-        Alert.alert(
-          "Update Ready",
-          "A new update has been downloaded. Restart the app to apply it.",
-          [
-            { text: "Later", style: "cancel" },
-            {
-              text: "Restart Now",
-              onPress: async () => {
-                try {
-                  await Updates?.reloadAsync();
-                } catch {
-                  // reloadAsync may fail on some OS versions — update applies on next cold start
-                }
-              },
-            },
-          ],
-        );
+        // Not awaited: the "checking" state below must clear while the
+        // question is still on screen, as it did under the system alert.
+        void confirm({
+          title: "Update Ready",
+          message: "A new update has been downloaded. Restart the app to apply it.",
+          confirmLabel: "Restart Now",
+          cancelLabel: "Later",
+        }).then(async (restart) => {
+          if (!restart) return;
+          try {
+            await Updates?.reloadAsync();
+          } catch {
+            // reloadAsync may fail on some OS versions — update applies on next cold start
+          }
+        });
       } else {
         setUpdateAvailable(false);
         toast.success("You're up to date!", {
@@ -236,50 +238,40 @@ export default function SettingsScreenIOS() {
     router.replace("/login");
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account",
-      "Are you sure you want to permanently delete your account? This action cannot be undone and all your data will be lost.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Yes, I'm sure",
-          style: "destructive",
-          onPress: () => {
-            // Second confirmation
-            Alert.alert(
-              "Final Confirmation",
-              "This is your last chance. Your account and all associated data will be permanently deleted.",
-              [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Delete My Account",
-                  style: "destructive",
-                  onPress: async () => {
-                    setIsDeleting(true);
-                    try {
-                      await deleteAccountPrivileged();
-                      toast.success("Account deleted", {
-                        description:
-                          "Your account has been permanently deleted",
-                      });
-                      logout();
-                      router.replace("/login");
-                    } catch (err: any) {
-                      toast.error("Error", {
-                        description: err?.message || "Something went wrong",
-                      });
-                    } finally {
-                      setIsDeleting(false);
-                    }
-                  },
-                },
-              ],
-            );
-          },
-        },
-      ],
-    );
+  const handleDeleteAccount = async () => {
+    const sure = await confirm({
+      title: "Delete Account",
+      message:
+        "Are you sure you want to permanently delete your account? This action cannot be undone and all your data will be lost.",
+      confirmLabel: "Yes, I'm sure",
+      destructive: true,
+    });
+    if (!sure) return;
+
+    const final = await confirm({
+      title: "Final Confirmation",
+      message:
+        "This is your last chance. Your account and all associated data will be permanently deleted.",
+      confirmLabel: "Delete My Account",
+      destructive: true,
+    });
+    if (!final) return;
+
+    setIsDeleting(true);
+    try {
+      await deleteAccountPrivileged();
+      toast.success("Account deleted", {
+        description: "Your account has been permanently deleted",
+      });
+      logout();
+      router.replace("/login");
+    } catch (err: any) {
+      toast.error("Error", {
+        description: err?.message || "Something went wrong",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -328,25 +320,25 @@ export default function SettingsScreenIOS() {
           {/* Payments */}
           <SettingsSection title="Payments">
             <SettingsListItem
-              icon={<CreditCard size={20} color="#8A40CF" />}
+              icon={<CreditCard size={20} color={color.violet} />}
               label="Payments"
               onPress={() => router.push("/settings/payments" as any)}
             />
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<Banknote size={20} color="#22C55E" />}
+              icon={<Banknote size={20} color={semantic.success} />}
               label="Organizer Payments"
               onPress={() => router.push("/settings/host-payments" as any)}
             />
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<Crown size={20} color="#FF5BFC" />}
+              icon={<Crown size={20} color={color.magenta} />}
               label="DVNT Membership"
               onPress={() => router.push("/settings/membership" as any)}
             />
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<Crown size={20} color="#8A40CF" />}
+              icon={<Crown size={20} color={color.violet} />}
               label="Sneaky Lynk Subscription"
               onPress={() =>
                 router.push("/(protected)/sneaky-lynk/billing" as any)
@@ -365,7 +357,7 @@ export default function SettingsScreenIOS() {
                 <View className="flex-1 flex-row items-center gap-3 mr-3">
                   <Fingerprint
                     size={20}
-                    color={biometricEnabled ? "#22c55e" : "#666"}
+                    color={biometricEnabled ? semantic.success : "#666"}
                   />
                   <View className="flex-1 shrink">
                     <Text className="text-base text-foreground">
@@ -385,6 +377,7 @@ export default function SettingsScreenIOS() {
                     </Text>
                   ) : (
                     <Switch
+                      accessibilityLabel={getBiometricName()}
                       checked={biometricEnabled}
                       onCheckedChange={handleToggleBiometric}
                     />
@@ -511,11 +504,11 @@ export default function SettingsScreenIOS() {
                   </Text>
                 </View>
               </View>
-              <Switch checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
+              <Switch accessibilityLabel="Show Spicy Content" checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
             </View>
             <View className="ml-12 h-px bg-border" />
             <SettingsListItem
-              icon={<CloudRain size={20} color="#8A40CF" />}
+              icon={<CloudRain size={20} color={color.violet} />}
               label="Weather Ambiance"
               onPress={() => router.push("/settings/weather-ambiance" as any)}
             />
@@ -609,7 +602,7 @@ export default function SettingsScreenIOS() {
                 <View className="flex-row items-center gap-3">
                   <Download
                     size={20}
-                    color={updateAvailable ? "#22c55e" : "#666"}
+                    color={updateAvailable ? semantic.success : "#666"}
                   />
                   <View>
                     <Text className="text-base text-foreground">
@@ -629,7 +622,7 @@ export default function SettingsScreenIOS() {
                   </View>
                 </View>
                 {(isCheckingUpdate || isDownloading) && (
-                  <ActivityIndicator size="small" color="#3EA4E5" />
+                  <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#3EA4E5" label="Checking for updates" style={SPINNER_FOLLOWS_PARENT} />
                 )}
               </Pressable>
             </SettingsSection>
@@ -653,7 +646,7 @@ export default function SettingsScreenIOS() {
               disabled={isDeleting}
               className="flex-row items-center gap-3 bg-card px-4 py-3 active:bg-secondary/50"
             >
-              <Trash2 size={20} color="#ef4444" />
+              <Trash2 size={20} color={semantic.danger} />
               <Text className="text-base text-destructive">
                 {isDeleting ? "Deleting..." : "Delete Account"}
               </Text>
@@ -666,7 +659,7 @@ export default function SettingsScreenIOS() {
               onPress={handleLogout}
               className="flex-row items-center justify-center gap-2 bg-card py-3 active:bg-secondary/50"
             >
-              <LogOut size={20} color="#ef4444" />
+              <LogOut size={20} color={semantic.danger} />
               <Text className="font-semibold text-destructive">Log Out</Text>
             </Pressable>
           </View>

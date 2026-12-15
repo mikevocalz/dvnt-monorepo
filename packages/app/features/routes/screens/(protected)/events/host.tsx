@@ -1,4 +1,11 @@
 import { OrganizerGuideLink } from "@dvnt/app/components/organizer-guide-link";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { toast } from "@dvnt/app/lib/toast";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { platformFeePresentation } from "@dvnt/app/lib/organizer/platform-fees";
 /**
@@ -22,9 +29,8 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   RefreshControl,
-  Alert,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -137,7 +143,7 @@ function EventRow({
             prominent && { borderColor: "rgba(255,91,252,0.35)" },
           ]}
         >
-          <Calendar size={20} color="rgba(63,220,255,0.65)" />
+          <Calendar size={20} color={tokenAlpha(semantic.info, 0.65)} />
         </View>
       )}
       <View style={styles.eventBody}>
@@ -165,7 +171,7 @@ function EventRow({
               <Text
                 style={[
                   styles.eventStat,
-                  pct >= 95 && { color: "#FC253A" },
+                  pct >= 95 && { color: palette.signal },
                   pct >= 75 && pct < 95 && { color: "#F59E0B" },
                 ]}
               >
@@ -244,7 +250,7 @@ function SavedDrafts({
         Saved drafts{drafts.length > 0 ? ` · ${drafts.length}` : ""}
       </Text>
       {loading ? (
-        <ActivityIndicator accessibilityLabel="Loading saved drafts" color="#3FDCFF" />
+        <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.info} label="Loading saved drafts" style={SPINNER_AS_INDICATOR} />
       ) : failed ? (
         <View style={styles.draftStatus}>
           <Text style={styles.dim}>Couldn't load saved drafts.</Text>
@@ -266,7 +272,7 @@ function SavedDrafts({
             accessibilityLabel={`Continue draft ${draft.title || "Untitled event"}`}
           >
             <View style={styles.savedDraftIcon}>
-              <FilePenLine size={18} color="#3FDCFF" />
+              <FilePenLine size={18} color={semantic.info} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.savedDraftTitle} numberOfLines={1}>
@@ -317,35 +323,31 @@ export default function HostDashboardScreen() {
         await eventDraftsApi.open(draftId);
         router.push("/(protected)/events/create" as any);
       } catch (error) {
-        Alert.alert(
-          "Couldn't open draft",
-          error instanceof Error ? error.message : "Try again.",
-        );
+        toast.error("Couldn't open draft", {
+          description: error instanceof Error ? error.message : "Try again.",
+        });
       }
     },
     [router],
   );
 
   const deleteSavedDraft = useCallback(
-    (draftId: string) => {
-      Alert.alert("Delete draft?", "This saved draft will be permanently deleted.", [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void eventDraftsApi
-              .delete(draftId)
-              .then(() => savedDrafts.refetch())
-              .catch((error) =>
-                Alert.alert(
-                  "Couldn't delete draft",
-                  error instanceof Error ? error.message : "Try again.",
-                ),
-              );
-          },
-        },
-      ]);
+    async (draftId: string) => {
+      const confirmed = await confirm({
+        title: "Delete draft?",
+        message: "This saved draft will be permanently deleted.",
+        confirmLabel: "Delete",
+        destructive: true,
+      });
+      if (!confirmed) return;
+      void eventDraftsApi
+        .delete(draftId)
+        .then(() => savedDrafts.refetch())
+        .catch((error) =>
+          toast.error("Couldn't delete draft", {
+            description: error instanceof Error ? error.message : "Try again.",
+          }),
+        );
     },
     [savedDrafts],
   );
@@ -383,7 +385,7 @@ export default function HostDashboardScreen() {
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
           {draftSection}
-          <ActivityIndicator color="rgba(255,255,255,0.4)" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading dashboard" style={SPINNER_AS_INDICATOR} />
         </ScrollView>
       </SafeAreaView>
     );
@@ -402,8 +404,8 @@ export default function HostDashboardScreen() {
           refreshControl={
             <RefreshControl
               refreshing={q.isFetching}
-              onRefresh={q.refetch}
-              tintColor="rgba(255,255,255,0.4)"
+              onRefresh={() => void q.refetch()}
+              tintColor={palette.textFaint}
             />
           }
         >
@@ -440,7 +442,7 @@ export default function HostDashboardScreen() {
           <RefreshControl
             refreshing={(q.isFetching && !q.isLoading) || savedDrafts.isRefetching}
             onRefresh={() => { void q.refetch(); void savedDrafts.refetch(); }}
-            tintColor="rgba(255,255,255,0.4)"
+            tintColor={palette.textFaint}
           />
         }
         contentContainerStyle={{ paddingBottom: 48 }}
@@ -471,10 +473,10 @@ export default function HostDashboardScreen() {
           />
         </View>
 
-        <View accessibilityLabel="DVNT platform fees" style={{marginHorizontal:16,marginBottom:16,padding:16,borderRadius:16,borderWidth:1,borderColor:"rgba(255,255,255,0.1)",backgroundColor:"rgba(255,255,255,0.04)"}}>
+        <View accessibilityLabel="DVNT platform fees" style={{marginHorizontal:16,marginBottom:16,padding:16,borderRadius:16,borderWidth:1,borderColor:palette.hairline,backgroundColor:palette.surface}}>
           <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginBottom:12}}>{platformFeePresentation(data.stats.platformFees).period}</Text>
           <Text style={{color:"rgba(255,255,255,0.8)",fontSize:14}}>DVNT platform fees</Text>
-          <Text style={{color:"#3FDCFF",fontSize:24,fontWeight:"600",fontVariant:["tabular-nums"],marginTop:8}}>{platformFeePresentation(data.stats.platformFees).amount}</Text>
+          <Text style={{color:semantic.info,fontSize:24,fontWeight:"600",fontVariant:["tabular-nums"],marginTop:8}}>{platformFeePresentation(data.stats.platformFees).amount}</Text>
           <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>Stripe processing fees excluded</Text>
           {platformFeePresentation(data.stats.platformFees).through && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>{platformFeePresentation(data.stats.platformFees).through}</Text>}
           {platformFeePresentation(data.stats.platformFees).asOf && <Text style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:8}}>{platformFeePresentation(data.stats.platformFees).asOf}</Text>}
@@ -558,13 +560,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     letterSpacing: -0.2,
   },
   draftStatus: { alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
-  dim: { color: "rgba(255,255,255,0.4)", fontSize: 13, textAlign: "center" },
+  dim: { color: palette.textFaint, fontSize: 13, textAlign: "center" },
   errorWrap: {
     flexGrow: 1,
     alignItems: "center",
@@ -576,12 +578,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 999,
-    backgroundColor: "rgba(138,64,207,0.18)",
+    backgroundColor: tokenAlpha(palette.violet, 0.18),
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.4)",
+    borderColor: tokenAlpha(palette.violet, 0.4),
   },
   retryBtnText: {
-    color: "#C084FC",
+    color: semantic.accent,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -594,9 +596,9 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     borderRadius: 16,
     padding: 12,
     gap: 8,
@@ -608,7 +610,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  statValue: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.3 },
+  statValue: { color: semantic.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.3 },
   statLabel: {
     color: "rgba(255,255,255,0.5)",
     fontSize: 11,
@@ -636,13 +638,13 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(63,220,255,0.18)",
-    backgroundColor: "rgba(63,220,255,0.08)",
+    borderColor: tokenAlpha(semantic.info, 0.18),
+    backgroundColor: tokenAlpha(semantic.info, 0.08),
     alignItems: "center",
     justifyContent: "center",
   },
   savedDraftTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -692,12 +694,12 @@ const styles = StyleSheet.create({
   eventThumbFallback: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(63,220,255,0.08)",
+    backgroundColor: tokenAlpha(semantic.info, 0.08),
     borderWidth: 1,
-    borderColor: "rgba(63,220,255,0.18)",
+    borderColor: tokenAlpha(semantic.info, 0.18),
   },
   eventBody: { flex: 1, minWidth: 0 },
-  eventTitle: { color: "#fff", fontSize: 15, fontWeight: "600" },
+  eventTitle: { color: semantic.text, fontSize: 15, fontWeight: "600" },
   eventMeta: {
     color: "rgba(255,255,255,0.45)",
     fontSize: 12,
@@ -737,13 +739,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
   },
   createBtn: {
     marginTop: 16,
-    backgroundColor: "#fff",
+    backgroundColor: semantic.text,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 999,

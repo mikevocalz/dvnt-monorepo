@@ -24,6 +24,7 @@ import {
   formatVisibilityExpiry,
   VISIBILITY_DURATIONS,
 } from "@dvnt/app/lib/stores/city-discovery-visibility";
+import { semantic } from "@dvnt/app/lib/theme";
 
 type ToggleRow = {
   key: keyof PrivacySettings;
@@ -145,7 +146,7 @@ export function CityVisibilitySection() {
                   onClick={() => setDuration(d.id)}
                   className={`rounded-full border px-4 py-2 text-sm ${
                     selected
-                      ? "border-[#3FDCFF] bg-[#3FDCFF]/10 text-[#3FDCFF]"
+                      ? "border-info bg-info/10 text-info"
                       : "border-white/15 text-white/60"
                   }`}
                 >
@@ -237,9 +238,9 @@ export function PrivacyScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -249,13 +250,13 @@ export function PrivacyScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-info animate-spin" />
           <p className="mt-4 text-sm text-white/60">Loading settings...</p>
         </div>
       ) : error || !settings ? (
@@ -280,7 +281,7 @@ export function PrivacyScreen() {
                   aria-checked={settings.privateAccount === isPrivate}
                   disabled={updateMutation.isPending}
                   onClick={() => handleToggle("privateAccount", isPrivate)}
-                  className="rounded-full border border-white/25 px-4 py-2 aria-checked:border-[#3FDCFF] aria-checked:text-[#3FDCFF] disabled:opacity-40"
+                  className="rounded-full border border-white/25 px-4 py-2 aria-checked:border-info aria-checked:text-info disabled:opacity-40"
                 >
                   {isPrivate ? "Private" : "Public"}
                 </button>
@@ -321,7 +322,7 @@ export function PrivacyScreen() {
           <LocationControls />
           <CityVisibilitySection />
 
-          <div className="mt-4 rounded-2xl border border-[#3FDCFF]/20 bg-[#3FDCFF]/5 p-4">
+          <div className="mt-4 rounded-2xl border border-info/20 bg-info/5 p-4">
             <p className="text-sm text-white/60">
               Changes apply after the server confirms they were saved.
             </p>

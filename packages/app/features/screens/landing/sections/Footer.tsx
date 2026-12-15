@@ -1,6 +1,6 @@
 /**
- * Footer — semantic landmark with store badges, wordmark, and nav. Real
- * anchors (@expo/html-elements A) on web; accessible on native.
+ * Footer — semantic landmark with store marks, wordmark, and a labelled nav.
+ * Real anchors (@expo/html-elements A) on web; accessible on native.
  */
 import { StyleSheet, Text, View } from "react-native";
 import { A, Footer as FooterTag, Nav } from "@dvnt/app/components/ui/html";
@@ -14,9 +14,21 @@ const LINKS = [
   { label: "Login", href: "/auth/login" },
 ];
 
+/**
+ * A store mark, not a control. There is no App Store or Google Play listing
+ * URL anywhere in this repo to link it to, and it looks exactly like a
+ * button — so a screen reader would announce "Download on the App Store" and
+ * then find nothing to activate. Hidden from assistive tech until there is a
+ * real destination; make it an `<A href>` then, and drop the hiding.
+ */
 function StoreBadge({ store }: { store: "App Store" | "Google Play" }) {
   return (
-    <View style={styles.badge}>
+    <View
+      style={styles.badge}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Text style={styles.badgeKicker}>
         {store === "App Store" ? "Download on the" : "Get it on"}
       </Text>
@@ -48,7 +60,7 @@ export function Footer() {
         <Text style={styles.copy}>
           © 2026 DVNT. Move culture on your own terms.
         </Text>
-        <Nav style={styles.nav}>
+        <Nav style={styles.nav} aria-label="Footer">
           {LINKS.map((l) => (
             <A key={l.label} href={l.href} style={styles.link}>
               <Text style={styles.linkText}>{l.label}</Text>

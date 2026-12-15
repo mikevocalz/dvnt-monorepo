@@ -19,6 +19,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Dimensions } from "react-native";
 import TrueSheetNavigator from "@dvnt/app/components/navigation/true-sheet-navigator";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const SCREEN_HEIGHT = Dimensions.get("window").height;
 
@@ -27,7 +28,7 @@ const GRABBER_OPTIONS = {
   width: 48,
   height: 6,
   topMargin: 10,
-  color: "#FFFFFF",
+  color: semantic.text,
 } as const;
 
 const DEFAULT_CORNER_RADIUS = 16;
@@ -45,8 +46,6 @@ interface AppSheetProps {
   header?: ReactElement;
   /** Optional route screen declarations */
   children?: ReactNode;
-  /** Explicit base route for sheet navigator */
-  initialRouteName?: string;
 }
 
 export default function AppSheet({
@@ -55,11 +54,9 @@ export default function AppSheet({
   scrollable = true,
   header,
   children,
-  initialRouteName,
 }: AppSheetProps) {
   return (
     <TrueSheetNavigator
-      initialRouteName={initialRouteName}
       screenOptions={
         {
           detents,
@@ -102,8 +99,6 @@ interface CommentSheetProps {
   header?: ReactElement;
   /** Optional route screen declarations */
   children?: ReactNode;
-  /** Explicit base route for sheet navigator */
-  initialRouteName?: string;
 }
 
 export function CommentSheet({
@@ -111,7 +106,6 @@ export function CommentSheet({
   cornerRadius = DEFAULT_CORNER_RADIUS,
   header,
   children,
-  initialRouteName,
 }: CommentSheetProps) {
   // Clamp all numeric detents to <= 0.75
   const clampedDetents = [...new Set(detents.map((d) => Math.min(d, COMMENT_MAX_FRACTION)))].sort(
@@ -123,7 +117,6 @@ export function CommentSheet({
 
   return (
     <TrueSheetNavigator
-      initialRouteName={initialRouteName}
       screenOptions={
         {
           detents: clampedDetents,

@@ -2,6 +2,7 @@
  * Video Chat NativeWind Design Tokens
  * Shared className strings for consistent styling
  */
+import { semantic } from "@dvnt/app/lib/theme/tokens";
 
 export const c = {
   // Cards & Containers
@@ -97,8 +98,8 @@ export const colors = {
   host: "#f59e0b",
   moderator: "#3b82f6",
   participant: "#6b7280",
-  online: "#22c55e",
+  online: semantic.success,
   offline: "#6b7280",
-  muted: "#ef4444",
-  speaking: "#22c55e",
+  muted: semantic.danger,
+  speaking: semantic.success,
 };

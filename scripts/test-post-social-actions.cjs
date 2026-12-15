@@ -2,6 +2,7 @@
 // Real feed tile, detail, inbox sheet, story-share hook and chat send store.
 // Media, auth/admission and network edges are offline fixtures; no live writes.
 const fs = require("node:fs");
+const tron = require("./lib/tron-harness.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -139,7 +140,7 @@ export function mount(node){const root=createRoot(node);return {render:(detail=f
       ),
       define: { __DEV__: "false" },
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
-      plugins: [
+      plugins: [tron.esbuildPlugin({ platform: 'web' }), 
         {
           name: "offline-social",
           setup(b) {

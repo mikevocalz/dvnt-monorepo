@@ -32,6 +32,7 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
 import { useFollowListSearchStore } from "@dvnt/app/lib/stores/follow-list-search-store";
 import { resolveFollowControl, type FollowMutationAction } from "@dvnt/app/lib/profile/follow-relationship";
+import { color } from "@dvnt/app/lib/theme";
 
 type Variant = "followers" | "following";
 
@@ -249,10 +250,10 @@ export function FollowList({ variant }: { variant: Variant }) {
   }, [items, filtered.length, hasNextPage, isFetchingNextPage, fetchNextPage, query]);
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-[#06070d] text-white">
+    <div className="flex h-[100dvh] flex-col bg-background text-white">
       {/* Header (sticky) */}
       <div
-        className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-[#06070d]/85 px-2 py-2 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-background/85 px-2 py-2 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}
       >
         <button
@@ -260,7 +261,7 @@ export function FollowList({ variant }: { variant: Variant }) {
           aria-label="Back"
           className="flex h-11 w-11 items-center justify-center"
         >
-          <ArrowLeft size={24} color="#fff" />
+          <ArrowLeft size={24} color={color.text} />
         </button>
         <h1 className="flex-1 text-center text-[17px] font-semibold">
           {copy.title}
@@ -302,7 +303,7 @@ export function FollowList({ variant }: { variant: Variant }) {
             <p className="mb-4 text-center text-white/60">{copy.error}</p>
             <button
               onClick={() => refetch()}
-              className="font-semibold text-[#3FDCFF]"
+              className="font-semibold text-info"
             >
               Try Again
             </button>

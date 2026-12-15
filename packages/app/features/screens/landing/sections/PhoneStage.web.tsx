@@ -18,6 +18,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { usePhoneStageStore, type PhoneTab } from "../stores/phone-stage-store";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 
 // High-resolution design canvas the phone screen is drawn into.
 const V_WIDTH = 512;
@@ -1275,7 +1276,7 @@ export function PhoneStage() {
             <h4 style={styles.deskTitle}>Device controls</h4>
             <div style={styles.deskRow}>
               <button onClick={resetOrientation} style={styles.deskBtn} type="button">
-                <RotateCcw width={14} height={14} color="#FF5BFC" />
+                <RotateCcw width={14} height={14} color={palette.magenta} />
                 <span>Snap front</span>
               </button>
               <button onClick={setManualRotate} style={styles.deskBtn} type="button">
@@ -1348,7 +1349,7 @@ const styles: Record<string, React.CSSProperties> = {
   section: {
     position: "relative",
     background: "#040406",
-    color: "#fff",
+    color: palette.text,
     paddingTop: 96,
     paddingBottom: 96,
     paddingLeft: 24,
@@ -1435,7 +1436,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     background: "rgba(255,255,255,0.05)",
     border: "1px solid rgba(255,255,255,0.06)",
-    color: "#fff",
+    color: palette.text,
     borderRadius: 12,
     padding: "10px 12px",
     fontSize: 12,
@@ -1456,13 +1457,13 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: 2,
     background: "rgba(255,255,255,0.05)",
     border: "1px solid rgba(255,255,255,0.06)",
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     cursor: "pointer",
   },
   tabBtnActive: {
     backgroundImage: "linear-gradient(120deg,#8A40CF,#FF5BFC)",
     border: "1px solid transparent",
-    color: "#fff",
+    color: palette.text,
     fontWeight: 700,
   },
   logs: {
@@ -1484,7 +1485,7 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: 8,
   },
   logRow: { display: "flex", justifyContent: "space-between", padding: "2px 0" },
-  logOk: { color: "#22c55e" },
+  logOk: { color: semantic.success },
   ctaRow: { display: "flex", flexWrap: "wrap", gap: 14, marginTop: 24 },
   ctaPrimary: {
     backgroundImage: "linear-gradient(135deg,#8A40CF,#FF5BFC)",
@@ -1497,7 +1498,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   ctaGhost: {
     border: "1px solid rgba(255,255,255,0.22)",
-    color: "#fff",
+    color: palette.text,
     fontWeight: 700,
     fontSize: 15,
     padding: "13px 24px",
@@ -1552,6 +1553,6 @@ const styles: Record<string, React.CSSProperties> = {
     width: 6,
     height: 6,
     borderRadius: "50%",
-    background: "#3FDCFF",
+    background: semantic.info,
   },
 };

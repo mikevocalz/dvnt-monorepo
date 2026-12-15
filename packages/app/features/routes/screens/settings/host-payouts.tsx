@@ -31,6 +31,8 @@ import {
   type PayoutRecord,
   type FailedPayout,
 } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 const ORGANIZER_SETUP_ROUTE = "/(protected)/events/organizer-setup";
 
@@ -57,10 +59,10 @@ export default function HostPayoutsScreen() {
       title: "Payout History",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -114,7 +116,7 @@ export default function HostPayoutsScreen() {
         (summary?.instantAvailableCents ?? 0) > 0));
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {payoutsLoading && payouts.length === 0 && (
         <PaymentsListSkeleton rows={5} />
       )}
@@ -167,7 +169,7 @@ export default function HostPayoutsScreen() {
           refreshing={payoutsLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 
@@ -282,7 +284,7 @@ function InstantPayoutCard({ onDone }: { onDone: () => void }) {
       <View className="flex-row items-center justify-between gap-3">
         <View className="flex-1">
           <View className="flex-row items-center gap-1.5">
-            <Zap size={14} color="#3FDCFF" />
+            <Zap size={14} color={semantic.info} />
             <Text className="text-sm font-sans-semibold text-foreground">
               Instant payout available
             </Text>
@@ -297,7 +299,7 @@ function InstantPayoutCard({ onDone }: { onDone: () => void }) {
           className="rounded-lg bg-cyan-400 px-4 py-2.5"
           style={{ opacity: loading ? 0.6 : 1 }}
         >
-          <Text className="text-sm font-sans-bold text-[#06070d]">
+          <Text className="text-sm font-sans-bold text-ink">
             {loading ? "Sending…" : "Pay out now"}
           </Text>
         </Pressable>
@@ -345,7 +347,7 @@ function FailedPayoutBanner({
   return (
     <View className="mb-3 rounded-2xl border border-red-500/40 bg-red-500/8 p-4">
       <View className="flex-row items-start gap-2.5">
-        <AlertTriangle size={16} color="#EF4444" style={{ marginTop: 2 }} />
+        <AlertTriangle size={16} color={semantic.danger} style={{ marginTop: 2 }} />
         <View className="flex-1">
           <Text className="text-sm font-sans-semibold text-foreground">
             Payout of {formatCents(failure.amountCents)} failed
@@ -359,7 +361,7 @@ function FailedPayoutBanner({
               onPress={() => router.push(ORGANIZER_SETUP_ROUTE as any)}
               className="flex-row items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2"
             >
-              <ExternalLink size={13} color="#fff" />
+              <ExternalLink size={13} color={semantic.text} />
               <Text className="text-xs font-sans-semibold text-foreground">
                 Update bank details
               </Text>
@@ -371,7 +373,7 @@ function FailedPayoutBanner({
                 className="flex-row items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2"
                 style={{ opacity: loading ? 0.6 : 1 }}
               >
-                <RefreshCw size={13} color="#fff" />
+                <RefreshCw size={13} color={semantic.text} />
                 <Text className="text-xs font-sans-semibold text-foreground">
                   {loading ? "Retrying…" : "Retry payout"}
                 </Text>

@@ -21,6 +21,7 @@ import {
   isRoomReactionEmoji,
 } from "../motion/room-reactions";
 import { classicWinText, duelFormatText, GAME_NIGHT_DECK_FACTS } from "../game-rules";
+import { color } from "@dvnt/app/lib/theme";
 
 const Button = ({label, onPress, disabled = false}:{label:string;onPress:()=>void;disabled?:boolean}) => <Pressable disabled={disabled} onPress={onPress} className={`items-center rounded-full px-5 py-3 ${disabled ? "bg-secondary" : "bg-primary"}`}><Text className="font-bold text-white">{label}</Text></Pressable>;
 
@@ -198,7 +199,7 @@ export default function GameNightRoomScreen() {
               flex: 1,
               borderRadius: 999,
               backgroundColor: "#000",
-              color: "#fff",
+              color: color.text,
               paddingHorizontal: 16,
               paddingVertical: 12,
             }}

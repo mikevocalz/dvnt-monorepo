@@ -148,7 +148,7 @@ function SneakyLynkTab() {
   const liveRooms = visibleRooms.filter((room) => discoveryRoomState(room).live);
   const waitingRooms = visibleRooms.filter((room) => { const state = discoveryRoomState(room); return !state.live && !state.ended; });
   const endedRooms = visibleRooms.filter((room) => discoveryRoomState(room).ended);
-  const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#379ED8]";
+  const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary";
   const roomCard = (room: LynkRecord) => {
     const roomState = discoveryRoomState(room);
     const { ended, live, countKnown, label, actionable, actionLabel: roomActionLabel } = roomState;
@@ -181,8 +181,8 @@ function SneakyLynkTab() {
         </span>}
         {unavailable && <span id={unavailableId} className="sr-only">{unavailable.body}</span>}
         <span className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-          <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-[#FC253A]/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
-            {live && <span className="h-1.5 w-1.5 rounded-full bg-[#FC253A]" />}{label}
+          <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${live ? "bg-signal/15 text-[#FF8793]" : "bg-white/8 text-white/60"}`}>
+            {live && <span className="h-1.5 w-1.5 rounded-full bg-signal" />}{label}
           </span>
           <span className="flex items-center gap-1 text-white/60">{eventEntry ? <Ticket size={12} /> : room.isPublic ? <Globe size={12} /> : <Lock size={12} />}{visibilityLabel}</span>
           <span className={`flex items-center gap-1 ${lead ? "rounded-md bg-[#19141c] px-2 py-1 text-white/90" : "ml-auto text-white/60"}`}>{room.hasVideo ? <Video size={13} /> : <Headphones size={13} />}{room.hasVideo ? "Video" : "Audio"}</span>
@@ -231,7 +231,7 @@ function SneakyLynkTab() {
           {endedRooms.length > 0 && <section aria-label="Recently ended"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/45">Recently ended</h3><div className="grid items-stretch gap-3 sm:grid-cols-2">{endedRooms.map(roomCard)}</div></section>}
         </>
       ) : !isError ? (
-        <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center"><span className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-[#FC253A]/10"><Radio size={26} color="#FC253A" /></span><h3 className="text-lg font-bold text-white">Make the first connection.</h3><p className="mt-2 max-w-xs text-sm leading-6 text-white/60">No Lynks to show yet. Start an audio or video room, public or just for your people.</p><button type="button" onClick={createLynk} className={`mt-5 min-h-11 rounded-lg bg-white/10 px-5 text-sm font-semibold text-white ${focusClass}`}>Start a Lynk</button></div>
+        <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center"><span className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-signal/10"><Radio size={26} color="#FC253A" /></span><h3 className="text-lg font-bold text-white">Make the first connection.</h3><p className="mt-2 max-w-xs text-sm leading-6 text-white/60">No Lynks to show yet. Start an audio or video room, public or just for your people.</p><button type="button" onClick={createLynk} className={`mt-5 min-h-11 rounded-lg bg-white/10 px-5 text-sm font-semibold text-white ${focusClass}`}>Start a Lynk</button></div>
       ) : null}
     </section>
   );
@@ -277,7 +277,7 @@ function PresenceDot({ oderpantId }: { oderpantId: string }) {
   const { isOnline } = useUserPresence(oderpantId);
   if (!isOnline) return null;
   return (
-    <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#06070d] bg-[#3FDCFF]" />
+    <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-ink bg-info" />
   );
 }
 
@@ -362,9 +362,9 @@ function ConversationRow({
       role="button"
       className={`group relative flex items-center gap-3 rounded-2xl border px-3 py-2.5 cursor-pointer transition-colors ${
         isGroup
-          ? "border-[#8A40CF]/18 bg-[#8A40CF]/8"
+          ? "border-violet/18 bg-violet/8"
           : item.unread
-            ? "border-[#3FDCFF]/28 bg-white/[0.045]"
+            ? "border-info/28 bg-white/[0.045]"
             : "border-white/6 bg-white/[0.03]"
       } ${isDeleting ? "opacity-60" : "active:bg-white/6"}`}
     >
@@ -396,7 +396,7 @@ function ConversationRow({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {isGroup ? (
-                <span className="flex items-center gap-1 rounded-xl border border-[#CFA8FF]/18 bg-[#8A40CF]/18 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#E6D4FF]">
+                <span className="flex items-center gap-1 rounded-xl border border-[#CFA8FF]/18 bg-violet/18 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#E6D4FF]">
                   <Users size={11} color="#CFA8FF" />
                   Group
                 </span>
@@ -435,7 +435,7 @@ function ConversationRow({
               {item.timeAgo}
             </span>
             {item.unread ? (
-              <span className="rounded-xl border border-[#3FDCFF]/24 bg-[#3FDCFF]/18 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#B9EAFF]">
+              <span className="rounded-xl border border-info/24 bg-info/18 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#B9EAFF]">
                 New
               </span>
             ) : null}
@@ -451,7 +451,7 @@ function ConversationRow({
       </div>
 
       {/* Hover row actions (web equivalent of native swipe) */}
-      <div className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1.5 rounded-xl bg-[#06070d]/80 px-1.5 py-1 backdrop-blur group-hover:flex">
+      <div className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1.5 rounded-xl bg-ink/80 px-1.5 py-1 backdrop-blur group-hover:flex">
         {item.unread ? (
           <button
             type="button"
@@ -461,7 +461,7 @@ function ConversationRow({
             }}
             aria-label="Mark as read"
             title="Mark as read"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/8 text-[#3FDCFF] active:scale-95"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/8 text-info active:scale-95"
           >
             <CheckCheck size={16} color="#3FDCFF" />
           </button>
@@ -791,10 +791,10 @@ export function MessagesScreen() {
   const isEmpty = !isInitialLoading && filtered.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <h1 className="text-[17px] font-semibold">Messages</h1>
@@ -813,7 +813,7 @@ export function MessagesScreen() {
             onClick={() => setNewMessageOpen(true)}
             aria-label="New message"
             title="New message"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#3FDCFF] active:scale-95"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-info active:scale-95"
           >
             <Edit size={18} color="#06070d" />
           </button>
@@ -868,7 +868,7 @@ export function MessagesScreen() {
               <button
                 type="button"
                 onClick={() => setNewMessageOpen(true)}
-                className="mt-5 flex items-center gap-2 rounded-xl bg-[#3FDCFF] px-4 py-2.5 text-sm font-bold text-[#06070d] active:scale-95"
+                className="mt-5 flex items-center gap-2 rounded-xl bg-info px-4 py-2.5 text-sm font-bold text-ink active:scale-95"
               >
                 <MessageSquare size={16} color="#06070d" />
                 Start a Conversation

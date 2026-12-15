@@ -1,7 +1,7 @@
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
 import { useStore } from "zustand";
 import { View, Text, Pressable, StyleSheet } from "react-native";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { useForm } from "@tanstack/react-form";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FormInput } from "@dvnt/app/components/form";
@@ -19,6 +19,7 @@ import { AppleButton } from "@dvnt/app/features/auth";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoLifecycle, logVideoHealth } from "@dvnt/app/lib/video-lifecycle";
 import { loginStore } from "../../stores/login-store";
+import { Main } from "@dvnt/app/components/ui/html";
 
 export default function LoginScreen() {
   const ui = loginStore.useCreate();
@@ -152,7 +153,7 @@ export default function LoginScreen() {
   });
 
   return (
-    <View style={styles.container}>
+    <Main style={styles.container}>
       {/* Background Video */}
       <VideoView
         player={backgroundVideo}
@@ -288,7 +289,7 @@ export default function LoginScreen() {
           </View>
         </View>
       </KeyboardAwareScrollView>
-    </View>
+    </Main>
   );
 }
 

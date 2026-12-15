@@ -4,11 +4,12 @@
  * Reads and writes useCheckoutProfileStore; the parent sheet owns email,
  * submission and the error line. `onEdit` lets the parent clear its error.
  */
+import { semantic } from "@dvnt/app/lib/theme";
 import { AtSign, Check } from "lucide-react";
 import { useCheckoutProfileStore } from "@dvnt/app/lib/stores/checkout-profile-store";
 
 const INPUT =
-  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]";
+  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info";
 const LABEL = "text-xs font-medium uppercase tracking-wide text-white/45";
 
 export function CheckoutProfileFields({ onEdit }: { onEdit?: () => void }) {
@@ -45,7 +46,7 @@ export function CheckoutProfileFields({ onEdit }: { onEdit?: () => void }) {
           {check.status === "available" ? (
             <Check
               size={16}
-              color="#3FDCFF"
+              color={semantic.info}
               aria-hidden
               className="absolute right-3 top-1/2 -translate-y-1/2"
             />
@@ -54,7 +55,7 @@ export function CheckoutProfileFields({ onEdit }: { onEdit?: () => void }) {
         <span
           id="checkout-username-status"
           aria-live="polite"
-          className={`text-[11px] ${bad ? "text-[#FC253A]" : "text-white/40"}`}
+          className={`text-[11px] ${bad ? "text-signal" : "text-white/40"}`}
         >
           {check.status === "checking"
             ? "Checking…"

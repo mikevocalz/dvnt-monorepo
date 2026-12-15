@@ -40,6 +40,7 @@ import {
   usePurchasesTabStore,
   type PurchasesTab,
 } from "./purchases-tab-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const CDN_URL =
   process.env.NEXT_PUBLIC_BUNNY_CDN_URL ||
@@ -142,7 +143,7 @@ function PurchaseCard({
           </div>
           <div className="flex items-center gap-1">
             {order.receiptAvailable ? (
-              <Receipt size={14} color="#22C55E" />
+              <Receipt size={14} color={semantic.success} />
             ) : null}
             <ChevronRight size={16} color="#666" />
           </div>
@@ -208,10 +209,10 @@ export function PurchasesScreen() {
     !purchasesLoading && !purchasesError && filtered.length === 0;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -221,7 +222,7 @@ export function PurchasesScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -265,7 +266,7 @@ export function PurchasesScreen() {
             <button
               type="button"
               onClick={() => loadPurchases()}
-              className="mt-4 rounded-xl bg-[#3FDCFF]/10 px-5 py-2.5 font-semibold text-[#3FDCFF]"
+              className="mt-4 rounded-xl bg-info/10 px-5 py-2.5 font-semibold text-info"
             >
               Retry
             </button>

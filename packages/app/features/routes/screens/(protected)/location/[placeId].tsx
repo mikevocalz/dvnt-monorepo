@@ -368,7 +368,7 @@ function LocationScreenContent() {
           Location
         </Text>
         {location && hasValidCoordinates(location) && (
-          <Pressable onPress={handleGetDirections} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Get directions" onPress={handleGetDirections} hitSlop={12}>
             <Navigation size={22} color={colors.primary} />
           </Pressable>
         )}
@@ -418,7 +418,7 @@ function LocationScreenContent() {
             // remount a rotation keeps the old lanes.
             key={`location-grid-${gridCols}`}
             refreshControl={
-              <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+              <RefreshControl refreshing={isLoading} onRefresh={() => void refetch()} />
             }
           />
         )}

@@ -8,8 +8,9 @@ import {
   Platform,
   PermissionsAndroid,
   ScrollView,
-  InteractionManager,
 } from "react-native";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
+import type { ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { VisionCamera } from "react-native-vision-camera";
 import * as WebBrowser from "expo-web-browser";
@@ -39,7 +40,7 @@ import { compareDOBs } from "@dvnt/app/lib/dob-extractor";
 import { signUp } from "@dvnt/app/lib/auth-client";
 import { auth } from "@dvnt/app/lib/api/auth";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import {
   validateDateOfBirth,
   UNDERAGE_ERROR_MESSAGE,
@@ -122,7 +123,7 @@ export function SignUpStep2() {
   const createdAuthId = useStore(store, (s) => s.createdAuthId);
   const setCreatedAuthId = useStore(store, (s) => s.setCreatedAuthId);
   const startServerVerification = useStartVerification();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     if (verificationTab === "selfie") {
@@ -237,10 +238,6 @@ export function SignUpStep2() {
       reviewPending: manualReviewSubmitted,
     });
 
-    console.log("[SignUp] Creating account with Better Auth...");
-    console.log("[SignUp] Email:", formData.email);
-    console.log("[SignUp] Username:", formData.username);
-
     try {
       // Sign up with Better Auth
       const { data, error } = await withTimeout(
@@ -281,14 +278,11 @@ export function SignUpStep2() {
         return;
       }
 
-      console.log("[SignUp] Better Auth user created:", data.user.id);
-
       // Sync user to app's users table (creates row if new signup)
       // Retry once on failure — edge function cold starts can cause the first call to timeout
       let profile;
       try {
         profile = await withTimeout(syncAuthUser(), 15000, "Profile sync");
-        console.log("[SignUp] User synced, ID:", profile.id);
       } catch (syncError) {
         console.warn(
           "[SignUp] syncAuthUser attempt 1 failed, retrying:",
@@ -300,7 +294,6 @@ export function SignUpStep2() {
             15000,
             "Profile sync retry",
           );
-          console.log("[SignUp] User synced on retry, ID:", profile.id);
         } catch (retryError) {
           console.warn(
             "[SignUp] syncAuthUser retry failed, trying getProfile:",
@@ -395,10 +388,9 @@ export function SignUpStep2() {
   // Auto-scroll to "Complete Signup" button when verification succeeds
   useEffect(() => {
     if (idVerification.isVerified) {
-      const task = InteractionManager.runAfterInteractions(() => {
+      return runWhenIdle(() => {
         scrollRef.current?.scrollToEnd({ animated: true });
       });
-      return () => task.cancel();
     }
   }, [idVerification.isVerified]);
 
@@ -419,7 +411,6 @@ export function SignUpStep2() {
 
         if (formData?.dateOfBirth) {
           const dobComparison = compareDOBs(parsedId.dob, formData.dateOfBirth);
-          console.log("[SignUpStep2] DOB comparison:", dobComparison);
 
           if (!dobComparison.match) {
             setDobMismatch(dobComparison.message);
@@ -461,24 +452,18 @@ export function SignUpStep2() {
 
   const checkAndRequestPermissions = async () => {
     try {
-      console.log("[SignUpStep2] Starting permission check...");
       AppTrace.trace("VERIFICATION", "permissions_check_started", {
         platform: Platform.OS,
       });
 
       // Request camera via VisionCamera
       let cameraStatus = VisionCamera.cameraPermissionStatus;
-      console.log("[SignUpStep2] Initial camera status:", cameraStatus);
 
       if (cameraStatus !== "authorized") {
         const granted = await VisionCamera.requestCameraPermission();
         cameraStatus = granted
           ? "authorized"
           : VisionCamera.cameraPermissionStatus;
-        console.log(
-          "[SignUpStep2] Camera permission after request:",
-          cameraStatus,
-        );
       }
 
       // Mic is optional for ID verification - only camera is truly required
@@ -488,7 +473,6 @@ export function SignUpStep2() {
           const micPermission = await PermissionsAndroid.check(
             PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
           );
-          console.log("[SignUpStep2] Android mic check:", micPermission);
 
           if (!micPermission) {
             const result = await PermissionsAndroid.request(
@@ -502,42 +486,33 @@ export function SignUpStep2() {
                 buttonPositive: "OK",
               },
             );
-            console.log("[SignUpStep2] Android mic request result:", result);
             // Don't block on mic permission
           }
-        } catch (micError) {
-          console.log(
-            "[SignUpStep2] Android mic error (non-blocking):",
-            micError,
-          );
+        } catch {
+          // The microphone is optional here; a failure must not block verification.
         }
       } else {
         // iOS - try to get mic but don't block on it
         try {
           let micStatus = VisionCamera.microphonePermissionStatus;
-          console.log("[SignUpStep2] iOS mic status:", micStatus);
           if (micStatus !== "authorized") {
             const granted = await VisionCamera.requestMicrophonePermission();
             micStatus = granted
               ? "authorized"
               : VisionCamera.microphonePermissionStatus;
-            console.log("[SignUpStep2] iOS mic after request:", micStatus);
           }
-        } catch (micError) {
-          console.log("[SignUpStep2] iOS mic error (non-blocking):", micError);
+        } catch {
+          // The microphone is optional here; a failure must not block verification.
         }
       }
 
       // Only camera is strictly required
-      console.log("[SignUpStep2] Final camera status:", cameraStatus);
       if (cameraStatus === "authorized") {
-        console.log("[SignUpStep2] Camera granted - enabling verification");
         setPermissionsGranted(true);
         AppTrace.trace("VERIFICATION", "permissions_ready", {
           platform: Platform.OS,
         });
       } else {
-        console.log("[SignUpStep2] Camera NOT granted");
         AppTrace.warn("VERIFICATION", "camera_permission_missing", {
           platform: Platform.OS,
           cameraStatus,
@@ -568,17 +543,9 @@ export function SignUpStep2() {
       let microphonePermission: boolean | undefined;
       try {
         microphonePermission = await VisionCamera.requestMicrophonePermission();
-      } catch (micError) {
-        console.log(
-          "[SignUpStep2] Optional microphone permission failed:",
-          micError,
-        );
+      } catch {
+        // The microphone is optional here; a failure must not block verification.
       }
-
-      console.log("Requested permissions:", {
-        camera: cameraPermission,
-        mic: microphonePermission,
-      });
 
       if (cameraPermission) {
         setPermissionsGranted(true);
@@ -613,10 +580,8 @@ export function SignUpStep2() {
     !dobMismatch;
 
   const handleVerify = async () => {
-    console.log("[SignUpStep2] handleVerify called");
 
     if (!idVerification.idImage || !idVerification.faceImage) {
-      console.log("[SignUpStep2] Missing images");
       AppTrace.warn("VERIFICATION", "verify_blocked_missing_images", {
         hasIdImage: Boolean(idVerification.idImage),
         hasFaceImage: Boolean(idVerification.faceImage),
@@ -630,7 +595,6 @@ export function SignUpStep2() {
     }
 
     if (idVerification.isOver18 === false) {
-      console.log("[SignUpStep2] Under 18");
       AppTrace.warn("VERIFICATION", "verify_blocked_underage", {
         extractedUnder18: true,
       });
@@ -661,15 +625,12 @@ export function SignUpStep2() {
       attempt,
       platform: Platform.OS,
     });
-    console.log("[SignUpStep2] Starting verification process...");
-    console.log("[SignUpStep2] Platform:", Platform.OS);
 
     try {
       const result = await compareFaces(
         idVerification.idImage,
         idVerification.faceImage,
       );
-      console.log("[SignUpStep2] Verification result:", result);
 
       setMatchConfidence(result.confidence);
 
@@ -680,13 +641,12 @@ export function SignUpStep2() {
           attempt,
           confidence: Number(result.confidence.toFixed(1)),
         });
-        console.log("[SignUpStep2] Verification successful");
 
         // P0-3: Immediately purge local ID/face state so the toast below
         // is truthful — the captures never persist beyond this point.
-        // Uses the real sonner-native toast path (not the useUIStore
-        // wrapper) so the message renders via the Toaster mounted in
-        // app/_layout.tsx instead of any legacy in-app alert UI.
+        // Uses the `toast` facade directly (not the useUIStore wrapper) so
+        // the message renders via the host mounted in the root layout
+        // instead of any legacy in-app alert UI.
         resetVerification();
         setIDImage("");
         setFaceImage("");
@@ -698,7 +658,6 @@ export function SignUpStep2() {
           attempt: attempts,
           confidence: Number(result.confidence.toFixed(1)),
         });
-        console.log(`[SignUpStep2] Verification failed (attempt ${attempts})`);
 
         if (attempts >= 2) {
           showToast(
@@ -726,7 +685,6 @@ export function SignUpStep2() {
         attempt: attempts,
         error: getErrorMessage(error),
       });
-      console.log(`[SignUpStep2] SDK error (attempt ${attempts})`);
 
       // After repeated failures, surface the manual-review path but do not
       // mark the user verified locally.

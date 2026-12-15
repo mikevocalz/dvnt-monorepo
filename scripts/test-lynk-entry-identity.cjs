@@ -33,7 +33,7 @@ for (const anonymous of [true,false]) test(`active identity remains ${anonymous?
   const result=await h.read('77');assert.equal(result.kind,'active');assert.equal(result.anonymous,anonymous);assert.equal(result.anonLabel,anonymous?'Anon 4':null);
   assert.deepEqual(h.state.calls[0].filters,[['user_id','auth-a']]);
   assert.equal(h.state.calls[0].name,'lynk_room_roster');
-  assert.equal(h.state.calls[0].columns,'status,is_anonymous,anon_label');
+  assert.equal(h.state.calls[0].columns,'member_id,status,is_anonymous,anon_label');
   assert.deepEqual(h.state.calls[0].header,['x-dvnt-bridge-epoch','0']);
 });
 test('UUID resolves numeric room without looking up other identities', async () => {

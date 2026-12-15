@@ -23,6 +23,7 @@ import {
 import { useAppStore } from "@dvnt/app/lib/stores/app-store";
 import { routeFromNotification } from "@dvnt/app/lib/notifications/notificationRouter";
 import { Platform } from "react-native";
+import { createSubscriptionBag } from "./subscription-bag";
 
 // Dynamically import expo-notifications to avoid native module errors
 let Notifications: typeof import("expo-notifications") | null = null;
@@ -94,6 +95,12 @@ export function useNotifications() {
     // Skip on web platform
     if (isWeb) return;
 
+    // Created before anything can throw: a failure registering the second
+    // listener must not leave the first one attached with no cleanup.
+    const subscriptions = createSubscriptionBag((error) => {
+      console.error("[Notifications] Error cleaning up:", error);
+    });
+
     try {
       // Register for push notifications
       registerPushNotifications();
@@ -102,7 +109,7 @@ export function useNotifications() {
       void registerWatchNotificationCategories(Notifications).catch(() => {});
 
       // Listen for incoming notifications (app in foreground)
-      notificationListener.current =
+      notificationListener.current = subscriptions.add(
         Notifications.addNotificationReceivedListener(async (notification) => {
 
           useNotificationState.setState({ notification });
@@ -193,10 +200,11 @@ export function useNotifications() {
               error,
             );
           }
-        });
+        }),
+      );
 
       // Listen for notification responses (user tapped notification)
-      responseListener.current =
+      responseListener.current = subscriptions.add(
         Notifications.addNotificationResponseReceivedListener(async (response) => {
           try {
             if (await consumeResponse(response) !== "ignored") return;
@@ -223,24 +231,13 @@ export function useNotifications() {
           } catch (error) {
             console.error("[Notifications] Error handling response:", error);
           }
-        });
-
-      return () => {
-        try {
-          if (notificationListener.current) {
-            notificationListener.current.remove();
-          }
-          if (responseListener.current) {
-            responseListener.current.remove();
-          }
-        } catch (error) {
-          console.error("[Notifications] Error cleaning up:", error);
-        }
-      };
+        }),
+      );
     } catch (error) {
       console.error("[Notifications] Error in useEffect:", error);
       // Don't crash the app if notifications fail
     }
+    return subscriptions.removeAll;
   }, [isWeb, registerPushNotifications, router, consumeResponse]);
 
   useEffect(() => {

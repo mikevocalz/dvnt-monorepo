@@ -1,37 +1,51 @@
-import { Pressable, View } from 'react-native';
-import type { PressableProps } from 'react-native';
-import { cn } from './utils';
+import type { ColorValue } from 'react-native';
+import { Switch as TronSwitch } from '@nyc-tron/ui/components/forms/Switch';
 
-interface SwitchProps extends Omit<PressableProps, 'children'> {
+import { controlName } from './control-model';
+
+export interface SwitchProps {
   checked: boolean;
-  disabled?: boolean;
-  className?: string;
-  /** Fired with the next checked value when the switch is pressed. */
+  /** Fired with the next checked value when the switch is toggled. */
   onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
+  /** Visible label at the start of the row; also the accessible name. */
+  label?: string;
+  /** Accessible name when there is no visible label. Pass one: the fallback is generic. */
+  accessibilityLabel?: string;
+  /** Control colour. The platform control cannot read CSS tokens, so the app passes its primary. */
+  color?: ColorValue;
+  className?: string;
+  testID?: string;
 }
 
+/**
+ * On/off switch on NYC-Tron UI's Switch: SwiftUI `Toggle` on iOS, Material 3
+ * `Switch` on Android, a native `<input role="switch">` on web.
+ *
+ * DVNT is dark-only, so the native control is pinned to the dark scheme
+ * instead of following the system.
+ */
 export function Switch({
   checked,
-  disabled = false,
-  className,
   onCheckedChange,
-  ...props
+  disabled = false,
+  label,
+  accessibilityLabel,
+  color,
+  className,
+  testID,
 }: SwitchProps) {
   return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked, disabled }}
+    <TronSwitch
+      value={checked}
+      onValueChange={(next) => onCheckedChange?.(next)}
       disabled={disabled}
-      onPress={onCheckedChange ? () => onCheckedChange(!checked) : undefined}
-      className={cn(
-        'h-7 w-12 justify-center rounded-full px-0.5 active:opacity-80',
-        checked ? 'items-end bg-gray-900' : 'items-start bg-gray-200',
-        disabled && 'opacity-50',
-        className,
-      )}
-      {...props}
-    >
-      <View className="h-6 w-6 rounded-full bg-white shadow-sm" />
-    </Pressable>
+      label={label}
+      accessibilityLabel={controlName('switch', accessibilityLabel, label)}
+      color={color}
+      colorScheme="dark"
+      className={className}
+      testID={testID}
+    />
   );
 }

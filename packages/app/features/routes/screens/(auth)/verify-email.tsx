@@ -15,6 +15,7 @@ import { useColorScheme } from "@dvnt/app/lib/hooks";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { verifyEmailStore } from "../../stores/verify-email-store";
+import { Main } from "@dvnt/app/components/ui/html";
 
 /**
  * Verify Email Screen
@@ -115,15 +116,15 @@ export default function VerifyEmailScreen() {
 
   if (status === "checking") {
     return (
-      <View className="flex-1 bg-background items-center justify-center">
+      <Main className="flex-1 bg-background items-center justify-center">
         <Text className="text-muted-foreground">Verifying your email...</Text>
-      </View>
+      </Main>
     );
   }
 
   if (status === "success") {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -147,13 +148,13 @@ export default function VerifyEmailScreen() {
             </View>
           </View>
         </KeyboardAwareScrollView>
-      </View>
+      </Main>
     );
   }
 
   if (status === "error") {
     return (
-      <View className="flex-1 bg-background">
+      <Main className="flex-1 bg-background">
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -190,13 +191,13 @@ export default function VerifyEmailScreen() {
             </View>
           </View>
         </KeyboardAwareScrollView>
-      </View>
+      </Main>
     );
   }
 
   // status === "waiting" — user needs to check their inbox
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <KeyboardAwareScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -233,6 +234,6 @@ export default function VerifyEmailScreen() {
           </View>
         </View>
       </KeyboardAwareScrollView>
-    </View>
+    </Main>
   );
 }

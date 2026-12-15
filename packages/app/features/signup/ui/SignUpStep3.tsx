@@ -177,6 +177,7 @@ export function SignUpStep3() {
         <Checkbox
           checked={termsAccepted}
           onCheckedChange={setTermsAccepted}
+          accessibilityLabel="I confirm I am 18 or older and agree to DVNT's terms and policies"
           borderColor="#34A2DF"
         />
         <Text className="flex-1 text-sm leading-relaxed text-foreground">

@@ -1,24 +1,28 @@
-# Payload + TanStack Start Demo
+# apps/web-vite
 
-A demo of [Payload CMS](https://payloadcms.com) running on [TanStack Start](https://tanstack.com/start) instead of Next.js, based on the website template.
+The Payload CLI runner. This workspace serves nothing and is not deployed.
 
-> **This is an experimental demo and is not intended for production use.**
-> It exists to showcase the framework adapter pattern being developed in
-> [payloadcms/payload#16139](https://github.com/payloadcms/payload/pull/16139).
+`apps/web` runs the Payload admin, but it is a CommonJS project and the Payload CLI is ESM-only. This workspace is `"type": "module"`, re-exports the config from `packages/cms` in `src/payload.config.ts`, and exists so the CLI has somewhere to run.
 
-## What is this?
+## Set up
 
-This project demonstrates that Payload's admin panel can run on frameworks other than Next.js. It uses TanStack Start + TanStack Router with Vite as the build tool, replacing Next.js's RSC rendering with SSR + route loaders.
-
-For details on the architecture, adapter contracts, and current test pass rates, see the PR:
-**https://github.com/payloadcms/payload/pull/16139**
-
-## Getting started
+From the repository root:
 
 ```bash
-pnpm install
-cp .env.example .env  # configure DATABASE_URI, PAYLOAD_SECRET, etc.
-pnpm dev
+cp apps/web-vite/.env.example apps/web-vite/.env
 ```
 
-The admin panel is available at `http://localhost:3000/admin` and the frontend at `http://localhost:3000`.
+Fill in `DATABASE_URI` and `PAYLOAD_SECRET` at least. The template explains each variable.
+
+## Commands
+
+From the repository root:
+
+```bash
+pnpm --filter web-vite migrate            # apply Payload migrations to the `payload` schema
+pnpm --filter web-vite migrate:create     # create a migration after changing a collection
+pnpm --filter web-vite generate:types     # regenerate the Payload types
+pnpm --filter web-vite generate:importmap # regenerate the admin import map
+```
+
+See [packages/cms/README.md](../../packages/cms/README.md) for the collections and access rules.

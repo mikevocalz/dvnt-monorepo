@@ -10,6 +10,7 @@ import { GameNightButton } from "./game-night-button.web";
 import { CommandError, useCommand } from "./use-command";
 import { nameFor, type GameNightState } from "./game-types";
 import { GAME_NIGHT_RIVE_HUD } from "../motion/rive-hud-contract";
+import { color } from "@dvnt/app/lib/theme";
 
 export function MatchEnd({
   state,
@@ -52,7 +53,7 @@ export function MatchEnd({
             className="pointer-events-none absolute inset-0 opacity-90"
             style={{
               background:
-                "radial-gradient(circle at 50% -10%, rgba(138,64,207,.58), transparent 46%), radial-gradient(circle at 82% 18%, rgba(217,164,25,.18), transparent 32%)",
+                `radial-gradient(circle at 50% -10%, color-mix(in srgb, ${color.violet} 58%, transparent), transparent 46%), radial-gradient(circle at 82% 18%, rgba(217,164,25,.18), transparent 32%)`,
             }}
           />
           <div className="relative">

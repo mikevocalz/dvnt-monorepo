@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { EventLynkCard } from "./ui/EventLynkCard.web";
 import { useReviewSection } from "./use-review-section.web";
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
@@ -221,8 +222,8 @@ function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
         <Star
           key={i}
           size={size}
-          color="#F5C518"
-          fill={i <= Math.round(rating) ? "#F5C518" : "transparent"}
+          color={palette.gold}
+          fill={i <= Math.round(rating) ? palette.gold : "transparent"}
         />
       ))}
     </span>
@@ -278,7 +279,7 @@ function Section({
   return (
     <section className="mt-6">
       <div className="flex items-center gap-2 mb-2">
-        {Icon ? <Icon size={16} color="#379ED8" /> : null}
+        {Icon ? <Icon size={16} color={semantic.primary} /> : null}
         <h2 className="text-base font-bold">{title}</h2>
       </div>
       {children}
@@ -288,7 +289,7 @@ function Section({
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-[100dvh] bg-[#02030A] flex items-center justify-center">
+    <div className="min-h-[100dvh] bg-ink-deep flex items-center justify-center">
       <span className="text-white/50">{children}</span>
     </div>
   );
@@ -1297,7 +1298,7 @@ export function EventDetailScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#02030A] text-white">
+    <div className="min-h-[100dvh] bg-ink-deep text-white">
       <div className="mx-auto max-w-[680px] pb-28">
         {/* Cover + back + menu */}
         <div className="relative" style={{ backgroundColor: coverColor }}>
@@ -1323,14 +1324,14 @@ export function EventDetailScreen() {
             aria-label="Back"
             className="absolute top-3 left-3 w-9 h-9 rounded-xl bg-black/50 backdrop-blur flex items-center justify-center"
           >
-            <ArrowLeft size={20} color="#fff" />
+            <ArrowLeft size={20} color={semantic.text} />
           </button>
           <button
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="More"
             className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-black/50 backdrop-blur flex items-center justify-center"
           >
-            <MoreHorizontal size={20} color="#fff" />
+            <MoreHorizontal size={20} color={semantic.text} />
           </button>
           {menuOpen ? (
             <>
@@ -1445,7 +1446,7 @@ export function EventDetailScreen() {
         </div>
 
         <div className="px-4 pt-4">
-          <div className="flex items-center gap-1.5 text-[#379ED8] text-sm font-semibold">
+          <div className="flex items-center gap-1.5 text-primary text-sm font-semibold">
             <Calendar size={15} />
             {fmt(
               e.fullDate || e.date,
@@ -1457,7 +1458,7 @@ export function EventDetailScreen() {
           {/* Host-only: hidden, or not public until publish_at. Nobody else
               can open the event, so nobody else needs telling. */}
           {isHost && publicationBadge(e as any) ? (
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#C084FC]/40 bg-[#C084FC]/10 px-3 py-1 text-[13px] font-semibold text-[#C084FC]">
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[13px] font-semibold text-accent">
               <EyeOff size={14} aria-hidden />
               {publicationBadge(e as any)}
             </div>
@@ -1501,7 +1502,7 @@ export function EventDetailScreen() {
               >
                 <Heart
                   size={18}
-                  color={isLiked ? "#f43f5e" : "#fff"}
+                  color={isLiked ? "#f43f5e" : semantic.text}
                   fill={isLiked ? "#f43f5e" : "transparent"}
                 />
               </button>
@@ -1535,7 +1536,7 @@ export function EventDetailScreen() {
                   onClick={() => router.push(`/feed/events/${eventId}/organizer`)}
                   className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 text-[15px] font-semibold text-white active:bg-white/10"
                 >
-                  <LayoutDashboard size={17} color="#8A40CF" />
+                  <LayoutDashboard size={17} color={palette.violet} />
                   Dashboard
                 </button>
               ) : null}
@@ -1560,9 +1561,9 @@ export function EventDetailScreen() {
               <button
                 type="button"
                 onClick={() => router.push(`/feed/events/${eventId}/promoter`)}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#8A40CF]/60 text-[15px] font-semibold text-white active:bg-white/10"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-violet/60 text-[15px] font-semibold text-white active:bg-white/10"
               >
-                <Megaphone size={17} color="#C084FC" />
+                <Megaphone size={17} color={semantic.accent} />
                 My promoter dashboard
               </button>
             </div>
@@ -1610,13 +1611,13 @@ export function EventDetailScreen() {
                         }}
                         className={`w-full text-left rounded-xl border p-4 disabled:opacity-50 ${
                           isSelected
-                            ? "border-[#379ED8] bg-[#379ED8]/[0.06]"
+                            ? "border-primary bg-primary/[0.06]"
                             : "border-white/10 bg-white/[0.03]"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-4">
                           <span className="min-w-0 break-words font-bold">{t.name || t.title || "Ticket"}</span>
-                          <span className="shrink-0 text-[#379ED8] font-bold">
+                          <span className="shrink-0 text-primary font-bold">
                             {soldOut
                               ? "Sold out"
                               : priceCents
@@ -1664,13 +1665,13 @@ export function EventDetailScreen() {
                           }}
                           className="flex w-full items-center gap-2 text-left text-sm font-medium text-white/70 hover:text-white"
                         >
-                          <Lock size={14} color="#F5C518" />
+                          <Lock size={14} color={palette.gold} />
                           Have a code? Unlock a hidden tier
                         </button>
                       ) : (
                         <div className="flex flex-col gap-2">
                           <span className="flex items-center gap-2 text-sm font-medium text-white/85">
-                            <Lock size={14} color="#F5C518" /> Enter your access
+                            <Lock size={14} color={palette.gold} /> Enter your access
                             code
                           </span>
                           <div className="flex items-center gap-2">
@@ -1687,19 +1688,19 @@ export function EventDetailScreen() {
                               }}
                               placeholder="ACCESS CODE"
                               autoCapitalize="characters"
-                              className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 font-mono text-sm uppercase tracking-widest text-white placeholder:text-white/30 outline-none focus:border-[#F5C518]/60"
+                              className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 font-mono text-sm uppercase tracking-widest text-white placeholder:text-white/30 outline-none focus:border-gold/60"
                             />
                             <button
                               type="button"
                               onClick={() => void handleUnlockSubmit()}
                               disabled={unlockBusy || !unlockCodeInput.trim()}
-                              className="h-10 shrink-0 rounded-xl border border-[#F5C518]/40 bg-[#F5C518]/10 px-4 text-sm font-semibold text-[#F5C518] disabled:opacity-40"
+                              className="h-10 shrink-0 rounded-xl border border-gold/40 bg-gold/10 px-4 text-sm font-semibold text-gold disabled:opacity-40"
                             >
                               {unlockBusy ? "…" : "Unlock"}
                             </button>
                           </div>
                           {unlockError ? (
-                            <p className="text-sm text-[#FC253A]">{unlockError}</p>
+                            <p className="text-sm text-signal">{unlockError}</p>
                           ) : null}
                         </div>
                       )}
@@ -1715,7 +1716,7 @@ export function EventDetailScreen() {
                 onClick={() => router.push(myTicketData?.id ? `/feed/ticket/${myTicketData.id}` : `/feed/ticket/${eventId}`)}
                 className="w-full mt-4 h-12 rounded-xl bg-white/10 text-white font-bold flex items-center justify-center gap-2"
               >
-                <Ticket size={18} color="#379ED8" /> View ticket
+                <Ticket size={18} color={semantic.primary} /> View ticket
               </button>
             ) : null}
 
@@ -1743,7 +1744,7 @@ export function EventDetailScreen() {
                 return <div className="mt-4 flex flex-col gap-2">
                   <CheckoutPhoneField />
                   <button type="button" onClick={confirmWebRsvp} disabled={rsvpMutation.isPending}
-                    className="h-12 w-full rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] font-bold text-white">Get RSVP ticket</button>
+                    className="h-12 w-full rounded-xl bg-linear-to-r from-primary to-violet font-bold text-white">Get RSVP ticket</button>
                   <button type="button" onClick={() => rsvpMutation.mutate({ eventId, status: "not_going" })}
                     disabled={rsvpMutation.isPending} className="text-sm text-white/65">Cancel RSVP</button>
                 </div>;
@@ -1759,7 +1760,7 @@ export function EventDetailScreen() {
                     disabled={rsvpMutation.isPending}
                     className="w-full mt-4 h-12 rounded-xl border border-white/15 bg-white/[0.04] text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50"
                   >
-                    <Check size={18} color="#379ED8" /> You&apos;re going · Tap to cancel
+                    <Check size={18} color={semantic.primary} /> You&apos;re going · Tap to cancel
                   </button>
                 );
               }
@@ -1820,7 +1821,7 @@ export function EventDetailScreen() {
                       type="button"
                       onClick={retryGuestTickets}
                       disabled={ticketTypesQuery.isFetching || eventQuery.isFetching}
-                      className="mt-2 text-sm font-semibold text-[#379ED8] disabled:opacity-50"
+                      className="mt-2 text-sm font-semibold text-primary disabled:opacity-50"
                     >
                       Try again
                     </button>
@@ -1837,7 +1838,7 @@ export function EventDetailScreen() {
                     className={`w-full mt-4 h-12 rounded-xl font-bold disabled:opacity-50 ${
                       waitlistJoined
                         ? "border border-white/15 bg-white/[0.04] text-white"
-                        : "bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white"
+                        : "bg-linear-to-r from-primary to-violet text-white"
                     }`}
                   >
                     {isWaitlistBusy
@@ -1887,7 +1888,7 @@ export function EventDetailScreen() {
                   }}
                   disabled={isFreeRsvp ? rsvpMutation.isPending : !selectedCheckoutTier || selectedAllowance <= 0}
                   data-testid="event-purchase-action"
-                  className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
+                  className="w-full mt-4 h-12 rounded-xl bg-linear-to-r from-primary to-violet text-white font-bold disabled:opacity-50"
                 >
                   {!isAuthenticated && isSneakyLynkEvent(e)
                     ? hasFreeLynkAdmission ? "Sign in for a free ticket" : "Sign in to get a ticket"
@@ -1947,7 +1948,7 @@ export function EventDetailScreen() {
                         {opt.available ? "Available" : "Sold out"}
                       </div>
                     </div>
-                    <span className="text-[#379ED8] font-bold">
+                    <span className="text-primary font-bold">
                       +${(opt.diffCents / 100).toFixed(0)}
                     </span>
                   </button>
@@ -1972,7 +1973,7 @@ export function EventDetailScreen() {
               {showTranslate ? (
                 <button
                   onClick={handleToggleTranslate}
-                  className="mt-2 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
+                  className="mt-2 inline-flex items-center gap-1.5 text-primary text-sm font-medium"
                 >
                   <Languages size={14} />
                   {isDescriptionTranslated ? "Show original" : "Translate"}
@@ -2087,7 +2088,7 @@ export function EventDetailScreen() {
               <ul className="flex flex-col gap-1.5">
                 {perks.map((p, i) => (
                   <li key={i} className="flex items-center gap-2 text-white/85 text-[15px]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#379ED8]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                     {p}
                   </li>
                 ))}
@@ -2191,7 +2192,7 @@ export function EventDetailScreen() {
               {!isHost ? (
                 <button
                   onClick={() => gateAuth(() => setReviewOpen(true))}
-                  className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
+                  className="mt-3 inline-flex items-center gap-1.5 text-primary text-sm font-medium"
                 >
                   <Star size={14} /> Write a review
                 </button>
@@ -2203,7 +2204,7 @@ export function EventDetailScreen() {
               <p className="text-white/50 text-sm">No reviews yet.</p>
               <button
                 onClick={() => gateAuth(() => setReviewOpen(true))}
-                className="mt-3 inline-flex items-center gap-1.5 text-[#379ED8] text-sm font-medium"
+                className="mt-3 inline-flex items-center gap-1.5 text-primary text-sm font-medium"
               >
                 <Star size={14} /> Write a review
               </button>
@@ -2249,7 +2250,7 @@ export function EventDetailScreen() {
                       onClick={() =>
                         router.push(`/feed/events/${eventId}/comments`)
                       }
-                      className="text-[#379ED8] text-sm font-medium mt-3"
+                      className="text-primary text-sm font-medium mt-3"
                     >
                       View all comments
                     </button>
@@ -2293,7 +2294,7 @@ export function EventDetailScreen() {
                   href={mapsHref}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 mt-2 text-[#379ED8] text-sm font-medium"
+                  className="inline-flex items-center gap-1.5 mt-2 text-primary text-sm font-medium"
                 >
                   Open in Maps <ExternalLink size={13} />
                 </a>
@@ -2314,7 +2315,7 @@ export function EventDetailScreen() {
           {tags.length > 0 ? (
             <div className="flex flex-wrap gap-2 mt-6">
               {tags.map((t, i) => (
-                <span key={i} className="text-[#379ED8] text-sm">
+                <span key={i} className="text-primary text-sm">
                   #{t}
                 </span>
               ))}
@@ -2537,7 +2538,7 @@ export function EventDetailScreen() {
                   },
                 );
               }}
-              className="flex-1 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-linear-to-r from-primary to-violet py-3 font-semibold text-white disabled:opacity-50"
             >
               {isUpgradePending ? "Working…" : "Upgrade"}
             </button>
@@ -2577,7 +2578,7 @@ export function EventDetailScreen() {
             <button
               disabled={createReview.isPending}
               onClick={handleSubmitReview}
-              className="flex-1 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-linear-to-r from-primary to-violet py-3 font-semibold text-white disabled:opacity-50"
             >
               {createReview.isPending ? "Posting…" : "Post review"}
             </button>
@@ -2593,8 +2594,8 @@ export function EventDetailScreen() {
             >
               <Star
                 size={28}
-                color="#F5C518"
-                fill={n <= reviewRating ? "#F5C518" : "transparent"}
+                color={palette.gold}
+                fill={n <= reviewRating ? palette.gold : "transparent"}
               />
             </button>
           ))}
@@ -2604,7 +2605,7 @@ export function EventDetailScreen() {
           onChange={(ev) => setReviewText(ev.target.value)}
           placeholder="Share how the event went…"
           rows={4}
-          className="w-full rounded-xl border border-white/10 bg-white/[0.03] p-3 text-base md:text-sm text-white placeholder:text-white/30 outline-none focus:border-[#379ED8]"
+          className="w-full rounded-xl border border-white/10 bg-white/[0.03] p-3 text-base md:text-sm text-white placeholder:text-white/30 outline-none focus:border-primary"
         />
       </Dialog>
 
@@ -2627,7 +2628,7 @@ export function EventDetailScreen() {
             <button
               disabled={hostActionBusy}
               onClick={handleCancel}
-              className="flex-1 rounded-xl bg-[#FC253A] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-signal py-3 font-semibold text-white disabled:opacity-50"
             >
               {hostActionBusy ? "Cancelling…" : "Cancel event"}
             </button>
@@ -2660,7 +2661,7 @@ export function EventDetailScreen() {
             <button
               disabled={hostActionBusy}
               onClick={handlePostpone}
-              className="flex-1 rounded-xl bg-[#F5C518] py-3 font-semibold text-black disabled:opacity-50"
+              className="flex-1 rounded-xl bg-gold py-3 font-semibold text-black disabled:opacity-50"
             >
               {hostActionBusy ? "Working…" : "Postpone"}
             </button>
@@ -2692,7 +2693,7 @@ export function EventDetailScreen() {
             <button
               disabled={hostActionBusy}
               onClick={handleResume}
-              className="flex-1 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-linear-to-r from-primary to-violet py-3 font-semibold text-white disabled:opacity-50"
             >
               {hostActionBusy ? "Working…" : "Resume"}
             </button>
@@ -2724,7 +2725,7 @@ export function EventDetailScreen() {
             <button
               disabled={hostActionBusy}
               onClick={handleDelete}
-              className="flex-1 rounded-xl bg-[#FC253A] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-signal py-3 font-semibold text-white disabled:opacity-50"
             >
               {hostActionBusy ? "Deleting…" : "Delete"}
             </button>
@@ -2756,7 +2757,7 @@ export function EventDetailScreen() {
             <button
               disabled={hostActionBusy}
               onClick={() => setHostAction("cancel")}
-              className="flex-1 rounded-xl bg-[#FC253A] py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-signal py-3 font-semibold text-white disabled:opacity-50"
             >
               Cancel &amp; Refund…
             </button>
@@ -2915,7 +2916,7 @@ function CheckoutSheet({
               aria-label="Decrease quantity"
               className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center disabled:opacity-40"
             >
-              <Minus size={16} color="#fff" />
+              <Minus size={16} color={semantic.text} />
             </button>
             <span className="w-6 text-center font-semibold">{qty}</span>
             <button
@@ -2924,7 +2925,7 @@ function CheckoutSheet({
               aria-label="Increase quantity"
               className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center disabled:opacity-40"
             >
-              <Plus size={16} color="#fff" />
+              <Plus size={16} color={semantic.text} />
             </button>
           </div>
         </div>
@@ -2932,7 +2933,7 @@ function CheckoutSheet({
         {promoterRef?.code ? (
           <div
             role="status"
-            className="flex items-center justify-between rounded-xl border border-[#8A40CF]/35 bg-[#8A40CF]/10 px-3 py-2.5"
+            className="flex items-center justify-between rounded-xl border border-violet/35 bg-violet/10 px-3 py-2.5"
           >
             <span className="text-sm font-semibold text-[#D8B4FE]">
               Promoter code {promoterRef.code}
@@ -2955,22 +2956,22 @@ function CheckoutSheet({
               aria-label="Promo or promoter code"
               maxLength={64}
               autoCapitalize="characters"
-              className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-base md:text-sm text-white placeholder:text-white/30 outline-none focus:border-[#379ED8]"
+              className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-base md:text-sm text-white placeholder:text-white/30 outline-none focus:border-primary"
             />
             <button
               type="button"
               onClick={applyPromo}
               disabled={promoApplying || !tier || !promoCode.trim()}
-              className="h-11 shrink-0 rounded-xl border border-[#379ED8]/40 bg-[#379ED8]/10 px-4 text-sm font-semibold text-[#379ED8] disabled:opacity-40"
+              className="h-11 shrink-0 rounded-xl border border-primary/40 bg-primary/10 px-4 text-sm font-semibold text-primary disabled:opacity-40"
             >
               {promoApplying ? "…" : appliedPromo ? "Applied" : "Apply"}
             </button>
           </div>
           {promoError ? (
-            <p className="text-sm text-[#FC253A]">{promoError}</p>
+            <p className="text-sm text-signal">{promoError}</p>
           ) : appliedPromo ? (
-            <p className="flex items-center gap-1 text-sm text-[#379ED8]">
-              <Check size={14} color="#379ED8" />
+            <p className="flex items-center gap-1 text-sm text-primary">
+              <Check size={14} color={semantic.primary} />
               {promoLabel(appliedPromo.type, appliedPromo.value)} applied
             </p>
           ) : null}
@@ -3014,10 +3015,10 @@ function CheckoutSheet({
           ) : null}
           {discountCents > 0 && appliedPromo ? (
             <div className="flex items-center justify-between">
-              <span className="text-sm text-[#379ED8]">
+              <span className="text-sm text-primary">
                 {promoLabel(appliedPromo.type, appliedPromo.value)}
               </span>
-              <span className="text-sm text-[#379ED8]">
+              <span className="text-sm text-primary">
                 −{money(discountCents)}
               </span>
             </div>
@@ -3040,7 +3041,7 @@ function CheckoutSheet({
         <button
           onClick={() => { if (codeReady) onCheckout(); }}
           disabled={isCheckingOut || !tier || !codeReady || qty > maxPer || maxPer <= 0}
-          className="w-full h-12 rounded-xl bg-linear-to-r from-[#379ED8] to-[#874E9F] text-white font-bold disabled:opacity-50"
+          className="w-full h-12 rounded-xl bg-linear-to-r from-primary to-violet text-white font-bold disabled:opacity-50"
         >
           {isCheckingOut
             ? "Processing…"
@@ -3083,12 +3084,12 @@ function MembersOnly({
       >
         {children}
       </div>
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#02030A]/35 px-4 text-center">
-        <Lock size={18} color="#379ED8" />
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink-deep/35 px-4 text-center">
+        <Lock size={18} color={semantic.primary} />
         <p className="max-w-[260px] text-sm font-medium text-white/85">{label}</p>
         <button
           onClick={onSignIn}
-          className="mt-1 rounded-lg bg-linear-to-r from-[#379ED8] to-[#874E9F] px-4 py-2 text-sm font-semibold text-white"
+          className="mt-1 rounded-lg bg-linear-to-r from-primary to-violet px-4 py-2 text-sm font-semibold text-white"
         >
           Sign in
         </button>
@@ -3107,7 +3108,7 @@ function TeaserRows({ kind }: { kind: "comment" | "avatar" }) {
           {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-8 w-8 rounded-xl bg-white/10 ring-2 ring-[#02030A]"
+              className="h-8 w-8 rounded-xl bg-white/10 ring-2 ring-ink-deep"
             />
           ))}
         </div>

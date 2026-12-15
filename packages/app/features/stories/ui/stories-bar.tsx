@@ -162,7 +162,7 @@ function StoriesBarContent({
                   />
                 </Pressable>
                 {/* Add button overlay - instant response, larger hit area */}
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Create story"
                   onPress={handleCreateStory}
                   unstable_pressDelay={0}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}

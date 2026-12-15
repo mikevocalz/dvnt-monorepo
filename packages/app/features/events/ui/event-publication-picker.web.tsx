@@ -55,7 +55,7 @@ export function EventPublicationFieldWeb({
           aria-checked={isHidden}
           checked={isHidden}
           onChange={(e) => onHiddenChange(e.target.checked)}
-          className="mt-1 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-white/15 transition-colors checked:bg-[#8A40CF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white relative before:absolute before:top-0.5 before:left-0.5 before:h-4 before:w-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4"
+          className="mt-1 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-white/15 transition-colors checked:bg-violet focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white relative before:absolute before:top-0.5 before:left-0.5 before:h-4 before:w-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4"
         />
       </label>
 
@@ -81,7 +81,7 @@ export function EventPublicationFieldWeb({
             <button
               type="button"
               onClick={() => onPublishAtChange("")}
-              className="h-10 rounded-xl px-3 text-[13px] font-semibold text-[#C084FC]"
+              className="h-10 rounded-xl px-3 text-[13px] font-semibold text-accent"
             >
               Clear
             </button>

@@ -10,6 +10,7 @@
  * prices (font-mono), gold urgency for low stock, no pills.
  */
 
+import { color as palette } from "@dvnt/app/lib/theme";
 import { ChevronDown, Minus, Plus, Sparkles } from "lucide-react";
 import type { AddonRecord, AddonVariantRecord } from "@dvnt/app/lib/api/addons";
 import {
@@ -48,7 +49,7 @@ function Stepper({
         onClick={onIncrement}
         disabled={max <= 0}
         aria-label={`Add ${label}`}
-        className="h-8 rounded-lg border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 px-3 text-xs font-bold text-[#3FDCFF] disabled:opacity-40"
+        className="h-8 rounded-lg border border-info/40 bg-info/10 px-3 text-xs font-bold text-info disabled:opacity-40"
       >
         {max <= 0 ? "Sold out" : "Add"}
       </button>
@@ -109,7 +110,7 @@ function VariantRow({
         {variant.name}
       </span>
       {available > 0 && available <= 10 && available !== INT_MAX ? (
-        <span className="shrink-0 font-mono text-[11px] font-bold text-[#F5C518]">
+        <span className="shrink-0 font-mono text-[11px] font-bold text-gold">
           {available} left
         </span>
       ) : null}
@@ -164,7 +165,7 @@ function AddonCard({ eventId, addon }: { eventId: string; addon: AddonRecord }) 
           available > 0 &&
           available <= 10 &&
           available !== INT_MAX ? (
-            <p className="font-mono text-[11px] font-bold text-[#F5C518]">
+            <p className="font-mono text-[11px] font-bold text-gold">
               Only {available} left
             </p>
           ) : null}
@@ -177,7 +178,7 @@ function AddonCard({ eventId, addon }: { eventId: string; addon: AddonRecord }) 
             className="flex h-8 items-center gap-1.5 rounded-lg border border-white/12 px-3 text-xs font-semibold text-white/80"
           >
             {variantQty > 0 ? (
-              <span className="font-mono text-[#3FDCFF]">{variantQty} ·</span>
+              <span className="font-mono text-info">{variantQty} ·</span>
             ) : null}
             from {money(addon.price_cents)}
             <ChevronDown
@@ -241,7 +242,7 @@ export function AddonUpsellStrip({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
-        <Sparkles size={13} color="#FF5BFC" />
+        <Sparkles size={13} color={palette.magenta} />
         <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/55">
           Add-ons
         </span>

@@ -13,6 +13,7 @@
  * Native fallback: BentoFeatureGrid.tsx.
  */
 import { useGsapScope, gsap, ScrollTrigger } from "../hooks/useGsap";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 type Kind =
   | "events"
@@ -34,14 +35,14 @@ interface Card {
 }
 
 const CARDS: Card[] = [
-  { key: "a", title: "Find Your Scene", body: "Discover events that match your vibe, your city, and your people.", kind: "events", accent: "#3FDCFF", area: "a" },
-  { key: "b", title: "Buy Tickets Fast", body: "Apple Pay, Cash App Pay, Klarna, Afterpay, Affirm, or card.", kind: "payments", accent: "#FF5BFC", area: "b" },
+  { key: "a", title: "Find Your Scene", body: "Discover events that match your vibe, your city, and your people.", kind: "events", accent: semantic.info, area: "a" },
+  { key: "b", title: "Buy Tickets Fast", body: "Apple Pay, Cash App Pay, Klarna, Afterpay, Affirm, or card.", kind: "payments", accent: color.magenta, area: "b" },
   { key: "c", title: "See Who's Going", body: "Know the energy before you commit.", kind: "rsvp", accent: "#8A40CF", area: "c" },
-  { key: "d", title: "Post the Night", body: "Share photos, stories, and moments while the room is still moving.", kind: "stories", accent: "#FF5BFC", area: "d" },
-  { key: "e", title: "Sneaky Link", body: "Anonymous video calling built for quick, private, real-time connection.", kind: "video", accent: "#3FDCFF", area: "e" },
+  { key: "d", title: "Post the Night", body: "Share photos, stories, and moments while the room is still moving.", kind: "stories", accent: color.magenta, area: "d" },
+  { key: "e", title: "Sneaky Link", body: "Anonymous video calling built for quick, private, real-time connection.", kind: "video", accent: semantic.info, area: "e" },
   { key: "f", title: "Host Tools", body: "Block accounts, require face for access, mute chat, control the link you host.", kind: "host", accent: "#8A40CF", area: "f" },
-  { key: "g", title: "QR Entry", body: "Show up, scan in, and keep the line moving.", kind: "qr", accent: "#3FDCFF", area: "g" },
-  { key: "h", title: "Membership", body: "Unlock the best of the app and events.", kind: "membership", accent: "#FF5BFC", area: "h" },
+  { key: "g", title: "QR Entry", body: "Show up, scan in, and keep the line moving.", kind: "qr", accent: semantic.info, area: "g" },
+  { key: "h", title: "Membership", body: "Unlock the best of the app and events.", kind: "membership", accent: color.magenta, area: "h" },
 ];
 
 export function BentoFeatureGrid() {
@@ -293,7 +294,7 @@ const styles: Record<string, React.CSSProperties> = {
   head: { maxWidth: 1100, margin: "0 auto 44px", textAlign: "center" },
   kicker: {
     fontFamily: "monospace", fontSize: 12, fontWeight: 700, letterSpacing: 3,
-    textTransform: "uppercase", color: "#3FDCFF",
+    textTransform: "uppercase", color: semantic.info,
   },
   h2: {
     margin: "14px 0 0", fontWeight: 800, fontSize: "clamp(30px,4.6vw,52px)",

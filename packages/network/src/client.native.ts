@@ -47,7 +47,7 @@ function loadOptional<T>(moduleName: string): T | null {
   try {
     // Indirect, string-literal require so neither TS (require → any, no module
     // resolution) nor Metro hard-fails when the optional alpha dep is absent.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require(moduleName) as T;
   } catch {
     return null;

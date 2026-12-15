@@ -21,7 +21,7 @@ const fixtures = {
   };`,
   '@dvnt/app/lib/stripe/fee-calculator': `export const formatCents=c=>'$'+(c/100).toFixed(2);`,
   'expo-web-browser': `import {state} from 'fixture';export const openAuthSessionAsync=(...args)=>{state.browser.push(args);return new Promise(r=>state.close=r);};`,
-  'react-native': `export const View=({children})=><div>{children}</div>;export const Text=({children})=><span>{children}</span>;export const ScrollView=View;export const Pressable=({children,onPress,disabled})=><button disabled={disabled} onClick={onPress}>{children}</button>;export const ActivityIndicator=()=> <span>Loading</span>;export const StyleSheet={create:s=>s};`,
+  'react-native': `export const Platform={OS:"ios"};export const View=({children})=><div>{children}</div>;export const Text=({children})=><span>{children}</span>;export const ScrollView=View;export const Pressable=({children,onPress,disabled})=><button disabled={disabled} onClick={onPress}>{children}</button>;export const ActivityIndicator=()=> <span>Loading</span>;export const StyleSheet={create:s=>s};`,
   'react-native-safe-area-context': `export const SafeAreaView=({children})=><div>{children}</div>;`,
 };
 fixtures['lucide-react'] = fixtures['lucide-react-native'] = ['Megaphone','ArrowLeft','Wallet','AlertCircle'].map(n=>`export const ${n}=()=>null;`).join('\n');
@@ -37,7 +37,7 @@ export {act,state,route,auth};export const mount=(node,platform)=>{const client=
   try {
     await build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths:deps,tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},
       alias:Object.fromEntries(['react','react-dom','zustand','@tanstack/react-query'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),
-      plugins:[{name:'fixtures',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
+      plugins:[require('./lib/tron-harness.cjs').esbuildPlugin({ platform: 'web' }), {name:'fixtures',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
     const f=require(path.join(dir,'test.cjs'));
     const flush=fn=>f.act(async()=>{await fn?.();await new Promise(r=>setTimeout(r,10));});
     const ready={connected:true,detailsSubmitted:true,payoutsEnabled:true,transfersEnabled:true};

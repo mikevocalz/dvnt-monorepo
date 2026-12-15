@@ -3,12 +3,13 @@
 import { useRouter } from "solito/navigation";
 import { Check, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@dvnt/app/lib/toast";
 import {
   supportedLanguages,
   changeLanguage,
   getCurrentLanguage,
 } from "@dvnt/app/lib/i18n";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Language settings — web (port of native `app/settings/language.tsx`). Law 1:
@@ -38,10 +39,10 @@ export function LanguageScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -51,7 +52,7 @@ export function LanguageScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -72,7 +73,7 @@ export function LanguageScreen() {
                   <span className="font-semibold text-white">{language.name}</span>
                   <span className="text-sm text-white/60">{language.native}</span>
                 </span>
-                {selected ? <Check size={20} color="#3FDCFF" /> : null}
+                {selected ? <Check size={20} color={semantic.info} /> : null}
               </button>
             );
           })}

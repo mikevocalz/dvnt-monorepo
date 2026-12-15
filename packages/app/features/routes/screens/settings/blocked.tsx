@@ -3,8 +3,10 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -62,7 +64,7 @@ function BlockedUserRow({
         className="rounded-lg bg-secondary px-4 py-2 active:bg-secondary/70"
       >
         {isUnblocking ? (
-          <ActivityIndicator size="small" color={colors.foreground} />
+          <Spinner size={spinnerSizeFor("small", Platform.OS)} color={colors.foreground} label="Unblocking" style={SPINNER_FOLLOWS_PARENT} />
         ) : (
           <Text className="font-semibold text-foreground">Unblock</Text>
         )}
@@ -106,7 +108,7 @@ export default function BlockedScreen() {
         <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
           {isLoading ? (
             <View className="flex-1 items-center justify-center py-20">
-              <ActivityIndicator size="large" color={colors.primary} />
+              <Spinner size={spinnerSizeFor("large", Platform.OS)} color={colors.primary} label="Loading blocked accounts" style={SPINNER_FOLLOWS_PARENT} />
               <Text className="mt-4 text-muted-foreground">
                 Loading blocked accounts...
               </Text>

@@ -7,7 +7,7 @@ Network-I/O rows of the [runtime topology doctrine](../architecture/runtime-topo
 > The measured portion has a hard precondition — *solito v5 §1 merged, verifier
 > green, on branch `spike/rn-runtimes`, numbers from a **release build on a
 > physical device** (release-profiler + Perfetto/Instruments).* Per
-> [MIGRATION.md](../../MIGRATION.md), the §1 111-file screen codemod is still
+> the monorepo migration notes, the §1 111-file screen codemod is still
 > `[ ]` (not started), so the precondition is **not yet met**. This document is
 > therefore the spike's **design, harness, and the analysis that does not
 > require a device**; every cell that requires on-device measurement is marked
@@ -21,7 +21,7 @@ Run metadata to record when the spike executes (fill in):
 |---|---|
 | Device(s) | ⏳ e.g. iPhone 14 (A15) + Pixel 7 (Tensor G2) |
 | Build type | ⏳ **release** (never measure jank on a dev build) |
-| RN / Expo SDK | RN 0.x / Expo SDK **55.0.15** (pinned per MIGRATION.md) |
+| RN / Expo SDK | RN 0.x / Expo SDK **55.0.15** (pinned by the monorepo migration) |
 | `react-native-runtimes` version | ⏳ pin exact alpha |
 | `react-native-nitro-fetch` version | ⏳ pin exact alpha |
 | Hermes | ⏳ bytecode/release Hermes (not JSC, not dev) |
@@ -68,7 +68,7 @@ caveat.
   and does **not** fight the §4.1 Metro changes (`watchFolders=[root]`,
   `nodeModulesPaths=[app, root]`). ⏳
 - **`@better-auth/core` subpath resolver hack** (`metro.config.js`, the BOTH-
-  node_modules workaround from MIGRATION.md §4.1): confirm a secondary runtime's
+  node_modules workaround from the monorepo migration): confirm a secondary runtime's
   bundle still resolves it. Secondary runtimes may get their own bundle slice —
   if the custom resolver isn't applied to that slice, auth imports break only on
   the secondary runtime. ⏳

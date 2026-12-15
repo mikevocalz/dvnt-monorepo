@@ -2,15 +2,17 @@ import { useLocalSearchParams } from "expo-router";
 import { View, Text, StyleSheet } from "react-native";
 import { Search } from "lucide-react-native";
 import { PublicLockedScreen } from "@dvnt/app/components/access/PublicLockedScreen";
+import { color } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 export default function PublicSearchScreen() {
   const { query } = useLocalSearchParams<{ query?: string }>();
 
   return (
-    <View style={styles.container}>
+    <Main style={styles.container}>
       <View style={styles.header}>
         <View style={styles.iconWrap}>
-          <Search size={22} color="#fff" />
+          <Search size={22} color={color.text} />
         </View>
         <Text style={styles.title}>Search preview</Text>
         <Text style={styles.description}>
@@ -21,7 +23,7 @@ export default function PublicSearchScreen() {
       </View>
 
       <PublicLockedScreen reason="search" />
-    </View>
+    </Main>
   );
 }
 
@@ -42,12 +44,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 22,
     fontWeight: "800",
   },

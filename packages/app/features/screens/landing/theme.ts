@@ -7,16 +7,17 @@
  * scattering hex literals. Mirrors the de-facto app palette (see logo.web.tsx,
  * ticket/ui/TicketHeroCard.tsx).
  */
+import { color, semantic } from "@dvnt/app/lib/theme";
 export const LANDING_COLORS = {
   /** Near-black canvas. */
-  bg: "#02030A",
+  bg: color.inkDeep,
   bgElevated: "#080A14",
   /** Core accents — DVNT Design Brief teal-blue → purple (was cyan/magenta neon). */
-  tealDeep: "#0F4961",
-  cyan: "#379ED8", // teal-blue (brief), primary accent (was #3FDCFF)
-  purple: "#874E9F", // brief purple (was #8A40CF)
-  purpleDeep: "#5B2C81",
-  magenta: "#FF5BFC", // demoted: like/love only, not the brand stroke
+  tealDeep: color.tealDeep,
+  cyan: semantic.primary, // teal-blue (brief), primary accent (was #3FDCFF)
+  purple: color.violet, // brief purple (was #8A40CF)
+  purpleDeep: color.purpleDeep,
+  magenta: color.magenta, // demoted: like/love only, not the brand stroke
   violet: "#7C3AED",
   /** Text. */
   text: "#FAFAF9",

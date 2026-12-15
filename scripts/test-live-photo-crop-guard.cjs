@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
+const tron = require('./lib/tron-harness.cjs');
+// Theme tokens and Tron components load for real alongside the adapted OS boundaries.
+const shipped = tron.createLoader({ platform: 'web' });
 const root = path.resolve(__dirname, '..');
 function load(relative, adapters = {}) {
   const filename = path.join(root, relative);
@@ -11,6 +14,7 @@ function load(relative, adapters = {}) {
   mod.require = name => {
     if (name in adapters) return adapters[name];
     if (name === 'react' || name === 'react/jsx-runtime') return require(name);
+    if (shipped.handles(name)) return shipped.require(name);
     throw new Error(`Unmocked dependency: ${name}`);
   };
   mod._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText, filename);

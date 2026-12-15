@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState } from "react-native";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner-native";
@@ -19,7 +19,7 @@ export function useCartPaymentRecovery() {
   const cart = useCartStore((state) => state.cart);
   const markCompleted = useCartStore((state) => state.markCompleted);
   const recoveryInFlightRef = useRef(false);
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const appStateRef = useRef<string | null | undefined>(AppState.currentState);
 
   const recover = useCallback(
     async (source: "mount" | "foreground") => {

@@ -41,13 +41,14 @@ test('web scanner releases camera and delayed wake lock on list/background, resu
 });
 test('legacy permission resolving after unmount stops the newly opened camera',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'https://example.test',pretendToBeVisual:true});Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});Object.defineProperty(global,'navigator',{value:dom.window.navigator,configurable:true});
- let finish,success,live=false,stopped=0,cleared=0,scans=0;
- class FakeScanner {start(_camera,_config,onScan){success=onScan;return new Promise(r=>{finish=()=>{live=true;r();};});}async stop(){if(!live)throw Error('not started');live=false;stopped++;}clear(){cleared++;}}
- const {LegacyQrScanner}=load('packages/ui/src/media/QrScanner.legacy.web.tsx',{'html5-qrcode':{Html5Qrcode:FakeScanner}});
+ let finish,success,frameCallback='unset',live=false,stopped=0,cleared=0,scans=0;
+ class FakeScanner {start(_camera,_config,onScan,onFrameWithoutCode){success=onScan;frameCallback=onFrameWithoutCode;return new Promise(r=>{finish=()=>{live=true;r();};});}async stop(){if(!live)throw Error('not started');live=false;stopped++;}clear(){cleared++;}}
+ const {LegacyQrScanner}=load('packages/ui/src/media/QrScanner.legacy.web.tsx',{'html5-qrcode':{Html5Qrcode:FakeScanner},'./qr/legacy-scan':load('packages/ui/src/media/qr/legacy-scan.ts',{})});
  const app=createRoot(document.getElementById('root'));const flush=fn=>React.act(async()=>{fn();await new Promise(r=>setTimeout(r,0));});
  await flush(()=>app.render(React.createElement(LegacyQrScanner,{onScan(){scans++;}})));
  await flush(()=>app.unmount());await flush(()=>{finish();success('late-ticket');});
- assert.equal(stopped,1);assert.equal(cleared,1);assert.equal(scans,0);dom.window.close();
+ assert.equal(stopped,1);assert.equal(cleared,1);assert.equal(scans,0);
+ assert.equal(frameCallback,undefined,'a frame without a code must not be reported as an error');dom.window.close();
 });
 test('guest-list mode removes scanner rather than merely CSS hiding it',()=>{
  const source=fs.readFileSync(path.join(root,'packages/app/features/events/scanner.web.tsx'),'utf8');

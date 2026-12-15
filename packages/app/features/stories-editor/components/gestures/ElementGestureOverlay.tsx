@@ -24,6 +24,7 @@ import * as Haptics from "expo-haptics";
 import { X } from "lucide-react-native";
 import type { RenderSurface } from "../../utils/geometry";
 import { liveTransformRegistry } from "./shared-element-transforms";
+import { color } from "@dvnt/app/lib/theme";
 
 interface ElementGestureOverlayProps {
   elementId: string;
@@ -360,7 +361,7 @@ function DeleteHandle({
       exiting={FadeOut.duration(120)}
       pointerEvents="box-none"
     >
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel="Delete element"
         onPress={onPress}
         hitSlop={10}
         style={{
@@ -379,7 +380,7 @@ function DeleteHandle({
           elevation: 6,
         }}
       >
-        <X size={16} color="#fff" strokeWidth={2.5} />
+        <X size={16} color={color.text} strokeWidth={2.5} />
       </Pressable>
     </Animated.View>
   );

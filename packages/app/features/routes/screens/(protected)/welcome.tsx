@@ -7,7 +7,10 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
@@ -23,6 +26,15 @@ import { IDENTITY_OPTIONS, AUDIENCE_OPTIONS } from "@dvnt/app/lib/constants/iden
 import { fetchOwnIdentity, onboardingState } from "@dvnt/app/lib/profile/own-identity";
 import { onboardingCheckpoint, onboardingFailure } from "@dvnt/observability/flows";
 import { create } from "zustand";
+import { color } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 /**
  * Native welcome flow (B1→B2): identity → event audience → location.
@@ -95,13 +107,13 @@ function Chip({
         borderRadius: 999,
         borderWidth: 1.5,
         borderColor: selected ? P : "rgba(255,255,255,0.18)",
-        backgroundColor: selected ? "rgba(62,164,229,0.16)" : "rgba(255,255,255,0.04)",
+        backgroundColor: selected ? "rgba(62,164,229,0.16)" : color.surface,
       }}
     >
       {selected ? <Check size={14} color={P} /> : null}
       <Text
         style={{
-          color: selected ? "#fff" : "rgba(255,255,255,0.75)",
+          color: selected ? color.text : "rgba(255,255,255,0.75)",
           fontSize: 14,
           fontWeight: "700",
         }}
@@ -316,13 +328,13 @@ export default function WelcomeScreen() {
 
   if (s.check !== "needed") {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#02030A" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: color.inkDeep }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
           {s.check === "checking" ? (
-            <ActivityIndicator color={P} />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={P} label="Loading your profile" style={SPINNER_AS_INDICATOR} />
           ) : (
             <>
-              <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700", textAlign: "center" }}>
+              <Text style={{ color: color.text, fontSize: 17, fontWeight: "700", textAlign: "center" }}>
                 Couldn&apos;t load your profile
               </Text>
               <Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 14, textAlign: "center" }}>
@@ -340,7 +352,7 @@ export default function WelcomeScreen() {
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>Try again</Text>
+                <Text style={{ color: color.text, fontSize: 15, fontWeight: "700" }}>Try again</Text>
               </Pressable>
               <Pressable onPress={leaveForNow} accessibilityRole="button">
                 <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 14, fontWeight: "700" }}>
@@ -355,7 +367,7 @@ export default function WelcomeScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#02030A" }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.inkDeep }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }}>
         <View
           style={{
@@ -380,7 +392,7 @@ export default function WelcomeScreen() {
           >
             Welcome to DVNT
           </Text>
-          <Text style={{ marginTop: 14, color: "#fff", fontSize: 32, lineHeight: 38, fontWeight: "900" }}>
+          <Text style={{ marginTop: 14, color: color.text, fontSize: 32, lineHeight: 38, fontWeight: "900" }}>
             {current.title}
           </Text>
           <Text style={{ marginTop: 10, color: "rgba(255,255,255,0.65)", fontSize: 14, lineHeight: 21 }}>
@@ -404,9 +416,9 @@ export default function WelcomeScreen() {
               }}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={color.text} />
               ) : (
-                <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>
+                <Text style={{ color: color.text, fontSize: 15, fontWeight: "700" }}>
                   {current.primaryLabel}
                 </Text>
               )}
@@ -433,7 +445,7 @@ export default function WelcomeScreen() {
                   width: i === s.step ? 18 : 6,
                   height: 6,
                   borderRadius: 3,
-                  backgroundColor: i === s.step ? "#FF5BFC" : "rgba(255,255,255,0.25)",
+                  backgroundColor: i === s.step ? color.magenta : "rgba(255,255,255,0.25)",
                 }}
               />
             ))}

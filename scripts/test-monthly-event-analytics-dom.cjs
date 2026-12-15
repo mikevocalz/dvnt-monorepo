@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Offline mounted web/native analytics, real API adapter, query cache and UI store. */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const ROOT=path.resolve(__dirname,'..');
 const deps=(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean);
 const resolve=n=>require.resolve(n,{paths:[ROOT,...deps]});
@@ -35,7 +36,7 @@ const ledger={month:'2026-10',timeZone:'America/New_York',start:'2026-10-01T04:0
  try{
   await build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths:deps,tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},
    alias:Object.fromEntries(['react','react-dom','zustand','@tanstack/react-query'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),
-   plugins:[{name:'offline-analytics',setup(b){b.onResolve({filter:/.*/},a=>{if(a.path==='./invoke-edge'&&a.importer.endsWith('/event-analytics.ts'))return {path:'analytics-invoke',namespace:'fixture'};if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
+   plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'offline-analytics',setup(b){b.onResolve({filter:/.*/},a=>{if(a.path==='./invoke-edge'&&a.importer.endsWith('/event-analytics.ts'))return {path:'analytics-invoke',namespace:'fixture'};if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix))return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
   const f=require(path.join(dir,'test.cjs'));const flush=fn=>f.act(async()=>{await fn?.();await new Promise(r=>setTimeout(r,15));});
   for(const platform of ['web','native'])for(const mode of ['ready','missing','null','wrong-month']){
    f.store.setState({month:'2026-10'});f.state.calls=[];

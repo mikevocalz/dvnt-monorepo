@@ -5,12 +5,15 @@
  * Uses @gorhom/bottom-sheet (same pattern as EventFilterSheet, CityPickerSheet).
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
   Pressable,
-  ActivityIndicator,
   Platform,
   StyleSheet,
 } from "react-native";
@@ -471,7 +474,7 @@ export function PromoteEventSheet() {
             </View>
           </View>
           <View style={whereStyles.reach}>
-            <TrendingUp size={12} color="#22c55e" />
+            <TrendingUp size={12} color={semantic.success} />
             <Text style={whereStyles.reachText}>
               Estimated reach: {selectedPlacement === "spotlight+feed"
                 ? "5,000+"
@@ -492,7 +495,7 @@ export function PromoteEventSheet() {
             }`}
           >
             <View className="flex-row items-center gap-2 mb-1">
-              <Check size={16} color={isExpiringSoon ? "#f59e0b" : "#22c55e"} />
+              <Check size={16} color={isExpiringSoon ? "#f59e0b" : semantic.success} />
               <Text
                 className={`font-semibold text-sm ${isExpiringSoon ? "text-amber-400" : "text-green-400"}`}
               >
@@ -557,7 +560,7 @@ export function PromoteEventSheet() {
                 </View>
                 {isSelected && (
                   <View className="w-6 h-6 rounded-full bg-amber-500 items-center justify-center">
-                    <Check size={14} color="#fff" />
+                    <Check size={14} color={semantic.text} />
                   </View>
                 )}
               </Pressable>
@@ -638,7 +641,7 @@ export function PromoteEventSheet() {
         {Platform.OS === "ios" ? (
           <View
             className="rounded-2xl py-4 px-4 items-center"
-            style={{ backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}
+            style={{ backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: palette.surface2 }}
           >
             <Text className="text-sm text-white/50 text-center">
               Event promotion is available on the web at dvntapp.live.
@@ -754,13 +757,13 @@ function PremiumBoostCTA({
             }}
           >
             {isCheckingOut ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Starting checkout" style={SPINNER_AS_INDICATOR} />
             ) : (
               <>
-                <Zap size={18} color="#fff" fill="#fff" />
+                <Zap size={18} color={semantic.text} fill={semantic.text} />
                 <Text
                   style={{
-                    color: "#fff",
+                    color: semantic.text,
                     fontSize: 16,
                     fontFamily: "InterBold",
                     letterSpacing: 0.3,
@@ -905,8 +908,8 @@ const whereStyles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface,
+    borderColor: palette.surface2,
     borderWidth: 1,
     borderRadius: 14,
     padding: 12,
@@ -931,7 +934,7 @@ const whereStyles = StyleSheet.create({
     width: 32,
     height: 44,
     borderRadius: 6,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -948,7 +951,7 @@ const whereStyles = StyleSheet.create({
   },
   feedRow: {
     height: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
     borderRadius: 4,
   },
   feedRowPromoted: {
@@ -960,7 +963,7 @@ const whereStyles = StyleSheet.create({
     paddingLeft: 4,
   },
   cardLabel: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -980,7 +983,7 @@ const whereStyles = StyleSheet.create({
     paddingVertical: 8,
   },
   reachText: {
-    color: "#22c55e",
+    color: semantic.success,
     fontSize: 11,
     fontWeight: "700",
   },

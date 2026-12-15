@@ -9,10 +9,11 @@
 
 import { View } from "react-native";
 import { c } from "./styles";
+import { semantic } from "@dvnt/app/lib/theme/tokens";
 
 export function NetworkQualityIndicator({ quality }: { quality: "good" | "fair" | "poor" }) {
   const bars = quality === "good" ? 3 : quality === "fair" ? 2 : 1;
-  const color = quality === "good" ? "#22c55e" : quality === "fair" ? "#f59e0b" : "#ef4444";
+  const color = quality === "good" ? semantic.success : quality === "fair" ? "#f59e0b" : semantic.danger;
 
   return (
     <View className="flex-row items-end gap-0.5">

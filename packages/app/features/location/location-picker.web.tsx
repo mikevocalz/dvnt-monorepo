@@ -16,6 +16,7 @@
  */
 "use client";
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter, useSearchParams } from "solito/navigation";
@@ -209,10 +210,10 @@ export function LocationPickerScreen() {
   const rows = virtualizer.getVirtualItems();
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <header
-        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -220,7 +221,7 @@ export function LocationPickerScreen() {
           aria-label="Back"
           className="w-10 h-10 -ml-1 rounded-xl bg-white/6 flex items-center justify-center active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="text-lg font-extrabold">Location Picker Preview</h1>
       </header>
@@ -250,7 +251,7 @@ export function LocationPickerScreen() {
               aria-label="Clear"
               className="w-7 h-7 rounded-lg bg-white/8 flex items-center justify-center active:scale-95"
             >
-              <X size={15} color="#fff" />
+              <X size={15} color={semantic.text} />
             </button>
           ) : null}
         </div>
@@ -279,7 +280,7 @@ export function LocationPickerScreen() {
                     }}
                   >
                     <span className="w-9 h-9 rounded-lg bg-white/8 flex items-center justify-center shrink-0">
-                      <MapPin size={16} color="#3FDCFF" />
+                      <MapPin size={16} color={semantic.info} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-white">
@@ -327,7 +328,7 @@ export function LocationPickerScreen() {
           {selected &&
           typeof selected.latitude === "number" &&
           typeof selected.longitude === "number" ? (
-            <p className="mt-1 text-xs text-[#3FDCFF]">
+            <p className="mt-1 text-xs text-info">
               {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
             </p>
           ) : null}

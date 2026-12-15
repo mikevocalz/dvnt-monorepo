@@ -3,8 +3,10 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -51,7 +53,7 @@ export default function LikesCommentsScreen() {
       <View className="flex-1 bg-background">
         <Main className="flex-1">
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator size="large" color={colors.primary} />
+            <Spinner size={spinnerSizeFor("large", Platform.OS)} color={colors.primary} label="Loading settings" style={SPINNER_FOLLOWS_PARENT} />
           </View>
         </Main>
       </View>
@@ -79,6 +81,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Hide Like Counts"
                 checked={prefs.hideLikeCounts}
                 onCheckedChange={(v) => handleToggle("hideLikeCounts", v)}
               />
@@ -99,6 +102,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Allow Comments"
                 checked={prefs.allowComments}
                 onCheckedChange={(v) => handleToggle("allowComments", v)}
               />
@@ -114,6 +118,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Filter Offensive Comments"
                 checked={prefs.filterComments}
                 onCheckedChange={(v) => handleToggle("filterComments", v)}
               />
@@ -129,6 +134,7 @@ export default function LikesCommentsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Manual Filter"
                 checked={prefs.manualFilter}
                 onCheckedChange={(v) => handleToggle("manualFilter", v)}
               />

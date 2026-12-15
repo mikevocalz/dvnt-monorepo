@@ -8,7 +8,6 @@
 import { createAuthClient } from "better-auth/react";
 import { expoClient } from "@better-auth/expo/client";
 import { usernameClient } from "better-auth/client/plugins";
-import { passkeyClient } from "@better-auth/passkey/client";
 import * as SecureStore from "expo-secure-store";
 import { QueryClient } from "@tanstack/react-query";
 import { logAuth, type SignOutReason } from "@/lib/auth/auth-logger";
@@ -45,7 +44,6 @@ export const authClient = createAuthClient({
       cookiePrefix: "better-auth",
     }),
     usernameClient(),
-    passkeyClient(),
   ],
 });
 

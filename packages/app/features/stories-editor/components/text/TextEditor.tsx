@@ -15,6 +15,7 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import {
   useKeyboardHandler,
@@ -51,6 +52,7 @@ import {
   getSystemFontWeight,
   shouldUseSystemFontFallback,
 } from "../../utils/text-support";
+import { color as palette } from "@dvnt/app/lib/theme";
 
 // ---- Font size range (canvas units) ----
 const FS_MIN = 60; // ~22px on screen — always legible
@@ -77,7 +79,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
   onDone,
   onCancel,
 }) => {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const canvasToViewScale = screenWidth / CANVAS_WIDTH;
@@ -313,7 +315,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
         baseStyle.textShadowOffset = { width: 0, height: 0 };
         break;
       case "typewriter":
-        baseStyle.backgroundColor = "#FFFFFF";
+        baseStyle.backgroundColor = palette.text;
         baseStyle.color = "#000000";
         baseStyle.paddingHorizontal = 12;
         baseStyle.paddingVertical = 6;
@@ -325,7 +327,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
         baseStyle.fontWeight = "900";
         break;
       case "outline":
-        baseStyle.textShadowColor = "#FFFFFF";
+        baseStyle.textShadowColor = palette.text;
         baseStyle.textShadowRadius = 3;
         break;
       case "shadow":
@@ -394,7 +396,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
             paddingHorizontal: 12,
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
+          <Text style={{ color: palette.text, fontSize: 16, fontWeight: "500" }}>
             Cancel
           </Text>
         </Pressable>
@@ -410,7 +412,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                   ? AlignCenter
                   : AlignRight;
             return (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={`Align ${align}`}
                 key={align}
                 onPress={() => setTextAlign(align)}
                 style={{
@@ -426,7 +428,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
               >
                 <Icon
                   size={20}
-                  color={isActive ? "#fff" : "rgba(255,255,255,0.5)"}
+                  color={isActive ? palette.text : "rgba(255,255,255,0.5)"}
                   strokeWidth={2}
                 />
               </Pressable>
@@ -444,7 +446,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
             borderRadius: 20,
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>
+          <Text style={{ color: palette.text, fontSize: 16, fontWeight: "700" }}>
             Done
           </Text>
         </Pressable>
@@ -518,7 +520,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                       width: 28,
                       height: 28,
                       borderRadius: 14,
-                      backgroundColor: "#fff",
+                      backgroundColor: palette.text,
                       left: 8,
                       alignItems: "center",
                       justifyContent: "center",
@@ -628,7 +630,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                   style={{
                     fontSize: 13,
                     fontWeight: "600",
-                    color: isActive ? "#fff" : "rgba(255,255,255,0.45)",
+                    color: isActive ? palette.text : "rgba(255,255,255,0.45)",
                   }}
                 >
                   {tab.label}
@@ -675,20 +677,20 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor: palette.surface2,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   <Text
-                    style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}
+                    style={{ color: palette.text, fontSize: 18, fontWeight: "700" }}
                   >
                     −
                   </Text>
                 </Pressable>
                 <Text
                   style={{
-                    color: "#fff",
+                    color: palette.text,
                     fontSize: 14,
                     fontWeight: "600",
                     minWidth: 44,
@@ -705,13 +707,13 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor: palette.surface2,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   <Text
-                    style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}
+                    style={{ color: palette.text, fontSize: 18, fontWeight: "700" }}
                   >
                     +
                   </Text>
@@ -739,20 +741,20 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor: palette.surface2,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   <Text
-                    style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}
+                    style={{ color: palette.text, fontSize: 18, fontWeight: "700" }}
                   >
                     −
                   </Text>
                 </Pressable>
                 <Text
                   style={{
-                    color: "#fff",
+                    color: palette.text,
                     fontSize: 14,
                     fontWeight: "600",
                     minWidth: 44,
@@ -769,13 +771,13 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor: palette.surface2,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   <Text
-                    style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}
+                    style={{ color: palette.text, fontSize: 18, fontWeight: "700" }}
                   >
                     +
                   </Text>
@@ -820,7 +822,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                       borderRadius: swatchTileRadius,
                       backgroundColor: isActive
                         ? "rgba(62,164,229,0.2)"
-                        : "rgba(255,255,255,0.08)",
+                        : palette.surface2,
                       borderWidth: isActive ? 2 : 0,
                       borderColor: "#3EA4E5",
                       alignItems: "center",
@@ -830,7 +832,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     <Text
                       style={[
                         {
-                          color: "#fff",
+                          color: palette.text,
                           fontSize: 18,
                           fontWeight: "700",
                         },
@@ -848,7 +850,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                         },
                         preset.id === "typewriter" && {
                           color: "#000",
-                          backgroundColor: "#FFF",
+                          backgroundColor: palette.text,
                         },
                       ]}
                     >
@@ -857,7 +859,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                   </View>
                   <Text
                     style={{
-                      color: isActive ? "#3EA4E5" : "rgba(255,255,255,0.4)",
+                      color: isActive ? "#3EA4E5" : palette.textFaint,
                       fontSize: 10,
                       fontWeight: "600",
                     }}
@@ -890,7 +892,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                       borderRadius: swatchTileRadius,
                       backgroundColor: isActive
                         ? "rgba(62,164,229,0.2)"
-                        : "rgba(255,255,255,0.08)",
+                        : palette.surface2,
                       borderWidth: isActive ? 2 : 0,
                       borderColor: "#3EA4E5",
                       alignItems: "center",
@@ -899,7 +901,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                   >
                     <Text
                       style={{
-                        color: "#fff",
+                        color: palette.text,
                         fontSize: 24,
                         fontWeight: "700",
                         fontFamily: font.fontFamily,
@@ -910,7 +912,7 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                   </View>
                   <Text
                     style={{
-                      color: isActive ? "#3EA4E5" : "rgba(255,255,255,0.4)",
+                      color: isActive ? "#3EA4E5" : palette.textFaint,
                       fontSize: 10,
                       fontWeight: "600",
                     }}
@@ -935,13 +937,13 @@ export const TextEditor: React.FC<TextEditorProps> = ({
                     borderRadius: Math.max(10, colorDotSize * 0.34),
                     backgroundColor: c,
                     borderWidth: isActive ? 3 : 2,
-                    borderColor: isActive ? "#fff" : "rgba(255,255,255,0.15)",
+                    borderColor: isActive ? palette.text : "rgba(255,255,255,0.15)",
                     alignItems: "center",
                     justifyContent: "center",
                     transform: [{ scale: isActive ? 1.15 : 1 }],
                   }}
                 >
-                  {isActive && <Check size={16} color="#fff" strokeWidth={3} />}
+                  {isActive && <Check size={16} color={palette.text} strokeWidth={3} />}
                 </Pressable>
               );
             })}

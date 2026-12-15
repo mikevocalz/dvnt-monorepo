@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { Text } from "react-native";
+import { Field, HelperText } from "@nyc-tron/ui/components/forms/Field";
+
+import { formFieldShape } from "../overlay-model";
 
 export interface FormFieldProps {
   label?: string;
@@ -13,8 +15,15 @@ export interface FormFieldProps {
 }
 
 /**
- * Native form field — label + control + description/error. Mirror of
- * `FormField.web.tsx`; resolved per platform via the barrel.
+ * Native form field: label, control, then description or error. Rendered by
+ * NYC-Tron UI's Field, which says "required" aloud instead of relying on the
+ * asterisk and announces an error when it appears.
+ *
+ * PLATFORM BEHAVIOR: iOS and Android only. Web resolves `FormField.web.tsx`.
+ *
+ * NOT wired: the label is not tied to the control for assistive tech. Tron's
+ * Field does that through a render prop that hands the control its ids, and
+ * this component takes plain children. `htmlFor` is a web prop and is ignored.
  */
 export function FormField({
   label,
@@ -22,20 +31,29 @@ export function FormField({
   error,
   required,
   children,
+  className,
 }: FormFieldProps) {
+  if (formFieldShape(label) === "tron-field" && label) {
+    return (
+      <Field
+        label={label}
+        description={description}
+        error={error}
+        required={required}
+        className={className}
+      >
+        {children}
+      </Field>
+    );
+  }
+
   return (
-    <View style={{ gap: 6 }}>
-      {label ? (
-        <Text style={{ fontSize: 14, fontWeight: "600", color: "rgba(255,255,255,0.9)" }}>
-          {label}
-          {required ? <Text style={{ color: "#fb7185" }}> *</Text> : null}
-        </Text>
-      ) : null}
+    <View className={["gap-1.5", className].filter(Boolean).join(" ")}>
       {children}
       {error ? (
-        <Text style={{ fontSize: 12, color: "#fb7185" }}>{error}</Text>
+        <HelperText tone="error">{error}</HelperText>
       ) : description ? (
-        <Text style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>{description}</Text>
+        <HelperText>{description}</HelperText>
       ) : null}
     </View>
   );

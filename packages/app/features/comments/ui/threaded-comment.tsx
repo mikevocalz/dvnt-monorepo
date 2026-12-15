@@ -7,6 +7,7 @@ import { Heart } from "lucide-react-native";
 import { UserAvatar } from "@dvnt/app/components/ui/avatar";
 import { useCommentLikeState } from "@dvnt/app/lib/hooks/use-comment-like-state";
 import { MENTION_COLOR } from "@dvnt/app/lib/constants/mentions";
+import { color } from "@dvnt/app/lib/theme";
 
 function renderCommentText(
   text: string,
@@ -86,8 +87,8 @@ export function CommentLikeButton({
     >
       <Heart
         size={15}
-        color={hasLiked ? "#FF5BFC" : "#7C8798"}
-        fill={hasLiked ? "#FF5BFC" : "none"}
+        color={hasLiked ? color.magenta : "#7C8798"}
+        fill={hasLiked ? color.magenta : "none"}
       />
       {likesCount > 0 ? (
         <Text style={[styles.likeCount, hasLiked && styles.likeCountActive]}>
@@ -136,7 +137,7 @@ export function CommentRow({
       ]}
     >
       <View style={styles.row}>
-        <Pressable onPress={() => onProfilePress(comment.username)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`View ${comment.username}'s profile`} onPress={() => onProfilePress(comment.username)}>
           <UserAvatar
             uri={comment.avatar}
             username={comment.username}
@@ -300,7 +301,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   username: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 14,
     fontWeight: "800",
   },
@@ -336,7 +337,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   likeCountActive: {
-    color: "#FF5BFC",
+    color: color.magenta,
   },
   replyText: {
     color: "#3EA4E5",

@@ -4,6 +4,7 @@
  * are fixtures; no network requests or live account changes are made.
  */
 const fs = require("node:fs");
+const tron = require("./lib/tron-harness.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -160,7 +161,7 @@ if (require.main === module) (async () => {
           (name) => [name, path.dirname(resolve(name + "/package.json"))],
         ),
       ),
-      plugins: [
+      plugins: [tron.esbuildPlugin({ platform: 'web' }), 
         {
           name: "offline-fixtures",
           setup(b) {

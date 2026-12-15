@@ -10,7 +10,7 @@ import {
   Text,
   Pressable,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { LegendList } from "@dvnt/app/components/list";
 import { Image } from "expo-image";
@@ -25,6 +25,9 @@ import BottomSheet, {
 } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { useStoryTagPickerStore } from "../stores/story-tag-picker-store";
+import { color } from "@dvnt/app/lib/theme";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 
 export interface TaggedUser {
   id: number;
@@ -164,7 +167,7 @@ export function StoryTagPicker({
               <Check size={14} color="#000" strokeWidth={3} />
             </View>
           ) : (
-            <UserPlus size={18} color="rgba(255,255,255,0.4)" />
+            <UserPlus size={18} color={color.textFaint} />
           )}
         </Pressable>
       );
@@ -197,7 +200,7 @@ export function StoryTagPicker({
 
         {/* Search */}
         <View style={s.searchContainer}>
-          <Search size={18} color="rgba(255,255,255,0.4)" />
+          <Search size={18} color={color.textFaint} />
           <BottomSheetTextInput
             style={s.searchInput}
             placeholder="Search users..."
@@ -209,13 +212,13 @@ export function StoryTagPicker({
             returnKeyType="search"
           />
           {query.length > 0 && (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
               onPress={() => {
                 setQuery("");
                 setResults([]);
               }}
             >
-              <X size={18} color="rgba(255,255,255,0.4)" />
+              <X size={18} color={color.textFaint} />
             </Pressable>
           )}
         </View>
@@ -232,7 +235,7 @@ export function StoryTagPicker({
                   style={s.chip}
                 >
                   <Text style={s.chipText}>@{user.username}</Text>
-                  <X size={12} color="#fff" />
+                  <X size={12} color={color.text} />
                 </Pressable>
               ))}
             </View>
@@ -242,7 +245,7 @@ export function StoryTagPicker({
         {/* Results */}
         {isSearching ? (
           <View style={s.centered}>
-            <ActivityIndicator color="rgb(62, 164, 229)" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color="rgb(62, 164, 229)" label="Searching people" style={SPINNER_FOLLOWS_PARENT} />
           </View>
         ) : results.length > 0 ? (
           <LegendList
@@ -292,7 +295,7 @@ const s = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.06)",
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -303,7 +306,7 @@ const s = StyleSheet.create({
     borderRadius: 20,
   },
   doneText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -318,12 +321,12 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     gap: 10,
   },
   searchInput: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     padding: 0,
   },
@@ -383,7 +386,7 @@ const s = StyleSheet.create({
   },
   username: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "600",
   },

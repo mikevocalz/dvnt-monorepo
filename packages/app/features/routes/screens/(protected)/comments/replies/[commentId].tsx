@@ -3,9 +3,12 @@ import { useStore } from "zustand";
 import {
   View,
   Text,
-  ActivityIndicator,
   TextInput,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import type { TextInputInstance } from "react-native";
 import {
   LegendList,
   type LegendListRef,
@@ -25,6 +28,15 @@ import { usersApi } from "@dvnt/app/lib/api/users";
 import { useSafeHeader } from "@dvnt/app/lib/hooks/use-safe-header";
 import type { Comment } from "@dvnt/app/lib/types";
 import { commentRepliesStore } from "../../../../stores/comment-replies-store";
+import { color } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 function mapComment(comment: Comment): CommentData {
   return {
@@ -76,7 +88,7 @@ function RepliesScreenContent() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const showToast = useUIStore((state) => state.showToast);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<LegendListRef>(null);
 
   const ui = commentRepliesStore.useCreate();
@@ -332,14 +344,14 @@ function RepliesScreenContent() {
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {isLoading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator size="small" color="#3EA4E5" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color="#3EA4E5" label="Loading replies" style={SPINNER_AS_INDICATOR} />
           <Text style={{ color: "#7C8798", marginTop: 10 }}>
             Loading replies...
           </Text>
         </View>
       ) : !parentComment ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>
+          <Text style={{ color: color.text, fontSize: 16, fontWeight: "700" }}>
             Thread unavailable
           </Text>
           <Text style={{ color: "#7C8798", marginTop: 8, textAlign: "center" }}>
@@ -378,7 +390,7 @@ function RepliesScreenContent() {
               <View
                 style={{
                   height: 1,
-                  backgroundColor: "rgba(255,255,255,0.08)",
+                  backgroundColor: color.surface2,
                   marginTop: 2,
                 }}
               />

@@ -1,4 +1,5 @@
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { color } from "@dvnt/app/lib/theme";
 
 const HERO_POSTER_SRC =
   'https://images.squarespace-cdn.com/content/v1/6970176c1abbac076dce861e/c8070a27-5b5e-42f3-bb47-c8502dec8b1a/DVNT_social.png?format=1500w';
@@ -47,7 +48,7 @@ export function StoryScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#02030A',
+    backgroundColor: color.inkDeep,
   },
   content: {
     paddingBottom: 48,
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
     minHeight: 560,
     justifyContent: 'flex-end',
     overflow: 'hidden',
-    backgroundColor: '#02030A',
+    backgroundColor: color.inkDeep,
   },
   heroImage: {
     position: 'absolute',
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
   },
   kicker: {
-    color: 'rgba(255,255,255,0.6)',
+    color: color.textDim,
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 3,
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 16,
-    color: '#FFFFFF',
+    color: color.text,
     fontSize: 56,
     lineHeight: 56,
     fontWeight: '900',
@@ -97,7 +98,7 @@ const styles = StyleSheet.create({
   },
   chapterTitle: {
     marginTop: 12,
-    color: '#FFFFFF',
+    color: color.text,
     fontSize: 28,
     lineHeight: 31,
     fontWeight: '900',

@@ -7,6 +7,7 @@ import {
   type AgeVerificationStatus,
 } from "@dvnt/app/lib/hooks/use-age-verification";
 import { onboardingCheckpoint } from "@dvnt/observability/flows";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 const P = "rgb(62, 164, 229)";
 
@@ -55,8 +56,8 @@ export function VerificationInterstitial({
   const noteBox = {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: color.hairline,
+    backgroundColor: color.surface,
     padding: 12,
   } as const;
 
@@ -83,7 +84,7 @@ export function VerificationInterstitial({
             gap: 16,
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 20, fontWeight: "900" }}>
+          <Text style={{ color: semantic.text, fontSize: 20, fontWeight: "900" }}>
             Quick verify — about a minute
           </Text>
 
@@ -148,11 +149,11 @@ export function VerificationInterstitial({
             }}
           >
             {start.isPending ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={semantic.text} />
             ) : (
               <>
-                <Camera size={18} color="#fff" />
-                <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>
+                <Camera size={18} color={semantic.text} />
+                <Text style={{ color: semantic.text, fontSize: 15, fontWeight: "700" }}>
                   {failed ? "Try the scan again" : "Verify with ID"}
                 </Text>
               </>
@@ -183,7 +184,7 @@ export function VerificationInterstitial({
             </Text>
           </Pressable>
 
-          <Text style={{ color: "rgba(255,255,255,0.4)", fontSize: 12, lineHeight: 17 }}>
+          <Text style={{ color: color.textFaint, fontSize: 12, lineHeight: 17 }}>
             Private — your ID is checked by our verification partner and never
             shown on your profile.
           </Text>

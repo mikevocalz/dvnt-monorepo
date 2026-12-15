@@ -6,6 +6,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createDvntQueryClient } from './queryClient';
 import { createPlatformPersister, shouldDehydrateQuery } from './persistence';
+import { registerActiveQueryClient } from './activeQueryClient';
 
 interface ApiProviderProps {
   children: ReactNode;
@@ -30,6 +31,7 @@ export function ApiProvider({ children }: ApiProviderProps) {
     instances.current = { queryClient: createDvntQueryClient(), persister: createPlatformPersister() };
   }
   const { queryClient, persister } = instances.current;
+  registerActiveQueryClient(queryClient);
 
   if (persister) {
     return (

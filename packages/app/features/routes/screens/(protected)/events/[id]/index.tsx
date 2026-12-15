@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useEventAttendeePrivacy } from "@dvnt/app/lib/hooks/use-event-attendee-privacy";
 import { useDeleteEvent } from "@dvnt/app/lib/hooks/use-events";
 import {
@@ -13,6 +15,7 @@ import {
   TextInput,
   type ScrollView,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 // Galeria → MediaLightbox temporary swap (iOS 26 gesture issue, no native dep)
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
 import { MediaLightbox as Galeria } from "@dvnt/app/components/media/MediaLightbox";
@@ -199,10 +202,10 @@ type CalendarRecord = {
 // Brand-aligned default glow per tier level. Used only when the DB
 // row has no glow_color override.
 const DEFAULT_TIER_GLOW: Record<string, string> = {
-  free: "#3FDCFF",
+  free: semantic.info,
   ga: "#34A2DF",
-  vip: "#8A40CF",
-  table: "#FF5BFC",
+  vip: palette.violet,
+  table: palette.magenta,
 };
 
 const VALID_TIER_LEVELS = new Set(["free", "ga", "vip", "table"]);
@@ -287,20 +290,20 @@ function buildTicketTiers(event: EventDetail): TicketTier[] {
       maxPerOrder: price === 0 ? 4 : 6,
       isSoldOut: remaining === 0,
       tier: price === 0 ? "free" : "ga",
-      glowColor: price === 0 ? "#3FDCFF" : "#34A2DF",
+      glowColor: price === 0 ? semantic.info : "#34A2DF",
     },
   ];
 }
 
 function buildPlaceholderAttendees(count: number): EventAttendee[] {
   const colors = [
-    "#22c55e",
+    semantic.success,
     "#f97316",
     "#06b6d4",
     "#14b8a6",
     "#f59e0b",
     "#8b5cf6",
-    "#ef4444",
+    semantic.danger,
     "#ec4899",
     "#3b82f6",
     "#10b981",
@@ -329,7 +332,7 @@ function EventDetailScreenContent() {
   );
   const eventId = normalizedParams.id || "";
   const requestedSection = rawParams.section === "reviews" ? "reviews" : null;
-  const detailsScrollRef = useRef<ScrollView>(null);
+  const detailsScrollRef = useRef<ScrollViewInstance>(null);
   const sectionLayout = useRef<{ eventId: string; contentY?: number; reviewsY?: number; handled: boolean }>({ eventId, handled: false });
   if (sectionLayout.current.eventId !== eventId) {
     sectionLayout.current = { eventId, handled: false };
@@ -715,7 +718,7 @@ function EventDetailScreenContent() {
     const eventPriceForSale = Number((eventData as any).price) || 0;
     if (!eventData.ticketingEnabled && eventPriceForSale > 0) return [];
     if (hasDbTiers) {
-      const glowColors = ["#34A2DF", "#8A40CF", "#FF5BFC", "#f59e0b"];
+      const glowColors = ["#34A2DF", palette.violet, palette.magenta, "#f59e0b"];
       return buyerDbTiers.map((t: any, i: number) => {
         // remaining may be pre-computed by RPC or we derive it from qty fields
         const remaining =
@@ -1981,9 +1984,9 @@ function EventDetailScreenContent() {
               ) : (
                 <LinearGradient
                   colors={[
-                    "rgba(138,64,207,0.6)",
+                    tokenAlpha(palette.violet, 0.6),
                     "rgba(255,91,252,0.25)",
-                    "rgba(63,220,255,0.15)",
+                    tokenAlpha(semantic.info, 0.15),
                   ]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -1999,7 +2002,7 @@ function EventDetailScreenContent() {
             colors={[
               "rgba(52,162,223,0.25)",
               "transparent",
-              "rgba(138,64,207,0.35)",
+              tokenAlpha(palette.violet, 0.35),
               "#000",
             ]}
             locations={[0, 0.25, 0.7, 1]}
@@ -2104,8 +2107,8 @@ function EventDetailScreenContent() {
                   borderColor: "rgba(192,132,252,0.4)",
                 }}
               >
-                <EyeOff size={14} color="#C084FC" />
-                <Text style={{ color: "#C084FC", fontSize: 13, fontWeight: "600" }}>
+                <EyeOff size={14} color={semantic.accent} />
+                <Text style={{ color: semantic.accent, fontSize: 13, fontWeight: "600" }}>
                   {publicationBadge(eventData as any)}
                 </Text>
               </View>
@@ -2143,11 +2146,11 @@ function EventDetailScreenContent() {
                       justifyContent: "center",
                     }}
                   >
-                    <Trash2 size={18} color="#ef4444" />
+                    <Trash2 size={18} color={semantic.danger} />
                   </View>
                   <Text
                     style={{
-                      color: "#fff",
+                      color: semantic.text,
                       fontSize: 20,
                       fontFamily: "InterBold",
                       letterSpacing: 0.2,
@@ -2236,10 +2239,10 @@ function EventDetailScreenContent() {
                         backgroundColor: "rgba(255,255,255,0.06)",
                         borderWidth: 1,
                         borderColor: promoCode.trim()
-                          ? "#8A40CF60"
-                          : "rgba(255,255,255,0.08)",
+                          ? `${palette.violet}60`
+                          : palette.surface2,
                         paddingHorizontal: 12,
-                        color: "#fff",
+                        color: semantic.text,
                         fontSize: 14,
                         fontFamily: "InterSemiBold",
                         letterSpacing: 1,
@@ -2278,9 +2281,9 @@ function EventDetailScreenContent() {
                         paddingHorizontal: 12,
                         paddingVertical: 9,
                         borderRadius: 10,
-                        backgroundColor: "rgba(138,64,207,0.12)",
+                        backgroundColor: tokenAlpha(palette.violet, 0.12),
                         borderWidth: 1,
-                        borderColor: "rgba(138,64,207,0.35)",
+                        borderColor: tokenAlpha(palette.violet, 0.35),
                       }}
                     >
                       <Text
@@ -2327,7 +2330,7 @@ function EventDetailScreenContent() {
                     }}
                   >
                     <Text
-                      style={{ color: "rgba(255,255,255,0.6)", fontSize: 14 }}
+                      style={{ color: palette.textDim, fontSize: 14 }}
                     >
                       Quantity
                     </Text>
@@ -2355,7 +2358,7 @@ function EventDetailScreenContent() {
                       >
                         <Text
                           style={{
-                            color: ticketQty <= 1 ? "#555" : "#fff",
+                            color: ticketQty <= 1 ? "#555" : semantic.text,
                             fontSize: 20,
                             lineHeight: 22,
                           }}
@@ -2365,7 +2368,7 @@ function EventDetailScreenContent() {
                       </Pressable>
                       <Text
                         style={{
-                          color: "#fff",
+                          color: semantic.text,
                           fontSize: 18,
                           fontWeight: "700",
                           minWidth: 24,
@@ -2394,7 +2397,7 @@ function EventDetailScreenContent() {
                             color:
                               ticketQty >= selectedAllowance
                                 ? "#555"
-                                : "#fff",
+                                : semantic.text,
                             fontSize: 20,
                             lineHeight: 22,
                           }}
@@ -2464,7 +2467,7 @@ function EventDetailScreenContent() {
                 }
                 style={s.organizerButton}
               >
-                <ScanLine size={16} color="#22C55E" />
+                <ScanLine size={16} color={semantic.success} />
                 <Text style={s.organizerButtonText}>Scan tickets</Text>
               </Pressable>
             </View>
@@ -2473,7 +2476,7 @@ function EventDetailScreenContent() {
           {!isHost && mayEditEvent ? (
             <View style={s.section}>
               <Pressable onPress={() => router.push(`/(protected)/events/${eventId}/edit` as any)} style={s.organizerButton}>
-                <Pencil size={16} color="#3FDCFF" />
+                <Pencil size={16} color={semantic.info} />
                 <Text style={s.organizerButtonText}>Edit Event</Text>
               </Pressable>
             </View>
@@ -2491,7 +2494,7 @@ function EventDetailScreenContent() {
                   { marginBottom: 10, flexDirection: "row", gap: 6 },
                 ]}
               >
-                <Pencil size={16} color="#3FDCFF" />
+                <Pencil size={16} color={semantic.info} />
                 <Text style={s.organizerButtonText}>Edit Event</Text>
               </Pressable>
               <View style={{ flexDirection: "row", gap: 10 }}>
@@ -2503,7 +2506,7 @@ function EventDetailScreenContent() {
                   }
                   style={[s.organizerButton, { flex: 1 }]}
                 >
-                  <LayoutDashboard size={16} color="#8A40CF" />
+                  <LayoutDashboard size={16} color={palette.violet} />
                   <Text style={s.organizerButtonText}>Dashboard</Text>
                 </Pressable>
                 <Pressable
@@ -2512,7 +2515,7 @@ function EventDetailScreenContent() {
                   }
                   style={[s.organizerButton, { flex: 1 }]}
                 >
-                  <ScanLine size={16} color="#22C55E" />
+                  <ScanLine size={16} color={semantic.success} />
                   <Text style={s.organizerButtonText}>Scanner</Text>
                 </Pressable>
               </View>
@@ -2745,7 +2748,7 @@ function EventDetailScreenContent() {
                 onPress={() => setShowRatingModal(true)}
                 style={s.rateButton}
               >
-                <Star size={16} color="#FF5BFC" />
+                <Star size={16} color={palette.magenta} />
                 <Text style={s.rateButtonText}>Rate This Event</Text>
               </Pressable>
             ) : (
@@ -2776,7 +2779,7 @@ function EventDetailScreenContent() {
                   >
                     <Text
                       style={{
-                        color: "#FF5BFC",
+                        color: palette.magenta,
                         fontSize: 13,
                         fontWeight: "700",
                       }}
@@ -2818,7 +2821,7 @@ function EventDetailScreenContent() {
                 {canRate && (
                   <Text
                     style={{
-                      color: "#FF5BFC",
+                      color: palette.magenta,
                       fontSize: 13,
                       fontWeight: "600",
                     }}
@@ -2992,12 +2995,12 @@ function EventDetailScreenContent() {
               share/send) lives in the EventActionSheet to keep the chrome
               uncluttered.
             */}
-            <Pressable onPress={handleToggleLike} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel={isLiked ? "Unlike event" : "Like event"} onPress={handleToggleLike} hitSlop={12}>
               <DVNTLiquidGlassIconButton size={40}>
                 <Heart
                   size={18}
-                  color={isLiked ? "#FF5BFC" : "#fff"}
-                  fill={isLiked ? "#FF5BFC" : "transparent"}
+                  color={isLiked ? palette.magenta : semantic.text}
+                  fill={isLiked ? palette.magenta : "transparent"}
                 />
               </DVNTLiquidGlassIconButton>
             </Pressable>
@@ -3008,7 +3011,7 @@ function EventDetailScreenContent() {
               accessibilityLabel="More options"
             >
               <DVNTLiquidGlassIconButton size={40}>
-                <MoreHorizontal size={20} color="#fff" />
+                <MoreHorizontal size={20} color={semantic.text} />
               </DVNTLiquidGlassIconButton>
             </Pressable>
           </View>
@@ -3226,7 +3229,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   headerTitle: {
     // No `flex: 1` — that made the title a left-aligned column that grew into
@@ -3236,7 +3239,7 @@ const s = StyleSheet.create({
     marginHorizontal: 12,
     fontSize: 17,
     fontWeight: "700",
-    color: "#fff",
+    color: semantic.text,
     textAlign: "center",
   },
   headerActions: {
@@ -3278,29 +3281,29 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   chipText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 12,
     fontWeight: "600",
   },
   chipVip: {
-    backgroundColor: "rgba(138,64,207,0.2)",
-    borderColor: "rgba(138,64,207,0.3)",
+    backgroundColor: tokenAlpha(palette.violet, 0.2),
+    borderColor: tokenAlpha(palette.violet, 0.3),
   },
   chipVipText: {
-    color: "#8A40CF",
+    color: palette.violet,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1,
   },
   chipFree: {
-    backgroundColor: "rgba(63,220,255,0.15)",
-    borderColor: "rgba(63,220,255,0.3)",
+    backgroundColor: tokenAlpha(semantic.info, 0.15),
+    borderColor: tokenAlpha(semantic.info, 0.3),
   },
   chipFreeText: {
-    color: "#3FDCFF",
+    color: semantic.info,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1,
@@ -3319,7 +3322,7 @@ const s = StyleSheet.create({
   eventTitle: {
     fontSize: 30,
     fontWeight: "800",
-    color: "#fff",
+    color: semantic.text,
     letterSpacing: -0.5,
     marginBottom: 10,
   },
@@ -3347,7 +3350,7 @@ const s = StyleSheet.create({
     borderColor: "rgba(52,162,223,0.3)",
   },
   hostName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -3369,7 +3372,7 @@ const s = StyleSheet.create({
     gap: 8,
   },
   sectionTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 12,
@@ -3402,7 +3405,7 @@ const s = StyleSheet.create({
     gap: 4,
   },
   ratingText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -3419,12 +3422,12 @@ const s = StyleSheet.create({
     borderColor: "rgba(255, 91, 252, 0.15)",
   },
   rateButtonText: {
-    color: "#FF5BFC",
+    color: palette.magenta,
     fontSize: 14,
     fontWeight: "600",
   },
   reviewCard: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
@@ -3437,7 +3440,7 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   reviewAuthor: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -3449,7 +3452,7 @@ const s = StyleSheet.create({
 
   // Comments
   commentCount: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 14,
   },
   viewAllButton: {
@@ -3472,7 +3475,7 @@ const s = StyleSheet.create({
     borderRadius: 8,
   },
   commentAuthor: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 13,
     fontWeight: "600",
     marginBottom: 2,
@@ -3516,7 +3519,7 @@ const s = StyleSheet.create({
     height: (SCREEN_WIDTH - 40 - 8) / 2,
     borderRadius: 14,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
   },
   imageGridImage: {
     width: (SCREEN_WIDTH - 40 - 8) / 2,
@@ -3526,7 +3529,7 @@ const s = StyleSheet.create({
 
   // Shared
   mutedText: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 14,
   },
 
@@ -3543,7 +3546,7 @@ const s = StyleSheet.create({
     marginBottom: 16,
   },
   errorTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 22,
     fontWeight: "700",
     marginBottom: 8,
@@ -3563,7 +3566,7 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   retryText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -3583,10 +3586,10 @@ const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   organizerButtonText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 13,
     fontWeight: "600",
   },

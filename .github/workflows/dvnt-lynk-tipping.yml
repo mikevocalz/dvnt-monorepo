@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'packages/app/features/sneaky-lynk/payments/**'
-      - 'docs/release/lynk-tipping-risk-and-plan.md'
+      - 'docs/lynk/tipping-risk-and-plan.md'
       - '.github/workflows/dvnt-lynk-tipping.yml'
 permissions:
   contents: read

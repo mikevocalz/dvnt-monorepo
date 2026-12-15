@@ -1,17 +1,29 @@
 /**
  * PLATFORM BEHAVIOR: Web-only, local video preview. A pending browser capture
  * request cannot be aborted, so every obsolete result has all tracks stopped.
+ * The camera is held only while the tab is visible: a hidden tab releases the
+ * stream (the device light goes off) and a visible one asks for it again, if
+ * the member still has the camera turned on.
  * NOT in this hook: microphone testing, room admission, publishing, native
  * capture, or guarantees about real browser permission/device behavior.
- * STOP-THE-LINE CHECKS: synthetic React tests cover StrictMode, toggle/Join/
- * unmount races, interrupted tracks and retries. Keep stop before accepted
- * admission; never acquire a device for audio-only rooms. Physical-device QA
- * remains required before release.
+ * STOP-THE-LINE CHECKS: useCameraPreview.web.test.ts runs this hook against
+ * synthetic media for the hidden/visible lifecycle; scripts/test-lynk-prejoin-dom.cjs
+ * renders the production pre-join screen for StrictMode, toggle/Join/unmount
+ * races, interrupted tracks and retries. Keep stop before accepted admission;
+ * never acquire a device for audio-only rooms. Physical-device QA remains
+ * required before release.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { createCameraPreviewStore, type CameraPreviewState } from "../stores/camera-preview-store";
+
+function subscribeTabVisibility(notify: () => void): () => void {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+const tabIsVisible = (): boolean => document.visibilityState !== "hidden";
+const assumeVisible = (): boolean => true;
 
 export type PreviewState = "off" | "requesting" | "ready" | "error";
 
@@ -38,6 +50,7 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
   const preview = useStore(store, (s) => s.preview);
   const revision = useStore(store, (s) => s.revision);
   const { setPreview, bumpRevision } = store.getState();
+  const visible = useSyncExternalStore(subscribeTabVisibility, tabIsVisible, assumeVisible);
   const ownedDeviceRef = useRef<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
   const readyRef = useRef<() => boolean>(() => false);
@@ -67,6 +80,10 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       const track = owned?.getVideoTracks()[0];
       return !cancelled && !!track && track.readyState === "live" && !track.muted;
     };
+    if (!visible && enabled) {
+      setPreview({ state: "requesting", stream: null, message: null });
+      return cancel;
+    }
     if (!enabled) {
       setPreview({ state: "off", stream: null, message: null });
       return cancel;
@@ -107,7 +124,7 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       }
     });
     return cancel;
-  }, [enabled, deviceId, revision, setPreview]);
+  }, [enabled, deviceId, revision, setPreview, visible]);
 
   return { ...preview, state: preview.state === "ready" && ownedDeviceRef.current !== deviceId ? "requesting" as const : preview.state, stop, retry, isReady };
 }

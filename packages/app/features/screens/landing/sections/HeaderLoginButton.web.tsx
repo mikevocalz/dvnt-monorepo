@@ -12,6 +12,7 @@
 import type { ComponentType } from "react";
 import { useRouter } from "solito/navigation";
 import { clientNav } from "./client-nav";
+import { color } from "@dvnt/app/lib/theme";
 
 export function HeaderLoginButton({ active }: { active?: boolean }) {
   // Client-side nav so the persistent header doesn't reload/jump. See clientNav.
@@ -79,7 +80,7 @@ const inner: React.CSSProperties = {
   background: "#0A0118",
 };
 const label: React.CSSProperties = {
-  color: "#FFFFFF",
+  color: color.text,
   fontFamily: "Republica-Minor",
   fontWeight: 900,
   fontSize: 18,

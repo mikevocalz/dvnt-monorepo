@@ -29,6 +29,7 @@ import { getOptionalEditorialCollections } from './config/editorialCollections'
 import { appMembersEndpoint, appEventsEndpoint, appEventEndpoint, appEventUpdateEndpoint, appStatsEndpoint, appPromoteEndpoint, appSyncEndpoint, appVerifyEndpoint } from './endpoints/appData'
 import { sentryWebhookEndpoint } from './endpoints/sentryWebhook'
 import { getServerSideURL } from './utilities/getURL'
+import { resolvePayloadSecret } from './utilities/secrets'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -157,7 +158,9 @@ export default buildConfig({
   cors: [getServerSideURL(), process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173'].filter(Boolean),
   csrf: [getServerSideURL(), process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173'].filter(Boolean),
 
-  secret: process.env.PAYLOAD_SECRET || '',
+  // An unset or blank secret reaches Payload as '' and its init refuses to
+  // start; see resolvePayloadSecret for why this file does not throw itself.
+  secret: resolvePayloadSecret(process.env.PAYLOAD_SECRET),
   // sharp's exported type drifts from Payload v4's SharpDependency; the runtime
   // shape is correct.
   sharp: sharp as unknown as Parameters<typeof buildConfig>[0]['sharp'],

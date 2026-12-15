@@ -20,6 +20,7 @@ import Animated, {
   interpolate,
   Extrapolation,
 } from "react-native-reanimated";
+import { semantic } from "@dvnt/app/lib/theme";
 // CRASH FIX (iOS 26 + OTA): Reanimated 4 Animated.View is a custom Fabric component
 // backed by the worklets C++ runtime. When expo-updates loads an OTA bundle, the
 // worklets runtime re-initializes concurrently with React's FIRST shadow tree commit,
@@ -308,7 +309,7 @@ const styles = StyleSheet.create({
     padding: 32,
   },
   errorTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 20,
     fontWeight: "bold",
     marginBottom: 12,

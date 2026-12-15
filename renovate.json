@@ -15,10 +15,10 @@
   },
   "packageRules": [
     {
-      "description": "Ecosystem grouping — Expo SDK 57 minor/patch (never majors — those are a manual SDK upgrade via the expo-upgrade skill)",
+      "description": "Ecosystem grouping — Expo SDK 58 minor/patch (never majors — those are a manual SDK upgrade via the expo-upgrade skill)",
       "matchPackageNames": ["expo", "expo-*", "@expo/*"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "expo sdk 57"
+      "groupName": "expo sdk 59"
     },
     {
       "description": "Ecosystem grouping — web/Next stack",
@@ -78,11 +78,14 @@
         "react-native-web",
         "react-native-reanimated",
         "react-native-worklets",
-        "react-native-nitro-modules",
         "lightningcss",
-        "hermes-compiler",
-        "@expo/dom-webview"
+        "hermes-compiler"
       ],
+      "enabled": false
+    },
+    {
+      "description": "HOLD/PIN — react-native-nitro-modules is pinned to the exact 1.0 nightly (1.0.0-nightly.141.gd8c0fd3b1c0d) in the manifests and pnpm.overrides. A nightly is a moving prerelease with no semver contract and every Nitro consumer (mmkv, vision-camera, nitro-image, nitro-fetch, react-native-video) is compiled against it, so each bump is a by-hand change validated with a native iOS + Android build. Retest when 1.0.0 stable ships.",
+      "matchPackageNames": ["react-native-nitro-modules"],
       "enabled": false
     },
     {

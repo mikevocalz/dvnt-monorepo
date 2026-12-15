@@ -16,6 +16,7 @@ import { View, Text, Pressable, StyleSheet } from "react-native";
 import { AlertTriangle, RefreshCw, Home, ArrowLeft } from "lucide-react-native";
 import { AppTrace } from "@dvnt/app/lib/diagnostics/app-trace";
 import { reportIssue } from "@dvnt/app/lib/analytics/report-issue";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface Props {
   children: ReactNode;
@@ -153,7 +154,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <View style={styles.container}>
           <View style={styles.content}>
-            <AlertTriangle size={48} color="#ef4444" />
+            <AlertTriangle size={48} color={semantic.danger} />
             <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.message}>
               {this.props.screenName
@@ -179,7 +180,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {/* Actions */}
             <View style={styles.actions}>
               <Pressable style={styles.button} onPress={this.handleRetry}>
-                <RefreshCw size={20} color="#fff" />
+                <RefreshCw size={20} color={semantic.text} />
                 <Text style={styles.buttonText}>Try Again</Text>
               </Pressable>
 
@@ -188,7 +189,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   style={[styles.button, styles.secondaryButton]}
                   onPress={this.props.onGoBack}
                 >
-                  <ArrowLeft size={20} color="#fff" />
+                  <ArrowLeft size={20} color={semantic.text} />
                   <Text style={styles.buttonText}>Go Back</Text>
                 </Pressable>
               )}
@@ -198,7 +199,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   style={[styles.button, styles.secondaryButton]}
                   onPress={this.props.onGoHome}
                 >
-                  <Home size={20} color="#fff" />
+                  <Home size={20} color={semantic.text} />
                   <Text style={styles.buttonText}>Go Home</Text>
                 </Pressable>
               )}
@@ -256,7 +257,7 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 20,
     fontWeight: "700",
     marginTop: 16,
@@ -275,11 +276,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#1a1a1a",
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#ef4444",
+    borderColor: semantic.danger,
     width: "100%",
   },
   errorText: {
-    color: "#ef4444",
+    color: semantic.danger,
     fontSize: 12,
     fontFamily: "monospace",
   },
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#333",
   },
   buttonText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 14,
     fontWeight: "600",
   },

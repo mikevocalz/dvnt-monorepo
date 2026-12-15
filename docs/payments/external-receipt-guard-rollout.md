@@ -1,9 +1,9 @@
 # Narrow external-payment guard: review candidate, not activated
 
 This branch adds no checkout routing, scheduler or provider-money operation.
-The reviewed source is `docs/payments/drafts/external-receipt-guard.sql`; its identical history-synchronized migration is `apps/mobile/supabase/migrations/20261113142940_external_receipt_guard.sql`. The originally CLI-created artifact was synchronized to the supported connector’s actual applied version on 2026-11-13. Stored history contains one byte-identical 45,609-byte SQL statement, SHA-256 `ac4a30d0f827f675e9803ab1c02f64d29a8875c65492dd7b0f5b01582e6f02db`; no history was rewritten. Schema installation alone does not enable reporting, recording, operator rights or payout execution. No further live
+The reviewed source is `scripts/fixtures/external-receipt-guard/external-receipt-guard.sql`; its identical history-synchronized migration is `apps/mobile/supabase/migrations/20261113142940_external_receipt_guard.sql`. The originally CLI-created artifact was synchronized to the supported connector’s actual applied version on 2026-11-13. Stored history contains one byte-identical 45,609-byte SQL statement, SHA-256 `ac4a30d0f827f675e9803ab1c02f64d29a8875c65492dd7b0f5b01582e6f02db`; no history was rewritten. Schema installation alone does not enable reporting, recording, operator rights or payout execution. No further live
 operation is implied by publication. Never apply it to fill a test
-gap. #290's offline checklist remains a separate planning aid.
+gap. The offline preflight checklist remains a separate planning aid.
 
 ## Two distinct actions
 
@@ -82,9 +82,9 @@ promoter rows paid and recomputing an organizer remainder: historical destinatio
 charges already funded the organizer. Direct trusted-admin/provider-dashboard
 transfers remain outside this database guard and require operational discipline.
 
-Canonical payment tables deliberately match #285/#286. No runtime tables are
+Canonical payment tables deliberately match the payout-recovery branches. No runtime tables are
 stubbed. Standalone recording refuses to operate if a full runtime appears
-without reviewed adoption. The full #286 migration needs a tested transactional
+without reviewed adoption. The full payout-recovery migration needs a tested transactional
 forward-adoption path preserving all existing receipt IDs, reported scope,
 quarantines, scopes, evidence, ACLs and defaults and installing new-runtime
 reservation interlocks BEFORE execution. Do not apply its unconditional CREATE

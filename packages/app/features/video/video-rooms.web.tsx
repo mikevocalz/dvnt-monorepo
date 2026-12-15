@@ -26,8 +26,9 @@ import { create } from "zustand";
 import { Radio, Users, Lock, Plus, X } from "lucide-react";
 import { videoApi } from "@dvnt/app/features/video/api";
 import type { VideoRoom } from "@dvnt/app/features/video/types";
+import { color, semantic } from "@dvnt/app/lib/theme/tokens";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 const ROW_HEIGHT = 92; // 80px card + 12px gap
 
 // ── UI-only Zustand store (no useState — HARD CONVENTION) ─────────────────────
@@ -57,7 +58,7 @@ function RoomCard({ room, onJoin }: { room: VideoRoom; onJoin: () => void }) {
         style={{
           backgroundColor: spicy
             ? "rgba(244,63,94,0.16)"
-            : "rgba(63,220,255,0.14)",
+            : `${semantic.info}24`,
         }}
       >
         <Radio size={24} color={spicy ? "#fb7185" : ACCENT} />
@@ -125,10 +126,10 @@ export function VideoRoomsScreen() {
   const openRoom = (id: string) => router.push(`/video/room/${id}`);
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -138,7 +139,7 @@ export function VideoRoomsScreen() {
           aria-label="Close"
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={color.text} />
         </button>
       </div>
 
@@ -155,7 +156,7 @@ export function VideoRoomsScreen() {
                 className="flex-1 rounded-full px-4 py-2 text-sm font-semibold capitalize transition-colors"
                 style={{
                   backgroundColor: active ? ACCENT : "transparent",
-                  color: active ? "#000" : "rgba(255,255,255,0.6)",
+                  color: active ? "#000" : color.textDim,
                 }}
               >
                 {t === "public" ? "Discover" : "My Rooms"}

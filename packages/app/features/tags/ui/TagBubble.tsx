@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { color } from "@dvnt/app/lib/theme";
 
 interface TagBubbleProps {
   username: string;
@@ -88,20 +89,20 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#FF5BFC",
+    backgroundColor: color.magenta,
     marginBottom: 4,
   },
   bubble: {
     backgroundColor: "rgba(0,0,0,0.72)",
     borderWidth: 1,
-    borderColor: "#FF5BFC",
+    borderColor: color.magenta,
     borderRadius: 18,
     paddingHorizontal: 10,
     paddingVertical: 4,
     maxWidth: 160,
   },
   username: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 12,
     fontWeight: "600",
   },

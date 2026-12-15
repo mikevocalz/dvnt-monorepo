@@ -21,6 +21,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDialogFocus } from "./use-dialog-focus";
+import { semantic } from "@dvnt/app/lib/theme";
 
 // Position the panel off-screen BEFORE the browser paints (a plain useEffect
 // runs after the first paint, so the panel flashes at its resting spot for one
@@ -158,7 +159,7 @@ export function BottomSheet({
               aria-label="Close"
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/8 active:scale-95"
             >
-              <X size={18} color="#fff" />
+              <X size={18} color={semantic.text} />
             </button>
           </div>
         ) : null}

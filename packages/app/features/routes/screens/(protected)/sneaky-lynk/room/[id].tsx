@@ -103,6 +103,7 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { getRoomEntryStatus } from "@dvnt/app/features/sneaky-lynk/room-entry-status";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "@dvnt/app/features/sneaky-lynk/api/room-entry-identity";
+import { isResumableEntry } from "@dvnt/app/features/sneaky-lynk/api/room-entry-resume";
 import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
 import { roomShareCopy } from "@dvnt/app/features/sneaky-lynk/room-sharing";
@@ -275,7 +276,7 @@ function ClosedRoomScreen({
       <View className="w-full py-3 border-b border-border">
         {/* Bar is full-bleed; only its CONTENTS cap to the content column. */}
         <View className="flex-row items-center px-4" style={DETAIL_HEADER_ROW}>
-        <Pressable onPress={onBack} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} hitSlop={12}>
           <ArrowLeft size={24} color="#fff" />
         </Pressable>
         <View className="flex-1 mx-4">
@@ -347,6 +348,7 @@ function PreJoinScreen({
   const anonymousChoice = useStore(preJoin, (s) => s.anonymousChoice);
   const { setAnonymous, setCameraOn, setMicOn, setPermissionBusy, setPermissionError } = preJoin.getState();
   const identityLocked = identity.kind === "active";
+  const resuming = isResumableEntry(identity);
   const anonymous = identity.kind === "active" ? identity.anonymous : anonymousChoice;
   const cameraOn = useStore(preJoin, (s) => s.cameraOn);
   const micOn = useStore(preJoin, (s) => s.micOn);
@@ -391,6 +393,30 @@ function PreJoinScreen({
       if (previewLifetimeRef.current && isCurrent()) setPermissionBusy(false);
     }
   };
+
+  if (!hasVideo) {
+    const previousAlias = identityLocked && identity.anonymous;
+    return (
+      <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: "#06070D", paddingTop: insets.top + 16, paddingHorizontal: 20, gap: 20 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to Lynks" onPress={onBack} hitSlop={12}>
+          <ArrowLeft size={24} color="#fff" />
+        </Pressable>
+        <Text style={{ color: "#fff", fontSize: 28, fontWeight: "700" }}>{roomTitle}</Text>
+        <Text style={{ color: "#D3D5DE", fontSize: 16, lineHeight: 24 }}>
+          {previousAlias
+            ? "Leave your previous anonymous session before joining with your verified profile."
+            : "Join with your verified profile. Your microphone starts muted. Raise your hand to ask the host to speak."}
+        </Text>
+        {!previousAlias ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={resuming ? "Rejoin Lynk" : "Join Lynk"}
+            onPress={() => { if (isCurrent()) onJoin(false, false, false); }}
+            style={{ backgroundColor: "#BF1839", borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "#fff", fontWeight: "700" }}>{resuming ? "Rejoin Lynk" : "Join Lynk"}</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: "#06070D", paddingTop: insets.top }}>
@@ -444,7 +470,7 @@ function PreJoinScreen({
                 <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>{identityLocked ? "Your room identity" : "Hide my profile"}</Text>
                 <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 18 }}>{identity.kind === "active"
                   ? identity.anonymous
-                    ? `Rejoining as ${normalizeSneakyAnonLabel(identity.anonLabel) || "your anonymous label"}. Your existing room identity is kept.`
+                    ? `${resuming ? "Rejoining" : "Joining"} as ${normalizeSneakyAnonLabel(identity.anonLabel) || "your anonymous label"}. Your existing room identity is kept.`
                     : "Your profile remains visible in this room. Your existing room identity is kept."
                   : "Use an anonymous label in the room."}</Text>
               </View>
@@ -457,8 +483,8 @@ function PreJoinScreen({
             <Text style={{ color: "#D3D5DE", fontSize: 13, fontWeight: "600" }}>Be present. Respect privacy.</Text>
             <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 20 }}>Recording is prohibited. Screenshots may notify the room. Capture protection varies by device and cannot prevent someone recording with another device.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={identityLocked ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
-            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{identityLocked ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={resuming ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{resuming ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
           </Pressable>
           <Text style={{ color: "#AEB3C2", fontSize: 12, textAlign: "center", lineHeight: 18 }}>By joining, you agree to DVNT community guidelines.</Text>
         </View>
@@ -623,6 +649,8 @@ function SneakyLynkRoomScreenContent({
     const lookup = currentLookupRef.current;
     if (!isCurrentReview() || joinedKeyRef.current === entryKey || lookup?.status !== "ready" ||
       !lookup.identity || getRoomEntryStatus(lookup.room) !== "prejoin") return;
+    const video = lookup.room?.hasVideo ?? roomHasVideo;
+    if (!video && (anonymous || (lookup.identity.kind === "active" && lookup.identity.anonymous))) return;
     const intent = ++joinIntentRef.current;
     guardVerified("sneaky_lynk", () => {
       if (!isCurrentReview() || joinIntentRef.current !== intent || joinedKeyRef.current === entryKey ||
@@ -630,7 +658,7 @@ function SneakyLynkRoomScreenContent({
       joinedKeyRef.current = entryKey;
       setReviewedJoin({ key: entryKey,
         anonymous: lookup.identity!.kind === "active" ? lookup.identity!.anonymous : anonymous,
-        cameraOn: cameraOn && (lookup.room?.hasVideo ?? roomHasVideo), micOn });
+        cameraOn: video && cameraOn, micOn: video && micOn });
     });
   }, [entryKey, guardVerified, isCurrentReview, roomHasVideo]);
 

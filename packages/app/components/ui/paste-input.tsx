@@ -8,6 +8,7 @@
 
 import { forwardRef } from "react";
 import { TextInput, type TextInputProps } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { TextInputWrapperView, type PasteEventPayload } from "expo-paste-input";
 
 export interface PasteInputProps extends TextInputProps {
@@ -17,7 +18,7 @@ export interface PasteInputProps extends TextInputProps {
   onPasteText?: (text: string) => void;
 }
 
-export const PasteInput = forwardRef<TextInput, PasteInputProps>(
+export const PasteInput = forwardRef<TextInputInstance, PasteInputProps>(
   ({ onPasteImage, onPasteText, style, ...textInputProps }, ref) => {
     const handlePaste = (payload: PasteEventPayload) => {
       switch (payload.type) {

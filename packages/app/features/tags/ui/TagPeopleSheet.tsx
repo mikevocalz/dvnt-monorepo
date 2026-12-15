@@ -26,6 +26,7 @@ import BottomSheet, {
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { postTagsApi } from "@dvnt/app/lib/api/post-tags";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
+import { color } from "@dvnt/app/lib/theme";
 
 // ── Types ───────────────────────────────────────────────────
 export interface TagCandidate {
@@ -184,8 +185,8 @@ export const TagPeopleSheet: React.FC<TagPeopleSheetProps> = React.memo(
       >
         <BottomSheetView style={styles.sheetContent}>
           <View style={styles.header}>
-            <Pressable onPress={onClose} hitSlop={12}>
-              <X size={24} color="#fff" />
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
+              <X size={24} color={color.text} />
             </Pressable>
             <Text style={styles.title}>Tag People</Text>
             <Pressable onPress={onClose} hitSlop={12}>
@@ -207,7 +208,7 @@ export const TagPeopleSheet: React.FC<TagPeopleSheetProps> = React.memo(
               returnKeyType="search"
             />
             {query.length > 0 && (
-              <Pressable onPress={() => handleQueryChange("")} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => handleQueryChange("")} hitSlop={8}>
                 <X size={16} color="#999" />
               </Pressable>
             )}
@@ -261,7 +262,7 @@ export const TagPeopleSheet: React.FC<TagPeopleSheetProps> = React.memo(
                   <Text style={styles.resultUsername}>{user.username}</Text>
                   {selected && (
                     <View style={styles.checkCircle}>
-                      <Check size={14} color="#fff" strokeWidth={3} />
+                      <Check size={14} color={color.text} strokeWidth={3} />
                     </View>
                   )}
                 </Pressable>
@@ -312,10 +313,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.1)",
+    borderBottomColor: color.hairline,
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderRadius: 10,
     marginHorizontal: 16,
     marginTop: 12,
@@ -337,7 +338,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     padding: 0,
   },
@@ -360,7 +361,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chipText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "500",
   },
@@ -380,7 +381,7 @@ const styles = StyleSheet.create({
   },
   resultUsername: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "500",
   },

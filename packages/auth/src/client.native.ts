@@ -1,14 +1,13 @@
 /**
  * Better Auth client — native (Expo). Extracted verbatim from the app's
  * lib/auth-client.ts (PROMPT 0 §3): @better-auth/expo plugin + SecureStore +
- * username + passkey, with origin/basePath derived against the Supabase Edge
+ * username, with origin/basePath derived against the Supabase Edge
  * Function. App-level plumbing (handleSignOut, getAuthToken, query-cache) stays
  * in @dvnt/app and imports this.
  */
 import { createAuthClient } from "better-auth/react";
 import { expoClient } from "@better-auth/expo/client";
 import { usernameClient, magicLinkClient } from "better-auth/client/plugins";
-import { passkeyClient } from "@better-auth/passkey/client";
 import * as SecureStore from "expo-secure-store";
 
 // Auth server URL — Better Auth hosted in Supabase Edge Function (CANONICAL)
@@ -43,7 +42,6 @@ export const authClient = createAuthClient({
       cookiePrefix: "better-auth",
     }),
     usernameClient(),
-    passkeyClient(),
   ],
 });
 

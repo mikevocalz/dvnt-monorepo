@@ -42,8 +42,9 @@ import { purchasesApi } from "@dvnt/app/lib/api/payments";
 import { receiptPdfHtml } from "@dvnt/app/lib/print/thermal-templates";
 import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
 import type { DocumentType } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -165,10 +166,10 @@ export function ReceiptViewerScreen() {
   const isRefunded = activeOrder?.status === "refunded";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Sticky header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -182,7 +183,7 @@ export function ReceiptViewerScreen() {
                 aria-label="Print"
                 className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
               >
-                <Printer size={18} color="#fff" />
+                <Printer size={18} color={semantic.text} />
               </button>
               <button
                 type="button"
@@ -190,7 +191,7 @@ export function ReceiptViewerScreen() {
                 aria-label="Share"
                 className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
               >
-                <Share2 size={18} color="#fff" />
+                <Share2 size={18} color={semantic.text} />
               </button>
             </>
           ) : null}
@@ -200,7 +201,7 @@ export function ReceiptViewerScreen() {
             aria-label="Close"
             className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
           >
-            <X size={18} color="#fff" />
+            <X size={18} color={semantic.text} />
           </button>
         </div>
       </div>
@@ -209,7 +210,7 @@ export function ReceiptViewerScreen() {
         {/* Loading */}
         {documentLoading && !hasOrder ? (
           <div className="flex flex-col items-center justify-center py-24">
-            <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#3FDCFF] animate-spin" />
+            <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-info animate-spin" />
             <p className="mt-4 text-sm text-white/60">
               Loading {docTitle.toLowerCase()}...
             </p>
@@ -403,7 +404,7 @@ export function ReceiptViewerScreen() {
               onClick={handleShare}
               className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/4 py-3 text-sm font-bold text-white active:bg-white/8"
             >
-              <Share2 size={16} color="#fff" />
+              <Share2 size={16} color={semantic.text} />
               Share
             </button>
           </div>

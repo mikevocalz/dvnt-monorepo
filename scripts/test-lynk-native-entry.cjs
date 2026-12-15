@@ -49,6 +49,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
       import {getRoomEntryStatus} from './packages/app/features/sneaky-lynk/room-entry-status';
       import {normalizeLynkRoomId} from './packages/app/features/sneaky-lynk/room-links';
       import {authenticatedLynkAccount} from './packages/app/features/sneaky-lynk/room-entry-auth';
+      import {isResumableEntry} from './packages/app/features/sneaky-lynk/api/room-entry-resume';
       const f=globalThis.__nativeEntry;
       const useAuthStore=selector=>useSyncExternalStore(useAuthStore.subscribe,()=>selector(f.state),()=>selector(f.state));
       useAuthStore.getState=()=>f.state;useAuthStore.subscribe=listener=>{f.subscribers.add(listener);return()=>f.subscribers.delete(listener)};
@@ -132,19 +133,45 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
     await nextRoom('room-reused'); noServer();
     assert.match(node.textContent, /Join muted/); assert.match(node.textContent, /Camera off/);
     assert.equal(button('Hide my profile with an anonymous label').checked, false);
-    f.identity = { kind: 'active', anonymous: false, anonLabel: null };
+    // An accepted co-host (like a creator) has an active row before ever
+    // connecting: the identity is locked, but it is not a return.
+    f.identity = { kind: 'active', anonymous: false, anonLabel: null, resumable: false };
     await nextRoom('accepted-cohost');
     assert.equal(button('Hide my profile with an anonymous label'), null);
     assert.match(node.textContent, /profile remains visible/);
+    assert.equal(button('Rejoin Lynk'), null, 'a member who never connected is not told they are returning');
+    assert.doesNotMatch(node.textContent, /Rejoin/);
+    await click(button('Join Lynk')); assert.equal(f.server.anonymous, false); assert.equal(f.server.initialCameraOn, false);
+    f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17', resumable: false };
+    await nextRoom('anonymous-first-entry');
+    assert.equal(button('Hide my profile with an anonymous label'), null); assert.match(node.textContent, /Joining as Anon 17/);
+    assert.equal(button('Rejoin Lynk'), null); assert.doesNotMatch(node.textContent, /Rejoin/);
+    await click(button('Join Lynk anonymously')); assert.equal(f.server.anonymous, true);
+    f.identity = { kind: 'active', anonymous: false, anonLabel: null, resumable: true };
+    await nextRoom('named-reconnect');
+    assert.equal(button('Hide my profile with an anonymous label'), null);
+    assert.match(node.textContent, /profile remains visible/);
+    assert.equal(button('Join Lynk'), null, 'a returning member is offered Rejoin only');
     await click(button('Rejoin Lynk')); assert.equal(f.server.anonymous, false); assert.equal(f.server.initialCameraOn, false);
-    f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17' };
+    f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17', resumable: true };
     await nextRoom('anonymous-reconnect');
     assert.equal(button('Hide my profile with an anonymous label'), null); assert.match(node.textContent, /Rejoining as Anon 17/);
+    assert.equal(button('Join Lynk anonymously'), null);
     await click(button('Rejoin Lynk')); assert.equal(f.server.anonymous, true);
 
     f.identity = { kind: 'choice' }; f.hasVideo = false;
     await nextRoom('audio-only'); assert.equal(button('Turn camera on'), null);
-    await click(button('Join Lynk')); assert.equal(f.server.initialCameraOn, false); f.hasVideo = true;
+    assert.equal(button('Hide my profile with an anonymous label'), null);
+    assert.doesNotMatch(node.textContent, /Camera off|Only you can see/);
+    await click(button('Join Lynk'));
+    assert.equal(f.server.initialCameraOn, false);
+    assert.equal(f.server.initialMicOn, false);
+    assert.equal(f.server.anonymous, false);
+    f.identity = { kind: 'active', anonymous: true, anonLabel: 'Anon 17', resumable: true };
+    await nextRoom('audio-private'); noServer();
+    assert.equal(button('Rejoin Lynk'), null);
+    assert.equal(button('Join Lynk'), null);
+    f.identity = { kind: 'choice' }; f.hasVideo = true;
     f.deferVerification = true;
     await nextRoom('verification-old'); await click(button('Join Lynk')); noServer();
     const oldVerification = f.pendingVerification.at(-1);

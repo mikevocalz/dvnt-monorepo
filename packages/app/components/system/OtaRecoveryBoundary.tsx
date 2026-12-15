@@ -29,6 +29,7 @@ import {
 } from "react-native";
 import { didCrashOnPendingUpdate, getPendingUpdateIdAtBoot } from "@dvnt/app/lib/ota/updateSafety";
 import { getBootDiagnostics } from "@dvnt/app/lib/boot-guard";
+import { semantic } from "@dvnt/app/lib/theme";
 
 // ── Safe wrappers — this file cannot import anything that might itself throw ──
 
@@ -210,7 +211,7 @@ const styles = StyleSheet.create({
   brand: {
     fontSize: 28,
     fontWeight: "900",
-    color: "#ffffff",
+    color: semantic.text,
     letterSpacing: 6,
     marginBottom: 32,
     fontFamily: Platform.OS === "ios" ? "System" : undefined,
@@ -232,7 +233,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#ffffff",
+    color: semantic.text,
     textAlign: "center",
     marginBottom: 12,
   },
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryButtonText: {
-    color: "#ffffff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "700",
   },

@@ -4,7 +4,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/check-dvnt-prod-release-evidence.cjs'
-      - 'docs/release/dvnt-prod-release-*'
+      - 'docs/release/dvnt-prod-release-monitoring.md'
+      - 'scripts/fixtures/release-evidence/dvnt-prod-release-gate.example.json'
       - '.github/workflows/dvnt-production-evidence.yml'
 permissions:
   contents: read

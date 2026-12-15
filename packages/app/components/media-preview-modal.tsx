@@ -21,6 +21,7 @@ import BottomSheet, {
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface MediaPreviewModalProps {
   visible: boolean;
@@ -143,12 +144,14 @@ export function MediaPreviewModal({
     >
       <BottomSheetView style={styles.container}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close preview"
           style={[styles.closeButton, { top: 8 }]}
           onPress={onClose}
           hitSlop={16}
         >
           <View style={styles.closeIconContainer}>
-            <X size={24} color="#fff" />
+            <X size={24} color={semantic.text} />
           </View>
         </Pressable>
 

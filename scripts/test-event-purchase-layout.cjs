@@ -17,6 +17,7 @@
  * This is a screen-level fixture, not the Next app shell or payment-provider E2E.
  */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -124,7 +125,7 @@ async function buildFixture() {
     tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},nodePaths,
     resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'],
     define:{'process.env.NODE_ENV':'"test"','__DEV__':'false','global':'globalThis'},loader:{'.css':'empty'},
-    plugins:[{name:'event-service-boundaries',setup(build){
+    plugins: [tron.esbuildPlugin({ platform: 'web', reactNative: 'next' }), {name:'event-service-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         const absolute=args.path.startsWith('.')?path.resolve(args.resolveDir,args.path):args.path;
         const key=boundaries.has(args.path)?args.path:boundaries.has(absolute)?absolute:null;

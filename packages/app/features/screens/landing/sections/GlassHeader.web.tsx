@@ -24,6 +24,7 @@ import Logo from "@dvnt/app/components/logo";
 import { GlassSurface } from "../components/GlassSurface";
 import { HeaderLoginButton } from "./HeaderLoginButton";
 import { HeaderDrawer } from "./HeaderDrawer";
+import { HEADER_DRAWER_ID } from "./header-drawer-id";
 import { clientNav } from "./client-nav";
 import { EASE_SETTLE_CSS, HEADER, LANDING_COLORS } from "../theme";
 import { createGlassHeaderStore, type GlassHeaderState } from "../stores/glass-header-store";
@@ -133,6 +134,12 @@ export function GlassHeader({
   const menuOpen = useStore(store, (s) => s.menuOpen);
   const setMenuOpen = useStore(store, (s) => s.setMenuOpen);
 
+  // The burger disappears at desktop width; a drawer left open behind it would
+  // keep the page scroll-locked with no visible way to close it.
+  useEffect(() => {
+    if (!isMobile) setMenuOpen(false);
+  }, [isMobile]);
+
   return (
     <Header style={styles.fixed}>
       <View
@@ -183,6 +190,8 @@ export function GlassHeader({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open menu"
+                  aria-expanded={menuOpen}
+                  aria-controls={HEADER_DRAWER_ID}
                   onPress={() => setMenuOpen(true)}
                   style={styles.burger}
                 >

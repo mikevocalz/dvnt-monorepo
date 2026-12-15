@@ -99,7 +99,7 @@ issuance surfaces those as recovery rather than inventing a reservation or
 refunding automatically. Conservative actual-ticket floors protect this new
 issuance rail from stale counters, but do not provide comprehensive inventory
 reconciliation or prove global oversell safety. The old free guest rail remains
-separate; its independently reviewed source-only fix is PR #161.
+separate; its independently reviewed source-only fix is a separate change.
 
 The dedicated `verify-paid-ticket-issuance.mjs` harness applies the actual source
 migration to a disposable PostgreSQL cluster and uses independent connections with

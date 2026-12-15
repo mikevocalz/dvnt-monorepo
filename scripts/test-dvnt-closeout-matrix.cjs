@@ -32,7 +32,7 @@ test('all 65 original IDs have exactly one disposition and no duplicate owner',(
 });
 
 test('workstream source maps each unresolved requirement without marking it done',()=>{
-  const doc=readFileSync(resolve(__dirname,'../docs/release/dvnt-65-closeout-2026-10-15.md'),'utf8');
+  const doc=readFileSync(resolve(__dirname,'fixtures/dvnt-closeout/dvnt-65-closeout-2026-10-15.md'),'utf8');
   for(const [group,ids] of Object.entries(groups)){
     for(const id of ids.split(' ')){
       assert.ok(doc.includes(id),`Missing ${group} requirement ${id}`);

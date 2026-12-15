@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {validate,CASES}=require('./check-private-follow-compatibility.cjs');
-const example=require('../docs/release/private-follow-compatibility.example.json');
+const example=require('./fixtures/release-evidence/private-follow-compatibility.example.json');
 function fixture(){
  const source='a'.repeat(40),url='https://evidence.invalid/synthetic-test-only';
  return {schemaVersion:1,scope:'recorded-devices-only',activationPerformed:false,status:'ready-for-review',candidateSourceCommit:source,

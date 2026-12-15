@@ -26,6 +26,7 @@ import {
   StoryFooter,
 } from "./story-overlays";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { color } from "@dvnt/app/lib/theme";
 
 interface StoryViewerWrapperProps {
   /** If provided, open viewer directly to this story ID on mount */
@@ -99,10 +100,10 @@ export function StoryViewerWrapper({
       avatarTextStyle={avatarTextStyles.text}
       avatarImageStyle={avatarImageStyles.image}
       avatarWrapperStyle={avatarWrapperStyles.wrapper}
-      unPressedBorderColor="#8A40CF"
+      unPressedBorderColor={color.violet}
       pressedBorderColor="#333"
       unPressedAvatarTextColor="rgba(255,255,255,0.7)"
-      pressedAvatarTextColor="rgba(255,255,255,0.4)"
+      pressedAvatarTextColor={color.textFaint}
       // ── Fullscreen media override (CRITICAL) ───────────────
       // Force true fullscreen: width 100%, height 100%, cover, no letterbox
       storyContainerStyle={fullscreenStyles.container}
@@ -153,7 +154,7 @@ const progressStyles = StyleSheet.create({
   },
   loaded: {
     height: 2.5,
-    backgroundColor: "#fff",
+    backgroundColor: color.text,
     borderRadius: 2,
   },
   unloaded: {

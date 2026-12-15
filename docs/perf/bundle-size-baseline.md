@@ -1,4 +1,4 @@
-# Bundle size — A0 verification + B0 classification
+# Bundle size baseline and budget classification
 
 Baseline taken 2026-08-14 on `master` @ `35c357d`. Every figure below is measured
 from build artifacts in this repo; every flag is cited to installed source.
@@ -18,7 +18,7 @@ from build artifacts in this repo; every flag is cited to installed source.
 
 ---
 
-## WS-A / A0 — Metro tree shaking is off, and why
+## Metro tree shaking is off, and why
 
 Both gates default to `false` and neither is set anywhere in this repo (checked
 `apps/mobile/.env*`, `apps/mobile/eas.json`, `apps/mobile/metro.config.js`,
@@ -38,7 +38,7 @@ Ground truth #1 and #2 in the prompt are both confirmed against installed source
 
 ---
 
-## WS-B / B0 — classification
+## Classification
 
 ### Measurement 1 — function tracing (`vercel build` → Build Output API)
 

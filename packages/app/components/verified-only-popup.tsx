@@ -9,6 +9,7 @@ import {
 import { useVerifiedAdmission } from "@dvnt/app/lib/hooks/use-verified-admission";
 import { useVerifiedOnlyRefusalObserver } from "@dvnt/app/lib/hooks/use-verified-only-refusal-observer";
 import { useBeginVerification } from "@dvnt/app/lib/hooks/use-begin-verification";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const ACCENT = "#FF5BFC";
 const INK = "#0a0408";
@@ -51,11 +52,11 @@ export function VerifiedOnlyPopup() {
         <View style={{ gap: 10 }}>
           <Text
             accessibilityRole="header"
-            style={{ color: "#fff", fontSize: 34, fontWeight: "900", letterSpacing: -0.5 }}
+            style={{ color: semantic.text, fontSize: 34, fontWeight: "900", letterSpacing: -0.5 }}
           >
             {COPY.title}
           </Text>
-          <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: 23 }}>
+          <Text style={{ color: semantic.text, fontSize: 17, fontWeight: "700", lineHeight: 23 }}>
             {COPY.lines[0]}
           </Text>
           <Text style={{ color: MUTED, fontSize: 15, lineHeight: 22 }}>{COPY.lines[1]}</Text>

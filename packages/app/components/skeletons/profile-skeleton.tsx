@@ -4,6 +4,7 @@ import {
   SkeletonCircle,
   SkeletonText,
 } from "@dvnt/app/components/ui/skeleton";
+import { color } from "@dvnt/app/lib/theme";
 
 const { width } = Dimensions.get("window");
 const columnWidth = (width - 8) / 3;
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.1)",
+    borderBottomColor: color.hairline,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
   tabs: {
     flexDirection: "row",
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.1)",
+    borderTopColor: color.hairline,
   },
   tab: {
     flex: 1,

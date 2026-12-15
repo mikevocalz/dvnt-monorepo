@@ -8,6 +8,7 @@ import {
   useCloseFriendsList,
   useToggleCloseFriend,
 } from "@dvnt/app/lib/hooks/use-close-friends";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Close Friends settings — web (Phase 1 port of native
@@ -21,7 +22,7 @@ import {
  * (rounded-xl), never circles. Accent matches native close-friends red #FC253A.
  */
 
-const CF_ACCENT = "#FC253A";
+const CF_ACCENT = color.signal;
 const ROW_HEIGHT = 72; // avatar (48) + py-3 (12*2) padding
 
 export function CloseFriendsScreen() {
@@ -43,10 +44,10 @@ export function CloseFriendsScreen() {
   });
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -56,7 +57,7 @@ export function CloseFriendsScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -81,7 +82,7 @@ export function CloseFriendsScreen() {
           className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold text-white active:scale-[0.99]"
           style={{ backgroundColor: CF_ACCENT }}
         >
-          <UserPlus size={18} color="#fff" />
+          <UserPlus size={18} color={semantic.text} />
           Manage Close Friends
         </button>
 

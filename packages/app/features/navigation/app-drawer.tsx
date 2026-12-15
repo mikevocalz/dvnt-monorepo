@@ -50,7 +50,7 @@ import { getHostDashboard } from "@dvnt/app/lib/api/privileged";
 import { color, radius, space } from "@dvnt/app/lib/theme";
 import {
   buildDrawerSections,
-  isDrawerRowActive,
+  selectedDrawerRowId,
   type DrawerRow,
 } from "./drawer-destinations";
 import { drawerTheme } from "./drawer-theme";
@@ -217,6 +217,14 @@ export function AppDrawerContent() {
   const sections = useMemo(
     () => buildDrawerSections({ canHost }, counts),
     [canHost, counts],
+  );
+  const selectedRowId = useMemo(
+    () =>
+      selectedDrawerRowId(
+        pathname,
+        sections.flatMap((section) => section.rows),
+      ),
+    [pathname, sections],
   );
 
   // Close first, then navigate. Two surfaces animating at once is how a drawer
@@ -433,7 +441,7 @@ export function AppDrawerContent() {
               <DrawerRowView
                 key={row.id}
                 row={row}
-                active={isDrawerRowActive(pathname, row.href)}
+                active={row.id === selectedRowId}
                 onPress={handleRow}
               />
             ))}

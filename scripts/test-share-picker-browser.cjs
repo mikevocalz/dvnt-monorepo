@@ -2,6 +2,7 @@
 // Real web picker, Drawer, avatar and send store. Auth and network are offline.
 // --build-only never loads or launches Playwright; Chromium runs in CI only.
 const assert = require("node:assert/strict");
+const tron = require("./lib/tron-harness.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -89,7 +90,7 @@ async function buildFixture(dir) {
   });
   const tw = path.dirname(resolve("tailwindcss/package.json"));
   const input =
-    `@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;` +
+    `@import "${tw}/theme.css" layer(theme);@import "${tw}/preflight.css" layer(base);@import "${tw}/utilities.css" important;${tron.tokensCssImport()}` +
     [
       "packages/app/components/share-to-inbox-sheet.web.tsx",
       "packages/ui/src/form/Drawer.web.tsx",

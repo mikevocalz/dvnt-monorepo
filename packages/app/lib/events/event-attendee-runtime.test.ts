@@ -12,6 +12,9 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
+const tron = require("../../../../scripts/lib/tron-harness.cjs");
+// Theme tokens and Tron components load for real; only data and platform boundaries are stubbed.
+const shipped = tron.createLoader({ platform: "web" });
 function moduleAt(relative: string, overrides: Record<string, any> = {}) {
   const source = readFileSync(new URL(relative, import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, { fileName: relative, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
@@ -20,6 +23,7 @@ function moduleAt(relative: string, overrides: Record<string, any> = {}) {
     if (id.endsWith("event-attendee-visibility")) return policy;
     if (id.endsWith("attendee-page")) return pages;
     if (id.endsWith("event-type")) return types;
+    if (shipped.handles(id)) return shipped.require(id);
     return require(id);
   }, console, setTimeout, clearTimeout };
   vm.runInNewContext(compiled.outputText, context);

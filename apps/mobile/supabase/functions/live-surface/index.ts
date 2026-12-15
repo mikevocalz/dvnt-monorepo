@@ -440,7 +440,7 @@ Deno.serve(async (req: Request) => {
       .from("kv_cache")
       .select("value, updated_at")
       .eq("key", cacheKey)
-      .single();
+      .maybeSingle();
 
     if (cached) {
       const age = Date.now() - new Date(cached.updated_at).getTime();
@@ -491,7 +491,7 @@ Deno.serve(async (req: Request) => {
     try {
       const { error } = await supabase.from("kv_cache").upsert({
         key: cacheKey,
-        value: JSON.stringify(payload),
+        value: { tile1, tile2, tile3 },
         updated_at: new Date().toISOString(),
       }, { onConflict: "key" });
       if (error) console.warn("[live-surface] Cache write failed:", error.message);

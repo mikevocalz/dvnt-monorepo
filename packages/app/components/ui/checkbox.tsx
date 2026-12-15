@@ -1,28 +1,43 @@
-import * as React from "react";
-import { Pressable, View } from "react-native";
-import { Check } from "lucide-react-native";
-import { cn } from "@dvnt/app/lib/cn";
+import { Checkbox as UiCheckbox } from "@dvnt/ui";
 
+import { semantic } from "@dvnt/app/lib/theme/tokens";
+
+/**
+ * `@dvnt/ui`'s Checkbox with DVNT's primary colour.
+ *
+ * PLATFORM BEHAVIOR: iOS and Android only (web resolves ./checkbox.web.tsx).
+ * On iOS the control is a SwiftUI Toggle and looks like a switch; see
+ * packages/ui/src/Checkbox.tsx.
+ *
+ * NOT honoured: `borderColor`. It tinted the unchecked box's border; the OS
+ * controls take one colour, used for the checked state. The prop is still
+ * accepted so call sites compile.
+ */
 export function Checkbox({
   checked,
   onCheckedChange,
-  borderColor,
+  borderColor: _borderColor,
+  label,
+  accessibilityLabel,
+  disabled,
 }: {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   borderColor?: string;
+  /** Visible label next to the box; also the accessible name. */
+  label?: string;
+  /** Accessible name when there is no visible label. */
+  accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   return (
-    <Pressable onPress={() => onCheckedChange(!checked)} className="p-1">
-      <View
-        className={cn(
-          "h-5 w-5 rounded border items-center justify-center",
-          checked ? "bg-primary border-primary" : "border-border bg-card",
-        )}
-        style={borderColor && !checked ? { borderColor } : undefined}
-      >
-        {checked ? <Check size={14} color="white" /> : null}
-      </View>
-    </Pressable>
+    <UiCheckbox
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      label={label}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      color={semantic.primary}
+    />
   );
 }

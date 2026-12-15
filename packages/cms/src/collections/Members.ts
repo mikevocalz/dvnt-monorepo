@@ -3,8 +3,9 @@
 // moderation `status` enum the dashboard acts on. Status changes fan out
 // through the `onStatusChange` hook (ban_list + moderation_actions + session
 // revocation). Reports drive `openReportsAgainst` via `onReportChange`.
-import type { CollectionConfig } from 'payload'
-import { canModerate, isAdminPlus, fieldAdminPlus } from '../access/roles'
+import { Forbidden, type CollectionConfig } from 'payload'
+import { canModerate, isAdminPlus, fieldAdminPlus, fieldSuperAdmin } from '../access/roles'
+import { superAdminRoleChangeRefused } from '../access/policy'
 import { onStatusChange } from './hooks/moderation'
 import { onMemberRoleChange, onMemberProfileChange, onMemberAvatarChange } from './hooks/role'
 
@@ -38,11 +39,25 @@ export const Members: CollectionConfig = {
     listSearchableFields: ['username', 'email'],
   },
   hooks: {
+    beforeChange: [
+      ({ data, originalDoc, req }) => {
+        // The role write-back turns this value into public.users.role and a
+        // console seat, so the top role cannot be handed out or removed by the
+        // Admin tier that field access lets edit lower roles. A hook, because
+        // field access is skipped by any caller that overrides access.
+        if (superAdminRoleChangeRefused({ user: req.user, payloadAPI: req.payloadAPI }, data?.role, originalDoc?.role)) {
+          throw new Forbidden(req.t)
+        }
+        return data
+      },
+    ],
     afterChange: [onStatusChange, onMemberRoleChange, onMemberProfileChange, onMemberAvatarChange],
   },
   fields: [
     { name: 'username', type: 'text', index: true, required: true },
-    { name: 'email', type: 'email', index: true },
+    // The role hook provisions the console seat for THIS address, so a
+    // moderator who could edit it could mint a seat for any email.
+    { name: 'email', type: 'email', index: true, access: { update: fieldSuperAdmin } },
     // App role. Editing this writes back to public.users.role (onMemberRoleChange)
     // and — for Moderator/Admin/Super-Admin — grants CMS access via the
     // Better-Auth SSO strategy. Only Admin+ may change a role (a moderator can't
@@ -82,7 +97,9 @@ export const Members: CollectionConfig = {
       admin: { description: 'Drag/drop a new image to set as this user’s profile picture.' },
     },
     // Link back to the app's auth/profiles row so a ban can revoke app sessions.
-    { name: 'appUserId', type: 'text', index: true, admin: { description: 'Supabase/Better Auth user id' } },
+    // Also the public.users row every write-back targets; repointing it would
+    // aim a role or profile change at another account.
+    { name: 'appUserId', type: 'text', index: true, access: { update: fieldSuperAdmin }, admin: { description: 'Supabase/Better Auth user id' } },
     {
       name: 'status',
       type: 'select',

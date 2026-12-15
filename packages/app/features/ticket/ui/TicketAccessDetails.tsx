@@ -7,6 +7,7 @@ import React, { memo } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Clock, Shirt, ShieldCheck, Sparkles, Hash } from "lucide-react-native";
 import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";
+import { color } from "@dvnt/app/lib/theme";
 
 interface TicketAccessDetailsProps {
   ticket: Ticket;
@@ -138,7 +139,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   card: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.06)",
@@ -162,14 +163,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowLabel: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   rowValue: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "600",
   },

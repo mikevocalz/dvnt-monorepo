@@ -62,6 +62,7 @@ export const screenPrefetch = {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   },
 
@@ -78,6 +79,7 @@ export const screenPrefetch = {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   },
 

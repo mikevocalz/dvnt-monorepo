@@ -8,6 +8,7 @@
  * is optional and separate; guest purchases send no profile-provisioning fields.
  * State lives in useGuestCheckoutStore (Zustand, no useState).
  */
+import { semantic } from "@dvnt/app/lib/theme";
 import { checkFullName, parseWebGuestTicketContact } from "@dvnt/app/lib/checkout/profile-fields";
 import { useEffect, useId, useRef } from "react";
 import { isGuestBirthdayFieldError, parseGuestBirthday } from "@dvnt/app/lib/checkout/guest-birthday";
@@ -186,7 +187,7 @@ export function GuestCheckoutSheet() {
     <BottomSheet open={s.open} onClose={s.close} title={s.done ? "" : "Checkout"}>
       {s.done ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <CheckCircle2 size={48} color="#3FDCFF" />
+          <CheckCircle2 size={48} color={semantic.info} />
           <h2 className="text-xl font-extrabold">You&apos;re in!</h2>
           <p className="max-w-[300px] text-sm text-white/70">
             {s.resultCount > 1 ? `${s.resultCount} tickets are` : "Your ticket is"} on the way
@@ -242,7 +243,7 @@ export function GuestCheckoutSheet() {
             value={s.email}
             onChange={(e) => s.patch({ email: e.target.value, error: null })}
             placeholder="you@email.com"
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
           />
           <span className="text-[11px] text-white/40">Your ticket arrives here.</span>
         </label>
@@ -256,7 +257,7 @@ export function GuestCheckoutSheet() {
             maxLength={120}
             value={s.name}
             onChange={(e) => s.patch({ name: e.target.value, error: null })}
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
           />
         </label>
 
@@ -264,7 +265,7 @@ export function GuestCheckoutSheet() {
           <span className="text-xs font-medium uppercase tracking-wide text-white/45">Ticket username</span>
           <input type="text" required disabled={s.loading} autoCapitalize="none" spellCheck={false}
             maxLength={31} value={s.username} onChange={(e) => s.patch({ username: e.target.value, error: null })}
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white outline-none focus:border-[#3FDCFF]" />
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white outline-none focus:border-info" />
           <span className="text-[11px] text-white/40">A label for ticket lookup. It does not create an account.</span>
         </label>
 
@@ -281,7 +282,7 @@ export function GuestCheckoutSheet() {
             value={s.phone}
             onChange={(e) => s.patch({ phone: e.target.value, error: null })}
             placeholder="+1 212 555 0123"
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
           />
           <span className="text-[11px] text-white/40">Used for ticket lookup at the door. No account needed.</span>
         </label>
@@ -295,7 +296,7 @@ export function GuestCheckoutSheet() {
               aria-label="Fewer"
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40"
             >
-              <Minus size={16} color="#fff" />
+              <Minus size={16} color={semantic.text} />
             </button>
             <span className="w-6 text-center font-semibold">{s.quantity}</span>
             <button
@@ -304,7 +305,7 @@ export function GuestCheckoutSheet() {
               aria-label="More"
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40"
             >
-              <Plus size={16} color="#fff" />
+              <Plus size={16} color={semantic.text} />
             </button>
           </div>
         </div>
@@ -322,7 +323,7 @@ export function GuestCheckoutSheet() {
                   value={s.attendeeNames[i] ?? ""}
                   onChange={(e) => s.setAttendeeName(i, e.target.value)}
                   placeholder={`Ticket ${i + 1}${namesRequired ? "" : " (optional)"}`}
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#3FDCFF]"
+                  className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-info"
                 />
               ))}
             </div>
@@ -342,14 +343,14 @@ export function GuestCheckoutSheet() {
           </p>
         ) : null}
 
-        {s.error ? <p role="alert" className="text-sm text-[#FC253A]">{s.error}</p> : null}
+        {s.error ? <p role="alert" className="text-sm text-signal">{s.error}</p> : null}
 
         <button
           onClick={checkout}
           disabled={s.loading || !ready}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#3FDCFF] to-[#8A40CF] font-bold text-white disabled:opacity-50"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-info to-violet font-bold text-white disabled:opacity-50"
         >
-          <Lock size={16} color="#fff" />
+          <Lock size={16} color={semantic.text} />
           {s.loading
             ? "Starting…"
             : isFree

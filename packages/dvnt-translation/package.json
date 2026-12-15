@@ -4,8 +4,12 @@
   "description": "On-device translation — Apple Translation (iOS 18.0+) and ML Kit (Android)",
   "main": "src/index.ts",
   "expoModule": true,
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
   "peerDependencies": {
-    "expo": "*",
+    "expo": "^59.0.0",
     "react": "*",
     "react-native": "*"
   }

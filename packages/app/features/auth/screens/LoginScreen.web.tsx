@@ -4,7 +4,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useForm } from '@tanstack/react-form';
 import { useRouter } from 'solito/navigation';
 import Hls from 'hls.js';
-import { toast } from 'sonner';
+import { toast } from '@dvnt/app/lib/toast';
 import { HERO_VIDEO_PLAYLIST, LANDING_COLORS } from '../../screens/landing/theme';
 import { Button } from '../../../components/ui/button';
 import { FormInput } from '../../../components/form';
@@ -17,6 +17,7 @@ import { isStaffReturnTo, loginPathWithReturn, readReturnToFromUrl, welcomePathW
 import { AUTH_PRIMARY_COLOR as P } from './AuthScreens.shared';
 import { captureAuthContinuation } from '../../../lib/auth/continuation-guard';
 import { getSessionLifecycle } from '../../../lib/auth/session-lifecycle';
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Web login — mirrors the native sign-in screen (app/(auth)/login.tsx): the same
@@ -330,7 +331,7 @@ const styles = StyleSheet.create({
     ...(({ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' } as any) as object),
   },
   header: { alignItems: 'center', marginVertical: 24 },
-  title: { color: '#fff', fontSize: 30, lineHeight: 36, fontWeight: '800' },
+  title: { color: semantic.text, fontSize: 30, lineHeight: 36, fontWeight: '800' },
   subtitle: { color: 'rgba(255,255,255,0.7)', fontSize: 15, marginTop: 12 },
   fields: { gap: 16 },
   forgotRow: { alignItems: 'flex-end' },

@@ -3,11 +3,13 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   useWindowDimensions,
   Linking,
   Modal,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { Image } from "expo-image";
 import { DVNTAnimatedVideoView } from "@dvnt/app/components/media/DVNTAnimatedVideoView";
@@ -72,6 +74,15 @@ import {
 import { useResponsiveGrid } from "@dvnt/app/lib/hooks/use-responsive-grid";
 import { TierBadge } from "@dvnt/app/components/membership/TierBadge";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
+import { color, semantic } from "@dvnt/app/lib/theme";
+
+// Tron's native Spinner pins itself to the start of its parent; these are the
+// layout defaults of the ActivityIndicator it replaces.
+const SPINNER_AS_INDICATOR = {
+  alignSelf: "auto",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 // mapPostToGridTile is now replaced by safeGridTiles from safe-profile-mappers.ts
 
@@ -163,6 +174,7 @@ function ProfileScreenContent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
     queryClient.prefetchInfiniteQuery({
       queryKey: ["users", "following", userId],
@@ -174,6 +186,7 @@ function ProfileScreenContent() {
         };
       },
       initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
     });
   }, [userId, queryClient]);
 
@@ -643,6 +656,8 @@ function ProfileScreenContent() {
               <View className="relative">
                 {avatarUri && !avatarError ? (
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="View profile photo"
                     onPress={() => setIsAvatarViewerOpen(true)}
                     hitSlop={10}
                   >
@@ -688,7 +703,7 @@ function ProfileScreenContent() {
                     >
                       <Text
                         style={{
-                          color: "#fff",
+                          color: color.text,
                           fontSize: 32,
                           fontWeight: "800",
                         }}
@@ -702,10 +717,12 @@ function ProfileScreenContent() {
                 )}
                 {isUpdatingAvatar ? (
                   <View className="absolute inset-0 items-center justify-center rounded-[20px] bg-black/50">
-                    <ActivityIndicator size="small" color="#fff" />
+                    <Spinner size={smallSpinnerSize(Platform.OS)} color={color.text} label="Updating profile photo" style={SPINNER_AS_INDICATOR} />
                   </View>
                 ) : (
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Change profile photo"
                     onPress={handleAvatarPress}
                     hitSlop={12}
                     className="absolute -bottom-1 left-1/2 h-7 w-7 items-center justify-center rounded-[8px] bg-primary border-2"
@@ -714,7 +731,7 @@ function ProfileScreenContent() {
                       transform: [{ translateX: -14 }],
                     }}
                   >
-                    <Camera size={14} color="#fff" />
+                    <Camera size={14} color={color.text} />
                   </Pressable>
                 )}
               </View>
@@ -746,6 +763,7 @@ function ProfileScreenContent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/followers?userId=${user.id}&username=${displayUsername}`,
@@ -778,6 +796,7 @@ function ProfileScreenContent() {
                           };
                         },
                         initialPageParam: 1,
+                        getNextPageParam: (lastPage) => lastPage.nextPage,
                       });
                       router.push(
                         `/(protected)/profile/following?userId=${user.id}&username=${displayUsername}`,
@@ -1053,7 +1072,7 @@ function ProfileScreenContent() {
                       justifyContent: "center",
                     }}
                   >
-                    <LayoutDashboard size={20} color="#C084FC" />
+                    <LayoutDashboard size={20} color={semantic.accent} />
                   </View>
                   <View className="flex-1">
                     <Text
@@ -1176,7 +1195,7 @@ function ProfileScreenContent() {
                             {event.isHost && publicationBadge(event) ? (
                               <Text
                                 className="text-xs font-semibold mt-0.5"
-                                style={{ color: "#C084FC" }}
+                                style={{ color: semantic.accent }}
                                 numberOfLines={1}
                               >
                                 {publicationBadge(event)}
@@ -1209,7 +1228,7 @@ function ProfileScreenContent() {
                       marginBottom: 8,
                     }}
                   >
-                    <Heart size={13} color="#FF5BFC" fill="#FF5BFC" />
+                    <Heart size={13} color={color.magenta} fill={color.magenta} />
                     <Text
                       style={{
                         color: "#a3a3a3",
@@ -1284,7 +1303,7 @@ function ProfileScreenContent() {
                                 justifyContent: "center",
                               }}
                             >
-                              <Heart size={24} color="#FF5BFC" />
+                              <Heart size={24} color={color.magenta} />
                             </View>
                           )}
                           <View className="flex-1">
@@ -1316,8 +1335,8 @@ function ProfileScreenContent() {
                           </View>
                           <Heart
                             size={16}
-                            color="#FF5BFC"
-                            fill="#FF5BFC"
+                            color={color.magenta}
+                            fill={color.magenta}
                             style={{ marginRight: 4 }}
                           />
                         </Pressable>
@@ -1392,6 +1411,8 @@ function ProfileScreenContent() {
             ) : null}
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
             onPress={() => setIsAvatarViewerOpen(false)}
             hitSlop={12}
             style={{
@@ -1408,7 +1429,7 @@ function ProfileScreenContent() {
               borderColor: "rgba(255,255,255,0.18)",
             }}
           >
-            <X size={20} color="#fff" />
+            <X size={20} color={color.text} />
           </Pressable>
         </View>
       </Modal>

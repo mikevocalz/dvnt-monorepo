@@ -11,6 +11,7 @@ import { enableWebPush, webPushPermission } from "@dvnt/app/lib/web-push";
 import { useRef } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { createWebPushCardStore, type WebPushCardState } from "./stores/web-push-card-store";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Push Notifications settings — web (Phase 1 port of native
@@ -98,10 +99,10 @@ export function NotificationsScreen() {
   const pauseAll = prefs?.pauseAll ?? false;
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -111,7 +112,7 @@ export function NotificationsScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 

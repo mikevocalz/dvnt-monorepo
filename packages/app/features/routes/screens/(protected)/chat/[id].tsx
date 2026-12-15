@@ -6,10 +6,11 @@ import {
   Pressable,
   Animated,
   Platform,
-  Alert,
   StyleSheet,
-  InteractionManager,
 } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
+import type { TextInputInstance } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import {
   BottomSheetBackdrop,
@@ -114,6 +115,7 @@ import { GlassSheetBackground } from "@dvnt/app/components/sheets/glass-sheet-ba
 import { SCREEN_SHELL } from "@dvnt/app/components/layout/screen-shell";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { color as palette, semantic } from "@dvnt/app/lib/theme/tokens";
 
 export const unstable_settings = {
   options: {
@@ -129,8 +131,8 @@ const emptyMessages: Message[] = [];
 // 1-on-1: own = #3FDCFF (cyan), theirs = #8A40CF (purple)
 // Group: first two "them" senders get cyan/purple, rest get complementary colors
 const GROUP_BUBBLE_COLORS = [
-  "#8A40CF", // purple
-  "#3FDCFF", // cyan
+  palette.violet, // purple
+  semantic.info, // cyan
   "#E84393", // magenta-pink
   "#00B894", // mint green
   "#FDCB6E", // warm gold
@@ -162,7 +164,7 @@ function getGroupBubbleColor(
 
 // Returns true if the bubble bg is light enough to need dark text
 function needsDarkText(hex: string): boolean {
-  const light = ["#3FDCFF", "#FDCB6E", "#00B894"];
+  const light = [semantic.info, "#FDCB6E", "#00B894"];
   return light.includes(hex);
 }
 
@@ -256,7 +258,7 @@ function SingleVideoThumb({ media }: { media: MediaAttachment }) {
         <LinearGradient
           colors={[
             "rgba(52,162,223,0.8)",
-            "rgba(138,64,207,0.8)",
+            `${palette.violet}CC`,
             "rgba(255,91,252,0.8)",
           ]}
           start={{ x: 0, y: 0 }}
@@ -269,7 +271,7 @@ function SingleVideoThumb({ media }: { media: MediaAttachment }) {
             alignItems: "center",
           }}
         >
-          <Play size={20} color="#fff" fill="#fff" />
+          <Play size={20} color={palette.text} fill={palette.text} />
         </LinearGradient>
       </View>
     </View>
@@ -298,7 +300,7 @@ function MediaMessage({ mediaList, onPress, onLongPress }: MediaMessageProps) {
   ) => {
     const inner =
       media.type === "video" ? (
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Open video"
           key={media.uri}
           onPress={() => onPress(media)}
           onLongPress={onLongPress}
@@ -351,7 +353,7 @@ function MediaMessage({ mediaList, onPress, onLongPress }: MediaMessageProps) {
               alignItems: "center",
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 20, fontWeight: "700" }}>
+            <Text style={{ color: palette.text, fontSize: 20, fontWeight: "700" }}>
               +{overflow}
             </Text>
           </View>
@@ -408,7 +410,7 @@ function SwipeDeleteAction(
 
   return (
     <Reanimated.View style={[swipeStyles.deleteAction, animStyle]}>
-      <Trash2 size={20} color="#fff" />
+      <Trash2 size={20} color={palette.text} />
       <Text style={swipeStyles.deleteText}>Delete</Text>
     </Reanimated.View>
   );
@@ -424,7 +426,7 @@ const swipeStyles = StyleSheet.create({
     marginVertical: 2,
   },
   deleteText: {
-    color: "#fff",
+    color: palette.text,
     fontSize: 11,
     fontWeight: "600",
     marginTop: 4,
@@ -442,7 +444,7 @@ function ChatPresenceText({ recipientId }: { recipientId?: string }) {
     <Text
       style={{
         fontSize: 12,
-        color: isOnline ? "#22C55E" : "#6B7280",
+        color: isOnline ? semantic.success : "#6B7280",
       }}
     >
       {statusText}
@@ -1181,7 +1183,7 @@ function ChatScreenContent() {
 
   const isRecipientTyping = typingUsers.length > 0;
 
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<LegendListRef>(null);
   const sendButtonScale = useRef(new Animated.Value(1)).current;
 
@@ -1252,7 +1254,7 @@ function ChatScreenContent() {
 
     // PERF: Defer keyboard dismiss — calling it synchronously before send
     // triggers a layout recalculation that blocks the JS thread on iOS.
-    InteractionManager.runAfterInteractions(() => KeyboardController.dismiss());
+    runWhenIdle(() => KeyboardController.dismiss());
     // Use the resolved conversation ID from TanStack Query
     const convId = activeConvId;
 
@@ -1535,23 +1537,17 @@ function ChatScreenContent() {
     if (!selectedMessage) return;
     setShowMessageActions(false);
 
-    Alert.alert(
-      "Unsend Message",
-      "This message will be removed for everyone in the chat.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Unsend",
-          style: "destructive",
-          onPress: () => {
-            if (!conversationActionId) return;
-            deleteMessage(conversationActionId, selectedMessage.id);
-            showToast("success", "Unsent", "Message removed");
-            setSelectedMessage(null);
-          },
-        },
-      ],
-    );
+    void confirm({
+      title: "Unsend Message",
+      message: "This message will be removed for everyone in the chat.",
+      confirmLabel: "Unsend",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed || !conversationActionId) return;
+      deleteMessage(conversationActionId, selectedMessage.id);
+      showToast("success", "Unsent", "Message removed");
+      setSelectedMessage(null);
+    });
   }, [selectedMessage, conversationActionId, deleteMessage, showToast]);
 
   const handleStartEdit = useCallback(() => {
@@ -1714,7 +1710,7 @@ function ChatScreenContent() {
                   className="flex-row items-center gap-1.5 rounded-full bg-primary px-3 py-2"
                   hitSlop={8}
                 >
-                  <Video size={14} color="#06070d" />
+                  <Video size={14} color={palette.ink} />
                   <Text className="text-xs font-semibold text-primary-foreground">
                     Join
                     {liveCallRoom.participantCount > 0 &&
@@ -1723,7 +1719,7 @@ function ChatScreenContent() {
                 </Pressable>
               )}
               {/* Group Audio Call */}
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Start group audio call"
                 onPress={() => {
                   const viewerKeys = new Set(
                     [
@@ -1766,7 +1762,7 @@ function ChatScreenContent() {
                 <Phone size={22} color="#3EA4E5" />
               </Pressable>
               {/* Group Video Call */}
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Start group video call"
                 onPress={() => {
                   const viewerKeys = new Set(
                     [
@@ -1842,7 +1838,7 @@ function ChatScreenContent() {
                 </View>
               </Pressable>
               {/* Audio Call Button */}
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Start audio call"
                 onPress={() => {
                   if (recipient?.id) {
                     router.push({
@@ -1865,7 +1861,7 @@ function ChatScreenContent() {
                 <Phone size={22} color="#3EA4E5" />
               </Pressable>
               {/* Video Call Button */}
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Start video call"
                 onPress={() => {
                   if (recipient?.id) {
                     router.push({
@@ -1911,10 +1907,10 @@ function ChatScreenContent() {
               const isMe = item.sender === "me";
               const hasReactions = item.reactions && item.reactions.length > 0;
               const bubbleBg = isMe
-                ? "#3FDCFF"
+                ? semantic.info
                 : isGroupChat
                   ? getGroupBubbleColor(item.senderId, senderColorMap)
-                  : "#8A40CF";
+                  : palette.violet;
               const darkText = needsDarkText(bubbleBg);
               const groupSender =
                 !isMe && isGroupChat && item.senderId
@@ -2056,7 +2052,7 @@ function ChatScreenContent() {
                           <Text
                             style={{
                               fontSize: 15,
-                              color: darkText ? "#000" : "#fff",
+                              color: darkText ? "#000" : palette.text,
                             }}
                           >
                             {renderMessageText(item.text, handleMentionPress)}
@@ -2068,7 +2064,7 @@ function ChatScreenContent() {
                             marginTop: 4,
                             color: darkText
                               ? "rgba(0,0,0,0.5)"
-                              : "rgba(255,255,255,0.6)",
+                              : palette.textDim,
                           }}
                         >
                           {item.time}
@@ -2099,7 +2095,7 @@ function ChatScreenContent() {
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        backgroundColor: "rgba(255,255,255,0.1)",
+                        backgroundColor: palette.hairline,
                         borderRadius: 12,
                         paddingHorizontal: 6,
                         paddingVertical: 2,
@@ -2158,7 +2154,7 @@ function ChatScreenContent() {
                           <Text
                             style={{
                               fontSize: 11,
-                              color: "#ef4444",
+                              color: semantic.danger,
                               fontWeight: "600",
                             }}
                           >
@@ -2240,25 +2236,16 @@ function ChatScreenContent() {
                     renderRightActions={SwipeDeleteAction}
                     onSwipeableOpen={(direction) => {
                       if (direction === "right") {
-                        Alert.alert(
-                          "Unsend Message",
-                          "This message will be removed for everyone.",
-                          [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Unsend",
-                              style: "destructive",
-                              onPress: () => {
-                                deleteMessage(chatId, item.id);
-                                showToast(
-                                  "success",
-                                  "Unsent",
-                                  "Message removed",
-                                );
-                              },
-                            },
-                          ],
-                        );
+                        void confirm({
+                          title: "Unsend Message",
+                          message: "This message will be removed for everyone.",
+                          confirmLabel: "Unsend",
+                          destructive: true,
+                        }).then((confirmed) => {
+                          if (!confirmed) return;
+                          deleteMessage(chatId, item.id);
+                          showToast("success", "Unsent", "Message removed");
+                        });
                       }
                     }}
                     overshootRight={false}
@@ -2331,11 +2318,11 @@ function ChatScreenContent() {
                     Ready to send
                   </Text>
                 </View>
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Remove attachment"
                   onPress={() => setPendingMedia(null)}
                   className="w-8 h-8 rounded-xl bg-white/10 justify-center items-center"
                 >
-                  <X size={18} color="#fff" />
+                  <X size={18} color={palette.text} />
                 </Pressable>
               </View>
             )}
@@ -2350,13 +2337,13 @@ function ChatScreenContent() {
                 </View>
               ) : (
                 <>
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Open camera"
                     onPress={handleOpenCamera}
                     className="w-10 h-10 rounded-2xl bg-secondary justify-center items-center"
                   >
                     <Camera size={22} color="#3EA4E5" />
                   </Pressable>
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Choose photo or video"
                     onPress={handlePickMedia}
                     className="w-10 h-10 rounded-2xl bg-secondary justify-center items-center"
                   >
@@ -2380,14 +2367,14 @@ function ChatScreenContent() {
               <Animated.View
                 style={{ transform: [{ scale: sendButtonScale }] }}
               >
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Send message"
                   onPress={handleSend}
                   disabled={!canSend}
                   className={`w-10 h-10 rounded-2xl justify-center items-center ${
                     canSend ? "bg-primary" : "bg-secondary"
                   }`}
                 >
-                  <Send size={20} color={canSend ? "#fff" : "#666"} />
+                  <Send size={20} color={canSend ? palette.text : "#666"} />
                 </Pressable>
               </Animated.View>
             </View>
@@ -2429,7 +2416,7 @@ function ChatScreenContent() {
                   Editing message
                 </Text>
               </View>
-              <Pressable onPress={handleCancelEdit} hitSlop={12}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel editing" onPress={handleCancelEdit} hitSlop={12}>
                 <X size={18} color="#999" />
               </Pressable>
             </View>
@@ -2445,14 +2432,14 @@ function ChatScreenContent() {
                   borderRadius: 20,
                   paddingHorizontal: 16,
                   paddingVertical: 10,
-                  color: "#fff",
+                  color: palette.text,
                   fontSize: 15,
                 }}
                 autoFocus
                 multiline
                 maxLength={500}
               />
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Save edit"
                 onPress={handleSaveEdit}
                 disabled={!editText.trim()}
                 style={{
@@ -2464,7 +2451,7 @@ function ChatScreenContent() {
                   justifyContent: "center",
                 }}
               >
-                <Send size={18} color={editText.trim() ? "#fff" : "#666"} />
+                <Send size={18} color={editText.trim() ? palette.text : "#666"} />
               </Pressable>
             </View>
           </View>
@@ -2510,7 +2497,7 @@ function ChatScreenContent() {
                       (r) => r.emoji === emoji && r.userId === currentUser?.id,
                     )
                       ? "rgba(62,164,229,0.2)"
-                      : "rgba(255,255,255,0.08)",
+                      : palette.surface2,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -2546,11 +2533,11 @@ function ChatScreenContent() {
                     paddingVertical: 16,
                   }}
                 >
-                  <Copy size={22} color="#fff" />
+                  <Copy size={22} color={palette.text} />
                   <Text
                     style={{
                       fontSize: 16,
-                      color: "#fff",
+                      color: palette.text,
                       marginLeft: 16,
                     }}
                   >
@@ -2569,11 +2556,11 @@ function ChatScreenContent() {
                     paddingVertical: 16,
                   }}
                 >
-                  <Pencil size={22} color="#fff" />
+                  <Pencil size={22} color={palette.text} />
                   <Text
                     style={{
                       fontSize: 16,
-                      color: "#fff",
+                      color: palette.text,
                       marginLeft: 16,
                     }}
                   >
@@ -2592,11 +2579,11 @@ function ChatScreenContent() {
                     paddingVertical: 16,
                   }}
                 >
-                  <Trash2 size={22} color="#ef4444" />
+                  <Trash2 size={22} color={semantic.danger} />
                   <Text
                     style={{
                       fontSize: 16,
-                      color: "#ef4444",
+                      color: semantic.danger,
                       marginLeft: 16,
                     }}
                   >
@@ -2653,7 +2640,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   groupHeaderAvatarSlot: {
     position: "absolute",

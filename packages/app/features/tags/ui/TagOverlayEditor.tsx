@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback } from "react";
-import { View, Text, Pressable, StyleSheet, Alert } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
@@ -20,6 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { create } from "zustand";
 import type { TagCandidate } from "./TagPeopleSheet";
+import { color } from "@dvnt/app/lib/theme";
 
 // ── Types ───────────────────────────────────────────────────
 export interface PlacedTag {
@@ -214,20 +216,19 @@ export const TagOverlayEditor: React.FC<TagOverlayEditorProps> = React.memo(
 
     const handleRemove = useCallback(
       (userId: number) => {
-        Alert.alert("Remove Tag", "Remove this tag?", [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Remove",
-            style: "destructive",
-            onPress: () => {
-              onTagsChange(
-                tags.filter(
-                  (t) => !(t.userId === userId && t.mediaIndex === mediaIndex),
-                ),
-              );
-            },
-          },
-        ]);
+        void confirm({
+          title: "Remove Tag",
+          message: "Remove this tag?",
+          confirmLabel: "Remove",
+          destructive: true,
+        }).then((confirmed) => {
+          if (!confirmed) return;
+          onTagsChange(
+            tags.filter(
+              (t) => !(t.userId === userId && t.mediaIndex === mediaIndex),
+            ),
+          );
+        });
       },
       [tags, mediaIndex, onTagsChange],
     );
@@ -275,7 +276,7 @@ const editorStyles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#FF5BFC",
+    backgroundColor: color.magenta,
     marginBottom: 4,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.4)",
@@ -283,14 +284,14 @@ const editorStyles = StyleSheet.create({
   bubble: {
     backgroundColor: "rgba(0,0,0,0.72)",
     borderWidth: 1,
-    borderColor: "#FF5BFC",
+    borderColor: color.magenta,
     borderRadius: 18,
     paddingHorizontal: 10,
     paddingVertical: 4,
     maxWidth: 160,
   },
   username: {
-    color: "#FFFFFF",
+    color: color.text,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -303,7 +304,7 @@ const editorStyles = StyleSheet.create({
     zIndex: 20,
   },
   hintText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "600",
     backgroundColor: "rgba(0,0,0,0.6)",

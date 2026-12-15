@@ -29,7 +29,7 @@ test('body has one total deadline, not a resettable per-chunk timeout',async()=>
 test('actual migrated SQL catalog resolves every real handler RPC named argument set',async()=>{
  const {PGlite}=require('@electric-sql/pglite');const sql=new PGlite();
  try {
-  for(const file of ['scripts/fixtures/external-receipt-guard/schema.sql','scripts/fixtures/external-receipt-guard/ledger.sql','docs/payments/drafts/external-receipt-guard.sql'])await sql.exec(fs.readFileSync(path.join(root,file),'utf8'));
+  for(const file of ['scripts/fixtures/external-receipt-guard/schema.sql','scripts/fixtures/external-receipt-guard/ledger.sql','scripts/fixtures/external-receipt-guard/external-receipt-guard.sql'])await sql.exec(fs.readFileSync(path.join(root,file),'utf8'));
   const validated=[];
   const rpcValidate=async(name,args)=>{
    const {rows}=await sql.query("select proargnames from pg_proc where pronamespace='public'::regnamespace and proname=$1",[name]);

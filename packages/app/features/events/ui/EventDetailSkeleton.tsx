@@ -1,3 +1,4 @@
+import { semantic } from "@dvnt/app/lib/theme";
 import React, { memo, useEffect } from "react";
 import { View, StyleSheet, Dimensions } from "react-native";
 import Animated, {
@@ -38,7 +39,7 @@ function ShimmerBlock({
           width: width as any,
           height,
           borderRadius,
-          backgroundColor: "#fff",
+          backgroundColor: semantic.text,
         },
         animatedStyle,
         style,

@@ -7,6 +7,7 @@ import {
 import { useBeginVerification } from "@dvnt/app/lib/hooks/use-begin-verification";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { onboardingCheckpoint } from "@dvnt/observability/flows";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const PRIMARY = "rgb(62, 164, 229)";
 const WARNING = "#fb7185";
@@ -82,9 +83,9 @@ export function VerifiedAdmissionBanner() {
             }}
           >
             {start.isPending ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={semantic.text} />
             ) : (
-              <Text style={{ color: "#fff", fontWeight: "700" }}>
+              <Text style={{ color: semantic.text, fontWeight: "700" }}>
                 {opened ? "Continue verifying" : "Verify with ID"}
               </Text>
             )}

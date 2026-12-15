@@ -21,6 +21,7 @@
  * row opens the host's SMS app through an `sms:` URL, one person per tap.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
 import { useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Gift, Check, AlertCircle, Mail, MessageSquare, Share2, Copy } from "lucide-react";
@@ -45,7 +46,7 @@ import {
 } from "@dvnt/app/lib/tickets/comp-recipients";
 
 const MAX_NOTE = 240;
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 interface Tier {
   id: string;

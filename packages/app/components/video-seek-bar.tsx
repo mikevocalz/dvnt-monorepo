@@ -1,4 +1,5 @@
 import { View, Dimensions, PanResponder } from "react-native"
+import type { HostInstance } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
 import { useRef, useEffect, useCallback, useMemo } from "react"
 import { useStore } from "zustand"
@@ -10,6 +11,7 @@ import Animated, {
   interpolate,
   Extrapolation
 } from "react-native-reanimated"
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window")
 
@@ -35,7 +37,7 @@ export function VideoSeekBar({
   const isDragging = useStore(store, (s) => s.isDragging)
   const localProgress = useStore(store, (s) => s.localProgress)
   const { setIsDragging, setLocalProgress } = store.getState()
-  const barRef = useRef<View>(null)
+  const barRef = useRef<HostInstance>(null)
   const barX = useRef(0)
 
   useEffect(() => {
@@ -137,8 +139,8 @@ export function VideoSeekBar({
           width: 12,
           height: 12,
           borderRadius: 6,
-          backgroundColor: "#FF5BFC",
-          shadowColor: "#FF5BFC",
+          backgroundColor: color.magenta,
+          shadowColor: color.magenta,
           shadowOffset: { width: 0, height: 0 },
           shadowOpacity: 0.8,
           shadowRadius: 4,

@@ -3,6 +3,7 @@
  * deployment or live-backend E2E test. --build-only never launches a browser.
  */
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -35,7 +36,7 @@ window.weekly={state,useAuth,mount,publishSessionBoundary:publishBoundary};
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'weekly-web-'));let browser;
  try {
- await build({stdin:{contents:source,resolveDir:root,loader:'tsx'},bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{__DEV__:'true'},nodePaths:deps,outfile:path.join(dir,'web.js'),plugins:[{name:'synthetic-boundaries',setup(b){
+ await build({stdin:{contents:source,resolveDir:root,loader:'tsx'},bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{__DEV__:'true'},nodePaths:deps,outfile:path.join(dir,'web.js'),plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'synthetic-boundaries',setup(b){
  b.onResolve({filter:/.*/},a=>{
  let key=a.path;
  if(key.startsWith('.')) key='@dvnt/app/'+path.relative(path.join(root,'packages/app'),path.resolve(a.resolveDir,key)).replace(/\\/g,'/');

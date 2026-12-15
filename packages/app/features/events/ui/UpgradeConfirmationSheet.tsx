@@ -1,5 +1,9 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import BottomSheet, {
   BottomSheetView,
   BottomSheetBackdrop,
@@ -80,14 +84,14 @@ export function UpgradeConfirmationSheet({
           <Text style={[styles.title, { color: colors.foreground }]}>
             Upgrade Ticket
           </Text>
-          <Pressable onPress={onClose} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
             <X size={20} color={colors.mutedForeground} />
           </Pressable>
         </View>
 
         <View style={styles.body}>
           <View style={[styles.tierBadge, { backgroundColor: colors.muted }]}>
-            <ArrowUp size={16} color="#8A40CF" />
+            <ArrowUp size={16} color={palette.violet} />
             <Text style={[styles.tierName, { color: colors.foreground }]}>
               {option.tier.name}
             </Text>
@@ -112,7 +116,7 @@ export function UpgradeConfirmationSheet({
           style={[styles.button, isPending && styles.buttonDisabled]}
         >
           {isPending ? (
-            <ActivityIndicator color="#fff" size="small" />
+            <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Processing upgrade" style={SPINNER_AS_INDICATOR} />
           ) : (
             <Text style={styles.buttonText}>
               Pay {formatCents(option.diffCents)} to Upgrade
@@ -147,16 +151,16 @@ const styles = StyleSheet.create({
   },
   tierName: { fontSize: 15, fontWeight: "600" },
   priceLine: { fontSize: 20, fontWeight: "700", marginTop: 4 },
-  priceAmount: { color: "#8A40CF" },
+  priceAmount: { color: palette.violet },
   subText: { fontSize: 13, lineHeight: 18 },
   button: {
     marginHorizontal: 20,
     marginTop: 20,
-    backgroundColor: "#8A40CF",
+    backgroundColor: palette.violet,
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: "center",
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  buttonText: { color: semantic.text, fontSize: 16, fontWeight: "700" },
 });

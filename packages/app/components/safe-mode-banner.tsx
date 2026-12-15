@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { createStore, useStore } from "zustand";
 import { View, Text, Pressable, Linking } from "react-native";
 import { getBootDiagnostics } from "@dvnt/app/lib/boot-guard";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export function SafeModeBanner() {
   const store = useMemo(() => createStore<{ dismissed: boolean }>()(() => ({ dismissed: false })), []);
@@ -70,7 +71,7 @@ export function SafeModeBanner() {
             alignItems: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>
+          <Text style={{ color: semantic.text, fontSize: 13, fontWeight: "600" }}>
             Dismiss
           </Text>
         </Pressable>
@@ -86,7 +87,7 @@ export function SafeModeBanner() {
             alignItems: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>
+          <Text style={{ color: semantic.text, fontSize: 13, fontWeight: "600" }}>
             Report Issue
           </Text>
         </Pressable>

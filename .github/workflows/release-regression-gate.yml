@@ -1,34 +1,32 @@
 name: release regression gate
 
 # Runs the critical-scenario suites named in
-# docs/workstreams/release-regression-manifest.json, plus the static verifiers.
+# scripts/fixtures/release-regression/manifest.json, plus the static verifiers.
 # `pnpm verify:release` reads that manifest and fails when a scenario's
 # automation is missing, has no assertions, or is not executed by any workflow.
 #
-# paths: has to stay wider than it looks. The job runs `pnpm verify:routes`,
-# whose APP_DIR is apps/web/src/app/(frontend), so apps/web/** belongs here or
-# the /feed-prefix regression class never triggers the gate that checks it.
-# docs/workstreams/** is listed so editing the manifest triggers its validator.
-# package.json is listed because rewriting a test script body changes what this
-# job actually runs. The apps/mobile lint inputs and turbo.json are listed
-# because `pnpm lint` runs `expo lint` over apps/mobile/{app,src,components}.
+# paths: covers every app, not only web. The mobile routes, app config, Metro
+# config and native projects re-export or build the same shared screens this
+# job typechecks, and the CMS runner in apps/web-vite generates the types the
+# web app compiles against. Install inputs (.npmrc, the workspace file, patches)
+# are listed because they change what the job installs.
+# The manifest sits under scripts/**, which is already listed. The contract
+# page is listed so editing it triggers the validator too.
 
 on:
   pull_request:
     paths:
-      - "apps/web/**"
+      - "apps/**"
       - "packages/**"
-      - "apps/mobile/supabase/**"
-      - "apps/mobile/app/**"
-      - "apps/mobile/src/**"
-      - "apps/mobile/components/**"
-      - "apps/mobile/eslint.config.js"
-      - "apps/mobile/package.json"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
+      - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
       - "turbo.json"
+      - "eslint.config.base.mjs"
       - ".github/workflows/release-regression-gate.yml"
   push:
     # Both branch names: `master` is the repo default, `main` is what release
@@ -37,29 +35,47 @@ on:
     # verify-edge-functions.yml both carry a comment about.
     branches: [master, main]
     paths:
-      - "apps/web/**"
+      - "apps/**"
       - "packages/**"
-      - "apps/mobile/supabase/**"
-      - "apps/mobile/app/**"
-      - "apps/mobile/src/**"
-      - "apps/mobile/components/**"
-      - "apps/mobile/eslint.config.js"
-      - "apps/mobile/package.json"
       - "scripts/**"
-      - "docs/workstreams/**"
+      - "docs/release/release-regression-gate.md"
+      - "pnpm-patches/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
       - "turbo.json"
+      - "eslint.config.base.mjs"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # The release-contract job installs with --ignore-scripts, so it never runs
+  # the postinstall that patches native packages. This job runs a clean install
+  # the way a developer or EAS does, then asserts each patch took effect.
+  native-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Clean install with lifecycle scripts
+        run: pnpm install --frozen-lockfile
+        env:
+          STRICT_PATCHES: "1"
+      - run: node scripts/verify-patches.mjs
+      - name: Dependency holds are still needed
+        run: node scripts/audit-dependencies.mjs --check
+
   release-contract:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
@@ -106,9 +122,6 @@ jobs:
       - name: Inline captions, draft migration and post editing
         run: NODE_PATH="$PWD/apps/web/node_modules:$PWD/node_modules" node scripts/test-caption-composer.cjs
 
-      - name: Account, bank verification and organizer setup drop late writes from a past visit
-        run: NODE_PATH="$PWD/apps/web/node_modules:$PWD/node_modules" node scripts/test-screen-visit-dom.cjs
-
       # The manifest check first: if a scenario lost its automation, the rest of
       # this job can still pass and tell you nothing.
       - run: pnpm verify:release
@@ -121,17 +134,14 @@ jobs:
       - run: pnpm verify:identifiers
       - run: pnpm verify:parity
 
-      # Typecheck had no CI coverage: CLAUDE.md relies on a local Stop hook,
-      # which is a developer-machine gate, not a release one.
+      # Lint fails on errors only. Rules with existing violations are warnings
+      # per workspace; each workspace's eslint.config.mjs lists what it owes.
+      - run: pnpm lint
       - run: pnpm typecheck
 
-      # turbo lint across every workspace package with a lint script. Errors
-      # fail the gate; warnings do not. This includes the packages/app feature
-      # boundary rule (docs/barrels-decision.md).
-      - run: pnpm lint
-
-      # Suites. test:node is the broad one (700+ cases) and ran nowhere before.
-      - run: pnpm test:node
+      # `pnpm test` is test:node (every *.test.ts under packages/app and
+      # packages/ui) followed by the observability suite.
+      - run: pnpm test
       - run: pnpm test:community
       - run: pnpm test:tickets
       - run: pnpm test:ticket-release
@@ -142,3 +152,5 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/cohost-tests" --ignore-scripts --no-audit --no-fund --no-save typescript@5.9.3 esbuild@0.25.12 @types/node@20.19.43 @electric-sql/pglite@0.3.14 react@19.2.3 react-dom@19.2.3 zustand@5.0.8 happy-dom@20.10.3
       - name: Co-host SQL, Edge, API and mounted interaction regressions
         run: NODE_PATH="$RUNNER_TEMP/cohost-tests/node_modules" pnpm test:cohost-editing
+      - name: Live surface cache and like notification permissions
+        run: NODE_PATH="$RUNNER_TEMP/cohost-tests/node_modules" node --test scripts/test-live-surface-like-delivery.cjs

@@ -1,5 +1,6 @@
 // Real native map renderer, synthetic provider/auth/API boundaries. No live GPS.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const path = require('node:path');
 const {build} = require('esbuild');
 const {chromium} = require('playwright');
@@ -21,7 +22,7 @@ const mocks={
   '@dvnt/app/lib/hooks/use-member-map':`export const useLocationSettings=()=>({sharing:window.fixture.sharing,enabled:window.fixture.enabled!==false});export const useMemberMapPresence=active=>({area:window.fixture.area,refresh:()=>{window.fixture.refreshes++},requestLocation:()=>{window.fixture.refreshes++},isUpdating:false,error:null});export const useNearbyMembers=()=>({data:window.fixture.data,isError:window.fixture.memberError,refetch:()=>{window.fixture.retries++}});`,
 };
 (async()=>{
- const result=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import MemberMap from './packages/app/features/events/ui/member-map';const root=createRoot(document.getElementById('root'));window.renderFixture=()=>root.render(<MemberMap events={window.fixture.events} onOpenEvent={id=>window.fixture.eventRoute=id}/>);window.renderFixture();`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter),plugins:[{name:'boundaries',setup(b){b.onResolve({filter:/.*/},a=>mocks[a.path]?{path:a.path,namespace:'mock'}:a.path.startsWith('@dvnt/app/')?{path:path.join(root,'packages/app',a.path.slice('@dvnt/app/'.length)+'.ts')}:undefined);b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'jsx',resolveDir:root}));}}]});
+ const result=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import MemberMap from './packages/app/features/events/ui/member-map';const root=createRoot(document.getElementById('root'));window.renderFixture=()=>root.render(<MemberMap events={window.fixture.events} onOpenEvent={id=>window.fixture.eventRoute=id}/>);window.renderFixture();`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',tsconfigRaw:{},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter),plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'boundaries',setup(b){b.onResolve({filter:/.*/},a=>mocks[a.path]?{path:a.path,namespace:'mock'}:a.path.startsWith('@dvnt/app/')?{path:path.join(root,'packages/app',a.path.slice('@dvnt/app/'.length)+'.ts')}:undefined);b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'jsx',resolveDir:root}));}}]});
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {}),args:['--no-sandbox']});
  try {for(const platform of ['ios','android']){
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));

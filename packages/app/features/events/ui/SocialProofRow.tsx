@@ -1,3 +1,5 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { canShowEventAttendees, type AttendanceEventSource } from "@dvnt/app/lib/events/event-attendee-visibility";
 import React, { memo, useCallback } from "react";
 import {
@@ -96,7 +98,7 @@ const AttendeeListModal = memo(function AttendeeListModal({
             <Text style={styles.modalTitle}>
               {totalCount} Going
             </Text>
-            <Pressable onPress={onClose} hitSlop={12} style={styles.modalClose}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12} style={styles.modalClose}>
               <X size={18} color="rgba(255,255,255,0.7)" />
             </Pressable>
           </View>
@@ -193,8 +195,8 @@ const VisibleSocialProofRow = memo(function VisibleSocialProofRow({
         </View>
         <View style={styles.textContainer}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Lock size={13} color="rgba(255,255,255,0.4)" />
-            <Text style={[styles.countText, { color: "rgba(255,255,255,0.4)" }]}>
+            <Lock size={13} color={palette.textFaint} />
+            <Text style={[styles.countText, { color: palette.textFaint }]}>
               Sign in to see attendees
             </Text>
           </View>
@@ -255,11 +257,11 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(138,64,207,0.08)",
+    backgroundColor: tokenAlpha(palette.violet, 0.08),
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.15)",
+    borderColor: tokenAlpha(palette.violet, 0.15),
   },
   facePile: {
     flexDirection: "row",
@@ -280,7 +282,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   initials: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -292,11 +294,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   countBold: {
-    color: "#fff",
+    color: semantic.text,
     fontWeight: "700",
   },
   followingText: {
-    color: "#FF5BFC",
+    color: palette.magenta,
     fontSize: 12,
     fontWeight: "500",
     marginTop: 2,
@@ -310,7 +312,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 0.75,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
   },
   seeMoreText: {
     color: "rgba(255,255,255,0.5)",
@@ -345,10 +347,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 0.75,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: palette.surface2,
   },
   modalTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "700",
   },
@@ -358,7 +360,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
   },
   attendeeRow: {
     flexDirection: "row",
@@ -374,7 +376,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   attendeeUsername: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "500",
     flex: 1,

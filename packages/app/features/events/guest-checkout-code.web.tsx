@@ -1,4 +1,5 @@
 "use client";
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { View, Text } from "react-native";
 import { Section, P } from "@dvnt/app/components/ui/html";
 import { Input } from "@dvnt/app/components/ui/input";
@@ -28,12 +29,12 @@ export function GuestCheckoutCode() {
     {s.quoteLoading ? <P style={text} accessibilityLiveRegion="polite">Checking ticket total…</P> : null}
     {dirty ? <P style={text}>Apply or remove the entered code before paying.</P> : null}
     {quote && !dirty && (quote.promo_code || quote.promoter_code) ?
-      <Text accessibilityLiveRegion="polite" style={{ color: "#3FDCFF", fontSize: 13 }}>
+      <Text accessibilityLiveRegion="polite" style={{ color: semantic.info, fontSize: 13 }}>
         {[quote.promo_code, quote.promoter_code].filter(Boolean).join(" + ")} applied
         {quote.discount_cents > 0 ? ` — save $${(quote.discount_cents / 100).toFixed(2)}` : ""}
       </Text> : null}
     {s.quoteError ? <View style={{ gap: 8 }}>
-      <Text accessibilityRole="alert" style={{ color: "#FC253A", fontSize: 13 }}>{s.quoteError}</Text>
+      <Text accessibilityRole="alert" style={{ color: color.signal, fontSize: 13 }}>{s.quoteError}</Text>
       <Button variant="outline" disabled={s.loading}
         onPress={() => s.patch({ quoteRevision: s.quoteRevision + 1 })}>Retry total</Button>
     </View> : null}

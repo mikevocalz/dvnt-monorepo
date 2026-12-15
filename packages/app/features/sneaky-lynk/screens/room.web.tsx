@@ -97,6 +97,7 @@ import {
   type RoomTransportStatus,
 } from "../session/useRoomSession";
 import { completePreJoin } from "../session/complete-prejoin";
+import { isResumableEntry } from "../api/room-entry-resume";
 import { getRoomEntryIdentity } from "../api/room-entry-identity";
 import { roomShareCopy, shareRoomLink } from "../room-sharing";
 import { isEventDoorRoomId } from "../event-door";
@@ -2327,9 +2328,9 @@ export function SneakyLynkRoomScreen() {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
         {shouldUseAudioRoomView(roomSnapshot?.hasVideo)
-          ? <AudioRoomEntry roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin}
+          ? <AudioRoomEntry roomTitle={roomTitle} identity={entryIdentity} recovering={isResumableEntry(entryIdentity, recoveringRef.current !== null)} onJoin={handleJoin}
               onCheckIdentity={() => { setPhase("looking-up"); bumpLookupAttempt(); }} />
-          : <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
+          : <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={isResumableEntry(entryIdentity, recoveringRef.current !== null)} onJoin={handleJoin} />}
       </RoomShell>
     );
   }

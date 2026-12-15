@@ -25,6 +25,7 @@
 import { useRouter } from "solito/navigation";
 import { ArrowLeft, Sparkles, ChevronRight } from "lucide-react";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 // Deterministic ids mirrored from the native transition lab.
 const DEMO_FEED_POST_ID = "900001";
@@ -82,10 +83,10 @@ export function DebugTransitionsScreen() {
   ];
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -93,14 +94,14 @@ export function DebugTransitionsScreen() {
           aria-label="Back"
           className="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-white/8 bg-white/6 active:scale-95"
         >
-          <ArrowLeft size={20} color="#fff" />
+          <ArrowLeft size={20} color={color.text} />
         </button>
         <div className="flex flex-col items-center gap-1">
           <h1 className="text-xl font-extrabold">Transition Lab</h1>
           <p className="text-xs text-white/60">Production routes, deterministic sources</p>
         </div>
-        <div className="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] bg-[#3FDCFF]/12">
-          <Sparkles size={18} color="#3FDCFF" />
+        <div className="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] bg-info/12">
+          <Sparkles size={18} color={semantic.info} />
         </div>
       </div>
 
@@ -127,11 +128,11 @@ export function DebugTransitionsScreen() {
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-extrabold text-white">{demo.title}</p>
               <p className="mt-1 text-[13px] leading-5 text-white/60">{demo.subtitle}</p>
-              <p className="mt-2 font-mono text-[11px] text-[#3FDCFF]">
+              <p className="mt-2 font-mono text-[11px] text-info">
                 source: {demo.source} → {demo.webRoute}
               </p>
             </div>
-            <ChevronRight size={20} color="#8A40CF" />
+            <ChevronRight size={20} color={color.violet} />
           </button>
         ))}
       </main>

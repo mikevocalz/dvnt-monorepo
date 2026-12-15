@@ -20,12 +20,15 @@ type CenterButtonProps = {
   onPress?: () => void;
   /** When used inside NativeTabs.BottomAccessory, pass the placement value from usePlacement() */
   accessoryPlacement?: "regular" | "inline";
+  /** Spoken name. The button is an icon with no text, so it needs one. */
+  accessibilityLabel?: string;
 };
 
 export function CenterButton({
   Icon,
   onPress,
   accessoryPlacement,
+  accessibilityLabel = "Create",
 }: CenterButtonProps) {
   const glowStore = useMemo(() => createStore<{ glowState: GlowState }>()(() => ({ glowState: "default" })), []);
   const glowState = useStore(glowStore, (s) => s.glowState);
@@ -148,6 +151,8 @@ export function CenterButton({
       >
         <Pressable
           onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
           onPressIn={() => setGlowState("press")}
           onPressOut={() =>
             setGlowState(isHovered.current ? "hover" : "default")

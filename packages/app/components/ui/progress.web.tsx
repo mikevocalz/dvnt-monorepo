@@ -3,15 +3,19 @@ import { cn } from '../../lib/cn'
 
 interface ProgressProps {
   value?: number | null
+  label?: string
+  /** Accessible name: what is progressing. */
+  accessibilityLabel?: string
   className?: string
   indicatorClassName?: string
 }
 
-function Progress({ value, className, indicatorClassName }: ProgressProps) {
+function Progress({ value, label, accessibilityLabel, className, indicatorClassName }: ProgressProps) {
   const pct = Math.min(100, Math.max(0, value ?? 0))
   return (
     <div
       role="progressbar"
+      aria-label={accessibilityLabel ?? label}
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}

@@ -16,6 +16,7 @@ import {
   MoreVertical,
 } from "lucide-react-native";
 import { c } from "./styles";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 interface ControlsBarProps {
   isCameraOn: boolean;
@@ -49,9 +50,9 @@ export function ControlsBar({
         accessibilityLabel={isMicOn ? "Mute microphone" : "Unmute microphone"}
       >
         {isMicOn ? (
-          <Mic size={22} color="#fff" />
+          <Mic size={22} color={color.text} />
         ) : (
-          <MicOff size={22} color="#fff" />
+          <MicOff size={22} color={color.text} />
         )}
       </Pressable>
 
@@ -62,9 +63,9 @@ export function ControlsBar({
         accessibilityLabel={isCameraOn ? "Turn off camera" : "Turn on camera"}
       >
         {isCameraOn ? (
-          <Video size={22} color="#fff" />
+          <Video size={22} color={color.text} />
         ) : (
-          <VideoOff size={22} color="#fff" />
+          <VideoOff size={22} color={color.text} />
         )}
       </Pressable>
 
@@ -75,7 +76,7 @@ export function ControlsBar({
           onPress={onSwitchCamera}
           accessibilityLabel="Switch camera"
         >
-          <SwitchCamera size={22} color="#fff" />
+          <SwitchCamera size={22} color={color.text} />
         </Pressable>
       )}
 
@@ -85,7 +86,7 @@ export function ControlsBar({
         onPress={onShowParticipants}
         accessibilityLabel="Show participants"
       >
-        <Users size={22} color="#fff" />
+        <Users size={22} color={color.text} />
       </Pressable>
 
       {/* More Options (for host/mod) */}
@@ -95,7 +96,7 @@ export function ControlsBar({
           onPress={onShowMore}
           accessibilityLabel="More options"
         >
-          <MoreVertical size={22} color="#fff" />
+          <MoreVertical size={22} color={color.text} />
         </Pressable>
       )}
 
@@ -105,7 +106,7 @@ export function ControlsBar({
         onPress={onEndCall}
         accessibilityLabel={isHost ? "End room" : "Leave room"}
       >
-        <PhoneOff size={22} color="#fff" />
+        <PhoneOff size={22} color={color.text} />
       </Pressable>
     </View>
   );
@@ -119,25 +120,25 @@ export function ControlsBarCompact({
 }: Pick<ControlsBarProps, "isCameraOn" | "isMicOn" | "onToggleCamera" | "onToggleMic">) {
   return (
     <View className="flex-row items-center gap-3">
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel={isMicOn ? "Mute microphone" : "Unmute microphone"}
         className={`w-10 h-10 rounded-full items-center justify-center ${isMicOn ? "bg-muted" : "bg-destructive"}`}
         onPress={onToggleMic}
       >
         {isMicOn ? (
-          <Mic size={18} color="#fff" />
+          <Mic size={18} color={color.text} />
         ) : (
-          <MicOff size={18} color="#fff" />
+          <MicOff size={18} color={color.text} />
         )}
       </Pressable>
 
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel={isCameraOn ? "Turn camera off" : "Turn camera on"}
         className={`w-10 h-10 rounded-full items-center justify-center ${isCameraOn ? "bg-muted" : "bg-destructive"}`}
         onPress={onToggleCamera}
       >
         {isCameraOn ? (
-          <Video size={18} color="#fff" />
+          <Video size={18} color={color.text} />
         ) : (
-          <VideoOff size={18} color="#fff" />
+          <VideoOff size={18} color={color.text} />
         )}
       </Pressable>
     </View>

@@ -15,6 +15,7 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { useStoryViewers } from "@dvnt/app/lib/hooks/use-stories";
+import { semantic } from "@dvnt/app/lib/theme";
 
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
@@ -81,7 +82,7 @@ export function StoryViewersSheetWeb({
             aria-label="Close viewers"
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/10"
           >
-            <X size={16} color="#fff" />
+            <X size={16} color={semantic.text} />
           </button>
         </div>
 

@@ -70,8 +70,8 @@ import {
   Pressable,
   Text,
   ActivityIndicator,
-  InteractionManager,
 } from "react-native";
+import { runWhenIdle } from "@dvnt/app/lib/perf/run-when-idle";
 import { useUpdates } from "@dvnt/app/lib/hooks/use-updates";
 import { useNotifications } from "@dvnt/app/lib/hooks/use-notifications";
 import { screenPrefetch } from "@dvnt/app/lib/prefetch";
@@ -102,6 +102,8 @@ import { OtaRecoveryBoundary } from "@dvnt/app/components/system/OtaRecoveryBoun
 import { confirmUpdateSuccess } from "@dvnt/app/lib/ota/updateSafety";
 import { captureOtaDiagnostics, logDiagnostics } from "@dvnt/app/lib/ota/otaDiagnostics";
 import { emitLog } from "@dvnt/observability";
+import { ToastHost } from "@dvnt/app/lib/toast/ToastHost";
+import { ConfirmHost } from "@dvnt/app/lib/confirm/ConfirmHost";
 
 // CRITICAL: Check for OTA update and clear stale cache BEFORE creating QueryClient
 // This prevents crashes from incompatible persisted cache after OTA updates
@@ -220,12 +222,11 @@ function RootLayout() {
   const deferredStripeKey = useStore(layoutUi, (s) => s.deferredStripeKey);
   const { setDeferredStripeKey } = layoutUi.getState();
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    return runWhenIdle(() => {
       setDeferredStripeKey(
         process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || "",
       );
     });
-    return () => task.cancel();
   }, []);
 
   const { colorScheme } = useColorScheme();
@@ -780,6 +781,7 @@ function RootLayout() {
                           Mounted at root so any screen can call openReportSheet
                           without per-screen modal plumbing. Apple Guideline 1.2. */}
                       <ReportSheet />
+                      <ConfirmHost />
                       {/* CRITICAL: pointerEvents box-none ensures toasts never block
                   touches on the navigation header underneath. Position bottom
                   to avoid header area entirely. */}
@@ -793,6 +795,7 @@ function RootLayout() {
                         }}
                         pointerEvents="box-none"
                       >
+                        <ToastHost />
                         <Toaster
                           position="bottom-center"
                           offset={80}

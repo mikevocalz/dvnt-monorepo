@@ -20,7 +20,7 @@ const cases=[
 ];
 const schemaOnly=process.argv.includes('--schema-only');
 const file=process.argv.find(x=>x.endsWith('.json'))||
-  'docs/release/dvnt-media-device-acceptance.example.json';
+  'scripts/fixtures/release-evidence/dvnt-media-device-acceptance.example.json';
 const evidence=JSON.parse(fs.readFileSync(file,'utf8'));
 assert.equal(evidence.schemaVersion,1,'Evidence schema version');
 const byId=new Map();

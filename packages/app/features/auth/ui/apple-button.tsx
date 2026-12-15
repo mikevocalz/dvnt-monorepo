@@ -2,6 +2,8 @@ import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
 import { useRef } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { ActivityIndicator, Platform, View } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { signIn } from "@dvnt/app/lib/auth-client";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
@@ -106,7 +108,7 @@ export function AppleButton({ onSuccess, onError }: AppleButtonProps) {
             justifyContent: "center",
           }}
         >
-          <ActivityIndicator size="small" color="#000" />
+          <Spinner size={spinnerSizeFor("small", Platform.OS)} color="#000" label="Signing in with Apple" style={SPINNER_FOLLOWS_PARENT} />
         </View>
       ) : (
         <AppleAuthentication.AppleAuthenticationButton

@@ -6,6 +6,7 @@
  * Uses PanResponder (no extra deps). isDragging stored in ref (no re-render churn).
  */
 import { View, PanResponder, Dimensions } from "react-native";
+import type { HostInstance } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRef, useCallback, useEffect } from "react";
 import Animated, {
@@ -13,6 +14,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
 } from "react-native-reanimated";
+import { color } from "@dvnt/app/lib/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -39,7 +41,7 @@ export function DVNTSeekBar({
   const localProgressRef = useRef(0);
   const barXRef = useRef(0);
   const progressAnimated = useSharedValue(0);
-  const barViewRef = useRef<View>(null);
+  const barViewRef = useRef<HostInstance>(null);
 
   // Update animated progress from prop when not dragging
   useEffect(() => {
@@ -144,8 +146,8 @@ export function DVNTSeekBar({
             width: 12,
             height: 12,
             borderRadius: 3,
-            backgroundColor: "#FF5BFC",
-            shadowColor: "#FF5BFC",
+            backgroundColor: color.magenta,
+            shadowColor: color.magenta,
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: 0.9,
             shadowRadius: 4,

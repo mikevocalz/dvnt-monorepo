@@ -8,6 +8,7 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PhoneOff, AlertTriangle, Settings } from "lucide-react-native";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 // ── Call Ended ──────────────────────────────────────────────────────────
 
@@ -98,7 +99,7 @@ export function PermsDeniedStage({
             : "Camera access is required for video calls."}
         </Text>
         <Pressable style={styles.btnPrimary} onPress={onOpenSettings}>
-          <Settings size={18} color="#fff" />
+          <Settings size={18} color={color.text} />
           <Text style={styles.btnPrimaryText}>Open Settings</Text>
         </Pressable>
         <Pressable style={styles.btnGhost} onPress={onGoBack}>
@@ -138,13 +139,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(245,158,11,0.15)",
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 24,
     fontWeight: "700",
     textAlign: "center",
   },
   subtitle: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 16,
     textAlign: "center",
   },
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   btnPrimaryText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -172,11 +173,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 28,
     paddingVertical: 14,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: color.hairline,
     borderRadius: 18,
   },
   btnGhostText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "500",
   },

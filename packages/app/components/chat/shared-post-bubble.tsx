@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { navigateToPost } from "@dvnt/app/lib/routes/post-routes";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { SharedPostContext } from "@dvnt/app/lib/stores/chat-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface SharedPostBubbleProps {
   sharedPost: SharedPostContext;
@@ -85,7 +86,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: color.hairline,
     width: 240,
   },
   mediaPreview: {
@@ -93,7 +94,7 @@ const styles = StyleSheet.create({
     height: 200,
   },
   noMedia: {
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -112,12 +113,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   authorUsername: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 13,
     fontWeight: "600",
   },
   caption: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 12,
     marginTop: 1,
   },

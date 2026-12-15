@@ -2,6 +2,8 @@ import React, { memo, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { createCountdownStore, type CountdownState } from "../stores/countdown-store";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Motion } from "@legendapp/motion";
@@ -72,7 +74,7 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
   notifyEnabled,
   onToggleNotify,
   onAddToCalendar,
-  glowColor = "#8A40CF",
+  glowColor = palette.violet,
 }: TicketsOpeningSoonCardProps) {
   const storeRef = useRef<StoreApi<CountdownState<Countdown>> | null>(null);
   if (storeRef.current === null) storeRef.current = createCountdownStore<Countdown>(compute(saleStart));
@@ -124,15 +126,15 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
 
   return (
     <Motion.View
-      initial={{ opacity: 0, translateY: 8 }}
-      animate={{ opacity: 1, translateY: 0 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", damping: 24, stiffness: 220 }}
       style={styles.wrapper}
     >
       <LinearGradient
         colors={[
-          "rgba(138,64,207,0.22)",
-          "rgba(138,64,207,0.06)",
+          tokenAlpha(palette.violet, 0.22),
+          tokenAlpha(palette.violet, 0.06),
           "rgba(20,16,32,0.85)",
         ]}
         locations={[0, 0.55, 1]}
@@ -186,14 +188,14 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
             }
           >
             {notifyEnabled ? (
-              <BellRing size={16} color="#22c55e" />
+              <BellRing size={16} color={semantic.success} />
             ) : (
               <BellRing size={16} color="#000" />
             )}
             <Text
               style={[
                 styles.primaryActionText,
-                { color: notifyEnabled ? "#22c55e" : "#000" },
+                { color: notifyEnabled ? semantic.success : "#000" },
               ]}
             >
               {notifyEnabled ? "We'll remind you" : "Notify me"}
@@ -230,10 +232,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(138,64,207,0.28)",
+    borderColor: tokenAlpha(palette.violet, 0.28),
     ...Platform.select({
       ios: {
-        shadowColor: "#8A40CF",
+        shadowColor: palette.violet,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.18,
         shadowRadius: 18,
@@ -266,7 +268,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   countdown: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: 0.2,
@@ -301,7 +303,7 @@ const styles = StyleSheet.create({
     width: 44,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: palette.surface2,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",

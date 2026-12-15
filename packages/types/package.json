@@ -12,8 +12,8 @@
     }
   },
   "scripts": {
-    "lint": "node ../../node_modules/typescript/bin/tsc --noEmit",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "~5.9.2"

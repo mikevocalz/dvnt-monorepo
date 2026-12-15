@@ -1,0 +1,65 @@
+/*
+ * DVNT colour and radius tokens on NYC-Tron UI's semantic names.
+ *
+ * One file, imported by apps/mobile/global.css and
+ * apps/web/src/app/(frontend)/globals.css, because each stylesheet used to
+ * declare its own palette and the two had drifted apart (and away from
+ * packages/app/lib/theme/tokens.ts). tokens.ts is the JS source of the same
+ * values; packages/app/lib/theme/tron-tokens.test.ts fails when they differ.
+ *
+ * Values are plain hex, not `hsl(var(--x))` triples: Tailwind v4 builds
+ * opacity modifiers (`bg-primary/10`) with color-mix() from any colour value,
+ * so the triple indirection is not needed.
+ *
+ * DVNT is dark-only, so there is no light block. A Tron component whose token
+ * is missing here paints nothing instead of failing the build.
+ */
+@theme {
+  /* NYC-Tron semantic tokens (docs/THEME_TOKENS.md in the library). */
+  --color-primary: #379ED8;
+  --color-on-primary: #06070D;
+  --color-surface-raised: #1A1B20;
+  --color-surface-sunken: #101117;
+  --color-border: #1F2025;
+  --color-text: #FFFFFF;
+  --color-text-muted: #9B9C9E;
+  --color-danger: #EF4444;
+  --color-on-danger: #06070D;
+  --color-accent: #C084FC;
+  --color-info: #3FDCFF;
+  --color-success: #22C55E;
+  --color-focus: #3FDCFF;
+  --radius-control: 12px;
+  --radius-card: 16px;
+
+  /* DVNT-only. */
+  --color-ink: #06070D;
+  --color-ink-deep: #02030A;
+  /* `border` is 1.24:1 on ink: a divider, not the only edge of an input. */
+  --color-border-strong: #6A6A6E;
+  --color-signal: #FC253A;
+  --color-gold: #F5C518;
+  --color-magenta: #FF5BFC;
+  --color-violet: #874E9F;
+
+  /* Names the app already uses in class names, kept as aliases. */
+  --color-background: var(--color-ink);
+  --color-foreground: var(--color-text);
+  --color-muted-foreground: var(--color-text-muted);
+  --color-card: var(--color-surface-sunken);
+  --color-card-foreground: var(--color-text);
+  --color-popover: var(--color-surface-raised);
+  --color-popover-foreground: var(--color-text);
+  --color-muted: var(--color-surface-raised);
+  --color-secondary: var(--color-surface-raised);
+  --color-secondary-foreground: var(--color-text);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: var(--color-on-danger);
+  --color-primary-foreground: var(--color-on-primary);
+  --color-accent-foreground: var(--color-ink);
+  --color-ring: var(--color-focus);
+  --color-input: var(--color-border);
+  --color-purple: var(--color-violet);
+  --color-accent-cyan: var(--color-info);
+  --color-accent-vip-soft: var(--color-accent);
+}

@@ -56,7 +56,7 @@ class Database:
             self.sql((ROOT / "scripts/fixtures/external-receipt-guard/ledger.sql").read_text())
             # Exercise explicit revocations even under inherited permissive grants.
             self.sql("ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO anon,authenticated,service_role; ALTER DEFAULT PRIVILEGES GRANT ALL ON FUNCTIONS TO anon,authenticated,service_role;")
-            self.sql((ROOT / "docs/payments/drafts/external-receipt-guard.sql").read_text())
+            self.sql((ROOT / "scripts/fixtures/external-receipt-guard/external-receipt-guard.sql").read_text())
             self.sql("UPDATE events SET payout_status='on_hold',payout_release_at=NULL; UPDATE event_promoters SET user_id='fixture-promoter'; INSERT INTO dvnt_settlement.external_operators VALUES('fixture-operator',true); UPDATE dvnt_settlement.external_recording_controls SET enabled=true,reporting_enabled=true;")
             self.sql("INSERT INTO dvnt_settlement.external_recipients(id,promoter_id,provider,beneficiary_reference,verified_by,recipient_user_id) VALUES(" + ",".join(map(literal,[BINDING,PROMOTER,'fixture_provider','fixture-beneficiary','fixture-operator','fixture-promoter'])) + ");")
             self.sql("INSERT INTO dvnt_settlement.external_operator_scopes VALUES('fixture-operator',1,"+literal(PROMOTER)+",true,true,clock_timestamp()+interval '1 hour');")

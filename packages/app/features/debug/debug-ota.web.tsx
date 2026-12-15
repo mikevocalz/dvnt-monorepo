@@ -25,6 +25,7 @@ import { useEffect } from "react";
 import { useRouter } from "solito/navigation";
 import { create } from "zustand";
 import { ChevronLeft, RefreshCw, Copy, AlertTriangle } from "lucide-react";
+import { color } from "@dvnt/app/lib/theme";
 
 interface WebBuildInfo {
   capturedAt: string;
@@ -129,10 +130,10 @@ export function DebugOtaScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -140,7 +141,7 @@ export function DebugOtaScreen() {
           aria-label="Back"
           className="mr-3 active:scale-95"
         >
-          <ChevronLeft size={22} color="#fff" />
+          <ChevronLeft size={22} color={color.text} />
         </button>
         <div className="flex-1">
           <h1 className="text-[17px] font-bold">OTA Diagnostics</h1>

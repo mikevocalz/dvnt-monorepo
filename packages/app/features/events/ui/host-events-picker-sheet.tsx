@@ -15,6 +15,8 @@
  * Follows the house sheet contract: inline `BottomSheet` (never the modal
  * portal), the shared detached metrics, and `GlassSheetBackground`.
  */
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -162,7 +164,7 @@ export function HostEventsPickerSheet({
               <View style={s.rolePill}>
                 <Text style={s.roleText}>{host.role}</Text>
               </View>
-              <ChevronRight size={18} color="rgba(255,255,255,0.4)" />
+              <ChevronRight size={18} color={palette.textFaint} />
             </Pressable>
           ))}
         </BottomSheetView>
@@ -171,7 +173,7 @@ export function HostEventsPickerSheet({
   );
 }
 
-const ACCENT = "#3FDCFF";
+const ACCENT = semantic.info;
 
 const s = StyleSheet.create({
   // Bottom-anchored with an explicit viewport height, so the sheet rises from
@@ -184,7 +186,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  title: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  title: { color: semantic.text, fontSize: 18, fontWeight: "700" },
   close: {
     width: 32,
     height: 32,
@@ -208,21 +210,21 @@ const s = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: "rgba(255,255,255,0.03)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     marginTop: 8,
   },
-  rowPressed: { backgroundColor: "rgba(255,255,255,0.08)" },
+  rowPressed: { backgroundColor: palette.surface2 },
   rowText: { flex: 1, flexShrink: 1 },
-  rowName: { color: "#fff", fontSize: 15, fontWeight: "600" },
+  rowName: { color: semantic.text, fontSize: 15, fontWeight: "600" },
   rowHandle: { color: "rgba(255,255,255,0.5)", fontSize: 13, marginTop: 2 },
   rolePill: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     borderCurve: "continuous",
-    backgroundColor: "rgba(63,220,255,0.12)",
+    backgroundColor: tokenAlpha(semantic.info, 0.12),
     borderWidth: 1,
-    borderColor: "rgba(63,220,255,0.25)",
+    borderColor: tokenAlpha(semantic.info, 0.25),
   },
   roleText: {
     color: ACCENT,

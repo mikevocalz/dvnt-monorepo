@@ -3,6 +3,7 @@ import {
   UNREAD_BADGE_COLOR,
   unreadBadgeText,
 } from "@dvnt/app/lib/badges/unread-badge";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /** The containing button announces the full count; this pill is decorative. */
 export function UnreadBadge({ count }: { count: number }) {
@@ -34,5 +35,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  text: { fontSize: 10, lineHeight: 14, fontWeight: "700", color: "#fff" },
+  text: { fontSize: 10, lineHeight: 14, fontWeight: "700", color: semantic.text },
 });

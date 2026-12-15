@@ -18,6 +18,7 @@ import { Ticket as TicketIcon, AlertCircle, X } from "lucide-react-native";
 import { claimCompTicket } from "@dvnt/app/lib/api/comp-claim";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { claimTokenFromParam } from "@dvnt/app/lib/tickets/comp-claim-message";
+import { color } from "@dvnt/app/lib/theme";
 
 const ACCENT = "#3FDCFF";
 
@@ -66,7 +67,7 @@ export default function ClaimCompTicketScreen() {
         accessibilityLabel="Close"
         style={{ alignSelf: "flex-end" }}
       >
-        <X size={22} color="#fff" />
+        <X size={22} color={color.text} />
       </Pressable>
 
       <View
@@ -87,10 +88,10 @@ export default function ClaimCompTicketScreen() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={{ color: "#fff", fontSize: 26, fontWeight: "700", letterSpacing: -0.4 }}>
+        <Text style={{ color: color.text, fontSize: 26, fontWeight: "700", letterSpacing: -0.4 }}>
           {refusal ? "This ticket can't be claimed" : "Someone comped you a ticket"}
         </Text>
-        <Text selectable style={{ color: "rgba(255,255,255,0.6)", fontSize: 15, lineHeight: 22 }}>
+        <Text selectable style={{ color: color.textDim, fontSize: 15, lineHeight: 22 }}>
           {refusal ??
             "Claiming puts it in your wallet with a QR code for the door. The link works once, so it can't be claimed again from another account."}
         </Text>
@@ -128,10 +129,10 @@ export default function ClaimCompTicketScreen() {
             paddingVertical: 15,
             borderRadius: 999,
             alignItems: "center",
-            backgroundColor: "rgba(255,255,255,0.08)",
+            backgroundColor: color.surface2,
           }}
         >
-          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "600" }}>Try again</Text>
+          <Text style={{ color: color.text, fontSize: 16, fontWeight: "600" }}>Try again</Text>
         </Pressable>
       ) : null}
     </ScrollView>

@@ -2,6 +2,7 @@
 // Mount both production comp forms with real stores, React Query and API wrapper.
 // Only auth, network, native host views and outbound share/SMS are offline fixtures.
 const assert = require("node:assert/strict");
+const tron = require("./lib/tron-harness.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -31,7 +32,7 @@ const source = `export {default as React,act} from 'react';export {createRoot} f
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'comp-quantity-'));
   let passed=0;
   try {
-    await require(resolve('esbuild')).build({stdin:{contents:source,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths,tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},alias:Object.fromEntries(['react','react-dom','zustand','@tanstack/react-query'].map(name=>[name,path.dirname(resolve(name+'/package.json'))])),plugins:[{name:'offline-comp',setup(b){
+    await require(resolve('esbuild')).build({stdin:{contents:source,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths,tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},alias:Object.fromEntries(['react','react-dom','zustand','@tanstack/react-query'].map(name=>[name,path.dirname(resolve(name+'/package.json'))])),plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'offline-comp',setup(b){
       b.onResolve({filter:/.*/},a=>{
         if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};
         if(a.path.startsWith('.')){const key='@dvnt/app/'+path.relative(path.join(ROOT,'packages/app'),path.resolve(a.resolveDir,a.path)).replace(/\\/g,'/');if(Object.hasOwn(fixtures,key))return {path:key,namespace:'fixture'};}

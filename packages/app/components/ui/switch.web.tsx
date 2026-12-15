@@ -5,13 +5,18 @@ interface SwitchProps {
   checked?: boolean
   onCheckedChange?: (checked: boolean) => void
   disabled?: boolean
+  /** Visible label elsewhere in the row; used as the accessible name. */
+  label?: string
+  /** Accessible name when there is no visible label. */
+  accessibilityLabel?: string
   className?: string
 }
 
-function Switch({ checked = false, onCheckedChange, disabled = false, className }: SwitchProps) {
+function Switch({ checked = false, onCheckedChange, disabled = false, label, accessibilityLabel, className }: SwitchProps) {
   return (
     <button
       role="switch"
+      aria-label={accessibilityLabel ?? label}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => !disabled && onCheckedChange?.(!checked)}

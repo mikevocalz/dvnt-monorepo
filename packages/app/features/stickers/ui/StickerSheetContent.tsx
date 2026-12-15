@@ -29,6 +29,7 @@ import {
   useStickerSheetContentStore,
   type StickerSheetCategoryKey,
 } from "../stores/sticker-sheet-content-store";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const GRID_PADDING = 12;
@@ -174,7 +175,7 @@ export const StickerSheetContent = memo(function StickerSheetContent({
 
       {/* ── Search Bar ── */}
       <View style={styles.searchContainer}>
-        <Search size={16} color="rgba(255,255,255,0.4)" />
+        <Search size={16} color={color.textFaint} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search stickers..."
@@ -189,8 +190,8 @@ export const StickerSheetContent = memo(function StickerSheetContent({
           autoCapitalize="none"
         />
         {searchQuery.length > 0 && (
-          <Pressable onPress={() => setSearchQuery("")} hitSlop={12}>
-            <X size={16} color="rgba(255,255,255,0.4)" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery("")} hitSlop={12}>
+            <X size={16} color={color.textFaint} />
           </Pressable>
         )}
       </View>
@@ -227,7 +228,7 @@ const StickerGridItem = memo(function StickerGridItem({
   onPress: (uri: string) => void;
 }) {
   return (
-    <Pressable onPress={() => onPress(uri)} style={styles.gridItem}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Choose sticker" onPress={() => onPress(uri)} style={styles.gridItem}>
       <Image
         source={{ uri }}
         style={styles.gridImage}
@@ -262,7 +263,7 @@ const LocalStickerGridItem = memo(function LocalStickerGridItem({
   }, [moduleId, onPress]);
 
   return (
-    <Pressable onPress={handlePress} style={styles.gridItemLocal}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Choose sticker" onPress={handlePress} style={styles.gridItemLocal}>
       <Image
         source={moduleId}
         style={styles.gridImage}
@@ -306,8 +307,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   tabActive: {
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.hairline,
+    borderColor: color.surface2,
   },
   tabLocal: {
     backgroundColor: "transparent",
@@ -347,7 +348,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: "#fff",
+    color: color.text,
     padding: 0,
   },
   // Grid
@@ -364,7 +365,7 @@ const styles = StyleSheet.create({
     height: ITEM_SIZE,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
     padding: 8,

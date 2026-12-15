@@ -81,7 +81,7 @@ export function Scoreboard({
                 highlighted
                   ? "border-[#D9A419]/60 bg-[#D9A419]/10 shadow-[0_10px_34px_rgba(217,164,25,.12)]"
                   : isMe
-                    ? "border-[#8A40CF]/60 bg-[#8A40CF]/14"
+                    ? "border-violet/60 bg-violet/14"
                     : "border-white/8 bg-black/18"
               }`}
             >
@@ -125,7 +125,7 @@ export function Scoreboard({
                       className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
                         highlighted
                           ? "bg-[#D9A419]"
-                          : "bg-[linear-gradient(90deg,#8A40CF,#C9A2F0)]"
+                          : "bg-[linear-gradient(90deg,var(--color-violet),#C9A2F0)]"
                       }`}
                       style={{ width: `${progress}%` }}
                     />

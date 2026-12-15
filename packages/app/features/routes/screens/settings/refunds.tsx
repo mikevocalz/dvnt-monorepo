@@ -18,6 +18,8 @@ import { PaymentsListSkeleton } from "@dvnt/app/components/skeletons";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { refundsApi } from "@dvnt/app/lib/api/payments";
 import type { Refund } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -43,10 +45,10 @@ const REFUND_STATUS_CONFIG: Record<
   },
   succeeded: {
     bg: "rgba(34, 197, 94, 0.15)",
-    text: "#22C55E",
+    text: semantic.success,
     label: "Refunded",
   },
-  failed: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444", label: "Failed" },
+  failed: { bg: "rgba(239, 68, 68, 0.15)", text: semantic.danger, label: "Failed" },
   canceled: {
     bg: "rgba(107, 114, 128, 0.15)",
     text: "#6B7280",
@@ -65,10 +67,10 @@ export default function RefundsScreen() {
       title: "Refunds",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -97,7 +99,7 @@ export default function RefundsScreen() {
   }, [loadRefunds]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       {refundsLoading && refunds.length === 0 && (
         <PaymentsListSkeleton rows={4} />
       )}
@@ -133,7 +135,7 @@ export default function RefundsScreen() {
           refreshing={refundsLoading}
         />
       )}
-    </View>
+    </Main>
   );
 }
 

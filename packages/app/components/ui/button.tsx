@@ -1,9 +1,29 @@
 import * as React from "react";
-import { Pressable, Text, ActivityIndicator } from "react-native";
+import { ActivityIndicator, Pressable } from "react-native";
+import { Button as TronButton } from "@nyc-tron/ui/components/Button";
+
 import { cn } from "@dvnt/app/lib/cn";
+import { semantic } from "@dvnt/app/lib/theme/tokens";
 
-type Variant = "default" | "secondary" | "outline" | "link";
+import {
+  buttonTitle,
+  fallbackButtonClassName,
+  tronButtonRecipe,
+  type DvntButtonVariant,
+} from "./button-model";
 
+/**
+ * DVNT's Button on NYC-Tron UI's Button. Import path, props and variant names
+ * are unchanged; the mapping is in ./button-model.
+ *
+ * PLATFORM BEHAVIOR: iOS and Android only. Web resolves ./button.web.tsx,
+ * which is not on Tron yet.
+ *
+ * Text children render Tron's Button. Element children (an icon beside a
+ * label, a custom Text) cannot: Tron takes a string title. They render a
+ * Pressable with the same tokens, role and states, and the caller keeps
+ * ownership of the label colour, as before.
+ */
 export function Button({
   children,
   onPress,
@@ -16,55 +36,42 @@ export function Button({
   onPress?: () => void;
   disabled?: boolean;
   loading?: boolean;
-  variant?: Variant;
+  variant?: DvntButtonVariant;
   className?: string;
 }) {
-  const base = variant === "link" ? "px-0 py-2" : "px-4 py-3 rounded-xl";
+  const title = buttonTitle(children);
+  const recipe = tronButtonRecipe(variant);
 
-  const bg =
-    variant === "secondary"
-      ? "bg-card"
-      : variant === "outline"
-        ? "bg-transparent border border-border"
-        : variant === "link"
-          ? ""
-          : "bg-primary";
+  if (title !== null) {
+    return (
+      <TronButton
+        title={title}
+        onPress={onPress}
+        disabled={disabled}
+        loading={loading}
+        variant={recipe.variant}
+        size={recipe.size}
+        unstyled={recipe.unstyled}
+        className={cn(recipe.className, className)}
+        labelClassName={recipe.labelClassName}
+      />
+    );
+  }
 
-  const opacity = disabled ? "opacity-50" : "opacity-100";
-
-  const textClassName =
-    variant === "link"
-      ? "text-primary"
-      : variant === "default"
-        ? "text-primary-foreground"
-        : "text-foreground";
-
-  const shouldWrapText =
-    typeof children === "string" || typeof children === "number";
-
+  const off = Boolean(disabled || loading);
   return (
     <Pressable
-      disabled={disabled || loading}
+      disabled={off}
       onPress={onPress}
-      // Without an explicit role, react-native-web renders Pressable as a bare
-      // <div>: the a11y tree shows `generic`, so screen readers never announce
-      // it as a control and it is not reachable as one. Every button in the app
-      // goes through here, including the login CTA. Disabled/busy are exposed
-      // too — an unannounced disabled button reads as simply broken.
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
-      className={cn(
-        base,
-        bg,
-        opacity,
-        "items-center justify-center",
-        className,
-      )}
+      accessibilityState={{ disabled: off, busy: Boolean(loading) }}
+      className={cn(fallbackButtonClassName(variant), off && "opacity-50", className)}
     >
       {loading ? (
-        <ActivityIndicator color={variant === "default" ? "#fff" : undefined} />
-      ) : shouldWrapText ? (
-        <Text className={cn(textClassName, "font-semibold")}>{children}</Text>
+        <ActivityIndicator
+          accessibilityLabel="Loading"
+          color={variant === "default" ? semantic.onPrimary : undefined}
+        />
       ) : (
         children
       )}

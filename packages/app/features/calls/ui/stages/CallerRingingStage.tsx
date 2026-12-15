@@ -14,6 +14,7 @@ import { RTCView } from "@fishjam-cloud/react-native-client";
 import type { MediaStream } from "@fishjam-cloud/react-native-webrtc";
 import { Image } from "expo-image";
 import { Phone } from "lucide-react-native";
+import { color } from "@dvnt/app/lib/theme/tokens";
 
 export interface CallerRingingStageProps {
   recipientName: string;
@@ -71,7 +72,7 @@ export function CallerRingingStage({
 
           {isAudioMode && (
             <View style={styles.audioIcon}>
-              <Phone size={20} color="rgba(255,255,255,0.4)" />
+              <Phone size={20} color={color.textFaint} />
             </View>
           )}
         </View>
@@ -100,7 +101,7 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
     backgroundColor: "rgba(11,11,14,0.56)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: color.surface2,
     minWidth: 250,
   },
   avatar: {
@@ -115,12 +116,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarInitial: {
-    color: "#fff",
+    color: color.text,
     fontSize: 40,
     fontWeight: "700",
   },
   name: {
-    color: "#fff",
+    color: color.text,
     fontSize: 24,
     fontWeight: "600",
     marginBottom: 8,
@@ -139,6 +140,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
   },
 });

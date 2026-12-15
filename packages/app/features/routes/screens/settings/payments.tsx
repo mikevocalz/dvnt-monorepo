@@ -22,6 +22,8 @@ import {
   ShoppingBag,
   ChevronRight,
 } from "lucide-react-native";
+import { color, semantic } from "@dvnt/app/lib/theme";
+import { Main } from "@dvnt/app/components/ui/html";
 
 export default function PaymentsSettingsScreen() {
   const router = useRouter();
@@ -34,10 +36,10 @@ export default function PaymentsSettingsScreen() {
       title: "Payments",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },
@@ -47,7 +49,7 @@ export default function PaymentsSettingsScreen() {
   }, [navigation]);
 
   return (
-    <View className="flex-1 bg-background">
+    <Main className="flex-1 bg-background">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -59,7 +61,7 @@ export default function PaymentsSettingsScreen() {
         >
           <SectionHeader title="Payment Methods" />
           <SettingsRow
-            icon={<CreditCard size={20} color="#8A40CF" />}
+            icon={<CreditCard size={20} color={color.violet} />}
             label="Cards & Banks"
             subtitle="Manage your payment methods"
             onPress={() => router.push("/settings/payment-methods" as any)}
@@ -79,7 +81,7 @@ export default function PaymentsSettingsScreen() {
           />
           <Divider />
           <SettingsRow
-            icon={<Receipt size={20} color="#22C55E" />}
+            icon={<Receipt size={20} color={semantic.success} />}
             label="Receipts & Invoices"
             subtitle="View, print, and share receipts"
             onPress={() => router.push("/settings/receipts" as any)}
@@ -99,7 +101,7 @@ export default function PaymentsSettingsScreen() {
           />
         </Animated.View>
       </ScrollView>
-    </View>
+    </Main>
   );
 }
 

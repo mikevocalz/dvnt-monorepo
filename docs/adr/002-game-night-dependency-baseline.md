@@ -1,4 +1,4 @@
-# ADR 002 — Game Night: the dependency decisions PROMPT 0 left open
+# ADR 002 — Game Night: the dependency decisions the GPU stack audit left open
 
 Status: accepted — `three` and `react-native-webgpu` applied; typegpu already
 on the decided line; `@typegpu/*` deliberately not installed
@@ -6,7 +6,7 @@ Date: 2026-09-17
 
 ## Context
 
-`docs/game-night/00-versions.md` closes with "Open questions, not assumptions"
+The GPU stack audit closes with "Open questions, not assumptions"
 and names three: which `three` the monorepo pins, which `typegpu` line, and
 whether `react-native-webgpu` moves off 0.8.2. `00-entry-points.md` specified the
 drawer and rail rows and said "Nothing blocking" under Open, which stopped being
@@ -106,7 +106,7 @@ alpha and renames another batch of TSL.
 > The obligation the original reason was protecting still stands, and moves
 > here: **a future `three/webgpu` table must configure an opaque
 > `Scene.background`** (or an opaque clear colour) to account for r185's
-> premultiplied-alpha change. Per ADR-003 the WEB table is CanvasKit, so this
+> premultiplied-alpha change. Per ADR 003 the WEB table is CanvasKit, so this
 > binds only a native WebGPU table if one is ever built.
 
 ### typegpu
@@ -168,7 +168,7 @@ left, role changed, hand raised. A card game's turn events are that shape.
 
 ### The gate
 
-`docs/game-night/00-entry-points.md` specifies `useFeatureAccess("game_night")`.
+The entry-point audit specifies `useFeatureAccess("game_night")`.
 No such hook exists, and neither installed mechanism can be it:
 
 - `lib/feature-flags.tsx:67` `useFeatureFlag` reads `EXPO_PUBLIC_FF_*` env vars.

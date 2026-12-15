@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 
 const tracker = readFileSync(
-  resolve(__dirname, "../docs/release/dvnt-65-closeout-2026-10-16.md"),
+  resolve(__dirname, "fixtures/dvnt-closeout/dvnt-65-closeout-2026-10-16.md"),
   "utf8",
 );
 const rows = Array.from(tracker.matchAll(

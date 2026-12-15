@@ -123,6 +123,8 @@ function boundaries(React: any) {
     "lucide-react-native": icons(["Zap", "X", "Shield", "Check", "Users", "Crown", "ChevronRight", "Circle", "CircleDot", "Globe", "Store"]),
     "lucide-react": icons(["ChevronLeft", "Crown", "Check", "ExternalLink", "RefreshCw", "Shield", "Zap", "AlertCircle"]),
     "expo-web-browser": {},
+    "@dvnt/app/lib/api/lynk-seat-cap": { useLynkRoomSeatCap: () => 50 },
+    "@nyc-tron/ui/components/feedback/Spinner": { Spinner: () => null },
     "@tanstack/react-query": { useQuery: () => ({}), useQueryClient: () => ({}) },
     "solito/navigation": { useRouter: () => ({ back() {}, push() {} }) },
     "@dvnt/ui": { Dialog: ({ open, title, children }: any) => (open ? h("div", { role: "dialog", "aria-label": title }, children) : null) },

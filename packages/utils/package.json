@@ -13,15 +13,11 @@
     }
   },
   "scripts": {
-    "lint": "eslint",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.6.0"
-  },
-  "devDependencies": {
-    "eslint": "^9.25.0",
-    "eslint-config-expo": "~57.0.0"
   }
 }

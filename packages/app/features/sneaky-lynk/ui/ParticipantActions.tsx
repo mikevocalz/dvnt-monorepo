@@ -16,6 +16,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { SneakyUser } from "../types";
 import { getSneakyUserLabel } from "./user-labels";
 import { participantModeration } from "./moderation-permissions";
+import { color, semantic } from "../../../lib/theme/tokens";
 
 interface ParticipantActionsProps {
   visible: boolean;
@@ -194,9 +195,9 @@ export function ParticipantActions({
               }}
             >
               <View
-                style={[styles.actionIcon, { backgroundColor: "#EF444420" }]}
+                style={[styles.actionIcon, { backgroundColor: `${semantic.danger}20` }]}
               >
-                <MicOff size={20} color="#EF4444" />
+                <MicOff size={20} color={semantic.danger} />
               </View>
               <View style={styles.actionText}>
                 <Text style={styles.actionTitle}>Mute</Text>
@@ -264,9 +265,9 @@ export function ParticipantActions({
               }}
             >
               <View
-                style={[styles.actionIcon, { backgroundColor: "#8A40CF20" }]}
+                style={[styles.actionIcon, { backgroundColor: `${color.violet}20` }]}
               >
-                <Crown size={20} color="#8A40CF" />
+                <Crown size={20} color={color.violet} />
               </View>
               <View style={styles.actionText}>
                 <Text style={styles.actionTitle}>Make Co-Host</Text>
@@ -302,12 +303,12 @@ export function ParticipantActions({
               }}
             >
               <View
-                style={[styles.actionIcon, { backgroundColor: "#EF444420" }]}
+                style={[styles.actionIcon, { backgroundColor: `${semantic.danger}20` }]}
               >
-                <UserMinus size={20} color="#EF4444" />
+                <UserMinus size={20} color={semantic.danger} />
               </View>
               <View style={styles.actionText}>
-                <Text style={[styles.actionTitle, { color: "#EF4444" }]}>
+                <Text style={[styles.actionTitle, { color: semantic.danger }]}>
                   Remove from Room
                 </Text>
                 <Text style={styles.actionDesc}>
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -390,7 +391,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "600",
   },

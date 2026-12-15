@@ -24,6 +24,9 @@ import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore"
 import { Button, Progress } from "@dvnt/app/components/ui";
 import { extractDOBFromText } from "@dvnt/app/lib/dob-extractor";
 import { useIdScanStore } from "../../stores/id-scan-store";
+import { semantic } from "@dvnt/app/lib/theme/tokens";
+
+type Mode = "select" | "camera" | "preview" | "scanning";
 
 export default function IdScanTab() {
   const resetIdScan = useIdScanStore((s) => s.reset);
@@ -268,7 +271,7 @@ export default function IdScanTab() {
             }}
             className="flex-row items-center justify-center gap-2"
           >
-            <CameraIcon size={18} color="white" />
+            <CameraIcon size={18} color={semantic.onPrimary} />
             <Text className="text-primary-foreground font-medium">
               Take Photo
             </Text>
@@ -464,7 +467,7 @@ export default function IdScanTab() {
 
         {/* Progress bar */}
         <View className="w-full gap-2">
-          <Progress value={progressValue} className="h-2" />
+          <Progress accessibilityLabel="ID scan progress" value={progressValue} className="h-2" />
           <Text className="text-center text-muted text-sm">
             {progressValue}% complete
           </Text>

@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { URL } from "node:url";
 import { filterBuyerVisibleTiers, tierSaleHasStarted } from "./pricing.ts";
+import { color as palette, semantic } from "../theme/tokens.ts";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -61,7 +62,7 @@ function derive(relative: string, name: string, context: any) {
   visit(ast);
   assert.ok(callback, `actual ${name} memo exists`);
   const code = ts.transpileModule(`(${callback.getText(ast)})()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  return vm.runInNewContext(code, { filterBuyerVisibleTiers, saleNow: NOW, ...context });
+  return vm.runInNewContext(code, { filterBuyerVisibleTiers, saleNow: NOW, palette, semantic, ...context });
 }
 
 const native = "../../features/routes/screens/(protected)/events/[id]/index.tsx";

@@ -1,3 +1,8 @@
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { confirm } from "@dvnt/app/lib/confirm";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { hasAdmissionPurpose, ticketCategoryLabel } from "@dvnt/app/lib/tickets/ticket-category";
 /**
  * Event Organizer Screen
@@ -20,7 +25,7 @@ import {
   Pressable,
   RefreshControl,
   ActivityIndicator,
-  Alert,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -233,46 +238,40 @@ function EventOrganizerScreenContent() {
 
   // ── Refund a ticket (host-initiated) ──
   const handleRefundTicket = useCallback(
-    (ticketId: string, buyerName: string) => {
+    async (ticketId: string, buyerName: string) => {
       if (!isOwner) return;
-      Alert.alert(
-        "Refund this ticket?",
-        `This cancels the ticket for ${buyerName} and refunds the full purchase back to their card. Cannot be undone.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Refund",
-            style: "destructive",
-            onPress: async () => {
-              setRefundingTicketId(ticketId);
-              try {
-                await assertPermission(true);
-                const res = await organizerApi.refundTicket(ticketId);
-                if (res.error) {
-                  showToast("error", "Refund failed", res.error);
-                  return;
-                }
-                showToast(
-                  "success",
-                  res.free ? "Ticket voided" : "Refund started",
-                  res.free
-                    ? "The ticket is marked refunded — no payment to reverse."
-                    : "Stripe is processing the refund. The ticket status updates shortly.",
-                );
-                await loadTickets();
-              } catch (err: any) {
-                showToast(
-                  "error",
-                  "Refund failed",
-                  err?.message || "Try again in a moment.",
-                );
-              } finally {
-                setRefundingTicketId(null);
-              }
-            },
-          },
-        ],
-      );
+      const confirmed = await confirm({
+        title: "Refund this ticket?",
+        message: `This cancels the ticket for ${buyerName} and refunds the full purchase back to their card. Cannot be undone.`,
+        confirmLabel: "Refund",
+        destructive: true,
+      });
+      if (!confirmed) return;
+      setRefundingTicketId(ticketId);
+      try {
+        await assertPermission(true);
+        const res = await organizerApi.refundTicket(ticketId);
+        if (res.error) {
+          showToast("error", "Refund failed", res.error);
+          return;
+        }
+        showToast(
+          "success",
+          res.free ? "Ticket voided" : "Refund started",
+          res.free
+            ? "The ticket is marked refunded — no payment to reverse."
+            : "Stripe is processing the refund. The ticket status updates shortly.",
+        );
+        await loadTickets();
+      } catch (err: any) {
+        showToast(
+          "error",
+          "Refund failed",
+          err?.message || "Try again in a moment.",
+        );
+      } finally {
+        setRefundingTicketId(null);
+      }
     },
     [showToast, isOwner, assertPermission],
   );
@@ -328,7 +327,7 @@ function EventOrganizerScreenContent() {
         >
           Event Tickets
         </Text>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit event"
           onPress={() =>
             router.push(`/(protected)/events/${eventId}/edit` as any)
           }
@@ -371,7 +370,7 @@ function EventOrganizerScreenContent() {
         </View>
         <View style={{ width: 1, backgroundColor: colors.border }} />
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "bold", color: "#22c55e" }}>
+          <Text style={{ fontSize: 24, fontWeight: "bold", color: semantic.success }}>
             {countsKnown ? checkedInCount : "—"}
           </Text>
           <Text
@@ -421,8 +420,8 @@ function EventOrganizerScreenContent() {
             gap: 8,
           }}
         >
-          <QrCode size={20} color="#fff" />
-          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "600" }}>
+          <QrCode size={20} color={semantic.text} />
+          <Text style={{ color: semantic.text, fontSize: 16, fontWeight: "600" }}>
             Scan QR Code
           </Text>
         </Pressable>
@@ -473,16 +472,16 @@ function EventOrganizerScreenContent() {
             }}
           >
             {isDownloading ? (
-              <ActivityIndicator size="small" color={colors.foreground} />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={colors.foreground} label="Downloading offline data" style={SPINNER_AS_INDICATOR} />
             ) : (
               <WifiOff
                 size={16}
-                color={hasOfflineData ? "#22c55e" : colors.mutedForeground}
+                color={hasOfflineData ? semantic.success : colors.mutedForeground}
               />
             )}
             <Text
               style={{
-                color: hasOfflineData ? "#22c55e" : colors.foreground,
+                color: hasOfflineData ? semantic.success : colors.foreground,
                 fontSize: 13,
                 fontWeight: "600",
               }}
@@ -509,7 +508,7 @@ function EventOrganizerScreenContent() {
               }}
             >
               {isSyncing ? (
-                <ActivityIndicator size="small" color="#f97316" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color="#f97316" label="Syncing scans" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <CloudUpload size={16} color="#f97316" />
               )}
@@ -561,7 +560,7 @@ function EventOrganizerScreenContent() {
               gap: 6,
             }}
           >
-            <BarChart3 size={16} color="#22c55e" />
+            <BarChart3 size={16} color={semantic.success} />
             <Text
               style={{
                 color: colors.foreground,
@@ -589,7 +588,7 @@ function EventOrganizerScreenContent() {
               gap: 6,
             }}
           >
-            <Tag size={16} color="#8A40CF" />
+            <Tag size={16} color={palette.violet} />
             <Text
               style={{
                 color: colors.foreground,
@@ -621,7 +620,7 @@ function EventOrganizerScreenContent() {
               gap: 6,
             }}
           >
-            <Megaphone size={16} color="#C084FC" />
+            <Megaphone size={16} color={semantic.accent} />
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>
               Promoters
             </Text>
@@ -641,7 +640,7 @@ function EventOrganizerScreenContent() {
               gap: 6,
             }}
           >
-            <CopyPlus size={16} color="#3FDCFF" />
+            <CopyPlus size={16} color={semantic.info} />
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>
               Duplicate Event
             </Text>
@@ -762,12 +761,12 @@ function EventOrganizerScreenContent() {
                           borderRadius: 20,
                         }}
                       >
-                        <CheckCircle size={16} color="#22c55e" />
+                        <CheckCircle size={16} color={semantic.success} />
                         <Text
                           style={{
                             fontSize: 12,
                             fontWeight: "600",
-                            color: "#22c55e",
+                            color: semantic.success,
                           }}
                         >
                           {hasAdmissionPurpose(ticket.category) ? "Checked In" : "Redeemed"}
@@ -785,12 +784,12 @@ function EventOrganizerScreenContent() {
                           borderRadius: 20,
                         }}
                       >
-                        <XCircle size={16} color="#ef4444" />
+                        <XCircle size={16} color={semantic.danger} />
                         <Text
                           style={{
                             fontSize: 12,
                             fontWeight: "600",
-                            color: "#ef4444",
+                            color: semantic.danger,
                           }}
                         >
                           Revoked
@@ -858,13 +857,13 @@ function EventOrganizerScreenContent() {
                       }}
                     >
                       {refundingTicketId === ticket.id ? (
-                        <ActivityIndicator size="small" color="#ef4444" />
+                        <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.danger} label="Refunding ticket" style={SPINNER_AS_INDICATOR} />
                       ) : (
                         <>
-                          <Undo2 size={13} color="#ef4444" />
+                          <Undo2 size={13} color={semantic.danger} />
                           <Text
                             style={{
-                              color: "#ef4444",
+                              color: semantic.danger,
                               fontSize: 12,
                               fontWeight: "700",
                             }}

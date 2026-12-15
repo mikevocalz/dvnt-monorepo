@@ -8,6 +8,7 @@
 
 import { Pressable, View } from "react-native";
 import { Menu } from "lucide-react-native";
+import { menuButtonLabel } from "@dvnt/app/lib/navigation/shell-model";
 import { useDrawerStore } from "@dvnt/app/lib/stores/drawer-store";
 import { color } from "@dvnt/app/lib/theme";
 
@@ -19,9 +20,7 @@ export function DrawerTrigger({ badge = 0 }: { badge?: number }) {
       onPress={openDrawer}
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
       accessibilityRole="button"
-      accessibilityLabel={
-        badge > 0 ? `Menu, ${badge} items need your attention` : "Menu"
-      }
+      accessibilityLabel={menuButtonLabel(badge)}
       accessibilityHint="Opens your tickets, orders, and settings"
       style={{
         width: 44,

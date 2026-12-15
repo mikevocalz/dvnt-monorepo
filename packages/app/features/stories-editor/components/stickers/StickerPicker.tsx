@@ -33,6 +33,7 @@ import { emitLog } from "@dvnt/observability";
 import { GLASS_SURFACE, GLASS_TEXT_COLORS } from "@dvnt/app/lib/ui/glass";
 import { useDetachedSheetMetrics } from "@dvnt/app/lib/ui/sheet-metrics";
 import type { StickerInsertOptions } from "../../types";
+import { color } from "@dvnt/app/lib/theme";
 
 interface StickerPickerProps {
   onSelectSticker: (source: string, options?: StickerInsertOptions) => void;
@@ -200,7 +201,7 @@ export const StickerPicker: React.FC<StickerPickerProps> = ({
         className="flex-row justify-between items-center px-5 py-3"
         style={{
           borderBottomWidth: 1,
-          borderBottomColor: "rgba(255,255,255,0.08)",
+          borderBottomColor: color.surface2,
         }}
       >
         <View style={{ gap: 2 }}>
@@ -229,7 +230,7 @@ export const StickerPicker: React.FC<StickerPickerProps> = ({
             paddingHorizontal: 14,
             paddingVertical: 8,
             borderRadius: 999,
-            backgroundColor: "rgba(255,255,255,0.1)",
+            backgroundColor: color.hairline,
             borderWidth: 1,
             borderColor: GLASS_SURFACE.border,
           }}
@@ -251,7 +252,7 @@ export const StickerPicker: React.FC<StickerPickerProps> = ({
           className="flex-row items-center px-4 py-3 gap-2"
           style={{
             borderRadius: 16,
-            backgroundColor: "rgba(255,255,255,0.08)",
+            backgroundColor: color.surface2,
             borderWidth: 1,
             borderColor: GLASS_SURFACE.border,
           }}
@@ -285,7 +286,7 @@ export const StickerPicker: React.FC<StickerPickerProps> = ({
             paddingHorizontal: 14,
             paddingVertical: 12,
             borderRadius: 16,
-            backgroundColor: "rgba(255,255,255,0.08)",
+            backgroundColor: color.surface2,
             borderWidth: 1,
             borderColor: GLASS_SURFACE.border,
             gap: 4,
@@ -337,7 +338,7 @@ export const StickerPicker: React.FC<StickerPickerProps> = ({
                   paddingVertical: 8,
                   backgroundColor: isActive
                     ? "rgba(255,255,255,0.18)"
-                    : "rgba(255,255,255,0.08)",
+                    : color.surface2,
                   borderWidth: 1,
                   borderColor: isActive
                     ? "rgba(255,255,255,0.18)"
@@ -540,7 +541,7 @@ const GifSkeletonItem = ({ width }: { width: number }) => (
       style={{
         height: width * 1.2,
         borderRadius: 18,
-        backgroundColor: "rgba(255,255,255,0.08)",
+        backgroundColor: color.surface2,
         borderWidth: 1,
         borderColor: GLASS_SURFACE.border,
       }}
@@ -575,7 +576,7 @@ const GifGridItem = ({
           height: width * 1.2,
           borderRadius: 18,
           overflow: "hidden",
-          backgroundColor: "rgba(255,255,255,0.08)",
+          backgroundColor: color.surface2,
           borderWidth: 1,
           borderColor: GLASS_SURFACE.border,
         }}

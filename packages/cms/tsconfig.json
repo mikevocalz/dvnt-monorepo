@@ -10,8 +10,17 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "noEmit": true,
+    // Tests run on `node --test`, whose type stripping needs the explicit
+    // `.ts` extension on relative imports. Safe because nothing is emitted.
+    "allowImportingTsExtensions": true,
     "baseUrl": "."
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  // `qrcode` ships no types and the only declaration for it lives in apps/web,
+  // the app that bundles these admin components.
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "../../apps/web/src/platform/qrcode.d.ts"
+  ],
   "exclude": ["node_modules"]
 }

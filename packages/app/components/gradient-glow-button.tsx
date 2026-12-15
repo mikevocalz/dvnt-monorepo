@@ -1,6 +1,7 @@
 import { Pressable, View, Platform } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
 import { Plus } from "lucide-react-native"
+import { semantic } from "@dvnt/app/lib/theme";
 
 interface GradientGlowButtonProps {
   onPress: () => void
@@ -30,7 +31,7 @@ export function GradientGlowButton({
         className="items-center justify-center"
         style={{ width: size, height: size, borderRadius: size / 2 }}
       >
-        <Plus size={iconSize} color="#fff" strokeWidth={2.5} />
+        <Plus size={iconSize} color={semantic.text} strokeWidth={2.5} />
       </LinearGradient>
     </Pressable>
   )

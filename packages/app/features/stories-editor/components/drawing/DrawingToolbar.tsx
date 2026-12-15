@@ -21,6 +21,7 @@ import {
 import { DrawingTool } from "../../types";
 import { useEditorStore } from "../../stores/editor-store";
 import { DRAWING_COLORS, DRAWING_TOOL_CONFIG } from "../../constants";
+import { color as palette } from "@dvnt/app/lib/theme";
 
 interface DrawingToolbarProps {
   selectedTool: DrawingTool;
@@ -71,14 +72,14 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
           onPress={onClear}
           className="flex-row items-center gap-1.5 py-2 px-4"
         >
-          <Trash2 size={16} color="#fff" strokeWidth={1.8} />
+          <Trash2 size={16} color={palette.text} strokeWidth={1.8} />
           <Text className="text-white text-[15px] font-medium">Clear</Text>
         </Pressable>
         <Pressable
           onPress={onUndo}
           className="flex-row items-center gap-1.5 py-2 px-4"
         >
-          <Undo2 size={16} color="#fff" strokeWidth={1.8} />
+          <Undo2 size={16} color={palette.text} strokeWidth={1.8} />
           <Text className="text-white text-[15px] font-medium">Undo</Text>
         </Pressable>
         <Pressable
@@ -134,7 +135,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             >
               <tool.Icon
                 size={18}
-                color="#fff"
+                color={palette.text}
                 strokeWidth={isActive ? 2.5 : 1.8}
               />
               <Text
@@ -159,11 +160,11 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
           paddingBottom: 8,
         }}
       >
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Choose color"
           className="w-9 h-9 rounded-full bg-neutral-700 items-center justify-center"
           onPress={toggleColorPicker}
         >
-          <Palette size={18} color="#fff" strokeWidth={1.8} />
+          <Palette size={18} color={palette.text} strokeWidth={1.8} />
         </Pressable>
 
         {DRAWING_COLORS.map((color) => {
@@ -183,7 +184,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
               {isActive && (
                 <Check
                   size={14}
-                  color={isLightColor(color) ? "#000" : "#fff"}
+                  color={isLightColor(color) ? "#000" : palette.text}
                   strokeWidth={3}
                 />
               )}

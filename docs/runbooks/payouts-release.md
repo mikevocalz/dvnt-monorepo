@@ -62,7 +62,7 @@ Run offline tests: `node --test scripts/test-promoter-preflight.mjs`.
    the previous outcome. Preserve receipts and claim history.
 4. Prove actual recipient capability/ownership, available funding, permissions,
    schema compatibility, and crash/concurrency recovery using isolated fixtures.
-   Review #286/#288 against the current base rather than merging their whole stack
+   Review the payout-recovery branches against the current base rather than merging their whole stack
    as an emergency shortcut. No live migration or execution is authorized here.
 5. Existing overdue amounts need separate exact payment review and approval, not
    retrospective auto-release. Preserve duplicate-payment controls throughout.

@@ -22,6 +22,7 @@ import { TranslateButton } from "@dvnt/app/components/ui/translate-button";
 import { useContentTranslation } from "@dvnt/app/lib/stores/translation-store";
 import { shouldShowTranslateButton } from "@dvnt/app/lib/utils/language-detection";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 export function EventCard({
   event,
@@ -252,10 +253,10 @@ export function EventCard({
                       backgroundColor: "rgba(245,158,11,0.90)",
                     }}
                   >
-                    <Zap size={10} color="#fff" fill="#fff" />
+                    <Zap size={10} color={semantic.text} fill="#fff" />
                     <Text
                       style={{
-                        color: "#fff",
+                        color: semantic.text,
                         fontSize: 10,
                         fontWeight: "800",
                         letterSpacing: 0.5,
@@ -301,30 +302,34 @@ export function EventCard({
                   >
                     <Heart
                       size={16}
-                      color={event.isLiked ? "#FF5BFC" : "#fff"}
-                      fill={event.isLiked ? "#FF5BFC" : "transparent"}
+                      color={event.isLiked ? color.magenta : semantic.text}
+                      fill={event.isLiked ? color.magenta : "transparent"}
                     />
                     <Text className="text-white text-sm font-medium">
                       {formatLikes(event.likes ?? 0)}
                     </Text>
                   </Pressable>
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Share event"
                     className="bg-white/20 p-2 rounded-xl"
                     onPress={(e) => {
                       e.stopPropagation?.();
                       requireAuth("events");
                     }}
                   >
-                    <Share2 size={16} color="#fff" />
+                    <Share2 size={16} color={semantic.text} />
                   </Pressable>
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save event"
                     className="bg-white/20 p-2 rounded-xl"
                     onPress={(e) => {
                       e.stopPropagation?.();
                       requireAuth("events");
                     }}
                   >
-                    <Bookmark size={16} color="#fff" />
+                    <Bookmark size={16} color={semantic.text} />
                   </Pressable>
                 </View>
                 <View className="bg-primary px-5 py-2 rounded-xl">

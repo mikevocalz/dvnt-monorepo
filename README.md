@@ -1,451 +1,111 @@
-# Universal React Monorepo
+# DVNT
 
-Build React components once, run on web, iOS, and Android. A Turborepo + NativeWind monorepo template with shared UI.
+DVNT is an 18+ social platform with events, ticketing and live video rooms. Members post, message, buy and scan tickets, and join Sneaky Lynk rooms from one iOS and Android app and from the website at `dvntapp.live`. This repository holds the Expo app, the Next.js site with its Payload admin, the shared screens both render, and the Supabase database and Edge Functions behind them.
 
-![Demo](./universal-react-monorepo-demo.png)
+## What is in the repository
 
-> **New to monorepos?** Follow the [step-by-step guide](https://www.gurselcakar.com/monorepo) that built this template.
+| Path | What it is |
+| --- | --- |
+| `apps/mobile` | The Expo app (`com.dvnt.app`). Its `app/` routes re-export screens from `packages/app`. Also holds the Supabase project in `apps/mobile/supabase`, the watchOS target in `targets/watch` and the Wear OS module in `wear`. |
+| `apps/web` | The Next.js site: member routes in `src/app/(frontend)`, the Payload admin in `src/app/(payload)`, the staff console in `src/app/(console)`. |
+| `apps/web-vite` | The Payload CLI runner. It re-exports the config from `packages/cms` and exists to run migrations and type generation. It serves nothing. |
+| `packages/app` | Shared screens, features, hooks, stores and navigation, rendered by both apps. |
+| `packages/ui` | Shared components: sheets, buttons, video tiles, QR scanner. |
+| `packages/cms` | The Payload config and collections, written to the `payload` Postgres schema. |
+| `packages/auth` | The Better Auth client, with a native and a web entry. |
+| `packages/supabase` | The Supabase client, with a native and a web entry, and the session bridge transport. |
+| `packages/api` | The TanStack Query client, query keys and cache persistence. |
+| `packages/network` | The one fetch layer (`apiFetch`, streaming, prefetch) and the per-route prewarm registry. |
+| `packages/observability` | Sentry setup, redaction and per-feature flow instrumentation. |
+| `packages/core` | Feature flags, form defaults and field validation. |
+| `packages/functions` | Pure helpers: validation and currency and date formatting. |
+| `packages/types` | Shared TypeScript types. |
+| `packages/utils` | Class-name helpers `cn` and `cnMerge`. |
+| `packages/dvnt-translation` | A native module for on-device translation. |
+| `infra/lynk-rtc-ingress` | A Cloudflare Worker that forwards WebRTC signaling for web rooms. |
+| `legal` | The privacy policy, terms and FAQ. `pnpm sync-legal` generates the module the screens import. |
+| `scripts` | Verifiers, regression tests and their fixtures. CI runs them. |
+| `docs` | Reference pages. Start at [docs/README.md](docs/README.md). |
 
-## Getting Started
+## Prerequisites
 
-**Prerequisites:** Node.js 18+, pnpm 10+, and optionally Xcode/Android Studio for mobile.
+- Node and pnpm at the versions in `engines` and `packageManager` in [package.json](package.json). [Corepack](https://nodejs.org/api/corepack.html) installs the right pnpm for you.
+- For the mobile app: Xcode or Android Studio, and a development build. The app does not run in Expo Go.
+- For Edge Functions: the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) and [Deno](https://deno.com).
 
-```bash
-git clone https://github.com/gurselcakar/universal-react-monorepo.git
-cd universal-react-monorepo
-pnpm install
-pnpm dev              # Start all apps
-```
+## Quick start
 
-Run individually:
+Run every command from the repository root.
 
-```bash
-pnpm --filter web dev       # Next.js → localhost:3000
-pnpm --filter web-vite dev  # Vite → localhost:5173
-pnpm --filter mobile dev    # Expo Metro bundler
-```
+1. Install dependencies. The install also applies the native patches described in [CONTRIBUTING.md](CONTRIBUTING.md#patches).
 
-Other commands: `pnpm build`, `pnpm lint`, `pnpm typecheck`
+   ```bash
+   corepack enable
+   pnpm install
+   ```
 
-## Tech Stack
+2. Set up environment variables. The repository ships two templates:
 
-| Layer | Technology |
-|-------|------------|
-| Web | Next.js 16 or Vite + TanStack Router |
-| Mobile | Expo SDK 56 (React Native) |
-| Shared UI | React Native + NativeWind |
-| Build | Turborepo, pnpm workspaces, TypeScript |
+   ```bash
+   cp apps/web-vite/.env.example apps/web-vite/.env
+   cp apps/mobile/supabase/functions/.env.example apps/mobile/supabase/functions/.env.local
+   ```
 
-Components in `packages/ui/` are written once with React Native + NativeWind. On web, `react-native-web` renders them as HTML. On mobile, Expo renders them natively.
+   `apps/web` and `apps/mobile` have no template. The site reads the names listed in [docs/release/vercel-deployment.md](docs/release/vercel-deployment.md). The app reads the names under `env` in `apps/mobile/eas.json`.
 
-## Project Structure
+3. Run the site. It serves on `http://localhost:3000`.
 
-```
-├── apps/
-│   ├── mobile/     # Expo React Native app
-│   ├── web/        # Next.js web app
-│   └── web-vite/   # Vite web app (alternative)
-├── packages/
-│   └── ui/         # Shared component library
-└── turbo.json      # Turborepo config
-```
+   ```bash
+   pnpm web
+   ```
 
-### Choosing a Web Framework
+4. Run the app. This starts Metro for a development build.
 
-Both `web` (Next.js) and `web-vite` (Vite + TanStack Router) are included. Remove the one you don't need:
+   ```bash
+   pnpm mobile
+   ```
 
-**Keep Next.js only:**
-```bash
-rm -rf apps/web-vite
-pnpm install
-```
+   Build and install the development build first with `pnpm mobile:ios` or `pnpm mobile:android`.
 
-**Keep Vite only:**
-```bash
-rm -rf apps/web
-mv apps/web-vite apps/web
-# Update "name" in apps/web/package.json from "web-vite" to "web"
-pnpm install
-```
+5. Run the checks. `pnpm check` runs lint, then typecheck, then the tests.
 
-## NativeWind v5 + Tailwind v4
+   ```bash
+   pnpm check
+   ```
 
-This repo runs **NativeWind v5 (preview)** with **Tailwind CSS v4**. Key differences from v4/v3:
+## Where each kind of change goes
 
-### CSS config (no more `tailwind.config.js`)
+| You are changing | Edit |
+| --- | --- |
+| A screen or a feature | `packages/app/features/<feature>`. Add a `.web.tsx` or `.native.tsx` file where the platforms differ. |
+| A component used by more than one feature | `packages/ui/src` |
+| A route | `apps/mobile/app` for the app, `apps/web/src/app/(frontend)` for the site. Both import the screen from `packages/app`. |
+| A primary navigation destination | `packages/app/lib/navigation/registry.ts`. See [docs/navigation.md](docs/navigation.md). |
+| A database table, policy or function | A new file in `apps/mobile/supabase/migrations` |
+| A server endpoint | `apps/mobile/supabase/functions/<name>`, with a `[functions.<name>]` block in `apps/mobile/supabase/config.toml` |
+| An admin collection | `packages/cms/src/collections`, then a migration with `pnpm --filter web-vite migrate:create` |
+| A colour, spacing or type token | `packages/app/lib/theme/tokens.ts` |
+| Legal text | `legal/*.md`, then `pnpm sync-legal` |
 
-Tailwind v4 moves all configuration into CSS. `tailwind.config.js` is deleted. Theme tokens live in a `@theme {}` block inside the CSS entry file (e.g. `global.css`):
+[docs/code-standards.md](docs/code-standards.md) has the rules for feature layout, platform files and stores.
 
-```css
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/preflight.css" layer(base);
-@import "tailwindcss/utilities.css";
-@import "nativewind/theme";
+## How releases happen
 
-@theme {
-  --color-primary: hsl(var(--primary));
-  --font-sans: Inter-Regular, system-ui, sans-serif;
-  /* ... */
-}
-```
+No workflow in `.github/workflows` deploys. The workflows test; people release.
 
-### PostCSS / Vite
+- **Site.** Vercel builds from the repository root using [vercel.json](vercel.json): `pnpm --filter web build`, output in `apps/web/.next`. A push that touches none of the paths in `ignoreCommand` skips the build. See [docs/release/vercel-deployment.md](docs/release/vercel-deployment.md).
+- **App.** [EAS](https://docs.expo.dev/eas/) builds from `apps/mobile/eas.json`, which defines the `development`, `preview`, `apk` and `production` profiles. `pnpm --filter mobile build:ios` and `pnpm --filter mobile build:android` start a build. `pnpm --filter mobile update:preview` and `pnpm --filter mobile update:production` publish an over-the-air update to that channel. The runtime version is a fingerprint of the native project, so an update reaches only builds with matching native code.
+- **Database and functions.** Migrations live in `apps/mobile/supabase/migrations` and functions in `apps/mobile/supabase/functions`. You apply and deploy them with the Supabase CLI. Run `pnpm verify:functions` before you deploy a function: it fails when a function has no `verify_jwt` entry in `config.toml`, which would make the gateway reject every Better Auth caller.
+- **Admin schema.** Payload writes only to the `payload` schema, and schema sync is off unless `PAYLOAD_PUSH=true`. Run `pnpm --filter web-vite migrate` to apply its migrations.
 
-- **Mobile (Metro):** `postcss.config.mjs` with `@tailwindcss/postcss`
-- **Next.js:** `postcss.config.js` with `@tailwindcss/postcss`
-- **Vite:** `@tailwindcss/vite` plugin in `vite.config.ts` (no postcss needed)
+The release gate that guards all of this is described in [docs/release/release-regression-gate.md](docs/release/release-regression-gate.md).
 
-### Third-party component API
+## Documentation
 
-`remapProps` and `cssInterop` (v4) are replaced by a single `styled` function from `nativewind` (re-exported from `react-native-css`):
+- [docs/README.md](docs/README.md) is the index of every reference page.
+- [docs/architecture/overview.md](docs/architecture/overview.md) explains how the clients, the site, the functions and the database fit together.
+- [CONTRIBUTING.md](CONTRIBUTING.md) covers branches, checks, patches and dependency holds.
 
-```ts
-// v4 — removed
-import { remapProps, cssInterop } from 'nativewind';
-remapProps(Component, { className: 'style' });
-cssInterop(Component, { className: 'style' });
+## License
 
-// v5 — use this
-import { styled } from 'nativewind';
-styled(Component, { className: { target: 'style' } });
-
-// With nativeStyleToProp (e.g. SVG components)
-styled(Circle, {
-  className: { target: 'style', nativeStyleToProp: { fill: true, stroke: true } },
-});
-```
-
-### TypeScript env file
-
-`nativewind-env.d.ts` now references `react-native-css/types` instead of `nativewind/types`:
-
-```ts
-/// <reference types="react-native-css/types" />
-```
-
-### `lightningcss` pin
-
-The root `package.json` pins `lightningcss` to `1.30.1` via `pnpm.overrides` to prevent Metro deserialization errors with `global.css`.
-
-## MaskedView — Web Implementation
-
-`packages/ui/src/MaskedView.web.tsx` is the web shim for `@react-native-masked-view/masked-view`.
-
-### How it works
-
-`mix-blend-mode: destination-in` is unreliable across browsers due to compositing-context issues. The web implementation uses the proper browser masking API instead:
-
-1. **Render** `maskElement` into a hidden off-screen div (outer wrapper at `left: -100000`, inner `ref` div at normal position so `html-to-image` clones it correctly)
-2. **Rasterize** the inner div to a PNG data URL with `html-to-image` (`toPng`, 2× pixel ratio)
-3. **Apply** the PNG as `mask-image` / `-webkit-mask-image` on the content layer
-
-```tsx
-// The mask's alpha channel controls visibility:
-// opaque pixels → content visible
-// transparent pixels → content hidden
-<MaskedView
-  style={{ width: 200, height: 80 }}
-  maskElement={
-    <div style={{
-      width: 200, height: 80,
-      background: 'linear-gradient(to right, black 40%, transparent 100%)',
-    }} />
-  }
->
-  <div style={{ width: 200, height: 80, background: 'linear-gradient(135deg, #6366f1, #ec4899)' }} />
-</MaskedView>
-```
-
-> **Important:** mask element children must use explicit **pixel dimensions** (not `100%`) to resolve correctly inside `position: absolute` containers.
-
-### Dependency
-
-`html-to-image` is added to `packages/ui` for the rasterization step.
-
----
-
-## Keyboard Handling Patterns (Native)
-
-Based on [betomoedano/keyboard-guide](https://github.com/betomoedano/keyboard-guide). The mobile app already ships `react-native-keyboard-controller` + `KeyboardProvider` (wired in `apps/mobile/app/_layout.tsx`). Prefer these patterns in order:
-
-### 1. Worklet "fake view" spacer — chat-style screens (best)
-
-Do **not** pad or translate the container. Render an empty `Animated.View` below the input whose height tracks the keyboard frame-by-frame on the UI thread:
-
-```tsx
-import { useKeyboardHandler } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-
-const PADDING_BOTTOM = 20;
-
-const useGradualAnimation = () => {
-  const height = useSharedValue(PADDING_BOTTOM);
-  useKeyboardHandler(
-    {
-      onMove: (e) => {
-        'worklet';
-        height.value = Math.max(e.height, PADDING_BOTTOM);
-      },
-      onEnd: (e) => {
-        'worklet';
-        height.value = e.height;
-      },
-    },
-    [],
-  );
-  return { height };
-};
-
-// Screen:
-const { height } = useGradualAnimation();
-const fakeView = useAnimatedStyle(() => ({ height: Math.abs(height.value) }), []);
-
-<FlatList inverted keyboardDismissMode="on-drag" ... />
-<TextInput ... />
-<Animated.View style={fakeView} />  {/* keyboard-synced spacer */}
-```
-
-Zero stutter — `onMove` worklets fire every frame of the keyboard animation. Use `inverted` lists so newest content stays pinned to the input.
-
-### 2. Large / paragraph inputs (multiline) — flex resize pattern
-
-For inputs holding paragraphs of text, make the **input itself flex** so it shrinks as the keyboard spacer grows. The flex column redistributes space automatically:
-
-```tsx
-<View style={{ flex: 1, padding: 16 }}>
-  <TextInput
-    multiline
-    numberOfLines={8}
-    maxLength={280}
-    textAlignVertical="top"   // Android: anchor text to top, not center
-    style={{
-      flex: 1,                 // ← input fills + shrinks with available space
-      padding: 16,
-      borderRadius: 16,
-      marginBottom: 16,
-    }}
-  />
-
-  {/* fixed-height footer content stays visible above keyboard */}
-  <View style={{ flexDirection: 'row', gap: 16 }}>...</View>
-
-  <Animated.View style={keyboardPadding} />  {/* same fake-view spacer */}
-</View>
-
-<KeyboardToolbar
-  content={<Text>Custom toolbar content</Text>}
-  showArrows={false}
-  doneText="Close keyboard"
-/>
-```
-
-Key points:
-- **`flex: 1` on the multiline `TextInput`** — when the spacer grows, the input shrinks instead of being pushed off-screen
-- **`textAlignVertical="top"`** — required on Android or paragraph text floats to vertical center
-- **`maxLength`** caps runaway content; `numberOfLines` sets the initial visual height
-- Toggle helper: `Keyboard.isVisible() ? Keyboard.dismiss() : inputRef.current?.focus()`
-
-### 3. Multi-field forms — `KeyboardAwareScrollView` + `KeyboardToolbar`
-
-```tsx
-import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
-
-<KeyboardAwareScrollView bottomOffset={62} style={{ flex: 1, marginBottom: 62 }}>
-  {/* many TextInputs */}
-</KeyboardAwareScrollView>
-<KeyboardToolbar />   {/* prev / next / done navigation for free */}
-```
-
-Auto-scrolls the focused input above the keyboard. `bottomOffset` must reserve the toolbar height.
-
-### 4. Fallback — RN core `KeyboardAvoidingView` (avoid if possible)
-
-```tsx
-<KeyboardAvoidingView
-  style={{ flex: 1 }}
-  behavior={Platform.OS === 'ios' ? 'padding' : undefined}  // Android: let windowSoftInputMode handle it
->
-  <FlatList keyboardDismissMode="on-drag" keyboardShouldPersistTaps="always" />
-  <TextInput ... />
-</KeyboardAvoidingView>
-```
-
-Only reacts to discrete show/hide events → visible stutter. Use patterns 1–3 instead.
-
-### Existing usages to keep consistent
-
-`apps/mobile/src/stickers/ui/StickerPickerSheet.tsx`, `apps/mobile/src/ticket/ui/TicketActionsBar.tsx`, `apps/mobile/src/stories-editor/components/text/TextEditor.tsx`.
-
----
-
-## Routing with Solito
-
-`solito` v5 is available in `@dvnt/ui` and provides a unified routing API for Next.js (web) and Expo Router (native).
-
-### Current Setup
-- **Web**: Next.js App Router (`next/link`, `next/navigation`)
-- **Mobile**: Expo Router (`expo-router`)
-
-### Solito Import Paths
-
-| Platform | Import Path | Usage |
-|----------|-------------|-------|
-| **Web (Next.js)** | `next/link` | Use Next.js Link directly |
-| **Native (Expo Router)** | `solito` | `Link`, `useRouter`, hooks |
-| **All** | `solito` | `useRouter`, `useParams`, `useSearchParams`, `createParam` |
-
-### Solito Pattern
-
-Solito v5 wraps Expo Router for native. For web, use Next.js hooks directly:
-
-```tsx
-// Native component (Expo Router via Solito)
-import { Link, useRouter, useParams } from 'solito';
-
-function EventDetail() {
-  const router = useRouter();
-  const { id } = useParams();           // Route params (/events/[id])
-  
-  return (
-    <View>
-      <Text>Event {id}</Text>
-      <Link href="/events">Back to events</Link>
-      <Button onPress={() => router.push(`/events/${id}/edit`)}>
-        Edit
-      </Button>
-    </View>
-  );
-}
-```
-
-```tsx
-// Web component (Next.js App Router)
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-
-function EventDetail() {
-  const router = useRouter();
-  
-  return (
-    <div>
-      <Link href="/events">Back to events</Link>
-      <Button onClick={() => router.push(`/events/${id}/edit`)}>
-        Edit
-      </Button>
-    </div>
-  );
-}
-```
-
-### Key APIs
-
-| Solito | Web (Next.js) | Native (Expo Router) |
-|--------|---------------|----------------------|
-| `useRouter()` | `next/navigation` | `expo-router` |
-| `useParams()` | `useParams()` | `useLocalSearchParams()` |
-| `useSearchParams()` | `useSearchParams()` | `useGlobalSearchParams()` |
-| `Link` | `next/link` | `expo-router/link` |
-| `usePathname()` | `usePathname()` | `usePathname()` |
-
-### Route Param Types (Solito v5)
-
-```tsx
-// Define typed params for a route
-import { createParam } from 'solito';
-
-const { useParam } = createParam<{ id: string; tab?: string }>();
-
-function TabScreen() {
-  const [id] = useParam('id');        // string | undefined
-  const [tab] = useParam('tab');      // string | undefined
-}
-```
-
-### Linking Configuration
-
-Solito provides `linkTo` and `getLinkingConfig` for deep-linking that works on both platforms:
-
-```tsx
-import { getLinkingConfig } from 'solito';
-
-// In your root layout or navigation container
-const linking = getLinkingConfig({
-  prefixes: ['https://dvnt.app', 'dvnt://'],
-  config: {
-    screens: {
-      home: '',
-      events: 'events',
-      'events/[id]': 'events/:id',
-    },
-  },
-});
-```
-
-### Migration Path
-
-1. **New shared components**: Use Solito imports
-2. **Existing platform-specific pages**: Keep using Next.js / Expo Router directly
-3. **Gradual adoption**: Replace cross-platform hooks with Solito versions as you touch files
-
-See [solito.dev](https://solito.dev/app-directory/overview) for full App Directory docs.
-
----
-
-## TanStack Showcase (`/tanstack`)
-
-`apps/web/src/app/tanstack/page.tsx` demonstrates four TanStack packages on a shared 500-row ticket dataset:
-
-| Package | Demo |
-|---|---|
-| `@tanstack/react-table` | Sortable + globally-filterable inventory table with progress bars |
-| `@tanstack/react-virtual` | 500-row list windowed to only visible DOM nodes |
-| `@tanstack/react-form` | `useForm` + `form.Field` + `form.Subscribe` with live preview |
-| `@tanstack/react-pacer` | `useDebouncedCallback` (400 ms) and `useThrottledCallback` (300 ms / 80 ms mouse) with an event log |
-
-### List virtualization convention
-
-- **Web:** `@tanstack/react-virtual` (`useVirtualizer`) — DOM-native windowing
-- **Native:** `@legendapp/list` (Legend List) — RN-native high-performance list
-
-Pick per platform; do not use Legend List for web-only virtualized views or react-virtual on native.
-
-### Semantic HTML
-
-Web pages use top-tier semantic markup (the web equivalent of `@expo/html-elements`, which is native-only in `apps/mobile`):
-
-- `<section aria-label>` + `<header>` per showcase block, `<article>` for cards
-- `<search>` + labelled `type="search"` inputs, `<output>` for computed values
-- `<table>` with `<caption>`, `scope="col"`, and `aria-sort` on sortable headers
-- `<form>` with `<fieldset>`/`<legend>`, every input labelled via `htmlFor`/`id`
-- `<nav aria-label="Breadcrumb">` with `aria-current="page"`
-- `role="list"`/`role="listitem"` on virtualized rows (valid with absolute-positioned sizer)
-- `<output aria-live="polite">` + `<ul>`/`<time>` for the event log
-
-## Next.js SSR — react-native-web Hydration Fix
-
-`apps/web/src/app/registry.tsx` exports `RNWStyleRegistry`, which flushes react-native-web's atomic CSS into the SSR HTML via `useServerInsertedHTML`. Without this, RNW generates different class names on the server vs. client, causing React hydration mismatches.
-
-```tsx
-// apps/web/src/app/registry.tsx
-'use client'
-import { useServerInsertedHTML } from 'next/navigation'
-import { useRef } from 'react'
-import { StyleSheet } from 'react-native'
-
-export function RNWStyleRegistry({ children }: { children: React.ReactNode }) {
-  const isServerInserted = useRef(false)
-  useServerInsertedHTML(() => {
-    if (isServerInserted.current) return
-    isServerInserted.current = true
-    const sheet = StyleSheet.getSheet()
-    return <style dangerouslySetInnerHTML={{ __html: sheet.textContent }} id={sheet.id} />
-  })
-  return <>{children}</>
-}
-```
-
-`RNWStyleRegistry` wraps `ImageProvider`/`ApiProvider` in `apps/web/src/app/layout.tsx`. The `useRef` guard prevents the [Next.js double-invocation bug](https://github.com/vercel/next.js/issues/49354) from inserting duplicate style tags.
-
-## Author
-
-Built by [Gürsel Çakar](https://x.com/gurselcakar). Check out my games: [Hukora](https://hukora.com) and [Arithmego](https://arithmego.com).
+See [LICENSE](LICENSE).

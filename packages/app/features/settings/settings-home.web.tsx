@@ -32,6 +32,7 @@ import {
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useAppStore } from "@dvnt/app/lib/stores/app-store";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
+import { semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Settings HOME / hub — web (Phase 1 port of native
@@ -107,10 +108,10 @@ export function SettingsHomeScreen() {
   const go = (path: string) => () => router.push(path);
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -120,7 +121,7 @@ export function SettingsHomeScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 
@@ -232,7 +233,7 @@ export function SettingsHomeScreen() {
                 type="button"
                 onClick={() => setFeedMode("classic")}
                 className={`px-3 py-1.5 text-sm font-medium ${
-                  feedMode === "classic" ? "bg-cyan-500/20 text-[#3FDCFF]" : "text-white/50"
+                  feedMode === "classic" ? "bg-cyan-500/20 text-info" : "text-white/50"
                 }`}
               >
                 Feed
@@ -242,7 +243,7 @@ export function SettingsHomeScreen() {
                 type="button"
                 onClick={() => setFeedMode("masonry")}
                 className={`px-3 py-1.5 text-sm font-medium ${
-                  feedMode === "masonry" ? "bg-cyan-500/20 text-[#3FDCFF]" : "text-white/50"
+                  feedMode === "masonry" ? "bg-cyan-500/20 text-info" : "text-white/50"
                 }`}
               >
                 Grid
@@ -287,7 +288,7 @@ export function SettingsHomeScreen() {
           </div>
 
           <NavRow
-            icon={<span className="text-[#8A40CF]"><Moon size={20} /></span>}
+            icon={<span className="text-violet"><Moon size={20} /></span>}
             label="Weather Ambiance"
             onClick={go("/settings/weather-ambiance")}
           />

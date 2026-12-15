@@ -11,6 +11,7 @@ import { memo, useRef } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { createPublicationFieldStore, type PublicationFieldState } from "../stores/publication-field-store";
+import { semantic } from "@dvnt/app/lib/theme";
 import { Platform, Pressable, Switch, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { CalendarClock, EyeOff } from "lucide-react-native";
@@ -69,7 +70,7 @@ export const EventPublicationField = memo(function EventPublicationField({
           value={isHidden}
           onValueChange={onHiddenChange}
           trackColor={{ false: "#333", true: accent }}
-          thumbColor="#fff"
+          thumbColor={semantic.text}
           accessibilityLabel="Hide event"
         />
       </View>

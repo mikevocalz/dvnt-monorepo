@@ -1,4 +1,5 @@
 'use client';
+import { color, semantic } from "@dvnt/app/lib/theme";
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { View, Text } from 'react-native';
@@ -22,7 +23,7 @@ async function request(body:Record<string,unknown>):Promise<WidgetData>{
 }
 export function EventWidgetEntry({eventId}:{eventId:string}){
  const {role}=useEventRole(eventId);if(role!=='owner'&&role!=='admin')return null;
- return <View style={{width:'100%',maxWidth:672,alignSelf:'center',padding:16}}><A href={`/feed/events/${encodeURIComponent(eventId)}/embed`} style={{color:'#3FDCFF',fontSize:16,fontWeight:'600'}}>Embed tickets ↗</A></View>;
+ return <View style={{width:'100%',maxWidth:672,alignSelf:'center',padding:16}}><A href={`/feed/events/${encodeURIComponent(eventId)}/embed`} style={{color:semantic.info,fontSize:16,fontWeight:'600'}}>Embed tickets ↗</A></View>;
 }
 export function EventWidgetScreen({eventId}:{eventId:number}){
  const userId=useAuthStore(s=>s.user?.id??'anonymous');const authenticated=useAuthStore(s=>s.isAuthenticated);
@@ -48,13 +49,13 @@ function Builder({eventId,userId,authenticated}:{eventId:number;userId:string;au
  const eligibilityIssues=d.eligibilityIssues?.length?d.eligibilityIssues:['This event must be public, active, published, non-Spicy and ticketing-enabled.'];
  const onSiteReady=process.env.NEXT_PUBLIC_TICKET_EMBED_PAYMENTS_ENABLED==='true';
  const onSiteCode=d.settings?.published&&onSiteReady?onSiteTicketEmbedCode(d.settings.id):null;
- return <Main style={{backgroundColor:'#06070d',padding:24,minHeight:960}}><View style={{width:'100%',maxWidth:1100,alignSelf:'center',gap:20}}>
-  <A href={`/feed/events/${eventId}/organizer`} style={{color:'#3FDCFF'}}>← Organizer dashboard</A>
+ return <Main style={{backgroundColor:color.ink,padding:24,minHeight:960}}><View style={{width:'100%',maxWidth:1100,alignSelf:'center',gap:20}}>
+  <A href={`/feed/events/${eventId}/organizer`} style={{color:semantic.info}}>← Organizer dashboard</A>
   <H1 style={{color:'white',fontSize:28,fontWeight:'700'}}>Embed tickets</H1><P style={text}>{d.event.title} · Event #{eventId}</P>
   <P style={text}>Generate an external ticket-sales embed for this event. Both ways use the same event, widget ID, ticket tiers, prices, inventory, orders and fulfillment. The standard iframe opens DVNT checkout; on-page payment keeps the buyer on the organizer's website when enabled.</P>
   <Section style={{padding:20,borderWidth:1,borderColor:'#ffffff26',borderRadius:16,gap:16}}>
    <Input label="Website origin" value={enteredOrigin} onChangeText={draft.setOrigin} placeholder="https://www.deviant.live" autoCapitalize="none" autoCorrect={false} keyboardType="url" editable={!busy} error={enteredOrigin.trim()&&!preparedOrigin.origin?preparedOrigin.error??undefined:undefined}/>
-   {preparedOrigin.origin&&preparedOrigin.origin!==enteredOrigin.trim()?<P style={{color:'#3FDCFF',fontSize:14}}>We'll use {preparedOrigin.origin} as your secure website origin.</P>:null}
+   {preparedOrigin.origin&&preparedOrigin.origin!==enteredOrigin.trim()?<P style={{color:semantic.info,fontSize:14}}>We'll use {preparedOrigin.origin} as your secure website origin.</P>:null}
    {!enteredOrigin.trim()?<P style={text}>Enter the website where you'll display this event's tickets to enable code generation.</P>:null}
    <P style={text}>Use the exact HTTPS address of the website, without a page path. The widget can be framed only by that origin and DVNT. www and non-www are different origins.</P>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
@@ -65,7 +66,7 @@ function Builder({eventId,userId,authenticated}:{eventId:number;userId:string;au
    {!d.eligible?<Section style={{gap:8,borderWidth:1,borderColor:'#fca5a566',borderRadius:12,padding:16}}>
     <Text accessibilityRole="alert" style={{color:'#fca5a5',fontWeight:'700',fontSize:15}}>This event isn't ready for an embed yet.</Text>
     {eligibilityIssues.map(issue=><P key={issue} style={text}>• {issue}</P>)}
-    <A href={`/feed/events/${eventId}/organizer`} style={{color:'#3FDCFF',fontWeight:'600'}}>Review event settings →</A>
+    <A href={`/feed/events/${eventId}/organizer`} style={{color:semantic.info,fontWeight:'600'}}>Review event settings →</A>
    </Section>:null}
    {mutation.error?<Text accessibilityRole="alert" style={{color:'#fca5a5'}}>{mutation.error.message}</Text>:null}
    {d.code&&!changed?<><EventWidgetCode code={d.code}/><Button variant="outline" onPress={()=>{void (async()=>{try{if(!navigator.clipboard)throw new Error();await navigator.clipboard.writeText(d.code!);toast('success','Embed code copied')}catch{toast('info','Select the code above to copy it.')}})()}}>Copy embed code</Button><P style={text}>Paste this event-specific iframe on your website. The standard mode opens DVNT checkout rather than taking payment inside the external site.</P></>:null}

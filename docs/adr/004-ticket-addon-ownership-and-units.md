@@ -5,7 +5,7 @@ Date: 2026-10-09
 
 ## Context
 
-PR #61 fixed add-on pricing, refunds, financials and scanning, and left ten
+An earlier change fixed add-on pricing, refunds, financials and scanning, and left ten
 defects open. Three of them needed a rule before they could be fixed or
 struck: which ticket an add-on belongs to, how many door codes a multi-unit
 add-on gets, and whether door-sell sells add-ons.
@@ -62,7 +62,7 @@ refuses a line once any of its units is redeemed; a full charge refund
 
 ## Decision 3: door-sell does not sell add-ons (STRIKE)
 
-door-sell (PR #52, Tap to Pay) sells one tier per sale with no cart:
+door-sell (Tap to Pay) sells one tier per sale with no cart:
 `ticket_hold_create_atomic`, a PaymentIntent with `ticket_type_id` and
 `quantity` in its metadata, then a direct `tickets` insert in the webhook's
 door branch (or `door_free_sale_atomic` for free tiers). Add-ons are issued

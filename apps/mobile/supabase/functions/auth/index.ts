@@ -22,6 +22,12 @@ import {
 } from "../_shared/email/templates.ts";
 import { brandEmailWrapper } from "../_shared/email/wrapper.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
+import { emailLinkOrigins, redactAuthPath, webFirstPartyEmailLink } from "../_shared/email-link.ts";
+import {
+  buildCorsOriginPolicy,
+  corsHeadersFor,
+  previewTrustedOrigin,
+} from "../_shared/cors-origin.ts";
 import { checkAdultBirthDate, checkAccountCreationAdmission } from "../_shared/age-policy.ts";
 
 // ─── Env ────────────────────────────────────────────────────────────────────
@@ -42,6 +48,7 @@ const AUTH_BASE_URL = SUPABASE_URL; // Origin only — basePath stripping below 
 // (App Store review caught this on 2026-06-02 — Sign in with Apple
 // completed at Apple but never made it back to Better Auth.)
 const OAUTH_CALLBACK_BASE = `${SUPABASE_URL}/functions/v1/auth/api/auth/callback`;
+const EMAIL_LINK_ORIGINS = emailLinkOrigins(Deno.env.get("AUTH_EMAIL_LINKS_ALLOW_LOCALHOST") === "true");
 const APPLE_CLIENT_ID = Deno.env.get("APPLE_CLIENT_ID") || "";
 const APPLE_CLIENT_SECRET = Deno.env.get("APPLE_CLIENT_SECRET") || "";
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID") || "";
@@ -69,52 +76,6 @@ function fixEmailUrl(url: string): string {
     : fixed;
 }
 
-/**
- * For WEB recovery/verification, point the email link at the requesting app
- * origin's OWN page with the token in the query — a first-party, TOKEN-BASED
- * link. The page completes the action with the token directly, so it never
- * depends on a session cookie (which Better Auth would have set on the Supabase
- * domain, not the app domain — the cause of web "This link is no longer valid").
- *
- * Returns null for native requests (callbackURL is a `dvnt://` deep link, not
- * https) so those keep the existing `fixEmailUrl` behavior untouched.
- */
-function webFirstPartyEmailLink(url: string, req?: Request | null): string | null {
-  try {
-    const u = new URL(url);
-    const token =
-      u.searchParams.get("token") ||
-      u.pathname.match(/\/(?:reset-password|verify-email)\/([^/?]+)/)?.[1] ||
-      null;
-    if (!token) return null;
-    const callbackURL = u.searchParams.get("callbackURL");
-    // Web callers pass their own page URL — first-party link lands there.
-    if (callbackURL && /^https?:\/\//i.test(callbackURL)) {
-      const sep = callbackURL.includes("?") ? "&" : "?";
-      return `${callbackURL}${sep}token=${encodeURIComponent(token)}`;
-    }
-    // App-scheme callbacks (dvnt://, exp://) keep the legacy edge link: the
-    // endpoint 302s onto the deep link and hands the user back to the app.
-    if (callbackURL && callbackURL !== "/") return null;
-    // No usable callback — signup/resend callers pass none, so Better Auth
-    // emits "/" and the post-verify 302 would dump the user on the Supabase
-    // origin's 404 root at the exact moment verification SUCCEEDED. That
-    // was the "verification fails" report: the email verified, the page
-    // died. Synthesize the first-party page link on the requesting origin
-    // (falling back to the production web origin) so the click lands on the
-    // app's own verify screen, which completes the token exchange and shows
-    // the success state.
-    const page = u.pathname.includes("reset-password")
-      ? "/auth/reset-password"
-      : "/auth/verify-email";
-    const origin = req?.headers.get("origin");
-    const base =
-      origin && /^https?:\/\//i.test(origin) ? origin : "https://dvntapp.live";
-    return `${base}${page}?token=${encodeURIComponent(token)}`;
-  } catch {
-    return null;
-  }
-}
 console.log("[Auth] Starting edge function...");
 console.log("[Auth] DATABASE_URL:", DATABASE_URL ? "SET" : "MISSING");
 console.log(
@@ -124,10 +85,11 @@ console.log(
 console.log("[Auth] AUTH_BASE_URL:", AUTH_BASE_URL);
 
 // ─── CORS ───────────────────────────────────────────────────────────────────
-// The web client uses `credentials: include`, and browsers REJECT a wildcard
-// `Access-Control-Allow-Origin: *` on credentialed requests — the origin must be
-// reflected. Native clients send no Origin header, so the wildcard fallback is
-// harmless for them. (This was the cause of web "Failed to fetch" on login.)
+// The web client uses `credentials: include`, so the allowed origin must be
+// echoed exactly (browsers reject `*` on credentialed requests). Echoing every
+// origin would let any site read a signed-in member's auth responses, so only
+// allowlisted origins are echoed; see ../_shared/cors-origin.ts. Native clients
+// send no Origin header and are not subject to CORS.
 const CORS_BASE: Record<string, string> = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, cookie, set-cookie, sentry-trace, baggage",
@@ -135,11 +97,15 @@ const CORS_BASE: Record<string, string> = {
   "Access-Control-Allow-Credentials": "true",
   "Access-Control-Expose-Headers": "set-auth-token, set-cookie",
 };
+const WEB_TRUSTED_ORIGINS_ENV = Deno.env.get("WEB_TRUSTED_ORIGINS") || "";
+const WEB_PREVIEW_ORIGIN_SUFFIX_ENV = Deno.env.get("WEB_PREVIEW_ORIGIN_SUFFIX") || "";
+const CORS_POLICY = buildCorsOriginPolicy(
+  WEB_TRUSTED_ORIGINS_ENV,
+  WEB_PREVIEW_ORIGIN_SUFFIX_ENV,
+);
+const PREVIEW_TRUSTED_ORIGIN = previewTrustedOrigin(WEB_PREVIEW_ORIGIN_SUFFIX_ENV);
 function corsFor(req: Request): Record<string, string> {
-  const origin = req.headers.get("origin");
-  return origin
-    ? { ...CORS_BASE, "Access-Control-Allow-Origin": origin, Vary: "Origin" }
-    : { ...CORS_BASE, "Access-Control-Allow-Origin": "*" };
+  return corsHeadersFor(req.headers.get("origin"), CORS_POLICY, CORS_BASE);
 }
 
 // ─── Email helpers ──────────────────────────────────────────────────────────
@@ -181,11 +147,11 @@ async function sendEmail(
       console.error(`[Auth:Email] Resend error ${res.status}:`, data);
     } else {
       console.log(
-        `[Auth:Email] ✓ Sent "${subject}" to ${to}, id: ${data?.id || "unknown"}`,
+        `[Auth:Email] ✓ Sent "${subject}", id: ${data?.id || "unknown"}`,
       );
     }
   } catch (err) {
-    console.error(`[Auth:Email] ✗ Failed "${subject}" to ${to}:`, err);
+    console.error(`[Auth:Email] ✗ Failed "${subject}":`, err);
   }
 }
 
@@ -255,11 +221,14 @@ async function getAuth() {
         "https://blog.dvntapp.live", // custom blog domain
         "https://dvntapp.live",
         "https://www.dvntapp.live",
-        // Vercel preview deploys (random per-commit subdomains under the team):
-        "https://*.vercel.app",
+        // Vercel preview deploys: only hosts ending in the team suffix from
+        // WEB_PREVIEW_ORIGIN_SUFFIX (e.g. "-dvnt.vercel.app"). Unset means no
+        // preview origin is trusted; a bare *.vercel.app would trust every
+        // Vercel customer.
+        ...(PREVIEW_TRUSTED_ORIGIN ? [PREVIEW_TRUSTED_ORIGIN] : []),
         // Any additional origins from env (comma-separated), for future domains
         // without a code change:
-        ...(Deno.env.get("WEB_TRUSTED_ORIGINS") || "")
+        ...WEB_TRUSTED_ORIGINS_ENV
           .split(",")
           .map((o) => o.trim())
           .filter(Boolean),
@@ -357,11 +326,11 @@ async function getAuth() {
           },
           req?: Request,
         ) => {
-          console.log(`[Auth] Password reset requested for ${user.email}`);
-          console.log(`[Auth] Original reset URL: ${url}`);
+          console.log(`[Auth] Password reset requested for user ${user.id}`);
           // Web → first-party token link (cookie-independent); native → legacy.
-          const resetUrl = webFirstPartyEmailLink(url, req) ?? fixEmailUrl(url);
-          console.log(`[Auth] Fixed reset URL: ${resetUrl}`);
+          const resetUrl =
+            webFirstPartyEmailLink(url, req?.headers.get("origin"), EMAIL_LINK_ORIGINS) ??
+            fixEmailUrl(url);
           const { subject, html } = resetPasswordEmail(resetUrl);
           await sendEmail(user.email, subject, html);
         },
@@ -387,10 +356,11 @@ async function getAuth() {
           },
           req?: Request,
         ) => {
-          console.log(`[Auth] Email verification requested for ${user.email}`);
+          console.log(`[Auth] Email verification requested for user ${user.id}`);
           // Web → first-party token link (cookie-independent); native → legacy.
           const verifyUrl =
-            webFirstPartyEmailLink(url, req) ?? fixEmailUrl(url);
+            webFirstPartyEmailLink(url, req?.headers.get("origin"), EMAIL_LINK_ORIGINS) ??
+            fixEmailUrl(url);
           const name = user.name || user.email.split("@")[0];
           const { subject, html } = verifyEmailLink(verifyUrl, name);
           await sendEmail(user.email, subject, html);
@@ -421,7 +391,7 @@ async function getAuth() {
             // auth-sync once the public.users row exists.
             after: async (user: any) => {
               console.log(
-                `[Auth] New user created: ${user.email}, sending welcome email`,
+                `[Auth] New user created: ${user.id}, sending welcome email`,
               );
               const name = user.name || user.email.split("@")[0];
               const { subject, html } = welcomeEmail(name);
@@ -512,7 +482,7 @@ async function getAuth() {
                   provider.charAt(0).toUpperCase() + provider.slice(1);
                 const name = u.name || String(u.email).split("@")[0];
                 console.log(
-                  `[Auth] ${providerLabel} account merged into existing user ${u.email} — sending notice`,
+                  `[Auth] ${providerLabel} account merged into existing user ${account.userId} — sending notice`,
                 );
                 const { subject, html } = accountLinkedEmail(name, {
                   provider: providerLabel,
@@ -583,24 +553,14 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // Health check (lightweight, no DB init)
+  // Health check (lightweight, no DB init). Unauthenticated, so it reports
+  // liveness only: the init error text and which secrets are configured are
+  // in the function logs, not in this response.
   if (path === "/auth" || path === "/auth/health") {
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        service: "dvnt-auth",
-        initialized: !!_auth,
-        initError: _initError,
-        database: DATABASE_URL ? "configured" : "MISSING",
-        secret: BETTER_AUTH_SECRET ? "configured" : "MISSING",
-        resend: RESEND_API_KEY ? "configured" : "MISSING",
-        baseUrl: AUTH_BASE_URL,
-      }),
-      {
-        status: 200,
-        headers: { ...corsFor(req), "Content-Type": "application/json" },
-      },
-    );
+    return new Response(JSON.stringify({ ok: !_initError }), {
+      status: 200,
+      headers: { ...corsFor(req), "Content-Type": "application/json" },
+    });
   }
 
   // Welcome email endpoint — NEUTERED (no-op).
@@ -712,7 +672,13 @@ Deno.serve(async (req: Request) => {
     const strippedPath = path.replace(/^\/auth/, "") || "/";
     const rewrittenUrl = `${AUTH_BASE_URL}${strippedPath}${url.search}`;
 
-    console.log("[Auth]", req.method, path, "→", strippedPath);
+    console.log(
+      "[Auth]",
+      req.method,
+      redactAuthPath(path),
+      "→",
+      redactAuthPath(strippedPath),
+    );
 
     const authRequest = new Request(rewrittenUrl, {
       method: req.method,
@@ -734,11 +700,13 @@ Deno.serve(async (req: Request) => {
       headers: newHeaders,
     });
   } catch (error) {
+    // The detail (driver errors, connection strings, stack) stays in the
+    // logs; the caller gets a fixed message.
     console.error("[Auth] Handler error:", error);
     return new Response(
       JSON.stringify({
         error: "Auth service error",
-        message: error instanceof Error ? error.message : "Unknown error",
+        message: "Something went wrong. Please try again.",
       }),
       {
         status: 500,

@@ -12,6 +12,7 @@ import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useSpotifyShareStore } from "@dvnt/app/lib/spotify/spotify-share-store";
 import type { SpotifyContentType } from "@dvnt/app/lib/spotify/parse-spotify-link";
+import { color } from "@dvnt/app/lib/theme";
 
 const TYPE_LABELS: Record<SpotifyContentType, string> = {
   track: "Song",
@@ -132,9 +133,11 @@ export const SpotifyShareSheet: React.FC = () => {
             </Text>
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
             onPress={handleDismiss}
             className="w-8 h-8 rounded-xl items-center justify-center"
-            style={{ backgroundColor: "rgba(255,255,255,0.08)" }}
+            style={{ backgroundColor: color.surface2 }}
           >
             <X size={16} color="#888" strokeWidth={2} />
           </Pressable>
@@ -151,7 +154,7 @@ export const SpotifyShareSheet: React.FC = () => {
         ) : (
           <View
             className="rounded-2xl overflow-hidden mb-6"
-            style={{ backgroundColor: "rgba(255,255,255,0.04)" }}
+            style={{ backgroundColor: color.surface }}
           >
             {oEmbed?.thumbnail_url && (
               <Image
@@ -197,12 +200,14 @@ export const SpotifyShareSheet: React.FC = () => {
             className="flex-1 flex-row items-center justify-center gap-2 py-3.5 rounded-2xl"
             style={{ backgroundColor: typeColor }}
           >
-            <ImageIcon size={16} color="#fff" strokeWidth={2} />
+            <ImageIcon size={16} color={color.text} strokeWidth={2} />
             <Text className="text-base font-bold text-white">
               Share to Story
             </Text>
           </Pressable>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open in Spotify"
             onPress={handleOpenInSpotify}
             className="flex-row items-center justify-center gap-2 px-5 py-3.5 rounded-2xl"
             style={{ backgroundColor: "rgba(255,255,255,0.06)" }}

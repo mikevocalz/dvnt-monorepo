@@ -126,7 +126,7 @@ export function WebCommentComposer({ postId, parentCommentId, hideWhenClosed = f
           {label}…
         </button>
       ) : (
-        <form onSubmit={(event) => { event.preventDefault(); submit(); }} className="overflow-hidden rounded-2xl border border-white/25 bg-[#0b0d16] focus-within:border-[#3FDCFF]" aria-busy={mutation.isPending}>
+        <form onSubmit={(event) => { event.preventDefault(); submit(); }} className="overflow-hidden rounded-2xl border border-white/25 bg-[#0b0d16] focus-within:border-info" aria-busy={mutation.isPending}>
           {(replyTo || open) && <div className="flex min-w-0 items-center justify-between gap-3 border-b border-white/10 bg-[#171923] px-3 py-2 text-sm text-white/65">
             <span className="min-w-0 break-words">{replyTo ? `Replying to @${replyTo.username}` : null}</span>
             <div className="flex shrink-0 items-center gap-3">
@@ -150,8 +150,8 @@ export function WebCommentComposer({ postId, parentCommentId, hideWhenClosed = f
               className="min-w-0 flex-1 resize-y bg-transparent text-base text-white outline-none placeholder:text-white/40 disabled:opacity-60"
               style={{ minHeight: 48, maxHeight: 160 }}
             />
-            <button ref={gifButtonRef} type="button" aria-label="Add GIF" aria-expanded={pickerOpen} disabled={mutation.isPending} onClick={() => { if (!open) { openedForGif.current = true; openComposer(); } usePicker.setState({ open: !pickerOpen }); }} className="h-11 min-w-11 shrink-0 rounded-lg border border-[#3FDCFF]/40 bg-[#3FDCFF]/10 px-2 text-sm font-bold text-[#3FDCFF] focus-visible:outline focus-visible:outline-2 disabled:opacity-40">GIF</button>
-            <button type="submit" disabled={(!text.trim() && !attachment) || mutation.isPending} aria-label={parentCommentId || replyTo ? "Post reply" : "Post comment"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#3FDCFF] focus-visible:outline focus-visible:outline-2 disabled:opacity-35">
+            <button ref={gifButtonRef} type="button" aria-label="Add GIF" aria-expanded={pickerOpen} disabled={mutation.isPending} onClick={() => { if (!open) { openedForGif.current = true; openComposer(); } usePicker.setState({ open: !pickerOpen }); }} className="h-11 min-w-11 shrink-0 rounded-lg border border-info/40 bg-info/10 px-2 text-sm font-bold text-info focus-visible:outline focus-visible:outline-2 disabled:opacity-40">GIF</button>
+            <button type="submit" disabled={(!text.trim() && !attachment) || mutation.isPending} aria-label={parentCommentId || replyTo ? "Post reply" : "Post comment"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-info focus-visible:outline focus-visible:outline-2 disabled:opacity-35">
               <Send size={20} />
             </button>
           </div>

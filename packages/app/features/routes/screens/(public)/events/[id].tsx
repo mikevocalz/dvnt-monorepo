@@ -41,6 +41,7 @@ import { usePromoterRefStore } from "@dvnt/app/lib/stores/promoter-ref-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { publicEventStore } from "../../../stores/public-event-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 interface TierLite {
   id: string;
@@ -218,8 +219,8 @@ function PublicEventDetailContent() {
     return (
       <SafeAreaView edges={["top"]} style={styles.screen}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={12}>
-            <ArrowLeft size={24} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12}>
+            <ArrowLeft size={24} color={color.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Event</Text>
           <View style={{ width: 24 }} />
@@ -244,7 +245,7 @@ function PublicEventDetailContent() {
               alignItems: "center",
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "600", fontSize: 15 }}>
+            <Text style={{ color: color.text, fontWeight: "600", fontSize: 15 }}>
               Sign In
             </Text>
           </Pressable>
@@ -272,8 +273,8 @@ function PublicEventDetailContent() {
   return (
     <SafeAreaView edges={["top"]} style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <ArrowLeft size={24} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12}>
+          <ArrowLeft size={24} color={color.text} />
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {title}
@@ -342,7 +343,7 @@ function PublicEventDetailContent() {
                     styles.tierCard,
                     {
                       borderColor: isSelected
-                        ? "#fff"
+                        ? color.text
                         : "rgba(255,255,255,0.12)",
                       backgroundColor: isSelected
                         ? "rgba(255,255,255,0.06)"
@@ -412,7 +413,7 @@ function PublicEventDetailContent() {
               backgroundColor:
                 !selectedTier || selectedIsUnavailable
                   ? "rgba(255,255,255,0.12)"
-                  : "#fff",
+                  : color.text,
               opacity:
                 pressed && selectedTier && !selectedIsUnavailable ? 0.9 : 1,
             },
@@ -422,7 +423,7 @@ function PublicEventDetailContent() {
             <Text
               style={[
                 styles.primaryCtaText,
-                { color: "rgba(255,255,255,0.6)" },
+                { color: color.textDim },
               ]}
             >
               Select a ticket
@@ -431,7 +432,7 @@ function PublicEventDetailContent() {
             <Text
               style={[
                 styles.primaryCtaText,
-                { color: "rgba(255,255,255,0.6)" },
+                { color: color.textDim },
               ]}
             >
               Sales haven't opened yet
@@ -440,7 +441,7 @@ function PublicEventDetailContent() {
             <Text
               style={[
                 styles.primaryCtaText,
-                { color: "rgba(255,255,255,0.6)" },
+                { color: color.textDim },
               ]}
             >
               Sales ended
@@ -449,7 +450,7 @@ function PublicEventDetailContent() {
             <Text
               style={[
                 styles.primaryCtaText,
-                { color: "rgba(255,255,255,0.6)" },
+                { color: color.textDim },
               ]}
             >
               Sold out
@@ -519,7 +520,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    color: "#fff",
+    color: color.text,
     fontSize: 17,
     fontWeight: "700",
   },
@@ -532,7 +533,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   title: {
-    color: "#fff",
+    color: color.text,
     fontSize: 24,
     fontWeight: "800",
     letterSpacing: -0.3,
@@ -556,7 +557,7 @@ const styles = StyleSheet.create({
   },
   sectionHeading: {
     marginTop: 24,
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
     letterSpacing: 0.3,
@@ -581,7 +582,7 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
   },
   tierName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -593,7 +594,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   tierPrice: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "800",
     marginLeft: 12,
@@ -617,7 +618,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   soldOut: {
-    color: "#ef4444",
+    color: semantic.danger,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
@@ -634,7 +635,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "#fff",
+    backgroundColor: color.text,
   },
   selectedPillText: {
     color: "#000",
@@ -687,7 +688,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 18,
     fontWeight: "700",
   },

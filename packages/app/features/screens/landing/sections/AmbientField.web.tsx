@@ -13,11 +13,12 @@
  */
 import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
+import type { HostInstance } from "react-native";
 import { gsap, prefersReducedMotion } from "../hooks/useGsap";
 import { LANDING_GRADIENTS } from "../theme";
 
 export function AmbientField() {
-  const driftRef = useRef<View>(null);
+  const driftRef = useRef<HostInstance>(null);
 
   useEffect(() => {
     // RNW forwards the ref to the host DOM node.

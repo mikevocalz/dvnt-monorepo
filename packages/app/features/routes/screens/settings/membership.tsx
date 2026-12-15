@@ -12,6 +12,7 @@ import { useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
 import { MembershipScreen } from "@dvnt/app/features/screens/membership/MembershipScreen";
 import type { MembershipBilling } from "@dvnt/app/features/screens/membership/billing";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export default function MembershipSettingsScreen({
   billing = null,
@@ -26,10 +27,10 @@ export default function MembershipSettingsScreen({
       title: "DVNT Membership",
       headerBackButtonDisplayMode: "minimal",
       headerLeft: () => null,
-      headerTintColor: "#fff",
+      headerTintColor: semantic.text,
       headerStyle: { backgroundColor: "#000" },
       headerTitleStyle: {
-        color: "#fff",
+        color: semantic.text,
         fontFamily: "Inter-SemiBold",
         fontSize: 17,
       },

@@ -353,6 +353,7 @@ export default function SettingsScreenAndroid() {
                   </Text>
                 ) : (
                   <Switch
+                    accessibilityLabel={getBiometricName()}
                     checked={biometricEnabled}
                     onCheckedChange={handleToggleBiometric}
                   />
@@ -413,7 +414,7 @@ export default function SettingsScreenAndroid() {
                   </Text>
                 </View>
               </View>
-              <Switch checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
+              <Switch accessibilityLabel="Show Spicy Content" checked={nsfwEnabled} onCheckedChange={setNsfwEnabled} />
             </View>
             <SettingsListItem
               icon={<CloudRain size={22} color="#8A40CF" />}

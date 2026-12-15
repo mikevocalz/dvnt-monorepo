@@ -2,17 +2,17 @@
  * Tier-accent color tokens. The four tier colors are deliberate brand
  * accents — replace raw hex literals (`#34A2DF`, `#FF5BFC`, etc.) with
  * `tierAccent(tier)` so the brand stays consistent and a future palette
- * shift only touches this file + global.css.
+ * shift only touches this file + packages/app/theme/tron-tokens.css.
  *
  * Canonical mapping (verified against src/ticket/ui/TicketQRCode.tsx):
- *   free  → #3FDCFF cyan-bright  → --accent-cyan
- *   ga    → #34A2DF cyan-blue    ≈ --primary
- *   vip   → #8A40CF deep purple  ≈ --purple
- *   table → #FF5BFC magenta      ≈ --accent
+ *   free  → #3FDCFF cyan-bright  → --color-accent-cyan (= --color-info)
+ *   ga    → #34A2DF cyan-blue    ≈ --color-primary
+ *   vip   → #8A40CF deep purple  ≈ --color-purple (= --color-violet)
+ *   table → #FF5BFC magenta      → --color-magenta
  *
  * Soft variants used for highlights/glows/sub-elements where the
  * canonical tier color would dominate too much:
- *   vip-soft → #C084FC violet   → --accent-vip-soft
+ *   vip-soft → #C084FC violet   → --color-accent-vip-soft (= --color-accent)
  */
 
 import type { TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";

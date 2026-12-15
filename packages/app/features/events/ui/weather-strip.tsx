@@ -1,3 +1,4 @@
+import { color as palette } from "@dvnt/app/lib/theme";
 import React from "react";
 import { View, Text, ScrollView } from "react-native";
 import {
@@ -67,14 +68,14 @@ function WeatherStripSkeleton() {
           <View
             key={i}
             className="items-center px-3 py-2.5 rounded-2xl"
-            style={{ backgroundColor: "rgba(255,255,255,0.04)", minWidth: 64 }}
+            style={{ backgroundColor: palette.surface, minWidth: 64 }}
           >
             <View
               style={{
                 width: 28,
                 height: 10,
                 borderRadius: 4,
-                backgroundColor: "rgba(255,255,255,0.08)",
+                backgroundColor: palette.surface2,
                 marginBottom: 6,
               }}
             />
@@ -83,7 +84,7 @@ function WeatherStripSkeleton() {
                 width: 20,
                 height: 20,
                 borderRadius: 10,
-                backgroundColor: "rgba(255,255,255,0.08)",
+                backgroundColor: palette.surface2,
                 marginBottom: 6,
               }}
             />
@@ -92,7 +93,7 @@ function WeatherStripSkeleton() {
                 width: 24,
                 height: 14,
                 borderRadius: 4,
-                backgroundColor: "rgba(255,255,255,0.08)",
+                backgroundColor: palette.surface2,
               }}
             />
           </View>
@@ -128,7 +129,7 @@ export const WeatherStrip: React.FC<WeatherStripProps> = ({ lat, lng }) => {
               key={`${period.startTime}-${idx}`}
               className="items-center px-3 py-2.5 rounded-2xl"
               style={{
-                backgroundColor: "rgba(255,255,255,0.04)",
+                backgroundColor: palette.surface,
                 minWidth: 64,
               }}
             >

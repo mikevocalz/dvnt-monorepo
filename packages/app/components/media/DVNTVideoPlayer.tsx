@@ -28,6 +28,7 @@ import {
 import { Volume2, VolumeX } from "lucide-react-native";
 import { DVNTLiquidGlassIconButton } from "./DVNTLiquidGlass";
 import { DVNTSeekBar } from "./DVNTSeekBar";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export interface DVNTVideoPlayerRef {
   seek: (time: number) => void;
@@ -195,12 +196,12 @@ function DVNTVideoPlayerComponent(
       ) : null}
 
       {onMuteToggle ? (
-        <Pressable onPress={onMuteToggle} style={styles.muteBtn} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel={muted ? "Unmute video" : "Mute video"} onPress={onMuteToggle} style={styles.muteBtn} hitSlop={12}>
           <DVNTLiquidGlassIconButton size={34}>
             {muted ? (
-              <VolumeX size={16} color="#fff" />
+              <VolumeX size={16} color={semantic.text} />
             ) : (
-              <Volume2 size={16} color="#fff" />
+              <Volume2 size={16} color={semantic.text} />
             )}
           </DVNTLiquidGlassIconButton>
         </Pressable>

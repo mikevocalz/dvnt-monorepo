@@ -25,7 +25,7 @@ import { BackHandler, Platform, useWindowDimensions } from "react-native";
 import { Drawer } from "react-native-drawer-layout";
 import { usePathname } from "expo-router";
 import { useDrawerStore } from "@dvnt/app/lib/stores/drawer-store";
-import { color } from "@dvnt/app/lib/theme";
+import { color, NAV_PHYSICAL_EDGE } from "@dvnt/app/lib/theme";
 import { AppDrawerContent } from "./app-drawer";
 import { drawerGestureEnabled } from "./drawer-destinations";
 
@@ -83,8 +83,10 @@ export function AppDrawerHost({ children }: { children: React.ReactNode }) {
       drawerType="front"
       swipeEnabled={swipeEnabled}
       swipeEdgeWidth={40}
-      // Defaults to `rtl` when I18nManager.isRTL, which puts the panel on the
-      // right and reverses the gesture. Left it to the library on purpose.
+      // Pinned to the physical left. Unset, the library derives the side from
+      // I18nManager.isRTL and moves the panel to the right in RTL — onto the
+      // edge the tablet rail occupies. RTL mirrors the content, not the chrome.
+      drawerPosition={NAV_PHYSICAL_EDGE.drawer}
       drawerStyle={{
         width: panelWidth,
         backgroundColor: color.ink,

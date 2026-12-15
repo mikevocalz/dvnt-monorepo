@@ -16,6 +16,8 @@
  * Law 3: raw semantic HTML + Tailwind. Server state in TanStack Query.
  */
 
+import { semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import { useParams, usePathname, useRouter } from "solito/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, LogIn, Ticket as TicketIcon } from "lucide-react";
@@ -54,9 +56,9 @@ export function CompClaimScreen() {
     <main className="mx-auto flex min-h-[70dvh] w-full max-w-md flex-col justify-center gap-6 px-6 py-16">
       <span
         className="flex h-14 w-14 items-center justify-center rounded-full"
-        style={{ background: refusal ? "rgba(245,158,11,0.14)" : "rgba(63,220,255,0.14)" }}
+        style={{ background: refusal ? "rgba(245,158,11,0.14)" : tokenAlpha(semantic.info, 0.14) }}
       >
-        {refusal ? <AlertCircle size={26} color="#F59E0B" /> : <TicketIcon size={26} color="#3FDCFF" />}
+        {refusal ? <AlertCircle size={26} color="#F59E0B" /> : <TicketIcon size={26} color={semantic.info} />}
       </span>
 
       <div className="space-y-2">
@@ -76,7 +78,7 @@ export function CompClaimScreen() {
           <button
             type="button"
             onClick={() => router.push(loginPathWithReturn(pathname))}
-            className="flex items-center justify-center gap-2 rounded-full bg-[#3FDCFF] px-5 py-3.5 text-[16px] font-bold text-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="flex items-center justify-center gap-2 rounded-full bg-info px-5 py-3.5 text-[16px] font-bold text-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <LogIn size={18} /> Sign in to claim
           </button>
@@ -95,7 +97,7 @@ export function CompClaimScreen() {
           type="button"
           onClick={() => claim.mutate()}
           disabled={pending}
-          className="flex items-center justify-center gap-2 rounded-full bg-[#3FDCFF] px-5 py-3.5 text-[16px] font-bold text-black disabled:opacity-60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          className="flex items-center justify-center gap-2 rounded-full bg-info px-5 py-3.5 text-[16px] font-bold text-black disabled:opacity-60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           {pending ? (
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" />

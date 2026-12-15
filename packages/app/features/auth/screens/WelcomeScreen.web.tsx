@@ -6,7 +6,7 @@ import { locationAllowedFor, useLocationAccessStore } from "@dvnt/app/lib/stores
 import { useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useRouter, useSearchParams } from 'solito/navigation';
-import { toast } from 'sonner';
+import { toast } from '@dvnt/app/lib/toast';
 import { MapPin, Check } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import { useAuthStore } from '../../../lib/stores/auth-store';
@@ -21,6 +21,7 @@ import { AUTH_PRIMARY_COLOR as P } from './AuthScreens.shared';
 import { fetchNewMemberProgress } from '../../../lib/profile/new-member-progress';
 import { useWelcomeStore } from '../stores/welcome-store';
 import { useScreenStoreLifecycle } from '../stores/use-screen-store-lifecycle';
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 /**
  * Post-signup welcome flow (web): identity → event audience → location.
@@ -295,12 +296,12 @@ export function WelcomeScreen() {
 
   if (check !== 'needed') {
     return (
-      <View style={{ minHeight: 720, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16, backgroundColor: '#02030A' }}>
+      <View style={{ minHeight: 720, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16, backgroundColor: color.inkDeep }}>
         {check === 'checking' ? (
           <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14 }}>Loading…</Text>
         ) : (
           <>
-            <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center' }}>
+            <Text style={{ color: semantic.text, fontSize: 17, fontWeight: '700', textAlign: 'center' }}>
               Couldn&apos;t load your profile
             </Text>
             <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 14, textAlign: 'center' }}>
@@ -319,7 +320,7 @@ export function WelcomeScreen() {
 
   return (
     <ScrollView
-      style={{ minHeight: '100%' as any, backgroundColor: '#02030A' }}
+      style={{ minHeight: '100%' as any, backgroundColor: color.inkDeep }}
       contentContainerStyle={{ minHeight: 720, justifyContent: 'center', padding: 24 }}
     >
       <View style={{ position: 'absolute', width: 420, height: 420, borderRadius: 210, backgroundColor: 'rgba(62,164,229,0.18)', top: -140, right: -140, filter: 'blur(56px)' } as any} />
@@ -328,7 +329,7 @@ export function WelcomeScreen() {
         <Text style={{ color: 'rgba(255,255,255,0.50)', fontSize: 11, fontWeight: '900', letterSpacing: 3, textTransform: 'uppercase' }}>
           Welcome to DVNT
         </Text>
-        <Text style={{ marginTop: 14, color: '#fff', fontSize: 32, lineHeight: 38, fontWeight: '900' }}>{current.title}</Text>
+        <Text style={{ marginTop: 14, color: semantic.text, fontSize: 32, lineHeight: 38, fontWeight: '900' }}>{current.title}</Text>
         <Text style={{ marginTop: 10, color: 'rgba(255,255,255,0.65)', fontSize: 14, lineHeight: 21 }}>{current.subtitle}</Text>
 
         <View style={{ marginTop: 24 }}>{current.body}</View>
@@ -351,7 +352,7 @@ export function WelcomeScreen() {
                 width: i === step ? 18 : 6,
                 height: 6,
                 borderRadius: 3,
-                backgroundColor: i === step ? '#FF5BFC' : 'rgba(255,255,255,0.25)',
+                backgroundColor: i === step ? color.magenta : 'rgba(255,255,255,0.25)',
               }}
             />
           ))}

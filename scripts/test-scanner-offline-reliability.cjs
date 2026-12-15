@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
+// The scanner surfaces read colours from the shipped theme, so the slices under test get the real one.
+const theme = require('./lib/tron-harness.cjs').createLoader({ platform: 'web' }).require('@dvnt/app/lib/theme');
 function load(file, modules = {}) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
@@ -126,7 +128,7 @@ test('mounted web verdict distinguishes provisional from confirmed; unresolved s
   const exports = {};
   vm.runInNewContext(ts.transpileModule(selected+'\nexports.Overlay=ScanResultOverlay;exports.Sync=DoorSyncRow;', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText,{exports,require,Date,
+  }).outputText,{exports,require,Date,palette:theme.color,semantic:theme.semantic,
     scanVerdictTitle:load('packages/app/lib/tickets/scan-verdict.ts').scanVerdictTitle,
     CheckCircle2:()=>null,AlertTriangle:()=>null,XCircle:()=>null,
     DismissOverlayButton:({onPress})=>React.createElement('button',{onClick:onPress},'Dismiss'),
@@ -331,7 +333,7 @@ test('mounted native result panel distinguishes service redemption from admissio
   const selected=source.slice(source.indexOf('function ScanResultOverlay('),source.indexOf('// ── LiveCamera'));
   const exports={};const Div=({children})=>React.createElement('div',null,children);const Button=({children,onPress})=>React.createElement('button',{onClick:onPress},children);
   vm.runInNewContext(ts.transpileModule(selected+'\nexports.Overlay=ScanResultOverlay;', {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{
-    exports,require,Animated:{View:Div},Text:Div,Pressable:Button,CheckCircle2:()=>null,XCircle:()=>null,
+    exports,require,palette:theme.color,semantic:theme.semantic,Animated:{View:Div},Text:Div,Pressable:Button,CheckCircle2:()=>null,XCircle:()=>null,
     useSharedValue:value=>({value}),useAnimatedStyle:()=>({}),useEffect:React.useEffect,withSequence:(...v)=>v.at(-1),withTiming:v=>v,FadeIn:{duration:()=>({})},FadeOut:{duration:()=>({})},
     scanVerdictTitle:load('packages/app/lib/tickets/scan-verdict.ts').scanVerdictTitle,
   });

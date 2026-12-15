@@ -1,6 +1,7 @@
 // Mount both real cards and their real owner-presence hook. Only app/platform
 // boundaries and Supabase IO are fixtures; no real accounts or writes occur.
 const assert = require('node:assert/strict');
+const tron = require('./lib/tron-harness.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -42,7 +43,7 @@ const boundaries = {
     tsconfigRaw:{compilerOptions:{jsx:'react-jsx',jsxImportSource:'react'}},
     nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),
     define:{'process.env.NODE_ENV':'"test"'},
-    plugins:[{name:'completion-boundaries',setup(build){
+    plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'completion-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         if(Object.hasOwn(boundaries,args.path))return {path:args.path,namespace:'fixture'};
         if(args.path.startsWith('@dvnt/app/'))return {path:path.join(ROOT,'packages/app',args.path.slice('@dvnt/app/'.length)+'.ts')};

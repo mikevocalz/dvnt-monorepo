@@ -8,6 +8,7 @@ import { purchasesApi } from "@dvnt/app/lib/api/payments";
 import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useRefundRequestUIStore } from "@dvnt/app/lib/stores/refund-request-ui-store";
 import type { RefundRequest } from "@dvnt/app/lib/types/payments";
+import { semantic } from "@dvnt/app/lib/theme";
 
 const REASONS: {
   value: RefundRequest["reason"];
@@ -101,10 +102,10 @@ export function RefundRequestScreen() {
   // Success state
   if (submitted) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white flex items-center justify-center px-8">
+      <div className="min-h-[100dvh] bg-ink text-white flex items-center justify-center px-8">
         <div className="flex flex-col items-center text-center">
           <div className="w-16 h-16 rounded-2xl bg-green-500/10 flex items-center justify-center mb-4">
-            <RotateCcw size={28} color="#22C55E" />
+            <RotateCcw size={28} color={semantic.success} />
           </div>
           <h1 className="text-xl font-bold text-white">Request Submitted</h1>
           <p className="text-sm text-white/50 mt-2 leading-5 max-w-xs">
@@ -126,10 +127,10 @@ export function RefundRequestScreen() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky "Request Refund" */}
       <div
-        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-[#06070d]/85 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-white/8 bg-ink/85 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <span className="w-9" />
@@ -139,7 +140,7 @@ export function RefundRequestScreen() {
           aria-label="Close"
           className="w-9 h-9 rounded-xl bg-white/8 flex items-center justify-center active:scale-95"
         >
-          <X size={18} color="#fff" />
+          <X size={18} color={semantic.text} />
         </button>
       </div>
 

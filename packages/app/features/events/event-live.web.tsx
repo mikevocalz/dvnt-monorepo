@@ -37,6 +37,7 @@
  * #06070d, accent cyan #3FDCFF, live badge rose, content max-w-2xl.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useParams, useRouter } from "solito/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -420,7 +421,7 @@ export function EventLiveScreen() {
   // ── Header ─────────────────────────────────────────────────────────────
   const Header = (
     <div
-      className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+      className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
       style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
     >
       <button
@@ -428,7 +429,7 @@ export function EventLiveScreen() {
         aria-label="Back"
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/8 active:scale-95"
       >
-        <ArrowLeft size={18} color="#fff" />
+        <ArrowLeft size={18} color={semantic.text} />
       </button>
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-[17px] font-semibold leading-tight tracking-tight">
@@ -437,22 +438,22 @@ export function EventLiveScreen() {
         <span className="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-[#FB7185] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
           <span
             className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: connected ? "#22C55E" : "#F59E0B" }}
+            style={{ backgroundColor: connected ? semantic.success : "#F59E0B" }}
           />
           {connected ? "Live · realtime" : "Live · reconnecting"}
         </span>
       </div>
-      <Radio size={20} color={connected ? "#22C55E" : "#F59E0B"} />
+      <Radio size={20} color={connected ? semantic.success : "#F59E0B"} />
     </div>
   );
 
   // ── Permission denied state ───────────────────────────────────────────
   if (permissionDenied) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         {Header}
         <div className="flex flex-col items-center justify-center gap-2.5 px-10 py-24 text-center">
-          <Radio size={36} color="rgba(255,255,255,0.4)" />
+          <Radio size={36} color={palette.textFaint} />
           <p className="mt-1.5 text-lg font-bold text-white">
             War room locked
           </p>
@@ -474,7 +475,7 @@ export function EventLiveScreen() {
   // ── Loading state ─────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-[#06070d] text-white">
+      <div className="min-h-[100dvh] bg-ink text-white">
         {Header}
         <div className="flex flex-col items-center justify-center py-24">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-cyan-500" />
@@ -487,29 +488,29 @@ export function EventLiveScreen() {
   const feedItems = feedVirtualizer.getVirtualItems();
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {Header}
 
       <main className="mx-auto w-full max-w-2xl px-4 pb-12">
         {/* ── Hero stats: Sold / Scanned / Scan rate ── */}
         <div className="mt-4 flex gap-2">
-          <StatTile label="Sold" value={String(sold)} accent="#3FDCFF" />
+          <StatTile label="Sold" value={String(sold)} accent={semantic.info} />
           <StatTile
             label="Scanned"
             value={String(scannedCount)}
-            accent="#22C55E"
+            accent={semantic.success}
           />
           <StatTile
             label="Scan rate"
             value={scanRate != null ? `${scanRate}%` : "—"}
-            accent="#FF5BFC"
+            accent={palette.magenta}
           />
         </div>
 
         {/* ── Last-5-min hero card ── */}
-        <section className="mt-4 flex items-center gap-4 rounded-2xl border border-[#22c55e]/25 bg-[#22c55e]/10 p-[18px]">
+        <section className="mt-4 flex items-center gap-4 rounded-2xl border border-success/25 bg-success/10 p-[18px]">
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold tracking-wide text-[#22c55e]/85">
+            <p className="text-[11px] font-bold tracking-wide text-success/85">
               SCANS · LAST 5 MIN
             </p>
             <p className="mt-0.5 text-[44px] font-extrabold leading-none tracking-tighter text-white">
@@ -540,7 +541,7 @@ export function EventLiveScreen() {
                   height: `${h}px`,
                   minHeight: 2,
                   backgroundColor: isNow
-                    ? "#22C55E"
+                    ? semantic.success
                     : b > 0
                       ? "rgba(34,197,94,0.55)"
                       : "rgba(255,255,255,0.06)",
@@ -584,7 +585,7 @@ export function EventLiveScreen() {
                     }}
                   >
                     {/* rounded-square scan marker (never circular) */}
-                    <span className="h-2 w-2 shrink-0 rounded-[3px] bg-[#22C55E]" />
+                    <span className="h-2 w-2 shrink-0 rounded-[3px] bg-success" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-white">
                         {r.ticket_type_name || "Ticket"}

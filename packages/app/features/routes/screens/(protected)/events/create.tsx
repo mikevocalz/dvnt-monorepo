@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
 import { feeRateLabel } from "@dvnt/app/lib/stripe/fee-calculator";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
@@ -77,6 +78,7 @@ import { Motion } from "@legendapp/motion";
 import { Badge } from "@dvnt/app/components/ui/badge";
 import { Text as UIText } from "@dvnt/app/components/ui/text";
 import { Progress } from "@dvnt/app/components/ui/progress";
+import { primaryFillContent } from "@dvnt/app/lib/theme/primary-fill";
 import {
   LocationAutocompleteV3,
   type LocationData,
@@ -1124,7 +1126,7 @@ function CreateEventScreenContent() {
       fontSize: 18,
     },
     headerLeft: () => (
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel={currentStep > 0 ? "Previous step" : "Close"}
         onPress={() => {
           if (currentStep > 0) {
             prevStep();
@@ -1172,7 +1174,10 @@ function CreateEventScreenContent() {
             </Text>
 
           </View>
-          <Progress value={isUploadingMedia ? mediaUploadProgress : uploadProgress} />
+          <Progress
+            accessibilityLabel={isUploadingMedia ? "Event media upload progress" : "Event publishing progress"}
+            value={isUploadingMedia ? mediaUploadProgress : uploadProgress}
+          />
         </View>
       )}
       <KeyboardAwareScrollView
@@ -1224,7 +1229,7 @@ function CreateEventScreenContent() {
                   ) : (
                     <StepIcon
                       size={16}
-                      color={isActive ? "#fff" : colors.mutedForeground}
+                      color={isActive ? semantic.text : colors.mutedForeground}
                       strokeWidth={2}
                     />
                   )}
@@ -1387,7 +1392,7 @@ function CreateEventScreenContent() {
                         {formatDate(endDate)}
                       </Text>
                     </View>
-                    <Pressable onPress={() => setEndDateISO(null)} hitSlop={12}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Clear end date" onPress={() => setEndDateISO(null)} hitSlop={12}>
                       <X size={16} color={colors.mutedForeground} />
                     </Pressable>
                   </Pressable>
@@ -1500,17 +1505,17 @@ function CreateEventScreenContent() {
                     style={{
                       backgroundColor: isActive
                         ? colors.primary
-                        : "rgba(255,255,255,0.04)",
+                        : palette.surface,
                       borderWidth: 1,
                       borderColor: isActive
                         ? colors.primary
-                        : "rgba(255,255,255,0.08)",
+                        : palette.surface2,
                     }}
                   >
                     <Text
                       className="text-xs font-semibold"
                       style={{
-                        color: isActive ? "#000" : "#fff",
+                        color: isActive ? "#000" : semantic.text,
                       }}
                     >
                       {label}
@@ -1608,7 +1613,7 @@ function CreateEventScreenContent() {
                   value={isOnline}
                   onValueChange={setIsOnline}
                   trackColor={{ false: "#333", true: colors.primary }}
-                  thumbColor="#fff"
+                  thumbColor={semantic.text}
                 />
               </View>
 
@@ -1639,7 +1644,7 @@ function CreateEventScreenContent() {
                   disabled={requiredByCategory}
                   onValueChange={setIsNsfw}
                   trackColor={{ false: "#333", true: "#991b1b" }}
-                  thumbColor="#fff"
+                  thumbColor={semantic.text}
                 />
               </View>
 
@@ -1668,17 +1673,17 @@ function CreateEventScreenContent() {
                         style={{
                           backgroundColor: isActive
                             ? colors.primary
-                            : "rgba(255,255,255,0.04)",
+                            : palette.surface,
                           borderWidth: 1,
                           borderColor: isActive
                             ? colors.primary
-                            : "rgba(255,255,255,0.08)",
+                            : palette.surface2,
                         }}
                       >
                         <Text
                           className="text-xs font-semibold"
                           style={{
-                            color: isActive ? "#fff" : colors.mutedForeground,
+                            color: isActive ? semantic.text : colors.mutedForeground,
                           }}
                         >
                           {opt.label}
@@ -1694,7 +1699,7 @@ function CreateEventScreenContent() {
                 <View
                   className="mt-3 p-3 rounded-xl"
                   style={{
-                    backgroundColor: "rgba(255,255,255,0.04)",
+                    backgroundColor: palette.surface,
                     borderWidth: 1,
                     borderColor: "rgba(255,255,255,0.06)",
                   }}
@@ -1859,17 +1864,17 @@ function CreateEventScreenContent() {
                         style={{
                           backgroundColor: isActive
                             ? colors.primary
-                            : "rgba(255,255,255,0.04)",
+                            : palette.surface,
                           borderWidth: 1,
                           borderColor: isActive
                             ? colors.primary
-                            : "rgba(255,255,255,0.08)",
+                            : palette.surface2,
                         }}
                       >
                         <Text
                           className="text-xs font-semibold"
                           style={{
-                            color: isActive ? "#fff" : colors.mutedForeground,
+                            color: isActive ? semantic.text : colors.mutedForeground,
                           }}
                         >
                           {labels[opt]}
@@ -1908,7 +1913,7 @@ function CreateEventScreenContent() {
                   keyboardType="url"
                 />
                 {youtubeUrl.trim() !== "" && (
-                  <Pressable onPress={() => setYoutubeUrl("")} className="p-2">
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear YouTube link" onPress={() => setYoutubeUrl("")} className="p-2">
                     <X size={18} color={colors.mutedForeground} />
                   </Pressable>
                 )}
@@ -1946,11 +1951,11 @@ function CreateEventScreenContent() {
                       style={{ width: "100%", height: "100%" }}
                       contentFit="cover"
                     />
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel="Remove image"
                       onPress={() => removeImage(index)}
                       className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 items-center justify-center"
                     >
-                      <X size={16} color="#fff" />
+                      <X size={16} color={semantic.text} />
                     </Pressable>
                     {index === 0 && (
                       <View className="absolute bottom-2 left-2 bg-primary px-2 py-1 rounded-lg">
@@ -2019,14 +2024,14 @@ function CreateEventScreenContent() {
                       contentFit="contain"
                     />
                   )}
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel="Remove flyer"
                     onPress={() => {
                       setFlyerImage(null);
                       setFlyerMediaType("image");
                     }}
                     className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 items-center justify-center"
                   >
-                    <X size={16} color="#fff" />
+                    <X size={16} color={semantic.text} />
                   </Pressable>
                   <View className="absolute bottom-2 left-2 bg-amber-500/90 px-2 py-1 rounded-lg">
                     <Text className="text-xs font-medium text-white">
@@ -2136,7 +2141,7 @@ function CreateEventScreenContent() {
                   returnKeyType="done"
                 />
                 {customTag.trim() && (
-                  <Pressable onPress={addCustomTag} className="p-2">
+                  <Pressable accessibilityRole="button" accessibilityLabel="Add tag" onPress={addCustomTag} className="p-2">
                     <Plus size={20} color={colors.primary} />
                   </Pressable>
                 )}
@@ -2191,7 +2196,7 @@ function CreateEventScreenContent() {
                         <Text className="text-sm text-foreground">
                           {performer}
                         </Text>
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel="Remove lineup item"
                           onPress={() => removeLineupItem(idx)}
                           hitSlop={8}
                         >
@@ -2212,7 +2217,7 @@ function CreateEventScreenContent() {
                     returnKeyType="done"
                   />
                   {lineupInput.trim() !== "" && (
-                    <Pressable onPress={addLineupItem} className="p-2">
+                    <Pressable accessibilityRole="button" accessibilityLabel="Add lineup item" onPress={addLineupItem} className="p-2">
                       <Plus size={20} color={colors.primary} />
                     </Pressable>
                   )}
@@ -2235,7 +2240,7 @@ function CreateEventScreenContent() {
                         className="flex-row items-center gap-1.5 bg-muted px-3 py-1.5 rounded-full"
                       >
                         <Text className="text-sm text-foreground">{perk}</Text>
-                        <Pressable onPress={() => removePerk(idx)} hitSlop={8}>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Remove perk" onPress={() => removePerk(idx)} hitSlop={8}>
                           <X size={12} color={colors.mutedForeground} />
                         </Pressable>
                       </View>
@@ -2253,7 +2258,7 @@ function CreateEventScreenContent() {
                     returnKeyType="done"
                   />
                   {perksInput.trim() !== "" && (
-                    <Pressable onPress={addPerk} className="p-2">
+                    <Pressable accessibilityRole="button" accessibilityLabel="Add perk" onPress={addPerk} className="p-2">
                       <Plus size={20} color={colors.primary} />
                     </Pressable>
                   )}
@@ -2290,7 +2295,7 @@ function CreateEventScreenContent() {
                         <Text className="text-sm text-foreground">
                           {org.name || `@${org.username}`}
                         </Text>
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel="Remove co-organizer"
                           onPress={() => removeCoOrganizer(org.id)}
                           hitSlop={8}
                         >
@@ -2377,7 +2382,7 @@ function CreateEventScreenContent() {
                   value={ticketingEnabled}
                   onValueChange={setTicketingEnabled}
                   trackColor={{ false: "#333", true: colors.primary }}
-                  thumbColor="#fff"
+                  thumbColor={semantic.text}
                 />
               </View>
 
@@ -2430,7 +2435,7 @@ function CreateEventScreenContent() {
                         <Text className="text-sm font-semibold text-foreground">
                           Tier {idx + 1}
                         </Text>
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel="Remove ticket tier"
                           onPress={() =>
                             setTicketTiers((prev) =>
                               prev.filter((t) => t.id !== tier.id),
@@ -2438,7 +2443,7 @@ function CreateEventScreenContent() {
                           }
                           hitSlop={12}
                         >
-                          <Trash2 size={16} color="#EF4444" />
+                          <Trash2 size={16} color={semantic.danger} />
                         </Pressable>
                       </View>
 
@@ -2837,7 +2842,7 @@ function CreateEventScreenContent() {
                           sub_allocations exactly as the SQL resolver reads. */}
                       <Text
                         className="text-[11px] font-semibold mb-1.5 px-1"
-                        style={{ letterSpacing: 0.4, color: "#F5C518" }}
+                        style={{ letterSpacing: 0.4, color: palette.gold }}
                       >
                         EARLY-BIRD PRICING (OPTIONAL)
                       </Text>
@@ -2904,7 +2909,7 @@ function CreateEventScreenContent() {
                                   }
                                 />
                               </View>
-                              <Pressable
+                              <Pressable accessibilityRole="button" accessibilityLabel="Remove price change"
                                 onPress={() =>
                                   setTicketTiers((prev) =>
                                     prev.map((t) =>
@@ -3039,7 +3044,7 @@ function CreateEventScreenContent() {
                               }
                             />
                           </View>
-                          <Pressable
+                          <Pressable accessibilityRole="button" accessibilityLabel="Remove allocation"
                             onPress={() =>
                               setTicketTiers((prev) =>
                                 prev.map((t) =>
@@ -3573,10 +3578,13 @@ function CreateEventScreenContent() {
                 : `${colors.primary}40`,
             }}
           >
-            <Text className="text-sm font-semibold text-primary-foreground">
+            <Text
+              className="text-sm font-semibold"
+              style={{ color: primaryFillContent(canProceed()) }}
+            >
               Next
             </Text>
-            <ChevronRight size={16} color="#fff" />
+            <ChevronRight size={16} color={primaryFillContent(canProceed())} />
           </Pressable>
         ) : (
           <Pressable
@@ -3592,8 +3600,11 @@ function CreateEventScreenContent() {
                   : `${colors.primary}40`,
             }}
           >
-            <Check size={16} color="#fff" />
-            <Text className="text-sm font-semibold text-primary-foreground">
+            <Check size={16} color={primaryFillContent(isValid && !isSubmitting)} />
+            <Text
+              className="text-sm font-semibold"
+              style={{ color: primaryFillContent(isValid && !isSubmitting) }}
+            >
               {isSubmitting ? "Creating..." : "Create Event"}
             </Text>
           </Pressable>

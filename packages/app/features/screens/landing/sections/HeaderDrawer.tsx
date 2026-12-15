@@ -7,6 +7,7 @@ import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { A } from "@dvnt/app/components/ui/html";
 import Animated from "react-native-reanimated";
 import { LANDING_COLORS, LANDING_GRADIENTS } from "../theme";
+import { color } from "@dvnt/app/lib/theme";
 
 interface NavItem {
   label: string;
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: LANDING_COLORS.purple,
   },
-  loginText: { color: "#fff", fontWeight: "900", fontSize: 17, letterSpacing: 1 },
+  loginText: { color: color.text, fontWeight: "900", fontSize: 17, letterSpacing: 1 },
 });
 
 // Keep web's flowing-gradient reference type-compatible.

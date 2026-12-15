@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { EditorMode } from "../../types";
+import { color } from "@dvnt/app/lib/theme";
 
 // ---- Top Navigation Bar ----
 // Matches Create Story floating top bar: 36px circles, safe area
@@ -61,7 +62,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       }}
     >
       {/* Close button — 36px circle matching Create Story */}
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel="Close editor"
         onPress={onClose}
         hitSlop={16}
         style={{
@@ -73,7 +74,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           justifyContent: "center",
         }}
       >
-        <X size={20} color="#fff" strokeWidth={2.5} />
+        <X size={20} color={color.text} strokeWidth={2.5} />
       </Pressable>
 
       {/* Right side — mode-dependent actions */}
@@ -91,8 +92,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               borderRadius: 12,
             }}
           >
-            <Check size={16} color="#fff" strokeWidth={2.5} />
-            <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700" }}>
+            <Check size={16} color={color.text} strokeWidth={2.5} />
+            <Text style={{ color: color.text, fontSize: 14, fontWeight: "700" }}>
               Done
             </Text>
           </Pressable>
@@ -158,16 +159,16 @@ export const BottomActionBar: React.FC<BottomBarProps> = ({
               flexDirection: "row",
               alignItems: "center",
               gap: 8,
-              backgroundColor: "rgba(255,255,255,0.08)",
+              backgroundColor: color.surface2,
               paddingHorizontal: 20,
               paddingVertical: 12,
               borderRadius: 16,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.1)",
+              borderColor: color.hairline,
             }}
           >
-            <ImageIcon size={18} color="#fff" />
-            <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>
+            <ImageIcon size={18} color={color.text} />
+            <Text style={{ color: color.text, fontSize: 14, fontWeight: "600" }}>
               Gallery
             </Text>
           </Pressable>
@@ -180,16 +181,16 @@ export const BottomActionBar: React.FC<BottomBarProps> = ({
               flexDirection: "row",
               alignItems: "center",
               gap: 8,
-              backgroundColor: "rgba(255,255,255,0.08)",
+              backgroundColor: color.surface2,
               paddingHorizontal: 20,
               paddingVertical: 12,
               borderRadius: 16,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.1)",
+              borderColor: color.hairline,
             }}
           >
-            <Camera size={18} color="#fff" />
-            <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>
+            <Camera size={18} color={color.text} />
+            <Text style={{ color: color.text, fontSize: 14, fontWeight: "600" }}>
               Camera
             </Text>
           </Pressable>
@@ -215,7 +216,7 @@ export const BottomActionBar: React.FC<BottomBarProps> = ({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 6,
-                backgroundColor: "rgba(255,255,255,0.1)",
+                backgroundColor: color.hairline,
                 paddingHorizontal: 16,
                 paddingVertical: 12,
                 borderRadius: 16,
@@ -223,8 +224,8 @@ export const BottomActionBar: React.FC<BottomBarProps> = ({
                 borderColor: "rgba(255,255,255,0.15)",
               }}
             >
-              <Download size={16} color="#fff" strokeWidth={2.5} />
-              <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>
+              <Download size={16} color={color.text} strokeWidth={2.5} />
+              <Text style={{ color: color.text, fontSize: 14, fontWeight: "600" }}>
                 Save
               </Text>
             </Pressable>
@@ -254,10 +255,10 @@ export const BottomActionBar: React.FC<BottomBarProps> = ({
                 minWidth: 140,
               }}
             >
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>
+              <Text style={{ color: color.text, fontSize: 16, fontWeight: "800" }}>
                 Done
               </Text>
-              <Send size={16} color="#fff" strokeWidth={2.5} />
+              <Send size={16} color={color.text} strokeWidth={2.5} />
             </LinearGradient>
           </Pressable>
         </View>

@@ -11,6 +11,10 @@ function harness(options={}) {
   const viewerId=options.owner?1:2;
   const db={
     async rpc(name,args) {
+      if(name==='record_post_like_notification'){
+        writes.push({table:'notifications',payload:args});
+        return {data:true,error:null};
+      }
       assert.equal(name,'post_relationship_access');
       assert.equal(args.p_viewer,viewerId);
       return {data:options.failAccess?null:[{author_id:1,is_private:options.private!==false,is_following:!!options.approved&&!revoked,is_blocked:!!options.blocked,enforcement_ready:true}],error:options.failAccess?{message:'unavailable'}:null};
@@ -99,4 +103,12 @@ test('post-unlike hidden or nonexistent post remains idempotent and never reveal
 for(const fn of ['post-like','post-unlike','toggle-like'])test(`${fn} rejects invalid IDs and anonymous callers before mutation`,async()=>{
   for(const postId of [-1,0,1.5,'42']){const h=harness({approved:true});assert.equal((await h.call(fn,{postId})).status,400);assert.deepEqual(h.writes,[]);}
   const h=harness({anonymous:true});assert.equal((await h.call(fn)).body.ok,false);assert.deepEqual(h.writes,[]);
+});
+
+test('post-like uses the verified actor and post owner for notification delivery', async()=>{
+  const h=harness({approved:true});
+  await h.call('post-like',{postId:42,userId:8});
+  const rows=h.writes.filter(w=>w.table==='notifications');
+  assert.equal(rows.length,1);
+  assert.deepEqual({...rows[0].payload},{p_recipient:1,p_actor:2,p_post:42});
 });

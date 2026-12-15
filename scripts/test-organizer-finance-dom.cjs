@@ -55,7 +55,7 @@ const d=(o)=>({orderId:null,providerVerified:true,status:'under_review',amountCe
  try{
   await build({stdin:{contents:entry,resolveDir:ROOT,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',outfile:path.join(dir,'test.cjs'),nodePaths:deps,logLevel:'error',tsconfigRaw:{compilerOptions:{jsx:'react-jsx'}},
    alias:Object.fromEntries(['react','react-dom','zustand'].map(n=>[n,path.dirname(resolve(n+'/package.json'))])),
-   plugins:[{name:'finance-fixtures',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx','.web.tsx'])if(fs.existsSync(stem+suffix)&&fs.statSync(stem+suffix).isFile())return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
+   plugins:[require('./lib/tron-harness.cjs').esbuildPlugin({ platform: 'web' }), {name:'finance-fixtures',setup(b){b.onResolve({filter:/.*/},a=>{if(Object.hasOwn(fixtures,a.path))return {path:a.path,namespace:'fixture'};if(a.path.startsWith('@dvnt/app/')){const stem=path.join(ROOT,'packages/app',a.path.slice(10));for(const suffix of ['','.ts','.tsx','.web.tsx'])if(fs.existsSync(stem+suffix)&&fs.statSync(stem+suffix).isFile())return {path:stem+suffix};}});b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixtures[a.path],loader:'tsx',resolveDir:ROOT}));}}]});
   const f=require(path.join(dir,'test.cjs'));
   const tick=()=>f.act(async()=>{for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,1));});
   const flush=async fn=>{await f.act(async()=>{await fn?.();});await tick();await tick();};

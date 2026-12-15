@@ -4,7 +4,7 @@ This is a test-only reference component, not a payment service, durable lock, pa
 
 The reducer freezes exact ledger/order/charge/source-transfer rows, beneficiary, amount, currency, source/destination accounts, provider and mode into an operation. It models version compare-and-swap, exclusive row ownership, stable operation keys, terminal receipt deduplication and indefinite reservation after uncertain outcomes. Calendar/release dates cannot alter operation identity. A successful transfer receipt is not evidence of a bank payout. No transition releases or retries uncertain or successful obligations.
 
-It reuses the invariants of #286's recovery design, not its runtime: reserve before a provider boundary; preserve uncertain obligations; reconcile exact economics and source; never derive authorization from metadata alone. The normalized proof and registry are trusted test inputs. The component cannot authenticate those inputs and MUST NOT be exposed to a client or used as runtime authorization.
+It reuses the invariants of the payout-recovery design, not its runtime: reserve before a provider boundary; preserve uncertain obligations; reconcile exact economics and source; never derive authorization from metadata alone. The normalized proof and registry are trusted test inputs. The component cannot authenticate those inputs and MUST NOT be exposed to a client or used as runtime authorization.
 
 ## Remaining production blockers
 
@@ -14,4 +14,4 @@ It reuses the invariants of #286's recovery design, not its runtime: reserve bef
 - Durable outside-payment exclusions, including reported receipts whose exact event mapping remains unresolved, and event/dispute holds. Do not replace outside receipts with fabricated Stripe IDs. The reference rejects reported outside payments or missing exclusion evidence rather than guessing.
 - No automatic release/backfill, existing aggregate runner activation, new provider key after timeout, balance-based top-up inference, organizer repayment or historical live writes.
 
-The future two-business-day preview is isolated in #300. This component does not consume a release timestamp and cannot make historical rows automatically payable.
+The future two-business-day preview is isolated in its own change. This component does not consume a release timestamp and cannot make historical rows automatically payable.

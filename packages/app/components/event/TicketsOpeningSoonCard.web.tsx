@@ -19,6 +19,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { createStore, useStore } from 'zustand';
 import { BellRing, BellOff } from 'lucide-react';
+import { semantic } from "@dvnt/app/lib/theme";
 
 type Countdown =
   | { kind: 'future'; days: number; hours: number; minutes: number; seconds: number }
@@ -139,7 +140,7 @@ export function TicketsOpeningSoonCard({
             : 'bg-[#8A40CF] text-black'
         }`}
       >
-        <BellRing size={16} color={notifyEnabled ? '#22c55e' : '#000'} />
+        <BellRing size={16} color={notifyEnabled ? semantic.success : '#000'} />
         {notifyEnabled ? "We'll remind you" : 'Notify me'}
       </button>
     </div>

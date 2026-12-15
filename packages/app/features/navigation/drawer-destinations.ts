@@ -177,20 +177,35 @@ function ticketsDetail(counts: LibraryCounts): string | undefined {
 }
 
 /**
- * Is this row the screen the member is currently on?
+ * The one row that represents the screen the member is on, or `null`.
  *
- * Mirrors the web rail's rule (`app-shell.web.tsx:65-68`): exact match, or the
- * row is an ancestor of the current path. The one difference is that
- * expo-router's `usePathname()` omits group segments — it reports
- * `/events/my-tickets`, not `/(protected)/events/my-tickets` — so both sides
- * are stripped of `(group)` segments before comparing. Without that, no row
- * ever matched and the rail's selected state simply never appeared on a phone.
+ * A row matches when its route is the current path or an ancestor of it. When
+ * several match — `/settings/membership` sits under both Membership and
+ * Settings — the deepest route wins, so exactly one row is ever selected.
+ *
+ * expo-router's `usePathname()` omits group segments (`/events/my-tickets`,
+ * not `/(protected)/events/my-tickets`), so both sides are compared with
+ * `(group)` segments removed.
  */
-export function isDrawerRowActive(pathname: string, href: string): boolean {
-  const a = stripGroups(pathname);
-  const b = stripGroups(href);
-  if (!b || b === "/") return a === "/";
-  return a === b || a.startsWith(b + "/");
+export function selectedDrawerRowId(
+  pathname: string,
+  rows: readonly Pick<DrawerRow, "id" | "href">[],
+): DrawerRowId | null {
+  const current = stripGroups(pathname);
+  let selected: DrawerRowId | null = null;
+  let depth = -1;
+  for (const row of rows) {
+    const route = stripGroups(row.href);
+    const matches =
+      route === "/"
+        ? current === "/"
+        : current === route || current.startsWith(`${route}/`);
+    if (matches && route.length > depth) {
+      selected = row.id;
+      depth = route.length;
+    }
+  }
+  return selected;
 }
 
 function stripGroups(path: string): string {
@@ -220,13 +235,17 @@ const GESTURE_BLOCKED = [
   "/scanner",
   "/edit-",
   "/events/create",
-  "/events/edit",
-  "/profile/edit",
   "/chat",
   "/comments",
 ];
 
+/** Any `edit` segment is an editor, wherever the id sits: `/events/42/edit`, `/events/edit/42`, `/profile/edit`. */
+function isEditorRoute(pathname: string): boolean {
+  return pathname.split("/").includes("edit");
+}
+
 export function drawerGestureEnabled(pathname: string): boolean {
+  if (isEditorRoute(pathname)) return false;
   return !GESTURE_BLOCKED.some((blocked) => pathname.includes(blocked));
 }
 

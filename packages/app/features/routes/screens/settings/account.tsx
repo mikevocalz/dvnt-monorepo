@@ -4,9 +4,11 @@ import {
   ScrollView,
   Pressable,
   TextInput,
-  ActivityIndicator,
   Modal,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -20,8 +22,9 @@ import {
   captureVisit,
   useScreenVisit,
 } from "@dvnt/app/lib/stores/screen-visit";
-import { toast } from "sonner-native";
+import { toast } from "@dvnt/app/lib/toast";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
+import { semantic } from "@dvnt/app/lib/theme";
 
 export default function AccountScreen() {
   const router = useRouter();
@@ -127,7 +130,7 @@ export default function AccountScreen() {
           {isEditing ? (
             <Pressable onPress={handleSave} disabled={isSaving} hitSlop={12}>
               {isSaving ? (
-                <ActivityIndicator size="small" color={colors.primary} />
+                <Spinner size={spinnerSizeFor("small", Platform.OS)} color={colors.primary} label="Saving profile" style={SPINNER_FOLLOWS_PARENT} />
               ) : (
                 <Text
                   style={{
@@ -141,7 +144,7 @@ export default function AccountScreen() {
               )}
             </Pressable>
           ) : (
-            <Pressable onPress={() => setIsEditing(true)} hitSlop={12}>
+            <Pressable onPress={() => setIsEditing(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Edit profile">
               <Pencil size={20} color={colors.foreground} />
             </Pressable>
           )}
@@ -221,7 +224,7 @@ export default function AccountScreen() {
             disabled={isDeleting}
             className="flex-row items-center justify-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 py-4 active:bg-destructive/20"
           >
-            <Trash2 size={20} color="#ef4444" />
+            <Trash2 size={20} color={semantic.danger} />
             <Text className="font-semibold text-destructive">
               {isDeleting ? "Deleting..." : "Delete Account"}
             </Text>

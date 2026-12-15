@@ -13,6 +13,11 @@
  * (promote-event-sheet) everywhere.
  */
 
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
+import { tokenAlpha } from "@dvnt/app/features/events/token-alpha";
 import React, { useEffect } from "react";
 import {
   View,
@@ -21,8 +26,8 @@ import {
   TextInput,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   Linking,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,8 +66,8 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 
-const ACCENT = "#8A40CF"; // promoter violet
-const ACCENT_TEXT = "#C084FC";
+const ACCENT = palette.violet; // promoter violet
+const ACCENT_TEXT = semantic.accent;
 
 function bpsLabel(bps: number): string {
   const pct = bps / 100;
@@ -338,12 +343,12 @@ export default function EventPromotersScreen() {
   };
 
   if (!canManage) return (
-    <SafeAreaView style={{ flex: 1, padding: 24, backgroundColor: "#06070d" }}>
+    <SafeAreaView style={{ flex: 1, padding: 24, backgroundColor: palette.ink }}>
       <DetailBackButton />
-      <Text style={{ color: "#fff" }}>{authenticated && promotersQuery.isPending && promotersQuery.fetchStatus !== "paused"
+      <Text style={{ color: semantic.text }}>{authenticated && promotersQuery.isPending && promotersQuery.fetchStatus !== "paused"
         ? "Checking promoter access…" : promotersQuery.isError || promotersQuery.fetchStatus === "paused"
         ? "Could not verify promoter access. Try again." : "You don't have permission to manage promoters for this event."}</Text>
-      {(promotersQuery.isError || promotersQuery.fetchStatus === "paused") && <Pressable onPress={() => void promotersQuery.refetch()}><Text style={{ color: "#fff" }}>Retry</Text></Pressable>}
+      {(promotersQuery.isError || promotersQuery.fetchStatus === "paused") && <Pressable onPress={() => void promotersQuery.refetch()}><Text style={{ color: semantic.text }}>Retry</Text></Pressable>}
     </SafeAreaView>
   );
 
@@ -355,7 +360,7 @@ export default function EventPromotersScreen() {
         {canManage ? (
           <Pressable accessibilityLabel="Add promoter"
             onPress={toggleAdd} hitSlop={12} style={styles.headerAction}>
-            <UserPlus size={20} color="#fff" />
+            <UserPlus size={20} color={semantic.text} />
           </Pressable>
         ) : (
           <View style={styles.headerAction} />
@@ -518,7 +523,7 @@ export default function EventPromotersScreen() {
             style={[styles.sendBtn, addMutation.isPending && { opacity: 0.6 }]}
           >
             {addMutation.isPending ? (
-              <ActivityIndicator color="#fff" size="small" />
+              <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Adding promoter" style={SPINNER_AS_INDICATOR} />
             ) : (
               <Text style={styles.sendBtnText}>Add promoter</Text>
             )}
@@ -528,7 +533,7 @@ export default function EventPromotersScreen() {
 
       {promotersQuery.isLoading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color="rgba(255,255,255,0.4)" />
+          <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading promoters" style={SPINNER_AS_INDICATOR} />
         </View>
       ) : promotersQuery.isError ? (
         <View style={styles.loadingWrap}>
@@ -536,7 +541,7 @@ export default function EventPromotersScreen() {
         </View>
       ) : promoters.length === 0 ? (
         <View style={styles.loadingWrap}>
-          <Megaphone size={32} color="rgba(138,64,207,0.6)" />
+          <Megaphone size={32} color={tokenAlpha(palette.violet, 0.6)} />
           <Text style={styles.emptyTitle}>No promoters yet</Text>
           <Text style={styles.emptyBody}>
             Give promoters a tracked link and a rev share. Orders they drive
@@ -589,7 +594,7 @@ export default function EventPromotersScreen() {
                     <Text
                       style={[
                         styles.statStrong,
-                        { color: p.earnedCents >= 0 ? "#22c55e" : "#ef4444" },
+                        { color: p.earnedCents >= 0 ? semantic.success : semantic.danger },
                       ]}
                     >
                       {formatCents(p.earnedCents)}
@@ -597,12 +602,12 @@ export default function EventPromotersScreen() {
                     {" earned"}
                   </Text>
                   <View style={styles.actionRow}>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel="Copy promoter link"
                       onPress={() => copyLink(p)}
                       hitSlop={8}
                       style={styles.actionBtn}
                     >
-                      <Link2 size={14} color="#3FDCFF" />
+                      <Link2 size={14} color={semantic.info} />
                     </Pressable>
                     <Pressable
                       onPress={() => void shareCode(p)}
@@ -627,7 +632,7 @@ export default function EventPromotersScreen() {
                           style={styles.actionBtn}
                         >
                           {paused ? (
-                            <Play size={14} color="#22c55e" />
+                            <Play size={14} color={semantic.success} />
                           ) : (
                             <Pause size={14} color="#f59e0b" />
                           )}
@@ -670,7 +675,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     letterSpacing: -0.2,
@@ -686,9 +691,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     gap: 12,
   },
   modeRow: {
@@ -700,12 +705,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
     backgroundColor: "rgba(255,255,255,0.02)",
     alignItems: "center",
   },
   modeLabel: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -731,20 +736,20 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
   },
   mono: {
     fontVariant: ["tabular-nums"],
   },
   fieldLabel: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.3,
   },
   inputRowError: {
-    borderColor: "#ef4444",
+    borderColor: semantic.danger,
   },
   fieldError: {
     color: "#f87171",
@@ -763,7 +768,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   sendBtnText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -775,11 +780,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dim: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 13,
   },
   emptyTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     marginTop: 8,
@@ -795,9 +800,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     padding: 14,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: palette.surface2,
   },
   cardTop: {
     flexDirection: "row",
@@ -808,12 +813,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: palette.hairline,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
   },
@@ -822,7 +827,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   cardName: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -871,7 +876,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   statStrong: {
-    color: "#fff",
+    color: semantic.text,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },

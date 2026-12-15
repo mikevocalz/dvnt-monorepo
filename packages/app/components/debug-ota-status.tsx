@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { createStore, useStore } from 'zustand';
 import { View, Text, Pressable, Platform } from 'react-native';
+import { semantic } from "@dvnt/app/lib/theme";
 
 let Updates: typeof import('expo-updates') | null = null;
 try {
@@ -71,7 +72,7 @@ export function DebugOTAStatus() {
 
   return (
     <View style={{ padding: 20, backgroundColor: '#000', borderWidth: 2, borderColor: '#f00' }}>
-      <Text style={{ color: '#fff', fontFamily: 'monospace', fontSize: 10 }}>
+      <Text style={{ color: semantic.text, fontFamily: 'monospace', fontSize: 10 }}>
         {JSON.stringify(info, null, 2)}
       </Text>
       <Pressable
@@ -84,7 +85,7 @@ export function DebugOTAStatus() {
           borderRadius: 4,
         }}
       >
-        <Text style={{ color: '#fff', textAlign: 'center', fontWeight: 'bold' }}>
+        <Text style={{ color: semantic.text, textAlign: 'center', fontWeight: 'bold' }}>
           {checking ? 'CHECKING...' : 'FORCE CHECK NOW'}
         </Text>
       </Pressable>

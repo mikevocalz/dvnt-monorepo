@@ -14,6 +14,7 @@
  */
 import { useRef } from "react";
 import { Image, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import type { HostInstance } from "react-native";
 import { Article, H2, P } from "@dvnt/app/components/ui/html";
 import { useGsapScope, ScrollTrigger } from "../hooks/useGsap";
 import { LANDING_COLORS } from "../theme";
@@ -71,10 +72,10 @@ function glowBg(accent: string): ViewStyle {
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 function Pillar({ data, index }: { data: PillarData; index: number }) {
-  const glowRef = useRef<View>(null);
-  const eyebrowRef = useRef<Text>(null);
-  const headlineRef = useRef<View>(null);
-  const imagesRef = useRef<View>(null);
+  const glowRef = useRef<HostInstance>(null);
+  const eyebrowRef = useRef<HostInstance>(null);
+  const headlineRef = useRef<HostInstance>(null);
+  const imagesRef = useRef<HostInstance>(null);
   const alignLeft = index % 2 === 0;
 
   const ref = useGsapScope((self, gsap) => {

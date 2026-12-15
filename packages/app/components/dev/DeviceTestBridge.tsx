@@ -19,6 +19,7 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
 } from "@dvnt/app/features/stories-editor/constants";
+import { semantic } from "@dvnt/app/lib/theme";
 
 type DeviceTestAction =
   | "guest_home"
@@ -93,7 +94,7 @@ const DEV_STORY_OVERLAYS: StoryOverlay[] = [
     scale: 1,
     rotation: -2,
     opacity: 1,
-    color: "#FFFFFF",
+    color: semantic.text,
     backgroundColor: "rgba(0,0,0,0.38)",
     fontFamily: "SpaceGrotesk-Bold",
     fontSizeRatio: 0.062,

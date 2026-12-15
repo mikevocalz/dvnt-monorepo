@@ -3,8 +3,10 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -51,7 +53,7 @@ export default function MessagesScreen() {
       <View className="flex-1 bg-background">
         <Main className="flex-1">
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator size="large" color={colors.primary} />
+            <Spinner size={spinnerSizeFor("large", Platform.OS)} color={colors.primary} label="Loading settings" style={SPINNER_FOLLOWS_PARENT} />
           </View>
         </Main>
       </View>
@@ -79,6 +81,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Allow Messages from Everyone"
                 checked={prefs.allowAll}
                 onCheckedChange={(v) => handleToggle("allowAll", v)}
               />
@@ -94,6 +97,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Message Requests"
                 checked={prefs.messageRequests}
                 onCheckedChange={(v) => handleToggle("messageRequests", v)}
               />
@@ -109,6 +113,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Group Requests"
                 checked={prefs.groupRequests}
                 onCheckedChange={(v) => handleToggle("groupRequests", v)}
               />
@@ -129,6 +134,7 @@ export default function MessagesScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Read Receipts"
                 checked={prefs.readReceipts}
                 onCheckedChange={(v) => handleToggle("readReceipts", v)}
               />

@@ -55,6 +55,7 @@ import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store"
 import type { TicketRecord } from "@dvnt/app/lib/api/tickets";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 import { ticketUpgradeStore } from "../../../../stores/ticket-upgrade-store";
+import { color, semantic } from "@dvnt/app/lib/theme";
 
 type TierLevel = "free" | "ga" | "vip" | "table";
 
@@ -315,7 +316,7 @@ function ViewTicketUpgradeScreenContent() {
             primary: selectedTier.accent || "#8A40CF",
             background: "#1a1a1a",
             componentBackground: "#262626",
-            componentText: "#ffffff",
+            componentText: color.text,
             secondaryText: "#a1a1aa",
             placeholderText: "#71717a",
             icon: selectedTier.accent || "#8A40CF",
@@ -417,8 +418,8 @@ function ViewTicketUpgradeScreenContent() {
   if (!dbTicket || dbTicket.status !== "active") {
     return (
       <View style={[styles.screen, { paddingTop: insets.top + 16 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={16} style={styles.closeBtn}>
-          <X size={22} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={16} style={styles.closeBtn}>
+          <X size={22} color={color.text} />
         </Pressable>
         <View style={styles.emptyWrap}>
           <Lock size={48} color="rgba(255,255,255,0.25)" />
@@ -439,11 +440,13 @@ function ViewTicketUpgradeScreenContent() {
     return (
       <View style={[styles.screen, { paddingTop: insets.top + 16 }]}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
           onPress={() => router.back()}
           hitSlop={16}
           style={styles.closeBtn}
         >
-          <X size={22} color="#fff" />
+          <X size={22} color={color.text} />
         </Pressable>
 
         <View style={styles.successWrap}>
@@ -456,7 +459,7 @@ function ViewTicketUpgradeScreenContent() {
               { backgroundColor: `${newTier?.accent ?? "#C084FC"}25`, borderColor: `${newTier?.accent ?? "#C084FC"}55` },
             ]}
           >
-            <Crown size={40} color={newTier?.accent ?? "#C084FC"} />
+            <Crown size={40} color={newTier?.accent ?? semantic.accent} />
           </Motion.View>
 
           <Motion.Text
@@ -489,7 +492,7 @@ function ViewTicketUpgradeScreenContent() {
                 <View
                   style={[
                     styles.successPerkDot,
-                    { backgroundColor: newTier?.accent ?? "#C084FC" },
+                    { backgroundColor: newTier?.accent ?? semantic.accent },
                   ]}
                 />
                 <Text style={styles.successPerkText}>{perk}</Text>
@@ -504,7 +507,7 @@ function ViewTicketUpgradeScreenContent() {
               pressed && { opacity: 0.85 },
             ]}
           >
-            <WalletCards size={18} color="#fff" />
+            <WalletCards size={18} color={color.text} />
             <Text style={styles.successWalletText}>Refresh wallet pass</Text>
           </Pressable>
 
@@ -520,8 +523,8 @@ function ViewTicketUpgradeScreenContent() {
   if (upgradeOptions.length === 0) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top + 16 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={16} style={styles.closeBtn}>
-          <X size={22} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={16} style={styles.closeBtn}>
+          <X size={22} color={color.text} />
         </Pressable>
         <View style={styles.emptyWrap}>
           <Crown size={48} color="rgba(255,255,255,0.25)" />
@@ -755,13 +758,13 @@ function ViewTicketUpgradeScreenContent() {
               ]}
             >
               {isConfirming ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={color.text} />
               ) : (
                 <>
                   <Text style={styles.confirmBtnText}>
                     Confirm · Pay {formatPrice(selectedTier.diffCents + buyerFee(selectedTier.diffCents))}
                   </Text>
-                  <ChevronRight size={20} color="#fff" strokeWidth={2.5} />
+                  <ChevronRight size={20} color={color.text} strokeWidth={2.5} />
                 </>
               )}
             </Pressable>
@@ -819,12 +822,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -838,7 +841,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   currentLabel: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.6,
@@ -863,7 +866,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   currentChipPaid: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 12,
     fontWeight: "500",
   },
@@ -872,7 +875,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   introTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 24,
     fontWeight: "800",
     letterSpacing: -0.3,
@@ -918,13 +921,13 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   tierName: {
-    color: "#fff",
+    color: color.text,
     fontSize: 22,
     fontWeight: "800",
     marginTop: 2,
   },
   tierFullPrice: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 13,
     fontWeight: "500",
   },
@@ -939,7 +942,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   perksHeading: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.6,
@@ -959,7 +962,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   perkText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 13,
     fontWeight: "500",
     flex: 1,
@@ -971,7 +974,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   soldOutText: {
-    color: "#FC253A",
+    color: color.signal,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.6,
@@ -1038,7 +1041,7 @@ const styles = StyleSheet.create({
     borderTopColor: "rgba(255,255,255,0.08)",
   },
   feeTotalLabel: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -1061,7 +1064,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   confirmBtnText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 16,
     fontWeight: "800",
     letterSpacing: 0.3,
@@ -1083,14 +1086,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 20,
     fontWeight: "700",
     marginTop: 8,
     textAlign: "center",
   },
   emptySub: {
-    color: "rgba(255,255,255,0.4)",
+    color: color.textFaint,
     fontSize: 14,
     fontWeight: "500",
     textAlign: "center",
@@ -1112,7 +1115,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   successTitle: {
-    color: "#fff",
+    color: color.text,
     fontSize: 28,
     fontWeight: "800",
     letterSpacing: -0.3,
@@ -1120,7 +1123,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   successSub: {
-    color: "rgba(255,255,255,0.6)",
+    color: color.textDim,
     fontSize: 14,
     fontWeight: "500",
     textAlign: "center",
@@ -1143,7 +1146,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   successPerkText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 14,
     fontWeight: "500",
     flex: 1,
@@ -1156,13 +1159,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: color.surface2,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     alignSelf: "stretch",
   },
   successWalletText: {
-    color: "#fff",
+    color: color.text,
     fontSize: 15,
     fontWeight: "700",
   },

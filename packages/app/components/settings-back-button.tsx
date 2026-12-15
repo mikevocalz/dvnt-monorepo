@@ -8,6 +8,8 @@ export function SettingsCloseButton() {
   const { colors } = useColorScheme();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Close"
       onPress={() => router.back()}
       hitSlop={12}
       style={{

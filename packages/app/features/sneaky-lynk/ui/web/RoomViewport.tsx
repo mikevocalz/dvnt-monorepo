@@ -34,7 +34,7 @@ export function RoomViewport({ children }: { children: ReactNode }) {
     <div
       ref={ref}
       data-room-viewport
-      className="fixed inset-x-0 top-[var(--lynk-visible-top,0px)] isolate flex h-[var(--lynk-visible-height,100dvh)] flex-col overflow-hidden bg-[#06070d]"
+      className="fixed inset-x-0 top-[var(--lynk-visible-top,0px)] isolate flex h-[var(--lynk-visible-height,100dvh)] flex-col overflow-hidden bg-ink"
     >
       {children}
     </div>

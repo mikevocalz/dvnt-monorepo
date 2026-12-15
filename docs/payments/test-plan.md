@@ -1,6 +1,6 @@
 # DVNT Payments v2 — Test Plan
 
-Status: Draft — pending ADR approval and Mike sign-off  
+Status: Draft — pending product-owner approval  
 Date: 2026-09-19
 
 ---
@@ -77,7 +77,6 @@ For every function or rule that touches money, inventory, tickets, roles, RLS, o
 3. Implement.
 4. Show it passes.
 5. Add an integration test against the edge function (sandbox Stripe where possible).
-6. Run `node .claude/hooks/gate.mjs --all` before declaring done.
 
 ## Notes
 

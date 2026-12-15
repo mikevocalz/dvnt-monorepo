@@ -1,3 +1,4 @@
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import React from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import {
@@ -54,7 +55,7 @@ const FILTERS: {
     id: "invite_only",
     label: EVENT_VISIBILITY_COPY.private.label,
     icon: Lock,
-    activeColor: "#EF4444",
+    activeColor: semantic.danger,
   },
 ];
 
@@ -92,7 +93,7 @@ export const FilterPills: React.FC<FilterPillsProps> = ({
                 borderWidth: 1,
                 borderColor: isActive
                   ? `${filter.activeColor}40`
-                  : "rgba(255,255,255,0.08)",
+                  : palette.surface2,
               }}
             >
               <Icon

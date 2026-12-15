@@ -2,6 +2,7 @@
 // unrelated-profile boundaries, real guest handler with fixture DB/Stripe only.
 // This is not a real payment or a pixel-accurate device acceptance test.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const tron = require('./lib/tron-harness.cjs');
 const esbuild=require('esbuild');const {chromium,webkit}=require('playwright');
 const {fixture,promo,promoter,TIER,EMAIL}=require('../apps/mobile/supabase/functions/guest-checkout/discounts-fixture.cjs');
 const ROOT=path.resolve(__dirname,'..');
@@ -24,7 +25,7 @@ const boundaries={
  '@dvnt/app/lib/supabase/client':`export const supabase={from:()=>({select:()=>({eq:()=>({single:()=>Promise.resolve({data:{attendee_name_requirement:'off',refund_policy:'none'}})})})}),functions:{invoke:async(_,options)=>{const response=await fetch('/fixture-api',{method:'POST',body:JSON.stringify(options.body),signal:options.signal});const data=await response.json();return {data,error:null};}}};`,
 };
 (async()=>{
- const build=await esbuild.build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {GuestCheckoutSheet} from './packages/app/features/events/guest-checkout-sheet.web';import {useGuestCheckoutStore} from './packages/app/lib/stores/guest-checkout-store';window.begin=(args={})=>{useGuestCheckoutStore.getState().openSheet({eventId:'1',eventTitle:'Fixture',tierId:'${TIER}',tierName:'Admission',priceCents:3000,...args});useGuestCheckoutStore.getState().patch({username:'@Door.Test',email:'${EMAIL}',name:'Guest Buyer',phone:'+12125550123'});};window.store=useGuestCheckoutStore;createRoot(document.getElementById('root')).render(<GuestCheckoutSheet/>);`,resolveDir:ROOT,loader:'tsx'},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'explicit-boundaries',setup(build){
+ const build=await esbuild.build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {GuestCheckoutSheet} from './packages/app/features/events/guest-checkout-sheet.web';import {useGuestCheckoutStore} from './packages/app/lib/stores/guest-checkout-store';window.begin=(args={})=>{useGuestCheckoutStore.getState().openSheet({eventId:'1',eventTitle:'Fixture',tierId:'${TIER}',tierName:'Admission',priceCents:3000,...args});useGuestCheckoutStore.getState().patch({username:'@Door.Test',email:'${EMAIL}',name:'Guest Buyer',phone:'+12125550123'});};window.store=useGuestCheckoutStore;createRoot(document.getElementById('root')).render(<GuestCheckoutSheet/>);`,resolveDir:ROOT,loader:'tsx'},nodePaths:(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean),bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"'},plugins: [tron.esbuildPlugin({ platform: 'web' }), {name:'explicit-boundaries',setup(build){
   build.onResolve({filter:/.*/},args=>{
    if(Object.hasOwn(boundaries,args.path))return{path:args.path,namespace:'fixture-boundary'};
    if(args.path.startsWith('@dvnt/app/'))return{path:path.join(ROOT,'packages/app',args.path.slice('@dvnt/app/'.length))+(/\.(tsx?|js)$/.test(args.path)?'':'.ts')};

@@ -4,8 +4,10 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { SPINNER_FOLLOWS_PARENT, spinnerSizeFor } from "@dvnt/app/components/spinner-size";
 import { Main } from "@dvnt/app/components/ui/html";
 import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
@@ -55,7 +57,7 @@ export default function PrivacyScreen() {
       <View className="flex-1 bg-background">
         <Main className="flex-1">
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator size="large" color={colors.primary} />
+            <Spinner size={spinnerSizeFor("large", Platform.OS)} color={colors.primary} label="Loading settings" style={SPINNER_FOLLOWS_PARENT} />
             <Text className="mt-4 text-muted-foreground">
               Loading settings...
             </Text>
@@ -135,6 +137,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Activity Status"
                 checked={settings?.activityStatus ?? true}
                 onCheckedChange={(value) =>
                   handleToggle("activityStatus", value)
@@ -154,6 +157,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Read Receipts"
                 checked={settings?.readReceipts ?? true}
                 onCheckedChange={(value) => handleToggle("readReceipts", value)}
               />
@@ -171,6 +175,7 @@ export default function PrivacyScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Show Likes Count"
                 checked={settings?.showLikes ?? true}
                 onCheckedChange={(value) => handleToggle("showLikes", value)}
               />

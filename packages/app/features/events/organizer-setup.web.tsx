@@ -20,6 +20,7 @@
  * never useState. A kit `FormField` carries an optional organizer note.
  */
 
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import { useEffect, useCallback, useRef } from "react";
 import { useRouter } from "solito/navigation";
 import {
@@ -127,7 +128,7 @@ function StatusRow({
   return (
     <div className="flex items-center gap-2.5">
       {done ? (
-        <CheckCircle size={16} color="#22C55E" className="shrink-0" />
+        <CheckCircle size={16} color={semantic.success} className="shrink-0" />
       ) : pending ? (
         <Clock size={16} color="#F59E0B" className="shrink-0" />
       ) : (
@@ -317,10 +318,10 @@ export function OrganizerSetupScreen() {
   else if (status.connected) ctaLabel = "Continue Setup";
 
   return (
-    <div className="min-h-[100dvh] bg-[#06070d] text-white">
+    <div className="min-h-[100dvh] bg-ink text-white">
       {/* Header — sticky top bar */}
       <div
-        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-[#06070d]/85 px-4 py-3 backdrop-blur"
+        className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/8 bg-ink/85 px-4 py-3 backdrop-blur"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
       >
         <button
@@ -328,7 +329,7 @@ export function OrganizerSetupScreen() {
           aria-label="Back"
           className="flex h-9 w-9 items-center justify-center rounded-xl active:scale-95"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={semantic.text} />
         </button>
         <h1 className="flex-1 text-lg font-bold">Organizer Setup</h1>
       </div>
@@ -354,11 +355,11 @@ export function OrganizerSetupScreen() {
                   }`}
                 >
                   {isFullyConnected ? (
-                    <CheckCircle size={24} color="#22C55E" />
+                    <CheckCircle size={24} color={semantic.success} />
                   ) : isStripeReviewing ? (
                     <Clock size={22} color="#F59E0B" />
                   ) : (
-                    <CreditCard size={24} color="#8A40CF" />
+                    <CreditCard size={24} color={palette.violet} />
                   )}
                 </div>
                 <div className="flex-1">
@@ -382,7 +383,7 @@ export function OrganizerSetupScreen() {
                   </p>
                 </div>
                 {isFullyConnected ? (
-                  <Sparkles size={20} color="#22C55E" />
+                  <Sparkles size={20} color={semantic.success} />
                 ) : null}
               </div>
 
@@ -443,7 +444,7 @@ export function OrganizerSetupScreen() {
                 <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/8 px-3.5 py-2.5">
                   <AlertCircle
                     size={15}
-                    color="#EF4444"
+                    color={semantic.danger}
                     className="mt-0.5 shrink-0"
                   />
                   <span className="text-xs text-red-300">{reasonCopy}</span>
@@ -463,7 +464,7 @@ export function OrganizerSetupScreen() {
                         <div key={field} className="flex items-center gap-2.5">
                           <AlertCircle
                             size={14}
-                            color={isPastDue ? "#EF4444" : "#F59E0B"}
+                            color={isPastDue ? semantic.danger : "#F59E0B"}
                             className="shrink-0"
                           />
                           <span
@@ -504,14 +505,14 @@ export function OrganizerSetupScreen() {
                     isStripeReviewing ? checkStatus : handleStartOnboarding
                   }
                   disabled={isOnboarding}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3.5 font-bold text-[#06070d] active:opacity-80 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3.5 font-bold text-ink active:opacity-80 disabled:opacity-60"
                 >
                   {isOnboarding ? (
                     <span className="text-base font-bold">Opening Stripe…</span>
                   ) : (
                     <>
                       {!isStripeReviewing ? (
-                        <ExternalLink size={18} color="#06070d" />
+                        <ExternalLink size={18} color={palette.ink} />
                       ) : null}
                       <span className="text-base font-bold">{ctaLabel}</span>
                     </>
@@ -524,7 +525,7 @@ export function OrganizerSetupScreen() {
                   onClick={() => router.push("/feed/events/create")}
                   className="flex w-full items-center justify-center gap-2 rounded-xl border border-green-500/40 bg-green-500/15 py-3.5 font-bold text-green-400 active:opacity-80"
                 >
-                  <Sparkles size={18} color="#22C55E" />
+                  <Sparkles size={18} color={semantic.success} />
                   <span className="text-base font-bold">
                     Create your first event
                   </span>
@@ -535,7 +536,7 @@ export function OrganizerSetupScreen() {
             {/* Info cards */}
             <div className="mt-5 space-y-3">
               <InfoCard
-                icon={<DollarSign size={18} color="#22C55E" />}
+                icon={<DollarSign size={18} color={semantic.success} />}
                 title="Revenue"
                 description={ORGANIZER_TICKET_FEES_HINT}
               />
@@ -545,7 +546,7 @@ export function OrganizerSetupScreen() {
                 description={`${ORGANIZER_PAYOUT_GUIDANCE} ${ORGANIZER_PAYOUT_HISTORY_HINT}`}
               />
               <InfoCard
-                icon={<Shield size={18} color="#8A40CF" />}
+                icon={<Shield size={18} color={palette.violet} />}
                 title="Security"
                 description="Powered by Stripe Connect. Your banking and ID info never touches our servers."
               />

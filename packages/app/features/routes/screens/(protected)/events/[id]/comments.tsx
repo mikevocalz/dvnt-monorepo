@@ -6,6 +6,10 @@
 
 import React, { useCallback, useMemo, useRef } from "react";
 import { useStore } from "zustand";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { semantic } from "@dvnt/app/lib/theme";
 import {
   View,
   Text,
@@ -15,6 +19,7 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
@@ -51,7 +56,7 @@ function EventCommentsScreenContent() {
   const cursorPos = useStore(commentsUI, (s) => s.cursorPos);
   const { setCommentText, setIsSubmitting, setCursorPos } =
     commentsUI.getState();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const {
     data: comments = [],
@@ -448,7 +453,7 @@ function EventCommentsScreenContent() {
                 editable={!isSubmitting}
               />
             </View>
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Send comment"
               onPress={handleSend}
               disabled={isSubmitting || !commentText.trim()}
               style={{
@@ -465,11 +470,11 @@ function EventCommentsScreenContent() {
               }}
             >
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Posting comment" style={SPINNER_AS_INDICATOR} />
               ) : (
                 <Send
                   size={18}
-                  color={commentText.trim() ? "#fff" : colors.mutedForeground}
+                  color={commentText.trim() ? semantic.text : colors.mutedForeground}
                 />
               )}
             </Pressable>

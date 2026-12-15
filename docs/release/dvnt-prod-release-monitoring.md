@@ -1,6 +1,6 @@
 # DVNT production issue and release evidence gate
 
-**This branch does not deploy or merge.** The baseline was 93 historical PRs, 82 merged, 11 closed without merge and zero open as of October 14; new workstreams #94–#105 are **draft** and cannot be declared deployed.
+**This branch does not deploy or merge.** Draft changes cannot be declared deployed.
 
 ## Observability and incident follow-up
 - **DVNT-WEB-1X** is a ticket-page viewport-change transition rejection. Reproduce with viewport rotate/resize and ticket checkout navigation on iOS Safari, desktop Safari/Chrome and Android Chrome; capture sanitized stack, browser build/URL, exact release and Sentry occurrence trend. Do not guess its cause from the short issue description. Fix in a separate small code commit once reproduced.

@@ -1,4 +1,5 @@
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { confirm } from "@dvnt/app/lib/confirm";
 import { Plus, Trash2 } from "lucide-react-native";
 import { UserMentionAutocomplete } from "@dvnt/app/components/ui/user-mention-autocomplete";
 import {
@@ -6,6 +7,7 @@ import {
   TEXT_POST_MAX_SLIDES,
 } from "@dvnt/app/lib/posts/text-post";
 import type { TextPostSlide, TextPostThemeKey } from "@dvnt/app/lib/types";
+import { color } from "@dvnt/app/lib/theme";
 
 interface TextPostSlidesComposerProps {
   slides: TextPostSlide[];
@@ -35,18 +37,14 @@ export function TextPostSlidesComposer({
   const handleRemoveSlide = () => {
     if (!canRemoveSlide) return;
     if (activeSlide?.content.trim()) {
-      Alert.alert(
-        "Delete Slide?",
-        "This slide has text on it. Delete it anyway?",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: () => onRemoveSlide(activeIndex),
-          },
-        ],
-      );
+      void confirm({
+        title: "Delete Slide?",
+        message: "This slide has text on it. Delete it anyway?",
+        confirmLabel: "Delete",
+        destructive: true,
+      }).then((confirmed) => {
+        if (confirmed) onRemoveSlide(activeIndex);
+      });
       return;
     }
     onRemoveSlide(activeIndex);
@@ -61,7 +59,7 @@ export function TextPostSlidesComposer({
           }}
         >
           <View style={{ minWidth: 0 }}>
-            <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>
+            <Text style={{ color: color.text, fontSize: 15, fontWeight: "700" }}>
               Slide {activeIndex + 1} of {slides.length}
             </Text>
           </View>
@@ -76,6 +74,8 @@ export function TextPostSlidesComposer({
             }}
           >
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Delete slide"
               onPress={handleRemoveSlide}
               disabled={!canRemoveSlide}
               style={{
@@ -84,7 +84,7 @@ export function TextPostSlidesComposer({
                 borderRadius: 14,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: "rgba(255,255,255,0.04)",
+                backgroundColor: color.surface,
                 borderWidth: 1,
                 borderColor: canRemoveSlide
                   ? "rgba(255,255,255,0.08)"
@@ -92,7 +92,7 @@ export function TextPostSlidesComposer({
                 opacity: canRemoveSlide ? 1 : 0.45,
               }}
             >
-              <Trash2 size={16} color="#fff" />
+              <Trash2 size={16} color={color.text} />
             </Pressable>
             <Pressable
               onPress={onAddSlide}
@@ -107,7 +107,7 @@ export function TextPostSlidesComposer({
                 flexShrink: 1,
                 backgroundColor: canAddSlide
                   ? "rgba(62,164,229,0.16)"
-                  : "rgba(255,255,255,0.04)",
+                  : color.surface,
                 borderWidth: 1,
                 borderColor: canAddSlide
                   ? "rgba(107,197,255,0.42)"
@@ -118,7 +118,7 @@ export function TextPostSlidesComposer({
               <Plus size={16} color={canAddSlide ? "#6BC5FF" : "#64748B"} />
               <Text
                 style={{
-                  color: canAddSlide ? "#fff" : "#94A3B8",
+                  color: canAddSlide ? color.text : "#94A3B8",
                   fontSize: 13,
                   fontWeight: "700",
                 }}
@@ -148,7 +148,7 @@ export function TextPostSlidesComposer({
                   borderRadius: 16,
                   backgroundColor: isActive
                     ? "rgba(62,164,229,0.18)"
-                    : "rgba(255,255,255,0.04)",
+                    : color.surface,
                   borderWidth: 1,
                   borderColor: isActive
                     ? "rgba(107,197,255,0.42)"
@@ -157,7 +157,7 @@ export function TextPostSlidesComposer({
               >
                 <Text
                   style={{
-                    color: isActive ? "#fff" : "#CBD5E1",
+                    color: isActive ? color.text : "#CBD5E1",
                     fontSize: 12,
                     fontWeight: "700",
                   }}

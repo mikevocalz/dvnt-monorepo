@@ -2,9 +2,9 @@ import { supabase, getBridgeRequestEpoch } from "@dvnt/app/lib/supabase/client";
 import { getCurrentUserAuthId } from "@dvnt/app/lib/api/auth-helper";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 
-export type RoomEntryIdentity =
-  | { kind: "choice" }
-  | { kind: "active"; anonymous: boolean; anonLabel: string | null };
+import type { RoomEntryIdentity } from "./room-entry-resume";
+
+export type { RoomEntryIdentity } from "./room-entry-resume";
 
 /**
  * An active membership keeps its identity on reconnect, including a freshly
@@ -52,18 +52,32 @@ export async function getRoomEntryIdentity(
     throw new Error("This room is unavailable.");
 
   const { data, error } = await supabase.rpc("lynk_room_roster", { p_room_id: internalRoomId })
-    .select("status,is_anonymous,anon_label")
+    .select("member_id,status,is_anonymous,anon_label")
     .eq("user_id", authId)
     .setHeader("x-dvnt-bridge-epoch", epoch)
     .maybeSingle();
   assertCurrent();
   if (error) throw new Error("Couldn't verify your room identity. Try again.");
   if (!data || data.status !== "active") return { kind: "choice" };
+
+  // The roster does not carry presence. Read it for the caller's OWN member
+  // row by its roster id, never by user_id. A failed or hidden read is not an
+  // entry failure: it only means the wording cannot claim a prior session.
+  let lastSeenAt: unknown = null;
+  if (Number.isSafeInteger(data.member_id)) {
+    const presence = await supabase.from("video_room_members").select("last_seen_at")
+      .eq("id", data.member_id).setHeader("x-dvnt-bridge-epoch", epoch).maybeSingle();
+    assertCurrent();
+    if (!presence.error) lastSeenAt = presence.data?.last_seen_at ?? null;
+  }
   if (typeof data.is_anonymous !== "boolean")
     throw new Error("Couldn't verify your room identity. Try again.");
   return {
     kind: "active",
     anonymous: data.is_anonymous,
     anonLabel: data.is_anonymous && typeof data.anon_label === "string" ? data.anon_label : null,
+    // Only the presence heartbeat writes this, and only once connected. The
+    // host row is "active" from creation, so status alone proves nothing.
+    resumable: typeof lastSeenAt === "string" && Number.isFinite(Date.parse(lastSeenAt)),
   };
 }

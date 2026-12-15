@@ -9,13 +9,17 @@ import { settlementSummaryLines } from "@dvnt/app/lib/payments/settlement-status
  */
 
 import React, { useEffect, useRef } from "react";
+import { Spinner } from "@nyc-tron/ui/components/feedback/Spinner";
+import { smallSpinnerSize } from "@dvnt/app/components/spinner-size";
+import { SPINNER_AS_INDICATOR } from "@dvnt/app/features/events/ui/spinner-layout";
+import { color as palette, semantic } from "@dvnt/app/lib/theme";
 import {
   View,
   Text,
   Pressable,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,8 +33,8 @@ import { useUIStore } from "@dvnt/app/lib/stores/ui-store";
 
 import * as WebBrowser from "expo-web-browser";
 
-const ACCENT = "#8A40CF";
-const ACCENT_TEXT = "#C084FC";
+const ACCENT = palette.violet;
+const ACCENT_TEXT = semantic.accent;
 
 function bpsLabel(bps: number): string {
   return `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
@@ -88,7 +92,7 @@ export default function PromoterSelfScreen() {
   if (!authenticated || meQuery.isPending) {
     return (
       <SafeAreaView style={[styles.container, styles.center]}>
-        <ActivityIndicator color="rgba(255,255,255,0.4)" />
+        <Spinner size={smallSpinnerSize(Platform.OS)} color={palette.textFaint} label="Loading" style={SPINNER_AS_INDICATOR} />
         <Text style={styles.dim}>Loading…</Text>
       </SafeAreaView>
     );
@@ -120,8 +124,8 @@ export default function PromoterSelfScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.iconBtn}>
-            <ArrowLeft size={22} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.iconBtn}>
+            <ArrowLeft size={22} color={semantic.text} />
           </Pressable>
           <Text style={styles.title}>My promotion</Text>
           <View style={styles.iconBtn} />
@@ -150,8 +154,8 @@ export default function PromoterSelfScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.iconBtn}>
-          <ArrowLeft size={22} color="#fff" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.iconBtn}>
+          <ArrowLeft size={22} color={semantic.text} />
         </Pressable>
         <Text style={styles.title}>My promotion</Text>
         <View style={styles.iconBtn} />
@@ -235,7 +239,7 @@ export default function PromoterSelfScreen() {
                 style={[styles.ctaBtn, connectStart.isPending && { opacity: 0.6 }]}
               >
                 {connectStart.isPending ? (
-                  <ActivityIndicator color="#fff" size="small" />
+                  <Spinner size={smallSpinnerSize(Platform.OS)} color={semantic.text} label="Connecting bank account" style={SPINNER_AS_INDICATOR} />
                 ) : (
                   <Text style={styles.ctaText}>{setup.action}</Text>
                 )}
@@ -260,7 +264,7 @@ export default function PromoterSelfScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#06070d",
+    backgroundColor: palette.ink,
   },
   center: {
     alignItems: "center",
@@ -274,15 +278,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: palette.surface2,
   },
   title: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
   },
   titleSm: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -299,8 +303,8 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: palette.surface2,
+    backgroundColor: palette.surface,
     padding: 16,
     marginBottom: 16,
   },
@@ -314,7 +318,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: palette.hairline,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -323,7 +327,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   code: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 24,
     fontWeight: "600",
     letterSpacing: 1,
@@ -341,14 +345,14 @@ const styles = StyleSheet.create({
     width: "47%",
   },
   statLabel: {
-    color: "rgba(255,255,255,0.4)",
+    color: palette.textFaint,
     fontSize: 11,
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   statValue: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontFamily: "monospace",
     marginTop: 4,
@@ -374,7 +378,7 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     flex: 1,
-    color: "rgba(255,255,255,0.6)",
+    color: palette.textDim,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -391,20 +395,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   ctaText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
   secondaryBtn: {
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: palette.hairline,
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
     alignItems: "center",
   },
   secondaryText: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -415,7 +419,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   emptyTitle: {
-    color: "#fff",
+    color: semantic.text,
     fontSize: 17,
     fontWeight: "600",
     marginTop: 16,

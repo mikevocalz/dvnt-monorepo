@@ -11,7 +11,7 @@
         "dependsOn": ["^typecheck"]
       },
       "lint": {
-        "dependsOn": ["^lint"]
+        "inputs": ["$TURBO_DEFAULTS$", "$TURBO_ROOT$/eslint.config.base.mjs"]
       },
       "dev": {
         "persistent": true,

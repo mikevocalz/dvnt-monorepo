@@ -2,6 +2,9 @@ import { cn } from "../../lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
 import * as React from "react"
 import { Platform, Text as RNText, type Role } from "react-native"
+import { Heading, Text as TronText } from "@nyc-tron/ui/components/html"
+
+import { headingLevel, needsNativeText } from "./text-model"
 
 const textVariants = cva(
   cn(
@@ -63,9 +66,17 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
 
 const TextClassContext = React.createContext<string | undefined>(undefined)
 
+/**
+ * DVNT's variant Text on NYC-Tron UI's semantic Text and Heading: a real
+ * `<h1>`-`<h4>` or `<span>` on web, React Native's Text with the heading role
+ * on iOS and Android. Props, variants and `TextClassContext` are unchanged.
+ *
+ * A caller that passes a prop only React Native's Text implements (`onPress`,
+ * `onLayout`, ...) keeps that Text on web; see ./text-model.
+ */
 function Text({
   className,
-  asChild = false,
+  asChild: _asChild = false,
   variant = "default",
   ...props
 }: React.ComponentProps<typeof RNText> &
@@ -74,15 +85,30 @@ function Text({
     asChild?: boolean
   }) {
   const textClass = React.useContext(TextClassContext)
-  const Component = RNText
-  return (
-    <Component
-      className={cn(textVariants({ variant }), textClass, className)}
-      role={variant ? ROLE[variant] : undefined}
-      aria-level={variant ? ARIA_LEVEL[variant] : undefined}
-      {...props}
-    />
-  )
+  const resolved = variant ?? "default"
+  const classes = cn(textVariants({ variant }), textClass, className)
+
+  if (needsNativeText(props, Platform.OS)) {
+    return (
+      <RNText
+        className={classes}
+        role={ROLE[resolved]}
+        aria-level={ARIA_LEVEL[resolved]}
+        {...props}
+      />
+    )
+  }
+
+  const level = headingLevel(resolved)
+  // Tron types its elements with the DOM-shaped subset. Its native elements
+  // forward the rest to React Native's Text, and `needsNativeText` has just
+  // established that on web nothing outside that subset is present.
+  const forwarded = props as React.ComponentProps<typeof TronText>
+  if (level !== null) {
+    return <Heading {...forwarded} level={level} className={classes} />
+  }
+  const role = ROLE[resolved]
+  return <TronText {...(role ? { role } : null)} {...forwarded} className={classes} />
 }
 
 export { Text, TextClassContext }

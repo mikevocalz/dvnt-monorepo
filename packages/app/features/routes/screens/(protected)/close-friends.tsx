@@ -31,8 +31,9 @@ import { useStore } from "zustand";
 import { useDebouncedCallback } from "@dvnt/app/lib/hooks/use-debounce";
 import * as Haptics from "expo-haptics";
 import { closeFriendsStore } from "../../stores/close-friends-store";
+import { color } from "@dvnt/app/lib/theme";
 
-const CF_ACCENT = "#FC253A";
+const CF_ACCENT = color.signal;
 
 function ManageCloseFriendsScreenContent() {
   const router = useRouter();
@@ -126,7 +127,7 @@ function ManageCloseFriendsScreenContent() {
           >
             <Text
               className="text-xs font-bold"
-              style={{ color: isCF ? "#000" : "#fff" }}
+              style={{ color: isCF ? "#000" : color.text }}
             >
               {isCF ? "Added" : "Add"}
             </Text>
@@ -143,7 +144,7 @@ function ManageCloseFriendsScreenContent() {
     <SafeAreaView edges={["top"]} className="flex-1 bg-background">
       {/* Header */}
       <View className="flex-row items-center border-b border-border px-4 py-3">
-        <Pressable onPress={() => router.back()} className="mr-3" hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} className="mr-3" hitSlop={12}>
           <ChevronLeft size={24} color={colors.foreground} />
         </Pressable>
         <Text className="flex-1 text-lg font-semibold text-foreground">
@@ -184,6 +185,8 @@ function ManageCloseFriendsScreenContent() {
         />
         {searchQuery.length > 0 && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
             onPress={() => {
               setSearchQuery("");
               setDebouncedQuery("");
