@@ -58,6 +58,7 @@ import { Avatar } from "@dvnt/app/components/ui/avatar";
 import { useScreenTrace } from "@dvnt/app/lib/perf/screen-trace";
 import { useBootstrapEvents } from "@dvnt/app/lib/hooks/use-bootstrap-events";
 import { useDeviceLocation } from "@dvnt/app/lib/hooks/use-device-location";
+import { useSpicyEventAccess } from "@dvnt/app/lib/hooks/use-spicy-event-access";
 import { useEventsScreenStore } from "@dvnt/app/lib/stores/events-screen-store";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { eventEnded } from "@dvnt/app/lib/events/event-time";
@@ -436,6 +437,7 @@ function EventsScreenContent() {
   );
   const activeFilterCount = useEventsScreenStore((s) => s.activeFilterCount);
   const activeCategories = useEventsScreenStore((s) => s.activeCategories);
+  const requestSpicyAccess = useSpicyEventAccess();
   const nsfwFilter = useEventsScreenStore((s) => s.nsfwFilter);
   const setNsfwFilter = useEventsScreenStore((s) => s.setNsfwFilter);
 
@@ -743,7 +745,7 @@ function EventsScreenContent() {
               </Motion.Pressable>
               {/* Spicy toggle button */}
               <Motion.Pressable
-                onPress={() => setNsfwFilter(nsfwFilter === true ? false : true)}
+                onPress={() => nsfwFilter ? setNsfwFilter(false) : void requestSpicyAccess(() => setNsfwFilter(true))}
                 accessibilityLabel="Toggle spicy events"
               >
                 <Motion.View

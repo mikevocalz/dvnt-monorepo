@@ -53,13 +53,19 @@ const rawLocation = e => ({
 });
 const fixtureData = { all, past, forYou, locations: [...all, ...past, ...forYou].filter(e => e.id !== '207').map(rawLocation) };
 const mocks = {
+  '@dvnt/app/lib/hooks/use-verified-admission': `export const useVerifiedAdmission=()=>({data:{state:'allowed',reason:'not_enforced'}});`,
+  '@dvnt/app/lib/stores/ui-store': `export const useUIStore={getState:()=>({showToast:(...args)=>window.mapFixture.toast=args})};`,
+  '@dvnt/app/lib/supabase/client': `export const supabase={rpc:async name=>{
+    if(name!=='viewer_is_verified_adult')throw Error('Unexpected fixture RPC: '+name);
+    return {data:window.mapFixture.adult,error:null};
+  }};`,
   '../map-sharing-consent': `export const MapSharingConsent=()=>null;`,
   // Only persistence transport is synthetic; execute the real saved-city store.
   '@dvnt/app/lib/mmkv-zustand': `export const mmkvStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};`,
   '@vis.gl/react-google-maps': require('./fixtures/member-map/google-overlay-boundary.cjs'),
   '@dvnt/app/lib/hooks/use-member-map': `export const useMapSharingConsent=()=>({busy:false,error:null,cancel:()=>{},share:()=>{throw Error('unexpected consent write')}});export const useLocationSettings=()=>({sharing:false,enabled:false,settings:{locationEnabled:false,eventsMapEnabled:false},loading:false,busy:false,error:null,setOverall:()=>{throw Error('unexpected consent write')},setSharing:()=>{throw Error('unexpected sharing write')}});export const useMemberMapPresence=()=>({error:null,isUpdating:false,refresh:()=>{throw Error('unexpected GPS request')}});export const useNearbyMembers=()=>({data:undefined,isError:false,isPending:false,refetch:()=>{}});`,
   'solito/navigation': `export const usePathname=()=>window.mapFixture.path; export const useRouter=()=>({push:p=>window.mapFixture.navigate(p),replace:p=>window.mapFixture.navigate(p,true),back:()=>history.back()});`,
-  '@dvnt/app/lib/stores/auth-store': `import {useSyncExternalStore} from 'react'; const subscribe=cb=>{addEventListener('fixturechange',cb);return()=>removeEventListener('fixturechange',cb)}; const current=()=>({isAuthenticated:window.mapFixture.authenticated,_hasHydrated:true,user:{id:'fixture-user'}}); export const useAuthStore=selector=>useSyncExternalStore(subscribe,()=>selector(current())); useAuthStore.getState=current;`,
+  '@dvnt/app/lib/stores/auth-store': `import {useSyncExternalStore} from 'react'; const subscribe=cb=>{addEventListener('fixturechange',cb);return()=>removeEventListener('fixturechange',cb)}; const current=()=>({isAuthenticated:window.mapFixture.authenticated,_hasHydrated:true,user:window.mapFixture.authenticated?{id:'fixture-user',authId:'fixture-user'}:null}); export const useAuthStore=selector=>useSyncExternalStore(subscribe,()=>selector(current())); useAuthStore.getState=current;`,
   '@dvnt/app/lib/hooks/use-events': `import {useSyncExternalStore} from 'react'; const subscribe=cb=>{addEventListener('fixturechange',cb);return()=>removeEventListener('fixturechange',cb)}; const useData=k=>({data:useSyncExternalStore(subscribe,()=>window.mapFixture.data[k]),isLoading:false}); export const useEvents=()=>useData('all'); export const usePastEvents=()=>useData('past'); export const useForYouEvents=()=>useData('forYou'); export const useToggleEventLike=()=>({mutate:()=>{throw Error('write forbidden in map fixture')}});`,
   '@dvnt/app/lib/hooks/use-event-realtime': `export const useEventsFeedRealtime=()=>{};`,
   '@dvnt/app/lib/hooks/use-promotions': `const ids=new Set(); export const useSpotlightFeed=()=>({data:[]}); export const usePromotedEventIds=()=>({data:ids});`,
@@ -144,9 +150,10 @@ async function bundle() {
       import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
       import {EventsListScreen} from './packages/app/features/events/events-list.web';
       import {useEventsScreenStore} from './packages/app/lib/stores/events-screen-store';
+      import {useVerifiedOnlyPromptStore} from './packages/app/lib/auth/verified-only-prompt';
       const data=${JSON.stringify(fixtureData)};
       const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
-      const f=window.mapFixture={path:location.pathname,data,authenticated:true,locationError:false,locationDelay:0,locationRequests:[],store:useEventsScreenStore,queryClient};
+      const f=window.mapFixture={path:location.pathname,data,authenticated:true,adult:false,verification:useVerifiedOnlyPromptStore,locationError:false,locationDelay:0,locationRequests:[],store:useEventsScreenStore,queryClient};
       f.setData=patch=>{f.data={...f.data,...patch};queryClient.clear();dispatchEvent(new Event('fixturechange'));};
       f.setAuthenticated=value=>{f.authenticated=value;dispatchEvent(new Event('fixturechange'));};
       function App(){const [route,setRoute]=useState(location.pathname);f.path=route;
@@ -239,6 +246,16 @@ async function bundle() {
       assert.ok(await search().evaluate(el => parseFloat(getComputedStyle(el).fontSize)) >= 16, 'search must not trigger mobile focus zoom');
     };
     await openPage();
+    const spicy = page.getByRole('button', { name: 'Toggle spicy events' });
+    await spicy.click();
+    await page.waitForFunction(() => window.mapFixture.verification.getState().open);
+    assert.equal(await page.evaluate(() => window.mapFixture.store.getState().nsfwFilter === true), false);
+    await page.evaluate(() => { window.mapFixture.verification.getState().close(); window.mapFixture.adult = true; });
+    await spicy.click();
+    await page.waitForFunction(() => window.mapFixture.store.getState().nsfwFilter === true);
+    await spicy.click();
+    await page.waitForFunction(() => window.mapFixture.store.getState().nsfwFilter === false);
+    check('Spicy admission explains a denied request, admits a verified viewer and allows returning to Sweet');
     assert.equal(await toggle().getAttribute('aria-pressed'), 'false');
     assert.equal(providerMarkers.length, 0, 'closed map must not contact a provider');
     await toggle().click();

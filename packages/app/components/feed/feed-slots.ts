@@ -73,6 +73,8 @@ export interface BuildFeedSlotsInput<Post, Event> {
    * surfaces per screenful.
    */
   railVisible?: boolean;
+  /** Show remaining organic events on the Spicy discovery feed, including empty post pages. */
+  includeRemainingOrganicEvents?: boolean;
   interval?: number;
   /** Ad unit id for in-feed placements. */
   placementId?: string;
@@ -107,7 +109,7 @@ export function buildFeedSlots<Post, Event>(
   const seen = new Set(cursor.seenEventIds);
   let boundaries = cursor.boundariesCrossed;
 
-  if (!Number.isFinite(interval) || interval < 1 || posts.length === 0) {
+  if (!Number.isFinite(interval) || interval < 1) {
     if (posts.length) {
       slots.push({ type: "masonry", key: `m-${boundaries}-0`, posts: [...posts] });
     }
@@ -169,6 +171,13 @@ export function buildFeedSlots<Post, Event>(
     });
   }
 
+  if (input.includeRemainingOrganicEvents) {
+    for (let event = nextOrganic(); event; event = nextOrganic()) {
+      const id = eventId(event);
+      seen.add(id);
+      slots.push({ type: "organic_event", key: `oe-${id}`, event });
+    }
+  }
   return {
     slots,
     nextCursor: { boundariesCrossed: boundaries, seenEventIds: [...seen] },

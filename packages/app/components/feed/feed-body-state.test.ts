@@ -24,3 +24,8 @@ test("an empty Spicy feed says so instead of the global empty copy", () => {
 test("an empty normal feed keeps the regular empty state", () => {
   assert.equal(feedBodyState(base), "empty");
 });
+
+test("Spicy Home renders event cards without posts, including a post-fetch error", () => {
+  assert.equal(feedBodyState({ ...base, spicy: true, eventCount: 1 }), "posts");
+  assert.equal(feedBodyState({ ...base, spicy: true, isError: true, eventCount: 1 }), "posts");
+});
