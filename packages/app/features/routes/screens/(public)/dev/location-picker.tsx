@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useStore } from "zustand";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,6 +8,7 @@ import {
   LocationAutocompleteInstagram,
   type LocationData,
 } from "@dvnt/app/components/ui/location-autocomplete-instagram";
+import { locationPickerPreviewStore } from "../../../stores/location-picker-preview-store";
 
 export default function PublicLocationPickerPreviewScreen() {
   const router = useRouter();
@@ -15,8 +17,10 @@ export default function PublicLocationPickerPreviewScreen() {
     () => (typeof query === "string" && query.trim() ? query.trim() : "Times Square"),
     [query],
   );
-  const [value, setValue] = useState(initialQuery);
-  const [selected, setSelected] = useState<LocationData | null>(null);
+  const ui = locationPickerPreviewStore.useCreate({ value: initialQuery });
+  const value = useStore(ui, (s) => s.value);
+  const selected = useStore(ui, (s) => s.selected);
+  const { setValue, setSelected } = ui.getState();
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
