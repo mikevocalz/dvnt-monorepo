@@ -1,5 +1,7 @@
 import { MAP_SHARING_DISCLOSURE } from "@dvnt/app/features/events/ui/map-sharing-prompt";
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { createLocationControlsStore, type LocationControlsState } from "../stores/location-controls-store";
 import { View, Text, Pressable, Switch } from "react-native";
 import { useLocationSettings, useMapSharingConsent } from "@dvnt/app/lib/hooks/use-member-map";
 
@@ -9,8 +11,11 @@ export function LocationControls({ allowSharing = true }: { allowSharing?: boole
   const location = useLocationSettings();
   const consent = useMapSharingConsent(allowSharing);
   const owner = useAuthStore(state => state.user?.authId);
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => { setConfirm(false); }, [owner]);
+  const storeRef = useRef<StoreApi<LocationControlsState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createLocationControlsStore();
+  const confirm = useStore(storeRef.current, (s) => s.confirm);
+  const setConfirm = useStore(storeRef.current, (s) => s.setConfirm);
+  useEffect(() => { setConfirm(false); }, [owner, setConfirm]);
   const share = async () => { if (allowSharing && await consent.share() && useAuthStore.getState().user?.authId === owner) setConfirm(false); };
   const dismiss = () => { consent.cancel(); setConfirm(false); };
   const disabled = location.loading || location.busy || consent.busy || !location.settings;

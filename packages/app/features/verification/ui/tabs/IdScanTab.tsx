@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity } from "react-native";
 import { Image } from "expo-image";
-import { useRef, useState, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import {
   Camera,
   type CameraRef,
@@ -23,16 +23,28 @@ import { persistVerificationPhoto } from "@dvnt/app/lib/media";
 import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore";
 import { Button, Progress } from "@dvnt/app/components/ui";
 import { extractDOBFromText } from "@dvnt/app/lib/dob-extractor";
-
-type Mode = "select" | "camera" | "preview" | "scanning";
+import { useIdScanStore } from "../../stores/id-scan-store";
 
 export default function IdScanTab() {
-  const [mode, setMode] = useState<Mode>("select");
-  const [imageUri, setImageUri] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [scanProgress, setScanProgress] = useState(0);
-  const [ocrText, setOcrText] = useState<string>("");
-  const [extractedDob, setExtractedDob] = useState<string | null>(null);
+  const resetIdScan = useIdScanStore((s) => s.reset);
+  const resetOnFirstRender = useRef(true);
+  if (resetOnFirstRender.current) {
+    resetOnFirstRender.current = false;
+    resetIdScan();
+  }
+  useEffect(() => resetIdScan, [resetIdScan]);
+
+  const mode = useIdScanStore((s) => s.mode);
+  const imageUri = useIdScanStore((s) => s.imageUri);
+  const busy = useIdScanStore((s) => s.busy);
+  const scanProgress = useIdScanStore((s) => s.scanProgress);
+  const ocrText = useIdScanStore((s) => s.ocrText);
+  const setMode = useIdScanStore((s) => s.setMode);
+  const setImageUri = useIdScanStore((s) => s.setImageUri);
+  const setBusy = useIdScanStore((s) => s.setBusy);
+  const setScanProgress = useIdScanStore((s) => s.setScanProgress);
+  const setOcrText = useIdScanStore((s) => s.setOcrText);
+  const setExtractedDob = useIdScanStore((s) => s.setExtractedDob);
 
   const photoOutput = usePhotoOutput();
   const camRef = useRef<CameraRef>(null);
@@ -159,6 +171,10 @@ export default function IdScanTab() {
     setParsedId,
     setIdImageUri,
     setIdComplete,
+    setBusy,
+    setExtractedDob,
+    setMode,
+    showToast,
   ]);
 
   // If already completed, show the stored image

@@ -8,7 +8,9 @@ import {
   type NotificationPrefs,
 } from "@dvnt/app/lib/hooks/use-user-settings";
 import { enableWebPush, webPushPermission } from "@dvnt/app/lib/web-push";
-import { useState } from "react";
+import { useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { createWebPushCardStore, type WebPushCardState } from "./stores/web-push-card-store";
 
 /**
  * Push Notifications settings — web (Phase 1 port of native
@@ -200,9 +202,10 @@ export function NotificationsScreen() {
 
 /** Enable Web Push for this browser/PWA install (parity with mobile push). */
 function WebPushCard() {
-  const [state, setState] = useState<ReturnType<typeof webPushPermission> | "busy" | "error">(
-    () => webPushPermission(),
-  );
+  const storeRef = useRef<StoreApi<WebPushCardState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createWebPushCardStore(webPushPermission());
+  const state = useStore(storeRef.current, (s) => s.status);
+  const setState = useStore(storeRef.current, (s) => s.setStatus);
   if (state === "unsupported") return null;
 
   const enable = async () => {

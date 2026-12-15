@@ -1,5 +1,6 @@
 import { hydrateAuthProfile } from "@dvnt/app/lib/auth/hydrate-auth-profile";
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 import {
   View,
   Text,
@@ -21,6 +22,7 @@ import {
 } from "@dvnt/app/components/ui";
 import { useSignupStore } from "@dvnt/app/lib/stores/signup-store";
 import { useVerificationStore } from "@dvnt/app/lib/stores/useVerificationStore";
+import { createSignUpStep2Store, type SignUpStep2State } from "../stores/signup-step2-store";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import {
   CheckCircle2,
@@ -96,16 +98,29 @@ export function SignUpStep2() {
   const { verificationTab } = useLocalSearchParams<{
     verificationTab?: string;
   }>();
-  const [activeTab, setActiveTab] = useState<"id" | "selfie">(
-    verificationTab === "selfie" ? "selfie" : "id",
-  );
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [permissionsGranted, setPermissionsGranted] = useState(false);
-  const [matchConfidence, setMatchConfidence] = useState<number | null>(null);
-  const [dobMismatch, setDobMismatch] = useState<string | null>(null);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [manualReviewSubmitted, setManualReviewSubmitted] = useState(false);
-  const [createdAuthId, setCreatedAuthId] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<SignUpStep2State> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createSignUpStep2Store(
+      verificationTab === "selfie" ? "selfie" : "id",
+    );
+  }
+  const store = storeRef.current;
+  const activeTab = useStore(store, (s) => s.activeTab);
+  const setActiveTab = useStore(store, (s) => s.setActiveTab);
+  const isVerifying = useStore(store, (s) => s.isVerifying);
+  const setIsVerifying = useStore(store, (s) => s.setIsVerifying);
+  const permissionsGranted = useStore(store, (s) => s.permissionsGranted);
+  const setPermissionsGranted = useStore(store, (s) => s.setPermissionsGranted);
+  const matchConfidence = useStore(store, (s) => s.matchConfidence);
+  const setMatchConfidence = useStore(store, (s) => s.setMatchConfidence);
+  const dobMismatch = useStore(store, (s) => s.dobMismatch);
+  const setDobMismatch = useStore(store, (s) => s.setDobMismatch);
+  const failedAttempts = useStore(store, (s) => s.failedAttempts);
+  const setFailedAttempts = useStore(store, (s) => s.setFailedAttempts);
+  const manualReviewSubmitted = useStore(store, (s) => s.manualReviewSubmitted);
+  const setManualReviewSubmitted = useStore(store, (s) => s.setManualReviewSubmitted);
+  const createdAuthId = useStore(store, (s) => s.createdAuthId);
+  const setCreatedAuthId = useStore(store, (s) => s.setCreatedAuthId);
   const startServerVerification = useStartVerification();
   const scrollRef = useRef<ScrollView>(null);
 
