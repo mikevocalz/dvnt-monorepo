@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { previewOrganizerBusinessPayout, previewOrganizerOrders } from './payments/organizer-business-payout-preview.mjs';
+import { evaluateFuturePayoutSchedule, evaluateFuturePromoterSchedule } from './payments/promoter-preflight.mjs';
 
 const now = Date.parse('2030-01-09T05:00:00Z');
 const policy = {
@@ -114,4 +115,22 @@ test('a clean order cannot be redirected to another business', () => {
   const s=withOrders();
   s.business.businessId='different-business';
   assert.equal(previewOrganizerOrders(s,policy,now).entries[0].reason,'organizer_business_destination_unverified');
+});
+
+test('organizer release is the third business day while the promoter calendar stays at two', () => {
+  const { event } = fixture();
+  const promoter = evaluateFuturePromoterSchedule(event, policy, now);
+  const organizer = previewOrganizerBusinessPayout(fixture(), policy, now);
+  assert.equal(promoter.localReleaseDate, '2030-01-08');
+  assert.equal(promoter.status, 'due_for_checks');
+  assert.equal(organizer.localReleaseDate, '2030-01-09');
+});
+test('the shared evaluator refuses any business-day count other than two or three', () => {
+  const { event } = fixture();
+  for (const days of [0, 1, 4, 5, undefined]) {
+    const r = evaluateFuturePayoutSchedule(event, policy, now, days);
+    assert.equal(r.status, 'blocked');
+    assert.equal(r.blocker, 'schedule_policy_not_configured');
+    assert.equal(r.executionAllowed, false);
+  }
 });
