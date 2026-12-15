@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useStore } from "zustand";
 import { ArrowLeft, Lock, Share2, X } from "lucide-react-native";
 import { Image } from "expo-image";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
@@ -23,6 +24,7 @@ import { Skeleton } from "@dvnt/app/components/ui/skeleton";
 import { PublicLockedScreen } from "@dvnt/app/components/access/PublicLockedScreen";
 import { shareProfile } from "@dvnt/app/lib/utils/sharing";
 import { resolveAvatarUrl } from "@dvnt/app/lib/media/resolveAvatarUrl";
+import { publicProfileStore } from "../../../stores/public-profile-store";
 
 function formatCount(value: number | undefined) {
   if (typeof value !== "number") return "-";
@@ -39,7 +41,9 @@ export default function PublicUserProfileScreen() {
     }>();
   const router = useRouter();
   const { colors } = useColorScheme();
-  const [isAvatarViewerOpen, setIsAvatarViewerOpen] = useState(false);
+  const ui = publicProfileStore.useCreate();
+  const isAvatarViewerOpen = useStore(ui, (s) => s.isAvatarViewerOpen);
+  const { setIsAvatarViewerOpen } = ui.getState();
   const { width: screenWidth } = useWindowDimensions();
   const numColumns = screenWidth >= 1024 ? 4 : screenWidth >= 768 ? 3 : 2;
   const columnWidth = (screenWidth - 2 * (numColumns + 1)) / numColumns;

@@ -17,6 +17,7 @@ import {
   isAdmissionUpgradeSource,
 } from "@dvnt/app/lib/tickets/upgrade-purpose";
 import React from "react";
+import { useStore } from "zustand";
 import {
   View,
   Text,
@@ -53,6 +54,7 @@ import { addToWallet } from "@dvnt/app/features/ticket/helpers";
 import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";
 import type { TicketRecord } from "@dvnt/app/lib/api/tickets";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
+import { ticketUpgradeStore } from "../../../../stores/ticket-upgrade-store";
 
 type TierLevel = "free" | "ga" | "vip" | "table";
 
@@ -141,11 +143,17 @@ function ViewTicketUpgradeScreenContent() {
   const dbTicket =
     route.resolution.kind === "ticket" ? route.resolution.ticket : undefined;
 
-  const [allTiers, setAllTiers] = React.useState<TicketTypeRecord[] | null>(null);
-  const [selectedTierId, setSelectedTierId] = React.useState<string | null>(null);
-  const [isConfirming, setIsConfirming] = React.useState(false);
-  const [upgradeState, setUpgradeState] =
-    React.useState<"idle" | "redirecting" | "success">("idle");
+  const ui = ticketUpgradeStore.useCreate();
+  const allTiers = useStore(ui, (s) => s.allTiers);
+  const selectedTierId = useStore(ui, (s) => s.selectedTierId);
+  const isConfirming = useStore(ui, (s) => s.isConfirming);
+  const upgradeState = useStore(ui, (s) => s.upgradeState);
+  const {
+    setAllTiers,
+    setSelectedTierId,
+    setIsConfirming,
+    setUpgradeState,
+  } = ui.getState();
 
   // Load tiers for this event
   React.useEffect(() => {

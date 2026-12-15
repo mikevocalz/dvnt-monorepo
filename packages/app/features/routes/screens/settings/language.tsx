@@ -4,7 +4,8 @@ import { useRouter, useNavigation } from "expo-router";
 import { SettingsCloseButton } from "@dvnt/app/components/settings-back-button";
 import { Check } from "lucide-react-native";
 import { useColorScheme } from "@dvnt/app/lib/hooks";
-import { useEffect, useState, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import { useStore } from "zustand";
 import { toast } from "sonner-native";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,14 +13,18 @@ import {
   changeLanguage,
   getCurrentLanguage,
 } from "@dvnt/app/lib/i18n";
+import { languageStore } from "../../stores/language-store";
 
 export default function LanguageScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { colors } = useColorScheme();
   const { t, i18n } = useTranslation();
-  const [selectedLanguage, setSelectedLanguage] =
-    useState(getCurrentLanguage());
+  const ui = languageStore.useCreate(() => ({
+    selectedLanguage: getCurrentLanguage(),
+  }));
+  const selectedLanguage = useStore(ui, (s) => s.selectedLanguage);
+  const { setSelectedLanguage } = ui.getState();
 
   useEffect(() => {
     setSelectedLanguage(i18n.language);
