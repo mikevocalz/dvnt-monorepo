@@ -28,7 +28,10 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useCallback, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createStripePlanPickerStore, type StripePlanPickerState } from "../stores/stripe-plan-picker-store";
 import Animated, { FadeIn, FadeInUp, FadeOut } from "react-native-reanimated";
 import {
   Zap,
@@ -714,8 +717,11 @@ function StripeSubscriptionModal({
   const showToast = useUIStore((s) => s.showToast);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [loadingPlanId, setLoadingPlanId] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<string>("host_25");
+  const pickerStoreRef = useRef<StoreApi<StripePlanPickerState> | null>(null);
+  if (pickerStoreRef.current === null) pickerStoreRef.current = createStripePlanPickerStore();
+  const loadingPlanId = useStore(pickerStoreRef.current, (s) => s.loadingPlanId);
+  const selectedPlan = useStore(pickerStoreRef.current, (s) => s.selectedPlan);
+  const { setLoadingPlanId, setSelectedPlan } = pickerStoreRef.current.getState();
   const isChangingPaidPlan =
     currentPlan === "host_25" || currentPlan === "host_50";
 
@@ -729,7 +735,7 @@ function StripeSubscriptionModal({
       return;
     }
     setSelectedPlan("host_25");
-  }, [currentPlan]);
+  }, [currentPlan, setSelectedPlan]);
 
   // Closing ends the attempt, so reopening and choosing again is a new
   // request rather than a replay of the last one.
@@ -841,7 +847,7 @@ function StripeSubscriptionModal({
         setLoadingPlanId(null);
       }
     },
-    [authUser, onClose, onSubscribed, showToast, canSell, refetch],
+    [authUser, onClose, onSubscribed, showToast, canSell, refetch, setLoadingPlanId],
   );
 
   if (!visible) return null;

@@ -16,7 +16,12 @@
  * use rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, type CSSProperties } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createMeasuredSizeStore, type MeasuredSizeState, type Size } from "../../stores/measured-size-store";
+import { createDisclosureStore, type DisclosureState } from "../../stores/disclosure-store";
+import { createVideoTileStore, type VideoTileState } from "../../stores/video-tile-store";
 import { Crown, Ellipsis, Hand, Mic, MicOff, Scan, Smile, Zap } from "lucide-react";
 
 import { createPortal } from "react-dom";
@@ -86,7 +91,10 @@ export function VideoTile({
   registerCapturePreview?: RegisterCapturePreview;
   className: string;
 }) {
-  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const tileStoreRef = useRef<StoreApi<VideoTileState> | null>(null);
+  if (tileStoreRef.current === null) tileStoreRef.current = createVideoTileStore();
+  const playbackBlocked = useStore(tileStoreRef.current, (s) => s.playbackBlocked);
+  const { setPlaybackBlocked } = tileStoreRef.current.getState();
   const retryPlayback = useRef<(() => void) | null>(null);
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -131,7 +139,7 @@ export function VideoTile({
         if (el.srcObject === stream) el.srcObject = null;
       };
     },
-    [stream, muted, registerCapturePreview],
+    [stream, muted, registerCapturePreview, setPlaybackBlocked],
   );
   return (
     <>
@@ -283,12 +291,15 @@ export function ReactionBar({ onSend }: { onSend: (emoji: string) => void }) {
 /** One reactions control at every size. The picker overlays the stage only
  * while open, so portrait phones do not lose a permanent row of video space. */
 export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoji: string) => void; overlayOpen?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const pickerStoreRef = useRef<StoreApi<DisclosureState> | null>(null);
+  if (pickerStoreRef.current === null) pickerStoreRef.current = createDisclosureStore();
+  const open = useStore(pickerStoreRef.current, (s) => s.open);
+  const { setOpen, toggle } = pickerStoreRef.current.getState();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const paletteRef = useRef<HTMLDivElement>(null);
   const paletteId = useId();
-  useEffect(() => { if (overlayOpen) setOpen(false); }, [overlayOpen]);
+  useEffect(() => { if (overlayOpen) setOpen(false); }, [overlayOpen, setOpen]);
   useEffect(() => {
     if (!open) return;
     paletteRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
@@ -308,7 +319,7 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", escape);
     };
-  }, [open]);
+  }, [open, setOpen]);
   return (
     <div ref={rootRef} className="shrink-0" onBlur={(event) => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
@@ -320,7 +331,7 @@ export function ReactionsPicker({ onSend, overlayOpen = false }: { onSend: (emoj
         aria-expanded={open}
         aria-controls={open ? paletteId : undefined}
         title="Reactions"
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         className={`${DOCK_KEY} ${open ? "bg-[#379ED8]/20" : "bg-white/10 hover:bg-white/20"}`}
       ><Smile aria-hidden="true" /><span aria-hidden="true">React</span></button>
       {open ? (
@@ -440,7 +451,10 @@ export function StageTile({
   const roomId = useRoomUIStore((state) => state.roomSnapshot?.id ?? "");
   const fitVideo = useShowsWholePicture(roomId, tile.key);
   const toggleWholePicture = useVideoFitStore((state) => state.toggle);
-  const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
+  const sizeStoreRef = useRef<StoreApi<MeasuredSizeState<Size>> | null>(null);
+  if (sizeStoreRef.current === null) sizeStoreRef.current = createMeasuredSizeStore<Size>({ width: 0, height: 0 });
+  const sizeStore = sizeStoreRef.current;
+  const tileSize = useStore(sizeStore, (s) => s.size);
   const hasVideo = tile.isCameraOn && !!tile.videoStream;
   const hasControls = hasVideo || !!actions;
   const avatarSize = tileSize.height > 0 ? Math.max(24, Math.min(88, Math.round(tileSize.height * 0.42))) : 64;
@@ -450,17 +464,13 @@ export function StageTile({
     if (!el || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
-      setTileSize((previous) =>
-        previous.width === width && previous.height === height
-          ? previous
-          : { width, height },
-      );
+      sizeStore.getState().measure(width, height);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [sizeStore]);
 
 
   // A short guest tile has room for one touch target. Show its actions at

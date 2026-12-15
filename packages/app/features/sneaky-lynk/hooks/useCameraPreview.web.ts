@@ -8,7 +8,10 @@
  * admission; never acquire a device for audio-only rooms. Physical-device QA
  * remains required before release.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCameraPreviewStore, type CameraPreviewState } from "../stores/camera-preview-store";
 
 export type PreviewState = "off" | "requesting" | "ready" | "error";
 
@@ -29,12 +32,12 @@ export function cameraPreviewMessage(error: unknown): string {
 /** Own exactly one preview request/stream, including requests that resolve after
  * Join, Back, a toggle, or StrictMode cleanup. Nothing here publishes media. */
 export function useCameraPreview(enabled: boolean, deviceId = "") {
-  const [preview, setPreview] = useState<{
-    state: PreviewState;
-    stream: MediaStream | null;
-    message: string | null;
-  }>({ state: enabled ? "requesting" : "off", stream: null, message: null });
-  const [revision, setRevision] = useState(0);
+  const storeRef = useRef<StoreApi<CameraPreviewState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCameraPreviewStore(enabled);
+  const store = storeRef.current;
+  const preview = useStore(store, (s) => s.preview);
+  const revision = useStore(store, (s) => s.revision);
+  const { setPreview, bumpRevision } = store.getState();
   const ownedDeviceRef = useRef<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
   const readyRef = useRef<() => boolean>(() => false);
@@ -42,11 +45,11 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
   const stop = useCallback(() => {
     cancelRef.current();
     setPreview({ state: "off", stream: null, message: null });
-  }, []);
+  }, [setPreview]);
   const retry = useCallback(() => {
     cancelRef.current();
-    setRevision(value => value + 1);
-  }, []);
+    bumpRevision();
+  }, [bumpRevision]);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,7 +107,7 @@ export function useCameraPreview(enabled: boolean, deviceId = "") {
       }
     });
     return cancel;
-  }, [enabled, deviceId, revision]);
+  }, [enabled, deviceId, revision, setPreview]);
 
   return { ...preview, state: preview.state === "ready" && ownedDeviceRef.current !== deviceId ? "requesting" as const : preview.state, stop, retry, isReady };
 }

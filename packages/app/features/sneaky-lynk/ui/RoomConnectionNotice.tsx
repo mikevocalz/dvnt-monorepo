@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createRoomConnectionNoticeStore, type RoomConnectionNoticeState } from "../stores/room-connection-notice-store";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Radio, RotateCcw, WifiOff } from "lucide-react-native";
 
@@ -17,15 +20,18 @@ export function RoomConnectionNotice({
   onRetry?: () => Promise<boolean>;
   onLeave?: () => void;
 }) {
-  const [retrying, setRetrying] = useState(false);
+  const noticeStoreRef = useRef<StoreApi<RoomConnectionNoticeState> | null>(null);
+  if (noticeStoreRef.current === null) noticeStoreRef.current = createRoomConnectionNoticeStore();
+  const retrying = useStore(noticeStoreRef.current, (s) => s.retrying);
+  const takingLonger = useStore(noticeStoreRef.current, (s) => s.takingLonger);
+  const { setRetrying, setTakingLonger } = noticeStoreRef.current.getState();
   const inFlight = useRef(false);
-  const [takingLonger, setTakingLonger] = useState(false);
   useEffect(() => {
     setTakingLonger(false);
     if (status !== "connecting") return;
     const timer = setTimeout(() => setTakingLonger(true), 12_000);
     return () => clearTimeout(timer);
-  }, [status]);
+  }, [status, setTakingLonger]);
 
   if (status === "connected") return null;
   const waiting = !exhausted && (status === "connecting" || status === "reconnecting" || (admitted && status === "disconnected"));

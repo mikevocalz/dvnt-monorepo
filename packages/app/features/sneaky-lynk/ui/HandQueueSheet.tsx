@@ -1,6 +1,9 @@
 /** Host queue: oldest first, privacy-safe aliases, and local-only dismissal. */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createParticipantActionsStore, type ParticipantActionsState } from "../stores/participant-actions-store";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import BottomSheet, {
   BottomSheetBackdrop,
@@ -42,8 +45,11 @@ export function HandQueueSheet({
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["72%"], []);
   const inFlight = useRef(new Set<string>());
-  const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const [actionError, setActionError] = useState<string | null>(null);
+  const actionsStoreRef = useRef<StoreApi<ParticipantActionsState> | null>(null);
+  if (actionsStoreRef.current === null) actionsStoreRef.current = createParticipantActionsStore();
+  const pending = useStore(actionsStoreRef.current, (s) => s.pending);
+  const actionError = useStore(actionsStoreRef.current, (s) => s.error);
+  const { setPending, setError: setActionError } = actionsStoreRef.current.getState();
   const invite = useCallback(async (userId: string) => {
     if (inFlight.current.has(userId)) return;
     inFlight.current.add(userId);
@@ -59,7 +65,7 @@ export function HandQueueSheet({
       inFlight.current.delete(userId);
       setPending(new Set(inFlight.current));
     }
-  }, [onInviteToSpeak]);
+  }, [onInviteToSpeak, setPending, setActionError]);
 
   const actor = participants.find((participant) => participant.isLocal);
   const queue = useMemo(() => buildHandQueue(

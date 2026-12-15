@@ -81,7 +81,7 @@ async function mountRoomStage() {
     bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic",
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     plugins: [{ name: "native-stage-boundaries", setup(build: any) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime)$/ }, ({ path }: any) => ({ path: reactPath(path), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|zustand|zustand\/vanilla)$/ }, ({ path }: any) => ({ path: reactPath(path), external: true }));
       build.onResolve({ filter: /^(react-native|react-native-safe-area-context|lucide-react-native|\.\/VideoGrid)$/ }, ({ path }: any) => ({ path, namespace: "boundary" }));
       build.onLoad({ filter: /.*/, namespace: "boundary" }, ({ path }: any) => ({ loader: "jsx", contents: {
         "react-native": `
