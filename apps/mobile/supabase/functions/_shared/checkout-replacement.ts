@@ -5,7 +5,7 @@ import { checkoutTicketLines } from "./checkout-line-items.ts";
  * or transport retries. Authentication is established by the HTTP boundary,
  * then repeated against immutable original ownership by every database RPC.
  */
-export interface ReplacementDatabase { rpc(name: string, args: Record<string, unknown>): Promise<{ data: any; error: any }> }
+export interface ReplacementDatabase { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }> }
 export interface ReplacementProvider { get(path: string): Promise<any>; post(path: string, body: Record<string, string>, key: string): Promise<any> }
 export class CheckoutReplacementError extends Error {
   constructor(readonly code: string, message: string, readonly status = 409) { super(message); }

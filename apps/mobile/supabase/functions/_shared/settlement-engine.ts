@@ -9,7 +9,7 @@ export interface SettlementProvider {
  get(path:string,connectedAccount?:string):Promise<any>;
  post(path:string,body:Record<string,string>,idempotencyKey:string):Promise<any>;
 }
-export interface SettlementDatabase { rpc(name:string,args:Record<string,unknown>):Promise<{data:any;error:any}>; }
+export interface SettlementDatabase { rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:any;error:any}>; }
 export async function settlementRpc(db:SettlementDatabase,name:string,args:Record<string,unknown>) {
  const {data,error}=await db.rpc(name,args);
  if(error) throw new Error(`${name}: ${error.message || 'database failure'}`);

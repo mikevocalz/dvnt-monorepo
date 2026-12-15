@@ -4,7 +4,7 @@ import { retrieveCanceledCheckoutProof, type CancellationContext } from "./settl
  * attempt to close an unpaid payment, not an inference that payment failed.
  * Unknown writes are never resent. Only exact final evidence releases stock.
  */
-type Database = { rpc(name: string, args: Record<string, unknown>): Promise<{ data: any; error: any }> };
+type Database = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }> };
 type Provider = { assertCanStart?(): void; get(path: string): Promise<any>; post(path: string, body: Record<string, string>, key: string): Promise<any> };
 const numeric = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
 const ref = (v: any) => typeof v === "string" ? v : v?.id;
@@ -62,7 +62,9 @@ async function readForCancellation(provider: Provider, context: CancellationCont
   return { intent, session, platform_account: account.id, livemode: context.livemode };
 }
 
-export async function reconcileReplacementInventoryOrder(db: Database, provider: Provider, orderId: string) {
+/** Cleanup outcome; `reason` is present only when the order needs attention. */
+export interface ReplacementCleanupResult { order_id: string; state: string; reason?: string }
+export async function reconcileReplacementInventoryOrder(db: Database, provider: Provider, orderId: string): Promise<ReplacementCleanupResult> {
   try {
     const context = await rpc(db, "settlement_replacement_cleanup_context", { p_order_id: orderId });
     if (context.terminal === true) return { order_id: orderId, state: context.state };
