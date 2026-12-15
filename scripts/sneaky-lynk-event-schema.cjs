@@ -9,7 +9,11 @@ const migration = (name) => readFileSync(resolve(
 ), 'utf8');
 const WS5 = '20261210180000_sneaky_lynk_event_seats.sql';
 const SEAT_CAP = '20261214230000_lynk_room_seat_cap_everywhere.sql';
+const FOLLOWUPS = '20261215001000_lynk_seat_cap_followups.sql';
 const BASELINE = !!process.env.LYNK_EVENT_SEATS_BASELINE;
+// LYNK_SEAT_FOLLOWUPS_BASELINE=1 leaves out only the #355 review follow-ups,
+// to show which cases fail on the 20261214 rules.
+const FOLLOWUPS_BASELINE = !!process.env.LYNK_SEAT_FOLLOWUPS_BASELINE;
 const MIGRATIONS = [
   '20261015031100_lynk_atomic_member_admission.sql',
   '20261107150000_event_lynk_atomic_admission_window.sql',
@@ -22,6 +26,7 @@ const MIGRATIONS = [
   '20261202220000_lynk_release_stale_seats.sql',
   '20261210023309_lynk_seat_model.sql',
   ...(BASELINE ? [] : [WS5, SEAT_CAP]),
+  ...(BASELINE || FOLLOWUPS_BASELINE ? [] : [FOLLOWUPS]),
 ];
 const NEVER_STARTED = 'The host did not start this Sneaky Lynk within 15 minutes of its start time.';
 const SHORT_SESSION = 'The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.';
@@ -38,7 +43,7 @@ const SCHEMA = `
     created_at timestamptz DEFAULT now(), ends_at timestamptz, ended_at timestamptz
   );
   CREATE TABLE public.events (
-    id serial PRIMARY KEY, host_id text DEFAULT 'owner', location_type text DEFAULT 'physical',
+    id serial PRIMARY KEY, title text DEFAULT 'Fixture event', host_id text DEFAULT 'owner', location_type text DEFAULT 'physical',
     lynk_room_id uuid, ticketing_enabled boolean DEFAULT true, status text DEFAULT 'published',
     start_date timestamptz DEFAULT now() + interval '1 hour', end_date timestamptz DEFAULT now() + interval '3 hours',
     cancelled_at timestamptz, cancel_reason text
@@ -81,4 +86,4 @@ const SCHEMA = `
   CREATE POLICY lynk_cohost_invites_select ON public.lynk_cohost_invites FOR SELECT TO public USING (true);
 `;
 
-module.exports = { migration, WS5, SEAT_CAP, BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };
+module.exports = { migration, WS5, SEAT_CAP, FOLLOWUPS, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };
