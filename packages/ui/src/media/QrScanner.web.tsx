@@ -184,7 +184,7 @@ function ModernQrScanner({
   const onStatusRef = useLatest(onStatusChange);
 
   const [permission, requestPermission] = useCameraPermissions();
-  const store = useMemo(createScannerStore, []);
+  const store = useMemo(() => createScannerStore(), []);
   const engine = useStore(store, (s) => s.engine);
   const issue = useStore(store, (s) => s.issue);
   const mountKey = useStore(store, (s) => s.mountKey);

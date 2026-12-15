@@ -1,4 +1,6 @@
-import { useImperativeHandle, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useImperativeHandle, useMemo, useRef, type CSSProperties } from 'react';
+import { useStore } from 'zustand';
+import { createDisclosureStore } from './disclosure-store';
 import type {
   MenuAction,
   MenuComponentProps,
@@ -33,7 +35,10 @@ export function MenuView({
   style,
   testID,
 }: MenuViewProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const store = useMemo(() => createDisclosureStore(), []);
+  const isOpen = useStore(store, (s) => s.open);
+  const setIsOpen = useStore(store, (s) => s.setOpen);
+  const toggleOpen = useStore(store, (s) => s.toggle);
   const triggerRef = useRef<HTMLDivElement>(null);
   const visibleActions = useMemo(() => flattenActions(actions), [actions]);
 
@@ -73,7 +78,7 @@ export function MenuView({
       }}
       onClick={() => {
         if (!shouldOpenOnLongPress) {
-          setIsOpen((current) => !current);
+          toggleOpen();
         }
       }}
       onContextMenu={(event) => {

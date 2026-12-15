@@ -2,9 +2,10 @@ import {
   createContext,
   useContext,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react';
+import { useStore } from 'zustand';
+import { createDisclosureStore } from './disclosure-store';
 import { Modal, Pressable, View } from 'react-native';
 
 type PopoverContextValue = {
@@ -46,7 +47,10 @@ function PopoverRoot({
   onOpenChange,
   open: controlledOpen,
 }: PopoverProps) {
-  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- defaultOpen seeds the uncontrolled state once per mount
+  const store = useMemo(() => createDisclosureStore(defaultOpen), []);
+  const internalOpen = useStore(store, (s) => s.open);
+  const setInternalOpen = useStore(store, (s) => s.setOpen);
   const open = controlledOpen ?? internalOpen;
 
   const value = useMemo<PopoverContextValue>(
@@ -59,7 +63,7 @@ function PopoverRoot({
         onOpenChange?.(nextOpen);
       },
     }),
-    [controlledOpen, onOpenChange, open],
+    [controlledOpen, onOpenChange, open, setInternalOpen],
   );
 
   return (

@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 'use client'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
+import { createActionStatusStore } from './action-status-store'
 import { useAuth } from '@payloadcms/ui'
 
 export async function loadOwnAuthorProfile() {
@@ -17,8 +19,10 @@ export default function AuthorProfileLink() {
   const pending = useRef(false)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const store = useMemo(() => createActionStatusStore<never>(), [])
+  const busy = useStore(store, s => s.busy)
+  const error = useStore(store, s => s.error)
+  const { setBusy, setError } = store.getState()
   if (!user || !['super_admin', 'admin', 'moderator'].includes(user.role)) return null
   const open = async () => {
     if (pending.current) return

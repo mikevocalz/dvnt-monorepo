@@ -1,7 +1,8 @@
 "use client";
 import { getGoogleMapsPublicKey } from "../google-maps-public-config";
 
-import { useState } from "react";
+import { useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { APIProvider, Map, Marker } from "@vis.gl/react-google-maps";
 
 export interface LatLng {
@@ -40,7 +41,9 @@ export function MapPicker({
   zoom = 12,
   height = 280,
 }: MapPickerProps) {
-  const [point, setPoint] = useState<LatLng | null>(value ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `value` seeds the picked point once per mount
+  const store = useMemo(() => createStore<{ point: LatLng | null }>()(() => ({ point: value ?? null })), []);
+  const point = useStore(store, (s) => s.point);
   const key = apiKey ?? getGoogleMapsPublicKey();
   const center = value ?? point ?? defaultCenter;
 
@@ -57,7 +60,7 @@ export function MapPicker({
             const ll = e.detail.latLng;
             if (!ll) return;
             const next = { lat: ll.lat, lng: ll.lng };
-            setPoint(next);
+            store.setState({ point: next });
             onChange?.(next);
           }}
         >
