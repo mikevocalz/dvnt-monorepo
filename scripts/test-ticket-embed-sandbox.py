@@ -125,6 +125,10 @@ with sync_playwright() as p:
             if not card_input.count() or not card_input.first.is_visible():continue
             billing_name=f.locator('input[name="billingName"],input[autocomplete="cc-name"]')
             if billing_name.count() and billing_name.first.is_visible():billing_name.first.fill('DVNT Sandbox Test')
+            # Checkout preselects the billing country from the runner's IP. A
+            # non-US default rejects the US ZIP below and Pay never submits.
+            country=f.locator('select[name="billingCountry"],select[autocomplete="billing country"],select[autocomplete="country"]')
+            if country.count() and country.first.is_visible():country.first.select_option('US')
             postal=f.locator('input[name="billingPostalCode"],input[autocomplete="postal-code"]')
             if postal.count() and postal.first.is_visible():postal.first.fill('10001')
             # Link's optional save-details opt-in requires a phone number.
@@ -206,6 +210,7 @@ with sync_playwright() as p:
                 try:
                     print('Stripe form state:',f.locator('input').evaluate_all('(inputs)=>inputs.map(i=>({name:i.name,type:i.type,empty:!i.value,valid:i.validity.valid,invalid:i.getAttribute("aria-invalid")}))'))
                     print('Stripe submit buttons:',f.locator('button[type="submit"]').all_text_contents())
+                    print('Stripe selects:',f.locator('select').evaluate_all('(selects)=>selects.map(s=>({name:s.name,value:s.value}))'))
                 except Exception:pass
             print('Embed requests:',*trail[-15:],sep='\n  ')
         browser.close()
