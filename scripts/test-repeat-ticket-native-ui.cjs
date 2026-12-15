@@ -25,6 +25,11 @@ const mocks = {
   zustand: require('zustand'),
   'zustand/vanilla': require('zustand/vanilla'),
 };
+// The CTA's sale countdown lives in a real per-instance store.
+const storeFile = path.resolve(__dirname, '../packages/app/features/events/stores/countdown-store.ts');
+const storeExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(storeFile, 'utf8'), { fileName: storeFile, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: storeExports, require: (name) => { assert.ok(mocks[name], `unmocked ${name}`); return mocks[name]; } });
+mocks['../stores/countdown-store'] = storeExports;
 // Theme tokens, spinner sizing and Tron's Spinner load for real, over this harness's react-native.
 const shipped = require('./lib/tron-harness.cjs').createLoader({ platform: 'web', reactNative: mocks['react-native'] });
 const exportsObject = {};

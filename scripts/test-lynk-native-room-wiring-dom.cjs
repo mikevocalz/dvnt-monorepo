@@ -27,6 +27,7 @@ const ROUTE = path.join(ROOT, 'packages/app/features/routes/screens/(protected)/
 const REAL = new Set([
   '@dvnt/app/features/sneaky-lynk/ui/moderation-permissions',
   '@dvnt/app/features/sneaky-lynk/errors',
+  '@dvnt/app/features/sneaky-lynk/api/room-entry-resume',
   '@dvnt/app/features/sneaky-lynk/room-entry-status',
   '@dvnt/app/features/sneaky-lynk/room-links',
   '@dvnt/app/features/sneaky-lynk/room-entry-auth',

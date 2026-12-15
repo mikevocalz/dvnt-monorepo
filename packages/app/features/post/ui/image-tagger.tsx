@@ -86,7 +86,7 @@ export function ImageTagger({
   const setSearchQuery = useStore(store, (s) => s.setSearchQuery);
   const setSearchResults = useStore(store, (s) => s.setSearchResults);
   const setIsSaving = useStore(store, (s) => s.setIsSaving);
-  const searchInputRef = useRef<TextInput>(null);
+  const searchInputRef = useRef<TextInputInstance>(null);
   const searchDebouncerRef = useRef(
     new Debouncer(
       async (query: string) => {

@@ -148,7 +148,7 @@ export const TicketActionsBar = memo(function TicketActionsBar({
   }, [ticket, shareState, showToast]);
 
   // ── Transfer ──
-  const transferInputRef = useRef<TextInput>(null);
+  const transferInputRef = useRef<TextInputInstance>(null);
   const showTransferModal = useStore(store, (s) => s.showTransferModal);
   const transferQuery = useStore(store, (s) => s.transferQuery);
   useEffect(() => {

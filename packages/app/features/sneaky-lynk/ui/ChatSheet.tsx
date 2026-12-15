@@ -466,7 +466,7 @@ export function ChatSheet({
   enabled = true,
 }: ChatSheetProps) {
   const sheetRef = useRef<React.ComponentRef<typeof TrueSheet>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const listRef = useRef<any>(null);
 
   const chatStoreRef = useRef<StoreApi<ChatSheetState> | null>(null);

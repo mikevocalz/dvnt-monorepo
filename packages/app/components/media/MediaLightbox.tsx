@@ -112,7 +112,7 @@ function LightboxProvider({ urls, media, children, onOpenChange }: LightboxProps
     ? snapshotItems.flatMap(item => leasedItems.filter(fresh => fresh.order === item.order && fresh.type === item.type))
     : snapshotItems;
   const sheetRef = useRef<BottomSheetModal>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const viewerStore = useMemo(() => createMediaLightboxStore(), []);
   const openIndex = useStore(viewerStore, (s) => s.openIndex);
   const initialIndex = useStore(viewerStore, (s) => s.initialIndex);

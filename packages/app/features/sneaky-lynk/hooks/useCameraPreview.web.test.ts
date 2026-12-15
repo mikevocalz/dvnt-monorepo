@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -30,7 +31,9 @@ const fakeReact = {
   },
 };
 Reflect.set(globalThis, "__previewReact", fakeReact);
+const vanillaUrl = pathToFileURL(createRequire(import.meta.url).resolve("zustand/vanilla")).href;
 const hooks = registerHooks({ resolve(specifier: string, context: { parentURL?: string }, next: (s: string, c: unknown) => unknown) {
+  if (specifier === "zustand/vanilla") return { url: vanillaUrl, shortCircuit: true };
   if (specifier === "../stores/camera-preview-store") return next(specifier + ".ts", context);
   if (specifier === "zustand" && context.parentURL?.includes("useCameraPreview.web.ts"))
     return { url: `data:text/javascript,${encodeURIComponent("export const useStore = (store, select) => globalThis.__previewReact.useSyncExternalStore(store.subscribe, () => select(store.getState()));")}`, shortCircuit: true };

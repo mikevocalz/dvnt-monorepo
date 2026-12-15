@@ -768,7 +768,7 @@ export function MasonryFeed() {
     [filteredPosts, forYouEvents, sectionSize],
   );
   const playbackEnabled = useFeedPlaybackEnabled();
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<HostInstance>(null);
   const viewportRevision = useStore(feedStore, (s) => s.viewportRevision);
   const viewportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshViewport = useCallback(() => {

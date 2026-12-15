@@ -31,6 +31,7 @@ export function ApiProvider({ children }: ApiProviderProps) {
     instances.current = { queryClient: createDvntQueryClient(), persister: createPlatformPersister() };
   }
   const { queryClient, persister } = instances.current;
+  registerActiveQueryClient(queryClient);
 
   if (persister) {
     return (

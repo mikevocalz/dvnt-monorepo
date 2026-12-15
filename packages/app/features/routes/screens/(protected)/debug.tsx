@@ -36,14 +36,6 @@ import { Platform } from "react-native";
 import { debugStore, type TestResult } from "../../stores/debug-store";
 import { semantic } from "@dvnt/app/lib/theme";
 
-interface TestResult {
-  name: string;
-  status: "pending" | "running" | "pass" | "fail";
-  statusCode?: number;
-  hasAuth?: boolean;
-  error?: string;
-  responsePreview?: string;
-}
 
 async function getAuthToken(): Promise<string | null> {
   try {

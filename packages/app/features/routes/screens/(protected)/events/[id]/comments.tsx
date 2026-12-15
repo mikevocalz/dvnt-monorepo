@@ -56,7 +56,7 @@ function EventCommentsScreenContent() {
   const cursorPos = useStore(commentsUI, (s) => s.cursorPos);
   const { setCommentText, setIsSubmitting, setCursorPos } =
     commentsUI.getState();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const {
     data: comments = [],

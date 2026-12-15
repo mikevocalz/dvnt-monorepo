@@ -80,10 +80,6 @@ package,manifest,kind,declared,resolved,latest,next,status,override,patched
 @legendapp/motion,packages/app/package.json,dependencies,^2.5.3,2.5.3,2.5.3,,latest,,
 @lodev09/react-native-true-sheet,apps/mobile/package.json,dependencies,^3.11.10,3.11.10,4.2.1,,behind-latest,,
 @lodev09/react-native-true-sheet,packages/app/package.json,dependencies,^3.10.0,3.11.10,4.2.1,,behind-latest,,
-@moq/net,packages/app/package.json,dependencies,0.4.3,0.4.3,0.22.0,,behind-latest,,yes
-@moq/publish,packages/app/package.json,dependencies,0.5.2,0.5.2,0.22.0,,behind-latest,,yes
-@moq/signals,packages/app/package.json,dependencies,0.2.5,0.2.5,0.22.0,,behind-latest,,
-@moq/watch,packages/app/package.json,dependencies,0.6.2,0.6.2,0.22.0,,behind-latest,,yes
 @nandorojo/galeria,apps/mobile/package.json,dependencies,^3.0.0,3.0.3,3.1.0,2.0.0-rc.6,behind-latest,,
 @nandorojo/galeria,packages/app/package.json,dependencies,^3.0.0,3.0.3,3.1.0,2.0.0-rc.6,behind-latest,,
 @payloadcms/admin-bar,apps/web-vite/package.json,dependencies,4.0.0-canary.26,4.0.0-canary.26,3.95.0,,prerelease-pin,,
@@ -206,7 +202,6 @@ package,manifest,kind,declared,resolved,latest,next,status,override,patched
 @vis.gl/react-google-maps,packages/app/package.json,dependencies,1.8.3,1.8.3,1.10.2,1.9.0-rc.1,behind-latest,,
 @vis.gl/react-google-maps,packages/ui/package.json,dependencies,^1.8.3,1.8.3,1.10.2,1.9.0-rc.1,behind-latest,,
 @webgpu/types,apps/web/package.json,devDependencies,0.1.65,0.1.65,0.1.74,,behind-latest,,
-@zod/mini,packages/app/package.json,dependencies,4.5.0,4.5.0,4.6.7,4.0.0-beta.20250505T195954,behind-latest,,
 autoprefixer,apps/web-vite/package.json,devDependencies,^10.4.19,10.4.21,10.7.1,,behind-latest,,
 autoprefixer,apps/web/package.json,devDependencies,^10.4.21,10.4.21,10.7.1,,behind-latest,,
 babel-plugin-transform-remove-console,apps/mobile/package.json,devDependencies,^6.9.4,6.9.4,6.9.4,,latest,,
@@ -454,8 +449,6 @@ react-native-keyboard-controller,apps/mobile/package.json,dependencies,1.22.7,1.
 react-native-keyboard-controller,packages/app/package.json,dependencies,1.22.7,1.22.7,1.25.0,,behind-latest,,
 react-native-mmkv,apps/mobile/package.json,dependencies,^4.3.2,4.3.2,4.3.2,,latest,,
 react-native-mmkv,packages/app/package.json,dependencies,^4.3.2,4.3.2,4.3.2,,latest,,
-react-native-moq,apps/mobile/package.json,dependencies,0.3.0,0.3.0,0.3.0,0.0.2-alpha.1,latest,,
-react-native-moq,packages/app/package.json,dependencies,0.3.0,0.3.0,0.3.0,0.0.2-alpha.1,latest,,
 react-native-nitro-fetch,packages/network/package.json,peerDependencies,>=1.11.0,,1.11.0,,peer-range,,
 react-native-nitro-image,apps/mobile/package.json,dependencies,^0.15.2,0.15.2,0.15.2,,latest,,
 react-native-nitro-image,packages/app/package.json,dependencies,^0.15.2,0.15.2,0.15.2,,latest,,

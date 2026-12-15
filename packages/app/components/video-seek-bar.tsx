@@ -37,7 +37,7 @@ export function VideoSeekBar({
   const isDragging = useStore(store, (s) => s.isDragging)
   const localProgress = useStore(store, (s) => s.localProgress)
   const { setIsDragging, setLocalProgress } = store.getState()
-  const barRef = useRef<View>(null)
+  const barRef = useRef<HostInstance>(null)
   const barX = useRef(0)
 
   useEffect(() => {
