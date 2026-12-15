@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type ProfileTab = "posts" | "events";
 
@@ -25,5 +25,4 @@ export const userProfileStore = createScopedStore<UserProfileState>(
     setIsAvatarViewerOpen: fieldSetter(set, "isAvatarViewerOpen"),
     setActiveTab: fieldSetter(set, "activeTab"),
   }),
-  "userProfileStore",
 );

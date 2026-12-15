@@ -1,5 +1,5 @@
 import type { TagCandidate } from "@dvnt/app/features/tags";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Tag sheet and submit lock on the create-post tab (`(tabs)/create`). */
 export interface CreateScreenState {
@@ -24,5 +24,4 @@ export const createScreenStore = createScopedStore<CreateScreenState>(
     setSelectedTagUsers: fieldSetter(set, "selectedTagUsers"),
     setIsSubmitLocked: fieldSetter(set, "isSubmitLocked"),
   }),
-  "createScreenStore",
 );

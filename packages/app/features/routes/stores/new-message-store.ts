@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Conversation-creation guard on the new message screen (`messages/new`). */
 export interface NewMessageState {
@@ -11,5 +11,4 @@ export const newMessageStore = createScopedStore<NewMessageState>(
     isCreatingConversation: false,
     setIsCreatingConversation: fieldSetter(set, "isCreatingConversation"),
   }),
-  "newMessageStore",
 );

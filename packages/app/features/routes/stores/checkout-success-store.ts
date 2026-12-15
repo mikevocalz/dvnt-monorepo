@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Wait timer on the checkout success screen (`(protected)/checkout/success`). */
 export interface CheckoutSuccessState {
@@ -11,5 +11,4 @@ export const checkoutSuccessStore = createScopedStore<CheckoutSuccessState>(
     elapsedMs: 0,
     setElapsedMs: fieldSetter(set, "elapsedMs"),
   }),
-  "checkoutSuccessStore",
 );

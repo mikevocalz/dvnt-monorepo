@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type WalletState = "idle" | "loading" | "success";
 export type RefundStep = "idle" | "confirm" | "loading";
@@ -22,5 +22,4 @@ export const ticketDetailStore = createScopedStore<TicketDetailState>(
     setCancelingTransfer: fieldSetter(set, "cancelingTransfer"),
     setRefundStep: fieldSetter(set, "refundStep"),
   }),
-  "ticketDetailStore",
 );

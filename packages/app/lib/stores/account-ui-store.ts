@@ -8,6 +8,8 @@ import { create } from "zustand";
  * flag and its typed confirmation text.
  */
 interface AccountUIState {
+  /** Bumped by every reset; see screen-visit.ts. */
+  visit: number;
   isEditing: boolean;
   name: string;
   isSaving: boolean;
@@ -25,6 +27,7 @@ interface AccountUIState {
 }
 
 export const useAccountUIStore = create<AccountUIState>((set) => ({
+  visit: 0,
   isEditing: false,
   name: "",
   isSaving: false,
@@ -39,12 +42,13 @@ export const useAccountUIStore = create<AccountUIState>((set) => ({
   setShowDeleteConfirm: (v) => set({ showDeleteConfirm: v }),
   setDeleteConfirmText: (v) => set({ deleteConfirmText: v }),
   reset: () =>
-    set({
+    set((state) => ({
+      visit: state.visit + 1,
       isEditing: false,
       name: "",
       isSaving: false,
       isDeleting: false,
       showDeleteConfirm: false,
       deleteConfirmText: "",
-    }),
+    })),
 }));

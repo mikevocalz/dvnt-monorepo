@@ -27,11 +27,11 @@ function load(relative, adapters = {}) {
   const edit = load('packages/app/features/crop/edit-state.ts');
   let pending, back, dimensions, exports, header;
   const cropUtils = { CROP_ASPECT_RATIO: 0.8, consumePendingCrop: () => ({ media: pending }), getImageDimensions: async uri => { dimensions.push(uri); return { width: 300, height: 400, normalizedUri: uri }; } };
-  const scopedStore = load('packages/app/features/routes/stores/scoped-store.ts', { zustand: require('zustand') });
+  const scopedStore = load('packages/app/lib/stores/scoped-store.ts', { zustand: require('zustand') });
   const cropStore = load('packages/app/features/routes/stores/crop-preview-store.ts', {
     '@dvnt/app/features/crop/crop-utils': cropUtils,
     '@dvnt/app/features/crop/edit-state': edit,
-    './scoped-store': scopedStore,
+    '../../../lib/stores/scoped-store': scopedStore,
   });
   const Screen = load('packages/app/features/routes/screens/(protected)/crop-preview.tsx', {
     'react-native': { View: Host, Text: Host, Pressable: Host, ActivityIndicator: Host, ScrollView: Host, useWindowDimensions: () => ({ width: 300 }), StyleSheet: { create: x => x } },

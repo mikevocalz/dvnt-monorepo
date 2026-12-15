@@ -173,6 +173,34 @@ export default [
   // these blocks also carry the WS-1 call/Lynk ban for the features it covers.
   ...featureBoundaries(),
 
+  // ── Zustand only: no component state in route screens ──────────────────────
+  // Screen and component state lives in Zustand stores (module stores, or
+  // per-instance ones from lib/stores/scoped-store.ts). features/routes has no
+  // useState/useReducer left, so this keeps it that way. It covers only routes
+  // while the other Zustand lanes finish their trees; widen `files` as each
+  // lands. no-restricted-syntax, not no-restricted-imports: the feature blocks
+  // above own no-restricted-imports, and flat config would replace their
+  // options instead of adding to them.
+  {
+    files: ["features/routes/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name=/^use(State|Reducer)$/]",
+          message:
+            "Zustand only: keep this state in a store (lib/stores/scoped-store.ts for per-instance state), not useState/useReducer.",
+        },
+        {
+          selector: "MemberExpression[property.name=/^use(State|Reducer)$/]",
+          message:
+            "Zustand only: keep this state in a store (lib/stores/scoped-store.ts for per-instance state), not React.useState/useReducer.",
+        },
+      ],
+    },
+  },
+
   // ── Hot paths: no NEW barrel files (docs/barrels-decision.md, option c) ────
   // Tree shaking is off in this repo (verified against installed Expo source —
   // it needs EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH + EXPO_UNSTABLE_TREE_SHAKING,

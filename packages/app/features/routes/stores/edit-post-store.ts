@@ -1,5 +1,5 @@
 import type { LocationData } from "@dvnt/app/components/ui/location-autocomplete-instagram";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Edit form and media rotation state on the edit post screen (`edit-post/[id]`). */
 export interface EditPostState {
@@ -44,5 +44,4 @@ export const editPostStore = createScopedStore<EditPostState>(
     setRotations: fieldSetter(set, "rotations"),
     setIsRotating: fieldSetter(set, "isRotating"),
   }),
-  "editPostStore",
 );

@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** URL tester on the deep link debug screen (`(protected)/debug-deeplinks`). */
 export interface DebugDeeplinksState {
@@ -15,5 +15,4 @@ export const debugDeeplinksStore = createScopedStore<DebugDeeplinksState>(
     setUrl: fieldSetter(set, "url"),
     setResult: fieldSetter(set, "result"),
   }),
-  "debugDeeplinksStore",
 );

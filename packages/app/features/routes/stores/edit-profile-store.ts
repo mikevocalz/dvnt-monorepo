@@ -1,5 +1,5 @@
 import type { OwnIdentityLoad } from "@dvnt/app/lib/profile/own-identity";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /**
  * Form state on the native edit profile screen (`edit-profile`). The
@@ -67,5 +67,4 @@ export const editProfileStore = createScopedStore<EditProfileState>(
     setEventAudience: fieldSetter(set, "eventAudience"),
     setIdentityLoad: fieldSetter(set, "identityLoad"),
   }),
-  "editProfileStore",
 );

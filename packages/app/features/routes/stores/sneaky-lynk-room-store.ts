@@ -1,7 +1,7 @@
 import type { VideoParticipant } from "@dvnt/app/features/sneaky-lynk/ui";
 import type { SneakyRoom } from "@dvnt/app/features/sneaky-lynk/types";
 import type { ClassifiedError } from "@dvnt/app/features/sneaky-lynk/errors";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type PresenceTone = "join" | "leave";
 
@@ -54,7 +54,6 @@ export const sneakyLynkPreJoinStore = createScopedStore<SneakyLynkPreJoinState>(
     setPermissionBusy: fieldSetter(set, "permissionBusy"),
     setPermissionError: fieldSetter(set, "permissionError"),
   }),
-  "sneakyLynkPreJoinStore",
 );
 
 /** Room lookup and reviewed join on the Sneaky Lynk room entry (`sneaky-lynk/room/[id]`). */
@@ -85,7 +84,6 @@ export function createSneakyLynkRoomEntryStore<Identity>() {
       setReviewedJoin: fieldSetter(set, "reviewedJoin"),
       setRoomLookup: fieldSetter(set, "roomLookup"),
     }),
-    "sneakyLynkRoomEntryStore",
   );
 }
 
@@ -112,7 +110,6 @@ export const sneakyLynkLocalRoomStore = createScopedStore<SneakyLynkLocalRoomSta
     setIsFrontCamera: fieldSetter(set, "isFrontCamera"),
     setShowTimesUpPaywall: fieldSetter(set, "showTimesUpPaywall"),
   }),
-  "sneakyLynkLocalRoomStore",
 );
 
 /** Join, leave and moderation UI in the live Sneaky Lynk room (`sneaky-lynk/room/[id]`, ServerRoom). */
@@ -170,7 +167,6 @@ export const sneakyLynkServerRoomStore = createScopedStore<SneakyLynkServerRoomS
     setAllMuted: fieldSetter(set, "allMuted"),
     setShowParticipantsSheet: fieldSetter(set, "showParticipantsSheet"),
   }),
-  "sneakyLynkServerRoomStore",
 );
 
 /** Measured stage height in the Sneaky Lynk room layout (`sneaky-lynk/room/[id]`, RoomLayout). */
@@ -184,5 +180,4 @@ export const sneakyLynkRoomLayoutStore = createScopedStore<SneakyLynkRoomLayoutS
     stageContentHeight: 0,
     setStageContentHeight: fieldSetter(set, "stageContentHeight"),
   }),
-  "sneakyLynkRoomLayoutStore",
 );

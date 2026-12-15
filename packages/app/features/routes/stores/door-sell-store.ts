@@ -1,6 +1,6 @@
 import type { PaymentIntent } from "@stripe/stripe-terminal-react-native";
 import type { DoorQuote } from "@dvnt/app/lib/api/door";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type DoorSalePhase =
   | "connecting"
@@ -59,5 +59,4 @@ export const doorSellStore = createScopedStore<DoorSellState>(
     setPendingIntent: fieldSetter(set, "pendingIntent"),
     setOrderId: fieldSetter(set, "orderId"),
   }),
-  "doorSellStore",
 );

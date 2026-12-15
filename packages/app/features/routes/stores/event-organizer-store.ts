@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export interface Ticket {
   category?: string | null;
@@ -53,5 +53,4 @@ export const eventOrganizerStore = createScopedStore<EventOrganizerState>(
     setIsSyncing: fieldSetter(set, "isSyncing"),
     setRefundingTicketId: fieldSetter(set, "refundingTicketId"),
   }),
-  "eventOrganizerStore",
 );

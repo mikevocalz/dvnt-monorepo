@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export interface TestResult {
   name: string;
@@ -28,5 +28,4 @@ export const debugStore = createScopedStore<DebugState>(
     setApiBase: fieldSetter(set, "apiBase"),
     setResults: fieldSetter(set, "results"),
   }),
-  "debugStore",
 );

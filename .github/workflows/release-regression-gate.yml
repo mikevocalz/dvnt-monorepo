@@ -106,6 +106,9 @@ jobs:
       - name: Inline captions, draft migration and post editing
         run: NODE_PATH="$PWD/apps/web/node_modules:$PWD/node_modules" node scripts/test-caption-composer.cjs
 
+      - name: Account, bank verification and organizer setup drop late writes from a past visit
+        run: NODE_PATH="$PWD/apps/web/node_modules:$PWD/node_modules" node scripts/test-screen-visit-dom.cjs
+
       # The manifest check first: if a scenario lost its automation, the rest of
       # this job can still pass and tell you nothing.
       - run: pnpm verify:release

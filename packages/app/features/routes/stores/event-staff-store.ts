@@ -1,5 +1,5 @@
 import type { CoOrgRole } from "@dvnt/app/lib/api/privileged";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Invite form on the event staff screen (`events/[id]/staff`). */
 export interface EventStaffState {
@@ -23,5 +23,4 @@ export const eventStaffStore = createScopedStore<EventStaffState>(
     resetInvite: () =>
       set({ inviteOpen: false, usernameInput: "", roleInput: "scanner" }),
   }),
-  "eventStaffStore",
 );

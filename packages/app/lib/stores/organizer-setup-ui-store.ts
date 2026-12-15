@@ -11,6 +11,8 @@ import type { OrganizerStatus } from "../api/organizer";
  * "notes for Stripe" labeled field.
  */
 interface OrganizerSetupUIState {
+  /** Bumped by every reset; see screen-visit.ts. */
+  visit: number;
   status: OrganizerStatus;
   isLoading: boolean;
   isOnboarding: boolean;
@@ -24,6 +26,7 @@ interface OrganizerSetupUIState {
 }
 
 export const useOrganizerSetupUIStore = create<OrganizerSetupUIState>((set) => ({
+  visit: 0,
   status: { connected: false },
   isLoading: true,
   isOnboarding: false,
@@ -33,10 +36,11 @@ export const useOrganizerSetupUIStore = create<OrganizerSetupUIState>((set) => (
   setIsOnboarding: (isOnboarding) => set({ isOnboarding }),
   setDisplayName: (displayName) => set({ displayName }),
   reset: () =>
-    set({
+    set((state) => ({
+      visit: state.visit + 1,
       status: { connected: false },
       isLoading: true,
       isOnboarding: false,
       displayName: "",
-    }),
+    })),
 }));

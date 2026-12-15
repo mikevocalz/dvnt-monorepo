@@ -1,5 +1,5 @@
 import type { TicketTypeRecord } from "@dvnt/app/lib/api/ticket-types";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type UpgradeState = "idle" | "redirecting" | "success";
 
@@ -26,5 +26,4 @@ export const ticketUpgradeStore = createScopedStore<TicketUpgradeState>(
     setIsConfirming: fieldSetter(set, "isConfirming"),
     setUpgradeState: fieldSetter(set, "upgradeState"),
   }),
-  "ticketUpgradeStore",
 );

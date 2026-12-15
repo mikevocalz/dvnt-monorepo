@@ -1,5 +1,5 @@
 import type { LocationData } from "@dvnt/app/components/ui/location-autocomplete-instagram";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type SearchMode = "content" | "location";
 
@@ -26,5 +26,4 @@ export const searchScreenStore = createScopedStore<SearchScreenState>(
     setCriticalAssetsReady: fieldSetter(set, "criticalAssetsReady"),
     setActiveAssetKey: fieldSetter(set, "activeAssetKey"),
   }),
-  "searchScreenStore",
 );

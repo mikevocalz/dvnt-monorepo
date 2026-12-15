@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store.ts";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store.ts";
 
 /** Open flag of one collapsible event section on the host dashboard (`events/host`); one instance per section. */
 export interface HostDashboardSectionState {
@@ -12,5 +12,4 @@ export const hostDashboardSectionStore =
       open: false,
       setOpen: fieldSetter(set, "open"),
     }),
-    "hostDashboardSectionStore",
   );
