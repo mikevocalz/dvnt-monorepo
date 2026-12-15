@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import BottomSheet, {
   BottomSheetFlatList,
@@ -9,7 +9,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import { useGameNightState } from "../use-game-state";
 import { useRoomPresence } from "../use-room-presence";
-import { duelPick, endRoom, fetchRoomMessages, judgePick, leaveRoom, sendRoomMessage, setReady, startMatch, submitCards, takeSeat, type GameNightMessage } from "../rooms-api";
+import { useGameNightStore } from "../store";
+import { duelPick, endRoom, fetchRoomMessages, judgePick, leaveRoom, sendRoomMessage, setReady, startMatch, submitCards, takeSeat } from "../rooms-api";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { RoomReactionDock } from "../components/room-reaction-dock.native";
@@ -28,16 +29,21 @@ export default function GameNightRoomScreen() {
   const code = String(raw ?? "").toUpperCase();
   const router = useRouter();
   const { state, status, error, refresh } = useGameNightState(code);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [commandError, setCommandError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<GameNightMessage[]>([]);
-  const [draft, setDraft] = useState("");
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const selected = useGameNightStore((s) => s.selected);
+  const commandError = useGameNightStore((s) => s.commandError);
+  const messages = useGameNightStore((s) => s.messages);
+  const draft = useGameNightStore((s) => s.draft);
+  const rulesOpen = useGameNightStore((s) => s.rulesOpen);
+  const { toggleSelected, clearSelected, setCommandError, setMessages, setDraft, setRulesOpen, resetRoom } = useGameNightStore.getState();
+  useEffect(() => {
+    resetRoom();
+    return () => resetRoom();
+  }, [resetRoom]);
   const chatSheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["75%"], []);
   useRoomPresence(code, state ? { id: state.me.user_id, name: state.members.find(m => m.user_id === state.me.user_id)?.name ?? null, avatar: state.members.find(m => m.user_id === state.me.user_id)?.avatar ?? null, joinedAt: Date.now() } : null);
   const busy = useRef(false);
-  const loadMessages = useCallback(async () => { if (state) setMessages(await fetchRoomMessages(state.room.id)); }, [state?.room.id]);
+  const loadMessages = useCallback(async () => { if (state) setMessages(await fetchRoomMessages(state.room.id)); }, [state?.room.id, setMessages]);
   useEffect(() => { void loadMessages(); }, [loadMessages]);
 
   // Live chat on native too — without a subscription the sheet only refreshes
@@ -91,7 +97,7 @@ export default function GameNightRoomScreen() {
 
   // Selection is per-round; stale card ids must not carry into the next deal.
   const roundId = state?.round?.id ?? null;
-  useEffect(() => { setSelected([]); }, [roundId]);
+  useEffect(() => { clearSelected(); }, [roundId, clearSelected]);
 
   const act = async (fn:()=>Promise<unknown>) => {
     if (busy.current) return; // synchronous lock — a double tap is one command
@@ -139,7 +145,7 @@ export default function GameNightRoomScreen() {
       {!match && me.is_host ? <Button label="Start match" onPress={() => void act(() => startMatch(code, randomUUID()))} /> : null}
       {match ? <View className="my-4 rounded-2xl bg-secondary p-4"><Text className="text-lg font-black text-foreground">Scores</Text>{Object.entries(match.scores).map(([id, score]) => <Text key={id} className="mt-1 text-foreground">{scoreName(id)}: {score}</Text>)}</View> : null}
       {round?.prompt ? <View className="mb-4 rounded-2xl bg-primary p-5"><Text className="text-xs font-bold text-white">ROUND {round.round_no} · PICK {pick}</Text><Text className="mt-2 text-xl font-black text-white">{round.prompt.text}</Text></View> : null}
-      {round?.phase === "submitting" && me.role === "player" && !isJudge ? <><ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">{me.hand.map(card => { const on = selected.includes(card.card_id); return <Pressable key={card.card_id} onPress={() => setSelected(s => on ? s.filter(x => x !== card.card_id) : s.length < pick ? [...s, card.card_id] : s)} className={`mr-3 w-44 rounded-2xl border p-4 ${on ? "border-primary bg-primary" : "border-border bg-secondary"}`}><Text className="font-bold text-foreground">{card.text}</Text></Pressable>; })}</ScrollView><Button label="Play cards" disabled={selected.length !== pick} onPress={() => void act(async () => { await submitCards(code, selected, randomUUID()); setSelected([]); })} /></> : null}
+      {round?.phase === "submitting" && me.role === "player" && !isJudge ? <><ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">{me.hand.map(card => { const on = selected.includes(card.card_id); return <Pressable key={card.card_id} onPress={() => toggleSelected(card.card_id, pick)} className={`mr-3 w-44 rounded-2xl border p-4 ${on ? "border-primary bg-primary" : "border-border bg-secondary"}`}><Text className="font-bold text-foreground">{card.text}</Text></Pressable>; })}</ScrollView><Button label="Play cards" disabled={selected.length !== pick} onPress={() => void act(async () => { await submitCards(code, selected, randomUUID()); clearSelected(); })} /></> : null}
       {round?.phase === "judging" ? <View>{round.reveal.map(r => <Pressable disabled={!isJudge} key={r.submission_id} onPress={() => void act(() => judgePick(code, r.submission_id, randomUUID()))} className="mb-3 rounded-2xl border border-border bg-secondary p-4"><Text className="font-bold text-foreground">{r.texts.join(" / ")}</Text>{isJudge ? <Text className="mt-2 text-primary">Pick winner</Text> : null}</Pressable>)}</View> : null}
       {round?.phase === "duel_lock" && round.duel_options ? <View className="flex-row flex-wrap justify-between">{round.duel_options.map(o => <Pressable key={o.card_id} onPress={() => void act(() => duelPick(code, o.card_id, randomUUID()))} className="mb-3 w-[48%] rounded-2xl bg-secondary p-4"><Text className="font-bold text-foreground">{o.text}</Text></Pressable>)}</View> : null}
       {round && ["round_results","duel_results"].includes(round.phase) ? <Text className="py-5 text-center text-xl font-black text-foreground">{round.winner_user_id ? `${scoreName(round.winner_user_id)} wins the round` : "Round complete"}</Text> : null}

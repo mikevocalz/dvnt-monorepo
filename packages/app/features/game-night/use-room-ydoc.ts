@@ -12,7 +12,9 @@
  * a returning user never sees stale data from a previous room or account.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import * as Y from "yjs";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import {
@@ -23,6 +25,7 @@ import {
   releaseRoomYDoc,
   type RoomYDocEntry,
 } from "./room-ydoc";
+import { createRoomYDocStore, type RoomYDocViewState } from "./room-ydoc-store";
 
 export interface UseRoomYDocResult {
   doc: Y.Doc | null;
@@ -96,8 +99,13 @@ export function useRoomYDoc(
   roomCode: string | null | undefined,
   refresh?: number | string,
 ): UseRoomYDocResult {
-  const [entry, setEntry] = useState<RoomYDocEntry | null>(null);
-  const [, bump] = useState(0);
+  const storeRef = useRef<StoreApi<RoomYDocViewState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRoomYDocStore();
+  const store = storeRef.current;
+  const entry = useStore(store, (s) => s.entry);
+  // The entry mutates in place; subscribing to the version re-renders readers.
+  useStore(store, (s) => s.version);
+  const { setEntry, bump } = store.getState();
 
   useEffect(() => {
     if (!roomId) {
@@ -112,12 +120,12 @@ export function useRoomYDoc(
     // Observe the authoritative state map directly; Yjs fires this whenever an
     // applied update changes it.
     const stateMap = e.doc.getMap("state");
-    const observer = () => bump((n) => n + 1);
+    const observer = () => bump();
     stateMap.observe(observer);
 
     // The listener set is for sync/error status changes that do not mutate the
     // doc itself.
-    const statusListener = () => bump((n) => n + 1);
+    const statusListener = () => bump();
     e.listeners.add(statusListener);
 
     if (roomCode) {
@@ -129,7 +137,7 @@ export function useRoomYDoc(
       e.listeners.delete(statusListener);
       releaseRoomYDoc(id);
     };
-  }, [roomId, roomCode]);
+  }, [roomId, roomCode, setEntry, bump]);
 
   // 5-second catch-up while mounted.
   useEffect(() => {

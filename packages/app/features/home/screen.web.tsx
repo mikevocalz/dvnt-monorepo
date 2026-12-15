@@ -28,9 +28,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
+import { useHomeFeedLayoutStore } from "./home-feed-layout-store";
 import { useWindowDimensions } from "react-native";
 import { useRouter } from "solito/navigation";
 import { CardLink } from "@dvnt/app/components/ui/card-link.web";
@@ -236,7 +236,10 @@ export function HomeScreen() {
   useEffect(() => {
     if (resetToTop) useFeedScrollStore.getState().consumeScrollToTop(scrollTrigger);
   }, [resetToTop, scrollTrigger]);
-  const [measuredW, setMeasuredW] = useState(0);
+  const measuredW = useHomeFeedLayoutStore((s) => s.measuredW);
+  const setMeasuredW = useHomeFeedLayoutStore((s) => s.setMeasuredW);
+  const resetLayout = useHomeFeedLayoutStore((s) => s.reset);
+  useEffect(() => resetLayout, [resetLayout]);
   useEffect(() => {
     const el = parentRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -247,7 +250,7 @@ export function HomeScreen() {
     ro.observe(el);
     setMeasuredW(Math.round(el.clientWidth));
     return () => ro.disconnect();
-  }, []);
+  }, [setMeasuredW]);
   const availW = measuredW || winW;
 
   const containerWidth = Math.max(1, Math.min(availW - 16, feedMode === "classic" ? 640 : MAX_W));
@@ -260,12 +263,11 @@ export function HomeScreen() {
 
   // Metadata is natural-height. Reserve the measured extent in BOTH columns,
   // and invalidate by width when text wraps after a responsive resize.
-  const [eventHeights, setEventHeights] = useState<Record<string, number>>({});
+  const eventHeights = useHomeFeedLayoutStore((s) => s.eventHeights);
+  const recordEventHeight = useHomeFeedLayoutStore((s) => s.recordEventHeight);
   const handleEventHeight = useCallback((id: string, width: number, height: number) => {
-    const key = feedEventCardMeasurementKey(id, width);
-    setEventHeights((previous) => Math.abs((previous[key] ?? 0) - height) < 0.5
-      ? previous : { ...previous, [key]: height });
-  }, []);
+    recordEventHeight(feedEventCardMeasurementKey(id, width), height);
+  }, [recordEventHeight]);
   const eventCardHeight = useCallback((width: number, event: Event) =>
     eventHeights[feedEventCardMeasurementKey(String(event.id), width)] ?? feedEventCardHeight(width),
   [eventHeights]);

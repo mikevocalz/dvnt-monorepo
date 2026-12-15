@@ -11,7 +11,7 @@
  * Navigation via solito. bg #06070d, accent brand purple #8A40CF.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useRouter } from "solito/navigation";
 import { Gamepad2, ArrowRight } from "lucide-react";
 import { useGameNightStore } from "../store";
@@ -30,10 +30,22 @@ export function GameNightLobbyScreen() {
 
   const ready = isCompleteRoomCode(joinCode);
 
-  const [startPending, setStartPending] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [joinPending, setJoinPending] = useState(false);
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const startPending = useGameNightStore((s) => s.startPending);
+  const startError = useGameNightStore((s) => s.startError);
+  const joinPending = useGameNightStore((s) => s.joinPending);
+  const joinError = useGameNightStore((s) => s.joinError);
+  const {
+    setStartPending,
+    setStartError,
+    setJoinPending,
+    setJoinError,
+    resetLobby,
+  } = useGameNightStore.getState();
+
+  useEffect(() => {
+    resetLobby();
+    return () => resetLobby();
+  }, [resetLobby]);
 
   const startRoom = useCallback(async () => {
     setStartError(null);
@@ -51,7 +63,7 @@ export function GameNightLobbyScreen() {
     } finally {
       setStartPending(false);
     }
-  }, [router]);
+  }, [router, setStartError, setStartPending]);
 
   const joinRoom = useCallback(async () => {
     if (!ready) return;
@@ -67,7 +79,7 @@ export function GameNightLobbyScreen() {
     } finally {
       setJoinPending(false);
     }
-  }, [ready, joinCode, router]);
+  }, [ready, joinCode, router, setJoinError, setJoinPending]);
 
   return (
     <main className="min-h-dvh bg-[#06070d] px-6 py-16 text-white">

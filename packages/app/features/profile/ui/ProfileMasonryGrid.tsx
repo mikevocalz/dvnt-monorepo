@@ -23,7 +23,9 @@ import {
   ScrollView,
 } from "react-native";
 import { Image } from "expo-image";
-import { useCallback, useMemo, memo, useState } from "react";
+import { useCallback, useMemo, memo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Play, Grid3x3 } from "lucide-react-native";
@@ -40,6 +42,10 @@ import { postsApi } from "@dvnt/app/lib/api/posts";
 import { ZoomCard } from "@dvnt/app/components/ui/zoom-card";
 import { CONTENT_MAX_WIDTH } from "@dvnt/app/components/layout/screen-shell";
 import { useGridMeasureStore } from "@dvnt/app/lib/stores/grid-measure-store";
+import {
+  createTextCellSlideStore,
+  type TextCellSlideState,
+} from "./text-cell-slide-store";
 
 /** Store key for this grid's measured container width. */
 const GRID_ID = "profile-masonry";
@@ -103,7 +109,10 @@ const ProfileTextCell = memo(function ProfileTextCell({
   width: number;
   height: number;
 }) {
-  const [currentSlide, setCurrentSlide] = useState(0);
+  const slideRef = useRef<StoreApi<TextCellSlideState> | null>(null);
+  if (slideRef.current === null) slideRef.current = createTextCellSlideStore();
+  const currentSlide = useStore(slideRef.current, (s) => s.currentSlide);
+  const setCurrentSlide = useStore(slideRef.current, (s) => s.setCurrentSlide);
   const knownSlides = tile.textSlides || [];
   const needsFullSlides =
     (tile.textSlideCount || 0) > Math.max(knownSlides.length, tile.text ? 1 : 0);

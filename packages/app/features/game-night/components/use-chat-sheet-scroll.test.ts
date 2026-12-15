@@ -87,6 +87,34 @@ test("scrolled up while open shows the pill; close and reopen resets it", async 
   assert.equal(list().scrollTop, CONTENT);
 });
 
+test("two chat sheets keep separate unread counts and pills", () => {
+  const apis: Record<string, ReturnType<typeof useChatSheetScroll>> = {};
+  function Pair({ name }: { name: string }) {
+    apis[name] = useChatSheetScroll(false);
+    return null;
+  }
+  const pairHost = document.createElement("div");
+  document.body.appendChild(pairHost);
+  const pairRoot = createRoot(pairHost as any);
+  React.act(() =>
+    pairRoot.render(
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(Pair, { name: "a" }),
+        React.createElement(Pair, { name: "b" }),
+      ),
+    ),
+  );
+  React.act(() => {
+    apis.a.noteIncoming({ fromMe: false, listed: true });
+    apis.a.noteIncoming({ fromMe: false, listed: true });
+  });
+  assert.equal(apis.a.unread, 2);
+  assert.equal(apis.b.unread, 0, "the other sheet saw nothing");
+  React.act(() => pairRoot.unmount());
+});
+
 after(async () => {
   React.act(() => root.unmount());
   await win.happyDOM.close();

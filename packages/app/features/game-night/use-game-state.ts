@@ -8,18 +8,20 @@
  * so deadlines advance even when nobody else acts.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { fetchState, ping } from "./rooms-api";
 import type { GameNightState } from "./rooms-api";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { supabase } from "@dvnt/app/lib/supabase/client";
+import {
+  createGameStateStore,
+  type GameNightStatus,
+  type GameStateStore,
+} from "./game-state-store";
 
-export type GameNightStatus =
-  | "idle"
-  | "loading"
-  | "ready"
-  | "error"
-  | "not_found";
+export type { GameNightStatus } from "./game-state-store";
 
 export interface UseGameNightStateResult {
   state: GameNightState | null;
@@ -33,9 +35,13 @@ const ROOM_NOT_FOUND_MESSAGE = "That room doesn't exist or already ended.";
 export function useGameNightState(
   code: string | undefined,
 ): UseGameNightStateResult {
-  const [state, setState] = useState<GameNightState | null>(null);
-  const [status, setStatus] = useState<GameNightStatus>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const storeRef = useRef<StoreApi<GameStateStore> | null>(null);
+  if (storeRef.current === null) storeRef.current = createGameStateStore();
+  const store = storeRef.current;
+  const state = useStore(store, (s) => s.state);
+  const status = useStore(store, (s) => s.status);
+  const error = useStore(store, (s) => s.error);
+  const { setState, setStatus, setError } = store.getState();
 
   const codeRef = useRef(code);
   const stateRef = useRef<GameNightState | null>(null);
@@ -80,7 +86,7 @@ export function useGameNightState(
         setError(msg);
       }
     }
-  }, [code]);
+  }, [code, setState, setStatus, setError]);
 
   // Initial fetch + online/offline handling.
   useEffect(() => {
@@ -107,7 +113,7 @@ export function useGameNightState(
         window.removeEventListener("online", handleOnline);
       }
     };
-  }, [code, refresh]);
+  }, [code, refresh, setState, setStatus, setError]);
 
   // Realtime: refresh on changes to the tables the state projection reads.
   // Messages are deliberately excluded — RoomChat owns its own insert channel
