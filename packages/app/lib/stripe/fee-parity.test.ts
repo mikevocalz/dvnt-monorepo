@@ -11,8 +11,13 @@ import * as server from "../../../../apps/mobile/supabase/functions/_shared/fee-
 import { FEE_PERCENT_BPS, FEE_PER_TICKET_CENTS, FEE_POLICY_VERSION, computeFees, feeRateLabel } from "./fee-calculator.ts";
 import { ORGANIZER_FEE_AGREEMENT, ORGANIZER_TICKET_FEES_HINT } from "../payments/organizer-payout-copy.ts";
 
-test("client and server calculators charge identical fees", () => {
+test("client and server calculators share one rate", () => {
   assert.equal(FEE_POLICY_VERSION, server.FEE_POLICY_VERSION);
+  assert.equal(FEE_PERCENT_BPS, server.FEE_PERCENT_BPS);
+  assert.equal(FEE_PER_TICKET_CENTS, server.FEE_PER_TICKET_CENTS);
+});
+
+test("client and server calculators charge identical fees", () => {
   for (const qty of [1, 2, 7]) {
     // The server refuses prices under its minimum, so start there (and at free).
     for (const subtotal of [0, ...Array.from({ length: 1600 }, (_, i) => qty * server.MIN_TIER_PRICE_CENTS + i * 37)]) {
@@ -29,7 +34,7 @@ test("client and server calculators charge identical fees", () => {
 test("the quoted rate is what the server takes from the organizer", () => {
   // One $100 ticket: the label's percent of 10000 plus the label's per-ticket cents.
   const s = server.computeFees(10000, 1);
-  assert.equal(s.organizer_fee, (10000 * FEE_PERCENT_BPS) / 10000 + FEE_PER_TICKET_CENTS);
+  assert.equal(s.organizer_fee, (10000 * server.FEE_PERCENT_BPS) / 10000 + server.FEE_PER_TICKET_CENTS);
   assert.equal(s.buyer_fee, s.organizer_fee);
   assert.equal(feeRateLabel(), "2.5% + $1.00 per ticket");
 });
