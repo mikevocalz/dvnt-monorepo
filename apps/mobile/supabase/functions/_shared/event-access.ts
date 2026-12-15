@@ -11,6 +11,7 @@ export interface EventAccessRow {
   publish_at?: string | null;
   location_type?: string | null;
   lynk_room_id?: string | null;
+  effective_deadline?: string | null;
 }
 
 /**
@@ -99,11 +100,30 @@ export async function canAccessEvent(
  *  _shared/sales-cutoff.ts. */
 const ASSUMED_EVENT_LENGTH_MS = 6 * 60 * 60 * 1000;
 
+/** Link identity must agree with the deadline snapshot. This never exposes ticket inventory. */
+export async function loadEventRoomDeadlines(db: any, events: EventAccessRow[]): Promise<void> {
+  const linked = events.filter(isSneakyLynkEvent);
+  for (let offset = 0; offset < linked.length; offset += 100) {
+    const batch = linked.slice(offset, offset + 100);
+    const { data, error } = await db.rpc("event_lynk_deadlines", { p_event_ids: batch.map((event) => event.id) });
+    if (error || !Array.isArray(data)) throw new Error("Could not verify the event room deadline");
+    const rows = new Map(data.map((row: { event_id: number; room_uuid: string; deadline: string | null }) => [row.event_id, row] as const));
+    for (const event of batch) {
+      const row = rows.get(event.id);
+      if (!row || row.room_uuid !== event.lynk_room_id || (row.deadline !== null && !Number.isFinite(Date.parse(row.deadline)))) {
+        throw new Error("Invalid event room deadline");
+      }
+      event.effective_deadline = row.deadline;
+    }
+  }
+}
+
 /** Shared list/token deadline. Preserve the existing plan allowance and event rules. */
 export function eventRoomDeadline(
-  event: Pick<EventAccessRow, "start_date" | "end_date">,
+  event: Pick<EventAccessRow, "start_date" | "end_date" | "effective_deadline">,
   room: { created_at?: string | null; ends_at?: string | null },
 ): number | null {
+  if (event.effective_deadline !== undefined) return event.effective_deadline === null ? null : Date.parse(event.effective_deadline);
   const start = Date.parse(event.start_date ?? "");
   if (!Number.isFinite(start)) return null;
   const end = Date.parse(event.end_date ?? "");
@@ -200,6 +220,7 @@ export async function resolveEventRoomAccess(db: any, room: any, userId: string)
     if (lifecycleError) throw new Error("Could not verify the event room state");
     state = lifecycle?.state;
   }
+  if (event) await loadEventRoomDeadlines(db, [event]);
   const decision = decideEventRoomAccess(event, access, room, Date.now(), state === "live", state);
   // video_join_room needs the row to start the room when a host joins.
   return decision.ok && event ? { ...decision, event: { ...event, lynk_room_id: room.uuid } } : decision;

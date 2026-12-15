@@ -25,7 +25,7 @@
  */
 
 import { closeLynkRtcRoom, LYNK_RTC_TRANSPORT, revokeLynkRtcPeer } from "../_shared/lynk-rtc-media.ts";
-import { decideEventRoomAccess } from "../_shared/event-access.ts";
+import { decideEventRoomAccess, loadEventRoomDeadlines } from "../_shared/event-access.ts";
 import { applyPaidEventLynkLimits } from "../_shared/event-lynk-entitlement.ts";
 import { resumeEventLynkLiveNotice, unfinishedEventLynkLiveNotices } from "../_shared/event-lynk-live-notice.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
@@ -244,6 +244,12 @@ Deno.serve(async (req: Request) => {
       }
       // The same shifted plan window guards wait, start, join and token refresh.
       // Treat the host as admitted here: this sweep only closes, never starts.
+      try {
+        await loadEventRoomDeadlines(s, [e]);
+      } catch (error) {
+        fail(e.id, "event room deadline", error);
+        continue;
+      }
       const decision = decideEventRoomAccess(
         { ...e, host_id: "" }, { organizer: true, ticket: false, invited: false },
         room, Date.now(), true,
