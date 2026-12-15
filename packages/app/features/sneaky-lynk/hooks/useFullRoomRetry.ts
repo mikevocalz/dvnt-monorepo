@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createFullRoomRetryStore, type FullRoomRetryState } from "../stores/full-room-retry-store";
 
 export type FullRoomRetryResult = "joined" | "full" | "stopped";
 export interface FullRoomRetryAttempt {
@@ -40,10 +43,14 @@ export function useFullRoomRetry(options: Options) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runRef = useRef<() => Promise<FullRoomRetryResult>>(async () => "stopped");
-  const [enabled, setEnabled] = useState(false);
-  const [retrying, setRetrying] = useState(false);
-  const [secondsUntilRetry, setSecondsUntilRetry] = useState(0);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const storeRef = useRef<StoreApi<FullRoomRetryState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createFullRoomRetryStore();
+  const store = storeRef.current;
+  const enabled = useStore(store, (s) => s.enabled);
+  const retrying = useStore(store, (s) => s.retrying);
+  const secondsUntilRetry = useStore(store, (s) => s.secondsUntilRetry);
+  const cooldownSeconds = useStore(store, (s) => s.cooldownSeconds);
+  const { setEnabled, setRetrying, setSecondsUntilRetry, setCooldownSeconds } = store.getState();
 
   const showCooldown = useCallback(() => {
     if (cooldownTimer.current !== null) clearTimeout(cooldownTimer.current);
@@ -54,7 +61,7 @@ export function useFullRoomRetry(options: Options) {
       cooldownTimer.current = remaining > 0 ? setTimeout(tick, Math.min(1_000, remaining)) : null;
     };
     tick();
-  }, []);
+  }, [setCooldownSeconds]);
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -71,7 +78,7 @@ export function useFullRoomRetry(options: Options) {
       setEnabled(false);
       setSecondsUntilRetry(0);
     }
-  }, [clearTimer]);
+  }, [clearTimer, setEnabled, setSecondsUntilRetry]);
 
   const schedule = useCallback((delay: number) => {
     clearTimer();
@@ -91,7 +98,7 @@ export function useFullRoomRetry(options: Options) {
       }
     };
     tick();
-  }, [clearTimer, stop]);
+  }, [clearTimer, stop, setSecondsUntilRetry]);
 
   const retryNow = useCallback((): Promise<FullRoomRetryResult> => {
     if (inFlight.current) return inFlight.current;
@@ -134,7 +141,7 @@ export function useFullRoomRetry(options: Options) {
     });
     inFlight.current = pending;
     return pending;
-  }, [clearTimer, schedule, showCooldown]);
+  }, [clearTimer, schedule, showCooldown, setEnabled, setRetrying, setSecondsUntilRetry]);
   runRef.current = retryNow;
 
   const start = useCallback(() => {
@@ -144,7 +151,7 @@ export function useFullRoomRetry(options: Options) {
     enabledRef.current = true;
     setEnabled(true);
     schedule(Math.max(MIN_DELAY_MS, cooldownUntil.current - Date.now()));
-  }, [schedule]);
+  }, [schedule, setEnabled]);
 
   useEffect(() => {
     mounted.current = true;

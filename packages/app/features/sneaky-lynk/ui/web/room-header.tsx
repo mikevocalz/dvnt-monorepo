@@ -1,6 +1,9 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createRoomHeaderStore, type RoomHeaderState } from "../../stores/room-header-store";
 import { ArrowLeft, Flag, Hand, MoreHorizontal, Settings2, Share2, Users, Volume2, VolumeX } from "lucide-react";
 
 import type { ConnectionFeedback } from "./room-status";
@@ -41,14 +44,18 @@ const buttonStyle = "flex h-11 w-11 shrink-0 items-center justify-center rounded
 export function RoomHeader(props: RoomHeaderProps) {
   const { title, connection, isHost, participantCount, raisedHandCount, timer, event } = props;
   const queueLabel = raisedHandCount ? `Review ${raisedHandCount} raised ${raisedHandCount === 1 ? "hand" : "hands"}` : "Review raised hands";
-  const [open, setOpen] = useState(false);
+  const headerStoreRef = useRef<StoreApi<RoomHeaderState> | null>(null);
+  if (headerStoreRef.current === null) headerStoreRef.current = createRoomHeaderStore();
+  const headerStore = headerStoreRef.current;
+  const open = useStore(headerStore, (s) => s.open);
+  const placement = useStore(headerStore, (s) => s.placement);
+  const { setOpen, toggle, setPlacement } = headerStore.getState();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const statusId = useId();
   const failure = connection.tone === "failed";
-  const [placement, setPlacement] = useState({ top: 0, left: 0, maxHeight: 240 });
   const expanded = (panel: NonNullable<RoomHeaderProps["expandedPanel"]>) =>
     props.expandedPanel === undefined ? undefined : props.expandedPanel === panel;
 
@@ -104,7 +111,7 @@ export function RoomHeader(props: RoomHeaderProps) {
       scrollTarget?.removeEventListener("scroll", onScroll);
       wide.removeEventListener("change", onWide);
     };
-  }, [open, raisedHandCount, isHost]);
+  }, [open, raisedHandCount, isHost, setOpen, setPlacement]);
 
   const select = (action: () => void) => {
     setOpen(false);
@@ -158,7 +165,7 @@ export function RoomHeader(props: RoomHeaderProps) {
             if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
           }}>
             <button ref={buttonRef} type="button" aria-label="Room actions" title="Room actions"
-              aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(value => !value)} className={`${buttonStyle} relative`}>
+              aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle} className={`${buttonStyle} relative`}>
               <MoreHorizontal size={20} />
             </button>
             {open ? <div ref={menuRef} id={menuId} role="group" aria-label="Room actions" style={placement}

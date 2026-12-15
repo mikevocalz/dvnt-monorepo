@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import type { SneakyUser } from "../types";
 import { postRoomComment, subscribeToRoomComments, type Mention, type RoomComment } from "../api/comments";
-import { mergeCommentSnapshot, reconcilePostedComment } from "../api/comment-sync";
+import { createRoomChatStore, type RoomChatState } from "../stores/room-chat-store";
 
 /** Room chat starts only after admission; each identity owns its own timeline. */
 export function useRoomChat({ roomId, currentUser, enabled = true }: {
@@ -10,8 +12,11 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
   enabled?: boolean;
 }) {
   const key = enabled && roomId && currentUser.id ? JSON.stringify([roomId, currentUser.id]) : "";
-  const [state, setState] = useState<{ key: string; comments: RoomComment[]; loading: boolean; error: string | null }>({ key: "", comments: [], loading: false, error: null });
-  const [sendFailure, setSendFailure] = useState(false);
+  const storeRef = useRef<StoreApi<RoomChatState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createRoomChatStore();
+  const store = storeRef.current;
+  const state = useStore(store, (s) => s.timeline);
+  const sendFailure = useStore(store, (s) => s.sendFailure);
   const generation = useRef(0);
   const owner = useRef(key);
   owner.current = key;
@@ -21,21 +26,21 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
 
   useEffect(() => {
     const epoch = ++generation.current;
-    setSendFailure(false);
-    setState({ key, comments: [], loading: !!key, error: null });
+    const { open, sync, syncFailed } = store.getState();
+    open(key);
     if (!key) return;
     const unsubscribe = subscribeToRoomComments(roomId, () => {}, {
       onSync: (snapshot) => {
         if (generation.current !== epoch || owner.current !== key) return;
-        setState((prev) => ({ key, comments: mergeCommentSnapshot(prev.key === key ? prev.comments : [], snapshot), loading: false, error: null }));
+        sync(key, snapshot);
       },
       onError: () => {
         if (generation.current !== epoch || owner.current !== key) return;
-        setState((prev) => ({ ...prev, loading: false, error: "Chat couldn't reconnect. We'll keep trying." }));
+        syncFailed("Chat couldn't reconnect. We'll keep trying.");
       },
     });
     return () => { ++generation.current; unsubscribe(); };
-  }, [key, roomId]);
+  }, [key, roomId, store]);
 
   const send = useCallback(async (body: string, reply?: { parentId?: number | null; rootId?: number | null; depth?: number; mentions?: Mention[] }): Promise<boolean> => {
     const trimmed = body.trim();
@@ -49,19 +54,15 @@ export function useRoomChat({ roomId, currentUser, enabled = true }: {
       mentions: reply?.mentions ?? [], createdAt: new Date().toISOString(),
       author: { ...author, avatar: author.isAnonymous ? "" : author.avatar }, isOptimistic: true,
     };
-    setSendFailure(false);
-    setState((prev) => ({ ...prev, key, comments: [...(prev.key === key ? prev.comments : []), pending], loading: false }));
+    store.getState().addPending(key, pending);
     let saved: RoomComment | null = null;
     try {
       saved = await postRoomComment({ roomId, authorId: author.id, body: trimmed, ...reply, author: pending.author });
     } catch { /* Preserve the draft and show a retryable failure below. */ }
     if (generation.current !== epoch || owner.current !== key) return false;
-    setSendFailure(!saved);
-    setState((prev) => ({ ...prev,
-      comments: saved ? reconcilePostedComment(prev.comments, optimisticId, saved) : prev.comments.filter((c) => c.id !== optimisticId),
-    }));
+    store.getState().settlePending(optimisticId, saved);
     return !!saved;
-  }, [key, roomId]);
+  }, [key, roomId, store]);
 
   const visible = state.key === key;
   return { comments: visible ? state.comments : [], loading: !!key && (!visible || state.loading), error: visible ? (sendFailure ? "Message wasn't sent. Please try again." : state.error) : null, send };

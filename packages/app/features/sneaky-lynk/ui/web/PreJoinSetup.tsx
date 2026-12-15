@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createPrejoinPreviewStore, type PrejoinPreviewState } from "../../stores/prejoin-preview-store";
 import { EyeOff, Mic, MicOff, Radio, Video, VideoOff } from "lucide-react";
 import { useCameraPreview } from "../../hooks/useCameraPreview.web";
 import { DeviceSelectors } from "./DeviceSelectors";
@@ -32,7 +35,10 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
   const preview = useCameraPreview(roomHasVideo && cameraOn, cameraDeviceId);
   const stream = roomHasVideo && cameraOn && preview.state === "ready" ? preview.stream : null;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [playback, setPlayback] = useState<{ stream: MediaStream; state: "playing" | "blocked" } | null>(null);
+  const previewStoreRef = useRef<StoreApi<PrejoinPreviewState> | null>(null);
+  if (previewStoreRef.current === null) previewStoreRef.current = createPrejoinPreviewStore();
+  const playback = useStore(previewStoreRef.current, (s) => s.playback);
+  const { setPlayback, clearPlaybackFor } = previewStoreRef.current.getState();
   const cameraReady = !!stream && playback?.stream === stream && playback.state === "playing";
   const playbackBlocked = !!stream && playback?.stream === stream && playback.state === "blocked";
   const cameraAccent = cameraReady || (roomHasVideo && cameraOn && !playbackBlocked && preview.state !== "error");
@@ -48,12 +54,12 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
         setPlayback({ stream: current, state: "blocked" });
       }
     });
-  }, []);
+  }, [setPlayback]);
 
   useEffect(() => {
     const element = videoRef.current;
     if (!element || !stream) return;
-    setPlayback(previous => previous?.stream === stream ? null : previous);
+    clearPlaybackFor(stream);
     element.muted = true;
     element.playsInline = true;
     element.srcObject = stream;
@@ -67,7 +73,7 @@ export function PreJoinSetup({ roomTitle, roomHasVideo, identity, recovering = f
       clearTimeout(startup);
       if (element.srcObject === stream) element.srcObject = null;
     };
-  }, [playPreview, stream]);
+  }, [playPreview, stream, setPlayback, clearPlaybackFor]);
 
   const join = () => {
     // Freeze the preview the person actually saw. Pending, blocked or ended

@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createSpeechHoldStore, type SpeechHoldState } from "../../stores/speech-hold-store";
+import { createMeasuredSizeStore, type MeasuredSizeState, type Size } from "../../stores/measured-size-store";
+import { createDisclosureStore, type DisclosureState } from "../../stores/disclosure-store";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Pin, PinOff, Users } from "lucide-react";
 import { PIN_LIMIT, VIEW_LABELS, type LayoutOutput, type SimulcastLayer, type TileRadius, type TileRole, type ViewName } from "../room-layout";
 import { buildStageModel, layerRequests, pageText, videoIds, type StageModel } from "../room-stage-model";
@@ -32,21 +37,23 @@ function useSpeechHold(tiles: readonly Tile[], selfKey: string) {
   const presentKey = tiles.map((tile) => tile.key).join("\n");
   const fallback = tiles.find((tile) => tile.isHost && tile.key !== selfKey)?.key ?? null;
   const speech = useRef<SpeechState>(EMPTY_SPEECH);
-  const [held, setHeld] = useState<{ main: string | null; chip: string | null; recent: string[] }>(
-    { main: null, chip: null, recent: [] });
+  const holdStoreRef = useRef<StoreApi<SpeechHoldState> | null>(null);
+  if (holdStoreRef.current === null) holdStoreRef.current = createSpeechHoldStore();
+  const holdStore = holdStoreRef.current;
+  const held = useStore(holdStore, (s) => s.held);
 
   const evaluate = useCallback((ids: string[]) => {
     const now = Date.now();
     speech.current = recordSpeech(speech.current, ids, now);
     const present = presentKey ? presentKey.split("\n") : [];
-    setHeld((previous) => {
+    holdStore.getState().hold((previous) => {
       const main = nextMainSpeaker(previous.main, speech.current, now, { present, fallback, selfId: selfKey });
       const chip = nextChipSpeaker(previous.chip, speech.current, now, { present, selfId: selfKey });
       const recent = recentSpeakerIds(speech.current);
       return main === previous.main && chip === previous.chip && recent.join("\n") === previous.recent.join("\n")
         ? previous : { main, chip, recent };
     });
-  }, [presentKey, fallback, selfKey]);
+  }, [presentKey, fallback, selfKey, holdStore]);
 
   useEffect(() => {
     const ids = speaking ? speaking.split("\n") : [];
@@ -109,7 +116,10 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
   /** The Speaker filmstrip's last tile opens People. */
   onSeeEveryone?: () => void;
 }) {
-  const [measured, setMeasured] = useState({ width: 0, height: 0 });
+  const sizeStoreRef = useRef<StoreApi<MeasuredSizeState<Size>> | null>(null);
+  if (sizeStoreRef.current === null) sizeStoreRef.current = createMeasuredSizeStore<Size>({ width: 0, height: 0 });
+  const sizeStore = sizeStoreRef.current;
+  const measured = useStore(sizeStore, (s) => s.size);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const helpId = useId();
@@ -135,14 +145,14 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
       const box = root.getBoundingClientRect();
       const width = Math.round(box.width);
       const height = Math.round(box.height);
-      setMeasured((last) => last.width === width && last.height === height ? last : { width, height });
+      sizeStore.getState().measure(width, height);
     };
     measure();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     observer?.observe(root);
     window.addEventListener("resize", measure);
     return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
-  }, []);
+  }, [sizeStore]);
 
   const people = useMemo(() => tilesToPeople(tiles), [tiles]);
   const model = useMemo(() => buildStageModel({
@@ -402,7 +412,10 @@ export function RoomStage({ tiles, selfUserId, videoPanelKey, onVideoPanelChange
 
 /** "View: Grid" button and its menu of the three views. */
 function ViewMenu({ view, onChoose }: { view: ViewName; onChoose: (view: ViewName) => void }) {
-  const [open, setOpen] = useState(false);
+  const menuStoreRef = useRef<StoreApi<DisclosureState> | null>(null);
+  if (menuStoreRef.current === null) menuStoreRef.current = createDisclosureStore();
+  const open = useStore(menuStoreRef.current, (s) => s.open);
+  const { setOpen, toggle } = menuStoreRef.current.getState();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -417,7 +430,7 @@ function ViewMenu({ view, onChoose }: { view: ViewName; onChoose: (view: ViewNam
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
+  }, [open, setOpen]);
 
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -439,7 +452,7 @@ function ViewMenu({ view, onChoose }: { view: ViewName; onChoose: (view: ViewNam
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         className="flex h-11 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white/85 hover:bg-white/8 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#379ED8]"
       >
         {label}

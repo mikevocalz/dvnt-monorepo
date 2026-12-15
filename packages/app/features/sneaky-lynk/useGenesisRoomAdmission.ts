@@ -1,24 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import { AppState } from "react-native";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { videoApi } from "@dvnt/app/features/video/api";
-import type { JoinRoomResponse } from "@dvnt/app/features/video/types";
 import { useRoomLifecycle } from "@dvnt/app/features/video/useRoomLifecycle";
 import { sneakyLynkApi } from "./api/supabase";
 import { useRoomHeartbeat } from "./hooks/useRoomHeartbeat";
 import { useEventLynkWaitingRoom } from "./hooks/useEventLynkWaitingRoom";
 import { leaveRoomSafely } from "./session/leave-room";
 import { classifySneakyLynkError } from "./errors";
-
-type Phase = "joining" | "admitted" | "waiting" | "error" | "ended" | "suspended";
-interface Admission {
-  scope: string;
-  /** Forces new capture opt-in even if pause/resume renders were batched. */
-  generation?: number;
-  phase: Phase;
-  data: JoinRoomResponse | null;
-  message: string | null;
-}
+import { createGenesisRoomAdmissionStore, type GenesisRoomAdmissionState } from "./stores/genesis-room-admission-store";
 
 const accountOwner = () => {
   const user = useAuthStore.getState().user;
@@ -35,7 +27,17 @@ const isForeground = () =>
  */
 export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
   const owner = useAuthStore((s) => s.user?.authId || s.user?.id || "");
-  const [accountEpoch, setAccountEpoch] = useState(0);
+  const storeRef = useRef<StoreApi<GenesisRoomAdmissionState> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createGenesisRoomAdmissionStore({ scope: JSON.stringify([roomId, owner, 0]), foreground: isForeground() });
+  }
+  const store = storeRef.current;
+  const accountEpoch = useStore(store, (s) => s.accountEpoch);
+  const leaving = useStore(store, (s) => s.leaving);
+  const foreground = useStore(store, (s) => s.foreground);
+  const connectionStatus = useStore(store, (s) => s.connectionStatus);
+  const state = useStore(store, (s) => s.admission);
+  const { bumpAccountEpoch, setLeaving, setForeground, setConnectionStatus, setAdmission, updateAdmission } = store.getState();
   const scope = JSON.stringify([roomId, owner, accountEpoch]);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -43,10 +45,6 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
   const terminalRef = useRef(false);
   const request = useRef(0);
   const leavingRef = useRef(false);
-  const [leaving, setLeaving] = useState(false);
-  const [foreground, setForeground] = useState(isForeground);
-  const [connectionStatus, setConnectionStatus] = useState("connecting");
-  const [state, setState] = useState<Admission>({ scope, phase: "joining", data: null, message: null });
   const suspendedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -59,8 +57,8 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
     suspendedRef.current = false;
     leavingRef.current = false;
     setLeaving(false);
-    setState({ scope, phase: "ended", data: null, message });
-  }, [scope]);
+    setAdmission({ scope, phase: "ended", data: null, message });
+  }, [scope, setLeaving, setAdmission]);
 
   const join = useCallback(async () => {
     if (!roomId || !owner || !lifetime.current.active || terminalRef.current || !isForeground() ||
@@ -69,26 +67,26 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
     const attempt = ++request.current;
     const current = () => lifetime.current.active && lifetime.current.epoch === epoch &&
       scopeRef.current === scope && request.current === attempt && accountOwner() === owner;
-    setState({ scope, phase: "joining", data: null, message: null });
+    setAdmission({ scope, phase: "joining", data: null, message: null });
     try {
       const result = await videoApi.joinRoom(roomId);
       if (!current()) return;
       if (!result.ok || !result.data) {
         const error = classifySneakyLynkError(result.error?.code, result.error?.message, result.error?.detail);
-        setState({ scope, phase: error.reason === "waiting_for_host" ? "waiting" : "error", data: null,
+        setAdmission({ scope, phase: error.reason === "waiting_for_host" ? "waiting" : "error", data: null,
           message: error.reason === "room_full" ? "This room is full. Try again when a seat opens up." : `${error.title}. ${error.body}` });
         return;
       }
       // Better Auth owns the user identity; never accept another account's reply.
       if (result.data.user.id !== owner) {
-        setState({ scope, phase: "error", data: null, message: "Your account changed. Please rejoin." });
+        setAdmission({ scope, phase: "error", data: null, message: "Your account changed. Please rejoin." });
         return;
       }
-      setState({ scope, generation: attempt, phase: "admitted", data: result.data, message: null });
+      setAdmission({ scope, generation: attempt, phase: "admitted", data: result.data, message: null });
     } catch {
-      if (current()) setState({ scope, phase: "error", data: null, message: "Couldn't join this Lynk. Please try again." });
+      if (current()) setAdmission({ scope, phase: "error", data: null, message: "Couldn't join this Lynk. Please try again." });
     }
-  }, [roomId, owner, scope]);
+  }, [roomId, owner, scope, setAdmission]);
 
   useEffect(() => {
     lifetime.current = { active: true, epoch: lifetime.current.epoch + 1 };
@@ -96,14 +94,14 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
     suspendedRef.current = !isForeground();
     leavingRef.current = false;
     setLeaving(false);
-    if (!owner) setState({ scope, phase: "error", data: null, message: "Sign in to join this Lynk." });
+    if (!owner) setAdmission({ scope, phase: "error", data: null, message: "Sign in to join this Lynk." });
     else if (isForeground()) void join();
-    else setState({ scope, phase: "suspended", data: null, message: "Return to the app to rejoin." });
+    else setAdmission({ scope, phase: "suspended", data: null, message: "Return to the app to rejoin." });
     // Invalidate even A → B → A changes batched before the next React render.
     const unsubscribe = useAuthStore.subscribe(() => {
       if (accountOwner() !== owner) {
         ++request.current;
-        setAccountEpoch((value) => value + 1);
+        bumpAccountEpoch();
       }
     });
     return () => {
@@ -115,7 +113,7 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
       // could revoke a newer admission (or end its room). Only explicit Leave
       // mutates membership; abandoned seats use the existing server cleanup.
     };
-  }, [join, owner, roomId, scope]);
+  }, [join, owner, roomId, scope, setLeaving, setAdmission, bumpAccountEpoch]);
 
   useEffect(() => {
     const onChange = () => {
@@ -125,7 +123,7 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
         if (terminalRef.current || stateRef.current.phase === "ended" || stateRef.current.phase === "error") return;
         suspendedRef.current = true;
         ++request.current;
-        setState((previous) => previous.scope === scope && previous.phase !== "ended" && previous.phase !== "error"
+        updateAdmission((previous) => previous.scope === scope && previous.phase !== "ended" && previous.phase !== "error"
           ? { ...previous, phase: "suspended" } : previous);
       } else {
         // Rejoin, rather than resuming stale authority after a missed room end.
@@ -142,7 +140,7 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
       subscription.remove();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onChange);
     };
-  }, [join, scope]);
+  }, [join, scope, setForeground, updateAdmission]);
 
   const current = state.scope === scope;
   const admitted = current && state.phase === "admitted" && foreground && !!owner;
@@ -156,7 +154,7 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
   useEventLynkWaitingRoom({
     roomId, enabled: current && state.phase === "waiting" && foreground,
     onAdmitted: () => { void join(); },
-    onRefused: (message) => setState({ scope, phase: "error", data: null, message }),
+    onRefused: (message) => setAdmission({ scope, phase: "error", data: null, message }),
   });
 
   useEffect(() => {
@@ -175,12 +173,12 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
         if (!valid()) return;
         const me = members.find((member) => member.userId === data.user.id);
         if (!me) { finish("You no longer have access to this Lynk."); return; }
-        setState((previous) => previous.scope === scope && previous.data && previous.data.peer.role !== me.role
+        updateAdmission((previous) => previous.scope === scope && previous.data && previous.data.peer.role !== me.role
           ? { ...previous, data: { ...previous.data, peer: { ...previous.data.peer, role: me.role } } } : previous);
       },
     });
     return () => { active = false; stopEvents(); stopMembers(); };
-  }, [admitted, data?.user.id, roomId, scope, owner, finish, notifyEnded]);
+  }, [admitted, data?.user.id, roomId, scope, owner, finish, notifyEnded, updateAdmission]);
 
   const leave = useCallback(async () => {
     if (!lifetime.current.active || leavingRef.current || scopeRef.current !== scope || accountOwner() !== owner) return false;
@@ -195,15 +193,15 @@ export function useGenesisRoomAdmission(roomId: string, onExit: () => void) {
       endRoom: () => videoApi.endRoom(roomId),
       leaveRoom: () => sneakyLynkApi.leaveRoom(roomId),
       exit: () => { finish(); exitRef.current(); },
-      onFailure: (message) => setState((previous) => ({ ...previous, message })),
+      onFailure: (message) => updateAdmission((previous) => ({ ...previous, message })),
     });
     if (isCurrent()) { leavingRef.current = false; setLeaving(false); }
     return result;
-  }, [admitted, data, roomId, owner, scope, finish]);
+  }, [admitted, data, roomId, owner, scope, finish, setLeaving, updateAdmission]);
 
   const onTransportState = useCallback((transport: string) => {
     setConnectionStatus(transport === "live" ? "connected" : transport);
-  }, []);
+  }, [setConnectionStatus]);
 
   return {
     mediaKey: JSON.stringify([scope, state.generation]),

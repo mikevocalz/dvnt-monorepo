@@ -34,7 +34,7 @@ const resolve = (name) => require.resolve(name, { paths });
         name: "native-view-adapters",
         setup(build) {
           build.onResolve(
-            { filter: /^(react|react\/jsx-runtime)$/ },
+            { filter: /^(react|react\/jsx-runtime|zustand|zustand\/vanilla)$/ },
             ({ path: name }) => ({ path: resolve(name), external: true }),
           );
           build.onResolve(
