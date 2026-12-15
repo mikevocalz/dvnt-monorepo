@@ -57,18 +57,26 @@ function isTransient(error: any): boolean {
   return TRANSIENT_MESSAGES.some((t) => msg.includes(t.toLowerCase()));
 }
 
+/** A Supabase response; `count` is set when the query asked for one. */
+interface QueryResult<T> {
+  data: T;
+  error: any;
+  count?: number | null;
+}
+
 /**
  * Execute a Supabase query with automatic retry on transient failures.
  *
- * Returns the same `{ data, error }` shape as Supabase client calls.
+ * Returns the query's own response, `count` included, or `{ data: null,
+ * error }` when every attempt threw.
  */
 export async function withRetry<T>(
-  fn: () => PromiseLike<{ data: T; error: any }>,
+  fn: () => PromiseLike<QueryResult<T>>,
   opts: RetryOptions = {},
-): Promise<{ data: T; error: any }> {
+): Promise<QueryResult<T>> {
   const { maxAttempts = 3, baseDelayMs = 200, label = "db" } = opts;
 
-  let lastResult: { data: T; error: any } = { data: null as T, error: null };
+  let lastResult: QueryResult<T> = { data: null as T, error: null };
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {

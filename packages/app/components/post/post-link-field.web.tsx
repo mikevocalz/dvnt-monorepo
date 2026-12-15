@@ -1,12 +1,16 @@
 import { useId } from "react";
 import { MAX_POST_LINK_LENGTH, parsePostLink } from "@dvnt/app/lib/posts/post-link";
 
+/** The id of the error message a field with this input id renders. */
+export const postLinkErrorId = (inputId: string) => `${inputId}-error`;
+
 export function PostLinkField({
   value,
   onChange,
   checked,
   onCheck,
   disabled,
+  id: inputId,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -14,9 +18,12 @@ export function PostLinkField({
   checked: boolean;
   onCheck: () => void;
   disabled?: boolean;
+  /** Lets the composer focus the field and point Share at its error. */
+  id?: string;
 }) {
-  const id = useId();
-  const errorId = `${id}-error`;
+  const generatedId = useId();
+  const id = inputId ?? generatedId;
+  const errorId = postLinkErrorId(id);
   const validation = parsePostLink(value);
   const error = checked && !validation.valid ? validation.error : null;
   return (

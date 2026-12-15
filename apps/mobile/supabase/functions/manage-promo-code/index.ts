@@ -118,7 +118,7 @@ Deno.serve(withSentry("manage-promo-code", async (req: Request) => {
       ? "Only the event host or an accepted co-host/editor can create promo codes"
       : "Only the event host or an accepted admin can delete promo codes" }, 403);
 
-    if (creating) {
+    if (creating && createData) {
       const { data: created, error: createError } = await supabase
         .from("promo_codes").insert(createData).select("id, code").single();
       if (createError?.code === "23505") {

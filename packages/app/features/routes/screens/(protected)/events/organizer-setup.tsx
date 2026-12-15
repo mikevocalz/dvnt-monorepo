@@ -11,6 +11,7 @@
 
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
+import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT, ORGANIZER_TICKET_FEES_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -497,12 +498,12 @@ function OrganizerSetupContent() {
             <InfoCard
               icon={<DollarSign size={18} color="#22C55E" />}
               title="Revenue"
-              description="Receive ticket sales minus a 5% + $1/ticket platform fee and Stripe's standard processing rate."
+              description={ORGANIZER_TICKET_FEES_HINT}
             />
             <InfoCard
               icon={<Banknote size={18} color="#3B82F6" />}
               title="Payouts"
-              description="Funds release 5 business days after the event ends, transferred to your linked bank."
+              description={`${ORGANIZER_PAYOUT_GUIDANCE} ${ORGANIZER_PAYOUT_HISTORY_HINT}`}
             />
             <InfoCard
               icon={<Shield size={18} color="#8A40CF" />}

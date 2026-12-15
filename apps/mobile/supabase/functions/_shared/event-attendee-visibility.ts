@@ -14,10 +14,21 @@ export function canShowEventAttendees(event: {
   return event.hide_attendees !== true && (!protectedEvent || event.show_attendees === true);
 }
 
+/** The `events` columns the attendee policy reads. */
+export type AttendeeVisibilityEvent = {
+  id: number;
+  host_id?: string | null;
+  event_type?: unknown;
+  category?: unknown;
+  lynk_room_id?: unknown;
+  show_attendees?: unknown;
+  hide_attendees?: unknown;
+};
+
 /** Service-role bootstrap cannot rely on RLS or a caller-supplied viewer ID. */
 export async function attendeeVisibleEventIds(
   db: any,
-  events: Array<{ id: number; host_id?: string; event_type?: unknown; category?: unknown; lynk_room_id?: unknown; show_attendees?: unknown; hide_attendees?: unknown }>,
+  events: AttendeeVisibilityEvent[],
   verifiedAuthId: string | null,
 ): Promise<number[]> {
   const ordinary = events.filter(event => {
