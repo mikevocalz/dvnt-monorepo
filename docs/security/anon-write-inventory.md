@@ -75,7 +75,10 @@ Commands: a = INSERT, w = UPDATE, d = DELETE, * = ALL.
 - **conversations_rels**: INSERT `true` lets anyone add a user to any
   conversation. Not checked here: whether the messages SELECT policy trusts
   conversations_rels membership. If it does, this is a read path into DMs.
-- **video_room_tokens**, **rate_limit_attempts**, **comments**,
+- **video_room_tokens**: closed by
+  `20261214232641_lynk_room_access_admitted.sql`, which revokes every client
+  grant and drops `vrt_*`. Only service_role edge functions touch it.
+- **rate_limit_attempts**, **comments**,
   **likes**, **bookmarks**, **follows**, **posts_media**,
   **event_comment_tags**: no client writer found. Dropping the anon write
   policies (as this branch does for users) should not break the app; confirm

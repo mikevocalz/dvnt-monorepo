@@ -26,7 +26,7 @@ jobs:
           typescript@5.9.3 esbuild@0.25.12 @electric-sql/pglite@0.3.14
           react@19.2.3 react-dom@19.2.3 zustand@5.0.14 @tanstack/react-query@5.90.16
           happy-dom@20.0.11 jsdom@26.1.0 imagescript@3.20.2 lucide-react@1.30.0 zod@3.25.76
-      - name: Combined authorization, cache retirement and disabled media-delivery regressions
+      - name: Combined authorization (including Sneaky Lynk room access), cache retirement and disabled media-delivery regressions
         run: NODE_PATH="$RUNNER_TEMP/privacy-tests/node_modules" npm run test:privacy-release
       - uses: denoland/setup-deno@v2
         with:

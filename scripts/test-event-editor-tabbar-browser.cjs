@@ -20,7 +20,9 @@ function options(file) {
 const testCreation = process.argv.includes("--lynk-creation");
 const mocks = {
   // Layout-only cache boundary. Publishing is forbidden by the mutation fixture.
-  '@tanstack/react-query': `const client={invalidateQueries:async()=>{}};export const useQueryClient=()=>client;`,
+  '@tanstack/react-query': `const client={invalidateQueries:async()=>{},fetchQuery:async query=>query.queryFn()};export const useQueryClient=()=>client;`,
+  // The server seat cap (lynk_room_seat_cap()) as it stands at launch.
+  '@dvnt/app/lib/api/lynk-seat-cap': `export const lynkRoomSeatCapQuery={queryKey:['lynk-room-seat-cap'],queryFn:async()=>50};export const useLynkRoomSeatCap=()=>50;`,
     // This fixture covers layout; unread data/lifecycle is exercised separately.
     '@dvnt/app/lib/hooks/use-notifications-query': `export const useBadges=()=>({data:{unread:0,total:0}});`,
     '@dvnt/app/lib/hooks/use-messages': `export const useUnreadMessageCount=()=>({data:0,spamCount:0});`,

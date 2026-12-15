@@ -33,7 +33,7 @@ import { ADMISSION_TICKET_STATUSES, isSneakyLynkEvent } from "./event-access.ts"
 import { watchNotificationFields } from "./watch-notification.ts";
 
 /**
- * These rooms seat at most 50, so 49 ticket holders is the real ceiling. The
+ * These rooms seat at most lynk_room_seat_cap(), so ticket holders stay below it. The
  * cap only stops a mis-linked event with a large ticket list from turning one
  * start into an unbounded fan-out.
  */

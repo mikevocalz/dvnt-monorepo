@@ -80,6 +80,7 @@ import {
 import { useCreateEvent } from "@dvnt/app/lib/hooks/use-events";
 import { useVerifiedGate } from "@dvnt/app/lib/hooks/use-verified-gate";
 import { eventsApi } from "@dvnt/app/lib/api/events";
+import { lynkRoomSeatCapQuery } from "@dvnt/app/lib/api/lynk-seat-cap";
 import { eventDraftsApi } from "@dvnt/app/lib/api/event-drafts";
 import { promotersApi } from "@dvnt/app/lib/api/promoters";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
@@ -121,7 +122,9 @@ import {
   resolveEventSchedule,
   sortPromoTemplates,
   defaultTierQuantity,
+  isSneakyLynkEventDraft,
   sneakyLynkEventInventoryError,
+  sneakyLynkEventMaxTickets,
 } from "@dvnt/app/features/events/create/event-form";
 import { EventZonePicker } from "@dvnt/app/features/events/ui/event-zone-field";
 import { EventAttendanceField } from "@dvnt/app/components/event/event-attendance-field.native";
@@ -636,9 +639,20 @@ function CreateEventScreenContent() {
         }
       }
 
-      const inventoryError = sneakyLynkEventInventoryError({
-        isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers,
-      });
+      // A Sneaky Lynk event is checked against the server's seat cap; publishing
+      // waits for it rather than guessing.
+      const inventoryDraft = { isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers };
+      let seatCap: number | null = null;
+      if (isSneakyLynkEventDraft(inventoryDraft)) {
+        try {
+          seatCap = await queryClient.fetchQuery(lynkRoomSeatCapQuery);
+        } catch {
+          showToast("error", "Couldn't check Lynk seats", "Your event has not been published. Please retry.");
+          return;
+        }
+      }
+      const inventoryError = seatCap === null ? null
+        : sneakyLynkEventInventoryError(inventoryDraft, sneakyLynkEventMaxTickets(seatCap));
       if (inventoryError) {
         showToast("error", "Too many tickets for this Lynk", inventoryError);
         return;
@@ -905,7 +919,7 @@ function CreateEventScreenContent() {
             : 0;
           const qty = maxAttendees
             ? parseInt(maxAttendees, 10)
-            : defaultTierQuantity({ isOnline, attachLynkRoom, ticketingEnabled, maxAttendees, ticketTiers });
+            : defaultTierQuantity(inventoryDraft, seatCap) ?? 200;
           const tierName =
             ticketTierName.trim() ||
             (priceCents === 0 ? "Free" : "General Admission");

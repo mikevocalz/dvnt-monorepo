@@ -262,12 +262,27 @@ Deno.serve(async (req) => {
 
     // Auto-end the room if no active participants remain
     let roomEnded = false;
-    const endReason =
+    let endReason =
       newCount === 0
         ? "all_participants_left"
         : !activeHostCountError && (activeHostCount ?? 0) === 0
           ? "no_active_host"
           : null;
+    // A Sneaky Lynk event room is never auto-ended before its scheduled end:
+    // the host can restart it in the same room, ticket holders keep their
+    // seats, and the lifecycle sweep ends it on schedule (or refunds a short
+    // session). An unreadable answer keeps the room open; the sweep is the
+    // backstop.
+    if (endReason && !isCall) {
+      const { data: heldOpen, error: heldError } = await supabase.rpc(
+        "lynk_event_room_held_open",
+        { p_room_id: internalRoomId },
+      );
+      if (heldError || heldOpen === true) {
+        if (heldError) console.error("[video_leave_room] Event schedule check failed:", heldError.message);
+        endReason = null;
+      }
+    }
 
     if (endReason) {
       const end = supabase

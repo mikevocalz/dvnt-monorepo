@@ -116,8 +116,14 @@ export function hasPaidTier(d: EventFormDraft): boolean {
 
 // ── Sneaky Lynk event inventory ───────────────────────────────────────
 
-/** Tickets a Sneaky Lynk event can sell: its room seats 50 including the host. */
-export const SNEAKY_LYNK_EVENT_MAX_TICKETS = 49;
+/**
+ * Tickets a Sneaky Lynk event can sell: one seat each, with one seat of the
+ * room seat cap (lynk_room_seat_cap(), lib/api/lynk-seat-cap.ts) held for the
+ * host. The server applies the same rule and also holds a co-host's seat.
+ */
+export function sneakyLynkEventMaxTickets(seatCap: number): number {
+  return seatCap - 1;
+}
 
 type InventoryDraft = Pick<
   EventFormDraft,
@@ -129,9 +135,13 @@ export function isSneakyLynkEventDraft(d: InventoryDraft): boolean {
   return d.isOnline && d.attachLynkRoom;
 }
 
-/** Quantity for the single default tier when the organizer leaves capacity blank. */
-export function defaultTierQuantity(d: InventoryDraft): number {
-  return isSneakyLynkEventDraft(d) ? SNEAKY_LYNK_EVENT_MAX_TICKETS : 200;
+/**
+ * Quantity for the single default tier when the organizer leaves capacity
+ * blank. A Sneaky Lynk event needs the seat cap; null when it isn't known.
+ */
+export function defaultTierQuantity(d: InventoryDraft, seatCap: number | null | undefined): number | null {
+  if (!isSneakyLynkEventDraft(d)) return 200;
+  return seatCap ? sneakyLynkEventMaxTickets(seatCap) : null;
 }
 
 /**
@@ -141,7 +151,7 @@ export function defaultTierQuantity(d: InventoryDraft): number {
  */
 export function sneakyLynkEventInventoryError(
   d: InventoryDraft,
-  guestLimit = SNEAKY_LYNK_EVENT_MAX_TICKETS,
+  guestLimit: number,
 ): string | null {
   if (!isSneakyLynkEventDraft(d) || !d.ticketingEnabled) return null;
   const limit = `A Sneaky Lynk event seats ${guestLimit + 1} people including you, so it can offer up to ${guestLimit} tickets.`;
@@ -174,10 +184,10 @@ export function hasPaidLynkAdmission(d: EventFormDraft): boolean {
     : d.ticketTiers.some((tier) => (tier.category ?? "admission") === "admission" && tier.priceCents > 0);
 }
 
-/** The room API already applied the host subscription; reserve one seat for the host. */
+/** The room API already applied the host subscription and the seat cap; reserve one seat for the host. */
 export function lynkGuestLimit(maxParticipants?: number): number | null {
   return typeof maxParticipants === "number" && Number.isSafeInteger(maxParticipants) && maxParticipants >= 2
-    ? Math.min(SNEAKY_LYNK_EVENT_MAX_TICKETS, maxParticipants - 1)
+    ? maxParticipants - 1
     : null;
 }
 
@@ -204,9 +214,10 @@ export function becomesSneakyLynkEvent(
  * sneaky_lynk_event_conversion trigger, which refuses the same edits; this
  * says why before the save is sent. Null when the event fits.
  */
-export function sneakyLynkConversionError(inventory: SneakyLynkConversionInventory): string | null {
-  const limit = `A Sneaky Lynk event seats ${SNEAKY_LYNK_EVENT_MAX_TICKETS + 1} people including you, so it can sell up to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} tickets.`;
-  if (inventory.ticketsSold > SNEAKY_LYNK_EVENT_MAX_TICKETS) {
+export function sneakyLynkConversionError(inventory: SneakyLynkConversionInventory, seatCap: number): string | null {
+  const max = sneakyLynkEventMaxTickets(seatCap);
+  const limit = `A Sneaky Lynk event seats ${seatCap} people including you, so it can sell up to ${max} tickets.`;
+  if (inventory.ticketsSold > max) {
     return `${limit} This event has already sold ${inventory.ticketsSold}, so it can't become a Sneaky Lynk event.`;
   }
   const admission = inventory.tiers.filter(
@@ -216,8 +227,8 @@ export function sneakyLynkConversionError(inventory: SneakyLynkConversionInvento
     return `${limit} Set a quantity on every ticket tier before making this a Sneaky Lynk event.`;
   }
   const total = admission.reduce((sum, tier) => sum + tier.quantity!, 0);
-  return total > SNEAKY_LYNK_EVENT_MAX_TICKETS
-    ? `${limit} Your tiers add up to ${total}; lower them to ${SNEAKY_LYNK_EVENT_MAX_TICKETS} or fewer before making this a Sneaky Lynk event.`
+  return total > max
+    ? `${limit} Your tiers add up to ${total}; lower them to ${max} or fewer before making this a Sneaky Lynk event.`
     : null;
 }
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isOpenCohostInvitation, cohostRoomRoute, cohostActivityRoute, cohostInviteErrorMessage } from "./cohost-invite-policy.ts";
-import { classifySneakyLynkError } from "./errors.ts";
+import { classifySneakyLynkError, EVENT_LYNK_REFUSAL_COPY, eventLynkTooEarlyMessage } from "./errors.ts";
 const now = Date.parse("2026-11-07T12:00:00Z");
 test("only open, unexpired co-host invitations are actionable", () => {
   for (const room of [null, {status:"ended"}, {status:"closed"}, {status:"open",ends_at:"2026-11-07T12:00:00Z"}, {status:"open",ends_at:"invalid"}]) assert.equal(isOpenCohostInvitation(room,now),false);
@@ -62,4 +62,46 @@ test('event cohost refusals explain ticket and host-start requirements without g
   assert.match(cohostInviteErrorMessage(new Error("Waiting for the host to start")), /still pending/);
   assert.match(cohostInviteErrorMessage(new Error("An active admission ticket is required for this event")), /active admission ticket/);
   assert.match(cohostInviteErrorMessage(new Error("This event requires an invitation")), /invite your account to the event/);
+});
+
+// ── WS-5 Sneaky Lynk event refusals.
+
+test("a host who starts too early is told when they can start", () => {
+  const early = classifySneakyLynkError("conflict", "Too early", { reason: "too_early", opensAt: "2026-12-05T00:45:00.000Z" });
+  assert.equal(early.reason, "too_early");
+  assert.equal(early.title, "Too early to start");
+  assert.match(early.body, /^You can start this Lynk from .+, 15 minutes before its start time\.$/);
+  assert.equal(early.ctaLabel, null);
+  assert.equal(classifySneakyLynkError("conflict", "", { reason: "too_early" }).body,
+    "You can start this Lynk from 15 minutes before its start time.");
+  assert.equal(eventLynkTooEarlyMessage("not a date"), "You can start this Lynk from 15 minutes before its start time.");
+});
+
+test("seat refusals name the seat that is gone, never the raw reason", () => {
+  const sold = classifySneakyLynkError("conflict", "event_seats_sold", { reason: "event_seats_sold" });
+  assert.deepEqual([sold.reason, sold.title, sold.ctaLabel], ["forbidden", "No seat for a co-host", null]);
+  assert.equal(sold.body, EVENT_LYNK_REFUSAL_COPY.event_seats_sold);
+  const taken = classifySneakyLynkError("forbidden", "", { reason: "cohost_taken" });
+  assert.deepEqual([taken.reason, taken.title], ["forbidden", "The co-host seat is taken"]);
+  assert.equal(taken.body, EVENT_LYNK_REFUSAL_COPY.cohost_taken);
+  for (const m of [sold, taken]) assert.doesNotMatch(`${m.title} ${m.body}`, /event_seats_sold|cohost_taken|\broom\b/);
+});
+
+test("co-host invitation errors map the new seat reasons from a typed reason or the message", () => {
+  const typed = (reason: string) => cohostInviteErrorMessage(Object.assign(new Error("Conflict"), { reason }));
+  assert.equal(typed("event_seats_sold"), EVENT_LYNK_REFUSAL_COPY.event_seats_sold);
+  assert.equal(typed("cohost_taken"), EVENT_LYNK_REFUSAL_COPY.cohost_taken);
+  assert.equal(cohostInviteErrorMessage(Object.assign(new Error("x"), { code: "event_seats_sold" })), EVENT_LYNK_REFUSAL_COPY.event_seats_sold);
+  assert.equal(cohostInviteErrorMessage(new Error("cohost_taken")), EVENT_LYNK_REFUSAL_COPY.cohost_taken);
+  // Unrelated mappings are unchanged.
+  assert.match(cohostInviteErrorMessage(new Error("This Lynk already has a co-host. Your invitation is still pending")), /already has a co-host/);
+  assert.match(cohostInviteErrorMessage(new Error("That Lynk is full")), /still pending/);
+});
+
+test("guest checkout's sign-in refusal reads as an instruction to sign in", () => {
+  const m = classifySneakyLynkError("sign_in_required", "Sign in to buy");
+  assert.deepEqual([m.reason, m.title, m.ctaLabel], ["unauthorized", "Sign in to buy a ticket", "Sign in"]);
+  assert.equal(m.body, EVENT_LYNK_REFUSAL_COPY.sign_in_required);
+  assert.equal(EVENT_LYNK_REFUSAL_COPY.sign_in_required,
+    "Tickets for a Sneaky Lynk event belong to an account. Sign in, then get your ticket.");
 });

@@ -4,12 +4,15 @@ function load(file,dependencies={}){const exports={};vm.runInNewContext(ts.trans
 const policy=load('packages/app/features/sneaky-lynk/cohost-invite-policy.ts');
 function fixture() {
   const state = { rows: [], events: [], error: null, eventError: null, filters: [], dispatches: [], authId: 'auth-a',
-    epoch: '0', reads: 0, eventReads: 0, beforeRead: null, beforeEventRead: null, token: async () => 'fixture-token' };
-  const builder = {
-    select(value) { state.columns = value; return this; },
-    eq(...value) { state.filters.push(value); return this; },
-    setHeader(key, value) { state.header = [key, value]; return this; },
-    order: async () => { state.reads++; if (state.beforeRead) await state.beforeRead(); return { data: state.rows, error: state.error }; },
+    epoch: '0', reads: 0, listCalls: [], eventReads: 0, beforeRead: null, beforeEventRead: null, token: async () => 'fixture-token' };
+  // Pending invites come from the lynk-cohost-invite function ({ action: "list" });
+  // clients have no grant on the table (WS-5). The function scopes the list to
+  // the caller, so the client sends no filter of its own.
+  const list = async () => {
+    state.reads++;
+    if (state.beforeRead) await state.beforeRead();
+    if (state.error) return { data: { ok: false, error: { message: state.error.message } } };
+    return { data: { ok: true, data: { invites: state.rows } } };
   };
   const eventBuilder = {
     select(value) { state.eventColumns = value; return this; },
@@ -18,8 +21,12 @@ function fixture() {
     then(resolve, reject) { return (async () => { state.eventReads++; if (state.beforeEventRead) await state.beforeEventRead();
       return { data: state.events, error: state.eventError }; })().then(resolve, reject); },
   };
-  const supabase = { from: table => table === 'events' ? eventBuilder : builder,
-    functions: { invoke: async (name, args) => { state.dispatches.push({ name, args });
+  const supabase = {
+    from: (table) => { assert.equal(table, 'events', 'the invite table is never read directly'); return eventBuilder; },
+    functions: { invoke: async (name, args) => {
+      assert.equal(name, 'lynk-cohost-invite');
+      if (args.body.action === 'list') { state.listCalls.push(args); return list(); }
+      state.dispatches.push({ name, args });
       return { data: { ok: true, data: { status: 'accepted', roomId: 'fixture-room', role: 'co-host' } } }; } } };
   const api = load('packages/app/features/sneaky-lynk/api/cohost-invites.ts', {
     '../cohost-invite-policy': policy,
@@ -29,13 +36,13 @@ function fixture() {
   }).lynkCohostInvites;
   return { state, api };
 }
-test('pending read filters recipient and excludes closed, expired and hidden rooms',async()=>{const{state,api}=fixture();state.rows=[{id:1,room_id:1,video_rooms:{uuid:'room-a',title:'Live',status:'open',ends_at:null}},{id:2,video_rooms:{status:'ended'}},{id:3,video_rooms:{status:'open',ends_at:'2000-01-01T00:00:00Z'}},{id:4,video_rooms:null}];const result=await api.listPending('auth-a');assert.equal(result.length,1);assert.equal(result[0].id,1);assert.deepEqual(state.filters,[['invitee_id','auth-a'],['status','pending']]);assert.match(state.columns,/ends_at/);});
+test('pending read filters recipient and excludes closed, expired and hidden rooms',async()=>{const{state,api}=fixture();state.rows=[{id:1,room_id:1,video_rooms:{uuid:'room-a',title:'Live',status:'open',ends_at:null}},{id:2,video_rooms:{status:'ended'}},{id:3,video_rooms:{status:'open',ends_at:'2000-01-01T00:00:00Z'}},{id:4,video_rooms:null}];const result=await api.listPending('auth-a');assert.equal(result.length,1);assert.equal(result[0].id,1);assert.deepEqual(state.listCalls.map(c=>JSON.parse(JSON.stringify(c.args?.body??c.body))),[{action:'list'}]);assert.equal(state.listCalls[0].headers['x-auth-token'],'fixture-token');});
 test('failed pending read is not disguised as zero invitations',async()=>{const{state,api}=fixture();state.error={message:'offline'};await assert.rejects(api.listPending('auth-a'),/load co-host invitations/);});
 test('account change during token preparation prevents response dispatch',async()=>{const{state,api}=fixture();let current=true;state.token=async()=>{current=false;return'fixture-token';};await assert.rejects(api.accept(1,{isCurrent:()=>current}),/account changed/);assert.equal(state.dispatches.length,0);});
 test('accept and decline use explicit response actions without optimistic writes',async()=>{const{state,api}=fixture();await api.accept(1);await api.decline(2);assert.deepEqual(state.dispatches.map(d=>JSON.parse(JSON.stringify(d.args.body))),[{action:'accept',inviteId:1},{action:'decline',inviteId:2}]);assert.equal(state.dispatches[0].args.headers['x-auth-token'],'fixture-token');});
 
 test('delayed pending read for another account never dispatches',async()=>{const{state,api}=fixture();state.authId='auth-b';await assert.rejects(api.listPending('auth-a'),/account changed/);assert.equal(state.reads,0);});
-test('pending read carries dispatch epoch and discards a late old-account result',async()=>{const{state,api}=fixture();state.beforeRead=()=>{state.epoch='2';};await assert.rejects(api.listPending('auth-a'),/account changed/);assert.deepEqual(state.header,['x-dvnt-bridge-epoch','0']);assert.equal(state.reads,1);});
+test('pending read carries dispatch epoch and discards a late old-account result',async()=>{const{state,api}=fixture();state.beforeRead=()=>{state.epoch='2';};await assert.rejects(api.listPending('auth-a'),/account changed/);assert.equal(state.reads,1);assert.equal(state.eventReads,0,'a late result for the old account reads nothing more');});
 test('pending read also respects caller ownership before and after dispatch',async()=>{for(const delayed of [false,true]){const{state,api}=fixture();let current=delayed;state.beforeRead=()=>{current=false;};await assert.rejects(api.listPending('auth-a',{isCurrent:()=>current}),/account changed/);assert.equal(state.reads,delayed?1:0);}});
 
 

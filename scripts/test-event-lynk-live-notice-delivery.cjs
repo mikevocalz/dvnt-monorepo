@@ -1,7 +1,7 @@
 // The "host is live" notice end to end: the real notice module and start
 // helper, run against the real delivery migration in isolated PostgreSQL-WASM.
-// The Expo push endpoint and the start RPC are the only stand-ins. Not a live
-// migration.
+// The Expo push endpoint, the start RPC and apply_paid_event_lynk_limits are
+// the only stand-ins. Not a live migration.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,6 +43,7 @@ async function fixture({ push = 'ok', failTables = {}, edgeRuntime = false } = {
   await pg.exec(migration);
 
   const fail = { ...failTables };
+  const limitCalls = [];
   const failing = (name) => { if (!(fail[name] > 0)) return false; fail[name] -= 1; return true; };
   // The part of the Supabase client the notice uses, translated to SQL.
   const db = {
@@ -51,6 +52,13 @@ async function fixture({ push = 'ok', failTables = {}, edgeRuntime = false } = {
         const { rows } = await pg.query(`INSERT INTO public.event_lynk_lifecycle(event_id, state) VALUES ($1, 'live')
           ON CONFLICT (event_id) DO UPDATE SET state = 'live' WHERE event_lynk_lifecycle.state <> 'live' RETURNING 1`, [args.p_event_id]);
         return { data: { ok: true, started: rows.length === 1, admitted: 0 }, error: null };
+      }
+      // The paid-room rule lives in SQL (20261210180000_sneaky_lynk_event_seats.sql)
+      // and is tested in scripts/test-sneaky-lynk-event-seats.cjs. These events'
+      // organizer cannot take payments, so the rule applies nothing.
+      if (name === 'apply_paid_event_lynk_limits') {
+        limitCalls.push(args.p_event_id);
+        return { data: null, error: null };
       }
       if (failing(name)) return { data: null, error: { message: `${name} offline` } };
       const keys = Object.keys(args);
@@ -119,7 +127,7 @@ async function fixture({ push = 'ok', failTables = {}, edgeRuntime = false } = {
   const { startEventLynk } = load('event-lynk-start.ts');
   const one = async (sql, params) => (await pg.query(sql, params)).rows[0];
   return {
-    pg, db, notice, errors, requests,
+    pg, db, notice, errors, requests, limitCalls,
     start: async (eventId = 9) => {
       const result = await startEventLynk(db, { id: eventId, lynk_room_id: ROOM }, 'host-auth');
       await Promise.all(background);

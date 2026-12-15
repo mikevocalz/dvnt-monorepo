@@ -233,6 +233,13 @@ Deno.serve(async (req) => {
       return err("event_unavailable", "Tickets aren't available for this event.", 409);
     // Card-not-present sales stop 30 min before the event ends — after
     // that the only legitimate way to sell is card-present (Tap to Pay).
+    // A Sneaky Lynk event ticket is a seat in the Lynk, and only a signed-in
+    // account can take a seat. Selling it to a guest would take payment for a
+    // ticket nobody can use until an account claims it, so it is refused here,
+    // before any quote, hold, order or payment.
+    if (isSneakyLynkEvent(ev)) {
+      return err("sign_in_required", "Sign in to buy a ticket. Your ticket is your seat in the Lynk.");
+    }
     if (isSalesClosed(ev)) return err("sales_closed", "Ticket sales have ended for this event.");
 
     // Attendee-name requirement (Eventbrite parity) — enforced before payment.
