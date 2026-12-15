@@ -11,6 +11,9 @@ const WS5 = '20261210180000_sneaky_lynk_event_seats.sql';
 const AUDIO = '20261211161614_sneaky_lynk_event_door_and_free_audio.sql';
 const SEAT_CAP = '20261214230000_lynk_room_seat_cap_everywhere.sql';
 const FOLLOWUPS = '20261215001000_lynk_seat_cap_followups.sql';
+const SKIP_LOCKED = '20261215030000_lynk_seat_reconcile_skip_locked.sql';
+// LYNK_SEAT_SKIP_LOCKED_BASELINE=1 leaves out 20261215030000 to show race case 11 deadlock.
+const SKIP_LOCKED_BASELINE = !!process.env.LYNK_SEAT_SKIP_LOCKED_BASELINE;
 const BASELINE = !!process.env.LYNK_EVENT_SEATS_BASELINE;
 // LYNK_SEAT_FOLLOWUPS_BASELINE=1 leaves out only the #355 review follow-ups,
 // to show which cases fail on the 20261214 rules.
@@ -28,6 +31,7 @@ const MIGRATIONS = [
   '20261210023309_lynk_seat_model.sql',
   ...(BASELINE ? [] : [WS5, AUDIO, SEAT_CAP]),
   ...(BASELINE || FOLLOWUPS_BASELINE ? [] : [FOLLOWUPS]),
+  ...(BASELINE || FOLLOWUPS_BASELINE || SKIP_LOCKED_BASELINE ? [] : [SKIP_LOCKED]),
 ];
 const NEVER_STARTED = 'The host did not start this Sneaky Lynk within 15 minutes of its start time.';
 const SHORT_SESSION = 'The Sneaky Lynk ended within 10 minutes of going live and the host did not restart it.';
@@ -99,4 +103,4 @@ const SCHEMA = `
   CREATE POLICY lynk_cohost_invites_select ON public.lynk_cohost_invites FOR SELECT TO public USING (true);
 `;
 
-module.exports = { migration, WS5, AUDIO, SEAT_CAP, FOLLOWUPS, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };
+module.exports = { migration, WS5, AUDIO, SEAT_CAP, FOLLOWUPS, SKIP_LOCKED, SKIP_LOCKED_BASELINE, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA };

@@ -9,7 +9,9 @@
  * Route: /(protected)/events/[id]/promo-codes
  */
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useEffect, useCallback, useRef } from "react";
+import { useStore } from "zustand";
+import { eventPromoCodesStore, type PromoCode } from "../../../../stores/event-promo-codes-store";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import {
   View,
@@ -41,19 +43,6 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { invokeEdge } from "@dvnt/app/lib/api/invoke-edge";
 import { DetailBackButton } from "@dvnt/app/components/layout/detail-header";
 
-interface PromoCode {
-  id: string;
-  code: string;
-  discount_type: "percent" | "fixed_cents";
-  discount_value: number;
-  max_uses: number | null;
-  uses_count: number;
-  valid_from: string | null;
-  valid_until: string | null;
-  ticket_type_id: string | null;
-  created_at: string;
-}
-
 function PromoCodesScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -76,22 +65,32 @@ function PromoCodesScreenContent() {
   };
 
 
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadedFor, setLoadedFor] = useState("");
-  const [loadError, setLoadError] = useState(false);
+  const ui = eventPromoCodesStore.useCreate();
+  const promoCodes = useStore(ui, (s) => s.promoCodes);
+  const isLoading = useStore(ui, (s) => s.isLoading);
+  const loadedFor = useStore(ui, (s) => s.loadedFor);
+  const loadError = useStore(ui, (s) => s.loadError);
+  const isRefreshing = useStore(ui, (s) => s.isRefreshing);
+  const showCreateForm = useStore(ui, (s) => s.showCreateForm);
+  const newCode = useStore(ui, (s) => s.newCode);
+  const discountType = useStore(ui, (s) => s.discountType);
+  const discountValue = useStore(ui, (s) => s.discountValue);
+  const maxUses = useStore(ui, (s) => s.maxUses);
+  const isCreating = useStore(ui, (s) => s.isCreating);
+  const {
+    setPromoCodes,
+    setIsLoading,
+    setLoadedFor,
+    setLoadError,
+    setIsRefreshing,
+    setShowCreateForm,
+    setNewCode,
+    setDiscountType,
+    setDiscountValue,
+    setMaxUses,
+    setIsCreating,
+  } = ui.getState();
   const loadSequence = useRef(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [showCreateForm, setShowCreateForm] = useState(false);
-
-  // Create form state
-  const [newCode, setNewCode] = useState("");
-  const [discountType, setDiscountType] = useState<"percent" | "fixed_cents">(
-    "percent",
-  );
-  const [discountValue, setDiscountValue] = useState("");
-  const [maxUses, setMaxUses] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
 
   const loadPromoCodes = useCallback(async () => {
     if (!eventId || !mayCreate) return;

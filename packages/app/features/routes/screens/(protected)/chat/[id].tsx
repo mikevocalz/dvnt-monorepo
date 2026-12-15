@@ -80,8 +80,9 @@ import {
   useMemo,
   useEffect,
   useLayoutEffect,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import { chatRouteStore } from "../../../stores/chat-route-store";
 import { ChatSkeleton } from "@dvnt/app/components/skeletons";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 // import { normalizeArray } from "@dvnt/app/lib/normalization/safe-entity"; // Temporarily disabled
@@ -530,8 +531,25 @@ function ChatScreenContent() {
   const cachedConversationMessages = activeConvId
     ? messages[activeConvId]
     : undefined;
-  const [isInitialHydrationComplete, setIsInitialHydrationComplete] =
-    useState(false);
+  const routeUi = chatRouteStore.useCreate();
+  const isInitialHydrationComplete = useStore(
+    routeUi,
+    (s) => s.isInitialHydrationComplete,
+  );
+  // Conversation validation state: keeps markAsRead from firing before the
+  // recipient load completes.
+  const isConversationValid = useStore(
+    routeUi,
+    (s) => s.isConversationValid,
+  );
+  const showAddMember = useStore(routeUi, (s) => s.showAddMember);
+  const liveCallRoom = useStore(routeUi, (s) => s.liveCallRoom);
+  const {
+    setIsInitialHydrationComplete,
+    setIsConversationValid,
+    setShowAddMember,
+    setLiveCallRoom,
+  } = routeUi.getState();
 
   // Hook to refresh message counts after marking as read
   const refreshMessageCounts = useRefreshMessageCounts();
@@ -550,11 +568,6 @@ function ChatScreenContent() {
 
   // CRITICAL FIX: Track if initial load is complete to prevent infinite loop
   const hasLoadedInitialMessagesRef = useRef(false);
-
-  // CRITICAL FIX #2: Track conversation validation state
-  // Prevents markAsRead from firing before recipient load completes
-  const [isConversationValid, setIsConversationValid] = useState(false);
-  const [showAddMember, setShowAddMember] = useState(false);
 
   // Refresh messages on focus to pick up read receipts from the other user
   // FIX: Removed unstable chatMessages.length dependency that caused infinite loop
@@ -903,12 +916,6 @@ function ChatScreenContent() {
   // Live call attached to this group chat — powers the header Join button.
   // call_create stamps conversation_id on the video_rooms row when the caller
   // launched from this chat; RLS keeps the row invisible to non-invitees.
-  const [liveCallRoom, setLiveCallRoom] = useState<{
-    uuid: string;
-    hasVideo: boolean;
-    participantCount: number;
-  } | null>(null);
-
   useEffect(() => {
     if (!isGroupChat || !activeConvId || !/^\d+$/.test(activeConvId)) {
       setLiveCallRoom(null);

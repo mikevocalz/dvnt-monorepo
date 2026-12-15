@@ -20,7 +20,6 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertTriangle, Clock, ShieldAlert, X } from "lucide-react";
 import { Dialog } from "@dvnt/ui";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
-import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
 import { hostDisputesApi } from "@dvnt/app/lib/api/payments";
 import type { Dispute } from "@dvnt/app/lib/types/payments";
 import {
@@ -117,23 +116,34 @@ function DisputeWorkspace({ viewer }: { viewer: string }) {
   const retry = useHostDisputesUIStore((s) => s.retry);
   const openDispute = useHostDisputesUIStore((s) => s.open);
   const closeDispute = useHostDisputesUIStore((s) => s.close);
-  const setHostDisputesLoading = usePaymentsStore((s) => s.setHostDisputesLoading);
+  const loadingMore = useHostDisputesUIStore((s) => s.loadingMore);
+  const moreFailed = useHostDisputesUIStore((s) => s.moreFailed);
+  const beginMore = useHostDisputesUIStore((s) => s.beginMore);
+  const appendPage = useHostDisputesUIStore((s) => s.appendPage);
+  const failMore = useHostDisputesUIStore((s) => s.failMore);
+
+  async function loadMore() {
+    const cursor = beginMore(viewer);
+    if (!cursor) return;
+    try {
+      appendPage(viewer, cursor, await hostDisputesApi.list(cursor, { strict: true }));
+    } catch {
+      failMore(viewer);
+    }
+  }
 
   useEffect(() => {
     let current = true;
     begin(viewer);
-    setHostDisputesLoading(true);
     hostDisputesApi
       .list(undefined, { strict: true })
       .then((data) => { if (current) resolve(viewer, data); })
-      .catch(() => { if (current) fail(viewer); })
-      .finally(() => { if (current) setHostDisputesLoading(false); });
+      .catch(() => { if (current) fail(viewer); });
     return () => {
       current = false;
-      setHostDisputesLoading(false);
       closeDispute();
     };
-  }, [viewer, reloadToken, begin, resolve, fail, closeDispute, setHostDisputesLoading]);
+  }, [viewer, reloadToken, begin, resolve, fail, closeDispute]);
 
   const state = useMemo(
     () => disputeListState({ result: ownerId === viewer ? result : null, failed: ownerId === viewer && failed }),
@@ -152,7 +162,7 @@ function DisputeWorkspace({ viewer }: { viewer: string }) {
   });
 
   const banner = state.kind === "error" ? DISPUTE_COPY.loadFailed
-    : (state.kind === "list" && state.incomplete) || (state.kind === "empty" && !state.verified) ? DISPUTE_COPY.incomplete
+    : (state.kind === "list" || state.kind === "empty") && state.incomplete ? DISPUTE_COPY.incomplete
     : null;
 
   return (
@@ -229,6 +239,23 @@ function DisputeWorkspace({ viewer }: { viewer: string }) {
                 );
               })}
             </ul>
+          </div>
+        ) : null}
+
+        {(state.kind === "list" || state.kind === "empty") && state.hasMore ? (
+          <div className="mt-4 flex flex-col items-center gap-2 text-center">
+            <p role={moreFailed ? "alert" : undefined} className="text-sm text-white/75">
+              {moreFailed ? DISPUTE_COPY.loadMoreFailed : DISPUTE_COPY.moreToLoad}
+            </p>
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              aria-busy={loadingMore}
+              className="min-h-11 rounded-xl border border-white/15 px-5 text-sm font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-200 disabled:opacity-60"
+            >
+              {loadingMore ? DISPUTE_COPY.loadingMore : DISPUTE_COPY.loadMore}
+            </button>
           </div>
         ) : null}
       </main>

@@ -86,7 +86,7 @@ function load(relative) {
   if(name.startsWith('@dvnt/app/lib/events/') || name==='@dvnt/app/lib/stores/event-edit-store' || name==='@dvnt/app/features/events/create/addon-form' || name==='@dvnt/app/features/events/create/event-form' || name==='@dvnt/app/lib/tickets/pricing' || name==='@dvnt/app/lib/tickets/ticket-category')return load('packages/app/'+name.slice(10)+'.ts');
   if(name.startsWith('.')){
    const stem=path.resolve(path.dirname(file),name);
-   if(!/features\/events\/event-edit|features\/routes.*edit/.test(file)){
+   if(stem.includes('/packages/app/features/routes/stores/') || !/features\/events\/event-edit|features\/routes.*edit/.test(file)){
     for(const suffix of ['','.ts','.tsx'])if(fs.existsSync(stem+suffix)&&fs.statSync(stem+suffix).isFile())return load(stem+suffix);
    }
   }

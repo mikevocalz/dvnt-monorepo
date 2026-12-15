@@ -13,7 +13,9 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useStore } from "zustand";
+import { sneakyLynkBillingStore } from "../../../stores/sneaky-lynk-billing-store";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@dvnt/app/components/error-boundary";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -62,8 +64,10 @@ function BillingScreenContent({
   const { entitlements, records, isLoading, isError, refetch: loadSubscription } = useEntitlements();
   const seatCap = useLynkRoomSeatCap();
   const { subscription, planInfo, isActive, isFree, canManageStripe, store } = billingSummary(records);
-  const [isPortalLoading, setIsPortalLoading] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const billingUi = sneakyLynkBillingStore.useCreate();
+  const isPortalLoading = useStore(billingUi, (s) => s.isPortalLoading);
+  const showUpgradeModal = useStore(billingUi, (s) => s.showUpgradeModal);
+  const { setIsPortalLoading, setShowUpgradeModal } = billingUi.getState();
 
   const handleManageBilling = useCallback(async () => {
     if (!authUser?.id) return;

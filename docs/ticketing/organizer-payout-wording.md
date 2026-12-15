@@ -22,11 +22,11 @@ Open an event's management screen and choose **Finance** (event owners only). Th
 
 When DVNT cannot read the Stripe balance, the first two rows say **Not available**; when it cannot read its own payout records, the two DVNT rows do. Either way a **Check again** button appears, and nothing shows $0.00 or "None scheduled" for data DVNT couldn't read. A dated payout with no recorded amount shows **Amount not recorded**. If the Stripe account status itself can't be read, the screen shows an error with **Try again**; it does not show the account as disconnected.
 
-**Payout History** lists DVNT payout records. The **Recorded** date is when DVNT created the record; it does not confirm a release or a bank deposit. **Bank & verification** opens the Stripe account and verification settings. For fees, point organizers to their event reports rather than quoting a rate in help text or captions.
+**Payout History** lists DVNT payout records. The **Recorded** date is when DVNT created the record; it does not confirm a release or a bank deposit. **Bank & verification** opens the Stripe account and verification settings. The fee figure on organizer screens comes from `feeRateLabel()` in [fee-calculator.ts](../../packages/app/lib/stripe/fee-calculator.ts), built from the same constants checkout charges with (policy `v1_250_1pt`: 2.5% + $1.00 per paid ticket on each side). `fee-parity.test.ts` fails if that file and the server calculator disagree. Help text should quote the same figure and send organizers to their event reports for exact amounts.
 
 ## Disputes
 
-The dispute queue puts cases that need a response first, earliest deadline first, and shows each deadline with its time zone. Opening a case shows the buyer's stated reason in plain language and a short list of evidence to gather for that reason. Evidence is submitted in the organizer's Stripe dashboard; DVNT does not submit, accept or close disputes. **View order** appears only when DVNT matched the case to an order.
+The dispute queue puts cases that need a response first, earliest deadline first, and shows each deadline with its time zone. It loads 25 disputed orders and 20 connected-account disputes at a time; **Load more** fetches the next page, and the sort covers loaded cases only. Opening a case shows the buyer's stated reason in plain language and a short list of evidence to gather for that reason. Evidence is submitted in the organizer's Stripe dashboard; DVNT does not submit, accept or close disputes. **View order** appears only when DVNT matched the case to an order.
 
 Three states are kept apart:
 
@@ -34,7 +34,7 @@ Three states are kept apart:
 - **No cases loaded** / "This list may be missing cases": a Stripe or DVNT source didn't answer, or there were more cases than one page. The organizer should check Stripe.
 - **Couldn't load disputes**: the request failed. The organizer should try again before assuming no response is due.
 
-A disputed order DVNT can't match in Stripe shows **Amount unavailable** and **Status unavailable**, with no deadline.
+A disputed order DVNT can't match in Stripe comes back with status `unverified` and no amount, currency or reason, and shows **Amount unavailable** and **Status unavailable**, with no deadline. Ticket checkout uses destination charges, so DVNT looks these cases up on the platform Stripe account, where Stripe creates them; the connected account is listed too, for any direct charge.
 
 ## Screenshots
 

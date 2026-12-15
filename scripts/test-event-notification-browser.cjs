@@ -56,7 +56,7 @@ const boundaries = {
  '@dvnt/app/lib/media/use-post-preview-lease': `export const usePostPreviewLease=(_id,fallback)=>fallback;`,
  '@dvnt/app/features/settings/follow-requests-setting.web': `export const FollowRequestsSetting=()=>null;`,
  '@dvnt/app/features/settings/follow-requests-setting': `export const FollowRequestsSetting=()=>null;`,
-  'zustand': "import {useSyncExternalStore} from 'react';export {createStore} from 'zustand/vanilla';export const create=()=>()=>({});export const useStore=(store,select)=>useSyncExternalStore(store.subscribe,()=>select(store.getState()));",
+  'zustand': "export const create=()=>()=>({});export {createStore} from 'zustand/vanilla';export {useStore} from 'zustand/react';",
   'solito/navigation': 'export const useRouter=()=>({});',
   'expo-router': 'export const useRouter=()=>({});export const useFocusEffect=()=>{};',
   '@tanstack/react-query': 'export const useQuery=()=>({});export const useQueryClient=()=>({});',

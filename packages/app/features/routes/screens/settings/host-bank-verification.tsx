@@ -6,7 +6,7 @@
  * for any required updates.
  */
 
-import { useEffect, useCallback, useLayoutEffect, useState } from "react";
+import { useEffect, useCallback, useLayoutEffect } from "react";
 import {
   View,
   Text,
@@ -32,6 +32,7 @@ import {
 } from "lucide-react-native";
 import { ScreenSkeleton } from "@dvnt/app/components/ui/screen-skeleton";
 import { usePaymentsStore } from "@dvnt/app/lib/stores/payments-store";
+import { useHostBankVerificationUIStore } from "@dvnt/app/lib/stores/host-bank-verification-ui-store";
 import { connectApi } from "@dvnt/app/lib/api/payments";
 import type {
   ConnectAccount,
@@ -113,7 +114,14 @@ export default function HostBankVerificationScreen() {
     setOnboardingLoading,
   } = usePaymentsStore();
 
-  const [refreshing, setRefreshing] = useState(false);
+  const refreshing = useHostBankVerificationUIStore((s) => s.refreshing);
+  const { setRefreshing } = useHostBankVerificationUIStore.getState();
+
+  useLayoutEffect(() => {
+    const { reset } = useHostBankVerificationUIStore.getState();
+    reset();
+    return reset;
+  }, []);
 
   const loadStatus = useCallback(async () => {
     setConnectLoading(true);

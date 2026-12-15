@@ -79,7 +79,7 @@ import { addonsApi } from "@dvnt/app/lib/api/addons";
 import { draftAddonToCreateParams } from "@dvnt/app/features/events/create/addon-form";
 import { AddonsEditor } from "@dvnt/app/features/events/create/addons-editor.web";
 import { organizerApi } from "@dvnt/app/lib/api/organizer";
-import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
+import { ORGANIZER_FEE_AGREEMENT, ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { uploadToServer } from "@dvnt/app/lib/server-upload";
 import { useEventMediaPreupload } from "@dvnt/app/lib/hooks/use-event-media-preupload";
@@ -1326,8 +1326,7 @@ export function CreateEventScreen() {
                           onChange={(e) => s.setAgreementAccepted(e.target.checked)}
                         />
                         <span>
-                          I accept the ticketing agreement (2.5% + $1/ticket per
-                          side).
+                          I accept the ticketing agreement. {ORGANIZER_FEE_AGREEMENT}
                           {errors.terms ? (
                             <span className={`block ${errCls}`}>{errors.terms}</span>
                           ) : null}
