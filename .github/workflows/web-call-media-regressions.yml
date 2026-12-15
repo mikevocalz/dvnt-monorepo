@@ -49,7 +49,7 @@ jobs:
           const config = { minimumReleaseAge: 1440, ...(patch ? { patchedDependencies: { [key]: path.resolve(patch) } } : {}) };
           fs.writeFileSync(path.join(process.env.TEST_DIR, 'pnpm-workspace.yaml'), JSON.stringify(config));
           JS
-          pnpm --dir "$RUNNER_TEMP/web-call-media" add --ignore-scripts --save-exact "@fishjam-cloud/react-client@$FISHJAM_VERSION" "@fishjam-cloud/ts-client@$FISHJAM_VERSION" "@fishjam-cloud/webrtc-client@$FISHJAM_VERSION" react@19.2.3 react-dom@19.2.3 esbuild@0.25.11 jsdom@26.1.0
+          pnpm --dir "$RUNNER_TEMP/web-call-media" add --ignore-scripts --save-exact "@fishjam-cloud/react-client@$FISHJAM_VERSION" "@fishjam-cloud/ts-client@$FISHJAM_VERSION" "@fishjam-cloud/webrtc-client@$FISHJAM_VERSION" react@19.2.3 react-dom@19.2.3 zustand@5.0.14 esbuild@0.25.11 jsdom@26.1.0
       - name: Exercise real Fishjam hooks with delayed devices and mocked transport
         env:
           NODE_PATH: ${{ runner.temp }}/web-call-media/node_modules
