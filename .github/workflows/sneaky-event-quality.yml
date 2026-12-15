@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --prefix "$RUNNER_TEMP/lynk" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 @tanstack/react-query@5.90.2 playwright@1.58.2 lucide-react@0.468.0 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 postcss@8.5.26
+      - run: npm install --prefix "$RUNNER_TEMP/lynk" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 zustand@5.0.14 @tanstack/react-query@5.90.2 playwright@1.58.2 lucide-react@0.468.0 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 postcss@8.5.26
       - name: Verify the pinned browsers are present
         run: >-
           node -e 'const fs = require("node:fs");

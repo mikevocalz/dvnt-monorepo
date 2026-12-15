@@ -16,7 +16,8 @@ import { capturePostReadOwner } from "@dvnt/app/lib/posts/post-read-owner";
  * 5. Return stories data for the StoriesBar
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { useAppStore } from "@dvnt/app/lib/stores/app-store";
@@ -172,13 +173,18 @@ export function useBootstrapFeed() {
   const hasRun = useRef(false);
   const isBootstrapping = useRef(false);
   const requestSequence = useRef(0);
-  const [bootstrapState, setBootstrapState] = useState<{
-    key: string;
-    status: "idle" | "bootstrapping" | "ready";
-  }>({
-    key: "",
-    status: "idle",
-  });
+  const bootstrapStore = useMemo(
+    () =>
+      createStore<{ key: string; status: "idle" | "bootstrapping" | "ready" }>()(() => ({
+        key: "",
+        status: "idle",
+      })),
+    [],
+  );
+  const bootstrapKeySeen = useStore(bootstrapStore, (s) => s.key);
+  const bootstrapStatus = useStore(bootstrapStore, (s) => s.status);
+  const bootstrapState = { key: bootstrapKeySeen, status: bootstrapStatus };
+  const setBootstrapState = bootstrapStore.setState;
   const trace = useScreenTrace("Feed");
 
   const enabled = isFeatureEnabled("perf_bootstrap_feed");

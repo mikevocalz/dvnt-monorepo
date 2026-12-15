@@ -11,7 +11,8 @@
  * - All derived values are memoized with stable primitive dependencies.
  */
 
-import { useMemo, useRef, useEffect, useState, useCallback } from "react";
+import { useMemo, useRef, useEffect, useCallback } from "react";
+import { createStore, useStore } from "zustand";
 import { useEventsLocationStore } from "@dvnt/app/lib/stores/events-location-store";
 import { geocodeAddress } from "@dvnt/app/lib/utils/geocode";
 import type { Event } from "@dvnt/app/lib/hooks/use-events";
@@ -178,15 +179,18 @@ export function useEventMapController(events: Event[]): EventMapControllerResult
   // This is the core fix for double-load: we don't render the map until we have
   // a deterministic, final viewport, so the map mounts once at the right position.
   const settledRef = useRef(false);
-  const [isReady, setIsReady] = useState(false);
-  const [viewport, setViewport] = useState<MapViewport>(NYC);
+  const settleStore = useMemo(
+    () => createStore<{ isReady: boolean; viewport: MapViewport }>()(() => ({ isReady: false, viewport: NYC })),
+    [],
+  );
+  const isReady = useStore(settleStore, (s) => s.isReady);
+  const viewport = useStore(settleStore, (s) => s.viewport);
 
   const settle = useCallback((vp: MapViewport) => {
     if (settledRef.current) return;
     settledRef.current = true;
-    setViewport(vp);
-    setIsReady(true);
-  }, []);
+    settleStore.setState({ viewport: vp, isReady: true });
+  }, [settleStore]);
 
   // Settle as soon as we have events OR user location
   useEffect(() => {

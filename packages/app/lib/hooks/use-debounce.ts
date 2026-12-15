@@ -3,14 +3,17 @@
  * Uses TanStack Debouncer internally (no setTimeout).
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useMemo, useRef, useCallback } from "react";
+import { createStore, useStore } from "zustand";
 import { Debouncer } from "@tanstack/pacer";
 
 export function useDebounce<T>(value: T, delay: number = 300): T {
-  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded with the first value, like the state it replaces
+  const store = useMemo(() => createStore<{ value: T }>()(() => ({ value })), []);
+  const debouncedValue = useStore(store, (s) => s.value);
 
   const debouncerRef = useRef(
-    new Debouncer(setDebouncedValue, { wait: delay }),
+    new Debouncer((next: T) => store.setState({ value: next }), { wait: delay }),
   );
 
   useEffect(() => {

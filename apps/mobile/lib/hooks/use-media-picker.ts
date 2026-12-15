@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import { Platform } from "react-native";
@@ -43,8 +44,22 @@ const STORY_MAX_FILE_SIZE_MB = 50;
 const STORY_ASPECT_RATIO = 9 / 16;
 
 export function useMediaPicker() {
-  const [selectedMedia, setSelectedMedia] = useState<MediaAsset[]>([]);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const store = useMemo(
+    () =>
+      createStore<{ selectedMedia: MediaAsset[]; hasPermission: boolean | null }>()(() => ({
+        selectedMedia: [],
+        hasPermission: null,
+      })),
+    [],
+  );
+  const selectedMedia = useStore(store, (s) => s.selectedMedia);
+  const hasPermission = useStore(store, (s) => s.hasPermission);
+  const setSelectedMedia = useCallback(
+    (next: MediaAsset[] | ((previous: MediaAsset[]) => MediaAsset[])) =>
+      store.setState((s) => ({ selectedMedia: typeof next === "function" ? next(s.selectedMedia) : next })),
+    [store],
+  );
+  const setHasPermission = useCallback((next: boolean) => store.setState({ hasPermission: next }), [store]);
 
   const requestPermissions = useCallback(async () => {
     if (Platform.OS === "web") {
@@ -68,7 +83,7 @@ export function useMediaPicker() {
     }
 
     return granted;
-  }, []);
+  }, [setHasPermission]);
 
   const pickFromLibrary = async (options?: {
     maxSelection?: number;

@@ -5,7 +5,7 @@
  * ║  ARCHITECTURE INVARIANTS (NEVER VIOLATE):                          ║
  * ║                                                                    ║
  * ║  1. ALL call state lives in Zustand (useVideoRoomStore).           ║
- * ║     NO useState for room, participants, tracks, call status.       ║
+ * ║     NO local state for room, participants, tracks, call status.    ║
  * ║                                                                    ║
  * ║  2. DETERMINISTIC JOIN ORDER — MODE-AWARE:                         ║
  * ║                                                                    ║

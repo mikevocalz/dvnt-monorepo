@@ -1,6 +1,7 @@
 import { usePostMediaLease } from "../media/use-post-media-lease";
 import { protectedPostMediaEnabled } from "../media/post-media-delivery";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { storiesApi } from "../api/stories";
 import { useAuthStore } from "../stores/auth-store";
 import type { StoryViewerSegment } from "../stores/story-viewer-store";
@@ -17,7 +18,15 @@ export function useSharedStoryPlayback(
   const viewerId = useAuthStore((state) => state.user?.id);
   const authId = useAuthStore((state) => state.user?.authId);
   const epoch = useRef(0);
-  const [identityRevision, setIdentityRevision] = useState(0);
+  const playback = useMemo(
+    () =>
+      createStore<{
+        identityRevision: number;
+        result: { request: unknown; segment: StoryViewerSegment | null } | null;
+      }>()(() => ({ identityRevision: 0, result: null })),
+    [],
+  );
+  const identityRevision = useStore(playback, (s) => s.identityRevision);
   useEffect(
     () =>
       useAuthStore.subscribe((state, previous) => {
@@ -26,7 +35,7 @@ export function useSharedStoryPlayback(
           state.user?.authId !== previous.user?.authId
         ) {
           epoch.current++;
-          setIdentityRevision(epoch.current);
+          playback.setState({ identityRevision: epoch.current });
         }
       }),
     [],
@@ -54,10 +63,12 @@ export function useSharedStoryPlayback(
   const isCurrent = () =>
     requestIsCurrent() &&
     (!segment?.sharedSource || authorized.current === request);
-  const [result, setResult] = useState<{
+  const result = useStore(playback, (s) => s.result) as {
     request: typeof request;
     segment: StoryViewerSegment | null;
-  } | null>(null);
+  } | null;
+  const setResult = (next: { request: typeof request; segment: StoryViewerSegment | null }) =>
+    playback.setState({ result: next });
 
   const revoke = () => {
     if (!requestIsCurrent()) return;
