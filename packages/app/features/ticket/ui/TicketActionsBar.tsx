@@ -4,7 +4,9 @@
  * Loading, success, error states for each action.
  */
 
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
 import {
   View,
   Text,
@@ -31,6 +33,7 @@ import { ticketsApi } from "@dvnt/app/lib/api/tickets";
 import { useSearchUsers } from "@dvnt/app/lib/hooks/use-search";
 import { Avatar } from "@dvnt/app/components/ui/avatar";
 import type { Ticket, TicketTierLevel } from "@dvnt/app/lib/stores/ticket-store";
+import { createTicketActionsStore, type TicketActionsState } from "../stores/ticket-actions-store";
 
 interface TicketActionsBarProps {
   ticket: Ticket;
@@ -45,8 +48,6 @@ const TIER_ACCENT: Record<TicketTierLevel, string> = {
   table: "#FF5BFC",
 };
 
-type ActionState = "idle" | "loading" | "success" | "error";
-
 export const TicketActionsBar = memo(function TicketActionsBar({
   ticket,
   bottomInset,
@@ -56,6 +57,9 @@ export const TicketActionsBar = memo(function TicketActionsBar({
   const queryClient = useQueryClient();
   const viewerId = useTicketViewerId();
   const transferInFlight = useRef(false);
+  const storeRef = useRef<StoreApi<TicketActionsState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createTicketActionsStore();
+  const store = storeRef.current;
   const transferScope = useRef<object | null>(null);
   useEffect(() => {
     transferScope.current = {};
@@ -70,9 +74,16 @@ export const TicketActionsBar = memo(function TicketActionsBar({
 
   const isActive = ticket.status === "valid";
 
-  const [calendarState, setCalendarState] = useState<ActionState>("idle");
-  const [shareState, setShareState] = useState<ActionState>("idle");
-  const [transferState, setTransferState] = useState<ActionState>("idle");
+  const calendarState = useStore(store, (s) => s.calendarState);
+  const shareState = useStore(store, (s) => s.shareState);
+  const transferState = useStore(store, (s) => s.transferState);
+  const {
+    setCalendarState,
+    setShareState,
+    setTransferState,
+    setShowTransferModal,
+    setTransferQuery,
+  } = store.getState();
 
   // ── Calendar ──
   const handleCalendar = useCallback(async () => {
@@ -126,12 +137,10 @@ export const TicketActionsBar = memo(function TicketActionsBar({
 
   // ── Transfer ──
   const transferInputRef = useRef<TextInput>(null);
-  const [showTransferModal, setShowTransferModal] = useState(false);
-  const [transferQuery, setTransferQuery] = useState("");
+  const showTransferModal = useStore(store, (s) => s.showTransferModal);
+  const transferQuery = useStore(store, (s) => s.transferQuery);
   useEffect(() => {
-    setShowTransferModal(false);
-    setTransferQuery("");
-    setTransferState("idle");
+    store.getState().resetTransfer();
   }, [ticket.id, viewerId]);
   const { data: transferSearchData, isFetching: isSearchingUsers } =
     useSearchUsers(transferQuery);
