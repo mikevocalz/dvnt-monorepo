@@ -3,7 +3,7 @@
  * Creates a new video room and assigns the creator as host
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { readLynkSubscription } from "../_shared/lynk-subscription.ts";
 import { readLynkRoomSeatCap } from "../_shared/lynk-seat-cap.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";

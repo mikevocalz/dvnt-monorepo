@@ -14,7 +14,7 @@
  * same pattern as cron_reconcile_orders).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { deliverEventReminders } from "../_shared/event-reminder-delivery.ts";
 
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";

@@ -21,7 +21,7 @@
  *   WALLET_WEB_SERVICE_URL   — (optional) URL for pass update push notifications
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, CORS_HEADERS } from "../_shared/verify-session.ts";
 import { addonPassLines, loadTicketAddons } from "../_shared/ticket-addons.ts";
 import forge from "https://esm.sh/node-forge@1.3.1";

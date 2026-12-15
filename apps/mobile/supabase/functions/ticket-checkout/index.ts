@@ -24,7 +24,7 @@ import { canAccessEvent } from "../_shared/event-access.ts";
  * webhook emails a QR + magic-link to the buyer via Resend.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { readCheckoutReplay, CHECKOUT_REPLAY_UNAVAILABLE } from "../_shared/checkout-replay.ts";
 import { computeFeesWithMode } from "../_shared/fee-calculator.ts";
 import {

@@ -15,7 +15,7 @@
  * for legacy rows written before the auth_id fix, the integer user.id).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { getTicketSelfServiceAction } from "../_shared/ticket-self-service.ts";
 import {
   verifySession,
