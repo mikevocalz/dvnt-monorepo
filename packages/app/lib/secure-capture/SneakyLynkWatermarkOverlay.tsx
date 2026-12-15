@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 
 /**
  * Forensic watermark.
@@ -54,20 +55,17 @@ export function SneakyLynkWatermarkOverlay({
   userId?: string;
   userHandle?: string;
 }) {
-  // Local UI ephemera (a clock tick), not business state — `useState` is the
-  // right tool here per the store rule.
-  const [timestamp, setTimestamp] = useState(utcMinuteStamp);
+  // The printed minute, one clock per mounted overlay.
+  const clock = useMemo(() => createStore<{ timestamp: string }>()(() => ({ timestamp: utcMinuteStamp() })), []);
+  const timestamp = useStore(clock, (s) => s.timestamp);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       // Only re-render when the printed minute actually changes.
-      setTimestamp((current) => {
-        const next = utcMinuteStamp();
-        return next === current ? current : next;
-      });
+      clock.setState({ timestamp: utcMinuteStamp() });
     }, TICK_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [clock]);
 
   const actor = userHandle ? `@${userHandle}` : `user ${maskId(userId)}`;
   const room = `room ${maskId(roomId)}`;

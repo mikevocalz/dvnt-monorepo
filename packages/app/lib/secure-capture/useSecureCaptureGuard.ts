@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import type {
   SecureCaptureEventContext,
   SecureCaptureEventName,
@@ -369,21 +370,36 @@ export function useSecureCaptureGuard({
   onLogEvent,
   onCaptureAttempt,
 }: SecureCaptureGuardOptions): SecureCaptureGuardState {
-  const [state, setState] = useState<{ enabled: boolean; reason: SecureCaptureBlackoutReason }>(
-    () => ({ enabled, reason: null }),
+  const store = useMemo(
+    () => createStore<{ enabled: boolean; reason: SecureCaptureBlackoutReason; revision: number }>()(() => ({
+        enabled,
+        reason: null,
+        revision: 0,
+      })),
+    // Seeded once per mount; the layout effect below follows `enabled`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
+  const state = { enabled: useStore(store, s => s.enabled), reason: useStore(store, s => s.reason) };
+  // Every guard signal re-renders, even when the reason is unchanged, so the
+  // ambient hidden/focus state below is read again.
+  useStore(store, s => s.revision);
   // Reset stale incidents on re-entry, including an enablement before effects
-  // run. Deriving ambient protection during render also prevents a visible
-  // first layout commit when the room mounts or becomes enabled in a hidden tab.
-  if (state.enabled !== enabled) setState({ enabled, reason: null });
+  // run: a reason recorded under the other `enabled` value is ignored below,
+  // and this clears it before the browser paints or delivers another event.
+  // Deriving ambient protection during render also prevents a visible first
+  // layout commit when the room mounts or becomes enabled in a hidden tab.
+  useLayoutEffect(() => {
+    if (store.getState().enabled !== enabled) store.setState({ enabled, reason: null });
+  }, [enabled, store]);
   const ambientReason = () => typeof document === "undefined" ? null : secureCaptureRecoveryReason(
     { isHidden: () => document.visibilityState === "hidden", hasDocumentFocus: () => document.hasFocus() },
     { blackoutOnBlur, blackoutOnVisibilityHidden },
   );
   const blackoutReason = enabled ? ambientReason() ?? (state.enabled === enabled ? state.reason : null) : null;
   const setBlackoutReason = useCallback((reason: SecureCaptureBlackoutReason) => {
-    setState(previous => ({ ...previous, reason }));
-  }, []);
+    store.setState(s => ({ reason, revision: s.revision + 1 }));
+  }, [store]);
 
   const eventContext = useMemo<SecureCaptureEventContext>(
     () => ({ roomId, sessionId, userId, userHandle, mode }),

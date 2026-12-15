@@ -4,8 +4,8 @@ import { create } from "zustand";
  * Inbox sheet state — which composer sheet is open, and the New Message
  * sheet's own field state.
  *
- * Zustand, not `useState`: this repo keeps ALL state in stores. Beyond the
- * house rule it removes a whole class of bug — a `useState` has to be declared
+ * Zustand, not component state: this repo keeps ALL state in stores. Beyond the
+ * house rule it removes a whole class of bug — component state has to be declared
  * above every early return in its component, and the inbox early-returns a
  * skeleton while loading, so a hook added lower down crashed the screen with
  * "Rendered more hooks than during the previous render". Store reads are hooks

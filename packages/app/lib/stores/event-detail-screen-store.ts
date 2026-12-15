@@ -2,7 +2,7 @@
  * Event Detail Screen Store
  *
  * Zustand store for event detail screen ephemeral UI state.
- * Replaces useState calls to comply with project mandate.
+ * Replaces component-state calls to comply with project mandate.
  */
 
 import { create } from "zustand";

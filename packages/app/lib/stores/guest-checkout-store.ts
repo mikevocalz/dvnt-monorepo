@@ -1,7 +1,7 @@
 /**
  * Guest paid-checkout sheet state (Phase 5.6.3). Collects buyer email/name/phone/qty
  * for a tier, then guest-checkout returns a hosted Stripe URL we redirect to.
- * Zustand, no useState (matches the other event-detail UI stores).
+ * Zustand, no component state (matches the other event-detail UI stores).
  */
 import { create } from "zustand";
 import { getPendingPromoterRef } from "./promoter-ref-store";

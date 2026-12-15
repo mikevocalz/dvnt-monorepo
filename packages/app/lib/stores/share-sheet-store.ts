@@ -2,7 +2,7 @@
  * Share Sheet Store
  *
  * Transient UI state for ShareToInboxSheet: the search query and the
- * in-flight send target. Kept in Zustand (not useState) so the sheet can
+ * in-flight send target. Kept in Zustand (not component state) so the sheet can
  * live in a sibling tree from its parent without prop drilling, per the
  * project state policy.
  *

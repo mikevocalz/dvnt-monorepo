@@ -1,7 +1,7 @@
 /**
  * Payments Store — Zustand state for all payment screens
  *
- * Replaces useState across payment methods, purchases, receipts,
+ * Replaces component state across payment methods, purchases, receipts,
  * order detail, refunds, disputes, host payouts, and branding screens.
  */
 

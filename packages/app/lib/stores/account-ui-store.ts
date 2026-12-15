@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Local UI/form state for the web Account screen. The native screen keeps this in
- * `useState`; per the project's Zustand-always rule the web port lifts it into a
+ * component state; per the project's Zustand-always rule the web port lifts it into a
  * store. Mirrors native `app/settings/account.tsx` transient state exactly:
  * isEditing, name draft, isSaving, isDeleting, the delete-confirm dialog open
  * flag and its typed confirmation text.

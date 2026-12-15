@@ -14,7 +14,8 @@
  * the tile goes with it. Add a TTL + heartbeat if that ever reads as stuck.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import {
@@ -39,7 +40,8 @@ export function useSpeakingPresence({
   userId,
   speaking,
 }: UseSpeakingPresenceOptions): SpeakingMap {
-  const [remote, setRemote] = useState<SpeakingMap>(EMPTY);
+  const store = useMemo(() => createStore<{ remote: SpeakingMap }>()(() => ({ remote: EMPTY })), []);
+  const remote = useStore(store, (s) => s.remote);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
@@ -51,17 +53,17 @@ export function useSpeakingPresence({
       .on("broadcast", { event: "speaking" }, (message) => {
         const event = message.payload as SpeakingEvent | undefined;
         if (!event) return;
-        setRemote((prev) => applySpeakingEvent(prev, event, userIdRef.current));
+        store.setState((s) => ({ remote: applySpeakingEvent(s.remote, event, userIdRef.current) }));
       })
       .subscribe();
     channelRef.current = channel;
 
     return () => {
       channelRef.current = null;
-      setRemote(EMPTY);
+      store.setState({ remote: EMPTY });
       supabase.removeChannel(channel);
     };
-  }, [roomId, userId]);
+  }, [roomId, userId, store]);
 
   // Edge-triggered: `speaking` only changes when the hysteresis in
   // `decideSpeaking` says the state really flipped, so this effect is the whole
