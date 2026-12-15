@@ -3,8 +3,10 @@ import React, {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCityPickerSheetStore, type CityPickerSheetState } from "../stores/city-picker-sheet-store";
 import {
   View,
   Text,
@@ -42,8 +44,11 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
 }) => {
   useLocationSettings();
   const sheetRef = useRef<BottomSheetModal>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [requestingLocation, setRequestingLocation] = useState(false);
+  const storeRef = useRef<StoreApi<CityPickerSheetState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCityPickerSheetStore();
+  const searchQuery = useStore(storeRef.current, (s) => s.searchQuery);
+  const requestingLocation = useStore(storeRef.current, (s) => s.requestingLocation);
+  const { setSearchQuery, setRequestingLocation } = storeRef.current.getState();
 
   const activeCity = useEventsLocationStore((s) => s.activeCity);
   const setActiveCity = useEventsLocationStore((s) => s.setActiveCity);

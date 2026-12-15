@@ -1,4 +1,7 @@
-import React, { memo, useEffect, useMemo, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCountdownStore, type CountdownState } from "../stores/countdown-store";
 import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Motion } from "@legendapp/motion";
@@ -71,7 +74,10 @@ export const TicketsOpeningSoonCard = memo(function TicketsOpeningSoonCard({
   onAddToCalendar,
   glowColor = "#8A40CF",
 }: TicketsOpeningSoonCardProps) {
-  const [countdown, setCountdown] = useState<Countdown>(() => compute(saleStart));
+  const storeRef = useRef<StoreApi<CountdownState<Countdown>> | null>(null);
+  if (storeRef.current === null) storeRef.current = createCountdownStore<Countdown>(compute(saleStart));
+  const countdown = useStore(storeRef.current, (s) => s.value);
+  const setCountdown = storeRef.current.getState().setValue;
 
   useEffect(() => {
     const tick = () => setCountdown(compute(saleStart));
