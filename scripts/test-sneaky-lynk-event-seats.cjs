@@ -611,3 +611,23 @@ followupTest('a paid event whose paid tiers were all trimmed off sale keeps a si
   assert.equal(await h.val('SELECT max_participants FROM video_rooms WHERE id=$1', [e.room]), 12);
   assert.equal(await h.val(`SELECT has_table_privilege('authenticated','public.lynk_event_seat_trims','select')`), false);
 });
+
+caseTest('free ticket deadline closes normal completion without paid no-show cancellation', async () => {
+  const h = await fixture();
+  try {
+    await h.db.exec('CREATE TABLE IF NOT EXISTS video_room_tokens(room_id integer, is_revoked boolean, revoked_at timestamptz); CREATE TABLE IF NOT EXISTS video_room_events(room_id integer, type text, actor_id text, payload jsonb)');
+    await h.db.exec(migration('20261216001000_event_lynk_ticket_deadline.sql'));
+    const free = await h.event({total: 2, sold: 1, paid: false, start: "now()-interval '1 minute'"});
+    await h.q("UPDATE video_rooms SET created_at=now()-interval '30 minutes', ends_at=NULL WHERE id=$1", [free.room]);
+    assert.equal((await h.start(free)).ok, true);
+    assert.equal(await h.val('SELECT lynk_event_room_held_open($1)', [free.room]), true);
+    await h.q('INSERT INTO video_room_tokens(room_id,is_revoked) VALUES($1,false)',[free.room]);
+    const end = await h.one('SELECT scheduled_end - scheduled_start = interval \'5 minutes\' AS capped FROM event_lynk_lifecycle WHERE event_id=$1',[free.id]);
+    assert.equal(end.capped,true);
+    await h.q("UPDATE events SET start_date=now()-interval '6 minutes' WHERE id=$1",[free.id]);
+    assert.equal(await h.val('SELECT expire_event_lynk_room($1)', [free.id]), true);
+    assert.equal(await h.val('SELECT event_lynk_no_show_kind($1)', [free.id]), null);
+    assert.equal((await h.lifecycle(free.id)).state,'ended');
+    assert.equal(await h.val('SELECT is_revoked FROM video_room_tokens WHERE room_id=$1',[free.room]),true);
+  } finally { await h.db.close(); }
+});

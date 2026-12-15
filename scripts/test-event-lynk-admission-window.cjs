@@ -25,7 +25,14 @@ async function fixture() {
       created_at timestamptz DEFAULT now(), ends_at timestamptz
     );
     CREATE TABLE events (id serial PRIMARY KEY, lynk_room_id uuid, host_id text,
-      status text DEFAULT 'active', start_date timestamptz, end_date timestamptz);
+      status text DEFAULT 'active', start_date timestamptz, end_date timestamptz,
+      location_type text, ticketing_enabled boolean);
+    CREATE TABLE organizer_accounts(host_id text, stripe_account_id text, charges_enabled boolean);
+    CREATE TABLE ticket_types(id serial, event_id integer, category text, is_active boolean, price_cents integer);
+    CREATE TABLE tickets(id serial, event_id int, user_id text, status text, category text, ticket_type_id int, purchase_amount_cents int);
+    CREATE FUNCTION lynk_room_seat_cap() RETURNS integer LANGUAGE sql AS $$ SELECT 50 $$;
+    CREATE FUNCTION sneaky_lynk_event_host_seats(integer) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    CREATE FUNCTION sneaky_lynk_projected_admissions(integer) RETURNS TABLE(open_ended integer, projected integer) LANGUAGE sql AS $$ SELECT 0, 1 $$;
     CREATE TABLE event_lynk_lifecycle (event_id integer, state text);
     CREATE TABLE video_room_members (
       id serial PRIMARY KEY, room_id integer, user_id text, role text DEFAULT 'participant', status text DEFAULT 'active',
@@ -41,6 +48,12 @@ async function fixture() {
     const fix = migration('20261107150000_event_lynk_atomic_admission_window.sql');
     await db.exec(fix);
     await db.exec(fix); // Idempotent installation.
+    const ticketSeats = migration('20261210180000_sneaky_lynk_event_seats.sql')
+      .match(/CREATE OR REPLACE FUNCTION public\.paid_event_lynk_ticket_seats[\s\S]*?\$\$;/)[0];
+    await db.exec(ticketSeats);
+    const deadline = migration('20261216001000_event_lynk_ticket_deadline.sql');
+    await db.exec(deadline);
+    await db.exec(deadline);
   }
   await db.exec('BEGIN');
   const now = (await db.query('SELECT now() AS at')).rows[0].at.getTime();
@@ -52,9 +65,10 @@ async function fixture() {
     let event = null;
     if (eventOverride !== null) {
       event = { host_id: 'host', status: 'active', start_date: at(-1 / 60), end_date: at(2), ...eventOverride };
-      const { rows: [e] } = await db.query('INSERT INTO events(lynk_room_id,host_id,status,start_date,end_date) VALUES($1,$2,$3,$4,$5) RETURNING id',
-        [r.uuid, event.host_id, event.status, event.start_date, event.end_date]);
+      const { rows: [e] } = await db.query('INSERT INTO events(lynk_room_id,host_id,status,start_date,end_date,location_type,ticketing_enabled) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+        [r.uuid, event.host_id, event.status, event.start_date, event.end_date, event.location_type ?? null, event.ticketing_enabled ?? null]);
       event.id = e.id;
+      event.lynk_room_id = r.uuid;
       if (state) await db.query('INSERT INTO event_lynk_lifecycle VALUES($1,$2)', [e.id, state]);
     }
     return { id: r.id, uuid: r.uuid, room, event, state };
@@ -142,8 +156,8 @@ test('event host/cohost acceptance keeps capacity, bans, stable anonymous identi
 test('paid Lynk ticket records, scan, refund/rejoin, and host waiting', async () => {
   const h = await fixture();
   try {
-    await h.db.exec('ALTER TABLE events ADD COLUMN ticketing_enabled BOOLEAN DEFAULT true, ADD COLUMN visibility text DEFAULT \'public\'; CREATE TABLE tickets(id serial, event_id int, user_id text, status text, category text); CREATE TABLE event_co_organizers (id serial,event_id int,user_id text,accepted boolean); CREATE TABLE event_invites(id serial,event_id int,invited_user_id text,status text);');
-    const row=await h.add({ends_at:null}, {}, 'scheduled');
+    await h.db.exec('ALTER TABLE events ADD COLUMN visibility text DEFAULT \'public\'; CREATE TABLE event_co_organizers (id serial,event_id int,user_id text,accepted boolean); CREATE TABLE event_invites(id serial,event_id int,invited_user_id text,status text);');
+    const row=await h.add({ends_at:null}, {ticketing_enabled:true}, 'scheduled');
     const room={...row.room, uuid:row.uuid, room_kind:'lynk'};
     const db={from(table){
       const filters=[];
@@ -257,6 +271,40 @@ test('RTC token leases follow event admission at claim, bind and commit, without
     for (const signature of ['lynk_admission_window_open(integer)','lock_lynk_rtc_publisher(uuid,text)','claim_lynk_rtc_media(uuid,text,uuid)','bind_lynk_rtc_room(uuid,text,uuid,text)','commit_lynk_rtc_peer(uuid,text,uuid,text,text)']) {
       const p = (await h.db.query("SELECT has_function_privilege('anon',$1,'execute') AS anon, has_function_privilege('authenticated',$1,'execute') AS authenticated, has_function_privilege('service_role',$1,'execute') AS service", [signature])).rows[0];
       assert.deepEqual(p,{anon:false,authenticated:false,service:true},signature);
+    }
+  } finally { await h.db.close(); }
+});
+
+test('real $0 and positive admission classification keeps free, paid and generic deadlines aligned', async () => {
+  const h = await fixture();
+  try {
+    const access = { organizer: false, ticket: true, invited: false };
+    const rpc = { async rpc(name, {p_event_ids}) {
+      assert.equal(name, 'event_lynk_deadlines');
+      const {rows} = await h.db.query('SELECT event_id, room_uuid, deadline::text FROM event_lynk_deadlines($1)', [p_event_ids]);
+      return { data: rows, error: null };
+    }};
+    await h.db.exec("INSERT INTO organizer_accounts VALUES ('host','stripe-test',true)");
+    for (const [label, type, price, end, expectedAt, admits] of [
+      ['free before five minutes', 'virtual', 0, null, h.at(4/60), true],
+      ['free expired', 'virtual', 0, null, h.at(-55/60), false],
+      ['paid survives old five-minute room window', 'virtual', 1000, null, h.at(5), true],
+      ['paid honors explicit event end', 'virtual', 1000, h.at(2), h.at(2), true],
+      ['ordinary no-end keeps six hours', 'physical', 0, null, h.at(5), true],
+    ]) {
+      const start = label === 'free before five minutes' ? h.at(-1/60) : h.at(-1);
+      const row = await h.add({}, {location_type:type,start_date:start,end_date:end,ticketing_enabled:true});
+      await h.db.query("INSERT INTO ticket_types(event_id,category,is_active,price_cents) VALUES ($1,'admission',true,$2)", [row.event.id,price]);
+      await policy.exports.loadEventRoomDeadlines(rpc,[row.event]);
+      assert.equal(policy.exports.eventRoomDeadline(row.event,row.room), Date.parse(expectedAt), label);
+      const decision = policy.exports.decideEventRoomAccess(row.event,access,row.room,h.now,true,'live');
+      assert.equal(decision.ok,admits,label);
+      assert.equal((await h.admit(row.id,'guest')).ok,admits,label);
+      if (admits) {
+        assert.equal(decision.endsAt, new Date(expectedAt).toISOString(), label);
+        const rejoin = policy.exports.decideEventRoomAccess(row.event,access,row.room,Date.parse(expectedAt),true,'live');
+        assert.equal(rejoin.ok,false,label);
+      }
     }
   } finally { await h.db.close(); }
 });

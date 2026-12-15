@@ -37,7 +37,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession, corsHeaders, optionsResponse } from "../_shared/verify-session.ts";
 import {
-  canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent,
+  canAccessEvent, decideEventRoomAccess, EVENT_LYNK_START_LEAD_MS, eventRelationships, isSneakyLynkEvent, loadEventRoomDeadlines,
 } from "../_shared/event-access.ts";
 import { isEventLynkHost } from "../_shared/event-lynk-host.ts";
 import { startEventLynk } from "../_shared/event-lynk-start.ts";
@@ -87,6 +87,7 @@ async function handleWait(req: Request, db: any, actor: string, body: any) {
     .select("status,created_at,ends_at").eq("uuid", roomId).maybeSingle();
   if (roomError) throw new ReadError("room");
   if (!room) return fail(req, 409, "This Lynk has ended", "room_ended");
+  await loadEventRoomDeadlines(db, [event]);
   const decision = decideEventRoomAccess(event, access, room, Date.now(), state === "live", state);
   if (decision.ok) {
     // A host opening their own room starts it. An organizer who is not a
@@ -157,6 +158,7 @@ async function handleList(req: Request, db: any, actor: string, body: any) {
   const { data: room, error: roomError } = await db.from("video_rooms")
     .select("status,created_at,ends_at").eq("uuid", event.lynk_room_id).maybeSingle();
   if (roomError) throw new ReadError("room");
+  await loadEventRoomDeadlines(db, [event]);
   const decision = decideEventRoomAccess(
     event, { organizer: true, ticket: false, invited: false },
     room ?? { status: "ended" }, Date.now(), state === "live", state,
