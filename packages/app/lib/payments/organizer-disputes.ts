@@ -31,8 +31,13 @@ const STATUS_VIEWS: Record<string, DisputeStatusView> = {
 
 export const UNVERIFIED_STATUS: DisputeStatusView = { label: "Status unavailable", tone: "neutral" };
 
+/** Stripe confirmed this case. Unmatched cases carry status "unverified". */
+export function isVerifiedDispute(dispute: Dispute): boolean {
+  return dispute.providerVerified === true && dispute.status !== "unverified";
+}
+
 export function disputeStatusView(dispute: Dispute): DisputeStatusView {
-  if (dispute.providerVerified !== true) return UNVERIFIED_STATUS;
+  if (!isVerifiedDispute(dispute)) return UNVERIFIED_STATUS;
   return STATUS_VIEWS[dispute.status] ?? { label: "Check Stripe for status", tone: "neutral" };
 }
 
@@ -46,7 +51,7 @@ export const DISPUTE_TONE_COLORS: Record<DisputeTone, { bg: string; text: string
 };
 
 export function needsResponse(dispute: Dispute): boolean {
-  return dispute.providerVerified === true && dispute.actionRequired === true;
+  return isVerifiedDispute(dispute) && dispute.actionRequired === true;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -70,7 +75,8 @@ const BANK_REASONS = new Set([
 ]);
 
 export function disputeReasonLabel(dispute: Dispute): string {
-  if (dispute.providerVerified !== true) return "Stripe hasn't confirmed this case yet.";
+  if (!isVerifiedDispute(dispute)) return "Stripe hasn't confirmed this case yet.";
+  if (!dispute.reason) return "The bank didn't give a specific reason.";
   if (BANK_REASONS.has(dispute.reason)) return "The buyer's bank reported a problem with the payment.";
   return REASON_LABELS[dispute.reason] ?? "The bank didn't give a specific reason.";
 }
@@ -111,7 +117,7 @@ const DEFAULT_EVIDENCE = [
 
 /** What to gather for this reason. Submission happens in Stripe, not DVNT. */
 export function disputeEvidenceChecklist(dispute: Dispute): string[] {
-  return EVIDENCE[dispute.reason] ?? DEFAULT_EVIDENCE;
+  return (dispute.reason && EVIDENCE[dispute.reason]) || DEFAULT_EVIDENCE;
 }
 
 function time(value: string | undefined | null, fallback: number): number {
@@ -133,13 +139,14 @@ export function sortDisputeQueue(disputes: readonly Dispute[]): Dispute[] {
 }
 
 export function formatDisputeAmount(dispute: Dispute, locale?: string): string {
-  if (dispute.providerVerified !== true) return "Amount unavailable";
-  if (!Number.isSafeInteger(dispute.amountCents) || !/^[a-z]{3}$/i.test(dispute.currency ?? "")) {
+  const { amountCents, currency } = dispute;
+  if (!isVerifiedDispute(dispute) || typeof amountCents !== "number" || !Number.isSafeInteger(amountCents)
+    || !currency || !/^[a-z]{3}$/i.test(currency)) {
     return "Amount unavailable";
   }
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency: dispute.currency.toUpperCase() });
+  const money = new Intl.NumberFormat(locale, { style: "currency", currency: currency.toUpperCase() });
   const digits = money.resolvedOptions().maximumFractionDigits ?? 2;
-  return money.format(dispute.amountCents / 10 ** digits);
+  return money.format(amountCents / 10 ** digits);
 }
 
 /** Deadline with its time zone, e.g. "Dec 20, 2026, 6:59 PM EST". */
@@ -161,13 +168,14 @@ export function formatDisputeDate(iso: string | undefined | null, locale?: strin
 export type DisputeListState =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "empty"; verified: boolean }
-  | { kind: "list"; incomplete: boolean; actionCount: number; disputes: Dispute[] };
+  | { kind: "empty"; verified: boolean; incomplete: boolean; hasMore: boolean }
+  | { kind: "list"; incomplete: boolean; hasMore: boolean; actionCount: number; disputes: Dispute[] };
 
 /**
- * A list is only "verified" when the server says coverage is complete. A
- * missing flag (older function deploys) counts as incomplete, so an outage
- * never reads as "no disputes".
+ * A list is only "verified" when every loaded page said coverage was
+ * complete and there are no more pages. A missing flag (older function
+ * deploys) counts as incomplete, so an outage never reads as "no disputes".
+ * `incomplete` means a source failed; `hasMore` means pages are left to load.
  */
 export function disputeListState(input: {
   result: PaginatedResponse<Dispute> | null;
@@ -176,9 +184,28 @@ export function disputeListState(input: {
   if (input.failed) return { kind: "error" };
   if (!input.result) return { kind: "loading" };
   const incomplete = input.result.coverageIncomplete !== false;
+  const hasMore = input.result.hasMore === true && !!input.result.cursor;
   const disputes = sortDisputeQueue(input.result.data ?? []);
-  if (disputes.length === 0) return { kind: "empty", verified: !incomplete };
-  return { kind: "list", incomplete, actionCount: disputes.filter(needsResponse).length, disputes };
+  if (disputes.length === 0) return { kind: "empty", verified: !incomplete && !hasMore, incomplete, hasMore };
+  return { kind: "list", incomplete, hasMore, actionCount: disputes.filter(needsResponse).length, disputes };
+}
+
+/**
+ * Merges a later page into what's loaded. Cases are de-duplicated by id
+ * (the newest copy wins) and coverage stays incomplete once any page was.
+ */
+export function mergeDisputePages(
+  loaded: PaginatedResponse<Dispute>,
+  page: PaginatedResponse<Dispute>,
+): PaginatedResponse<Dispute> {
+  const byId = new Map(loaded.data.map((d) => [d.id, d] as const));
+  for (const d of page.data ?? []) byId.set(d.id, d);
+  return {
+    data: [...byId.values()],
+    hasMore: page.hasMore === true,
+    cursor: page.hasMore ? page.cursor : undefined,
+    coverageIncomplete: loaded.coverageIncomplete !== false || page.coverageIncomplete !== false,
+  };
 }
 
 export const DISPUTE_COPY = {
@@ -188,6 +215,10 @@ export const DISPUTE_COPY = {
   emptyVerifiedBody: "When a buyer disputes a charge, it shows up here with its response deadline.",
   emptyUnverifiedTitle: "No cases loaded",
   emptyUnverifiedBody: "DVNT couldn't confirm the full list, so this doesn't mean you have no disputes. Check Stripe.",
+  loadMore: "Load more",
+  loadingMore: "Loading…",
+  loadMoreFailed: "Couldn't load more cases. Try again.",
+  moreToLoad: "More cases to load. The order above covers loaded cases only.",
   noDeadline: "Check Stripe for the deadline",
   submitInStripe: "Submit evidence in your Stripe dashboard. DVNT doesn't submit it for you.",
   unverifiedDetail: "DVNT found a disputed order but couldn't match it in Stripe. Check Stripe for the amount, status and deadline.",

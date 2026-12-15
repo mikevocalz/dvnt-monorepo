@@ -15,6 +15,13 @@
 export const FEE_POLICY_VERSION = "v1_250_1pt";
 
 /**
+ * Per-side rate under v1_250_1pt. packages/app/lib/stripe/fee-calculator.ts
+ * mirrors these, and fee-parity.test.ts fails if the two drift.
+ */
+export const FEE_PERCENT_BPS = 250;
+export const FEE_PER_TICKET_CENTS = 100;
+
+/**
  * Minimum tier price (cents) that produces a non-negative organizer payout
  * under the current fee policy. Computed exactly for v1_250_1pt:
  *   subtotal - (round(subtotal * 0.025) + 100) >= 0
@@ -59,12 +66,12 @@ export function computeFees(subtotal: number, qty: number): FeeBreakdown {
   }
 
   // Compute each percentage component SEPARATELY — never combine percentages before rounding
-  const buyer_pct_fee = Math.round(subtotal * 0.025);
-  const buyer_per_ticket_fee = subtotal === 0 ? 0 : qty * 100;
+  const buyer_pct_fee = Math.round((subtotal * FEE_PERCENT_BPS) / 10000);
+  const buyer_per_ticket_fee = subtotal === 0 ? 0 : qty * FEE_PER_TICKET_CENTS;
   const buyer_fee = buyer_pct_fee + buyer_per_ticket_fee;
 
-  const org_pct_fee = Math.round(subtotal * 0.025);
-  const org_per_ticket_fee = subtotal === 0 ? 0 : qty * 100;
+  const org_pct_fee = Math.round((subtotal * FEE_PERCENT_BPS) / 10000);
+  const org_per_ticket_fee = subtotal === 0 ? 0 : qty * FEE_PER_TICKET_CENTS;
   const organizer_fee = org_pct_fee + org_per_ticket_fee;
 
   const dvnt_total_fee = buyer_fee + organizer_fee;

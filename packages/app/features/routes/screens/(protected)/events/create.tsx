@@ -1,4 +1,5 @@
 import { EventLynkSetup } from "@dvnt/app/features/events/ui/EventLynkSetup";
+import { feeRateLabel } from "@dvnt/app/lib/stripe/fee-calculator";
 import { ORGANIZER_PAYOUT_GUIDANCE, ORGANIZER_PAYOUT_HISTORY_HINT } from "@dvnt/app/lib/payments/organizer-payout-copy";
 import { isAdmissionCategory, defaultTicketTypeName } from "@dvnt/app/lib/tickets/ticket-category";
 import { shouldDiscardPreparedRoom } from "@dvnt/app/lib/events/event-publish-error";
@@ -2365,7 +2366,7 @@ function CreateEventScreenContent() {
                     Enable Paid Ticketing
                   </Text>
                   <Text className="text-xs text-muted-foreground mt-0.5">
-                    Sell tickets via Stripe (2.5% + $1/ticket buyer fee)
+                    {`Sell tickets via Stripe (${feeRateLabel()} buyer fee)`}
                   </Text>
                 </View>
                 <Switch
@@ -3261,7 +3262,7 @@ function CreateEventScreenContent() {
                   Buyer service fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="h-px bg-border my-1" />
@@ -3270,7 +3271,7 @@ function CreateEventScreenContent() {
                   Organizer platform fee
                 </Text>
                 <Text className="text-sm text-foreground">
-                  2.5% + $1.00 / ticket
+                  {feeRateLabel()}
                 </Text>
               </View>
               <View className="flex-row justify-between">
