@@ -12,6 +12,19 @@
 
 export const FEE_POLICY_VERSION = "v1_250_1pt";
 
+/** Per-side rate under v1_250_1pt, mirrored from the server calculator. */
+export const FEE_PERCENT_BPS = 250;
+export const FEE_PER_TICKET_CENTS = 100;
+
+/**
+ * The per-side fee as people read it, e.g. "2.5% + $1.00 per ticket".
+ * Built from the same constants computeFees uses, so copy can't drift
+ * from what checkout charges.
+ */
+export function feeRateLabel(): string {
+  return `${FEE_PERCENT_BPS / 100}% + ${formatCents(FEE_PER_TICKET_CENTS)} per ticket`;
+}
+
 export interface FeeBreakdown {
   subtotal: number;
   qty: number;
@@ -42,12 +55,12 @@ export function computeFees(subtotal: number, qty: number): FeeBreakdown {
     throw new Error(`[FeeCalc] qty must be a positive integer, got: ${qty}`);
   }
 
-  const buyer_pct_fee = Math.round(subtotal * 0.025);
-  const buyer_per_ticket_fee = subtotal === 0 ? 0 : qty * 100;
+  const buyer_pct_fee = Math.round((subtotal * FEE_PERCENT_BPS) / 10000);
+  const buyer_per_ticket_fee = subtotal === 0 ? 0 : qty * FEE_PER_TICKET_CENTS;
   const buyer_fee = buyer_pct_fee + buyer_per_ticket_fee;
 
-  const org_pct_fee = Math.round(subtotal * 0.025);
-  const org_per_ticket_fee = subtotal === 0 ? 0 : qty * 100;
+  const org_pct_fee = Math.round((subtotal * FEE_PERCENT_BPS) / 10000);
+  const org_per_ticket_fee = subtotal === 0 ? 0 : qty * FEE_PER_TICKET_CENTS;
   const organizer_fee = org_pct_fee + org_per_ticket_fee;
 
   const dvnt_total_fee = buyer_fee + organizer_fee;
@@ -108,7 +121,7 @@ export function buyerCheckoutLines(
     {
       label: "DVNT Service Fee",
       amount: formatCents(fees.buyer_fee),
-      note: "2.5% + $1/ticket • Non-refundable",
+      note: `${feeRateLabel()} • Non-refundable`,
     },
     {
       label: "Total",
@@ -134,7 +147,7 @@ export function organizerPayoutLines(
     {
       label: "DVNT Platform Fee",
       amount: `−${formatCents(fees.organizer_fee)}`,
-      note: "2.5% + $1/ticket • Deducted from payout",
+      note: `${feeRateLabel()} • Deducted from payout`,
     },
     {
       label: "Net Payout",

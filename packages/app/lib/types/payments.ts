@@ -37,7 +37,9 @@ export type DisputeStatus =
   | "prevented"
   | "charge_refunded"
   | "won"
-  | "lost";
+  | "lost"
+  /** DVNT marked the order disputed but Stripe hasn't confirmed the case. */
+  | "unverified";
 
 export type PayoutStatus = "pending" | "in_transit" | "paid" | "failed" | "canceled" | "on_hold";
 
@@ -204,11 +206,12 @@ export interface Dispute {
   eventTitle?: string;
   /** False if a local disputed order could not be matched to Stripe. */
   providerVerified?: boolean;
-  orderId: string;
+  orderId: string | null;
   status: DisputeStatus;
-  amountCents: number;
-  currency: string;
-  reason: string;
+  /** Null when Stripe hasn't confirmed the case. */
+  amountCents: number | null;
+  currency: string | null;
+  reason: string | null;
   evidenceDueBy?: string;
   createdAt: string;
   resolvedAt?: string;

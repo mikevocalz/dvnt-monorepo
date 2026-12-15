@@ -11,7 +11,7 @@ const resolve=n=>require.resolve(n,{paths:[...deps,ROOT]});
 const {build}=require(resolve('esbuild'));
 const fixtures={
  'finance-fixture':`import {create} from 'zustand';
-  export const state={pushes:[],connect:null,summary:null,disputes:null,fail:{connect:false,summary:false,disputes:false},calls:{connect:0,summary:0,disputes:0},role:'owner'};
+  export const state={pushes:[],connect:null,summary:null,disputes:null,pages:{},cursors:[],fail:{connect:false,summary:false,disputes:false,more:false},calls:{connect:0,summary:0,disputes:0},role:'owner'};
   export const useAuth=create(()=>({authStatus:'authenticated',user:{id:'owner-1'},isAuthenticated:true}));
   export const router={push:p=>state.pushes.push(p),back(){}};`,
  'solito/navigation':`import {router} from 'finance-fixture';export const useRouter=()=>router;export const useParams=()=>({id:'17'});`,
@@ -20,7 +20,10 @@ const fixtures={
   const wait=()=>new Promise(r=>setTimeout(r,0));
   export const connectApi={async getStatus(){state.calls.connect++;await wait();if(state.fail.connect)throw Error('fixture connect down');return state.connect;},async getOnboardingLink(){return {url:null};}};
   export const hostPayoutsApi={async getSummary(){state.calls.summary++;await wait();if(state.fail.summary)throw Error('fixture summary down');return state.summary;}};
-  export const hostDisputesApi={async list(){state.calls.disputes++;await wait();if(state.fail.disputes)throw Error('fixture disputes down');return state.disputes;}};`,
+  export const hostDisputesApi={async list(cursor){state.calls.disputes++;state.cursors.push(cursor);await wait();if(state.fail.disputes)throw Error('fixture disputes down');
+   if(cursor){if(state.fail.more)throw Error('fixture page down');return state.pages[cursor];}return state.disputes;}};`,
+ 'react-native':`export const Platform={OS:'web',select:o=>o.web??o.default};`,
+ 'react-native-mmkv':`export const createMMKV=()=>{throw Error('native only');};`,
  '@dvnt/ui':`import React from 'react';export const Dialog=({open,title,children,footer})=>open?<div role="dialog" aria-label={title}>{children}<div>{footer}</div></div>:null;`,
  '@tanstack/react-virtual':`export const useVirtualizer=({count})=>({getTotalSize:()=>count*140,getVirtualItems:()=>Array.from({length:count},(_,index)=>({index,key:index,start:index*140})),measureElement:()=>{}});`,
  // Organizer screen dependencies (role is the only input under test).
@@ -138,6 +141,24 @@ const d=(o)=>({orderId:null,providerVerified:true,status:'under_review',amountCe
   await withScreen('disputes',async()=>{
    assert.match(text(),/This list may be missing cases/);assert.match(text(),/Amount unavailable/);assert.match(text(),/Status unavailable/);assert.ok(!text().includes('7,777.77'));assert.ok(!/Respond by/.test(text()));
   });ok('incomplete coverage and unmatched cases never read as a confirmed empty list or a confirmed amount');
+
+  // Paging: Load more appends the next page, a failed page keeps what's loaded.
+  f.state.disputes={hasMore:true,cursor:'c1',coverageIncomplete:false,data:[d({id:'p1',eventTitle:'Page One Night',status:'won'})]};
+  f.state.pages={c1:{hasMore:false,coverageIncomplete:false,data:[d({id:'p2',orderId:'ord_p2',eventTitle:'Page Two Night',amountCents:3100,...due('2026-12-17T17:00:00Z')})]}};
+  await withScreen('disputes',async()=>{
+   assert.match(text(),/More cases to load/);assert.ok(!text().includes('No disputes'));
+   f.state.fail.more=true;await quiet(()=>flush(()=>button('Load more').click()));
+   assert.match(text(),/Couldn't load more cases/);assert.match(text(),/Page One Night/,'loaded cases stay on screen');
+   f.state.fail.more=false;await flush(()=>button('Load more').click());
+   assert.equal(f.state.cursors.at(-1),'c1');
+   const rows=[...document.querySelectorAll('ul[aria-label="Disputes"] > li > button')].map(b=>b.textContent);
+   assert.match(rows[0],/Page Two Night/,'a case needing a response sorts first after merging');assert.match(rows[1],/Page One Night/);
+   assert.equal(button('Load more'),undefined,'no Load more once the last page is in');
+   assert.match(text(),/1 case needs a response/);
+  });
+  f.state.disputes={hasMore:false,coverageIncomplete:true,data:[d({id:'o1',orderId:'ord_o1',providerVerified:false,status:'unverified',amountCents:null,currency:null,reason:null,eventTitle:'Unmatched Night'})]};
+  await withScreen('disputes',async()=>{assert.match(text(),/Status unavailable/);assert.match(text(),/Amount unavailable/);assert.ok(!/Under review/i.test(text()));});
+  ok('Load more appends the next page, survives a failed page, and unverified cases show no Stripe status');
 
   // Organizer entry point
   for(const role of ['owner','staff']){

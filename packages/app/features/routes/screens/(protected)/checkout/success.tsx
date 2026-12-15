@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -36,6 +37,7 @@ import {
 } from "@dvnt/app/lib/tickets/checkout-outcome";
 import { ticketPath } from "@dvnt/app/lib/tickets/ticket-identity";
 import { useFirstPostOffer } from "@dvnt/app/lib/hooks/use-first-post-offer";
+import { checkoutSuccessStore } from "../../../stores/checkout-success-store";
 
 function ticketLabel(ticket: MixedTicket): string {
   if (ticket.category === "coat_check") return "Coat Check";
@@ -141,7 +143,9 @@ export default function CheckoutSuccessScreen() {
   // When this screen started waiting. Drives the grace window after which an
   // unanswered cart becomes a stated outcome instead of an endless spinner.
   const startedAt = useRef(Date.now());
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const ui = checkoutSuccessStore.useCreate();
+  const elapsedMs = useStore(ui, (s) => s.elapsedMs);
+  const { setElapsedMs } = ui.getState();
 
   const statusQuery = useQuery({
     queryKey: qk.cart.status(viewerId, effectiveCartId),
