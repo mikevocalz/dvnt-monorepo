@@ -163,7 +163,7 @@ const stubModule = (name) => `
     entryPoints: [ROUTE], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
     tsconfigRaw: { compilerOptions: { jsx: 'react-jsx' } }, logLevel: 'silent',
     plugins: [{ name: 'native-room-boundaries', setup(build) {
-      build.onResolve({ filter: /^(react|react\/jsx-runtime|react-dom.*)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
+      build.onResolve({ filter: /^(react|react\/jsx-runtime|react-dom.*|zustand)$/ }, ({ path: name }) => ({ path: resolve(name), external: true }));
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === 'entry-point' || args.path.startsWith('.')) return undefined;
         if (Object.hasOwn(FAKES, args.path)) return { path: args.path, namespace: 'fake' };

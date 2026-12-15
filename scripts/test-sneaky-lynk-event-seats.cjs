@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PGlite } = require('@electric-sql/pglite');
 
-const { migration, WS5, SEAT_CAP, FOLLOWUPS, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
+const { migration, WS5, SEAT_CAP, FOLLOWUPS, SKIP_LOCKED, SKIP_LOCKED_BASELINE, BASELINE, FOLLOWUPS_BASELINE, MIGRATIONS, NEVER_STARTED, SHORT_SESSION, SCHEMA } = require('./sneaky-lynk-event-schema.cjs');
 
 async function fixture() {
   const db = new PGlite();
@@ -15,7 +15,11 @@ async function fixture() {
   for (const name of MIGRATIONS) await db.exec(migration(name));
   // Re-applying the WS-5, seat cap and follow-up migrations, in order, must be harmless.
   if (!BASELINE) {
-    for (const name of [WS5, SEAT_CAP, ...(FOLLOWUPS_BASELINE ? [] : [FOLLOWUPS])]) await db.exec(migration(name));
+    // 20261215030000 adds a column to lynk_event_seat_overage; replaying the
+    // older file over it needs the view gone first, as a fresh database has.
+    await db.exec('DROP VIEW IF EXISTS public.lynk_event_seat_overage');
+    for (const name of [WS5, SEAT_CAP, ...(FOLLOWUPS_BASELINE ? [] : [FOLLOWUPS]),
+      ...(FOLLOWUPS_BASELINE || SKIP_LOCKED_BASELINE ? [] : [SKIP_LOCKED])]) await db.exec(migration(name));
   }
   const q = (sql, args) => db.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0];
