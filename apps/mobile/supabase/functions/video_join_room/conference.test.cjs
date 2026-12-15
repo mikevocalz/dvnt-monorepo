@@ -18,18 +18,19 @@ const host = load('../_shared/event-lynk-host.ts');
 const seatRecovery = load('../_shared/lynk-seat-recovery.ts');
 const rtcMedia = require('../_shared/lynk-rtc-media.ts');
 
-function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', activeAlias = false, returnedAlias = false, body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false, authorization = 'Bearer fixture', sessions = null } = {}) {
+function fixture({ userId = 'event-owner', linked = true, admittedRole = 'host', activeAlias = false, returnedAlias, privacyReady = true, body = {}, transport = 'fishjam-webrtc', hasVideo = true, appOnly = true, oldCapacity = 50, providerRoom = null, paidSeats = null, preparationFails = false, authorization = 'Bearer fixture', sessions = null } = {}) {
   const calls = { provision: 0, start: 0, admit: 0, fetch: 0, steps: [] };
   let handler;
   const room = { id: 7, uuid: '00000000-0000-4000-8000-000000000007', created_by: 'event-owner', status: 'open',
-    room_kind: 'lynk', is_public: false, has_video: hasVideo, app_only: appOnly, max_participants: oldCapacity, fishjam_room_id: providerRoom,
+    room_kind: 'lynk', is_public: !linked, has_video: hasVideo, app_only: appOnly, max_participants: oldCapacity, fishjam_room_id: providerRoom,
     media_transport: transport, title: 'Late show' };
   const event = { id: 9, host_id: 'event-owner', lynk_room_id: room.uuid };
   const db = {
-    rpc: async name => {
+    rpc: async (name, args) => {
       if (name === 'check_rate_limit') return { data: true };
       if (name === 'is_user_banned_from_room') return { data: false };
-      if (name === 'lynk_admit_member_atomic') { calls.admit++; return { data: { ok: true, memberRole: admittedRole, isAnonymous: returnedAlias, anonLabel: returnedAlias ? "Anon 7" : null } }; }
+      if (name === 'event_lynk_uses_room_id') return { data: privacyReady };
+      if (name === 'lynk_admit_member_atomic') { calls.admit++; calls.requestedAlias = args.p_anonymous; const alias = returnedAlias ?? Boolean(args.p_anonymous); return { data: { ok: true, memberRole: admittedRole, isAnonymous: alias, anonLabel: alias ? "Anon 7" : null } }; }
       return { data: null };
     },
     from: table => {
@@ -95,10 +96,12 @@ test('the app joins an event room on the conference and the host starts the even
 });
 
 test('a guest on Android gets a conference grant and never starts the event', async () => {
-  const h = fixture({ userId: 'guest', admittedRole: 'participant', body: { platform: 'android', mediaTransportVersion: 1 } });
+  const h = fixture({ userId: 'guest', admittedRole: 'participant', returnedAlias: true, body: { platform: 'android', mediaTransportVersion: 1 } });
   const result = await h.run();
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.data.peer.role, 'participant');
+  assert.equal(h.calls.requestedAlias, true);
+  assert.equal(result.data.user.displayName, 'Anon 7');
   assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
 });
 
@@ -109,21 +112,21 @@ test('an audio-only, app-only room that no event links to still runs on the conf
   assert.deepEqual([h.calls.provision, h.calls.start], [1, 0]);
 });
 
-test('host and listener join audio over mobile web under their verified profile', async () => {
+test('standalone host and listener join audio using their verified profile', async () => {
   for (const [userId, admittedRole] of [['event-owner', 'host'], ['guest', 'participant']]) {
-    const h = fixture({ userId, admittedRole, hasVideo: false, appOnly: false, body: { platform: 'web', mediaTransportVersion: 1 } });
+    const h = fixture({ userId, admittedRole, linked: false, hasVideo: false, appOnly: false, body: { platform: 'web', mediaTransportVersion: 1 } });
     const result = await h.run();
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.data.room.hasVideo, false, 'the joined snapshot must not turn an audio room into a camera room');
     assert.equal(result.data.user.isAnonymous, false);
     assert.equal(result.data.user.username, "sam");
-    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, userId === 'event-owner' ? 1 : 0]);
+    assert.deepEqual([h.calls.admit, h.calls.provision, h.calls.start], [1, 1, 0]);
   }
 });
 
 test('stale clients cannot join an audio room anonymously or receive a provider grant', async () => {
   for (const platform of ['web', 'ios']) {
-    const h = fixture({ userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false, body: { platform, mediaTransportVersion: 1, anonymous: true } });
+    const h = fixture({ linked: false, userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false, body: { platform, mediaTransportVersion: 1, anonymous: true } });
     const result = await h.run();
     assert.equal(result.error.detail.reason, 'audio_profile_required');
     assert.equal(result.data, undefined);
@@ -133,7 +136,7 @@ test('stale clients cannot join an audio room anonymously or receive a provider 
 
 test('an existing anonymous audio seat cannot be silently unmasked or renewed', async () => {
   for (const activeAlias of [true, false]) {
-    const h = fixture({ userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false,
+    const h = fixture({ linked: false, userId: 'member', admittedRole: 'participant', hasVideo: false, appOnly: false,
       activeAlias, returnedAlias: true, body: { platform: 'web', mediaTransportVersion: 1, anonymous: false } });
     const result = await h.run();
     assert.equal(result.error.detail.reason, 'audio_existing_alias');
@@ -151,6 +154,27 @@ test('existing video Lynk anonymity is unchanged', async () => {
   assert.equal(result.data.user.avatar, null);
   assert.equal(result.data.user.isAnonymous, true);
   assert.deepEqual([h.calls.admit, h.calls.provision], [1, 1]);
+});
+
+test('event audio privately admits verified listeners even when the caller requests a named profile', async () => {
+  const h = fixture({ userId:'guest', admittedRole:'participant', hasVideo:false, appOnly:false, returnedAlias:true,
+    body:{ platform:'web', mediaTransportVersion:1, anonymous:false } });
+  const result = await h.run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(h.calls.requestedAlias, true);
+  assert.equal(result.data.room.eventLinked, true);
+  assert.equal(result.data.user.username, 'Anon 7');
+  assert.equal(result.data.user.avatar, null);
+  assert.equal(result.data.peer.role, 'participant');
+
+  const legacyDb = fixture({ userId:'guest', admittedRole:'participant', returnedAlias:false, activeAlias:false,
+    body:{ platform:'ios', mediaTransportVersion:1 } });
+  assert.equal((await legacyDb.run()).ok, false);
+  assert.equal(legacyDb.calls.provision, 0, 'a backend that cannot seal identity must not mint media');
+  const noPrivacyMigration = fixture({ userId:'guest', admittedRole:'participant', privacyReady:false,
+    body:{ platform:'ios', mediaTransportVersion:1 } });
+  assert.equal((await noPrivacyMigration.run()).ok, false);
+  assert.equal(noPrivacyMigration.calls.admit, 0, 'legacy server must not create an attendee without event masking');
 });
 
 test('direct-link paid host prepares ticket capacity before provisioning and starting', async () => {

@@ -21,6 +21,8 @@
 
 export interface RosterRow {
   member_id?: number;
+  room_nickname?: string | null;
+  room_avatar_preset?: string | null;
   user_id: string;
   is_anonymous: boolean;
   anon_label: string | null;

@@ -71,6 +71,8 @@ export interface RoomComment {
      *  author so every chat surface can resolve the label through
      *  lib/user-label instead of guessing from the name fields. */
     isAnonymous?: boolean;
+    roomNickname?: string | null;
+    roomAvatarPreset?: string | null;
     anonLabel?: string | null;
   };
   // Client-side only
@@ -101,14 +103,16 @@ async function roomNumericId(roomUuid: string): Promise<number> {
 
 /** Roster for a room addressed by uuid (room_comments.room_id), or null. */
 async function fetchRoomRoster(roomUuid: string): Promise<RosterRow[] | null> {
-  const { data, error } = await supabase.rpc("lynk_room_roster", {
-    p_room_id: await roomNumericId(roomUuid),
-  });
+  const args = { p_room_id: await roomNumericId(roomUuid) };
+  const appearanceRoster = await supabase.rpc("lynk_room_roster_with_appearance", args);
+  const { data, error } = appearanceRoster.error?.code === "PGRST202"
+    ? await supabase.rpc("lynk_room_roster", args)
+    : appearanceRoster;
   if (error) throw error;
   return (data as RosterRow[] | null) ?? null;
 }
 
-function anonymousAuthor(anonLabel: string | null): RoomCommentAuthor {
+function anonymousAuthor(anonLabel: string | null, appearance?: RosterRow): RoomCommentAuthor {
   const label = anonLabel || "Anonymous";
   return {
     username: label,
@@ -116,6 +120,8 @@ function anonymousAuthor(anonLabel: string | null): RoomCommentAuthor {
     avatar: "",
     isVerified: false,
     isAnonymous: true,
+    roomNickname: appearance?.is_anonymous ? appearance.room_nickname : undefined,
+    roomAvatarPreset: appearance?.is_anonymous ? appearance.room_avatar_preset : undefined,
     anonLabel,
   };
 }
@@ -171,7 +177,7 @@ async function fetchCommentAuthors(
       {
         authorId: who.authorId,
         author: who.isAnonymous
-          ? anonymousAuthor(who.anonLabel)
+          ? anonymousAuthor(who.anonLabel, roster?.find((row) => handle === `member:${row.member_id}`))
           : profiles.get(who.authorId),
       },
     ]),

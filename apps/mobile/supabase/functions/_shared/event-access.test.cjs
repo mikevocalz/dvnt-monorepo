@@ -18,6 +18,10 @@ const { canAccessEvent, eventLynkCheckoutAdultDenial, linkedLynkAdultDenial, res
 
 function db(tables) {
   return {
+    async rpc(name, {p_event_ids}) {
+      assert.equal(name,"event_lynk_deadlines");
+      return {data: p_event_ids.map(event_id=>({event_id,room_uuid:"room",deadline:tables.authoritativeDeadline ?? FUTURE})),error:null};
+    },
     from(table) {
       const filters = [];
       const q = {
@@ -129,4 +133,18 @@ test('join and refresh resolver denies unverified ticket holder; age and ticket 
   assert.equal(result.detail.reason,'verification_required');
   assert.equal((await resolveEventRoomAccess(strictDb(linked,accepted),room,'holder')).ok,true);
   assert.equal((await resolveEventRoomAccess(strictDb(linked,{...accepted,user_id:'stranger'}),room,'stranger')).detail.reason,'event_ticket_required');
+});
+
+test('a verified ticket holder is denied past the authoritative deadline, even while the ordinary event remains open', async () => {
+  const client=strictDb(linked,accepted);
+  const original=client.rpc;
+  client.rpc=async (...args)=>{
+    const result=await original(...args);
+    result.data[0].deadline=PAST;
+    return result;
+  };
+  const room={uuid:'room',status:'open'};
+  const result=await resolveEventRoomAccess(client,room,'holder');
+  assert.equal(result.ok,false);
+  assert.equal(result.detail.reason,'session_expired');
 });
