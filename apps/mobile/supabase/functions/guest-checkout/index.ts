@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved } from "../_shared/settlement-checkout.ts";
 /**
  * Edge Function: guest-checkout
  *
@@ -551,8 +551,15 @@ Deno.serve(async (req) => {
       params[`line_items[${feeLine}][quantity]`] = "1";
     }
     params = settlementStripeParams(settlement, params, true);
+    const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("guest-checkout", idempotencyKey,
+      `guest:${guestEmail}`, params);
     const session = await settlementProviderObject(supabase, settlement, params, true,
-      (key) => stripePost("/checkout/sessions", params, key));
+      (key) => stripePost("/checkout/sessions", params, key), legacyKey);
+    if (!settlement) {
+      if (await legacyCheckoutAlreadySaved(supabase, idempotencyKey, true, session)) {
+        return json({ ok: true, ...(webContact ? { webTicketContactVersion: 1 } : {}), url: session.url });
+      }
+    }
     await finalizeSettlementCheckout(supabase, settlement, {
       checkoutSessionId: session.id,
       paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
@@ -581,7 +588,7 @@ Deno.serve(async (req) => {
       // Expire the hosted session so the guest cannot pay for inventory that
       // is no longer theirs.
       try {
-        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {});
+        if (!settlement || !guestHoldErr) await stripePost(`/checkout/sessions/${session.id}/expire`, {}, `dvnt:expire:v1:${session.id}`);
       } catch (e) {
         console.error(
           "[guest-checkout] hold failed AND session expire failed",
@@ -617,7 +624,7 @@ Deno.serve(async (req) => {
       if (saved.error || !savedContact) {
         // No URL has been shared. Expire the exact orphan session; inventory
         // and the incomplete order remain under existing reconciliation.
-        try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}); }
+        try { await stripePost("/checkout/sessions/" + session.id + "/expire", {}, `dvnt:expire:v1:${session.id}`); }
         catch { console.error("[guest-checkout] could not expire orphan checkout session"); }
         if (webContact) return err("checkout_unavailable", "Couldn't save your ticket contact. Please try again.", 503);
         return err("checkout_failed", "Could not save checkout order.", 500);

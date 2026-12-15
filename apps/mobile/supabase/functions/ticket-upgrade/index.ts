@@ -53,12 +53,14 @@ function json(data: unknown, status = 200) {
 async function stripeRequest(
   endpoint: string,
   body: Record<string, string>,
+  idempotencyKey: string,
 ): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${endpoint}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      "Idempotency-Key": idempotencyKey,
     },
     body: new URLSearchParams(body).toString(),
   });
@@ -90,7 +92,7 @@ async function getOrCreateCustomer(
   if (authUser?.email) params.email = authUser.email;
   if (authUser?.name) params.name = authUser.name;
 
-  const customer = await stripeRequest("/customers", params);
+  const customer = await stripeRequest("/customers", params, `dvnt:customer:v1:${authId}`);
 
   await supabase.from("stripe_customers").upsert({
     user_id: authId,
@@ -276,7 +278,7 @@ Deno.serve(async (req: Request) => {
       "metadata[diff_cents]": String(diffCents),
       "metadata[buyer_fee_cents]": String(fees.buyer_fee),
       "metadata[fee_policy_version]": fees.fee_policy_version,
-    });
+    }, `dvnt:ticket-upgrade:v1:${ticket_id}:${ticket.ticket_type_id}:${new_ticket_type_id}:${fees.customer_charge_amount}`);
 
     const ephemeralRes = await fetch(
       "https://api.stripe.com/v1/ephemeral_keys",

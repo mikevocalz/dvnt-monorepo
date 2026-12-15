@@ -92,7 +92,9 @@ Complete payout-only diff against the verified master tree `a153580fb21436a3abd5
 
 ## Database artifacts
 
-- A `apps/mobile/supabase/migrations/20261111010000_payout_readiness_observability.sql`
+- A `apps/mobile/supabase/migrations/20261214210000_payout_readiness_observability.sql`
+- A `apps/mobile/supabase/migrations/20261214210100_settlement_hosted_hold_and_replacement_contact.sql`
+- A `apps/mobile/supabase/migrations/20261128083607_adopt_settlement_runtime_disabled.sql` (production record)
 - A `docs/payments/drafts/settlement-runtime-v1.generated.sql`
 - A `docs/payments/drafts/settlement-external.sql`
 - A `docs/payments/drafts/settlement-funding.sql`

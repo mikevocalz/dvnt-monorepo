@@ -43,8 +43,8 @@ function json(data: unknown, status = 200) {
   });
 }
 
-async function stripeRefund(db: any, params: Record<string, string>): Promise<any> {
-  return executeSettlementRefund(db, params, undefined, async (params, refundKey) => {
+async function stripeRefund(db: any, params: Record<string, string>, requestKey: string): Promise<any> {
+  return executeSettlementRefund(db, params, requestKey, async (params, refundKey) => {
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {
@@ -249,7 +249,7 @@ Deno.serve(withSentry("ticket-refund", async (req: Request) => {
         reverse_transfer: "true",
         "metadata[ticket_id]": String(ticket_id),
         "metadata[refund_initiator]": "buyer",
-      });
+      }, `dvnt:refund:buyer:v1:${ticket_id}:${paidCents}`);
       if (refund.error) {
         // Nothing to roll back — status was never touched.
         return json({ error: `Stripe refund failed: ${refund.error.message}` }, 502);

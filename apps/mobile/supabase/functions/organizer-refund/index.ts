@@ -45,8 +45,9 @@ if (!STRIPE_SECRET_KEY) {
 async function stripeRefund(
   db: any,
   body: Record<string, string>,
+  requestKey: string,
 ): Promise<{ id?: string; status?: string; error?: any }> {
-  return executeSettlementRefund(db, body, undefined, async (body, refundKey) => {
+  return executeSettlementRefund(db, body, requestKey, async (body, refundKey) => {
   const res = await fetch("https://api.stripe.com/v1/refunds", {
     method: "POST",
     headers: {
@@ -171,7 +172,7 @@ Deno.serve(withSentry("organizer-refund", async (req: Request) => {
       "metadata[ticket_id]": ticketId,
     };
 
-    const stripeResp = await stripeRefund(supabase, refundParams);
+    const stripeResp = await stripeRefund(supabase, refundParams, `dvnt:refund:organizer:v1:${ticketId}`);
     if (stripeResp.error) {
       console.error(
         "[organizer-refund] stripe error:",

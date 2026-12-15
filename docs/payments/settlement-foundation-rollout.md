@@ -1,6 +1,15 @@
-# Settlement runtime: offline draft, all execution disabled
+# Settlement runtime: installed, all execution disabled
 
-The code is more than a foundation, but is **not approved for production rollout**. No production migration, deployment, schedule, account setting, funds movement, or live data correction is part of this change.
+Production installed the runtime on 2026-11-28 as migration `20261128083607 adopt_settlement_runtime_disabled`. That file is now in `apps/mobile/supabase/migrations/` byte for byte as production ran it (the head `62842c69` adoption artifact plus `SET LOCAL lock_timeout='5s'`; statement md5 `96f56080b6a3530f23ccda476a198f0c`). Never edit it.
+
+Two forward migrations carry the runtime from that point to the reviewed artifact in `docs/payments/drafts/settlement-adoption.generated.sql`:
+
+- `20261214210000_payout_readiness_observability.sql`: the read-only legacy payout watchdog. Production never ran it under its old `20261111010000` version, so it moved after the latest production version instead of landing out of order.
+- `20261214210100_settlement_hosted_hold_and_replacement_contact.sql`: adds `settlement_hosted_ticket_hold` and replaces `settlement_replacement_accept` so a guest's bound contact follows a replacement order.
+
+`scripts/test-settlement-production-path.cjs` replays that order and checks every changed function against the reviewed artifact. On native PostgreSQL 18, all 134 settlement functions and their ACLs matched between the two paths, apart from the three readiness functions the artifact does not contain.
+
+None of this approves rollout. Every `dvnt_settlement.controls` gate is false, no release policy, cutover, reserve or recipient row exists, and clients cannot execute any settlement function. Applying the two forward migrations to production, and turning any gate on, are separate decisions.
 
 ## Implemented in the draft
 
@@ -85,4 +94,4 @@ Separate dedicated-sandbox payment/refund primitives have been exercised, but th
 
 The combined baseline originally held every legacy-only v2 error. This isolated follow-up adds a separately classified, exact-error-only US/USD **test-mode-only** legacy proof path. It preserves v2 readiness gates and rejects missing ownership, requirements, bank or mode evidence. Live legacy accounts remain held. The actual observed list fixture is unbound and still rejected; exact configured-version provider GET and lifecycle verification remain outstanding. See [legacy-recipient-compatibility.md](legacy-recipient-compatibility.md). Generic network, authentication or restricted-capability errors never authorize fallback.
 
-Apply the read-only pre-adoption checkout route before releasing the changed checkout handlers. It preserves destination-charge events while the runtime is offline, and refuses routing through an incomplete runtime. The adoption transaction replaces this route when a reviewed runtime is installed.
+The read-only pre-adoption checkout route (formerly `20261207171000_pre_adoption_checkout_route.sql`) is no longer a migration. Production's adoption installed `settlement_checkout_route` on 2026-11-28, so the route already exists wherever the migration history runs. The SQL stays in `scripts/fixtures/settlement/pre-adoption-checkout-route.sql` for the adoption tests that model a database from before 2026-11-28.

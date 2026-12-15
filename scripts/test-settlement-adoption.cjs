@@ -15,7 +15,7 @@ async function fixture({prior=true}={}){
  await db.exec(read(ordersFixture));await db.exec(read('scripts/fixtures/settlement/external-schema.sql'));await db.exec(sourceSchemaSql());
  await db.exec(`ALTER TABLE events ADD CONSTRAINT events_payout_status_check CHECK(payout_status IN ('pending','on_hold','released','disabled'));
  CREATE TABLE IF NOT EXISTS public.session(id text PRIMARY KEY,"userId" text NOT NULL,"expiresAt" timestamptz NOT NULL,"updatedAt" timestamptz NOT NULL)`);
- await db.exec(read('apps/mobile/supabase/migrations/20261207171000_pre_adoption_checkout_route.sql'));
+ await db.exec(read('scripts/fixtures/settlement/pre-adoption-checkout-route.sql'));
  if (prior) {
   const guard = read(receiptFile);
   await db.exec(guard);
@@ -174,7 +174,7 @@ test('pre-adoption routing preserves ordinary checkout, fences separate-charge h
   await db.exec("DELETE FROM orders");
   await db.exec(candidate);
   await db.exec("INSERT INTO dvnt_settlement.release_policies VALUES(1,'end_plus_five_business_days','UTC','synthetic routing test')");
-  await db.exec(read('apps/mobile/supabase/migrations/20261207171000_pre_adoption_checkout_route.sql'));
+  await db.exec(read('scripts/fixtures/settlement/pre-adoption-checkout-route.sql'));
   assert.equal((await route()).charge_model,'separate_charges_and_transfers');
  }finally{await db.close();}
 });

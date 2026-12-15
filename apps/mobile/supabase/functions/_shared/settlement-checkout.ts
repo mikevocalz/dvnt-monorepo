@@ -57,9 +57,35 @@ export function settlementStripeParams(prepared: SettlementCheckout | null, para
   }
   return result;
 }
+/** Stripe Idempotency-Key for a legacy destination-charge create. The same
+ * buyer retrying the same attempt with identical parameters gets the same
+ * provider object back; any changed parameter is a different attempt. With no
+ * client attempt key there is no attempt identity, so each call is its own. */
+export async function legacyCheckoutIdempotencyKey(rail: string, attemptKey: string | null | undefined,
+  buyer: string, params: Record<string,string>): Promise<string> {
+  if (!attemptKey) return `dvnt:legacy-checkout:v1:${rail}:once:${crypto.randomUUID()}`;
+  const canonical = JSON.stringify([rail, attemptKey, buyer, Object.keys(params).sort().map((k) => [k, params[k]])]);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+  return `dvnt:legacy-checkout:v1:${rail}:${Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+/** A replayed legacy create returns a provider object an earlier request of the
+ * same attempt already saved. That request owns the hold and order; reuse them. */
+export async function legacyCheckoutAlreadySaved(db: any, attemptKey: string | null | undefined, hosted: boolean,
+  provider: {id: string; status?: string}): Promise<boolean> {
+  const ended = hosted ? ["expired", "complete"] : ["canceled", "succeeded", "processing", "requires_capture"];
+  if (ended.includes(String(provider.status))) {
+    throw new SettlementCheckoutError("This checkout attempt has ended. Start a new checkout.");
+  }
+  // Without an attempt key the create was not replayable, so nothing earlier owns it.
+  if (!attemptKey) return false;
+  const {data, error} = await db.from("orders").select("id")
+    .eq(hosted ? "stripe_checkout_session_id" : "stripe_payment_intent_id", provider.id).maybeSingle();
+  if (error) throw new SettlementCheckoutError("Could not verify the saved checkout");
+  return Boolean(data?.id);
+}
 export async function settlementProviderObject(db: any, prepared: SettlementCheckout | null, params: Record<string,string>, hosted: boolean,
-  create: (idempotencyKey?: string) => Promise<any>): Promise<any> {
-  if (!prepared) return create();
+  create: (idempotencyKey?: string) => Promise<any>, legacyIdempotencyKey?: string): Promise<any> {
+  if (!prepared) return create(legacyIdempotencyKey);
   const ref = hosted ? prepared.checkoutSessionId : prepared.paymentIntentId;
   let provider;
   if (ref) {

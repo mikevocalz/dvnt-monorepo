@@ -13,7 +13,7 @@ test('source schema mismatch aborts before creating runtime objects',async()=>{c
 
 test('legacy watchdog excludes only exact runtime checkout identities, preserves mixed and untracked debt',async()=>{const db=await fixture();try{
  await db.exec("CREATE TABLE job_heartbeats(job_name text,last_ok_at timestamptz,last_run_at timestamptz,last_status text);");
- await db.exec(read('apps/mobile/supabase/migrations/20261111010000_payout_readiness_observability.sql'));
+ await db.exec(read('apps/mobile/supabase/migrations/20261214210000_payout_readiness_observability.sql'));
  await db.exec(read('scripts/fixtures/settlement/approved-policy.sql'));
  await db.exec("INSERT INTO dvnt_settlement.funding_policy VALUES(true,'acct_platform_fixture',false,0,'synthetic fixture'); update dvnt_settlement.controls set checkout_enabled=true; update events set payout_release_at=null,end_date=null,start_date='2019-12-29';");
  const snapshot={rail:'create-payment-intent',selection:{ticket_type_id:fixtureTier},order:{user_id:'fixture',event_id:1,total_cents:1000,subtotal_cents:1000,organizer_fee_cents:0,quantity:1,currency:'usd'}};

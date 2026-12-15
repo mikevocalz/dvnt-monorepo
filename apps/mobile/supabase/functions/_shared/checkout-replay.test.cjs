@@ -115,7 +115,7 @@ function checkout(rail, patch = {}, options = {}) {
   ]);
   let handler;
   const context = {
-    Request, Response, URL, URLSearchParams, crypto, Date: FixedDate,
+    Request, Response, URL, URLSearchParams, TextEncoder, crypto, Date: FixedDate,
     console: { log() {}, warn() {}, error() {} },
     Deno: { env: { get: () => "test-fixture" }, serve: (fn) => { handler = fn; } },
     fetch: async (url, init) => {

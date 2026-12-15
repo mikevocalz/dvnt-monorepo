@@ -82,6 +82,8 @@ test('valid paid refund keeps partial Stripe amount, destination-charge reversal
   assert.equal(p.get('amount'),'2500');assert.equal(p.get('payment_intent'),'pi_paid');
   assert.equal(p.get('refund_application_fee'),'true');assert.equal(p.get('reverse_transfer'),'true');
   assert.equal(p.get('metadata[ticket_id]'),ID);assert.equal(f.tables.tickets[0].status,'refunded');
+  // A retry after a lost response must replay this refund, never issue a second one.
+  assert.equal(f.stripe[0].headers['Idempotency-Key'],`dvnt:refund:buyer:v1:${ID}:2500`);
 });
 
 test('unsupported actions cannot trigger the monetary path',async()=>{

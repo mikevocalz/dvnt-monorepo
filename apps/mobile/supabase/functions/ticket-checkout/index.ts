@@ -1,4 +1,4 @@
-import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
+import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError, legacyCheckoutIdempotencyKey, legacyCheckoutAlreadySaved } from "../_shared/settlement-checkout.ts";
 import { canAccessEvent } from "../_shared/event-access.ts";
 /**
  * Ticket Checkout Edge Function
@@ -781,8 +781,18 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     };
 
     params = settlementStripeParams(settlement, params, true);
+    const legacyKey = settlement ? undefined : await legacyCheckoutIdempotencyKey("ticket-checkout", idemKey,
+      isGuest ? `guest:${trimmedGuestEmail}` : `user:${user_id}`, params);
     const session = await settlementProviderObject(supabase, settlement, params, true,
-      (key) => stripeRequest("/checkout/sessions", params, key));
+      (key) => stripeRequest("/checkout/sessions", params, key), legacyKey);
+    if (!settlement) {
+      if (await legacyCheckoutAlreadySaved(supabase, idemKey, true, session)) {
+        return new Response(
+          JSON.stringify({ url: session.url, session_id: session.id, ...(webContact ? { webTicketContactVersion: 1 } : {}) }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+    }
     await finalizeSettlementCheckout(supabase, settlement, {
       checkoutSessionId: session.id,
       paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
@@ -811,7 +821,7 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
     });
     if (holdError || !hold?.ok) {
       try {
-        if (!settlement || !holdError) await stripeRequest(`/checkout/sessions/${session.id}/expire`, {});
+        if (!settlement || !holdError) await stripeRequest(`/checkout/sessions/${session.id}/expire`, {}, `dvnt:expire:v1:${session.id}`);
       } catch (expireError) {
         console.error("[ticket-checkout] failed to expire unallocated session", expireError);
       }
