@@ -4,7 +4,7 @@
  * Same design contract as the native GlassHeader.tsx (turn-to-glass with
  * HYSTERESIS: engages past HEADER.engageY, releases below HEADER.releaseY, the
  * glass *amount* eased over ~400ms on the settle curve; sliding nav underline;
- * kinetic nav text) — but implemented with React state + CSS transitions
+ * kinetic nav text) — but implemented with a per-mount Zustand store + CSS transitions
  * instead of Reanimated. This header is persistent chrome on every marketing
  * route: Reanimated's web mappers kept running per animation frame after
  * unmount/remount (the SiteChrome error boundary remounts it on crash) and
@@ -16,7 +16,8 @@
  */
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { A, Header, Nav } from "@dvnt/app/components/ui/html";
-import { useState, useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useStore, type StoreApi } from "zustand";
 // Universal routing via Solito's app-router API (see GlassHeader.tsx).
 import { usePathname, useRouter } from "solito/navigation";
 import Logo from "@dvnt/app/components/logo";
@@ -25,6 +26,7 @@ import { HeaderLoginButton } from "./HeaderLoginButton";
 import { HeaderDrawer } from "./HeaderDrawer";
 import { clientNav } from "./client-nav";
 import { EASE_SETTLE_CSS, HEADER, LANDING_COLORS } from "../theme";
+import { createGlassHeaderStore, type GlassHeaderState } from "../stores/glass-header-store";
 
 const NAV = [
   { label: "Home", href: "/" },
@@ -61,7 +63,13 @@ export function GlassHeader({
 } = {}) {
   // Discrete glass state with hysteresis — the *amount* animates via the CSS
   // transitions below, so a jittery scroll near the threshold can't flicker.
-  const [glassOn, setGlassOn] = useState(!webWindowScroll);
+  const storeRef = useRef<StoreApi<GlassHeaderState> | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = createGlassHeaderStore(!webWindowScroll);
+  }
+  const store = storeRef.current;
+  const glassOn = useStore(store, (s) => s.glassOn);
+  const setGlassOn = useStore(store, (s) => s.setGlassOn);
 
   useEffect(() => {
     if (!webWindowScroll || typeof window === "undefined") {
@@ -76,7 +84,7 @@ export function GlassHeader({
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [webWindowScroll]);
+  }, [webWindowScroll, setGlassOn]);
 
   // Solito's usePathname can be undefined before the route resolves.
   const currentPath = usePathname() ?? "/";
@@ -94,7 +102,8 @@ export function GlassHeader({
   const activeIndex = getActiveIndex();
 
   // Store measured positions and widths for each nav item
-  const [navMetrics, setNavMetrics] = useState<{ x: number; width: number }[]>([]);
+  const navMetrics = useStore(store, (s) => s.navMetrics);
+  const setNavMetrics = useStore(store, (s) => s.setNavMetrics);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const onNavItemLayout = (index: number) => (e: any) => {
@@ -121,7 +130,8 @@ export function GlassHeader({
   // Collapse the inline nav to a hamburger + drawer on narrow viewports.
   const { width } = useWindowDimensions();
   const isMobile = width > 0 && width < 820;
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpen = useStore(store, (s) => s.menuOpen);
+  const setMenuOpen = useStore(store, (s) => s.setMenuOpen);
 
   return (
     <Header style={styles.fixed}>

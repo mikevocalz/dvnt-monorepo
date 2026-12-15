@@ -13,7 +13,9 @@
  */
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { A, Header, Nav } from "@dvnt/app/components/ui/html";
-import { useContext, useRef, useState, useEffect, useCallback } from "react";
+import { useContext, useRef, useEffect, useCallback } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { createGlassHeaderStore, type GlassHeaderState } from "../stores/glass-header-store";
 // Universal routing via Solito's app-router API: usePathname() wraps
 // next/navigation on web and expo-router/react-navigation on native. Replaces
 // the web-vite-only @tanstack/react-router dependency.
@@ -150,7 +152,11 @@ export function GlassHeader({
   const activeIndex = getActiveIndex();
   
   // Store measured positions and widths for each nav item
-  const [navMetrics, setNavMetrics] = useState<{ x: number; width: number }[]>([]);
+  const storeRef = useRef<StoreApi<GlassHeaderState> | null>(null);
+  if (storeRef.current === null) storeRef.current = createGlassHeaderStore(false);
+  const store = storeRef.current;
+  const navMetrics = useStore(store, (s) => s.navMetrics);
+  const setNavMetrics = useStore(store, (s) => s.setNavMetrics);
   
   const onNavItemLayout = (index: number) => (e: any) => {
     const { x, width } = e.nativeEvent.layout;
@@ -204,7 +210,8 @@ export function GlassHeader({
   // Collapse the inline nav to a hamburger + drawer on narrow viewports.
   const { width } = useWindowDimensions();
   const isMobile = width > 0 && width < 820;
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpen = useStore(store, (s) => s.menuOpen);
+  const setMenuOpen = useStore(store, (s) => s.setMenuOpen);
 
   return (
     <Header style={styles.fixed}>
