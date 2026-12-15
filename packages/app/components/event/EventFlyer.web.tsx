@@ -1,7 +1,8 @@
 "use client";
 
 import { EVENT_FLYER_ASPECT } from "@dvnt/app/lib/events/flyer-layout";
-import { useState } from "react";
+import { useMemo } from "react";
+import { createStore, useStore } from "zustand";
 import { color } from "@dvnt/app/lib/theme";
 import { useEventDominantColor } from "@dvnt/app/lib/color/useEventDominantColor";
 
@@ -46,8 +47,12 @@ export function EventFlyer({
   className,
   rounded = 16,
 }: EventFlyerProps) {
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
+  const store = useMemo(
+    () => createStore<{ videoFailed: boolean; imgFailed: boolean }>()(() => ({ videoFailed: false, imgFailed: false })),
+    [],
+  );
+  const videoFailed = useStore(store, (s) => s.videoFailed);
+  const imgFailed = useStore(store, (s) => s.imgFailed);
 
   const hasVideo = !staticOnly && !!media.videoFlyerUrl && VIDEO_RE.test(media.videoFlyerUrl) && !videoFailed;
   const staticSrc = media.videoPosterUrl || media.staticFlyerUrl || null;
@@ -112,7 +117,7 @@ export function EventFlyer({
           loop
           playsInline
           autoPlay={autoplay}
-          onError={() => setVideoFailed(true)}
+          onError={() => store.setState({ videoFailed: true })}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: contentFit }}
         />
       ) : hasStatic ? (
@@ -120,7 +125,7 @@ export function EventFlyer({
         <img
           src={staticSrc!}
           alt={media.title}
-          onError={() => setImgFailed(true)}
+          onError={() => store.setState({ imgFailed: true })}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: contentFit }}
         />
       ) : (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createStore, useStore } from "zustand";
 import { useRouter } from "solito/navigation";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { getSession } from "@dvnt/app/lib/auth-client";
@@ -14,10 +15,15 @@ export function SignupEntry({ children }: { children: React.ReactNode }) {
   const hydrated = useAuthStore(s => s._hasHydrated);
   const router = useRouter();
   const decided = useRef(false);
-  const [state, setState] = useState<"checking" | "guest" | "redirecting" | "error">("checking");
-  const [attempt, setAttempt] = useState(0);
+  const store = useMemo(
+    () => createStore<{ state: "checking" | "guest" | "redirecting" | "error"; attempt: number }>()(() => ({ state: "checking", attempt: 0 })),
+    [],
+  );
+  const state = useStore(store, (s) => s.state);
+  const attempt = useStore(store, (s) => s.attempt);
   useEffect(() => {
     if (!hydrated || decided.current) return;
+    const setState = (next: "checking" | "guest" | "redirecting" | "error") => store.setState({ state: next });
     let active = true;
     setState("checking");
     void getSession().then(({ data, error }) => {
@@ -46,8 +52,8 @@ export function SignupEntry({ children }: { children: React.ReactNode }) {
       } else { clearSignupContinuation(); decided.current = true; setState("guest"); }
     }).catch(() => { if (active) setState("error"); });
     return () => { active = false; };
-  }, [hydrated, attempt, router]);
+  }, [hydrated, attempt, router, store]);
   if (!hydrated || state === "checking" || state === "redirecting") return null;
-  if (state === "error") return <div role="status">Unable to check your session. <button onClick={() => setAttempt(n => n + 1)}>Try again</button></div>;
+  if (state === "error") return <div role="status">Unable to check your session. <button onClick={() => store.setState(s => ({ attempt: s.attempt + 1 }))}>Try again</button></div>;
   return <>{children}</>;
 }
