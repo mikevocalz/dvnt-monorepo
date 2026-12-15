@@ -78,7 +78,7 @@ const FAKES = {
   '@dvnt/app/lib/hooks/use-verified-gate': `const gate = (_reason, run) => { run(); return true; }; export const useVerifiedGate = () => gate;`,
   '@dvnt/app/lib/stores/deep-link-store': `export const useDeepLinkStore = { getState: () => ({ pendingLink: null, setPendingLink() {} }) };`,
   '@dvnt/app/features/sneaky-lynk/api/room-entry-identity': `export const getRoomEntryIdentity = async () => ({ kind: 'choice' });`,
-  '@dvnt/app/lib/subscription/use-entitlements': `export const useEntitlements = () => ({ entitlements: { planKey: 'free', sessionMinutes: 5, maxParticipants: 5 }, isLoading: false, isError: false, refetch() {} });`,
+  '@dvnt/app/lib/subscription/use-entitlements': `export const useEntitlements = () => ({ entitlements: { planKey: 'free', sessionMinutes: 5 }, isLoading: false, isError: false, refetch() {} });`,
   '@dvnt/app/lib/branding/lynk-branding': `export const getLynkDisplayName = () => 'Sneaky Lynk';`,
   '@dvnt/app/components/layout/screen-shell': `export const DETAIL_HEADER_ROW = 56;`,
   '@dvnt/app/components/error-boundary': `export const ErrorBoundary = ({ children }) => children;`,

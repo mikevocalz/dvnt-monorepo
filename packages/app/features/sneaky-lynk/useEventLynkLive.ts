@@ -8,7 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { sneakyLynkApi } from "../api/supabase";
+import { sneakyLynkApi } from "./api/supabase";
 import { eventLynkLivePollMs } from "@dvnt/app/lib/events/event-lynk";
 import { getSessionLifecycle, subscribeSessionLifecycle } from "@dvnt/app/lib/auth/session-lifecycle";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";

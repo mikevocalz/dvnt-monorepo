@@ -3,6 +3,7 @@
 // Plain semantic HTML + CSS (ui.css). No react-native-web — robust, no
 // SSR/white-panel issues. Client-only (auth + fetch). Same DVNT design family.
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { adminQueryClient } from './lib/admin-session'
 import { AdminSignOut } from './AdminSignOut'
@@ -135,10 +136,12 @@ function Header({ tabs, active, onNav, onSignOut, onOpenMenu }: { tabs: [string,
   return (
     <header className="dv-header">
       <nav className="dv-nav">
-        <a href="/" className="dv-logo">
+        {/* "/" sits under the (frontend) root layout, so Next still does a full
+            document load from the admin, as the plain <a> did. */}
+        <Link href="/" prefetch={false} className="dv-logo">
           <img src="/dvnt-wordmark.svg" alt="DVNT" />
           <span>Admin</span>
-        </a>
+        </Link>
         <div className="dv-tabs">
           {tabs.map(([k, label]) => (
             <button key={k} className={`dv-tab${active === k ? ' is-active' : ''}`} onClick={() => onNav(k)}>
@@ -218,9 +221,9 @@ function Login() {
         >
           Continue with DVNT
         </a>
-        <a href="/admin/login?local=1" className="dv-link">
+        <Link href="/admin/login?local=1" prefetch={false} className="dv-link">
           Emergency legacy CMS sign-in
-        </a>
+        </Link>
       </div>
     </div>
   )

@@ -21,10 +21,10 @@ test("non-expiring comp VIP uses the existing badge entitlement and full VIP roo
   const client=fixture();const records=await fetchSubscriptionRecords(client,"member-auth");
   const {entitlements}=entitlementReadSnapshot(records,"ready",NOW);
   assert.equal(entitlements.planKey,"dvnt_vip");assert.equal(entitlements.memberBadge,true);
-  assert.equal(entitlements.maxParticipants,50);assert.equal(entitlements.sessionMinutes,null);
+  assert.equal("maxParticipants" in entitlements,false);assert.equal(entitlements.sessionMinutes,null);
   assert.equal(nextEntitlementBoundary(records,NOW.getTime()),null);
   assert.equal(records[0].source,"complimentary");assert.equal(records[0].rail,null);
-  const summary=billingSummary(records,entitlements,NOW);
+  const summary=billingSummary(records,NOW);
   assert.equal(summary.isComplimentary,true);assert.equal(summary.planInfo.price,"Complimentary");
   assert.equal(summary.canManageStripe,false);assert.equal(summary.canCheckoutStandalone,false);
   assert.equal((await readLynkSubscription(client,"member-auth",NOW.getTime())).planKey,"dvnt_vip");
@@ -37,7 +37,7 @@ test("higher paid tiers win; lower paid records retain their billing management 
     const expected=plan==="dvnt_core"?"dvnt_vip":"dvnt_founders_circle";
     assert.equal(entitlements.planKey,expected);
     assert.equal(records[0].stripeSubscriptionId,"fixture-paid-sub");
-    const summary=billingSummary(records,entitlements,NOW);
+    const summary=billingSummary(records,NOW);
     assert.equal(summary.canManageStripe,true);assert.equal(summary.isComplimentary,plan==="dvnt_core");
     assert.equal((await readLynkSubscription(fixture({membership_subscriptions:[{...paid,plan_key:plan}]}),"member-auth",NOW.getTime())).planKey,expected);
   }
