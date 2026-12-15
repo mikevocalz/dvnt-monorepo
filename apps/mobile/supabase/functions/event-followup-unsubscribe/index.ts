@@ -9,7 +9,7 @@
 // The token carries the address plus an HMAC over it, so no lookup decides the
 // response: every valid token gets the same reply and every bad one the same
 // 400, whether or not the address is known.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifyUnsubscribeToken } from "../_shared/event-followup.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";

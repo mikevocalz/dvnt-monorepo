@@ -17,13 +17,14 @@ const event = (id = 1, extra = {}) => ({ id, host_id: 'event-host', lynk_room_id
 const lifecycle = (event_id = 1, extra = {}) => ({ event_id, room_uuid: `room-${event_id}`, state: 'live', ...extra });
 const admission = (id = 1, extra = {}) => ({ id, event_id: id, user_id: 'viewer', status: 'active', category: 'admission', ...extra });
 
-function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPage = {}, duplicateTable, onRead, session = true } = {}) {
+function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPage = {}, duplicateTable, onRead, session = true, seatCap = { data: 50, error: null } } = {}) {
   const tables = { video_rooms: [room()], video_room_members: [member()], video_room_invites: [], events: [],
     event_lynk_lifecycle: [], event_co_organizers: [], tickets: [], event_invites: [], users: [], ...overrides };
   let handler, time = NOW;
   const calls = [];
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [time])); } static now() { return time; } }
-  const db = { from(table) {
+  const rpcs = [];
+  const db = { rpc: async (name) => { rpcs.push(name); assert.equal(name, 'lynk_room_seat_cap'); return seatCap; }, from(table) {
     assert.ok(Object.hasOwn(tables, table), `Unexpected table: ${table}`);
     const filters = [], presenceFilters = [], orders = [];
     let select = '', limit = Infinity, cursor = null;
@@ -82,7 +83,7 @@ function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPag
     return exports;
   };
   load(path.join(__dirname, 'index.ts'));
-  return { calls, tables, invoke: async (body = {}, auth = true) => {
+  return { calls, rpcs, tables, invoke: async (body = {}, auth = true) => {
     const response = await handler(new Request('https://fixture.invalid/list', {
       method: 'POST', headers: auth ? { Authorization: 'Bearer synthetic-only' } : {}, body: JSON.stringify(body),
     }));
@@ -91,6 +92,20 @@ function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPag
   } };
 }
 const list = async (f, body = {}) => { const response = await f.invoke(body); assert.equal(response.ok, true, JSON.stringify(response)); return response.data.rooms; };
+
+test('a room shows its own size; the server seat cap fills in only a row without one', async () => {
+  const sized = fixture({ tables: { video_rooms: [room(1, { max_participants: 30 })] } });
+  assert.equal((await list(sized))[0].maxParticipants, 30);
+  assert.deepEqual(sized.rpcs, [], 'no cap read when every row has a size');
+
+  for (const cap of [50, 12]) {
+    const unsized = fixture({ seatCap: { data: cap, error: null } });
+    assert.equal((await list(unsized))[0].maxParticipants, cap, 'the cap, never a number written in');
+    assert.deepEqual(unsized.rpcs, ['lynk_room_seat_cap']);
+  }
+  const unread = await fixture({ seatCap: { data: null, error: { message: 'down' } } }).invoke();
+  assert.equal(unread.ok, false, 'a size is never guessed');
+});
 
 test('signed-in-only discovery fails without auth or an active session', async () => {
   assert.equal((await fixture().invoke({}, false)).error.code, 'unauthorized');

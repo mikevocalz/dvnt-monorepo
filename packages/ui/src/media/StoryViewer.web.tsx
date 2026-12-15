@@ -49,7 +49,6 @@ function StoryHeader(h: { heading?: string; subheading?: string; profileImage?: 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 12px" }}>
       {h.profileImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={h.profileImage}
           alt=""

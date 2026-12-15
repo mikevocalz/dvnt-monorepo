@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { billingSummary } from "./billing-summary.ts";
-import { resolveEntitlementsForUser } from "./entitlements.ts";
 import type { RailedSubscriptionRecord } from "./subscription-records.ts";
 
 const now = new Date("2026-10-13T00:00:00Z");
 const future = "2026-10-14T00:00:00Z";
 function summary(overrides: Partial<RailedSubscriptionRecord> = {}) {
   const row: RailedSubscriptionRecord = { productFamily: "sneaky_lynk", planKey: "sneaky_tier_1", status: "active", rail: "ios_iap", currentPeriodEnd: future, ...overrides };
-  return billingSummary([row], resolveEntitlementsForUser([row], now), now);
+  return billingSummary([row], now);
 }
 
 test("IAP users are paid without Stripe IDs and cannot stack a web subscription", () => {
@@ -28,7 +27,7 @@ test("IAP users are paid without Stripe IDs and cannot stack a web subscription"
 test("DVNT membership is displayed instead of Free and routes plan changes away from legacy checkout", () => {
   const info = summary({ productFamily: "dvnt_membership", planKey: "dvnt_vip", rail: "web_stripe", stripeSubscriptionId: "fixture-subscription" });
   assert.equal(info.subscription.plan_id, "dvnt_vip");
-  assert.equal(info.planInfo.maxPax, 50);
+  assert.equal("maxPax" in info.planInfo, false, "room size is not a plan fact");
   assert.equal(info.canManageStripe, true);
   assert.equal(info.canCheckoutStandalone, false);
 });
@@ -44,7 +43,6 @@ test("expired paid rows show current free limits and never appear ACTIVE", () =>
   const info = summary({ currentPeriodEnd: "2026-10-12T00:00:00Z" });
   assert.equal(info.isActive, false);
   assert.equal(info.subscription.status, "inactive");
-  assert.equal(info.planInfo.maxPax, 5);
 });
 
 test("billing surfaces use the unified read and expose verification failures", () => {

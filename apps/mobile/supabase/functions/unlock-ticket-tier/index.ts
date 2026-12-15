@@ -35,7 +35,7 @@
  * abuse shows up in logs (then move to the DB-backed check_rate_limit RPCs).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import {
   jsonResponse,
   errorResponse,

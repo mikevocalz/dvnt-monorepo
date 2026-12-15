@@ -13,7 +13,6 @@
     "migrate:create": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:create",
     "seed:admins": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seed-admins.ts",
     "seed:posts": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seed-posts.ts",
-    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "migrate:media": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/migrate-media-to-s3.ts",
     "sync:app": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/sync-from-app.ts"
@@ -60,7 +59,6 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.19",
-    "eslint": "^9",
     "postcss": "^8.5.26",
     "react-server-dom-webpack": "^19.2.8",
     "sass": "^1.77.4",

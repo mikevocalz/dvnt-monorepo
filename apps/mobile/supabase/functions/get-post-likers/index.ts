@@ -5,7 +5,7 @@
  * Requires a verified Better Auth session (x-auth-token / Authorization).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.2";
 import { verifySession } from "../_shared/verify-session.ts";
 import { readVisiblePostForEngagement } from "../_shared/post-engagement-access.ts";
 import { projectVisiblePosts } from "../_shared/post-access.ts";
