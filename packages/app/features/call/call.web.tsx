@@ -26,7 +26,10 @@
  *   - Navigation via solito useRouter; leave → router.back().
  */
 
-import { memo, useEffect, useRef, useCallback, useMemo, useState } from "react";
+import { memo, useEffect, useRef, useCallback, useMemo } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createCallRoomStore, type CallRoomState } from "./stores/call-room-store";
 import { switchWebCallCamera } from "@dvnt/app/features/call/switch-web-camera";
 import { stopWebCallMedia } from "@dvnt/app/features/call/stop-web-call-media";
 import { startWebCallDevice, changeWebCallDevice } from "@dvnt/app/features/call/start-web-call-device";
@@ -231,6 +234,15 @@ function CallRoom({
   chatId: string;
 }) {
   const router = useRouter();
+  const roomStoreRef = useRef<StoreApi<CallRoomState> | null>(null);
+  if (roomStoreRef.current === null) {
+    roomStoreRef.current = createCallRoomStore({ viewport: {
+      width: typeof window === "undefined" ? 1440 : window.innerWidth,
+      height: typeof window === "undefined" ? 900 : window.innerHeight,
+    } });
+  }
+  const roomStore = roomStoreRef.current;
+  const { setAloneSecondsLeft, setViewport, setParticipantPage, moveParticipantPage: moveParticipantPageBy, setSpeakerChipArmed } = roomStore.getState();
 
   const { joinRoom, leaveRoom, peerStatus } = useConnection();
   const camera = useCamera();
@@ -750,12 +762,12 @@ function CallRoom({
   const ALONE_GRACE_SECONDS = 60;
   const hadRemoteRef = useRef(false);
   const aloneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [aloneSecondsLeft, setAloneSecondsLeft] = useState<number | null>(null);
+  const aloneSecondsLeft = useStore(roomStore, (s) => s.aloneSecondsLeft);
   const cancelAloneTimer = useCallback(() => {
     if (aloneTimerRef.current) clearInterval(aloneTimerRef.current);
     aloneTimerRef.current = null;
     setAloneSecondsLeft(null);
-  }, []);
+  }, [setAloneSecondsLeft]);
 
   useEffect(() => {
     if (callPhase !== "connected") return;
@@ -781,7 +793,7 @@ function CallRoom({
         setAloneSecondsLeft(left);
       }
     }, 1000);
-  }, [callPhase, participants.length, cancelAloneTimer, leave]);
+  }, [callPhase, participants.length, cancelAloneTimer, leave, setAloneSecondsLeft]);
 
   // Leave Fishjam on unmount (mirrors native cleanup effect).
   useEffect(() => {
@@ -823,18 +835,15 @@ function CallRoom({
   // Twelve faces at once is a wall of thumbnails nobody can read, so the grid
   // pages. Every number below comes out of `group-call-layout.ts`, which is unit
   // tested; this block only measures the window and reads the answers.
-  const [viewport, setViewport] = useState(() => ({
-    width: typeof window === "undefined" ? 1440 : window.innerWidth,
-    height: typeof window === "undefined" ? 900 : window.innerHeight,
-  }));
-  const [participantPage, setParticipantPage] = useState(0);
+  const viewport = useStore(roomStore, (s) => s.viewport);
+  const participantPage = useStore(roomStore, (s) => s.participantPage);
 
   useEffect(() => {
     const measure = () =>
       setViewport({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, []);
+  }, [setViewport]);
 
   const gridLayout = useMemo(
     () => getGroupCallLayout(viewport.width, viewport.height),
@@ -890,15 +899,15 @@ function CallRoom({
     if (participantPage !== participantPageModel.page) {
       setParticipantPage(participantPageModel.page);
     }
-  }, [participantPage, participantPageModel.page]);
+  }, [participantPage, participantPageModel.page, setParticipantPage]);
 
   const moveParticipantPage = useCallback(
     (delta: -1 | 1) => {
-      setParticipantPage((current) =>
+      moveParticipantPageBy((current) =>
         moveGroupCallPage(current, delta, participantPageModel.pageCount),
       );
     },
-    [participantPageModel.pageCount],
+    [participantPageModel.pageCount, moveParticipantPageBy],
   );
 
   const hasPager = participantPageModel.pageCount > 1;
@@ -991,7 +1000,7 @@ function CallRoom({
   // Armed after 400ms of continuous off-page speech so a one-word "yeah" does
   // not flash a chip, and disarmed the instant the speech stops. The dot tint is
   // deliberately not debounced: it is a colour, not a thing that appears.
-  const [speakerChipArmed, setSpeakerChipArmed] = useState(false);
+  const speakerChipArmed = useStore(roomStore, (s) => s.speakerChipArmed);
   useEffect(() => {
     if (speakingPage === null) {
       setSpeakerChipArmed(false);
@@ -999,7 +1008,7 @@ function CallRoom({
     }
     const timer = setTimeout(() => setSpeakerChipArmed(true), 400);
     return () => clearTimeout(timer);
-  }, [speakingPage]);
+  }, [speakingPage, setSpeakerChipArmed]);
   const showSpeakerChip =
     speakerChipArmed && speakingPage !== null && offPageSpeakerNames.length > 0;
 

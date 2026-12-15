@@ -33,7 +33,10 @@
  * ╚══════════════════════════════════════════════════════════════════════╝
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand/vanilla";
+import { createVideoRoomSessionStore, type VideoRoomSessionState } from "../stores/video-room-session-store";
 import { useLynkConference } from "@dvnt/app/lib/lynk/useLynkConference.native";
 import type { LynkState } from "@dvnt/app/lib/lynk/lynkState";
 import { isPublisherRole } from "@dvnt/app/features/sneaky-lynk/publish-roles";
@@ -113,7 +116,11 @@ export function useVideoRoom({
   const getStore = useVideoRoomStore.getState;
   const owner = useAuthStore((s) => s.user?.authId || s.user?.id || "");
   const admissionKey = JSON.stringify([roomId, owner]);
-  const [admittedKey, setAdmittedKey] = useState<string | null>(null);
+  const sessionStoreRef = useRef<StoreApi<VideoRoomSessionState> | null>(null);
+  if (sessionStoreRef.current === null) sessionStoreRef.current = createVideoRoomSessionStore();
+  const sessionStore = sessionStoreRef.current;
+  const { setAdmittedKey, setMembers, beginRoster, syncRoster, failRoster } = sessionStore.getState();
+  const admittedKey = useStore(sessionStore, (s) => s.admittedKey);
   const admissionKeyRef = useRef(admissionKey);
   admissionKeyRef.current = admissionKey;
   const joinEpoch = useRef(0);
@@ -127,8 +134,8 @@ export function useVideoRoom({
   const canPublish = admitted && isPublisherRole(localRole);
 
   // The roster carries identity for remote tiles and each member's rtc peer id.
-  const [members, setMembers] = useState<RoomMember[]>([]);
-  const [rosterState, setRosterState] = useState({ key: "", ready: false, error: false });
+  const members = useStore(sessionStore, (s) => s.members);
+  const rosterState = useStore(sessionStore, (s) => s.roster);
 
   // Every Sneaky Lynk runs on the Fishjam conference (docs/adr/005).
   const conferenceGrant = store.lynkConference;
@@ -218,7 +225,7 @@ export function useVideoRoom({
       mediaRef.current.end();
       onEjectedRef.current?.(payload);
     },
-    [getStore],
+    [getStore, setAdmittedKey],
   );
 
   const handleRoomEnded = useCallback(() => {
@@ -229,7 +236,7 @@ export function useVideoRoom({
     getStore().setRoomEnded();
     mediaRef.current.end();
     onRoomEndedRef.current?.();
-  }, [getStore]);
+  }, [getStore, setAdmittedKey, setMembers]);
 
   const { notifyEnded } = useRoomLifecycle({
     roomId, userId: admitted ? store.localUser?.id : undefined,
@@ -350,7 +357,7 @@ export function useVideoRoom({
     }
 
     getStore().setConnectionStatus("connecting");
-    setRosterState({ key, ready: false, error: false });
+    beginRoster(key);
 
     try {
       const result = await videoApi.joinRoom(roomId, anonymousRef.current, {
@@ -432,14 +439,13 @@ export function useVideoRoom({
       unsubscribeMembersRef.current = videoApi.subscribeToMembers(roomId, () => {}, {
         onSync: (snapshot) => {
           if (epoch === joinEpoch.current && key === admissionKeyRef.current) {
-            setMembers(snapshot);
-            setRosterState({ key, ready: true, error: false });
+            syncRoster(key, snapshot);
           }
         },
         onError: () => {
           if (epoch === joinEpoch.current && key === admissionKeyRef.current) {
             // Keep the last good roster and media on later refresh failures.
-            setRosterState((previous) => ({ key, ready: previous.key === key && previous.ready, error: true }));
+            failRoster(key);
           }
         },
       });
@@ -453,7 +459,7 @@ export function useVideoRoom({
       onErrorRef.current?.("Failed to connect to room");
       return false;
     }
-  }, [roomId, handleRoomEvent, getStore]);
+  }, [roomId, handleRoomEvent, getStore, setAdmittedKey, setMembers, beginRoster, syncRoster, failRoster]);
 
   const leave = useCallback(async () => {
     console.log("[useVideoRoom] Leaving room...");
@@ -468,7 +474,7 @@ export function useVideoRoom({
     const s = getStore();
     s.setConnectionStatus("disconnected");
     s.setParticipants([]);
-  }, [getStore]);
+  }, [getStore, setAdmittedKey, setMembers]);
 
   // ── Media toggles ──────────────────────────────────────────────────
   // Read current on/off from store.getState(); read SDK hooks from refs.
