@@ -3,15 +3,15 @@ import type { EventWaitingStatus } from "@dvnt/app/features/sneaky-lynk/hooks/us
 /**
  * Private Video Room
  * Live audio/video room with speakers, listeners, and controls
- * Uses Fishjam for real audio/video — no mock data
- *
- * ARCHITECTURE: Two separate components to avoid useVideoRoom's internal
- * useCamera() from interfering with the shared Fishjam camera context.
- * - LocalRoom: uses useCamera/useMicrophone directly (no useVideoRoom)
- * - ServerRoom: uses useVideoRoom for full Fishjam room management
+ * Media runs on the Fishjam conference (docs/adr/005). Each screen below has
+ * its own LynkConferenceProvider, so devices never cross between them:
+ * - PreJoinScreen and LocalRoom: local camera/microphone only (useLocalMedia)
+ * - ServerRoom: useVideoRoom, which joins the conference
  */
 
-import { isRoomModerator, participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { participantModeration } from "@dvnt/app/features/sneaky-lynk/ui/moderation-permissions";
+import { useVideoFitStore } from "@dvnt/app/features/sneaky-lynk/stores/video-fit-store";
+import { showsWholePicture, videoObjectFit } from "@dvnt/app/features/sneaky-lynk/ui/tile-aspect";
 import {
   View,
   Text,
@@ -44,33 +44,29 @@ import {
   Hand,
 } from "lucide-react-native";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   useCameraPermission,
   useMicrophonePermission,
 } from "react-native-vision-camera";
-import { useCamera, useMicrophone } from "react-native-moq";
+import { useLocalCameraPreview, useLocalMicrophone } from "@dvnt/app/lib/lynk/useLocalMedia.native";
 import { RoomConnectionNotice } from "@dvnt/app/features/sneaky-lynk/ui/RoomConnectionNotice";
 import { CaptureErrorBanner } from "@dvnt/app/features/sneaky-lynk/ui/CaptureErrorBanner";
 import { RoomVideo } from "@dvnt/app/features/sneaky-lynk/ui/RoomVideo";
+import { LynkConferenceProvider } from "@dvnt/app/lib/lynk/LynkConferenceProvider.native";
 import { useVideoRoom } from "@dvnt/app/features/video";
 import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import {
-  VideoStage,
   VideoGrid,
-  RoomStage,
+  ConnectedRoomStage,
   ParticipantActions,
-  SpeakerGrid,
-  ListenerGrid,
   ControlsBar,
   REACTION_EMOJIS,
   EjectModal,
   ChatSheet,
   RoomParticipantsSheet,
   HandQueueSheet,
-  RemoteAudioLayer,
 } from "@dvnt/app/features/sneaky-lynk/ui";
 import type { VideoParticipant } from "@dvnt/app/features/sneaky-lynk/ui";
 import type {
@@ -97,11 +93,11 @@ import { useLynkHistoryStore } from "@dvnt/app/features/sneaky-lynk";
 import { sneakyLynkApi } from "@dvnt/app/features/sneaky-lynk";
 import { getRoomEntryStatus } from "@dvnt/app/features/sneaky-lynk/room-entry-status";
 import { getRoomEntryIdentity, type RoomEntryIdentity } from "@dvnt/app/features/sneaky-lynk/api/room-entry-identity";
-import { getCurrentUserAuthId } from "@dvnt/app/lib/api/auth-helper";
 import { audioSession } from "@dvnt/app/features/services/calls/audioSession";
 import { shareUrl } from "@dvnt/app/lib/deep-linking/share-link";
 import { roomShareCopy } from "@dvnt/app/features/sneaky-lynk/room-sharing";
 import { lynkRoomShareUrl, normalizeLynkRoomId } from "@dvnt/app/features/sneaky-lynk/room-links";
+import * as WebBrowser from "expo-web-browser";
 import { authenticatedLynkAccount } from "@dvnt/app/features/sneaky-lynk/room-entry-auth";
 import { useDeepLinkStore } from "@dvnt/app/lib/stores/deep-link-store";
 import {
@@ -113,17 +109,19 @@ import {
   GPU_REACTION_CAP,
 } from "@dvnt/app/features/sneaky-lynk";
 import { RoomTimer } from "@dvnt/ui";
+import { isEventRoom, parseHostDefault } from "@dvnt/app/features/sneaky-lynk/ui/room-stage-model";
+import type { ViewName } from "@dvnt/app/features/sneaky-lynk/ui/room-layout";
 import { HOST_MUTE_COPY } from "@dvnt/app/lib/video/host-mute";
 import { useRoomSession } from "@dvnt/app/features/sneaky-lynk/session/useRoomSession";
-import { isActive } from "@dvnt/app/features/sneaky-lynk/session/machine";
 import { leaveRoomSafely } from "@dvnt/app/features/sneaky-lynk/session/leave-room";
 import { useRoomHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/useRoomHeartbeat";
+import { shouldSendHeartbeat } from "@dvnt/app/features/sneaky-lynk/hooks/heartbeat-gate";
+import { reportLynkRoom } from "@dvnt/app/features/sneaky-lynk/api/report-room";
+import { reportRoomToast } from "@dvnt/app/features/sneaky-lynk/api/report-room-toast";
 import { useSneakyLynkCaptureProtection } from "@dvnt/app/features/sneaky-lynk";
 import { SneakySubscriptionModal } from "@dvnt/app/features/sneaky-lynk";
-import { SneakyPaywallModal } from "@dvnt/app/features/sneaky-lynk";
 import { useEntitlements } from "@dvnt/app/lib/subscription/use-entitlements";
 import type { SneakyBilling } from "@dvnt/app/features/screens/membership/billing";
-import { isFeatureEnabled } from "@dvnt/app/lib/feature-flags";
 import { getLynkDisplayName } from "@dvnt/app/lib/branding/lynk-branding";
 import { DETAIL_HEADER_ROW } from "@dvnt/app/components/layout/screen-shell";
 
@@ -139,10 +137,10 @@ export function ErrorBoundary({ retry }: { error: Error; retry: () => void }) {
   const router = useRouter();
   return (
     <View style={{ flex: 1, backgroundColor: "#06070D", justifyContent: "center", alignItems: "center", padding: 24, gap: 16 }}>
-      <Radio size={36} color="#3FDCFF" />
+      <Radio size={36} color="#379ED8" />
       <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 24, fontWeight: "700", textAlign: "center" }}>This Lynk couldn't load</Text>
       <Text style={{ color: "#B7B9C5", fontSize: 15, lineHeight: 22, textAlign: "center", maxWidth: 360 }}>Try opening the room again. If the problem continues, return to your Lynks.</Text>
-      <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 52, width: "100%", maxWidth: 360, backgroundColor: "#3FDCFF", alignItems: "center", justifyContent: "center", borderRadius: 8 }}><Text style={{ color: "#06070D", fontSize: 15, fontWeight: "700" }}>Try again</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 52, width: "100%", maxWidth: 360, backgroundColor: "#379ED8", alignItems: "center", justifyContent: "center", borderRadius: 8 }}><Text style={{ color: "#06070D", fontSize: 15, fontWeight: "700" }}>Try again</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={() => router.replace(LYNKS_LIST_ROUTE)} style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#C5C7D1", fontSize: 14, fontWeight: "600" }}>Back to Lynks</Text></Pressable>
     </View>
   );
@@ -230,13 +228,14 @@ function PresenceToast({ event }: { event: PresenceEvent }) {
  * An event Lynk the host has not started. The guest stays here, on the host's
  * waiting list, and joins on their own the moment the host starts.
  */
-function WaitingRoomScreen({ onBack, status, onRetry }: {
+function WaitingRoomScreen({ onBack, status, onRetry, ticketIsSeat }: {
   onBack: () => void;
   status: EventWaitingStatus;
   onRetry: () => void;
+  ticketIsSeat: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const copy = eventWaitingCopy(status);
+  const copy = eventWaitingCopy(status, { ticketIsSeat });
   return <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
     <View className="flex-row items-center px-4 py-3 border-b border-border">
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Leave lobby" style={{ minWidth: 48, minHeight: 48, justifyContent: "center" }}><ArrowLeft size={24} color="#fff" /></Pressable>
@@ -245,13 +244,13 @@ function WaitingRoomScreen({ onBack, status, onRetry }: {
     <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} testID="lynk-waiting-room">
       <View style={{ padding: 24, borderRadius: 24, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "#10121d" }}>
         <Text style={{ color: "#9DEBFF", fontSize: 11, letterSpacing: 2, marginBottom: 28 }}>{copy.eyebrow}</Text>
-        <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(63,220,255,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 24 }}><Radio size={28} color="#3FDCFF" /></View>
+        <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(55,158,216,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 24 }}><Radio size={28} color="#379ED8" /></View>
         <Text className="text-3xl font-semibold text-foreground mb-3" accessibilityRole="header">{copy.title}</Text>
         <Text className="text-muted-foreground" style={{ lineHeight: 24 }}>{copy.body}</Text>
         <Text accessibilityLiveRegion="polite" style={{ color: "#9DEBFF", lineHeight: 22, paddingVertical: 24 }}>{copy.status}</Text>
         <Text className="text-foreground" style={{ lineHeight: 22 }}>{copy.privacy}</Text>
         <Text className="text-muted-foreground mt-2" style={{ fontSize: 12, lineHeight: 20 }}>{copy.capacity}</Text>
-        {status === "reconnecting" ? <Pressable onPress={onRetry} accessibilityRole="button" style={{ minHeight: 48, backgroundColor: "#3FDCFF", borderRadius: 12, justifyContent: "center", alignItems: "center", marginTop: 24 }}><Text style={{ color: "#06070d", fontWeight: "600" }}>Check again</Text></Pressable> : null}
+        {status === "reconnecting" ? <Pressable onPress={onRetry} accessibilityRole="button" style={{ minHeight: 48, backgroundColor: "#379ED8", borderRadius: 12, justifyContent: "center", alignItems: "center", marginTop: 24 }}><Text style={{ color: "#06070d", fontWeight: "600" }}>Check again</Text></Pressable> : null}
         <Pressable onPress={onBack} accessibilityRole="button" className="mt-4 px-6 py-4 rounded-xl bg-secondary items-center" style={{ minHeight: 48 }}><Text className="text-foreground font-semibold">Leave lobby</Text></Pressable>
       </View>
     </ScrollView>
@@ -318,7 +317,7 @@ function ClosedRoomScreen({
  * entirely — so hanging up did nothing and you stayed in the room you had just
  * tried to leave. Same constant and same reason as the web room.
  */
-const LYNKS_LIST_ROUTE = "/messages";
+const LYNKS_LIST_ROUTE = "/messages?tab=lynk";
 
 // ── Pre-Join Screen ──────────────────────────────────────────────────
 
@@ -358,7 +357,7 @@ function PreJoinScreen({
   const { hasPermission: cameraPermission, requestPermission: requestCamera } = useCameraPermission();
   const { hasPermission: micPermission, requestPermission: requestMic } = useMicrophonePermission();
   const previewEnabled = hasVideo && cameraOn && cameraPermission && isCurrent();
-  const previewCamera = useCamera({ enabled: previewEnabled });
+  const previewCamera = useLocalCameraPreview(previewEnabled);
 
   const toggleDevice = async (device: "camera" | "microphone") => {
     if (permissionBusyRef.current || !isCurrent()) return;
@@ -406,7 +405,7 @@ function PreJoinScreen({
           </View>
           <View style={{ borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", backgroundColor: "#0D1019" }}>
             <View style={{ width: "100%", aspectRatio: 16 / 10 }}>
-              {previewEnabled && previewCamera ? <RoomVideo camera={previewCamera} mirror /> : (
+              {previewEnabled && previewCamera.stream ? <RoomVideo stream={previewCamera.stream} mirror={previewCamera.isFront} /> : (
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
                   <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.04)", alignItems: "center", justifyContent: "center" }}>
                     <VideoOff size={28} color="#B7B9C5" />
@@ -421,18 +420,18 @@ function PreJoinScreen({
             </View>
             <View style={{ flexDirection: "row", gap: 10, padding: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.10)" }}>
               {hasVideo ? <Pressable accessibilityRole="button" accessibilityLabel={previewEnabled ? "Turn camera off" : "Turn camera on"} accessibilityState={{ selected: previewEnabled, disabled: permissionBusy }} disabled={permissionBusy} onPress={() => void toggleDevice("camera")} style={{ flex: 1, minHeight: 52, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", opacity: permissionBusy ? 0.5 : 1 }}>
-                {previewEnabled ? <Video size={18} color="#3FDCFF" /> : <VideoOff size={18} color="#B7B9C5" />}
+                {previewEnabled ? <Video size={18} color="#379ED8" /> : <VideoOff size={18} color="#B7B9C5" />}
                 <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>Camera {previewEnabled ? "on" : "off"}</Text>
               </Pressable> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={micOn && micPermission ? "Join with microphone muted" : "Join with microphone on"} accessibilityState={{ selected: micOn && micPermission, disabled: permissionBusy }} disabled={permissionBusy} onPress={() => void toggleDevice("microphone")} style={{ flex: 1, minHeight: 52, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", opacity: permissionBusy ? 0.5 : 1 }}>
-                {micOn && micPermission ? <Mic size={18} color="#3FDCFF" /> : <MicOff size={18} color="#B7B9C5" />}
+                {micOn && micPermission ? <Mic size={18} color="#379ED8" /> : <MicOff size={18} color="#B7B9C5" />}
                 <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{micOn && micPermission ? "Join mic on" : "Join muted"}</Text>
               </Pressable>
             </View>
           </View>
           {permissionError ? <View accessibilityRole="alert" style={{ padding: 14, gap: 8, backgroundColor: "rgba(245,197,24,0.08)", borderRadius: 12 }}>
             <Text style={{ color: "#FDE68A", fontSize: 13, lineHeight: 19 }}>{permissionError}</Text>
-            <Pressable onPress={() => void Linking.openSettings().catch(() => { if (previewLifetimeRef.current && isCurrent()) setPermissionError("Open your device settings to allow camera or microphone access for DVNT."); })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#3FDCFF", fontWeight: "600" }}>Open device settings</Text></Pressable>
+            <Pressable onPress={() => void Linking.openSettings().catch(() => { if (previewLifetimeRef.current && isCurrent()) setPermissionError("Open your device settings to allow camera or microphone access for DVNT."); })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: "#379ED8", fontWeight: "600" }}>Open device settings</Text></Pressable>
           </View> : null}
           <View style={{ borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", padding: 16, gap: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -454,10 +453,8 @@ function PreJoinScreen({
             <Text style={{ color: "#D3D5DE", fontSize: 13, fontWeight: "600" }}>Be present. Respect privacy.</Text>
             <Text style={{ color: "#AEB3C2", fontSize: 13, lineHeight: 20 }}>Recording is prohibited. Screenshots may notify the room. Capture protection varies by device and cannot prevent someone recording with another device.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 8, overflow: "hidden", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
-            <LinearGradient colors={["#3FDCFF", "#8A40CF", "#FF5BFC"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ minHeight: 56, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{anonymous ? "Join anonymously" : "Join Lynk"}</Text>
-            </LinearGradient>
+          <Pressable accessibilityRole="button" accessibilityLabel={identityLocked ? "Rejoin Lynk" : anonymous ? "Join Lynk anonymously" : "Join Lynk"} accessibilityState={{ disabled: permissionBusy }} disabled={permissionBusy} onPress={() => { if (!permissionBusyRef.current && isCurrent()) onJoin(anonymous, previewEnabled, micOn && micPermission); }} style={({ pressed }) => ({ borderRadius: 12, minHeight: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#BF1839", opacity: permissionBusy ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{identityLocked ? "Rejoin Lynk" : anonymous ? "Join anonymously" : "Join Lynk"}</Text>
           </Pressable>
           <Text style={{ color: "#AEB3C2", fontSize: 12, textAlign: "center", lineHeight: 18 }}>By joining, you agree to DVNT community guidelines.</Text>
         </View>
@@ -648,10 +645,10 @@ function SneakyLynkRoomScreenContent({
           <Pressable onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to Lynks" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ArrowLeft size={22} color="#fff" /></Pressable>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
-          {error ? <Radio size={36} color="#3FDCFF" /> : <ActivityIndicator size="large" color="#3FDCFF" accessibilityLabel="Loading Lynk" />}
+          {error ? <Radio size={36} color="#379ED8" /> : <ActivityIndicator size="large" color="#379ED8" accessibilityLabel="Loading Lynk" />}
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 24, fontWeight: "700", textAlign: "center" }}>{error ? "Couldn't open this Lynk" : "Getting your Lynk ready"}</Text>
           <Text accessibilityRole={error ? "alert" : undefined} style={{ color: "#B7B9C5", fontSize: 15, lineHeight: 22, textAlign: "center", maxWidth: 360 }}>{error || "Checking the room. Your camera and microphone stay off."}</Text>
-          {error ? <Pressable onPress={handleRetryLookup} accessibilityRole="button" accessibilityLabel="Try loading Lynk again" style={{ minHeight: 52, width: "100%", maxWidth: 360, alignItems: "center", justifyContent: "center", backgroundColor: "#3FDCFF", borderRadius: 8 }}><Text style={{ color: "#06070D", fontWeight: "700", fontSize: 15 }}>Try again</Text></Pressable> : null}
+          {error ? <Pressable onPress={handleRetryLookup} accessibilityRole="button" accessibilityLabel="Try loading Lynk again" style={{ minHeight: 52, width: "100%", maxWidth: 360, alignItems: "center", justifyContent: "center", backgroundColor: "#379ED8", borderRadius: 8 }}><Text style={{ color: "#06070D", fontWeight: "700", fontSize: 15 }}>Try again</Text></Pressable> : null}
           <Pressable onPress={handleBack} accessibilityRole="button" style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#C5C7D1", fontWeight: "600", fontSize: 14 }}>Back to Lynks</Text></Pressable>
         </View>
       </View>
@@ -662,21 +659,27 @@ function SneakyLynkRoomScreenContent({
       message="This Lynk has ended and can't be reopened." onBack={handleBack} />;
   }
   if (isServerRoom && reviewedJoin?.key !== entryKey) {
-    return <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
-      roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
-      identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
-      onJoin={handleJoin} onBack={handleBack} />;
+    return <LynkConferenceProvider key={`${entryKey}:${reviewGeneration}`}>
+      <PreJoinScreen key={`${entryKey}:${reviewGeneration}`} hasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo}
+        roomTitle={currentLookup?.room?.title || paramTitle || getLynkDisplayName()}
+        identity={currentLookup!.identity!} isCurrent={isCurrentReview} onReviewChange={handleReviewChange}
+        onJoin={handleJoin} onBack={handleBack} />
+    </LynkConferenceProvider>;
   }
   if (isServerRoom && reviewedJoin) {
-    return <ServerRoom key={entryKey} id={id} paramTitle={paramTitle}
-      roomHasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo} anonymous={reviewedJoin.anonymous}
-      initialCameraOn={reviewedJoin.cameraOn} initialMicOn={reviewedJoin.micOn}
-      initialRoom={currentLookup?.room ?? null} billing={billing} />;
+    return <LynkConferenceProvider key={entryKey}>
+      <ServerRoom key={entryKey} id={id} paramTitle={paramTitle}
+        roomHasVideo={currentLookup?.room?.hasVideo ?? roomHasVideo} anonymous={reviewedJoin.anonymous}
+        initialCameraOn={reviewedJoin.cameraOn} initialMicOn={reviewedJoin.micOn}
+        initialRoom={currentLookup?.room ?? null} billing={billing} />
+    </LynkConferenceProvider>;
   }
-  return <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />;
+  return <LynkConferenceProvider>
+    <LocalRoom id={id} paramTitle={paramTitle} roomHasVideo={roomHasVideo} billing={billing} />
+  </LynkConferenceProvider>;
 }
 
-// ── LocalRoom: direct MoQ capture, NO useVideoRoom ─────────────────
+// ── LocalRoom: local capture only, NO useVideoRoom ─────────────────
 
 function LocalRoom({
   id,
@@ -780,11 +783,8 @@ function LocalRoom({
   // — so these exist for the preview and to make mute mean something: with
   // `enabled: false` the hardware actually stops, which also releases the iOS
   // audio session rather than holding it in playAndRecord.
-  const camera = useCamera({
-    enabled: effectiveVideoOn,
-    videoCodec: "h264",
-  });
-  const mic = useMicrophone({ enabled: localMicEnabled && hasMicPermission });
+  const camera = useLocalCameraPreview(effectiveVideoOn);
+  useLocalMicrophone(localMicEnabled && hasMicPermission);
 
   // Audio session for the room (no CallKit for Lynk rooms — they are social
   // rooms, not private calls, so audio always routes to the speaker).
@@ -888,11 +888,14 @@ function LocalRoom({
     setLocalVideoOn((prev) => !prev);
   }, [localVideoOn, hasCamPermission, requestCamPermission, showToast]);
   const handleSwitchCamera = useCallback(async () => {
-    // `flip()` swaps capture position natively — no device enumeration, and no
-    // deprecated _switchCamera() facingMode trap. See useVideoRoom.switchCamera.
-    camera.flip();
+    try {
+      await camera.flip();
+    } catch {
+      showToast("error", "Couldn't reverse camera", "Try again in a moment.");
+      return;
+    }
     setIsFrontCamera((prev) => !prev);
-  }, [camera]);
+  }, [camera, showToast]);
 
   const handleToggleHand = useCallback(async () => {
     if (handToggleInFlightRef.current) return;
@@ -950,9 +953,7 @@ function LocalRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    // The practice space had no preview at all: its tile rendered from a
-    // Fishjam stream that was never wired to one. The capture track is.
-    localCamera: camera,
+    stream: camera.stream ?? undefined,
     isHandRaised,
     isFrontCamera,
   });
@@ -1061,6 +1062,12 @@ function ServerRoom({
   const showToast = useUIStore((s) => s.showToast);
   const authUser = useAuthStore((s) => s.user);
   const endRoomHistory = useLynkHistoryStore((s) => s.endRoom);
+  // "Show whole picture": this viewer's per-person fit, kept for the rest of this Lynk.
+  const wholePictureRoom = useVideoFitStore((s) => s.roomId);
+  const wholePictureIds = useVideoFitStore((s) => s.personIds);
+  const toggleWholePicture = useVideoFitStore((s) => s.toggle);
+  const wholePicture = { roomId: wholePictureRoom, personIds: wholePictureIds };
+  const fitFor = (personId: string) => videoObjectFit(showsWholePicture(wholePicture, id, personId));
 
   // VisionCamera permissions for native camera fallback
   const { hasPermission: hasCamPermission, requestPermission: requestCamPermission } = useCameraPermission();
@@ -1352,6 +1359,10 @@ function ServerRoom({
       markRoomClosed(null, message);
     },
   });
+  // Event rooms open in the Hosts view (resolveView rule 3). A latch: the
+  // hook clears its event once admitted.
+  const eventRoomSeenRef = useRef(false);
+  if (eventWaiting?.event?.sneakyLynkEvent) eventRoomSeenRef.current = true;
 
   // When anonymous, use the anon label from the server response instead of real profile
   const localAnonLabel = normalizeSneakyAnonLabel(
@@ -1386,10 +1397,10 @@ function ServerRoom({
       }
     : buildLocalUser(authUser);
   const isHost = videoRoom.localUser?.role === "host";
-  const moderationRole =
-    videoRoom.isEjected || videoRoom.room?.status === "ended"
-      ? null
-      : videoRoom.localUser?.role;
+  // Ejected, or the room ended while this screen is mounted: no tile opens
+  // and no moderation surface shows.
+  const roomTerminal = videoRoom.isEjected || videoRoom.room?.status === "ended";
+  const moderationRole = roomTerminal ? null : videoRoom.localUser?.role;
   const effectiveMuted = !videoRoom.isMicOn;
   const effectiveVideoOn = videoRoom.isCameraOn;
 
@@ -1431,7 +1442,9 @@ function ServerRoom({
   });
   // See the web leg: without this every member reports no last_seen_at and
   // video_list_rooms keeps the room "Live" for twelve hours.
-  useRoomHeartbeat(id, isActive(session));
+  // A guest refused with room_full stays in `joining`; the gate keeps the
+  // full-room sheet from heartbeating a room it never entered.
+  useRoomHeartbeat(id, shouldSendHeartbeat(session, joinError, videoRoom.isAdmitted));
   const previousConnectionStateRef = useRef(connectionState);
   const appStateRef = useRef(AppState.currentState);
   const isHostRef = useRef(isHost);
@@ -1440,7 +1453,6 @@ function ServerRoom({
     null,
   );
   const [showTimesUpPaywall, setShowTimesUpPaywall] = useState(false);
-  const [showViewerPaywall, setShowViewerPaywall] = useState(false);
   // Host plan check — sourced from the canonical resolver (useEntitlements)
   // so BOTH rails (web Stripe + mobile RevenueCat IAP) and BOTH families
   // (standalone Sneaky tiers + DVNT membership) grant host powers — the
@@ -1687,9 +1699,8 @@ function ServerRoom({
     if (connectionState !== "connected") return;
     if (videoRoom.participants.length === 0) return;
     if (!desiredMicEnabledRef.current) return;
-    // Was `microphone.isMicrophoneOn` (Fishjam's hardware truth). On MoQ the
-    // equivalent "desired but not actually going out" signal is: the store says
-    // mic-on AND we are publishing.
+    // "Desired but not actually going out": the store says mic-on AND the
+    // conference is live.
     if (videoRoom.isMicOn && videoRoom.isLive) return;
 
     const timer = setTimeout(async () => {
@@ -1923,7 +1934,12 @@ function ServerRoom({
     const isCurrent = () => leaveLifetimeRef.current.active && leaveLifetimeRef.current.epoch === epoch && deviceIntentEpochRef.current === intentEpoch && !closedReasonRef.current && !videoRoomRef.current.isEjected && (!nextEnabled || !leavingRef.current);
     if (!isCurrent()) return;
     if (nextEnabled && videoRoomRef.current.hostMuteLocked) {
-      showToast("info", "Muted by host", HOST_MUTE_COPY.blocked);
+      if (videoRoomRef.current.keepMicOffAfterHostMute()) {
+        desiredMicEnabledRef.current = false;
+        showToast("info", "Mic stays off", HOST_MUTE_COPY.stayOff);
+      } else {
+        showToast("info", "Muted by host", HOST_MUTE_COPY.blocked);
+      }
       return;
     }
     micChangeInFlightRef.current = true;
@@ -2057,35 +2073,9 @@ function ServerRoom({
     reportInFlightRef.current = true;
 
     try {
-      const reporterId = await getCurrentUserAuthId();
-      if (!reporterId) {
-        showToast("error", "Sign In Required", "Sign in to report this room.");
-        return;
-      }
-
-      const { error } = await supabase.from("reports_video_rooms").insert({
-        room_id: id,
-        reporter_id: reporterId,
-        reason: "in_room_report",
-        details: `Reported from active Lynk room: ${roomTitle}`,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      showToast(
-        "success",
-        "Report Submitted",
-        "Thanks. Our safety team will review this room.",
-      );
-    } catch (error: any) {
-      console.error("[SneakyLynk:Server] Report room failed:", error);
-      showToast(
-        "error",
-        "Report Failed",
-        error?.message || "We couldn't submit this report right now.",
-      );
+      // reportLynkRoom logs the server error; the person sees glossary copy.
+      const toast = reportRoomToast(await reportLynkRoom({ roomId: id, roomTitle }));
+      showToast(toast.type, toast.title, toast.message);
     } finally {
       reportInFlightRef.current = false;
     }
@@ -2257,6 +2247,7 @@ function ServerRoom({
     return (
       <WaitingRoomScreen
         status={eventWaiting.status}
+        ticketIsSeat={eventWaiting.event.ticketIsSeat}
         onRetry={eventWaiting.retry}
         onBack={() => { eventWaiting.cancel(); void handleLeave(); }}
       />
@@ -2307,9 +2298,8 @@ function ServerRoom({
 
   // ── Build flat VideoParticipant[] for VideoGrid ──────────────────
   const remotePeers = videoRoom.participants || [];
-  // MoQ has no local MediaStream — the preview is the capture track itself,
-  // rendered by `<PublisherView>` inside RoomVideo.
-  const localCamera = videoRoom.cameraTrack;
+  // Our own camera stream, rendered through RTCView like every other tile.
+  const localStream = videoRoom.localStream;
 
   const allParticipants: VideoParticipant[] = [];
 
@@ -2321,9 +2311,10 @@ function ServerRoom({
     isLocal: true,
     isCameraOn: effectiveVideoOn,
     isMicOn: !effectiveMuted,
-    localCamera,
+    stream: localStream ?? undefined,
     isHandRaised,
     isFrontCamera: videoRoom.isFrontCamera,
+    objectFit: fitFor(localUser.id),
   });
 
   // Remote peers - exclude local user to prevent duplicates
@@ -2339,8 +2330,10 @@ function ServerRoom({
       isLocal: false,
       isCameraOn: p.isCameraOn || false,
       isMicOn: p.isMicOn || false,
-      broadcast: p.broadcast,
+      stream: p.videoStream,
+      rtcPeerId: p.rtcPeerId,
       isHandRaised: !!raisedHands[peerId],
+      objectFit: fitFor(peerId),
     });
   });
 
@@ -2372,11 +2365,14 @@ function ServerRoom({
         insets={insets}
         connectionState={connectionState}
         hostMuteLocked={videoRoom.hostMuteLocked}
+        micResumesAfterHostMute={videoRoom.micResumesAfterHostMute}
         isHost={!!isHost}
         roomTitle={roomTitle}
         participantCount={totalParticipants}
         allParticipants={allParticipants}
         hostUserId={roomSnapshot?.host?.id ?? null}
+        stageIsEvent={eventRoomSeenRef.current || isEventRoom(roomSnapshot)}
+        stageHostDefault={parseHostDefault(roomSnapshot?.hostDefaultView)}
         activeSpeakers={activeSpeakerIds}
         effectiveMuted={effectiveMuted}
         effectiveVideoOn={effectiveVideoOn}
@@ -2396,11 +2392,10 @@ function ServerRoom({
         onChat={handleChat}
         onCloseChat={handleCloseChat}
         onEjectDismiss={handleEjectDismiss}
-        onParticipantPress={
-          isRoomModerator(moderationRole)
-            ? handleParticipantPress
-            : undefined
-        }
+        // Every viewer can open a tile while the room is live: "Show whole
+        // picture" is for everyone, and the sheet shows moderator rows only to
+        // a host or co-host.
+        onParticipantPress={roomTerminal ? undefined : handleParticipantPress}
         onMuteAll={isHost ? handleToggleMuteAll : undefined}
         allMuted={allMuted}
         // Share is host + co-host only. Matches the product intent:
@@ -2448,17 +2443,6 @@ function ServerRoom({
         // isPaidHost is derived from useEntitlements — the modal's activation
         // loop already invalidated the query, so the flag flips on its own.
         onSubscribed={() => setShowTimesUpPaywall(false)}
-      />
-
-      <SneakyPaywallModal
-        visible={showViewerPaywall}
-        sessionId={id}
-        onClose={() => setShowViewerPaywall(false)}
-        onAccessGranted={() => {
-          setShowViewerPaywall(false);
-          setJoinError(null);
-          void handleRetryJoin();
-        }}
       />
 
       {/* Sheet overlay — absolute full-screen wrapper that sits ABOVE
@@ -2531,16 +2515,6 @@ function ServerRoom({
             setJoinError(null);
             router.push("/settings/order" as any);
           }}
-          onPayToJoin={
-            isFeatureEnabled("sneaky_paywall_enabled") &&
-            !joinError?.capacity?.isHost
-              ? () => {
-                  fullRoomRetry.stop();
-                  setJoinError(null);
-                  setShowViewerPaywall(true);
-                }
-              : undefined
-          }
         />
 
         {/* Non-capacity join errors — room ended, rate-limited, forbidden,
@@ -2553,6 +2527,15 @@ function ServerRoom({
           onSignIn={() => {
             setJoinError(null);
             router.replace("/(auth)/login" as any);
+          }}
+          onOpenInBrowser={() => {
+            const url = lynkRoomShareUrl(id);
+            setJoinError(null);
+            // An in-app browser, not Linking: the room URL is a universal
+            // link, and Linking would route it straight back to this screen.
+            if (url) void WebBrowser.openBrowserAsync(url).catch(() => {
+              showToast("error", "Couldn't open the browser", "Copy the Lynk link from the host and open it on the web.");
+            });
           }}
         />
 
@@ -2568,6 +2551,17 @@ function ServerRoom({
             return current
               ? { userId: current.id, user: current.user, role: current.role, isMicOn: current.isMicOn }
               : null;
+          })()}
+          wholePicture={(() => {
+            const current = allParticipants.find(
+              (member) => member.id === actionTarget?.id,
+            );
+            return current && current.isCameraOn
+              ? {
+                  on: showsWholePicture(wholePicture, id, current.id),
+                  onToggle: () => toggleWholePicture(id, current.id),
+                }
+              : undefined;
           })()}
           onMute={handleMutePeer}
           onUnmute={handleUnmutePeer}
@@ -2591,11 +2585,14 @@ function RoomLayout({
   insets,
   connectionState,
   hostMuteLocked,
+  micResumesAfterHostMute,
   isHost,
   roomTitle,
   participantCount,
   allParticipants,
   hostUserId,
+  stageIsEvent,
+  stageHostDefault,
   activeSpeakers,
   effectiveMuted,
   effectiveVideoOn,
@@ -2644,6 +2641,7 @@ function RoomLayout({
   /** Host is holding the local participant muted — the mic control says so
    *  rather than silently refusing (lib/video/host-mute). */
   hostMuteLocked?: boolean;
+  micResumesAfterHostMute?: boolean;
   rosterStatus?: string;
   isHost: boolean;
   localRole:
@@ -2657,6 +2655,8 @@ function RoomLayout({
   participantCount: number;
   allParticipants: VideoParticipant[];
   hostUserId?: string | null;
+  stageIsEvent?: boolean;
+  stageHostDefault?: ViewName | null;
   activeSpeakers: Set<string>;
   effectiveMuted: boolean;
   effectiveVideoOn: boolean;
@@ -2753,7 +2753,7 @@ function RoomLayout({
             </Pressable> : null}
           </View> : null}
         </View>
-        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} /> : null}
+        {!isPractice ? <RoomConnectionNotice status={connectionState} admitted={admitted} exhausted={recoveryExhausted} onRetry={onRetryJoin} onLeave={onLeave} /> : null}
 
         {rosterStatus ? (
           <View accessibilityLiveRegion="polite" className="mx-3 mb-3 rounded-xl bg-amber-400/10 px-4 py-3">
@@ -2771,17 +2771,21 @@ function RoomLayout({
           }}
         >
           {/* A measured stage above the in-flow dock. */}
-          <RoomStage
+          <ConnectedRoomStage
+            viewerId={localUser.id}
+            roomId={roomId}
             participants={allParticipants}
             activeSpeakers={activeSpeakers}
             isHost={isHost}
             hostUserId={hostUserId}
+            isEvent={stageIsEvent}
+            hostDefault={stageHostDefault}
             onParticipantPress={onParticipantPress}
+            onShareWhenAlone={admitted && !rosterStatus && !isPractice ? onShare : undefined}
             stageHeight={stageContentHeight}
           />
         </View>
 
-        <RemoteAudioLayer participants={allParticipants} />
 
 
         <ControlsBar
@@ -2789,6 +2793,7 @@ function RoomLayout({
           disabled={!admitted}
           isMuted={effectiveMuted}
           hostMuteLocked={hostMuteLocked}
+          micResumesAfterHostMute={micResumesAfterHostMute}
           isVideoEnabled={effectiveVideoOn}
           handRaised={isHandRaised}
           hasVideo={hasVideo ?? true}

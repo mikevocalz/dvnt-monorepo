@@ -24,6 +24,10 @@ interface CreateLynkStore {
   /** App-only room — web viewers can't join. The only enforced tier of
    *  capture protection (see `video_join_room`'s app-only gate). */
   appOnly: boolean;
+  /** An app-only Lynk this browser just created. The server refuses every
+   *  browser join to it, the host's included, so the screen hands the host to
+   *  the app instead of routing them into the web room. */
+  appOnlyHandoff: { roomId: string; title: string } | null;
   isCreating: boolean;
   createError: string | null;
   inviteSearch: string;
@@ -34,6 +38,7 @@ interface CreateLynkStore {
   setHasVideo: (v: boolean) => void;
   setIsPublic: (v: boolean) => void;
   setAppOnly: (v: boolean) => void;
+  setAppOnlyHandoff: (v: { roomId: string; title: string } | null) => void;
   setIsCreating: (v: boolean) => void;
   setCreateError: (v: string | null) => void;
   setInviteSearch: (v: string) => void;
@@ -48,6 +53,7 @@ export const useCreateLynkStore = create<CreateLynkStore>((set) => ({
   hasVideo: false,
   isPublic: true,
   appOnly: false,
+  appOnlyHandoff: null,
   isCreating: false,
   createError: null,
   inviteSearch: "",
@@ -58,6 +64,7 @@ export const useCreateLynkStore = create<CreateLynkStore>((set) => ({
   setHasVideo: (hasVideo) => set({ hasVideo }),
   setIsPublic: (isPublic) => set({ isPublic }),
   setAppOnly: (appOnly) => set({ appOnly }),
+  setAppOnlyHandoff: (appOnlyHandoff) => set({ appOnlyHandoff }),
   setIsCreating: (isCreating) => set({ isCreating }),
   setCreateError: (createError) => set({ createError }),
   setInviteSearch: (inviteSearch) => set({ inviteSearch }),
@@ -81,6 +88,7 @@ export const useCreateLynkStore = create<CreateLynkStore>((set) => ({
       hasVideo: false,
       isPublic: true,
       appOnly: false,
+      appOnlyHandoff: null,
       isCreating: false,
       createError: null,
       inviteSearch: "",

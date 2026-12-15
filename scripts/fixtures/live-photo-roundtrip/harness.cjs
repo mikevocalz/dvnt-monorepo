@@ -54,6 +54,7 @@ async function createHarness() {
     '../_shared/spicy-post-refusal.ts': { spicyPostRefusal: unused },
     '../_shared/first-post-gate.ts': { firstPostRefusal: unused },
     '../_shared/post-caption.ts': loadTs('apps/mobile/supabase/functions/_shared/post-caption.ts', {}),
+    '../_shared/post-link.ts': loadTs('apps/mobile/supabase/functions/_shared/post-link.ts', {}),
   }, { Deno: { serve: fn => { edgeHandler = fn; }, env: { get: name => ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].includes(name) ? 'synthetic-fixture-only' : undefined } } });
   assert.equal(typeof edgeHandler, 'function');
 

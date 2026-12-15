@@ -1,14 +1,19 @@
 name: DVNT release evidence declaration
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/check-dvnt-prod-release-evidence.cjs'
       - 'docs/release/dvnt-prod-release-*'
       - '.github/workflows/dvnt-production-evidence.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   declaration:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bindDiscoveryRoom, discoveryRoomState, hasDiscoveryResumeOwnership } from "./discovery-room-state.ts";
+import { bindDiscoveryRoom, discoveryRoomState, discoveryUnavailableReason, hasDiscoveryResumeOwnership, type DiscoveryRoom } from "./discovery-room-state.ts";
 const now = Date.parse("2026-11-07T00:00:00Z"), mono = 1000;
 const base = { status: "open" as const, isLive: true, availability: "live" as const,
   presenceKnown: true, observedAt: new Date(now).toISOString(), presenceExpiresAt: new Date(now + 90_000).toISOString(),
@@ -90,4 +90,15 @@ test("host proof is tied to the current authenticated identity, not numeric prof
   assert.equal(hasDiscoveryResumeOwnership({...room,createdBy:"123"},["123"]),false);
   assert.equal(hasDiscoveryResumeOwnership({...room,createdBy:""},[""]),false);
   assert.equal(hasDiscoveryResumeOwnership({...room,resumeAllowed:undefined},["host-auth-id"]),false);
+});
+test("every card that can't be joined has a plain reason; joinable cards have none", () => {
+  const reason = (fields: Partial<DiscoveryRoom>) =>
+    discoveryUnavailableReason(state(bindDiscoveryRoom({ ...base, resumeAllowed: false, ...fields } as typeof base, () => true)));
+  assert.equal(reason({}), null);
+  assert.equal(reason({ listeners: 10 }), null, "a full live room still reaches admission");
+  assert.match(reason({ status: "ended" })!.body, /has ended and can't be joined/);
+  assert.match(reason({ isLive: false, availability: "scheduled" })!.body, /hasn't started/);
+  assert.match(reason({ isLive: false, availability: "inactive", isInvited: true })!.body, /host hasn't opened/);
+  assert.match(reason({ isLive: false, availability: "inactive" })!.body, /isn't live right now/);
+  assert.match(reason({ presenceKnown: false })!.body, /couldn't confirm this Lynk is live/);
 });

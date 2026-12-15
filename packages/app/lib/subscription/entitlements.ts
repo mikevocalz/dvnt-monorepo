@@ -125,7 +125,7 @@ export function canCreateRoom(
   if (req.participants > ent.maxParticipants) {
     return {
       allowed: false,
-      reason: `This plan allows up to ${ent.maxParticipants} people per link.`,
+      reason: `Your plan allows up to ${ent.maxParticipants} people per Lynk.`,
       upsell: "sneaky_lynk_max_participants",
     };
   }

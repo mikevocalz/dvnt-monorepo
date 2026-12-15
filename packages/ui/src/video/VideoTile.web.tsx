@@ -2,11 +2,9 @@
 
 /**
  * VideoTile (WEB) — renders, in priority order:
- *   1. `canvasRef`  → a `<canvas>` for the MoQ WebCodecs decoder
- *      (`Watch.Player` paints here). This is the Lynk Live viewer/cohost tile.
- *   2. `stream`     → a `<video>` bound to a MediaStream (Fishjam WebRTC call, or
- *      the broadcaster's local camera preview).
- *   3. avatar fallback (rounded SQUARE) when there's no live media.
+ *   1. `stream` → a `<video>` bound to a MediaStream (Fishjam WebRTC, or the
+ *      local camera preview).
+ *   2. avatar fallback (rounded SQUARE) when there's no live media.
  *
  * Web HARD CONVENTION: raw semantic HTML + Tailwind only. Avatars rounded square.
  */
@@ -16,7 +14,6 @@ import type { VideoTileProps } from "./VideoTile.types";
 
 export function VideoTile({
   stream,
-  canvasRef,
   mirror,
   objectFit = "cover",
   muted = true,
@@ -42,13 +39,7 @@ export function VideoTile({
     <div
       className={`relative overflow-hidden rounded-2xl bg-black ${ring} ${className ?? ""}`}
     >
-      {canvasRef ? (
-        <canvas
-          ref={canvasRef}
-          className={`absolute inset-0 h-full w-full ${fit}`}
-          style={mirrorStyle}
-        />
-      ) : stream ? (
+      {stream ? (
         // `disablePictureInPicture` + `controlsList` close the PiP/remote-playback
         // escape hatch: a floating PiP window renders OUTSIDE any capture
         // boundary, so it would carry no watermark and no blackout. Deterrence

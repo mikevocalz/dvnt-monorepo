@@ -1,6 +1,7 @@
 name: Story share attribution
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/mobile/supabase/functions/create-story/**"
       - "apps/mobile/supabase/functions/send-message/**"
@@ -15,6 +16,10 @@ on:
       - "packages/app/features/story/**"
       - "packages/app/features/events/event-detail.web.tsx"
       - "packages/app/features/events/ui/share-event-to-story.web.tsx"
+      - "packages/app/features/events/ui/event-menu-item.web.tsx"
+      - "packages/app/features/events/ui/event-action-sheet.tsx"
+      - "packages/app/features/routes/screens/(protected)/events/[[]id]/index.tsx"
+      - "packages/app/lib/theme/tokens.ts"
       - "packages/app/features/home/screen.web.tsx"
       - "packages/app/features/messages/chat.web.tsx"
       - "packages/app/lib/api/stories.ts"
@@ -41,12 +46,17 @@ on:
       - "scripts/test-post-social-actions.cjs"
       - "scripts/test-post-share-identity.cjs"
       - "scripts/test-share-picker-browser.cjs"
+      - "scripts/test-event-share-menu-dom.cjs"
       - ".github/workflows/story-share-attribution.yml"
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   share-security-and-playback:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -65,7 +75,8 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/story/node_modules
         run: |
-          node --test scripts/test-story-share-sql.mjs apps/mobile/supabase/functions/create-story/story-share.test.cjs packages/app/lib/messages/story-share.test.ts packages/app/lib/stories/share-operation.test.ts packages/app/lib/events/event-detail-route.test.ts packages/app/lib/events/event-detail-state.test.ts packages/app/lib/events/public-event-index.test.ts packages/app/lib/events/event-discovery.test.ts packages/app/lib/events/event-share-token.test.ts
+          node --test scripts/test-story-share-sql.mjs apps/mobile/supabase/functions/create-story/story-share.test.cjs packages/app/lib/messages/story-share.test.ts packages/app/lib/stories/share-operation.test.ts packages/app/lib/events/event-detail-route.test.ts packages/app/lib/events/event-detail-state.test.ts packages/app/lib/events/public-event-index.test.ts packages/app/lib/events/event-discovery.test.ts packages/app/lib/events/event-share-token.test.ts packages/app/lib/events/event-share-action.test.ts
+          node scripts/test-event-share-menu-dom.cjs
           node scripts/test-post-social-actions.cjs
           node scripts/test-post-share-identity.cjs
           node scripts/test-story-share-message-dom.cjs

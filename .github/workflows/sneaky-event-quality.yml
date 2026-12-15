@@ -5,10 +5,17 @@ on:
       - 'packages/app/**'
       - 'apps/mobile/supabase/functions/**'
       - 'scripts/test-event-lynk*'
+      - 'scripts/test-lynk-event-release-safety-postgres.cjs'
+      - 'scripts/sneaky-lynk-event-schema.cjs'
       - 'apps/mobile/supabase/migrations/*event_lynk*'
+      - 'scripts/test-sneaky-lynk*'
+      - 'apps/mobile/supabase/migrations/*sneaky_lynk*'
       - '.github/workflows/sneaky-event-quality.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   event-regressions:
     runs-on: ubuntu-24.04
@@ -26,7 +33,11 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lynk/node_modules
         run: |
           node --test packages/app/features/events/ui/event-lynk-card-model.test.ts apps/mobile/supabase/functions/video_refresh_token/index.test.cjs apps/mobile/supabase/functions/create-event/index.test.cjs packages/app/lib/events/event-publish-error.test.ts packages/app/lib/events/prepare-event-lynk-room.test.ts packages/app/lib/events/event-access.test.ts packages/app/lib/events/event-lynk.test.ts apps/mobile/supabase/functions/event-lynk-room/index.test.cjs apps/mobile/supabase/functions/event-lynk-invite/index.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
+          node --test apps/mobile/supabase/functions/_shared/event-lynk-entitlement.test.cjs apps/mobile/supabase/functions/_shared/event-lynk-live-notice.test.cjs apps/mobile/supabase/functions/process-event-lynk-lifecycle/index.test.cjs
+          node --test apps/mobile/supabase/functions/event-cancel/index.test.cjs scripts/test-sneaky-lynk-event-inventory.cjs scripts/test-sneaky-lynk-event-conversion.cjs scripts/test-sneaky-lynk-event-door.cjs scripts/test-sneaky-lynk-event-member-rsvp.cjs packages/app/features/events/create/event-form.test.ts
           node scripts/test-event-lynk-expiry.cjs --pglite
+          node --test scripts/test-sneaky-lynk-event-seats.cjs
+          node --test scripts/test-event-lynk-live-notice-delivery.cjs
           node scripts/test-event-lynk-entry-hooks.cjs
           node scripts/test-event-lynk-waiting-room.cjs
           node scripts/test-event-lynk-lobby-presentation.cjs
@@ -34,7 +45,11 @@ jobs:
           node scripts/test-guest-event-purchase.cjs
   event-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The pinned image already contains the matching browsers and OS dependencies.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -43,11 +58,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the container checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - run: npm install --prefix "$RUNNER_TEMP/lynk" --ignore-scripts --no-audit --no-fund --no-save esbuild@0.25.11 react@19.2.3 react-dom@19.2.3 @tanstack/react-query@5.90.2 playwright@1.58.2 lucide-react@0.468.0 tailwindcss@4.3.0 @tailwindcss/postcss@4.3.0 postcss@8.5.26
-      - run: node "$RUNNER_TEMP/lynk/node_modules/playwright/cli.js" install --with-deps ${{ matrix.browser }}
+      - name: Verify the pinned browsers are present
+        run: >-
+          node -e 'const fs = require("node:fs");
+          const engines = require(process.argv[1]);
+          for (const name of process.argv.slice(2)) fs.accessSync(engines[name].executablePath(), fs.constants.X_OK);'
+          "$RUNNER_TEMP/lynk/node_modules/playwright" "${{ matrix.browser }}"
       - name: Actual React hooks in browser with synthetic server and auth
         env:
           NODE_PATH: ${{ runner.temp }}/lynk/node_modules
@@ -73,3 +97,6 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createdb dvnt_sneaky_event_test
           node scripts/test-event-lynk-expiry.cjs --sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d dvnt_sneaky_event_test
+          sudo -u postgres createuser --superuser "$(id -un)"
+          LYNK_CHECKOUT_TEST_SOCKET=/var/run/postgresql node scripts/test-lynk-event-release-safety-postgres.cjs
+          LYNK_CHECKOUT_TEST_SOCKET=/var/run/postgresql node scripts/test-sneaky-lynk-event-seat-race-postgres.cjs

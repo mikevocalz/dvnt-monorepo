@@ -6,6 +6,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readLynkSubscription } from "../_shared/lynk-subscription.ts";
 import { verifySessionDetailed } from "../_shared/verify-session.ts";
+import { canCreateLynkRtc, LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import {
@@ -33,13 +34,19 @@ const CreateRoomSchema = z.object({
   // Persisted at insertion; call limits never depend on a later update.
   roomKind: z.enum(["lynk", "call"]).default("lynk"),
   invitedUserIds: z.array(z.string().min(1)).max(100).default([]),
-  maxParticipants: z.number().int().min(2).max(50).default(10),
+  // A request for fewer seats than the plan allows. The plan limit applies
+  // first; the clamp_lynk_room_seats trigger then holds every Lynk room to
+  // the one room seat cap (lynk_room_seat_cap()).
+  maxParticipants: z.number().int().min(2).optional(),
   /**
    * App-only room: video_join_room refuses to mint a peer token for a web
    * client. The only ENFORCED tier of Sneaky Lynk capture protection — the web
    * room's blackout/watermark/shortcut handling is deterrence + attribution.
    */
   appOnly: z.boolean().default(false),
+  // Accepted from clients that still send it. The server decides: every Lynk
+  // is created on the conference transport, whatever the client asks for.
+  mediaTransport: z.literal(LYNK_RTC_TRANSPORT).optional(),
   // Links a call room to its group conversation so the chat header can offer
   // Join/Rejoin while the room is open.
   conversationId: z.number().int().positive().optional(),
@@ -314,7 +321,7 @@ Deno.serve(async (req) => {
         console.error("[video_create_room] Subscription lookup failed:", error);
         return errorResponse("internal_error", "Could not verify your subscription. Please try again.");
       }
-      maxParticipants = Math.min(maxParticipants, subscription.maxParticipants);
+      maxParticipants = Math.min(maxParticipants ?? subscription.maxParticipants, subscription.maxParticipants);
       endsAt = subscription.sessionMinutes === null
         ? null
         : new Date(Date.now() + subscription.sessionMinutes * 60_000).toISOString();
@@ -354,6 +361,7 @@ Deno.serve(async (req) => {
     console.log("[video_create_room] Creating room...");
     const roomUuid = crypto.randomUUID();
     const roomInsert = {
+      ...(canCreateLynkRtc({ roomKind }) ? { media_transport: LYNK_RTC_TRANSPORT } : {}),
       room_kind: roomKind,
       created_by: userId,
       title,
@@ -573,6 +581,7 @@ Deno.serve(async (req) => {
           // Reflects what was actually persisted, not what was requested —
           // the missing-column fallback above can drop the flag.
           appOnly: room.app_only === true,
+          ...(room.media_transport === LYNK_RTC_TRANSPORT ? { mediaTransport: LYNK_RTC_TRANSPORT } : {}),
           maxParticipants: room.max_participants,
           status: room.status,
           createdAt: room.created_at,

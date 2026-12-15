@@ -19,6 +19,9 @@
  *   "invite_only"    — private room, no invite
  *   "ROOM_APP_ONLY"  — app-only room rejected a web client before minting a
  *                      peer token (the only ENFORCED capture-protection tier)
+ *   "room_media_upgrade" — the room runs on Fishjam WebRTC and this client has
+ *                      no WebRTC conference path, so it must open the room on
+ *                      the web (video_join_room)
  */
 
 export type SneakyLynkErrorReason =
@@ -30,9 +33,34 @@ export type SneakyLynkErrorReason =
   | "unauthorized"
   /** Web client refused a peer token for an app-only room. */
   | "app_only"
+  /** The room's media runs on the web conference this build cannot join. */
+  | "on_web"
   /** Event Lynk the host has not started yet. Not an error: a waiting room. */
   | "waiting_for_host"
+  /** A host tried to start a Sneaky Lynk event before its start window. */
+  | "too_early"
   | "unknown";
+
+/** Minutes before the start time a host may start. Mirrors EVENT_LYNK_EARLY_START_MIN. */
+const EARLY_START_MIN = 15;
+
+/** Glossary for Sneaky Lynk event refusals. One string per server reason. */
+export const EVENT_LYNK_REFUSAL_COPY = {
+  event_seats_sold:
+    "Every ticket for this event is sold or held, so there’s no seat left for a co-host. A co-host takes one of the seats tickets would otherwise fill.",
+  cohost_taken:
+    "Someone else already holds the co-host seat. Get a ticket to join as a guest, or ask the host to free the seat.",
+  sign_in_required:
+    "Tickets for a Sneaky Lynk event belong to an account. Sign in, then get your ticket.",
+} as const;
+
+/** "You can start this Lynk from 7:45 PM, 15 minutes before its start time." */
+export function eventLynkTooEarlyMessage(opensAt: string | null | undefined): string {
+  const opens = Date.parse(opensAt ?? "");
+  if (!Number.isFinite(opens)) return `You can start this Lynk from ${EARLY_START_MIN} minutes before its start time.`;
+  const time = new Date(opens).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `You can start this Lynk from ${time}, ${EARLY_START_MIN} minutes before its start time.`;
+}
 
 /**
  * Structured detail payload the backend can attach to an error for
@@ -100,6 +128,18 @@ export function classifySneakyLynkError(
     };
   }
 
+  // The room is on Fishjam WebRTC and this build has no conference path.
+  // Retrying can never succeed, so the action opens the room in a browser.
+  if (detailReason === "room_media_upgrade") {
+    return {
+      reason: "on_web",
+      title: "This Lynk is on the web",
+      body: "It was started on the web, so this version of the app can't open it. Open it in your browser to join.",
+      ctaLabel: "Open in browser",
+      rawMessage: raw,
+    };
+  }
+
   // An event room before the host starts it. The room screen shows the
   // waiting room for this instead of an error sheet.
   if (detailReason === "waiting_for_host") {
@@ -108,6 +148,36 @@ export function classifySneakyLynkError(
       title: "Waiting for the host to start",
       body: "You're in the waiting room. You'll join automatically when the host starts.",
       ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (detailReason === "too_early") {
+    return {
+      reason: "too_early",
+      title: "Too early to start",
+      body: eventLynkTooEarlyMessage(typeof detail?.opensAt === "string" ? detail.opensAt : null),
+      ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (detailReason === "event_seats_sold" || detailReason === "cohost_taken") {
+    return {
+      reason: "forbidden",
+      title: detailReason === "event_seats_sold" ? "No seat for a co-host" : "The co-host seat is taken",
+      body: EVENT_LYNK_REFUSAL_COPY[detailReason],
+      ctaLabel: null,
+      rawMessage: raw,
+    };
+  }
+
+  if (code === "sign_in_required" || detailReason === "sign_in_required") {
+    return {
+      reason: "unauthorized",
+      title: "Sign in to buy a ticket",
+      body: EVENT_LYNK_REFUSAL_COPY.sign_in_required,
+      ctaLabel: "Sign in",
       rawMessage: raw,
     };
   }
@@ -165,7 +235,13 @@ export function classifySneakyLynkError(
   if (code === "forbidden") {
     let title = "You can't join this room";
     let body = "Your account doesn't have access to this Lynk right now. Check your account status or contact the host.";
-    if (detailReason === "invite_only") {
+    if (detailReason === "audio_profile_required") {
+      title = "Join with your profile";
+      body = "Audio Lynks require a verified profile. Reopen this room and choose Join Audio Lynk.";
+    } else if (detailReason === "audio_existing_alias") {
+      title = "Leave your previous session";
+      body = "Leave your previous anonymous session before joining with your profile. Your previous session won't reveal your identity.";
+    } else if (detailReason === "invite_only") {
       title = "This Lynk is invite-only";
       body = "A shared link doesn't grant access to a private room. Ask the host to invite your account.";
     } else if (detailReason === "event_ticket_required") {

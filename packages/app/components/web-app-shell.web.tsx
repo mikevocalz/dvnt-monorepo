@@ -20,6 +20,7 @@ import { routeIsImmersive, routeOwnsHeader } from "@dvnt/app/lib/web-chrome";
 import { clearReviewReturnOutsideSetup } from "@dvnt/app/lib/auth/review-return";
 import { guestEventRoute } from "@dvnt/app/lib/auth/guest-event-route";
 import { roomReturnPath } from "@dvnt/app/lib/auth/room-return";
+import { isEventDoorRoomId } from "@dvnt/app/features/sneaky-lynk/event-door";
 import { loginPathWithReturn } from "@dvnt/app/lib/auth/return-to";
 import { getSession, resumeAuthSession } from "@dvnt/app/lib/auth-client";
 import { syncAuthUser } from "@dvnt/app/lib/api/privileged";
@@ -145,7 +146,27 @@ export function WebAppShell({
       // exact detail route has a public equivalent; reviews retain their login
       // return target, while member tools stay gated.
       const room = roomReturnPath(pathname);
-      router.replace(room ? loginPathWithReturn(room) : guestEventRoute(pathname, window.location.search) ?? "/");
+      const roomId = room?.slice(room.lastIndexOf("/") + 1);
+      if (!room || !isEventDoorRoomId(roomId)) {
+        router.replace(room ? loginPathWithReturn(room) : guestEventRoute(pathname, window.location.search) ?? "/");
+        return;
+      }
+      // Only the ticket-page hint is public. Never mount the protected room,
+      // camera preview, or join machinery for a signed-out shared link.
+      let active = true;
+      const current = () => active && !useAuthStore.getState().isAuthenticated && roomReturnPath(window.location.pathname) === room;
+      const go = (path: string) => {
+        if (!current()) return;
+        active = false;
+        clearTimeout(timeout);
+        router.replace(path);
+      };
+      const timeout = setTimeout(() => go(loginPathWithReturn(room)), 5000);
+      void import("@dvnt/app/lib/api/events")
+        .then(({ eventsApi }) => eventsApi.getLynkEventDoor(roomId, "", current))
+        .then(door => go(door?.needsTicket ? door.path : loginPathWithReturn(room)))
+        .catch(() => go(loginPathWithReturn(room)));
+      return () => { active = false; clearTimeout(timeout); };
     }
   }, [requireAuth, hasHydrated, isAuthenticated, authStatus, needsRoomSession, pathname, router]);
 

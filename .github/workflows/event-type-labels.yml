@@ -28,6 +28,9 @@ on:
       - '.github/workflows/event-type-labels.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   taxonomy-and-card:
     # Pinned Playwright releases support 24.04, not ubuntu-latest (26.04).

@@ -142,6 +142,9 @@ async function callEdgeFunction<T>(
   }
 }
 
+/** A join burst reloads each client's roster at most this often. */
+const ROSTER_MIN_RELOAD_MS = 400;
+
 let memberSubscriptionId = 0;
 
 export const videoApi = {
@@ -162,13 +165,15 @@ export const videoApi = {
   async joinRoom(
     roomId: string,
     anonymous = false,
-    options?: { isCurrent?: () => boolean },
+    options?: { isCurrent?: () => boolean; mediaTransportVersion?: 1 },
   ): Promise<ApiResponse<JoinRoomResponse>> {
     return callEdgeFunction<JoinRoomResponse>("video_join_room", {
       roomId,
       anonymous,
       platform: Platform.OS,
-    }, options);
+      // Declares the conference path; without it a fishjam-webrtc room refuses.
+      ...(options?.mediaTransportVersion ? { mediaTransportVersion: options.mediaTransportVersion } : {}),
+    }, { isCurrent: options?.isCurrent });
   },
 
   /**
@@ -213,9 +218,13 @@ export const videoApi = {
   async changeRole(params: {
     roomId: string;
     targetUserId: string;
-    newRole: "co-host" | "participant";
+    newRole: "co-host" | "participant" | "speaker" | "listener";
   }, options?: { isCurrent?: () => boolean }): Promise<ApiResponse<{ changed: boolean; role: string }>> {
-    return callEdgeFunction("video_change_role", params, options);
+    // The audio stage does not deploy or replace the video co-host endpoint.
+    const endpoint = params.newRole === "speaker" || params.newRole === "listener"
+      ? "lynk_audio_stage"
+      : "video_change_role";
+    return callEdgeFunction(endpoint, params, options);
   },
 
   /**
@@ -363,12 +372,13 @@ export const videoApi = {
         role: m.role,
         status: m.status,
         handRaised: !!m.hand_raised,
+        ...(typeof m.rtc_peer_id === "string" ? { rtcPeerId: m.rtc_peer_id } : {}),
         joinedAt: m.joined_at,
         leftAt: m.left_at,
         username: profile?.username,
         displayName: (profile as any)?.first_name || profile?.username,
         avatar: profile?.avatar?.url,
-        // Needed to derive the MoQ peer id — see `lynk-participants.ts`.
+        // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
       };
@@ -539,6 +549,7 @@ export const videoApi = {
       sync = createRoomSnapshotSync({
         load: () => videoApi.getRoomMembers(realtimeRoomId),
         onError: reportError,
+        minIntervalMs: ROSTER_MIN_RELOAD_MS,
         onSnapshot: (members) => {
           const before = new Map(previous.map((member) => [member.userId, member]));
           const after = new Map(members.map((member) => [member.userId, member]));

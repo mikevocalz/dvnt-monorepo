@@ -10,7 +10,9 @@ const resolve = name => require.resolve(name, { paths });
 
 (async () => {
   const { Window } = await import(resolve('happy-dom'));
-  const window = new Window({ url: 'https://fixture.invalid', settings: { enableImageFileLoading: false, handleDisabledFileLoadingAsSuccess: true } });
+  // Below the 1024px dock breakpoint: every assertion up to the docked section
+  // is about the modal sheet, and happy-dom's default width is exactly 1024.
+  const window = new Window({ url: 'https://fixture.invalid', width: 1023, height: 768, settings: { enableImageFileLoading: false, handleDisabledFileLoadingAsSuccess: true } });
   Object.assign(global, { window, document: window.document, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lynk-panels-'));
   try {
@@ -86,6 +88,55 @@ const resolve = name => require.resolve(name, { paths });
     assert.equal(trigger.inert, true, 'closing a lower panel keeps the room inert');
     await fixture.act(async () => renderer.stack([false, false]));
     assert.equal(trigger.inert, false, 'last panel restores background state');
+
+    // Docked from 1024px: a labelled complementary region beside a live room.
+    const resize = width => fixture.act(async () => { window.happyDOM.setViewport({ width, height: 768 }); });
+    const aside = () => node.querySelector('aside');
+    const backdrop = () => node.querySelector('[data-room-side-panel-root] > button[aria-hidden="true"]');
+    await render('SidePanel', panelProps);
+    assert.equal(aside().getAttribute('role'), 'dialog', '1023px is still a modal dialog');
+    assert.equal(aside().getAttribute('aria-modal'), 'true');
+    assert.ok(backdrop(), '1023px keeps the backdrop');
+    assert.equal(trigger.inert, true, '1023px keeps the room inert');
+    await render('SidePanel', { ...panelProps, open: false });
+    await resize(1024);
+    closes = 0;
+    trigger.focus();
+    await render('SidePanel', panelProps);
+    assert.equal(aside().getAttribute('role'), 'complementary', '1024px docks the panel');
+    assert.equal(aside().hasAttribute('aria-modal'), false, 'a docked panel is not modal');
+    assert.equal(document.getElementById(aside().getAttribute('aria-labelledby')).textContent, 'People', 'the region keeps its name');
+    assert.equal(backdrop(), null, 'no backdrop covers the stage');
+    assert.equal(trigger.inert, false, 'the room stays interactive');
+    assert.equal(alreadyInert.inert, true);
+    assert.equal(document.activeElement, button('Close'), 'opening moves focus into the panel');
+    const tabOut = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    await fixture.act(async () => button('Last action').dispatchEvent(tabOut));
+    assert.equal(tabOut.defaultPrevented, false, 'Tab is free to leave a docked panel');
+    await key(trigger, 'Escape');
+    await key(document.body, 'Escape');
+    assert.equal(closes, 0, 'Escape outside the docked panel leaves it open');
+    const recovery = document.createElement('div');
+    recovery.setAttribute('data-secure-capture-overlay-root', '');
+    recovery.innerHTML = '<div role="dialog"></div>';
+    document.body.append(recovery);
+    await key(button('Last action'), 'Escape');
+    assert.equal(closes, 0, 'capture recovery keeps Escape from a docked panel too');
+    recovery.remove();
+    await key(button('Last action'), 'Escape');
+    assert.equal(closes, 1, 'Escape inside the docked panel closes it');
+    trigger.focus();
+    await render('SidePanel', { ...panelProps, open: false });
+    assert.equal(document.activeElement, trigger, 'closing never takes focus from where the person already is');
+    await render('SidePanel', panelProps);
+    await render('SidePanel', { ...panelProps, open: false });
+    assert.equal(document.activeElement, trigger, 'closing from inside returns focus to the opener');
+    await fixture.act(async () => renderer.stack([true, false]));
+    await fixture.act(async () => renderer.stack([false, true]));
+    assert.equal(node.querySelectorAll('aside').length, 1, 'replacing a docked panel leaves one column');
+    assert.equal(document.activeElement, button('Close'), 'the replacement takes focus');
+    await fixture.act(async () => renderer.stack([false, false]));
+    await resize(1023);
 
     const chat = { open: true, onClose() {}, comments: [], currentUserId: 'me', roomId: 'one', onSend: async () => true };
     const chatRender = patch => { Object.assign(chat, patch); return render('ChatPanel', chat); };

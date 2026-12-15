@@ -34,6 +34,10 @@ async function applyRealtimeAttendeePrivacy(queryClient: ReturnType<typeof useQu
     patch.lynk_room_id = row.lynk_room_id;
     patch.lynkRoomId = row.lynk_room_id;
   }
+  if (row.hide_attendees !== undefined) {
+    patch.hide_attendees = row.hide_attendees;
+    patch.hideAttendees = row.hide_attendees;
+  }
   if (row.show_attendees !== undefined) {
     patch.show_attendees = row.show_attendees;
     patch.showAttendees = row.show_attendees;
@@ -281,6 +285,7 @@ export function useEventsFeedRealtime(enabled = true): void {
                   category: realtimeEventType(next, e.category),
                   ...(next.event_type !== undefined ? { event_type: next.event_type } : {}),
                   ...(next.lynk_room_id !== undefined ? { lynk_room_id: next.lynk_room_id, lynkRoomId: next.lynk_room_id } : {}),
+                  ...(next.hide_attendees !== undefined ? { hide_attendees: next.hide_attendees, hideAttendees: next.hide_attendees } : {}),
                   ...(next.show_attendees !== undefined ? { show_attendees: next.show_attendees, showAttendees: next.show_attendees } : {}),
                   visibility: next.visibility ?? e.visibility,
                   ageRestriction: next.age_restriction ?? e.ageRestriction,

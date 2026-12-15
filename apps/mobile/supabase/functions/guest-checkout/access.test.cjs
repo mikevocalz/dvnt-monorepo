@@ -8,10 +8,12 @@ const denied = [
   ['cancelled', {status:'cancelled'}], ['canceled', {status:'canceled'}],
   ['unknown status', {status:'unknown'}], ['missing status', {status:null}],
   ['paid ticketing disabled', {ticketing_enabled:false}], ['ticketing unset', {ticketing_enabled:null}],
+  ['Sneaky Lynk', {location_type:'virtual', lynk_room_id:'fixture-room'}],
   ['spicy', {nsfw:true}], ['private', {visibility:'private'}],
   ['link only', {visibility:'link_only'}], ['hidden', {is_hidden:true}],
   ['future publication', {publish_at:'2099-01-01'}],
   ['closed sales', {end_date:'2000-01-01'}],
+  ['Sneaky Lynk event (sign in first)', {location_type:'virtual',lynk_room_id:'00000000-0000-4000-8000-000000000042'}],
 ];
 for (const [label,event] of denied) {
   test(`${label}: anonymous quote, paid and free checkout stop before side effects`, async()=>{
@@ -154,4 +156,14 @@ test('free RSVP still requires attendee names when configured',async()=>{
   assert.equal((await f.pay({expected_quote_key:q.data.quote.quote_key})).data.error.code,'name_required');
   assert.equal(f.writes.length,0);assert.equal(f.emails.length,0);
   assert.equal((await f.pay({attendee_names:['Guest Buyer'],expected_quote_key:q.data.quote.quote_key})).data.free,true);
+});
+
+test('a Sneaky Lynk event tells the guest to sign in, with a code the sheet can act on',async()=>{
+  const f=fixture({event:{location_type:'virtual',lynk_room_id:'00000000-0000-4000-8000-000000000042'},projectSelect:true});
+  for (const r of [await f.quote(), await f.pay()]) {
+    assert.equal(r.data.ok,false);
+    assert.equal(r.data.error?.code ?? r.data.code,'sign_in_required',JSON.stringify(r.data));
+  }
+  const inPerson=fixture({event:{location_type:'physical',lynk_room_id:'00000000-0000-4000-8000-000000000042'},projectSelect:true});
+  assert.equal((await inPerson.pay()).data.ok,true,'an in-person event with a companion Lynk keeps guest checkout');
 });

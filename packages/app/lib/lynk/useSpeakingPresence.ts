@@ -1,12 +1,8 @@
 /**
  * useSpeakingPresence — who else in the Lynk room is talking.
  *
- * Fishjam carried voice activity in-band (`useVAD` was fed by backend
- * `vadNotification` messages). MoQ carries none, and `@moq/watch` exposes no
- * analyser on a remote publisher's decoded audio, so there is nothing local to
- * measure for someone else. The direction that DOES work is the one every
- * client already has: measure your own microphone (`useSpeakingDetection`) and
- * tell the room.
+ * Each client measures its own microphone (`useSpeakingDetection`) and tells
+ * the room, so a speaking ring does not depend on the media transport.
  *
  * Transport is the room's existing Supabase broadcast channel — the same
  * mechanism as `useRoomReactions`, so this adds no dependency, no server work

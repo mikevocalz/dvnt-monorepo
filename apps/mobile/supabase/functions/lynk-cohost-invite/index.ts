@@ -4,6 +4,7 @@
  *   { action: "invite",  roomId, targetUserId }
  *   { action: "accept",  inviteId }
  *   { action: "decline", inviteId }
+ *   { action: "list" }   the caller's own pending invites
  *
  * Why this exists: `video_change_role` flips someone's role underneath them.
  * That is right for a moderator demoting a speaker, and wrong for asking someone
@@ -17,8 +18,14 @@
  *
  * Authorization lives here, with the service role, because this app uses
  * Better-Auth: `auth.uid()` is null inside Postgres, so RLS cannot express
- * "the host of this room" or "the person invited". The table grants the client
- * SELECT only.
+ * "the host of this room" or "the person invited". Clients cannot read the
+ * table at all (20261210180000_sneaky_lynk_event_seats.sql revoked the old
+ * public SELECT, which exposed who invited whom); "list" returns only the
+ * caller's own pending invites.
+ *
+ * A co-host on a ticketed Sneaky Lynk event takes a seat out of the room seat
+ * cap. When tickets fill every other seat, the seat guard refuses the invite
+ * or acceptance with a check_violation whose message starts "event_seats_sold".
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -27,6 +34,7 @@ import { resolveEventRoomAccess } from "../_shared/event-access.ts";
 import { parseMemberHandle } from "../_shared/room-member-handle.ts";
 import { resolveVerifiedAdmission, admissionRefusal } from "../_shared/verified-admission.ts";
 import { resolveCreatorStanding, creatorStandingRefusal } from "../_shared/creator-standing.ts";
+import { consumeDbRateLimit } from "../_shared/db-rate-limit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,6 +49,7 @@ type ErrorCode =
   | "not_found"
   | "conflict"
   | "validation_error"
+  | "rate_limited"
   | "internal_error";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -49,13 +58,16 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 }
-function errorResponse(code: ErrorCode, message: string): Response {
+function errorResponse(code: ErrorCode, message: string, reason?: string): Response {
   console.error(`[Edge:lynk-cohost-invite] ${code} - ${message}`);
-  return jsonResponse({ ok: false, error: { code, message } });
+  return jsonResponse({ ok: false, error: { code, message, ...(reason ? { reason } : {}) } });
 }
 
-/** Roles allowed to hand out a co-host seat. Mirrors the room's own model. */
-const CAN_INVITE = new Set(["host", "co-host"]);
+/** The seat guard's refusal (sneaky_lynk_cohost_seat_guard). */
+function isEventSeatsSold(error: { code?: string; message?: string } | null): boolean {
+  return error?.code === "23514" && String(error.message ?? "").startsWith("event_seats_sold");
+}
+const EVENT_SEATS_SOLD_MESSAGE = "Every seat for this event is sold or held, so there's no seat for a co-host";
 
 /** Best-effort notification + push. Never fails the mutation it follows: the
  *  role change is the truth, the notification is how someone hears about it. */
@@ -171,6 +183,22 @@ Deno.serve(async (req) => {
       return errorResponse("validation_error", "Invalid JSON body");
     }
 
+    // ── list ────────────────────────────────────────────────────────────────
+    if (body.action === "list") {
+      const { data: rows, error } = await supabase
+        .from("lynk_cohost_invites")
+        .select("id, room_id, inviter_id, status, created_at, video_rooms(uuid, title, status, created_at, ends_at)")
+        .eq("invitee_id", callerId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        console.error("[Edge:lynk-cohost-invite] list:", error.message);
+        return errorResponse("internal_error", "Couldn't load co-host invitations");
+      }
+      return jsonResponse({ ok: true, data: { invites: rows ?? [] } });
+    }
+
     // ── invite ──────────────────────────────────────────────────────────────
     if (body.action === "invite") {
       const { roomId, targetUserId } = body;
@@ -215,33 +243,55 @@ Deno.serve(async (req) => {
         .eq("room_id", room.id)
         .eq("user_id", callerId)
         .maybeSingle();
-      if (!caller || caller.status !== "active" || !CAN_INVITE.has(caller.role)) {
+      if (!caller || caller.status !== "active" || caller.role !== "host") {
         return errorResponse(
           "forbidden",
           "Only the host can invite a co-host",
         );
       }
 
-      const { data: invite, error } = await supabase
-        .from("lynk_cohost_invites")
-        .insert({
-          room_id: room.id,
-          inviter_id: callerId,
-          invitee_id: targetUserId,
-        })
-        .select("id")
-        .single();
+      // Every invite sends a push, so the limit is shared across isolates.
+      const rl = await consumeDbRateLimit(supabase, callerId, "lynk_cohost_invite", 10, 600);
+      if (rl.error) console.error("[Edge:lynk-cohost-invite] rate limit check:", rl.error);
+      if (!rl.allowed) {
+        return errorResponse("rate_limited", "Too many co-host invites. Try again in a few minutes.");
+      }
 
+      // One co-host per room, and a pending invite holds the co-host seat.
+      // Both are checked under the room lock (lynk_invite_cohost_atomic,
+      // migration 20261210023309_lynk_seat_model.sql).
+      const { data: invite, error } = await supabase.rpc(
+        "lynk_invite_cohost_atomic",
+        { p_room_id: room.id, p_inviter_id: callerId, p_invitee_id: String(targetUserId) },
+      );
+      if (isEventSeatsSold(error)) {
+        return errorResponse("conflict", EVENT_SEATS_SOLD_MESSAGE, "event_seats_sold");
+      }
       if (error) {
-        // The partial unique index — an invite is already open for them.
-        if (String(error.code) === "23505") {
-          return errorResponse(
-            "conflict",
-            "They already have a pending invite to this Lynk",
-          );
-        }
-        console.error("[Edge:lynk-cohost-invite] insert:", error.message);
+        console.error("[Edge:lynk-cohost-invite] invite:", error.message);
         return errorResponse("internal_error", "Couldn't send that invite");
+      }
+      if (!invite?.ok) {
+        switch (invite?.reason) {
+          case "already_invited":
+            return errorResponse("conflict", "They already have a pending invite to this Lynk");
+          case "cohost_taken":
+            return errorResponse("conflict", "This Lynk already has a co-host");
+          case "room_full":
+            return errorResponse("conflict", "That Lynk is full, so there is no seat to hold for a co-host");
+          case "member_banned":
+            return errorResponse("forbidden", "They can't join this Lynk");
+          case "already_host":
+            return errorResponse("validation_error", "They are already the host");
+          case "not_host":
+            return errorResponse("forbidden", "Only the host can invite a co-host");
+          case "room_ended":
+            return errorResponse("conflict", "That Lynk is no longer open");
+          case "room_not_found":
+            return errorResponse("not_found", "Room not found");
+          default:
+            return errorResponse("internal_error", "Couldn't send that invite");
+        }
       }
 
       await notify(supabase, {
@@ -249,12 +299,15 @@ Deno.serve(async (req) => {
         actorAuthId: callerId,
         type: "lynk_cohost_invited",
         roomId: room.id,
-        inviteId: invite.id,
+        inviteId: invite.inviteId,
         title: "Invitation to co-host",
         body: "You've been asked to co-host a Lynk. Tap to join.",
       });
 
-      return jsonResponse({ ok: true, data: { inviteId: invite.id } });
+      return jsonResponse({
+        ok: true,
+        data: { inviteId: invite.inviteId, replacedInviteIds: invite.replacedInviteIds ?? [] },
+      });
     }
 
     // ── accept / decline ────────────────────────────────────────────────────
@@ -340,6 +393,9 @@ Deno.serve(async (req) => {
         "lynk_accept_cohost_atomic",
         { p_invite_id: inviteId, p_user_id: callerId },
       );
+      if (isEventSeatsSold(memberError)) {
+        return errorResponse("conflict", EVENT_SEATS_SOLD_MESSAGE, "event_seats_sold");
+      }
       if (memberError) {
         console.error("[Edge:lynk-cohost-invite] admission:", memberError.message);
         return errorResponse("internal_error", "Couldn't join as co-host");
@@ -353,6 +409,8 @@ Deno.serve(async (req) => {
           return errorResponse("forbidden", "You cannot join this room");
         if (accepted?.reason === "invite_resolved")
           return errorResponse("conflict", "This invitation has already been answered");
+        if (accepted?.reason === "cohost_taken")
+          return errorResponse("conflict", "This Lynk already has a co-host. Your invitation is still pending");
         if (accepted?.reason === "inviter_unavailable")
           return errorResponse("conflict", "The original host is no longer able to invite co-hosts");
         return errorResponse("not_found", "Invite not found");
@@ -384,7 +442,7 @@ Deno.serve(async (req) => {
 
     return errorResponse(
       "validation_error",
-      "action must be invite, accept or decline",
+      "action must be invite, accept, decline or list",
     );
   } catch (err) {
     console.error("[Edge:lynk-cohost-invite] unexpected:", err);

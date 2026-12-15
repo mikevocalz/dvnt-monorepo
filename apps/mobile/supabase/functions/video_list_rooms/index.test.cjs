@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-11-08T12:00:00.000Z');
 const iso = (offset = 0) => new Date(NOW + offset).toISOString();
 const HOUR = 3600000;
 const room = (id = 1, extra = {}) => ({ id, uuid: `room-${id}`, room_kind: 'lynk', status: 'open',
-  is_public: true, created_by: 'host', created_at: iso(-HOUR), ends_at: null, participant_count: 500, ...extra });
+  media_transport: 'fishjam-webrtc', is_public: true, created_by: 'host', created_at: iso(-HOUR), ends_at: null, participant_count: 500, ...extra });
 const member = (id = 1, extra = {}) => ({ id, room_id: 1, user_id: 'host', role: 'host', status: 'active',
   joined_at: iso(-60000), last_seen_at: iso(-10000), left_at: null, ...extra });
 const event = (id = 1, extra = {}) => ({ id, host_id: 'event-host', lynk_room_id: `room-${id}`,
@@ -270,7 +270,8 @@ test('privacy regression: lifecycle cap ONE must not omit the second of two orph
     events: [], event_lynk_lifecycle: [lifecycle(), lifecycle(2)],
   } });
   assert.deepEqual(await list(f, { discoveryVersion: 2 }), []);
-  const scans = f.calls.filter(c => c.table === 'event_lynk_lifecycle');
+  // The bounded live-event candidate read is newest-first; the privacy scan is the ascending keyset one.
+  const scans = f.calls.filter(c => c.table === 'event_lynk_lifecycle' && c.orders[0][1] !== false);
   assert.deepEqual(scans.map(c => c.cursor), [null, 1, 2]);
   assert.ok(scans.every(c => c.orders[0][0] === 'event_id'));
 });
@@ -367,4 +368,65 @@ test('only creator with a current host role can Resume; guests, demoted and remo
     if(rows.length) assert.equal(rows[0].resumeAllowed,allowed,`${actor}/${role}/${status}`);
     else assert.equal(allowed,false);
   }
+});
+
+const sneaky = (id = 1, extra = {}) => event(id, { location_type: 'virtual', ...extra });
+const eventRoom = (id = 1, extra = {}) => room(id, { is_public: false, created_by: 'event-host', ...extra });
+const eventHost = (id = 1, extra = {}) => member(id, { room_id: id, user_id: 'event-host', ...extra });
+
+test('a live Sneaky Lynk event is listed for someone without a ticket, flagged to buy on the event page', async () => {
+  const f = fixture({ tables: {
+    video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [sneaky()], event_lynk_lifecycle: [lifecycle()],
+  } });
+  const [listed] = await list(f, { discoveryVersion: 2 });
+  assert.equal(listed.id, 'room-1');
+  assert.deepEqual([listed.eventId, listed.sneakyLynkEvent, listed.ticketRequired], [1, true, true]);
+  assert.deepEqual([listed.isOwner, listed.isInvited, listed.resumeAllowed], [false, false, false]);
+});
+
+test('a ticket holder sees the same Sneaky Lynk event without the ticket flag', async () => {
+  const f = fixture({ tables: {
+    video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [sneaky()], event_lynk_lifecycle: [lifecycle()], tickets: [admission()],
+  } });
+  const [listed] = await list(f, { discoveryVersion: 2 });
+  assert.deepEqual([listed.id, listed.sneakyLynkEvent, listed.ticketRequired], ['room-1', true, false]);
+});
+
+test('events that are not Sneaky Lynk events keep their rules: no ticket, no listing', async () => {
+  for (const [label, row] of [
+    ['in-person event with a companion Lynk', event(1, { location_type: 'physical' })],
+    ['event with no location type', event()],
+  ]) {
+    const f = fixture({ tables: {
+      video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [row], event_lynk_lifecycle: [lifecycle()],
+    } });
+    assert.deepEqual(await list(f, { discoveryVersion: 2 }), [], label);
+  }
+});
+
+test('a Sneaky Lynk event that is private, hidden, unpublished, cancelled or not live is never shown to non-holders', async () => {
+  const cases = [
+    ['private', sneaky(1, { visibility: 'private' }), lifecycle()],
+    ['hidden', sneaky(1, { is_hidden: true }), lifecycle()],
+    ['scheduled to publish later', sneaky(1, { publish_at: iso(HOUR) }), lifecycle()],
+    ['cancelled', sneaky(1, { status: 'cancelled' }), lifecycle()],
+    ['not started', sneaky(), lifecycle(1, { state: 'scheduled' })],
+    ['ended', sneaky(), lifecycle(1, { state: 'ended' })],
+  ];
+  for (const [label, row, life] of cases) {
+    const f = fixture({ tables: {
+      video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [row], event_lynk_lifecycle: [life],
+    } });
+    assert.deepEqual(await list(f, { discoveryVersion: 2 }), [], label);
+  }
+});
+
+test('a room on the retired MoQ transport is never listed, live or recent', async () => {
+  const ended = { status: 'ended', ended_at: iso(-HOUR) };
+  const rows = await list(fixture({ tables: {
+    video_rooms: [room(1), room(2, { media_transport: 'moq' }), room(3, { media_transport: 'moq', ...ended }), room(4, ended)],
+    video_room_members: [member(1), member(2, { room_id: 2 }), member(3, { room_id: 3 }), member(4, { room_id: 4 })],
+  } }));
+  assert.deepEqual(rows.map((row) => [row.id, row.mediaTransport]).sort(),
+    [['room-1', 'fishjam-webrtc'], ['room-4', 'fishjam-webrtc']]);
 });

@@ -23,8 +23,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ticket-embed-commerce-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   purchase-scope:
     name: Determine whether real sandbox purchase is needed
