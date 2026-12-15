@@ -2,7 +2,7 @@ import type { DraftAddon } from "@dvnt/app/features/events/create/addon-form";
 import type { TicketTypeCategory } from "@dvnt/app/lib/api/ticket-types";
 import type { LocationData } from "@dvnt/app/components/ui/location-autocomplete-instagram";
 import { deviceTimeZone } from "@dvnt/app/lib/events/event-zone";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export const TIER_LEVELS = ["free", "ga", "vip", "table"] as const;
 export type TierLevel = (typeof TIER_LEVELS)[number];
@@ -190,5 +190,4 @@ export const eventEditScreenStore = createScopedStore<EventEditScreenState>(
     setHasChanges: fieldSetter(set, "hasChanges"),
     setOriginalData: fieldSetter(set, "originalData"),
   }),
-  "eventEditScreenStore",
 );

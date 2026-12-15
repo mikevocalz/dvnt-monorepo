@@ -1,5 +1,5 @@
 import type { LocationData } from "@dvnt/app/components/ui/location-autocomplete-instagram";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Query and pick on the location picker dev preview (`(public)/dev/location-picker`). */
 export interface LocationPickerPreviewState {
@@ -16,5 +16,4 @@ export const locationPickerPreviewStore = createScopedStore<LocationPickerPrevie
     setValue: fieldSetter(set, "value"),
     setSelected: fieldSetter(set, "selected"),
   }),
-  "locationPickerPreviewStore",
 );

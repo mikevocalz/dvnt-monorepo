@@ -1,5 +1,5 @@
 import type { RoomFormat } from "@dvnt/app/features/sneaky-lynk/discovery-filter";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Inbox screen state (`messages`): pager tab and the row being deleted. */
 export interface MessagesState {
@@ -16,7 +16,6 @@ export const messagesStore = createScopedStore<MessagesState>(
     setActiveTab: fieldSetter(set, "activeTab"),
     setDeletingConversationId: fieldSetter(set, "deletingConversationId"),
   }),
-  "messagesStore",
 );
 
 /** Lynk discovery filters on the `messages` screen's Sneaky Lynk tab. */
@@ -34,5 +33,4 @@ export const messagesLynkStore = createScopedStore<MessagesLynkState>(
     setSearch: fieldSetter(set, "search"),
     setFormat: fieldSetter(set, "format"),
   }),
-  "messagesLynkStore",
 );

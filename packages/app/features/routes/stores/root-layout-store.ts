@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Deferred Stripe publishable key held by the root layout (`_layout`). */
 export interface RootLayoutState {
@@ -11,5 +11,4 @@ export const rootLayoutStore = createScopedStore<RootLayoutState>(
     deferredStripeKey: "",
     setDeferredStripeKey: fieldSetter(set, "deferredStripeKey"),
   }),
-  "rootLayoutStore",
 );

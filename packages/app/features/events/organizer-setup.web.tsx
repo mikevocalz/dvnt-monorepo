@@ -42,6 +42,10 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { supabase } from "@dvnt/app/lib/supabase/client";
 import { freshChannel } from "@dvnt/app/lib/supabase/realtime";
 import { useOrganizerSetupUIStore } from "@dvnt/app/lib/stores/organizer-setup-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 
 const REQ_LABELS: Record<string, string> = {
   "individual.address.city": "city",
@@ -174,9 +178,12 @@ export function OrganizerSetupScreen() {
   const setIsLoading = useOrganizerSetupUIStore((s) => s.setIsLoading);
   const setIsOnboarding = useOrganizerSetupUIStore((s) => s.setIsOnboarding);
   const setDisplayName = useOrganizerSetupUIStore((s) => s.setDisplayName);
+  useScreenVisit(useOrganizerSetupUIStore);
 
   const checkStatus = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     const result = await organizerApi.getStatus();
+    if (!onThisVisit()) return;
     setStatus(result);
     setIsLoading(false);
   }, [setStatus, setIsLoading]);
@@ -280,6 +287,7 @@ export function OrganizerSetupScreen() {
   // flow calls (start for fresh accounts, update/resume for restricted ones),
   // returning a Stripe-hosted URL we navigate to.
   const handleStartOnboarding = useCallback(async () => {
+    const onThisVisit = captureVisit(useOrganizerSetupUIStore);
     setIsOnboarding(true);
     try {
       const result = isRestricted
@@ -297,7 +305,7 @@ export function OrganizerSetupScreen() {
     } catch (err: any) {
       showToast("error", "Error", err?.message || "Failed to open Stripe");
     } finally {
-      setIsOnboarding(false);
+      if (onThisVisit()) setIsOnboarding(false);
     }
   }, [showToast, isRestricted, setIsOnboarding]);
 

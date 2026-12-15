@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /**
  * Export-in-flight flag on the event analytics screen (`events/[id]/analytics`).
@@ -16,5 +16,4 @@ export const eventAnalyticsScreenStore =
       isExporting: false,
       setIsExporting: fieldSetter(set, "isExporting"),
     }),
-    "eventAnalyticsScreenStore",
   );

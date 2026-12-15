@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export interface ChatLiveCallRoom {
   uuid: string;
@@ -28,13 +28,9 @@ export const chatRouteStore = createScopedStore<ChatRouteState>(
     isConversationValid: false,
     showAddMember: false,
     liveCallRoom: null,
-    setIsInitialHydrationComplete: fieldSetter(
-      set,
-      "isInitialHydrationComplete",
-    ),
+    setIsInitialHydrationComplete: fieldSetter(set, "isInitialHydrationComplete"),
     setIsConversationValid: fieldSetter(set, "isConversationValid"),
     setShowAddMember: fieldSetter(set, "showAddMember"),
     setLiveCallRoom: fieldSetter(set, "liveCallRoom"),
   }),
-  "chatRouteStore",
 );

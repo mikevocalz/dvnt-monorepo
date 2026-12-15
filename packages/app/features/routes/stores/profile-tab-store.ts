@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Avatar upload and viewer state on the own-profile tab (`(tabs)/profile`). */
 export interface ProfileTabState {
@@ -19,5 +19,4 @@ export const profileTabStore = createScopedStore<ProfileTabState>(
     setAvatarError: fieldSetter(set, "avatarError"),
     setIsAvatarViewerOpen: fieldSetter(set, "isAvatarViewerOpen"),
   }),
-  "profileTabStore",
 );

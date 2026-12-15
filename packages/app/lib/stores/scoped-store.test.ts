@@ -1,10 +1,9 @@
 /**
- * node --test packages/app/features/routes/stores/scoped-store.test.ts
+ * node --test packages/app/lib/stores/scoped-store.test.ts
  *
- * Route screens and list rows that used component state now keep it in a
+ * Screens and list rows that used component state now keep it in a
  * per-instance zustand store. Two mounted copies must not see each other's
- * state, a remount must start fresh, and children reading through the
- * Provider must see their own parent's instance.
+ * state, and a remount must start fresh.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,35 +32,22 @@ interface DraftState {
   setCount: Setter<number>;
 }
 
-const draftStore = createScopedStore<DraftState>(
-  (set) => ({
-    text: "",
-    count: 0,
-    setText: fieldSetter(set, "text"),
-    setCount: fieldSetter(set, "count"),
-  }),
-  "draftStore",
-);
+const draftStore = createScopedStore<DraftState>((set) => ({
+  text: "",
+  count: 0,
+  setText: fieldSetter(set, "text"),
+  setCount: fieldSetter(set, "count"),
+}));
 
 const h = React.createElement;
 const setters: Record<string, DraftState> = {};
-
-function Label({ id }: { id: string }) {
-  const text = draftStore.useScoped((s) => s.text);
-  return h("span", { "data-label": id }, text);
-}
 
 function Row({ id, seed }: { id: string; seed?: string }) {
   const store = draftStore.useCreate(seed ? { text: seed } : undefined);
   const text = useStore(store, (s) => s.text);
   const count = useStore(store, (s) => s.count);
   setters[id] = store.getState();
-  return h(
-    draftStore.Provider,
-    { store },
-    h("p", { "data-row": id }, `${text}:${count}`),
-    h(Label, { id }),
-  );
+  return h("p", { "data-row": id }, `${text}:${count}`);
 }
 
 const host = document.createElement("div");
@@ -70,8 +56,6 @@ const root = createRoot(host as any);
 const render = (el: unknown) => React.act(() => root.render(el as any));
 const row = (id: string) =>
   host.querySelector(`[data-row="${id}"]`)?.textContent ?? null;
-const label = (id: string) =>
-  host.querySelector(`[data-label="${id}"]`)?.textContent ?? null;
 
 after(() => {
   React.act(() => root.unmount());
@@ -84,8 +68,6 @@ test("two mounted instances keep independent state", async () => {
   await React.act(() => setters.b.setCount((n) => n + 2));
   assert.equal(row("a"), "draft A:0");
   assert.equal(row("b"), ":2");
-  assert.equal(label("a"), "draft A");
-  assert.equal(label("b"), "");
 });
 
 test("the initial value applies once, like a component state initialiser", async () => {
@@ -115,28 +97,4 @@ test("setters accept updater functions and skip no-op writes", () => {
   unsubscribe();
   assert.equal(store.getState().count, 2);
   assert.equal(notified, 1);
-});
-
-test("reading the scoped store without a Provider fails loudly", async () => {
-  const errors: unknown[] = [];
-  const original = console.error;
-  console.error = () => {};
-  try {
-    class Boundary extends React.Component<{ children?: unknown }, { failed: boolean }> {
-      state = { failed: false };
-      static getDerivedStateFromError() {
-        return { failed: true };
-      }
-      componentDidCatch(error: unknown) {
-        errors.push(error);
-      }
-      render() {
-        return this.state.failed ? null : (this.props.children as any);
-      }
-    }
-    await render(h(Boundary, null, h(Label, { id: "orphan" })));
-  } finally {
-    console.error = original;
-  }
-  assert.match(String(errors[0]), /draftStore: missing Provider/);
 });

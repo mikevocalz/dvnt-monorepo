@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Portal and upgrade-sheet flags on the Sneaky Lynk billing screen (`sneaky-lynk/billing`). */
 export interface SneakyLynkBillingState {
@@ -15,5 +15,4 @@ export const sneakyLynkBillingStore = createScopedStore<SneakyLynkBillingState>(
     setIsPortalLoading: fieldSetter(set, "isPortalLoading"),
     setShowUpgradeModal: fieldSetter(set, "showUpgradeModal"),
   }),
-  "sneakyLynkBillingStore",
 );

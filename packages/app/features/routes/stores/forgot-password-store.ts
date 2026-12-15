@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Recovery request form on the forgot-password screen (`(auth)/forgot-password`). */
 export interface ForgotPasswordState {
@@ -15,5 +15,4 @@ export const forgotPasswordStore = createScopedStore<ForgotPasswordState>(
     setIsSubmitting: fieldSetter(set, "isSubmitting"),
     setSubmittedEmail: fieldSetter(set, "submittedEmail"),
   }),
-  "forgotPasswordStore",
 );

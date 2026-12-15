@@ -9,6 +9,8 @@ import { create } from "zustand";
  * this store only owns the screen-local refresh flag.
  */
 interface HostBankVerificationUIState {
+  /** Bumped by every reset; see screen-visit.ts. */
+  visit: number;
   refreshing: boolean;
   setRefreshing: (v: boolean) => void;
   reset: () => void;
@@ -16,7 +18,9 @@ interface HostBankVerificationUIState {
 
 export const useHostBankVerificationUIStore =
   create<HostBankVerificationUIState>((set) => ({
+    visit: 0,
     refreshing: false,
     setRefreshing: (refreshing) => set({ refreshing }),
-    reset: () => set({ refreshing: false }),
+    reset: () =>
+      set((state) => ({ visit: state.visit + 1, refreshing: false })),
   }));

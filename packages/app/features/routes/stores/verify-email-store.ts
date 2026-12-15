@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type VerifyEmailStatus = "checking" | "success" | "error" | "waiting";
 
@@ -13,5 +13,4 @@ export const verifyEmailStore = createScopedStore<VerifyEmailState>(
     status: "checking",
     setStatus: fieldSetter(set, "status"),
   }),
-  "verifyEmailStore",
 );

@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type AttendeesStatusFilter =
   "all" | "active" | "scanned" | "refunded" | "transfer_pending" | "void";
@@ -42,5 +42,4 @@ export const eventAttendeesStore = createScopedStore<EventAttendeesState>(
     setSelecting: fieldSetter(set, "selecting"),
     setSelected: fieldSetter(set, "selected"),
   }),
-  "eventAttendeesStore",
 );

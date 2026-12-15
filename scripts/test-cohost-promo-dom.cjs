@@ -44,7 +44,7 @@ const root=path.resolve(__dirname,'..');
    if(name==='@dvnt/app/lib/stores/promo-codes-ui-store'||name==='@dvnt/app/lib/api/promo-codes')return load('packages/app/'+name.slice(10)+'.ts');
    if(name.startsWith('lucide-'))return new Proxy({},{get:()=>()=>null});
    const local=name.startsWith('.')&&path.relative(root,path.resolve(path.dirname(path.join(root,file)),name));
-   if(local&&local.startsWith('packages/app/features/routes/stores/'))return load(local.replace(/\.ts$/,'')+'.ts');
+   if(local&&(local.startsWith('packages/app/features/routes/stores/')||local==='packages/app/lib/stores/scoped-store'))return load(local.replace(/\.ts$/,'')+'.ts');
    throw Error('unexpected import '+name);
   }},{filename:file});return module.exports;
  }

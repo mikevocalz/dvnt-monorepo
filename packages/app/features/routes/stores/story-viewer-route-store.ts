@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Video poster visibility on the story viewer screen (`story/[id]`). */
 export interface StoryViewerRouteState {
@@ -11,5 +11,4 @@ export const storyViewerRouteStore = createScopedStore<StoryViewerRouteState>(
     showVideoPoster: true,
     setShowVideoPoster: fieldSetter(set, "showVideoPoster"),
   }),
-  "storyViewerRouteStore",
 );

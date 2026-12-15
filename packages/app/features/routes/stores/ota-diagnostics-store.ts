@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export interface OtaSnapshot {
   capturedAt: string;
@@ -53,5 +53,4 @@ export const otaDiagnosticsStore = createScopedStore<OtaDiagnosticsState>(
     snapshot: EMPTY_SNAPSHOT,
     setSnapshot: fieldSetter(set, "snapshot"),
   }),
-  "otaDiagnosticsStore",
 );

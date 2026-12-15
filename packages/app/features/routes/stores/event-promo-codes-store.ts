@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export interface PromoCode {
   id: string;
@@ -64,5 +64,4 @@ export const eventPromoCodesStore = createScopedStore<EventPromoCodesState>(
     setMaxUses: fieldSetter(set, "maxUses"),
     setIsCreating: fieldSetter(set, "isCreating"),
   }),
-  "eventPromoCodesStore",
 );

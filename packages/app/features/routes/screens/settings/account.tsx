@@ -16,6 +16,10 @@ import { useAuthStore } from "@dvnt/app/lib/stores/auth-store";
 import { usersApi } from "@dvnt/app/lib/api/users";
 import { useCallback, useLayoutEffect } from "react";
 import { useAccountUIStore } from "@dvnt/app/lib/stores/account-ui-store";
+import {
+  captureVisit,
+  useScreenVisit,
+} from "@dvnt/app/lib/stores/screen-visit";
 import { toast } from "sonner-native";
 import { deleteAccountPrivileged } from "@dvnt/app/lib/supabase/privileged";
 
@@ -41,12 +45,10 @@ export default function AccountScreen() {
   } = useAccountUIStore.getState();
 
   // The draft starts from the signed-in name on every visit and is dropped on
-  // leave. Layout effect so the first painted frame already has the name.
+  // leave. Layout effects so the first painted frame already has the name.
+  useScreenVisit(useAccountUIStore);
   useLayoutEffect(() => {
-    const ui = useAccountUIStore.getState();
-    ui.reset();
-    ui.setName(useAuthStore.getState().user?.name || "");
-    return ui.reset;
+    useAccountUIStore.getState().setName(useAuthStore.getState().user?.name || "");
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -54,20 +56,21 @@ export default function AccountScreen() {
       toast.error("Name is required");
       return;
     }
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsSaving(true);
     try {
       await usersApi.updateProfile({ name: name.trim() });
       if (user) {
         setUser({ ...user, name: name.trim() });
       }
-      setIsEditing(false);
+      if (onThisVisit()) setIsEditing(false);
       toast.success("Profile updated");
     } catch (error: any) {
       toast.error("Failed to save", {
         description: error?.message || "Please try again",
       });
     } finally {
-      setIsSaving(false);
+      if (onThisVisit()) setIsSaving(false);
     }
   }, [name, user, setUser]);
 
@@ -84,6 +87,7 @@ export default function AccountScreen() {
       return;
     }
 
+    const onThisVisit = captureVisit(useAccountUIStore);
     setIsDeleting(true);
     try {
       await deleteAccountPrivileged();
@@ -92,7 +96,7 @@ export default function AccountScreen() {
           "Your account and all associated data have been permanently deleted.",
         duration: 6000,
       });
-      setShowDeleteConfirm(false);
+      if (onThisVisit()) setShowDeleteConfirm(false);
       logout();
       router.replace("/login");
     } catch (err: any) {
@@ -100,7 +104,7 @@ export default function AccountScreen() {
         description: err?.message || "Something went wrong",
       });
     } finally {
-      setIsDeleting(false);
+      if (onThisVisit()) setIsDeleting(false);
     }
   };
 

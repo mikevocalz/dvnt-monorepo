@@ -1,6 +1,6 @@
 import type { ScanAddonSummary } from "@dvnt/app/lib/api/tickets";
 import type { ScanCredentialKind } from "@dvnt/app/lib/tickets/scan-verdict";
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 export type ScanResult = {
   type: "success" | "error" | "already_scanned" | "not_found";
@@ -55,5 +55,4 @@ export const eventScannerStore = createScopedStore<EventScannerState>(
     setScanHistory: fieldSetter(set, "scanHistory"),
     setShowHistory: fieldSetter(set, "showHistory"),
   }),
-  "eventScannerStore",
 );

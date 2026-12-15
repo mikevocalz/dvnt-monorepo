@@ -129,7 +129,7 @@ const fakes = {
 const realModule = (key) => key.startsWith("packages/app/features/sneaky-lynk/") ||
   key.startsWith("packages/app/features/routes/stores/") ||
   key === "packages/app/features/routes/screens/(protected)/sneaky-lynk/room/[id]" ||
-  ["packages/app/lib/user-label", "packages/app/lib/video/host-mute", "packages/app/lib/stores/deep-link-store"].includes(key);
+  ["packages/app/lib/user-label", "packages/app/lib/stores/scoped-store", "packages/app/lib/video/host-mute", "packages/app/lib/stores/deep-link-store"].includes(key);
 
 const stores = globalThis.__lynkStores ??= {};
 let compiled;

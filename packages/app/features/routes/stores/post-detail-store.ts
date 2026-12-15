@@ -1,4 +1,4 @@
-import { createScopedStore, fieldSetter, type Setter } from "./scoped-store";
+import { createScopedStore, fieldSetter, type Setter } from "../../../lib/stores/scoped-store";
 
 /** Media visibility and lightbox flag on the post detail screen (`(protected)/post/[id]`), one instance per mounted post. */
 export interface PostDetailState {
@@ -15,5 +15,4 @@ export const postDetailStore = createScopedStore<PostDetailState>(
     setMediaVisible: fieldSetter(set, "mediaVisible"),
     setSingleLightboxOpen: fieldSetter(set, "singleLightboxOpen"),
   }),
-  "postDetailStore",
 );
