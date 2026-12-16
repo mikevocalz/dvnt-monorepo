@@ -1,3 +1,4 @@
+import { eventAdmissionBadge } from "@dvnt/app/lib/tickets/event-admission-price";
 import { EventLynkCard } from "./ui/EventLynkCard.web";
 import { useReviewSection } from "./use-review-section.web";
 import { useEventLynkEntry } from "@dvnt/app/lib/hooks/use-event-lynk-entry";
@@ -1025,6 +1026,12 @@ export function EventDetailScreen() {
     unlockedSet,
     saleNow,
   );
+  const admissionBadge = eventAdmissionBadge(
+    displayTiers.map((tier) => ({ ...tier, ...liveById(tier.id) })),
+    e?.price,
+    e?.ticketingEnabled === true,
+    saleNow,
+  );
   // Price and seats for the Sneaky Lynk buy card, from the live catalog only.
   const lynkAdmission = lynkGuestCard && hasAuthoritativeCatalog
     ? eventLynkAdmission(buyerVisibleTiers
@@ -1505,9 +1512,9 @@ export function EventDetailScreen() {
                   fill={isLiked ? "#f43f5e" : "transparent"}
                 />
               </button>
-              <span className="px-3 py-1 rounded-lg bg-white/10 text-sm font-medium">
-                {e.price ? `$${e.price}` : "Free"}
-              </span>
+              {admissionBadge ? (
+                <span className="px-3 py-1 rounded-lg bg-white/10 text-sm font-medium">{admissionBadge}</span>
+              ) : null}
             </div>
           </div>
 

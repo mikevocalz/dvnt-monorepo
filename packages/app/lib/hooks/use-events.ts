@@ -69,6 +69,7 @@ export interface Event {
   location: string;
   image: string;
   price: number;
+  admissionPriceLabel?: string | null;
   attendees: number | { image?: string; initials?: string }[];
   totalAttendees?: number;
   images?: { type: string; url: string }[];

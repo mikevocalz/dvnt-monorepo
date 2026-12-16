@@ -132,7 +132,7 @@ export async function linkedLynkAdultDenial(
 
 /** Run only after event visibility is authorized and before money or inventory moves. */
 export async function eventLynkCheckoutAdultDenial(
-  db: any, eventId: number, actor: string,
+  db: any, eventId: number, actor: string | null,
 ): Promise<LinkedLynkAdultDenial | null> {
   const { data, error } = await db.from("events")
     .select("id,location_type,lynk_room_id,age_restriction").eq("id", eventId).maybeSingle();
@@ -148,7 +148,9 @@ export async function eventLynkCheckoutAdultDenial(
 const ASSUMED_EVENT_LENGTH_MS = 6 * 60 * 60 * 1000;
 
 /** Link identity must agree with the deadline snapshot. This never exposes ticket inventory. */
-export async function loadEventRoomDeadlines(db: any, events: EventAccessRow[]): Promise<void> {
+export async function loadEventRoomDeadlines(
+  db: any, events: Pick<EventAccessRow, "id" | "location_type" | "lynk_room_id" | "effective_deadline">[],
+): Promise<void> {
   const linked = events.filter(isSneakyLynkEvent);
   for (let offset = 0; offset < linked.length; offset += 100) {
     const batch = linked.slice(offset, offset + 100);

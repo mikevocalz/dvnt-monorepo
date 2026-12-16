@@ -1,3 +1,4 @@
+import { eventAdmissionBadge, publicAdmissionPrice, type AdmissionTierPrice } from "../tickets/event-admission-price";
 import { decodeLynkEventDoor, isEventDoorRoomId } from "../../features/sneaky-lynk/event-door";
 import { eventLocationUpdate } from "../events/event-location-update";
 import { eventPublishError } from "@dvnt/app/lib/events/event-publish-error";
@@ -221,21 +222,9 @@ export function formatEventDate(
   };
 }
 
-/**
- * Enrich a page of events with their cheapest ticket-tier price.
- *
- * The events.price column is a single-tier fallback. When a user creates
- * tiered pricing, those tiers live in `ticket_types` (price_cents per
- * tier) and `events.price` stays at 0 — which is why list cards were
- * showing "FREE" even though the event detail screen rendered the real
- * tiered prices.
- *
- * This runs one batched query per page (not N+1) and overrides
- * `event.price` only when the cheapest active tier is > 0. Events with
- * all-free tiers or no tiers stay as-is.
- */
+/** Batch public admission prices without treating services or hidden comps as entry. */
 async function enrichEventsWithTierPrices<
-  T extends { id: string; price: number },
+  T extends { id: string; price: number; ticketingEnabled?: boolean },
 >(events: T[]): Promise<T[]> {
   if (events.length === 0) return events;
   const eventIds = events
@@ -245,24 +234,40 @@ async function enrichEventsWithTierPrices<
 
   const { data, error } = await supabase
     .from("ticket_types_public")
-    .select("event_id, price_cents, is_active")
+    .select("event_id, name, tier_type, category, tier_visibility, price_cents, is_active, sale_start, sale_end, status, quantity_sold, price_schedule, sub_allocations")
     .in("event_id", eventIds)
     .eq("is_active", true);
 
-  if (error || !data) return events;
-
-  const minByEvent = new Map<number, number>();
-  for (const row of data as Array<{ event_id: number; price_cents: number }>) {
-    const prev = minByEvent.get(row.event_id);
-    if (prev === undefined || row.price_cents < prev) {
-      minByEvent.set(row.event_id, row.price_cents);
-    }
+  if (error || !data) {
+    return events.map((event) => event.price === 0 && event.ticketingEnabled !== false
+      ? { ...event, admissionPriceLabel: null }
+      : event);
   }
 
-  return events.map((e) => {
-    const min = minByEvent.get(parseInt(e.id, 10));
-    if (min === undefined || min <= 0) return e;
-    return { ...e, price: min / 100 };
+  const byEvent = new Map<number, AdmissionTierPrice[]>();
+  for (const row of data as Array<AdmissionTierPrice & { event_id: number }>) {
+    const group = byEvent.get(row.event_id) ?? [];
+    group.push(row);
+    byEvent.set(row.event_id, group);
+  }
+
+  const now = Date.now();
+  return events.map((event) => {
+    const tiers = byEvent.get(parseInt(event.id, 10));
+    if (!tiers) {
+      // A ticketed event with no buyer-visible tier does not have a known $0 price.
+      return event.ticketingEnabled === true && event.price === 0
+        ? { ...event, admissionPriceLabel: null }
+        : event;
+    }
+    const current = publicAdmissionPrice(tiers, now);
+    return {
+      ...event,
+      price: current ? current.cents / 100 : event.price,
+      admissionPriceLabel: current
+        ? eventAdmissionBadge(tiers, event.price, true, now)
+        : null,
+    };
   });
 }
 
@@ -371,6 +376,7 @@ export const eventsApi = {
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
           price: Number(event.price) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
@@ -472,6 +478,7 @@ export const eventsApi = {
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
           price: Number(event.price) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
@@ -573,6 +580,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
@@ -633,6 +641,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
@@ -718,6 +727,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
             username: host?.[DB.users.username] || "unknown",
@@ -1869,6 +1879,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
             username: host?.[DB.users.username] || "unknown",

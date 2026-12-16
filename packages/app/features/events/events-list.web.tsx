@@ -730,7 +730,7 @@ function LargeEventCard({
         ) : null}
         <div className="flex items-center justify-between mt-3">
           <span className="px-3 py-1 rounded-lg bg-white/15 text-white text-sm font-medium">
-            {e.price ? `$${e.price}` : "Free"}
+            {e.admissionPriceLabel === null ? "Tickets" : e.admissionPriceLabel ?? (e.price ? `$${e.price}` : "Free")}
             {e.totalAttendees ? ` · ${e.totalAttendees} going` : ""}
           </span>
           {eventEnded(e) ? (
@@ -739,7 +739,7 @@ function LargeEventCard({
             </span>
           ) : (
             <span className="px-5 py-1.5 rounded-lg bg-[#3EA4E5] text-white text-sm font-bold">
-              {eventCardActionLabel(e.price)}
+              {e.admissionPriceLabel === null ? "View event" : eventCardActionLabel(e.price)}
             </span>
           )}
         </div>

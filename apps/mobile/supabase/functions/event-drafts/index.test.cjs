@@ -173,6 +173,26 @@ test('a duplicated draft carries the source event_tz', async () => {
   assert.equal(got.body.draft.payload.eventTz, 'America/Los_Angeles');
 });
 
+test('duplicated paid GA retains the public price despite a zero legacy price, hidden comps and cheaper VIP', async () => {
+  const { eventAdmissionBadge } = require('../../../../../packages/app/lib/tickets/event-admission-price.ts');
+  const tables = eventsWithCodes([]);
+  Object.assign(tables.events[0], { price: 0, ticketing_enabled: true });
+  tables.ticket_types = [
+    { id: 'comp', event_id: 42, name: 'Comp', price_cents: 0, tier_visibility: 'hidden', tier_type: 'ga' },
+    { id: 'coat', event_id: 42, name: 'Coat check', price_cents: 1000, category: 'service' },
+    { id: 'ga', event_id: 42, name: 'General Admission', price_cents: 3500, tier_type: 'ga' },
+    { id: 'vip', event_id: 42, name: 'VIP', price_cents: 2000, tier_type: 'vip' },
+  ];
+  const { status, body } = await tableHarness(tables).call({ action: 'duplicate_event', eventId: 42 });
+  assert.equal(status, 200);
+  const payload = body.draft.payload;
+  // Model the ticket rows created from the copied editor data when published.
+  const buyerTiers = payload.ticketTiers.map(t => ({
+    name: t.name, price_cents: t.priceCents, tier_visibility: t.visibility, category: t.category, tier_type: t.tierType,
+  }));
+  assert.equal(eventAdmissionBadge(buyerTiers, payload.ticketPrice, payload.ticketingEnabled), '$35');
+});
+
 test('eventTz survives a draft save', async () => {
   const h = tableHarness(eventsWithCodes([]));
   const got = await h.call({ action: 'save', payload: { title: 'Cookout (Copy)', eventTz: 'America/Los_Angeles' } });

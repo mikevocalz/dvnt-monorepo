@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ts=require('typescript');
+const {eventAdmissionBadge,publicAdmissionPrice}=require('../packages/app/lib/tickets/event-admission-price.ts');
 const read=p=>fs.readFileSync(p,'utf8');
 const transpile=source=>ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 function client(data) {
@@ -18,11 +19,38 @@ function client(data) {
 for(const file of ['apps/mobile/lib/api/events.ts','packages/app/lib/api/events.ts']) test(`${file}: paid discovery prices survive manager-only RLS`,async()=>{
  const text=read(file),start=text.indexOf('async function enrichEventsWithTierPrices');
  const source=text.slice(start,text.indexOf('\nexport const eventsApi',start));
- const f=client({ticket_types_public:[{event_id:1,price_cents:2500},{event_id:1,price_cents:1200}]});
- const enrich=new Function('supabase',transpile(source)+';return enrichEventsWithTierPrices;')(f.db);
- assert.deepEqual(await enrich([{id:'1',price:0},{id:'2',price:0}]),[{id:'1',price:12},{id:'2',price:0}]);
+ // Both adapters must use the public catalog; the shared site adapter gives GA priority.
+ const shared=file.startsWith('packages/');
+ const f=client({ticket_types_public:[
+  {event_id:1,name:'General Admission',tier_type:'ga',category:'admission',price_cents:2500},
+  {event_id:1,name:'VIP offer',tier_type:'vip',category:'admission',price_cents:1200},
+ ]});
+ const enrich=new Function('supabase','publicAdmissionPrice','eventAdmissionBadge',
+  transpile(source)+';return enrichEventsWithTierPrices;')(f.db,publicAdmissionPrice,eventAdmissionBadge);
+ const priced=shared ? {id:'1',price:25,admissionPriceLabel:'$25'} : {id:'1',price:12};
+ assert.deepEqual(await enrich([{id:'1',price:0},{id:'2',price:0}]),[priced,{id:'2',price:0}]);
  assert.deepEqual(f.calls,['ticket_types_public']);
  assert.deepEqual(await enrich([]),[]);
+});
+test('discovery badges distinguish missing ticket prices from true free admission',async()=>{
+ const text=read('packages/app/lib/api/events.ts'),start=text.indexOf('async function enrichEventsWithTierPrices');
+ const source=text.slice(start,text.indexOf('\nexport const eventsApi',start));
+ const f=client({ticket_types_public:[
+  {event_id:1,name:'General Admission',tier_type:'ga',price_cents:3500},
+  {event_id:1,name:'VIP offer',tier_type:'vip',price_cents:2000},
+  {event_id:4,name:'General Admission',tier_type:'ga',price_cents:0},
+ ]});
+ const enrich=new Function('supabase','publicAdmissionPrice','eventAdmissionBadge',
+  transpile(source)+';return enrichEventsWithTierPrices;')(f.db,publicAdmissionPrice,eventAdmissionBadge);
+ const rows=await enrich([
+  {id:'1',price:0,ticketingEnabled:true},
+  {id:'2',price:0,ticketingEnabled:true},
+  {id:'3',price:0,ticketingEnabled:false},
+  {id:'4',price:0,ticketingEnabled:true},
+ ]);
+ const badge=e=>e.admissionPriceLabel===null?'Tickets':(e.admissionPriceLabel??(e.price?'$'+e.price:'Free'));
+ assert.deepEqual(rows.map(badge),['$35','Tickets','Free','Free']);
+ assert.deepEqual(f.calls,['ticket_types_public']);
 });
 test('watch attendee tiers use safe projection and preserve capacity data',async()=>{
  const text=read('packages/app/features/watch/use-watch-event-sync.ts');

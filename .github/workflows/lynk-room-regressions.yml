@@ -271,7 +271,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:14
+        # Same Docker Official Image (linux/amd64), pinned via its public ECR mirror.
+        image: public.ecr.aws/docker/library/postgres@sha256:270cb53984b19f6c4aef23ccfe061d64d2715dfcd1246c7e1b2c42f8efeee263
         env:
           POSTGRES_PASSWORD: fixture
           POSTGRES_DB: lynk_seat_test
