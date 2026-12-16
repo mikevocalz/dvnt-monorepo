@@ -57,7 +57,8 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16.6
+        # Same Docker Official Image (linux/amd64), pinned via its public ECR mirror.
+        image: public.ecr.aws/docker/library/postgres@sha256:2c70671424b21cc706545c364bc96d12ea1526d6080e29abf7e25b50b28ba97b
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: fixture-only
