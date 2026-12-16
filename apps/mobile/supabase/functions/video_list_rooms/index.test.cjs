@@ -17,14 +17,24 @@ const event = (id = 1, extra = {}) => ({ id, host_id: 'event-host', lynk_room_id
 const lifecycle = (event_id = 1, extra = {}) => ({ event_id, room_uuid: `room-${event_id}`, state: 'live', ...extra });
 const admission = (id = 1, extra = {}) => ({ id, event_id: id, user_id: 'viewer', status: 'active', category: 'admission', ...extra });
 
-function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPage = {}, duplicateTable, onRead, session = true, seatCap = { data: 50, error: null } } = {}) {
+function fixture({ actor = 'viewer', tables: overrides = {}, cap = 1000, failPage = {}, duplicateTable, onRead, session = true, seatCap = { data: 50, error: null }, deadlineError = false, deadlines = {} } = {}) {
   const tables = { video_rooms: [room()], video_room_members: [member()], video_room_invites: [], events: [],
     event_lynk_lifecycle: [], event_co_organizers: [], tickets: [], event_invites: [], users: [], ...overrides };
   let handler, time = NOW;
   const calls = [];
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [time])); } static now() { return time; } }
   const rpcs = [];
-  const db = { rpc: async (name) => { rpcs.push(name); assert.equal(name, 'lynk_room_seat_cap'); return seatCap; }, from(table) {
+  const db = { rpc: async (name, args) => {
+    rpcs.push(name);
+    if (name === 'event_lynk_deadlines') {
+      if (deadlineError) return { data: null, error: { message: 'synthetic deadline failure' } };
+      return { data: tables.events.filter(e => args.p_event_ids.includes(e.id)).map(e => ({
+        event_id: e.id, room_uuid: e.lynk_room_id, deadline: deadlines[e.id] ?? e.end_date,
+      })), error: null };
+    }
+    assert.equal(name, 'lynk_room_seat_cap');
+    return seatCap;
+  }, from(table) {
     assert.ok(Object.hasOwn(tables, table), `Unexpected table: ${table}`);
     const filters = [], presenceFilters = [], orders = [];
     let select = '', limit = Infinity, cursor = null;
@@ -444,4 +454,18 @@ test('a room on the retired MoQ transport is never listed, live or recent', asyn
   } }));
   assert.deepEqual(rows.map((row) => [row.id, row.mediaTransport]).sort(),
     [['room-1', 'fishjam-webrtc'], ['room-4', 'fishjam-webrtc']]);
+});
+
+
+test('discovery uses the authoritative deadline for both countdown and expiry', async () => {
+  const tables = {
+    video_rooms: [eventRoom()], video_room_members: [eventHost()], events: [sneaky()],
+    event_lynk_lifecycle: [lifecycle()], tickets: [admission()],
+  };
+  const live = fixture({ tables, deadlines: { 1: iso(60000) } });
+  const [listed] = await list(live, { discoveryVersion: 2 });
+  assert.equal(listed.endsAt, iso(60000));
+  assert.deepEqual(await list(fixture({ tables, deadlines: { 1: iso() } }), { discoveryVersion: 2 }), []);
+  const unavailable = await fixture({ tables, deadlineError: true }).invoke({ discoveryVersion: 2 });
+  assert.equal(unavailable.ok, false, JSON.stringify(unavailable));
 });
