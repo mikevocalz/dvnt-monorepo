@@ -19,7 +19,7 @@
  * className only, no <View>/<Text>. Avatars are rounded squares.
  */
 
-import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { createParticipantActionsStore, type ParticipantActionsState } from "../../stores/participant-actions-store";
@@ -393,6 +393,7 @@ export function ChatPanel({
   error = null,
   disabled = false,
   onPrivateChat,
+  roomIdentityControl,
   roomId,
 }: {
   open: boolean;
@@ -404,6 +405,7 @@ export function ChatPanel({
   error?: string | null;
   disabled?: boolean;
   onPrivateChat?: () => void;
+  roomIdentityControl?: ReactNode;
   /** Optional identity boundary for a room reused without remounting. */
   roomId?: string;
 }) {
@@ -563,6 +565,7 @@ export function ChatPanel({
           {onPrivateChat && <button type="button" onClick={onPrivateChat} className={`min-h-11 rounded-lg px-3 text-xs font-semibold hover:bg-white/10 ${FOCUS_RING}`}>Private chat</button>}
         </div>
       </div>
+      {roomIdentityControl}
       <div
         ref={scrollRef}
         data-room-chat-messages

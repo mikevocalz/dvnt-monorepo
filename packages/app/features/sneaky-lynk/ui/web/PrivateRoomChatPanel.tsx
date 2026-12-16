@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { PrivateRoomMessage } from "../../api/private-room-chat";
@@ -11,9 +11,10 @@ type ChatState = { rows: PrivateRoomMessage[]; loaded: boolean; error: boolean; 
 const control = "min-h-11 rounded-lg border border-white/20 px-3 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]";
 
 export function PrivateRoomChatPanel({
-  target, members, onClose, onAll, onInbox, onSelect, onRead, onSend,
+  target, members, onClose, onAll, onInbox, onSelect, onRead, onSend, roomIdentityControl,
 }: {
   target: number | "inbox";
+  roomIdentityControl?: ReactNode;
   members: WebMember[];
   onClose: () => void;
   onAll: () => void;
@@ -106,6 +107,7 @@ export function PrivateRoomChatPanel({
         </div>
         <p className="text-xs text-white/70">Private messages stay between two people in this room. They don’t go to All chat or your account inbox.</p>
       </div>
+      {roomIdentityControl}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {!canRead ? <p role="status">This participant is no longer available.</p> :
           data.error ? <p role="status">Private chat isn’t available right now.</p> :

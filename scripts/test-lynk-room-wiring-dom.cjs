@@ -259,12 +259,27 @@ async function buildFixture() {
     await setViewport(390, 844);
     console.log('PASS stage floor comes from stageFloorClass (2 and 7 tiles) and the short-landscape query, not a width query, switches header, stage and dock (568x320 through 1024x768).');
 
-    // The actual room renders the editor only after the server provides anonymous appearance support.
-    button('Audio and camera settings').click();
-    assert.equal(document.querySelector('input[name="nickname"]'), null, 'named participant has no anonymous identity editor');
+    // Room identity is a disclosure in the existing chat panel, never a new panel.
+    const editIdentity = () => button('Edit room name & avatar');
+    button('Chat').click();
+    await waitFor(() => document.querySelector('[data-room-chat-messages]'), 'All chat opens');
+    assert.equal(editIdentity(), undefined, 'named participant has no anonymous identity control');
     f.setAnonymous(true);
+    f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:false, roomMemberId:7}});
+    await tick();
+    assert.equal(editIdentity(), undefined, 'server support is required');
     f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:true, roomMemberId:7}});
-    await waitFor(() => document.querySelector('input[name="nickname"]'), 'anonymous room identity editor');
+    await waitFor(editIdentity, 'anonymous room identity control');
+    const allChat = document.querySelector('[data-room-chat-messages]').closest('aside');
+    const draft = allChat.querySelector('input[placeholder="Say something…"]');
+    draft.value = 'Unsent while editing';
+    assert.equal(editIdentity().getAttribute('aria-expanded'), 'false');
+    assert.equal(document.querySelector('input[name="nickname"]'), null, 'collapsed editor is not focusable');
+    editIdentity().click();
+    await waitFor(() => document.querySelector('input[name="nickname"]'), 'editor opens inside chat');
+    assert.ok(allChat.contains(editIdentity()));
+    assert.equal(editIdentity().getAttribute('aria-expanded'), 'true');
+    assert.equal(allChat.querySelector('input[placeholder="Say something…"]'), draft, 'opening editor does not remount the composer');
     const nickname = document.querySelector('input[name="nickname"]');
     nickname.value = 'Orbit Pilot';
     document.querySelector('input[name="avatar"][value="nova"]').checked = true;
@@ -279,14 +294,26 @@ async function buildFixture() {
     assert.deepEqual([...f.appearanceWrite], ['fixture-room', 7, 'Orbit Pilot', 'nova']);
     assert.ok(document.querySelector('[data-tile] img[src="/lynk-avatars/nova.svg"]'), 'saved alias avatar renders on the local room tile');
     assert.doesNotMatch(document.querySelector('[data-tile]').textContent, /Local Host/);
-    button('Audio and camera settings').click();
+    assert.equal(draft.value, 'Unsent while editing', 'saving appearance leaves the All chat draft untouched');
+    editIdentity().click();
+    await waitFor(() => !document.querySelector('input[name="nickname"]'), 'editor collapses inside chat');
+    assert.ok(allChat.contains(draft));
+    button('Close', allChat).click();
+    await waitFor(() => !document.querySelector('[data-room-chat-messages]'), 'All chat closes normally');
     f.configure({remoteAppearance: {isAnonymous:true, anonLabel:'Anon 9', roomNickname:'Orbit guest'}});
     button('Participants').click();
     await waitFor(() => button('Chat privately with Orbit guest'), 'alias-only private chat action');
     button('Chat privately with Orbit guest').click();
     await waitFor(() => document.querySelector('#lynk-private-message') && !button('Send privately').disabled, 'private room chat opens');
     assert.deepEqual([...f.directRead], ['fixture-room', 7, 71]);
-    document.querySelector('#lynk-private-message').value = 'private note ✨';
+    const privateDraft = document.querySelector('#lynk-private-message');
+    privateDraft.value = 'private note ✨';
+    editIdentity().click();
+    await waitFor(() => document.querySelector('input[name="nickname"]')?.value === 'Orbit Pilot', 'saved identity also edits inside the private chat');
+    assert.equal(document.querySelector('#lynk-private-message'), privateDraft);
+    assert.equal(privateDraft.value, 'private note ✨');
+    editIdentity().click();
+    await waitFor(() => !document.querySelector('input[name="nickname"]'), 'private chat editor collapses');
     const allSends = f.sent.length;
     button('Send privately').click();
     await waitFor(() => document.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'), 'private message sent');
@@ -304,12 +331,15 @@ async function buildFixture() {
     button('Chat privately with Orbit guest').click();
     await waitFor(() => document.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'), 'desktop reopened private conversation');
     const desktopPanel = document.querySelector('[aria-label="Private messages"]').closest('aside');
+    button('Edit room name & avatar', desktopPanel).click();
+    await waitFor(() => desktopPanel.querySelector('input[name="nickname"]'), 'the docked desktop chat opens the same editor');
+    assert.ok(desktopPanel.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'));
     button('Close', desktopPanel).click();
     await setViewport(390, 844);
     console.log('PASS private chat: use room-only alias, send privately, keep All chat separate, reopen on desktop.');
     f.configure({appearance: undefined, remoteAppearance: undefined});
     f.setAnonymous(false);
-    console.log('PASS anonymous room identity: safe failure, same-room save and roster-driven avatar.');
+    console.log('PASS anonymous room identity: inline in All and private chat, draft retained, safe failure, same-room save and roster-driven avatar.');
 
     // ── Capture boundary and notification ──────────────────────────────────
     const boundary = document.querySelector('[data-secure-capture-boundary="sneaky-lynk"]');

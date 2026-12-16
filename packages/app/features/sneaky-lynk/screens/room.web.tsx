@@ -91,7 +91,7 @@ import { useEventLynkWaitingRoom } from "../hooks/useEventLynkWaitingRoom";
 import { useFullRoomRetry } from "../hooks/useFullRoomRetry";
 import { getSneakyUserLabel } from "../ui/user-labels";
 import { roomDisplayAvatar } from "../api/room-appearance";
-import { RoomAppearanceEditor } from "../ui/web/RoomAppearanceEditor";
+import { RoomAppearanceDisclosure } from "../ui/web/RoomAppearanceEditor";
 import { PrivateRoomChatPanel } from "../ui/web/PrivateRoomChatPanel";
 import { participantModeration } from "../ui/moderation-permissions";
 import {
@@ -1410,6 +1410,16 @@ function RoomInner({
   const localRoomMember = members.find((member) => member.userId === localUserId && member.status === "active");
   const localAppearance = localRoomMember?.isAnonymous ? localRoomMember : undefined;
   const privateChatMemberId = admitted ? localRoomMember?.roomMemberId : undefined;
+  const appearanceMemberId = localAppearance?.roomMemberId;
+  const roomIdentityControl =
+    admitted && localAppearance?.roomAppearanceSupported && appearanceMemberId != null ? (
+      <RoomAppearanceDisclosure
+        key={JSON.stringify([id, appearanceMemberId])}
+        initialName={localAppearance.roomNickname}
+        initialPreset={localAppearance.roomAvatarPreset}
+        onSave={(nickname, preset) => videoApi.setMyRoomAppearance(id, appearanceMemberId, nickname, preset)}
+      />
+    ) : undefined;
   const localName = currentUser.isAnonymous
     ? localAppearance?.roomNickname || "You"
     : authUser?.username || authUser?.name || "You";
@@ -1803,18 +1813,6 @@ function RoomInner({
             <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#379ED8]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
             <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
           </div>
-          {admitted && localAppearance?.roomAppearanceSupported && localAppearance.roomMemberId != null ? (
-            <RoomAppearanceEditor
-              key={JSON.stringify([id, localUserId])}
-              initialName={localAppearance.roomNickname}
-              initialPreset={localAppearance.roomAvatarPreset}
-              onSave={(nickname, preset) => {
-                const memberId = localAppearance.roomMemberId;
-                if (memberId == null) return Promise.reject(new Error("Room identity is unavailable"));
-                return videoApi.setMyRoomAppearance(id, memberId, nickname, preset);
-              }}
-            />
-          ) : null}
           <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged by device changes.</p>
         </div>
       </SidePanel>
@@ -1825,6 +1823,7 @@ function RoomInner({
         open={isChatOpen && directChatTarget == null}
         onClose={closeChat}
         onPrivateChat={privateChatMemberId != null ? () => setDirectChatTarget("inbox") : undefined}
+        roomIdentityControl={roomIdentityControl}
         comments={comments}
         onSend={sendChat}
         currentUserId={localUserId}
@@ -1837,6 +1836,7 @@ function RoomInner({
         <PrivateRoomChatPanel
           key={JSON.stringify([id, privateChatMemberId, directChatTarget])}
           target={directChatTarget}
+          roomIdentityControl={roomIdentityControl}
           members={members}
           onClose={() => { setDirectChatTarget(null); closeChat(); }}
           onAll={() => setDirectChatTarget(null)}

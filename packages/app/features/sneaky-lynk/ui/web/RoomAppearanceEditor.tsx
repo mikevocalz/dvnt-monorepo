@@ -1,19 +1,40 @@
 "use client";
 
-import { useRef, type FormEvent } from "react";
+import { useId, useRef, type FormEvent } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { ROOM_AVATARS, roomAvatarUrl, validRoomNickname } from "../../api/room-appearance";
 
 type FormState = { saving: boolean; feedback: string; failed: boolean };
 
-export function RoomAppearanceEditor({
-  initialName, initialPreset, onSave,
-}: {
+type RoomAppearanceProps = {
   initialName?: string | null;
   initialPreset?: string | null;
   onSave: (nickname: string, preset: string | null) => Promise<void>;
-}) {
+};
+
+export function RoomAppearanceDisclosure(props: RoomAppearanceProps) {
+  const ref = useRef<StoreApi<boolean> | null>(null);
+  if (!ref.current) ref.current = createStore<boolean>()(() => false);
+  const store = ref.current;
+  const open = useStore(store);
+  const editorId = useId();
+
+  return (
+    <div className="shrink-0 border-b border-white/10 px-4 py-1">
+      <button type="button" aria-label="Edit room name & avatar" aria-expanded={open} aria-controls={editorId}
+        onClick={() => store.setState(!open, true)}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold text-white/90 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">
+        Edit room name &amp; avatar <span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+      <div id={editorId} hidden={!open} className="max-h-[min(20rem,38dvh)] overflow-y-auto overscroll-contain pb-2">
+        {open && <RoomAppearanceEditor {...props} />}
+      </div>
+    </div>
+  );
+}
+
+function RoomAppearanceEditor({ initialName, initialPreset, onSave }: RoomAppearanceProps) {
   const ref = useRef<StoreApi<FormState> | null>(null);
   if (!ref.current) ref.current = createStore<FormState>()(() => ({ saving: false, feedback: "", failed: false }));
   const state = useStore(ref.current);
