@@ -96,8 +96,8 @@ export function PricingPage() {
           <p style={kicker}>DVNT Membership</p>
           <h1 style={title}>REAL PEOPLE. REAL CONNECTIONS.</h1>
           <p style={intro}>
-            DVNT Membership unlocks the best of our app and events. Connect digitally.
-            Experience life together. Every membership includes Sneaky Lynk access.
+            Every DVNT membership includes Sneaky Lynk. Joining a ticketed Lynk?
+            Your paid ticket covers that event without a separate subscription.
           </p>
         </section>
 
@@ -152,7 +152,19 @@ export function PricingPage() {
         <section style={{ padding: '48px 24px 96px' }}>
           <div style={{ maxWidth: 1080, margin: '0 auto' }}>
             <p style={{ ...kicker, textAlign: 'left' }}>Sneaky Lynk only</p>
-            <h2 style={sneakyHead}>Just here for the video rooms?</h2>
+            <h2 style={sneakyHead}>Standalone video plans</h2>
+            <aside style={{ ...sneakyCard, gap: 8, marginBottom: 22, lineHeight: 1.5 }}>
+              <h3 style={{ margin: 0, color: '#3FDCFF', fontSize: 18 }}>Joining a Sneaky Lynk event?</h3>
+              <p style={{ margin: 0 }}>
+                Organizers set ticket prices. You must be 18 or older, verify your age and
+                get a ticket, even for a free event.
+              </p>
+              <p style={{ margin: 0 }}>
+                A paid ticket gives you access for that event’s scheduled window.
+                Free-only events run for five minutes total. Joining late or rejoining
+                won’t restart the clock.
+              </p>
+            </aside>
             <div style={sneakyGrid}>
               {LYNK_PLANS.map((p) => {
                 const key = p.key;
