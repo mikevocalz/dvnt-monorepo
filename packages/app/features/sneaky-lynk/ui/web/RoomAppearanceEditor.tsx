@@ -21,13 +21,13 @@ export function RoomAppearanceDisclosure(props: RoomAppearanceProps) {
   const editorId = useId();
 
   return (
-    <div className="shrink-0 border-b border-white/10 px-4 py-1">
+    <div className="flex min-h-0 shrink flex-col border-b border-white/10 px-4 py-1">
       <button type="button" aria-label="Edit room name & avatar" aria-expanded={open} aria-controls={editorId}
         onClick={() => store.setState(!open, true)}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold text-white/90 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">
+        className="flex min-h-11 w-full shrink-0 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold text-white/90 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#379ED8]">
         Edit room name &amp; avatar <span aria-hidden="true">{open ? "−" : "+"}</span>
       </button>
-      <div id={editorId} hidden={!open} className="max-h-[min(20rem,38dvh)] overflow-y-auto overscroll-contain pb-2">
+      <div id={editorId} hidden={!open} className="min-h-0 max-h-[min(23rem,44dvh)] overflow-y-auto overscroll-contain pb-2">
         {open && <RoomAppearanceEditor {...props} />}
       </div>
     </div>
