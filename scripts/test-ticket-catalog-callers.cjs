@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ts=require('typescript');
+const {eventAdmissionBadge,publicAdmissionPrice}=require('../packages/app/lib/tickets/event-admission-price.ts');
 const read=p=>fs.readFileSync(p,'utf8');
 const transpile=source=>ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 function client(data) {
@@ -18,9 +19,16 @@ function client(data) {
 for(const file of ['apps/mobile/lib/api/events.ts','packages/app/lib/api/events.ts']) test(`${file}: paid discovery prices survive manager-only RLS`,async()=>{
  const text=read(file),start=text.indexOf('async function enrichEventsWithTierPrices');
  const source=text.slice(start,text.indexOf('\nexport const eventsApi',start));
- const f=client({ticket_types_public:[{event_id:1,price_cents:2500},{event_id:1,price_cents:1200}]});
- const enrich=new Function('supabase',transpile(source)+';return enrichEventsWithTierPrices;')(f.db);
- assert.deepEqual(await enrich([{id:'1',price:0},{id:'2',price:0}]),[{id:'1',price:12},{id:'2',price:0}]);
+ // Both adapters must use the public catalog; the shared site adapter gives GA priority.
+ const shared=file.startsWith('packages/');
+ const f=client({ticket_types_public:[
+  {event_id:1,name:'General Admission',tier_type:'ga',category:'admission',price_cents:2500},
+  {event_id:1,name:'VIP offer',tier_type:'vip',category:'admission',price_cents:1200},
+ ]});
+ const enrich=new Function('supabase','publicAdmissionPrice','eventAdmissionBadge',
+  transpile(source)+';return enrichEventsWithTierPrices;')(f.db,publicAdmissionPrice,eventAdmissionBadge);
+ const priced=shared ? {id:'1',price:25,admissionPriceLabel:'$25'} : {id:'1',price:12};
+ assert.deepEqual(await enrich([{id:'1',price:0},{id:'2',price:0}]),[priced,{id:'2',price:0}]);
  assert.deepEqual(f.calls,['ticket_types_public']);
  assert.deepEqual(await enrich([]),[]);
 });
