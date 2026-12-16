@@ -304,15 +304,16 @@ Deno.serve(async (req) => {
       return errorResponse(req, "validation_error", "Pick a valid event type", 400);
     }
     if (eventType) insertPayload.event_type = eventType;
-    // Only explicit organizer opt-in opens protected event attendance. Ordinary
-    // types ignore the setting and never retain a latent opt-in for a later edit.
-    // Omit the default so older clients and ordinary creation retain behavior.
-    if (body.hideAttendees === true) insertPayload.hide_attendees = true;
-    insertPayload.show_attendees = (eventType === "sex_party" || !!insertPayload.lynk_room_id)
-      && body.showAttendees === true;
+    const hasEventLynk = !!insertPayload.lynk_room_id;
+    // A linked room requires an adult-only event and private attendee identities.
+    // Keep an explicit 21+ choice; lift missing or unrestricted settings to 18+.
+    if (hasEventLynk || body.hideAttendees === true) insertPayload.hide_attendees = true;
+    insertPayload.show_attendees = !hasEventLynk && eventType === "sex_party" && body.showAttendees === true;
     const category = normalizeCategory(categoryInput);
     if (category) insertPayload.category = category;
-    if (ageRestriction === "18+" || ageRestriction === "21+" || ageRestriction === "none") {
+    if (hasEventLynk) {
+      insertPayload.age_restriction = ageRestriction === "21+" ? "21+" : "18+";
+    } else if (ageRestriction === "18+" || ageRestriction === "21+" || ageRestriction === "none") {
       insertPayload.age_restriction = ageRestriction;
     }
     // An end before the start is the "ended before it began" event. The

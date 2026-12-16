@@ -8,7 +8,7 @@ const ts = require('typescript');
 // Same loader shape as event-lynk-invite/index.test.cjs. The fake client
 // records every RPC and room update so a test can see which events the
 // sweep touched after one of them failed.
-function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [], states = {}, due = {}, dueErrorFor = [], cancelReplies = {}, unfinishedNotices = [], noticeResults = {}, mediaRooms = [], mediaPeers = [], mediaFailures = [] } = {}) {
+function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}, roomOverrides = {}, roomReadErrorFor = [], expireErrorFor = [], eventCount = 2, pageErrorAfter = null, tiers = [], organizers = [], ticketingErrorFor = [], deadlineOverrides = {}, deadlineErrorFor = [], states = {}, due = {}, dueErrorFor = [], cancelReplies = {}, unfinishedNotices = [], noticeResults = {}, mediaRooms = [], mediaPeers = [], mediaFailures = [] } = {}) {
   let handler;
   const hour = 60 * 60 * 1000;
   const events = Array.from({ length: eventCount }, (_, i) => ({
@@ -53,6 +53,18 @@ function harness({ secret = 'cron-secret', rpcErrorFor = [], eventOverrides = {}
         const room = rooms.find(r => r.uuid === ev.lynk_room_id && r.status === 'open');
         if (room) { Object.assign(room, { max_participants: tier.quantity_total + 1, ends_at: null }); lifted.push(room.uuid); }
         return { data: tier.quantity_total + 1, error: null };
+      }
+      // The DB owns free/paid classification; return its deadline snapshot.
+      // The embedded Postgres fixture exercises the calculation itself.
+      if (name === 'event_lynk_deadlines') {
+        if (args.p_event_ids.some(id => deadlineErrorFor.includes(id))) {
+          return { data: null, error: { message: 'deadline unavailable' } };
+        }
+        return { data: events.filter(e => args.p_event_ids.includes(e.id)).map(e => ({
+          event_id: e.id,
+          room_uuid: e.lynk_room_id,
+          deadline: deadlineOverrides[e.id] ?? e.end_date,
+        })), error: null };
       }
       if (name === 'event_lynk_refund_due') {
         dueCalls.push(args.p_event_id);
@@ -471,8 +483,9 @@ test('a paid event keeps its room open past the free plan window while ticket ho
   const h = harness({
     eventOverrides: {
       1: { start_date: started, end_date: ends, host_id: 'organizer', ticketing_enabled: true, location_type: 'virtual' },
-      2: { start_date: started, end_date: ends, host_id: 'free-host', ticketing_enabled: true, location_type: 'virtual' },
+      2: { start_date: started, end_date: null, host_id: 'free-host', ticketing_enabled: true, location_type: 'virtual' },
     },
+    deadlineOverrides: { 2: new Date(Date.parse(started) + 5 * minute).toISOString() },
     roomOverrides: {
       1: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
       2: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
@@ -635,4 +648,13 @@ test('authorized RTC sweep retries failed DELETEs, acknowledges only removals, a
     {table:'video_rooms',column:'rtc_closed_at',id:97,fishjam_room_id:'ended-room',media_transport:'fishjam-webrtc'},
     {table:'video_room_members',column:'rtc_revoked_at',id:99,rtc_peer_id:'kicked-peer'},
   ]);
+});
+
+
+test('a missing database deadline never expires a linked room on a guess', async () => {
+  const h = harness({ eventCount: 1, eventOverrides: { 1: lynkEvent() }, deadlineErrorFor: [1] });
+  const got = await h.sweep({ 'x-cron-secret': 'cron-secret' });
+  assert.equal(got.status, 500);
+  assert.deepEqual(got.body.failed, [1]);
+  assert.deepEqual(h.ended, []);
 });

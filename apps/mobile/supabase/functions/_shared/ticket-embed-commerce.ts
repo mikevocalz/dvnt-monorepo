@@ -9,7 +9,7 @@ import { parseWebGuestTicketContact, unwrapWebTicketContactRequest } from './che
 
 export const EMBED_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const PROOF = /^[a-f0-9]{64}$/;
-const EVENT_FIELDS = 'id,title,host_id,visibility,status,ticketing_enabled,is_hidden,publish_at,start_date,end_date,event_tz,location_name,location,flyer_image_url,cover_image_url,image,fee_mode,attendee_name_requirement';
+const EVENT_FIELDS = 'id,title,host_id,visibility,status,ticketing_enabled,is_hidden,publish_at,start_date,end_date,event_tz,location_name,location,flyer_image_url,cover_image_url,image,fee_mode,attendee_name_requirement,lynk_room_id';
 const TIER_FIELDS = 'id,event_id,name,price_cents,is_active,status,tier_visibility,sale_start,sale_end,quantity_total,quantity_sold,max_per_user';
 export class EmbedError extends Error {
   constructor(public code: string, message: string, public status = 409) { super(message); }
@@ -188,6 +188,26 @@ export function createTicketEmbedHandler(deps: EmbedCommerceDependencies) {
         if(action!=='describe' && origin!==setting.allowed_origin) throw new EmbedError('origin_denied','This website is not authorized for this embed.',403);
         event=checked(await db.from('events').select(EVENT_FIELDS).eq('id',setting.event_id).maybeSingle());
         if(!isEmbedEventAvailable(event,now())) throw new EmbedError('event_unavailable','This event is not currently selling embedded tickets.',404);
+      }
+      if (!attempt && event?.lynk_room_id) return signedInEvent(event.id, setting.allowed_origin);
+      // A proof protects recovery, but an unattached attempt must not mint
+      // a new guest payment session after its event becomes a linked Lynk.
+      if (attempt && !attempt.stripe_session_id && ['checkout','resume'].includes(action)) {
+        const linked = checked(await db.from('events').select('id,lynk_room_id').eq('id',attempt.quote?.eventId).maybeSingle());
+        if (!linked) throw new EmbedError('event_unavailable','This event is not currently selling embedded tickets.',404);
+        if (linked.lynk_room_id) return signedInEvent(linked.id, attempt.origin);
+      }
+      function signedInEvent(eventId: unknown, allowedOrigin: unknown) {
+        if (!Number.isSafeInteger(eventId) || Number(eventId) <= 0) {
+          throw new EmbedError('event_unavailable','This ticket embed is unavailable.',404);
+        }
+        return json({
+          code:'lynk_signin_required',
+          error:'Sign in on the full DVNT event page to get a Sneaky Lynk ticket.',
+          eventId,
+          checkoutUrl:`https://dvntapp.live/feed/events/${eventId}`,
+          allowedOrigin,
+        },409);
       }
       if(action==='describe') {
         const { error: contactSchemaError } = await db.from('web_ticket_order_contacts').select('order_id').limit(0);

@@ -18,6 +18,34 @@ async function roomEntryUsesServerModeAndCompletePreJoin() {
     await h.waitFor(() => h.button(lookupHasVideo ? 'Join Lynk' : 'Join Audio Lynk'), 'prejoin did not appear');
     return {h, requests};
   };
+  // Event audio keeps verified transport, while the server owns the attendee alias.
+  {
+    const h = await openRoomWindow();
+    try {
+      const roomId = '00000000-0000-4000-8000-000000000042';
+      h.f.roomId = roomId;
+      h.f.lookupRoom = {...h.f.lookupRoom, id:roomId, hasVideo:false};
+      h.f.eventDoor = {path:'/events/' + '0'.repeat(32), needsTicket:false, canShare:true};
+      h.f.identity = {kind:'active',anonymous:true,anonLabel:'Anon 7'};
+      h.f.role = 'participant';
+      const joined = h.f.admitted();
+      joined.data.room = {...joined.data.room,id:roomId,eventLinked:true};
+      joined.data.user = {...joined.data.user,isAnonymous:true,anonLabel:'Anon 7',username:'Anon 7',displayName:'Anon 7'};
+      h.f.joinResult = joined;
+      h.f.renderScreen();
+      await h.waitFor(() => h.button('Join Audio Lynk'), 'event audio alias entry');
+      assert.match(h.text(), /Verified attendees use a room alias/);
+      assert.doesNotMatch(h.text(), /Leave your previous anonymous session/);
+      assert.equal(h.button('Join anonymously'), undefined);
+      await h.click('Join Audio Lynk');
+      await h.waitFor(() => h.window.document.querySelector('main[data-room-phase="connected"]'), 'event audio keeps alias on admission');
+      await h.waitFor(() => h.f.membersSync);
+      h.f.deliverMembers([h.f.member('fixture-user'), {...h.f.member('member:9'), isAnonymous:true, anonLabel:'Anon 9', displayName:'private-fixture-name'}]);
+      await h.waitFor(() => /Anon 9/.test(h.text()), 'roster displays opaque alias');
+      assert.doesNotMatch(h.text(), /private-fixture-name/);
+      assert.equal(h.window.document.querySelector('main').dataset.canPublish, 'false');
+    } finally { h.close(); }
+  }
   // Audio follows the persisted room mode and only host-approved grants.
   {
     const {h, requests} = await enter({search:'hasVideo=1&isHost=1', lookupHasVideo:false});

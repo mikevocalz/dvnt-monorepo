@@ -147,7 +147,7 @@ const resolve = name => require.resolve(name, { paths });
     assert.match(node.textContent, /Chat is unavailable/);
     assert.doesNotMatch(node.textContent, /Break the ice/);
     await chatRender({ error: null });
-    assert.match(node.textContent, /visible to everyone in this Lynk/);
+    assert.match(node.textContent, /All chat\s*·\s*visible to everyone in this Lynk/i);
     assert.match(node.textContent, /Break the ice/);
     assert.doesNotMatch(node.textContent, /Enter to send/, 'chat does not present Enter as an entry gate');
     assert.equal(button('Send message').textContent.trim(), 'Send', 'Send is visibly labeled');

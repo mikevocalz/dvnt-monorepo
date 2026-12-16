@@ -11,6 +11,8 @@ export interface EventAccessRow {
   publish_at?: string | null;
   location_type?: string | null;
   lynk_room_id?: string | null;
+  age_restriction?: string | null;
+  effective_deadline?: string | null;
 }
 
 /**
@@ -56,7 +58,7 @@ export async function eventRelationships(db: any, event: EventAccessRow, userId:
   // In a ticketed Sneaky Lynk event everyone in the room who is not a host
   // holds a ticket, staff included. A scanner or other staff role still opens
   // the event (staff invite, below) but needs a ticket for the room.
-  const hostsOnly = isSneakyLynkEvent(event) && event.ticketing_enabled === true;
+  const hostsOnly = isSneakyLynkEvent(event);
   let coOrganizer = db.from("event_co_organizers")
     .select("id").eq("event_id", event.id).eq("user_id", userId).eq("accepted", true);
   if (hostsOnly) coOrganizer = coOrganizer.in("role", LYNK_HOST_ROLES);
@@ -94,16 +96,81 @@ export async function canAccessEvent(
   return access.organizer || access.ticket || access.invited;
 }
 
+export type LinkedLynkAdultDenial = { reason: "verification_required" | "underage" | "operator_denied" | "verification_unavailable"; message: string };
+
+/** Linked Lynks require a passed ID with a document date of birth, regardless of rollout exemptions. */
+export async function linkedLynkAdultDenial(
+  db: any, event: Pick<EventAccessRow, "lynk_room_id" | "age_restriction">, actor: string | null, now = new Date(),
+): Promise<LinkedLynkAdultDenial | null> {
+  if (!event.lynk_room_id) return null;
+  const verify = { reason: "verification_required", message: "Verify your ID in Account before accessing this Sneaky Lynk." } as const;
+  const unavailable = { reason: "verification_unavailable", message: "We couldn't confirm your ID right now. Try again." } as const;
+  if (!actor) return verify;
+  try {
+    const [policy, record] = await Promise.all([
+      db.from("verified_admission_policy").select("denylist").eq("id", 1).maybeSingle(),
+      db.from("identity_verifications").select("user_id,status,date_of_birth").eq("user_id", actor).maybeSingle(),
+    ]);
+    if (policy.error || !policy.data || record.error) return unavailable;
+    if (Array.isArray(policy.data.denylist) && policy.data.denylist.includes(actor)) {
+      return { reason: "operator_denied", message: "This account can't access this Sneaky Lynk." };
+    }
+    const dob: unknown = record.data?.date_of_birth;
+    if (record.data?.user_id !== actor || record.data?.status !== "passed" ||
+        typeof dob !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return verify;
+    const parsed = new Date(dob + "T00:00:00Z");
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dob) return verify;
+    const minimum = event.age_restriction === "21+" ? 21 : 18;
+    const cutoff = new Date(Date.UTC(now.getUTCFullYear() - minimum, now.getUTCMonth(), now.getUTCDate()));
+    if (cutoff.getUTCMonth() !== now.getUTCMonth()) cutoff.setUTCDate(0);
+    if (dob > cutoff.toISOString().slice(0, 10)) return { reason: "underage", message: `You must be at least ${minimum} to access this Sneaky Lynk.` };
+    return null;
+  } catch {
+    return unavailable;
+  }
+}
+
+/** Run only after event visibility is authorized and before money or inventory moves. */
+export async function eventLynkCheckoutAdultDenial(
+  db: any, eventId: number, actor: string,
+): Promise<LinkedLynkAdultDenial | null> {
+  const { data, error } = await db.from("events")
+    .select("id,location_type,lynk_room_id,age_restriction").eq("id", eventId).maybeSingle();
+  if (error || !data) return { reason: "verification_unavailable", message: "We couldn't confirm event requirements right now. Try again." };
+  // A physical event's optional companion room requires verified admission
+  // when joining the Lynk, not when buying a ticket to the physical venue.
+  return isSneakyLynkEvent(data) ? linkedLynkAdultDenial(db, data, actor) : null;
+}
+
 /** Assumed run-time when events.end_date is NULL — same convention as
  *  COALESCE(end_date, start_date + interval '6 hours') in the RPCs and
  *  _shared/sales-cutoff.ts. */
 const ASSUMED_EVENT_LENGTH_MS = 6 * 60 * 60 * 1000;
 
+/** Link identity must agree with the deadline snapshot. This never exposes ticket inventory. */
+export async function loadEventRoomDeadlines(db: any, events: EventAccessRow[]): Promise<void> {
+  const linked = events.filter(isSneakyLynkEvent);
+  for (let offset = 0; offset < linked.length; offset += 100) {
+    const batch = linked.slice(offset, offset + 100);
+    const { data, error } = await db.rpc("event_lynk_deadlines", { p_event_ids: batch.map((event) => event.id) });
+    if (error || !Array.isArray(data)) throw new Error("Could not verify the event room deadline");
+    const rows = new Map(data.map((row: { event_id: number; room_uuid: string; deadline: string | null }) => [row.event_id, row] as const));
+    for (const event of batch) {
+      const row = rows.get(event.id);
+      if (!row || row.room_uuid !== event.lynk_room_id || (row.deadline !== null && !Number.isFinite(Date.parse(row.deadline)))) {
+        throw new Error("Invalid event room deadline");
+      }
+      event.effective_deadline = row.deadline;
+    }
+  }
+}
+
 /** Shared list/token deadline. Preserve the existing plan allowance and event rules. */
 export function eventRoomDeadline(
-  event: Pick<EventAccessRow, "start_date" | "end_date">,
+  event: Pick<EventAccessRow, "start_date" | "end_date" | "effective_deadline">,
   room: { created_at?: string | null; ends_at?: string | null },
 ): number | null {
+  if (event.effective_deadline !== undefined) return event.effective_deadline === null ? null : Date.parse(event.effective_deadline);
   const start = Date.parse(event.start_date ?? "");
   if (!Number.isFinite(start)) return null;
   const end = Date.parse(event.end_date ?? "");
@@ -186,12 +253,16 @@ export function decideEventRoomAccess(
 export async function resolveEventRoomAccess(db: any, room: any, userId: string): Promise<EventRoomAccess> {
   if (room.room_kind === "call") return { ok: true, linked: false, endsAt: room.ends_at ?? null };
   const { data: events, error } = await db.from("events")
-    .select("id, host_id, visibility, status, ticketing_enabled, start_date, end_date, location_type, lynk_room_id")
+    .select("id, host_id, visibility, status, ticketing_enabled, start_date, end_date, location_type, lynk_room_id, age_restriction")
     .eq("lynk_room_id", room.uuid).limit(2);
   if (error || events?.length > 1) throw new Error("Could not verify the linked event");
   const event = events?.[0] ?? null;
   const access = event ? await eventRelationships(db, event, userId)
     : { organizer: false, ticket: false, invited: false };
+  if (event && isSneakyLynkEvent(event) && access.ticket && !access.organizer) {
+    const denied = await linkedLynkAdultDenial(db, event, userId);
+    if (denied) return { ok: false, code: "forbidden", message: denied.message, detail: { reason: denied.reason } };
+  }
   let state: string | undefined;
   if (event) {
     // Fail closed: an unreadable lifecycle row must not let a guest in early.
@@ -200,6 +271,7 @@ export async function resolveEventRoomAccess(db: any, room: any, userId: string)
     if (lifecycleError) throw new Error("Could not verify the event room state");
     state = lifecycle?.state;
   }
+  if (event) await loadEventRoomDeadlines(db, [event]);
   const decision = decideEventRoomAccess(event, access, room, Date.now(), state === "live", state);
   // video_join_room needs the row to start the room when a host joins.
   return decision.ok && event ? { ...decision, event: { ...event, lynk_room_id: room.uuid } } : decision;

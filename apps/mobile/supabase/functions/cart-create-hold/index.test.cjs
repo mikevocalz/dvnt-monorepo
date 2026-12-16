@@ -92,7 +92,7 @@ function fixture(existingCart, rpcResult = { ok: true, holdExpiresAt: "2099-01-0
     require(name) {
       if (name.includes("supabase-js")) return { createClient: () => client };
       if (name.includes("event-access"))
-        return { canAccessEvent: async () => true };
+        return { canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async () => null };
       if (name.includes("verify-session"))
         return {
           verifySession: async () => "fixture-buyer",

@@ -101,6 +101,7 @@ export interface JoinRoomResponse {
     description: string;
     sweetSpicyMode?: "sweet" | "spicy";
     hasVideo: boolean;
+    eventLinked?: boolean;
     /** App-only room — web clients are refused a peer token by
      *  `video_join_room`. Absent on backends predating that gate. */
     appOnly?: boolean;

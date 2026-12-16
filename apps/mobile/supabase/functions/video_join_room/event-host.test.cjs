@@ -21,6 +21,7 @@ function fixture({ role = 'editor', accepted = true, standing = 'refused', userI
       calls.push(name);
       if (name === 'check_rate_limit') return { data: true };
       if (name === 'is_user_banned_from_room') return { data: false };
+      if (name === 'event_lynk_uses_room_id') return { data: true };
       if (name === 'lynk_admit_member_atomic') return { data: { ok: false, reason: 'room_full', current: 2, max: 2 } };
       // Its seat rules run against real migrations in scripts/test-sneaky-lynk-event-seats.cjs.
       if (name === 'lynk_admit_event_cohost_atomic') {

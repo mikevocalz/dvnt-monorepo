@@ -5,7 +5,7 @@ import { verifySessionDetailed } from "../_shared/verify-session.ts";
 import { readAllRows } from "../_shared/read-all-rows.ts";
 import { LYNK_RTC_TRANSPORT } from "../_shared/lynk-rtc-media.ts";
 import { readLynkRoomSeatCap } from "../_shared/lynk-seat-cap.ts";
-import { hasEventRoomAdmission, isSneakyLynkEvent, isUnpublished } from "../_shared/event-access.ts";
+import { hasEventRoomAdmission, isSneakyLynkEvent, isUnpublished, loadEventRoomDeadlines } from "../_shared/event-access.ts";
 import {
   buildRoomPresence, HEARTBEAT_FRESHNESS_MS, resolveListAvailability, resolveListEventLink,
 } from "../_shared/lynk-list-availability.ts";
@@ -135,6 +135,7 @@ Deno.serve(async (req: Request) => {
       if (directEventIds.length) lifecycles = mergeRows(lifecycles, await readAllRows(() => supabase.from("event_lynk_lifecycle")
         .select(LIFECYCLE_SELECT).in("event_id", directEventIds), { cursorColumn: "event_id" }), "event_id");
     }
+    await loadEventRoomDeadlines(supabase, events);
     const eventIds = events.map((event) => event.id);
     let staff: any[] = [], tickets: any[] = [], guestInvites: any[] = [];
     if (eventIds.length) {

@@ -1,4 +1,4 @@
-import { canAccessEvent } from "../_shared/event-access.ts";
+import { canAccessEvent, eventLynkCheckoutAdultDenial } from "../_shared/event-access.ts";
 /**
  * Edge Function: rsvp-issue-ticket
  * Issues a free-RSVP ticket for an event. Derives the caller's auth_id
@@ -103,6 +103,8 @@ Deno.serve(async (req) => {
     if (!await canAccessEvent(supabase, eventIdInt, authUserId)) {
       return errorResponse(req, "not_found", "Event not found or invitation required", 404);
     }
+    const adultDenial = await eventLynkCheckoutAdultDenial(supabase, eventIdInt, authUserId);
+    if (adultDenial) return errorResponse(req, adultDenial.reason, adultDenial.message, adultDenial.reason === "verification_unavailable" ? 503 : 403);
 
     // CRITICAL: refuse to issue a free RSVP ticket when the event has
     // ticketing enabled. Otherwise a buyer who reaches this endpoint

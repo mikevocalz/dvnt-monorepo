@@ -3,7 +3,7 @@ import { normalizeEmbedOrigin } from './ticket-embed-settings.ts';
 import { isUnpublished } from './event-access.ts';
 import { salesCutoffAt } from './sales-cutoff.ts';
 export const WIDGET_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const FIELDS = 'id,host_id,title,start_date,end_date,event_tz,location_name,location,flyer_image_url,cover_image_url,image,visibility,status,ticketing_enabled,is_hidden,publish_at,nsfw';
+const FIELDS = 'id,host_id,title,start_date,end_date,event_tz,location_name,location,flyer_image_url,cover_image_url,image,visibility,status,ticketing_enabled,is_hidden,publish_at,nsfw,lynk_room_id';
 const SETTINGS='id,event_id,allowed_origin,published,revision';
 /** Human-readable management blockers are returned only after owner/admin authorization. */
 export function widgetEligibilityIssues(e:any, now=Date.now()): string[] {
@@ -77,6 +77,7 @@ export function createEventWidgetHandler(d:{db:any;authenticate:(r:Request)=>Pro
    if(old.error)throw new Error('settings');let settings=old.data;
    if(b.action!=='get'){
     if(!Number.isSafeInteger(b.revision)||b.revision<0||b.revision!==(settings?.revision??0))return json({error:'Settings changed. Reload before saving.'},409);
+    if(b.action==='publish'&&e.lynk_room_id)return json({error:'Use the full DVNT event link so Sneaky Lynk attendees can sign in.',eligibilityIssues:['Sneaky Lynk tickets must be acquired on the full DVNT event page.']},409);
     if(b.action==='publish'&&!widgetEventEligible(e))return json({error:'This event is not eligible for a public ticket widget.',eligibilityIssues:widgetEligibilityIssues(e)},409);
     if(b.action==='revoke'&&!settings)return json({error:'No widget to revoke'},409);
     let origin=settings?.allowed_origin;
@@ -87,8 +88,8 @@ export function createEventWidgetHandler(d:{db:any;authenticate:(r:Request)=>Pro
     if(write.error?.code==='23505'||(!write.error&&!write.data))return json({error:'Settings changed. Reload before saving.'},409);
     if(write.error)throw new Error('save');settings=write.data;
    }
-   return json({ok:true,event:{id:e.id,title:e.title},settings,eligible:widgetEventEligible(e),eligibilityIssues:widgetEligibilityIssues(e),
-     code:settings?.published?widgetCode(settings.id):null});
+   return json({ok:true,event:{id:e.id,title:e.title},settings,eligible:!e.lynk_room_id&&widgetEventEligible(e),eligibilityIssues:e.lynk_room_id?['Sneaky Lynk tickets must be acquired on the full DVNT event page.']:widgetEligibilityIssues(e),
+     code:settings?.published&&!e.lynk_room_id?widgetCode(settings.id):null});
   }catch{return json({error:'The event widget is temporarily unavailable. Existing checkout is unchanged.'},503)}
  };
 }

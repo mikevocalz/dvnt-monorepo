@@ -1,5 +1,5 @@
 import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
-import { canAccessEvent } from "../_shared/event-access.ts";
+import { canAccessEvent, eventLynkCheckoutAdultDenial } from "../_shared/event-access.ts";
 /**
  * Create Payment Intent Edge Function
  *
@@ -243,6 +243,9 @@ Deno.serve(withSentry("create-payment-intent", async (req: Request) => {
     if (!await canAccessEvent(supabase, Number(event_id), user_id)) {
       return json({ error: "Event not found or invitation required" }, 404);
     }
+
+    const adultDenial = await eventLynkCheckoutAdultDenial(supabase, Number(event_id), user_id);
+    if (adultDenial) return json({ error: adultDenial.message, code: adultDenial.reason }, adultDenial.reason === "verification_unavailable" ? 503 : 403);
 
     // Sales cutoff: card-not-present sales stop 30 min before event end —
     // Tap to Pay is the only exception after that.

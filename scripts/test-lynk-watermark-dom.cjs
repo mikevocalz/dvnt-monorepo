@@ -21,12 +21,12 @@ async function recordRoomBoundaryProps() {
   const latest = () => f.boundaryProps.at(-1);
   const plainPolicy = p => ({ enabled: p.enabled, roomId: p.roomId, sessionId: p.sessionId, userId: p.userId, userHandle: p.userHandle, mode: p.mode,
     blackoutOnBlur: p.blackoutOnBlur, blackoutOnVisibilityHidden: p.blackoutOnVisibilityHidden, watermark: p.watermark, logEvents: p.logEvents });
-  for (const anonymous of [false, true]) {
-    const label = anonymous ? 'anonymous' : 'named';
+  for (const label of ['named', 'anonymous', 'event']) {
+    const anonymous = label !== 'named';
     f.uiStore.getState().reset();
-    f.uiStore.getState().setJoinAnonymous(anonymous);
+    f.uiStore.getState().setJoinAnonymous(label === 'anonymous');
     f.deferJoin = true; f.pendingJoins.length = 0;
-    f.renderRoom();
+    f.renderRoom({ eventRoom: label === 'event' });
     await h.waitFor(() => f.pendingJoins.length === 1, 'room did not request admission');
     await h.waitFor(() => latest()?.enabled !== undefined && f.uiStore.getState().phase === 'joining');
     props['joining:' + label] = latest();
@@ -47,7 +47,7 @@ async function recordRoomBoundaryProps() {
   }
   // Before admission the anonymous label is unknown, so the handle is the generic one.
   const handle = (label, phase) => label === 'named' ? 'fixture-viewer' : phase === 'joining' || phase === 'connecting' ? 'anon' : 'fixture-anonymous';
-  for (const label of ['named', 'anonymous']) {
+  for (const label of ['named', 'anonymous', 'event']) {
     for (const phase of ['joining', 'connecting', 'connected', 'idle']) {
       const policy = plainPolicy(props[phase + ':' + label]);
       assert.deepEqual(policy, {

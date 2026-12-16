@@ -1,5 +1,5 @@
 import { prepareSettlementCheckout, settlementStripeParams, settlementProviderObject, finalizeSettlementCheckout, SettlementCheckoutError } from "../_shared/settlement-checkout.ts";
-import { canAccessEvent } from "../_shared/event-access.ts";
+import { canAccessEvent, eventLynkCheckoutAdultDenial } from "../_shared/event-access.ts";
 /**
  * Ticket Checkout Edge Function
  *
@@ -308,6 +308,8 @@ Deno.serve(withSentry("ticket-checkout", async (req: Request) => {
         status: 404, headers: { "Content-Type": "application/json" },
       });
     }
+    const adultDenial = await eventLynkCheckoutAdultDenial(supabase, Number(event_id), user_id);
+    if (adultDenial) return new Response(JSON.stringify({ error: adultDenial.message, code: adultDenial.reason }), { status: adultDenial.reason === "verification_unavailable" ? 503 : 403, headers: { "Content-Type": "application/json" } });
 
     // Sales cutoff: card-not-present sales stop 30 min before event end —
     // Tap to Pay is the only exception after that.

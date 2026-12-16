@@ -41,6 +41,8 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
       end_date: new Date(Date.now() + 5 * HOUR).toISOString(),
       lynk_room_id: 'room-uuid', title: 'Basement Set', ...event,
     }],
+    verified_admission_policy: [{ id: 1, denylist: [] }],
+    identity_verifications: ['ann','bo','cy','late','new','scanner'].map(name => ({user_id: name + '-auth', status:'passed', date_of_birth:'1990-01-01'})),
     event_co_organizers: coOrganizers,
     tickets: ['ann', 'bo', 'cy', 'late'].map((u) => ({ event_id: 9, user_id: `${u}-auth`, status: 'active', category: 'admission' })),
     event_invites: [],
@@ -80,6 +82,14 @@ function harness({ actor = 'host-auth', failTables = [], event = {}, room = {}, 
       }
       // The paid-room rule is SQL (apply_paid_event_lynk_limits), exercised in
       // scripts/test-sneaky-lynk-event-seats.cjs. These events keep plan limits.
+      if (name === 'event_lynk_deadlines') {
+        return {data:args.p_event_ids.map(event_id=>{
+          const event=tables.events.find(row=>row.id===event_id);
+          const room=tables.video_rooms.find(row=>row.uuid===event?.lynk_room_id);
+          const time=shared['event-access.ts'].eventRoomDeadline(event,room??{});
+          return {event_id,room_uuid:event.lynk_room_id,deadline:time===null?null:new Date(time).toISOString()};
+        }),error:null};
+      }
       if (name === 'apply_paid_event_lynk_limits') {
         if (failTables.includes(name)) return { data: null, error: { message: `${name} offline` } };
         return { data: null, error: null };
@@ -424,7 +434,7 @@ const JOIN_ROOM = '00000000-0000-4000-8000-000000000009';
 function joinHarness({
   actor = 'ed-auth', access = 'allowed', coOrganizers = [{ event_id: 9, user_id: 'ed-auth', role: 'editor', accepted: true }],
   hostReadFails = false, standing = 'allowed', members = [], maxParticipants = 2, admissions = [{ ok: true, memberRole: 'participant' }],
-  released = 0, peerStatus = 201,
+  released = 0, peerStatus = 201, privacyReady = true,
 } = {}) {
   const log = [];
   let handler;
@@ -446,6 +456,10 @@ function joinHarness({
   const answer = (name, args) => {
     log.push(`rpc:${name}`);
     if (name === 'check_rate_limit') return { data: true, error: null };
+    if (name === 'event_lynk_uses_room_id') {
+      assert.equal(args.p_room_id, 3);
+      return {data:privacyReady,error:null};
+    }
     if (name === 'is_user_banned_from_room') return { data: false, error: null };
     // An accepted admin/editor co-organizer who did not create the room takes
     // the held co-host seat (lynk_admit_event_cohost_atomic); everyone else
@@ -454,7 +468,8 @@ function joinHarness({
       admitCalls.push([name, args]);
       const admitted = admissionAnswers.shift() ?? { ok: false, reason: 'room_full', current: maxParticipants, max: maxParticipants };
       if (admitted.ok && admitted.memberRole) admittedRole = admitted.memberRole;
-      return { data: admitted, error: null };
+      return { data: admitted.ok && args.p_anonymous === true
+        ? { ...admitted, isAnonymous: true, anonLabel: "Alias fixture" } : admitted, error: null };
     }
     if (name === 'release_stale_lynk_seats') return { data: released, error: null };
     if (name === 'claim_lynk_rtc_media') return { data: { ok: true, role: admittedRole, roomId: 'fj-room' }, error: null };
@@ -1033,4 +1048,31 @@ test('status reports lifecycle to anyone who can view the event, and an ended ro
   assert.equal(cancelled.status, 404, 'a cancelled event is not viewable through this read');
   const hidden = harness({ event: { location_type: 'virtual', visibility: 'private' } });
   assert.equal((await hidden.call('stranger-auth', { action: 'status', event_id: 9 })).status, 404);
+});
+
+test('lobby does not queue an unverified admission ticket holder', async () => {
+  const h = harness({ event: { location_type: 'virtual' } });
+  h.tables.identity_verifications = [];
+  const result=await h.wait('ann-auth');
+  assert.equal(result.status,403);
+  assert.equal(result.body.reason,'verification_required');
+  assert.equal(h.tables.event_lynk_waiting.length,0);
+});
+
+test('free event RSVP refuses an unverified member without issuing a ticket', async () => {
+  const h = harness({ event: { location_type: 'virtual', ticketing_enabled: false, visibility: 'public' } });
+  h.tables.identity_verifications = [];
+  const result = await h.rsvp('new-auth');
+  assert.equal(result.status,403);
+  assert.equal(result.body.error.code,'verification_required');
+  assert.equal(h.tables.tickets.some(t => t.user_id === 'new-auth'),false);
+});
+
+test('linked attendee identity gate fails before taking a seat or issuing a peer token', async () => {
+  const h=joinHarness({actor:'ann-auth',privacyReady:false});
+  const response=await h.join();
+  assert.equal(response.ok,false);
+  assert.equal(h.at('rpc:lynk_admit_member_atomic'),-1);
+  assert.equal(h.at('fishjam:peer'),-1);
+  assert.equal(h.commits.length,0);
 });

@@ -90,6 +90,9 @@ import { eventWaitingCopy, roomUnavailableTitle } from "../ui/event-waiting-copy
 import { useEventLynkWaitingRoom } from "../hooks/useEventLynkWaitingRoom";
 import { useFullRoomRetry } from "../hooks/useFullRoomRetry";
 import { getSneakyUserLabel } from "../ui/user-labels";
+import { roomDisplayAvatar } from "../api/room-appearance";
+import { RoomAppearanceEditor } from "../ui/web/RoomAppearanceEditor";
+import { PrivateRoomChatPanel } from "../ui/web/PrivateRoomChatPanel";
 import { participantModeration } from "../ui/moderation-permissions";
 import {
   bannerPhaseFor,
@@ -383,6 +386,7 @@ function RoomInner({
   roomHasVideo,
   isCreator,
   eventSharePath,
+  eventRoom = false,
   onRejoin,
 }: {
   id: string;
@@ -390,6 +394,7 @@ function RoomInner({
   roomHasVideo: boolean;
   isCreator: boolean;
   eventSharePath?: string;
+  eventRoom?: boolean;
   onRejoin: (cameraOn: boolean) => boolean;
 }) {
   const router = useRouter();
@@ -518,16 +523,19 @@ function RoomInner({
   const setParticipantsOpen = useRoomUIStore((s) => s.setParticipantsOpen);
   const panelsDocked = useDockedRoomPanels();
   const videoPanelKey = useStore(roomStore, (s) => s.videoPanelKey);
+  const directChatTarget = useStore(roomStore, (s) => s.directChatTarget);
+  const setDirectChatTarget = useStore(roomStore, (s) => s.setDirectChatTarget);
   // A docked panel leaves every other toggle reachable, so opening one has to
   // close the rest itself: the column holds one panel, never a stack.
   const showPanel = useCallback((panel: "chat" | "hands" | "participants" | "devices" | "video", videoKey: string | null = null) => {
     setVideoPanelKey(panel === "video" ? videoKey : null);
     useRoomUIStore.getState().setTileControlsKey(null);
+    setDirectChatTarget(null);
     if (panel === "chat") openChat(); else closeChat();
     if (panel === "hands") openHandQueue(); else closeHandQueue();
     setParticipantsOpen(panel === "participants");
     setDeviceSettingsOpen(panel === "devices");
-  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen, setVideoPanelKey]);
+  }, [openChat, closeChat, openHandQueue, closeHandQueue, setParticipantsOpen, setDeviceSettingsOpen, setVideoPanelKey, setDirectChatTarget]);
   const isPaidHost = useRoomUIStore((s) => s.isPaidHost);
   const setIsPaidHost = useRoomUIStore((s) => s.setIsPaidHost);
   const timerStartedAt = useRoomUIStore((s) => s.timerStartedAt);
@@ -633,6 +641,10 @@ function RoomInner({
   const currentUser: SneakyUser = admitted && admission ? admission.user : {
     id: "", username: "", displayName: "", avatar: "", isVerified: false,
   };
+
+  // Until admission returns the server identity, do not attribute capture
+  // to an account that requested anonymity or is entering an event Lynk.
+  const boundaryAnonymous = admitted ? currentUser.isAnonymous === true : joinAnonymous || eventRoom;
 
   // Shared realtime/data wiring (same channels + edge fns as the native room).
   // GPU reactions raise the concurrent cap to 50; the DOM path stays at 6
@@ -782,7 +794,7 @@ function RoomInner({
       }
 
       const { peer, user: joinedUser, room } = result.data;
-      if (room.hasVideo === false && joinedUser.isAnonymous) {
+      if (room.hasVideo === false && joinedUser.isAnonymous && room.eventLinked !== true) {
         const refusal = classifySneakyLynkError("forbidden", undefined, { reason: "audio_existing_alias" });
         setJoinFailure(refusal);
         setErrorState(refusal.body);
@@ -1109,7 +1121,7 @@ function RoomInner({
         return;
       }
       updateAdmission(previous => previous?.owner === owner && previous.conference?.peerId === conference.peerId
-        ? { ...previous, conference: { ...conference, peerId: data.peer.id, token: data.token } }
+        ? { ...previous, user: data.user, conference: { ...conference, peerId: data.peer.id, token: data.token } }
         : previous);
     }).catch(() => {
       if (isCurrent()) showToast("error", audioRoomView ? "Couldn’t reconnect audio" : "Couldn’t reconnect video", "Try reconnecting again.");
@@ -1395,8 +1407,11 @@ function RoomInner({
   // ── Build tiles: local capture + roster × conference media ────────────────
   // Identity is the Supabase roster; a member's media is found by the Fishjam
   // peer id the server committed to their row (`rtcPeerId`).
-  const localName = joinAnonymous
-    ? "You"
+  const localRoomMember = members.find((member) => member.userId === localUserId && member.status === "active");
+  const localAppearance = localRoomMember?.isAnonymous ? localRoomMember : undefined;
+  const privateChatMemberId = admitted ? localRoomMember?.roomMemberId : undefined;
+  const localName = currentUser.isAnonymous
+    ? localAppearance?.roomNickname || "You"
     : authUser?.username || authUser?.name || "You";
 
   const remoteTiles: Tile[] = members
@@ -1407,7 +1422,7 @@ function RoomInner({
       return {
         key: member.userId,
         name: getSneakyUserLabel(member),
-        avatar: member.isAnonymous ? undefined : member.avatar,
+        avatar: roomDisplayAvatar(member),
         isLocal: false,
         isHost: member.role === "host",
         isCoHost: member.role === "co-host",
@@ -1423,7 +1438,7 @@ function RoomInner({
   const localTile: Tile = {
     key: "local",
     name: localName,
-    avatar: joinAnonymous ? undefined : authUser?.avatar || undefined,
+    avatar: currentUser.isAnonymous ? roomDisplayAvatar(localAppearance) : authUser?.avatar || undefined,
     isLocal: true,
     isHost: isHostRef.current,
     isCoHost: localRole === "co-host",
@@ -1614,7 +1629,7 @@ function RoomInner({
       roomId={id}
       sessionId={roomSnapshot?.fishjamRoomId}
       userId={authUser?.id}
-      userHandle={joinAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
+      userHandle={boundaryAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
       mode="sneaky-lynk"
       blackoutOnBlur
       blackoutOnVisibilityHidden
@@ -1643,7 +1658,7 @@ function RoomInner({
         audioOnly={audioRoomView}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
         recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={() => onRejoin(lynkRef.current.cameraEnabled)} /> : undefined}
-        anonymous={joinAnonymous}
+        anonymous={boundaryAnonymous}
         isHost={isHost}
         participantCount={participantCount}
         raisedHandCount={raisedHandCount}
@@ -1788,15 +1803,28 @@ function RoomInner({
             <div aria-hidden="true" className="mt-3 flex h-4 items-end gap-1">{[0, 1, 2, 3, 4].map(bar => <span key={bar} className={`w-2 rounded-sm ${isSelfSpeaking ? "bg-[#379ED8]" : "bg-white/15"}`} style={{ height: 4 + bar * 3 }} />)}</div>
             <p className="mt-2 text-xs text-white/60">The bars light up when your microphone picks up speech. This isn't a guarantee others can hear you.</p>
           </div>
-          <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged.</p>
+          {admitted && localAppearance?.roomAppearanceSupported && localAppearance.roomMemberId != null ? (
+            <RoomAppearanceEditor
+              key={JSON.stringify([id, localUserId])}
+              initialName={localAppearance.roomNickname}
+              initialPreset={localAppearance.roomAvatarPreset}
+              onSave={(nickname, preset) => {
+                const memberId = localAppearance.roomMemberId;
+                if (memberId == null) return Promise.reject(new Error("Room identity is unavailable"));
+                return videoApi.setMyRoomAppearance(id, memberId, nickname, preset);
+              }}
+            />
+          ) : null}
+          <p className="text-xs leading-5 text-white/60">Device changes stay on this device for this room. Muted devices stay muted. Your room identity and anonymity choice are unchanged by device changes.</p>
         </div>
       </SidePanel>
 
       {/* Chat (side-panel) */}
       <ChatPanel
         roomId={id}
-        open={isChatOpen}
+        open={isChatOpen && directChatTarget == null}
         onClose={closeChat}
+        onPrivateChat={privateChatMemberId != null ? () => setDirectChatTarget("inbox") : undefined}
         comments={comments}
         onSend={sendChat}
         currentUserId={localUserId}
@@ -1804,6 +1832,20 @@ function RoomInner({
         error={chatError}
         disabled={!admitted}
       />
+
+      {isChatOpen && directChatTarget != null && privateChatMemberId != null ? (
+        <PrivateRoomChatPanel
+          key={JSON.stringify([id, privateChatMemberId, directChatTarget])}
+          target={directChatTarget}
+          members={members}
+          onClose={() => { setDirectChatTarget(null); closeChat(); }}
+          onAll={() => setDirectChatTarget(null)}
+          onInbox={() => setDirectChatTarget("inbox")}
+          onSelect={setDirectChatTarget}
+          onRead={(peerId) => videoApi.readPrivateRoomChat(id, privateChatMemberId, peerId)}
+          onSend={(peerId, requestId, body) => videoApi.sendPrivateRoomChat(id, privateChatMemberId, peerId, requestId, body)}
+        />
+      ) : null}
 
       {/* Hand-queue moderation (host) */}
       <HandQueuePanel
@@ -1834,6 +1876,10 @@ function RoomInner({
         onMute={muteOne}
         onUnmute={unmuteOne}
         onMuteAll={muteAll}
+        onDirectChat={privateChatMemberId != null ? (memberId) => {
+          showPanel("chat");
+          setDirectChatTarget(memberId);
+        } : undefined}
         speakingByUserId={speakingByUserId}
       />
 
@@ -2244,7 +2290,7 @@ export function SneakyLynkRoomScreen() {
   const guardVerified = useVerifiedGate();
   const handleJoin = useCallback(
     (anonymous: boolean, prepareJoin: () => void) => {
-      if (!isCurrentEntry() || (roomSnapshot?.hasVideo === false &&
+      if (!isCurrentEntry() || (!activeDoor && roomSnapshot?.hasVideo === false &&
         (anonymous || (entryIdentity.kind === "active" && entryIdentity.anonymous)))) return;
       const intent = ++joinIntentRef.current;
       guardVerified("sneaky_lynk", () => {
@@ -2252,7 +2298,7 @@ export function SneakyLynkRoomScreen() {
         if (completePreJoin({ anonymous, isCurrent: isCurrentEntry, prepareJoin })) recoveringRef.current = null;
       });
     },
-    [entryIdentity, guardVerified, isCurrentEntry, roomSnapshot?.hasVideo],
+    [activeDoor, entryIdentity, guardVerified, isCurrentEntry, roomSnapshot?.hasVideo],
   );
 
   const roomTitle = roomSnapshot?.title || paramTitle || getLynkDisplayName();
@@ -2327,9 +2373,9 @@ export function SneakyLynkRoomScreen() {
     return (
       <RoomShell title={roomTitle} onBack={handleBack}>
         {shouldUseAudioRoomView(roomSnapshot?.hasVideo)
-          ? <AudioRoomEntry roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin}
+          ? <AudioRoomEntry eventRoom={!!activeDoor} roomTitle={roomTitle} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin}
               onCheckIdentity={() => { setPhase("looking-up"); bumpLookupAttempt(); }} />
-          : <PreJoinSetup roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
+          : <PreJoinSetup eventRoom={!!activeDoor} roomTitle={roomTitle} roomHasVideo={roomHasVideo} identity={entryIdentity} recovering={recoveringRef.current !== null} onJoin={handleJoin} />}
       </RoomShell>
     );
   }
@@ -2342,6 +2388,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      eventRoom={!!activeDoor}
       eventSharePath={activeDoor?.canShare ? activeDoor.path : undefined}
       onRejoin={handleRejoin}
     />

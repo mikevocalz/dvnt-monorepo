@@ -28,6 +28,7 @@ export interface WebRoomState {
   relaySlow: boolean;
   recoveryAttempt: number;
   videoPanelKey: string | null;
+  directChatTarget: number | "inbox" | null;
   /** Bumped to run the join effect again (waiting room, full-room retry). */
   joinAttempt: number;
   joinFailure: ClassifiedError | null;
@@ -44,6 +45,7 @@ export interface WebRoomState {
   setRelaySlow: (relaySlow: boolean) => void;
   bumpRecoveryAttempt: () => void;
   setVideoPanelKey: (videoPanelKey: string | null) => void;
+  setDirectChatTarget: (target: number | "inbox" | null) => void;
   bumpJoinAttempt: () => void;
   setJoinFailure: (joinFailure: ClassifiedError | null) => void;
   setPageActive: (pageActive: boolean) => void;
@@ -63,6 +65,7 @@ export function createWebRoomStore(initial: { pageActive: boolean }): StoreApi<W
     relaySlow: false,
     recoveryAttempt: 0,
     videoPanelKey: null as string | null,
+    directChatTarget: null as number | "inbox" | null,
     joinAttempt: 0,
     joinFailure: null as ClassifiedError | null,
     pageActive: initial.pageActive,
@@ -80,6 +83,7 @@ export function createWebRoomStore(initial: { pageActive: boolean }): StoreApi<W
     setRelaySlow: (relaySlow) => set({ relaySlow }),
     bumpRecoveryAttempt: () => set((s) => ({ recoveryAttempt: s.recoveryAttempt + 1 })),
     setVideoPanelKey: (videoPanelKey) => set({ videoPanelKey }),
+    setDirectChatTarget: (directChatTarget) => set({ directChatTarget }),
     bumpJoinAttempt: () => set((s) => ({ joinAttempt: s.joinAttempt + 1 })),
     setJoinFailure: (joinFailure) => set({ joinFailure }),
     setPageActive: (pageActive) => set({ pageActive }),

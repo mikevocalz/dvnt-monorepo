@@ -11,6 +11,7 @@ import {
   bindRoomSnapshotChanges,
   createRoomSnapshotSync,
 } from "../sneaky-lynk/api/room-snapshot-sync";
+import type { PrivateRoomMessage } from "../sneaky-lynk/api/private-room-chat";
 import type {
   VideoRoom,
   JoinRoomResponse,
@@ -324,9 +325,10 @@ export const videoApi = {
     // 20261003150200), because for an anonymous member it is their auth id.
     // The RPC returns `member:<row id>` in its place for anonymous members
     // other than the caller; the moderation edge functions resolve it.
-    const { data: rows, error } = await supabase.rpc("lynk_room_roster", {
-      p_room_id: internalRoomId,
-    });
+    const appearanceRoster = await supabase.rpc("lynk_room_roster_with_appearance", { p_room_id: internalRoomId });
+    const { data: rows, error } = appearanceRoster.error?.code === "PGRST202"
+      ? await supabase.rpc("lynk_room_roster", { p_room_id: internalRoomId })
+      : appearanceRoster;
     const data = (rows as any[] | null)?.filter((m) => m.status === "active");
 
     if (error || !data) {
@@ -381,13 +383,55 @@ export const videoApi = {
         // Needed for the member's stable room id — see `lynk-participants.ts`.
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
+        roomMemberId: Object.hasOwn(m, "room_nickname") && Number.isInteger(m.member_id) ? m.member_id : undefined,
+        roomAppearanceSupported: m.is_anonymous && Object.hasOwn(m, "room_nickname"),
+        roomNickname: m.is_anonymous ? m.room_nickname ?? null : null,
+        roomAvatarPreset: m.is_anonymous ? m.room_avatar_preset ?? null : null,
       };
     });
   },
 
   /**
-   * Get public rooms
+   * Change only the current anonymous membership’s presentation.
    */
+  async setMyRoomAppearance(roomId: string, memberId: number, nickname: string, avatarPreset: string | null): Promise<void> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room not found or access unavailable");
+    const { data, error } = await supabase.rpc("lynk_set_my_room_appearance", {
+      p_room_id: internalRoomId,
+      p_member_id: memberId,
+      p_nickname: nickname,
+      p_preset: avatarPreset,
+    });
+    if (error || data !== true) throw new Error("This room identity could not be changed");
+  },
+
+  async readPrivateRoomChat(roomId: string, memberId: number, peerId: number | null): Promise<PrivateRoomMessage[]> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room is unavailable");
+    const { data, error } = await supabase.rpc("lynk_private_chat_read", {
+      p_room_id: internalRoomId,
+      p_self_member_id: memberId,
+      p_peer_member_id: peerId,
+    });
+    if (error || !Array.isArray(data)) throw new Error("Private chat is unavailable");
+    return data as PrivateRoomMessage[];
+  },
+
+  async sendPrivateRoomChat(roomId: string, memberId: number, peerId: number, requestId: string, body: string): Promise<void> {
+    const internalRoomId = await resolveRealtimeRoomId(roomId);
+    if (!internalRoomId) throw new Error("Room is unavailable");
+    const { data, error } = await supabase.rpc("lynk_private_chat_send", {
+      p_room_id: internalRoomId,
+      p_self_member_id: memberId,
+      p_peer_member_id: peerId,
+      p_request_id: requestId,
+      p_body: body,
+    });
+    if (error || data !== true) throw new Error("Private message could not be sent");
+  },
+
+  /** Get public rooms. */
   async getPublicRooms(): Promise<VideoRoom[]> {
     const { data, error } = await supabase
       .from("video_rooms")
@@ -470,6 +514,9 @@ export const videoApi = {
       const realtimeRoomId = await resolveRealtimeRoomId(roomId);
       if (!realtimeRoomId || cancelled) return;
 
+      const own = await supabase.rpc("my_lynk_event_handle", { p_room_id: realtimeRoomId });
+      if (cancelled) return;
+      const ownRoomHandle = typeof own.data === "string" ? own.data : userId;
       channel = freshChannel(`video_room_events:${realtimeRoomId}`)
         .on(
           "postgres_changes",
@@ -486,6 +533,7 @@ export const videoApi = {
             if (
               !event.target_id ||
               event.target_id === userId ||
+              event.target_id === ownRoomHandle ||
               event.type === "room_ended"
             ) {
               onEvent({
@@ -493,7 +541,7 @@ export const videoApi = {
                 roomId: event.room_id,
                 type: event.type,
                 actorId: event.actor_id,
-                targetId: event.target_id,
+                targetId: event.target_id === ownRoomHandle ? userId : event.target_id,
                 payload: event.payload,
                 createdAt: event.created_at,
               });

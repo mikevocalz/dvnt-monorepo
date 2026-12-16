@@ -5,14 +5,15 @@ import { useRoomUIStore } from "../../stores/room-ui-store";
 import type { RoomEntryIdentity } from "../../api/room-entry-identity";
 
 /** This entry never mounts device hooks. Only an in-room speaker can open a mic. */
-export function AudioRoomEntry({ roomTitle, identity, recovering, onJoin, onCheckIdentity }: {
+export function AudioRoomEntry({ roomTitle, identity, recovering, eventRoom = false, onJoin, onCheckIdentity }: {
   roomTitle: string;
+  eventRoom?: boolean;
   identity: RoomEntryIdentity;
   recovering: boolean;
   onJoin: (anonymous: false, prepareJoin: () => void) => void;
   onCheckIdentity: () => void;
 }) {
-  const previousAlias = identity.kind === "active" && identity.anonymous;
+  const previousAlias = !eventRoom && identity.kind === "active" && identity.anonymous;
   const join = () => {
     if (previousAlias) return;
     useRoomUIStore.getState().setJoinAnonymous(false);
@@ -47,7 +48,7 @@ export function AudioRoomEntry({ roomTitle, identity, recovering, onJoin, onChec
         </div>
       ) : (
         <>
-          <p className="text-sm text-white/75">You’ll join with your verified profile.</p>
+          <p className="text-sm text-white/75">{eventRoom ? "Verified attendees use a room alias. Your app profile stays hidden from other attendees." : "You’ll join with your verified profile."}</p>
           <p className="flex items-center gap-2 text-sm text-white/75">
             <MicOff size={17} className="shrink-0" aria-hidden="true" />
             Your microphone stays off until you choose to unmute.

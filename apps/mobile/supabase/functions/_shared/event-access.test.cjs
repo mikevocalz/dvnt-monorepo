@@ -14,10 +14,14 @@ function load() {
   new Function('exports', 'module', 'require', source)(mod.exports, mod, require);
   return mod.exports;
 }
-const { canAccessEvent } = load();
+const { canAccessEvent, eventLynkCheckoutAdultDenial, linkedLynkAdultDenial, resolveEventRoomAccess } = load();
 
 function db(tables) {
   return {
+    async rpc(name, {p_event_ids}) {
+      assert.equal(name,"event_lynk_deadlines");
+      return {data: p_event_ids.map(event_id=>({event_id,room_uuid:"room",deadline:tables.authoritativeDeadline ?? FUTURE})),error:null};
+    },
     from(table) {
       const filters = [];
       const q = {
@@ -25,6 +29,7 @@ function db(tables) {
         eq: (k, v) => { filters.push((r) => r[k] === v); return q; },
         in: (k, vs) => { filters.push((r) => vs.includes(r[k])); return q; },
         limit: () => q,
+        then: (ok, no) => Promise.resolve({ data: (tables[table] || []).filter((r) => filters.every((f) => f(r))), error: null }).then(ok, no),
         maybeSingle: async () => ({ data: (tables[table] || []).find((r) => filters.every((f) => f(r))) || null, error: null }),
       };
       return q;
@@ -94,4 +99,52 @@ test('an invite alone is not admission to a free Lynk; it still works for a comp
   assert.equal(hasEventRoomAdmission(event, {...viewer,ticket:true}), true);
   assert.equal(hasEventRoomAdmission(event, {...viewer,organizer:true}), true);
   assert.equal(hasEventRoomAdmission({...event,location_type:'physical'}, viewer), true);
+});
+
+const linked = event({location_type:'virtual', lynk_room_id:'room', start_date: PAST, end_date:FUTURE });
+const accepted = { user_id:'holder', status:'passed', date_of_birth:'1990-01-01' };
+function strictDb(ev, record, policy = {id:1, enforce:false, allowlist:['holder'], denylist:[]}) {
+  return db({ ...related, events:[ev], event_lynk_lifecycle:[{event_id:7,state:'live'}],
+    identity_verifications: record ? [record] : [], verified_admission_policy: policy ? [policy] : [] });
+}
+test('linked tickets require passed document age, independent of rollout and payment', async () => {
+  const now = new Date('2026-12-15T14:00:00Z');
+  for (const enabled of [false,true]) {
+    const e = {...linked,ticketing_enabled:enabled};
+    assert.equal((await eventLynkCheckoutAdultDenial(strictDb(e, null),7,'holder')).reason,'verification_required');
+    assert.equal(await eventLynkCheckoutAdultDenial(strictDb(e,accepted),7,'holder'),null);
+  }
+  assert.equal((await linkedLynkAdultDenial(strictDb(linked, {...accepted,date_of_birth:'2008-12-16'}),linked,'holder',now)).reason,'underage');
+  assert.equal(await linkedLynkAdultDenial(strictDb(linked, {...accepted,date_of_birth:'2008-12-15'}),linked,'holder',now),null);
+  const older = {...linked,age_restriction:'21+'};
+  assert.equal((await linkedLynkAdultDenial(strictDb(older, {...accepted,date_of_birth:'2006-12-15'}),older,'holder',now)).reason,'underage');
+  assert.equal(await linkedLynkAdultDenial(strictDb(older, {...accepted,date_of_birth:'2005-12-15'}),older,'holder',now),null);
+  assert.equal((await linkedLynkAdultDenial(strictDb(linked, {...accepted,date_of_birth:'2001-02-29'}),linked,'holder',now)).reason,'verification_required');
+  assert.equal((await linkedLynkAdultDenial(strictDb(linked, accepted,{id:1,denylist:['holder']}),linked,'holder',now)).reason,'operator_denied');
+  assert.equal((await linkedLynkAdultDenial(strictDb(linked, accepted,null),linked,'holder',now)).reason,'verification_unavailable');
+  assert.equal(await eventLynkCheckoutAdultDenial(strictDb(event(),null),7,'holder'),null);
+  assert.equal(await eventLynkCheckoutAdultDenial(strictDb({...linked,location_type:'physical'},null),7,'holder'),null);
+});
+
+test('join and refresh resolver denies unverified ticket holder; age and ticket are separate gates', async () => {
+  const room={uuid:'room',status:'open'};
+  const result=await resolveEventRoomAccess(strictDb(linked,null),room,'holder');
+  assert.equal(result.ok,false);
+  assert.equal(result.detail.reason,'verification_required');
+  assert.equal((await resolveEventRoomAccess(strictDb(linked,accepted),room,'holder')).ok,true);
+  assert.equal((await resolveEventRoomAccess(strictDb(linked,{...accepted,user_id:'stranger'}),room,'stranger')).detail.reason,'event_ticket_required');
+});
+
+test('a verified ticket holder is denied past the authoritative deadline, even while the ordinary event remains open', async () => {
+  const client=strictDb(linked,accepted);
+  const original=client.rpc;
+  client.rpc=async (...args)=>{
+    const result=await original(...args);
+    result.data[0].deadline=PAST;
+    return result;
+  };
+  const room={uuid:'room',status:'open'};
+  const result=await resolveEventRoomAccess(client,room,'holder');
+  assert.equal(result.ok,false);
+  assert.equal(result.detail.reason,'session_expired');
 });

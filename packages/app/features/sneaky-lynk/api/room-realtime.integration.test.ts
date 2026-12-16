@@ -114,6 +114,7 @@ class Fixture {
         return query;
       },
       async rpc(name: string, args: Record<string, unknown>) {
+        if (name === "lynk_room_roster_with_appearance") return { data: null, error: { code: "PGRST202" } };
         assert.equal(name, "lynk_room_roster");
         fixture.rosterCalls.push({ viewer, args });
         const admitted = fixture.members.some((m) => m.user_id === viewer && m.status === "active");
