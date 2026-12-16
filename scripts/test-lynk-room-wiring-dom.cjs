@@ -82,7 +82,7 @@ const fixture = `
     muteAll:record('muteAll'),unmuteAll:record('unmuteAll'),mutePeer:record('mute'),unmutePeer:record('unmute'),
     promotePeer:record('promote'),demotePeer:record('demote'),kickUser:record('kick'),changeRole:record('changeRole'),
   };
-  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:{...localUser,isAnonymous:true,anonLabel:'Anon 7'},token:'fixture-peer-token',
+  const joined = () => ({ok:true,data:{peer:{id:'peer-local',role:useFixture.getState().role},user:{...localUser,isAnonymous:false,anonLabel:null},token:'fixture-peer-token',
     room:{id:'fixture-room',title:'Friday friends',hasVideo:true,endsAt:f.deadline,mediaTransport:'fishjam-webrtc',fishjamRoomId:'fj-fixture-room',fishjamAppId:'fixture-app'}}});
   export const sneakyLynkApi = { joinRoom:async()=>{f.actions.push('joinRoom');return joined()}, getRoomById:async id=>({id,title:'Friday friends',hasVideo:true,status:'open',isLive:true}),
     endRoom:record('endRoom'), leaveRoom:record('leaveRoom'), toggleHand:record('toggleHand') };
@@ -260,19 +260,33 @@ async function buildFixture() {
     console.log('PASS stage floor comes from stageFloorClass (2 and 7 tiles) and the short-landscape query, not a width query, switches header, stage and dock (568x320 through 1024x768).');
 
     // Room identity is a disclosure in the existing chat panel, never a new panel.
-    const editIdentity = () => button('Edit room name & avatar');
+    const editIdentity = () => button('Edit my name & avatar');
     button('Chat').click();
     await waitFor(() => document.querySelector('[data-room-chat-messages]'), 'All chat opens');
-    assert.equal(editIdentity(), undefined, 'named participant has no anonymous identity control');
+    assert.equal(editIdentity(), undefined, 'control waits for server capability');
+    const allChat = document.querySelector('[data-room-chat-messages]').closest('aside');
+    const draft = allChat.querySelector('input[placeholder="Say something…"]');
+    draft.value = 'Unsent while editing';
+    f.configure({appearance: {isAnonymous:false, roomAppearanceSupported:true, roomMemberId:7}});
+    await waitFor(editIdentity, 'identified host may edit their own identity');
+    editIdentity().click();
+    await waitFor(() => document.querySelector('input[name="nickname"]'), 'identified member editor opens in chat');
+    assert.match(allChat.textContent, /Your account profile won’t change/);
+    const named = document.querySelector('input[name="nickname"]');
+    named.value = 'Named Pilot';
+    document.querySelector('input[name="avatar"][value="ivy"]').checked = true;
+    button('Save room identity').click();
+    await waitFor(() => document.body.textContent.includes('Room identity saved.'), 'identified member save');
+    assert.deepEqual([...f.appearanceWrite], ['fixture-room', 7, 'Named Pilot', 'ivy']);
+    assert.equal(draft.value, 'Unsent while editing');
+    editIdentity().click();
+    await waitFor(() => !document.querySelector('input[name="nickname"]'), 'close the editor, not chat');
     f.setAnonymous(true);
     f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:false, roomMemberId:7}});
     await tick();
     assert.equal(editIdentity(), undefined, 'server support is required');
     f.configure({appearance: {isAnonymous:true, anonLabel:'Anon 7', roomAppearanceSupported:true, roomMemberId:7}});
     await waitFor(editIdentity, 'anonymous room identity control');
-    const allChat = document.querySelector('[data-room-chat-messages]').closest('aside');
-    const draft = allChat.querySelector('input[placeholder="Say something…"]');
-    draft.value = 'Unsent while editing';
     assert.equal(editIdentity().getAttribute('aria-expanded'), 'false');
     assert.equal(document.querySelector('input[name="nickname"]'), null, 'collapsed editor is not focusable');
     editIdentity().click();
@@ -331,7 +345,7 @@ async function buildFixture() {
     button('Chat privately with Orbit guest').click();
     await waitFor(() => document.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'), 'desktop reopened private conversation');
     const desktopPanel = document.querySelector('[aria-label="Private messages"]').closest('aside');
-    button('Edit room name & avatar', desktopPanel).click();
+    button('Edit my name & avatar', desktopPanel).click();
     await waitFor(() => desktopPanel.querySelector('input[name="nickname"]'), 'the docked desktop chat opens the same editor');
     assert.ok(desktopPanel.querySelector('[aria-label="Private messages"]')?.textContent.includes('private note ✨'));
     button('Close', desktopPanel).click();

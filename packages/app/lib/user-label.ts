@@ -29,8 +29,11 @@ export function normalizeSneakyAnonLabel(label?: string | null): string | null {
 export function getSneakyUserLabel(user?: MinimalSneakyUser | null): string {
   if (!user) return "Guest";
 
+  const nickname = user.roomNickname?.trim();
+  if (nickname) return nickname;
+
   if (user.isAnonymous) {
-    return user.roomNickname?.trim() || normalizeSneakyAnonLabel(user.anonLabel) || "Anonymous";
+    return normalizeSneakyAnonLabel(user.anonLabel) || "Anonymous";
   }
 
   return user.displayName || user.username || "Guest";

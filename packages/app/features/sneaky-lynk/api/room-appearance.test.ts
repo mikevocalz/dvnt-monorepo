@@ -23,3 +23,12 @@ test("nickname limits match the backend allowlist", () => {
   for (const name of ["", "Solar Scout", " O'Neil-2 "]) assert.equal(validRoomNickname(name), true);
   for (const name of ["<script>", "A".repeat(25), "one\ntwo", "@username"]) assert.equal(validRoomNickname(name), false);
 });
+
+test("a named membership can use its chosen room name and avatar without changing defaults", () => {
+  const named = { displayName: "Default Name", username: "default", avatar: "/account.svg" };
+  assert.equal(getSneakyUserLabel(named), "Default Name");
+  assert.equal(getSneakyUserLabel({ ...named, roomNickname: "Room Pilot" }), "Room Pilot");
+  assert.equal(roomDisplayAvatar(named), "/account.svg");
+  assert.equal(roomDisplayAvatar({ ...named, roomAvatarPreset: "ivy" }), "/lynk-avatars/ivy.svg");
+  assert.equal(roomDisplayAvatar({ ...named, isAnonymous: true }), undefined);
+});

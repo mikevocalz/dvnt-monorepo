@@ -171,6 +171,18 @@ async function fetchCommentAuthors(
     }
   }
 
+  const namedAppearance = new Map(roster?.filter(row => !row.is_anonymous).map(row => [row.user_id, row]));
+  const namedAuthor = (id: string): RoomCommentAuthor | undefined => {
+    const profile = profiles.get(id);
+    const appearance = namedAppearance.get(id);
+    if (!profile && !appearance) return undefined;
+    return {
+      username: "", displayName: "", avatar: "", isVerified: false,
+      ...profile,
+      roomNickname: appearance?.room_nickname,
+      roomAvatarPreset: appearance?.room_avatar_preset,
+    };
+  };
   return new Map(
     resolved.map(([handle, who]) => [
       handle,
@@ -178,7 +190,7 @@ async function fetchCommentAuthors(
         authorId: who.authorId,
         author: who.isAnonymous
           ? anonymousAuthor(who.anonLabel, roster?.find((row) => handle === `member:${row.member_id}`))
-          : profiles.get(who.authorId),
+          : namedAuthor(who.authorId),
       },
     ]),
   );

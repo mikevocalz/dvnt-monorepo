@@ -223,17 +223,43 @@ if (!branchUrl) {
     }
   });
 
-  test('room appearance is anonymous, owner-writable, validated and does not change media identity', async () => {
+  test('active hosts, co-hosts and guests edit only their own room appearance', async () => {
     const db = await openPglite();
     try {
       for (const sql of before) await db.exec(sql);
       await db.exec(fix);
       await db.exec(readText(path.join(migrationDir, '20261215221800_lynk_room_appearance.sql')));
+      const upgrade = readText(path.join(migrationDir, '20261216181738_lynk_self_appearance_for_active_members.sql'));
+      await db.exec(upgrade);
+      await db.exec(upgrade);
       const { room, people } = await seed(db, 'appearance');
+      const cohost = 'cohost-appearance';
+      await db.query("insert into public.video_room_members (room_id, user_id, role, status, rtc_peer_id) values ($1,$2,'co-host','active','cohost-peer')", [room.id, cohost]);
       const readAppearance = 'select * from public.lynk_room_roster_with_appearance($1)';
       const changeAppearance = 'select public.lynk_set_my_room_appearance($1,$2,$3,$4) as changed';
       const [old] = (await as(db, 'authenticated', people.member, readAppearance, [room.id])).filter((row) => row.is_anonymous);
       const selection = [room.id, old.member_id, 'Space Scout', 'nova'];
+      for (const [actor, nickname] of [[people.host, 'Host Pilot'], [cohost, 'Co-host Pilot'], [people.member, 'Guest Pilot']]) {
+        const row = (await as(db, 'authenticated', actor, readAppearance, [room.id])).find(m => m.user_id === actor);
+        assert.equal(row.is_anonymous, false);
+        await db.exec('begin');
+        try {
+          await db.exec('set local role authenticated');
+          await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: 'authenticated', sub: actor })]);
+          assert.equal((await db.query(changeAppearance, [room.id, row.member_id, nickname, 'ivy']))[0].changed, true);
+          await db.exec('commit');
+        } catch (e) { await db.exec('rollback'); throw e; }
+        const reread = (await as(db, 'authenticated', people.anonymous, readAppearance, [room.id])).find(m => m.user_id === actor);
+        assert.deepEqual(reread, { ...row, room_nickname: nickname, room_avatar_preset: 'ivy' });
+        assert.equal((await as(db, 'authenticated', actor, changeAppearance, [room.id + 1, row.member_id, 'Other Room', 'nova']))[0].changed, false);
+      }
+      assert.deepEqual(await db.query('select title, created_by from public.video_rooms where id = $1', [room.id]), [
+        { title: 'Room access proof', created_by: people.host },
+      ]);
+      for (const actor of [people.kicked, people.left, people.banned, people.banRowOnly]) {
+        const [member] = await db.query('select id from public.video_room_members where room_id=$1 and user_id=$2', [room.id, actor]);
+        assert.equal((await as(db, 'authenticated', actor, changeAppearance, [room.id, member.id, 'Blocked', 'nova']))[0].changed, false);
+      }
       assert.equal((await as(db, 'authenticated', people.member, changeAppearance, selection))[0].changed, false);
       assert.equal((await as(db, 'authenticated', people.host, changeAppearance, selection))[0].changed, false);
       assert.equal((await as(db, 'authenticated', people.anonymous, changeAppearance, selection))[0].changed, true);
@@ -356,6 +382,21 @@ if (!branchUrl) {
       const roster = await read(db, e.people.host, 'roster', e.room);
       const member = roster.find((row) => row.user_id.startsWith('member:') && row.rtc_peer_id === 'peer-' + e.people.member);
       assert.ok(member, 'formerly named attendee is backfilled without replacing the media peer');
+      await db.exec(readText(path.join(migrationDir, '20261215221800_lynk_room_appearance.sql')));
+      await db.exec(readText(path.join(migrationDir, '20261216181738_lynk_self_appearance_for_active_members.sql')));
+      await db.exec('begin');
+      await db.exec('set local role authenticated');
+      await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: 'authenticated', sub: e.people.member })]);
+      assert.equal((await db.query('select public.lynk_set_my_room_appearance($1,$2,$3,$4) as changed', [e.room.id, member.member_id, 'Event Pilot', 'nova']))[0].changed, true);
+      await db.exec('commit');
+      const appearance = await as(db, 'authenticated', e.people.host, 'select * from public.lynk_room_roster_with_appearance($1)', [e.room.id]);
+      const edited = appearance.find(r => r.member_id === member.member_id);
+      assert.equal(edited.user_id, member.user_id);
+      assert.equal(edited.is_anonymous, true);
+      assert.equal(edited.rtc_peer_id, member.rtc_peer_id);
+      assert.equal(edited.room_nickname, 'Event Pilot');
+      assert.equal(edited.room_avatar_preset, 'nova');
+      assert.ok(!appearance.find(r => r.user_id === e.people.member));
       assert.equal(roster.find((row) => row.user_id === e.people.host).user_id, e.people.host);
       assert.ok((await read(db, s.people.host, 'roster', s.room)).find((row) => row.user_id === s.people.member));
       await db.query("update public.video_room_members set is_anonymous=false,status='active' where id=$1", [member.member_id]);

@@ -1408,21 +1408,22 @@ function RoomInner({
   // Identity is the Supabase roster; a member's media is found by the Fishjam
   // peer id the server committed to their row (`rtcPeerId`).
   const localRoomMember = members.find((member) => member.userId === localUserId && member.status === "active");
-  const localAppearance = localRoomMember?.isAnonymous ? localRoomMember : undefined;
+  const presentationAnonymous = Boolean(currentUser.isAnonymous || localRoomMember?.isAnonymous);
   const privateChatMemberId = admitted ? localRoomMember?.roomMemberId : undefined;
-  const appearanceMemberId = localAppearance?.roomMemberId;
+  const appearanceMemberId = localRoomMember?.roomMemberId;
   const roomIdentityControl =
-    admitted && localAppearance?.roomAppearanceSupported && appearanceMemberId != null ? (
+    admitted && localRoomMember?.roomAppearanceSupported && appearanceMemberId != null ? (
       <RoomAppearanceDisclosure
         key={JSON.stringify([id, appearanceMemberId])}
-        initialName={localAppearance.roomNickname}
-        initialPreset={localAppearance.roomAvatarPreset}
+        anonymous={presentationAnonymous}
+        initialName={localRoomMember.roomNickname}
+        initialPreset={localRoomMember.roomAvatarPreset}
         onSave={(nickname, preset) => videoApi.setMyRoomAppearance(id, appearanceMemberId, nickname, preset)}
       />
     ) : undefined;
-  const localName = currentUser.isAnonymous
-    ? localAppearance?.roomNickname || "You"
-    : authUser?.username || authUser?.name || "You";
+  const localName = localRoomMember?.roomNickname?.trim() || (presentationAnonymous
+    ? "You"
+    : authUser?.username || authUser?.name || "You");
 
   const remoteTiles: Tile[] = members
     .filter((m) => m.status === "active" && m.userId !== localUserId)
@@ -1448,7 +1449,7 @@ function RoomInner({
   const localTile: Tile = {
     key: "local",
     name: localName,
-    avatar: currentUser.isAnonymous ? roomDisplayAvatar(localAppearance) : authUser?.avatar || undefined,
+    avatar: roomDisplayAvatar({ ...localRoomMember, isAnonymous: presentationAnonymous, avatar: authUser?.avatar || undefined }),
     isLocal: true,
     isHost: isHostRef.current,
     isCoHost: localRole === "co-host",
@@ -1825,6 +1826,7 @@ function RoomInner({
         onPrivateChat={privateChatMemberId != null ? () => setDirectChatTarget("inbox") : undefined}
         roomIdentityControl={roomIdentityControl}
         comments={comments}
+        roomMembers={members}
         onSend={sendChat}
         currentUserId={localUserId}
         loading={chatLoading}

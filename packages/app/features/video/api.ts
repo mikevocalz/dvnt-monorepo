@@ -384,15 +384,15 @@ export const videoApi = {
         isAnonymous: m.is_anonymous ?? false,
         anonLabel: m.anon_label ?? null,
         roomMemberId: Object.hasOwn(m, "room_nickname") && Number.isInteger(m.member_id) ? m.member_id : undefined,
-        roomAppearanceSupported: m.is_anonymous && Object.hasOwn(m, "room_nickname"),
-        roomNickname: m.is_anonymous ? m.room_nickname ?? null : null,
-        roomAvatarPreset: m.is_anonymous ? m.room_avatar_preset ?? null : null,
+        roomAppearanceSupported: Object.hasOwn(m, "room_nickname"),
+        roomNickname: m.room_nickname ?? null,
+        roomAvatarPreset: m.room_avatar_preset ?? null,
       };
     });
   },
 
   /**
-   * Change only the current anonymous membership’s presentation.
+   * Change only the current active membership’s presentation.
    */
   async setMyRoomAppearance(roomId: string, memberId: number, nickname: string, avatarPreset: string | null): Promise<void> {
     const internalRoomId = await resolveRealtimeRoomId(roomId);

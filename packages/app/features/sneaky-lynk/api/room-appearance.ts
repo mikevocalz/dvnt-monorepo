@@ -23,7 +23,7 @@ export function roomAvatarUrl(preset?: string | null) {
 }
 
 export function roomDisplayAvatar(profile?: RoomAppearance) {
-  return profile?.isAnonymous ? roomAvatarUrl(profile.roomAvatarPreset) : profile?.avatar;
+  return roomAvatarUrl(profile?.roomAvatarPreset) ?? (profile?.isAnonymous ? undefined : profile?.avatar);
 }
 
 export function validRoomNickname(value: string) {

@@ -394,6 +394,7 @@ export function ChatPanel({
   disabled = false,
   onPrivateChat,
   roomIdentityControl,
+  roomMembers,
   roomId,
 }: {
   open: boolean;
@@ -406,9 +407,11 @@ export function ChatPanel({
   disabled?: boolean;
   onPrivateChat?: () => void;
   roomIdentityControl?: ReactNode;
+  roomMembers?: WebMember[];
   /** Optional identity boundary for a room reused without remounting. */
   roomId?: string;
 }) {
+  const appearanceByUser = new Map(roomMembers?.map(member => [member.userId, member]));
   const chatStoreRef = useRef<StoreApi<ChatPanelState> | null>(null);
   if (chatStoreRef.current === null) chatStoreRef.current = createChatPanelStore();
   const chatStore = chatStoreRef.current;
@@ -599,7 +602,14 @@ export function ChatPanel({
             const sameDay = validTime && previousTime?.toDateString() === created.toDateString();
             const gap = previousTime ? created.getTime() - previousTime.getTime() : Infinity;
             const grouped = !!previous && previous.authorId === comment.authorId && sameDay && gap >= 0 && gap < 5 * 60_000;
-            const name = isOwn ? "You" : getSneakyUserLabel(comment.author);
+            const member = appearanceByUser.get(comment.authorId);
+            // Re-render historical messages with the current room persona.
+            // A message that was anonymous must never pick up account fields
+            // from a later non-anonymous membership.
+            const author = member && (!comment.author?.isAnonymous || member.isAnonymous)
+              ? member
+              : comment.author;
+            const name = isOwn ? "You" : getSneakyUserLabel(author);
             const time = validTime ? created.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
             return (
               <div key={comment.id}>
@@ -612,7 +622,7 @@ export function ChatPanel({
                 ) : null}
                 <div className={grouped ? "flex gap-2.5" : "mt-3 flex gap-2.5"}>
                   <span className="w-7 shrink-0" aria-hidden="true">
-                    {grouped ? null : <SquareAvatar uri={roomDisplayAvatar(comment.author)} name={name} size={28} />}
+                    {grouped ? null : <SquareAvatar uri={roomDisplayAvatar(author)} name={name} size={28} />}
                   </span>
                   <div className="min-w-0 flex-1">
                     {grouped ? <span className="sr-only">{name}: </span> : (

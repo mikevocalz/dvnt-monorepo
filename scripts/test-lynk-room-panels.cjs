@@ -244,6 +244,21 @@ const resolve = name => require.resolve(name, { paths });
 
     const member = (userId, patch = {}) => ({ userId, displayName: userId, role: 'participant', status: 'active', handRaised: false, ...patch });
     const members = [member('me', { role: 'host' }), member('guest', { ...author, handRaised: true }), member('left', { status: 'left' }), ...Array.from({ length: 8 }, (_, i) => member('Person ' + i, { role: i === 0 ? 'moderator' : 'listener' }))];
+    const oldAnonymous = comment(6, '2026-11-07T10:12:00Z');
+    const named = { ...comment(7, '2026-11-07T10:13:00Z'), authorId: 'named', author: { displayName: 'Default Name', isAnonymous: false } };
+    await chatRender({ comments: [oldAnonymous, named], roomMembers: [
+      member('member:7', { isAnonymous: true, anonLabel: 'Anon 7', roomNickname: 'Anon Pilot', roomAvatarPreset: 'nova', avatar: '/secret-avatar.png' }),
+      member('named', { isAnonymous: false, roomNickname: 'Named Pilot', roomAvatarPreset: 'ivy' }),
+    ] });
+    assert.match(node.textContent, /Anon Pilot/);
+    assert.match(node.textContent, /Named Pilot/);
+    assert.ok(node.querySelector('img[src="/lynk-avatars/nova.svg"]'));
+    assert.ok(node.querySelector('img[src="/lynk-avatars/ivy.svg"]'));
+    assert.equal(node.querySelector('img[src="/secret-avatar.png"]'), null);
+    await chatRender({ roomMembers: [member('member:7', { displayName: 'Later Account Name', avatar: '/secret-avatar.png', isAnonymous: false })] });
+    assert.match(node.textContent, /Anon 7/);
+    assert.doesNotMatch(node.textContent, /Later Account Name/);
+    assert.equal(node.querySelector('img[src="/secret-avatar.png"]'), null);
     const actions = [];
     const action = kind => userId => actions.push([kind, userId]);
     const participants = { open: true, onClose() {}, members, localUserId: 'me', onPromote: action('promote'), onDemote: action('demote'), onKick: action('kick'), onMute: action('mute'), onUnmute: action('unmute'), onMuteAll: action('all') };
