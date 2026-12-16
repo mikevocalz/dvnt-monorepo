@@ -32,6 +32,26 @@ for(const file of ['apps/mobile/lib/api/events.ts','packages/app/lib/api/events.
  assert.deepEqual(f.calls,['ticket_types_public']);
  assert.deepEqual(await enrich([]),[]);
 });
+test('discovery badges distinguish missing ticket prices from true free admission',async()=>{
+ const text=read('packages/app/lib/api/events.ts'),start=text.indexOf('async function enrichEventsWithTierPrices');
+ const source=text.slice(start,text.indexOf('\nexport const eventsApi',start));
+ const f=client({ticket_types_public:[
+  {event_id:1,name:'General Admission',tier_type:'ga',price_cents:3500},
+  {event_id:1,name:'VIP offer',tier_type:'vip',price_cents:2000},
+  {event_id:4,name:'General Admission',tier_type:'ga',price_cents:0},
+ ]});
+ const enrich=new Function('supabase','publicAdmissionPrice','eventAdmissionBadge',
+  transpile(source)+';return enrichEventsWithTierPrices;')(f.db,publicAdmissionPrice,eventAdmissionBadge);
+ const rows=await enrich([
+  {id:'1',price:0,ticketingEnabled:true},
+  {id:'2',price:0,ticketingEnabled:true},
+  {id:'3',price:0,ticketingEnabled:false},
+  {id:'4',price:0,ticketingEnabled:true},
+ ]);
+ const badge=e=>e.admissionPriceLabel===null?'Tickets':(e.admissionPriceLabel??(e.price?'$'+e.price:'Free'));
+ assert.deepEqual(rows.map(badge),['$35','Tickets','Free','Free']);
+ assert.deepEqual(f.calls,['ticket_types_public']);
+});
 test('watch attendee tiers use safe projection and preserve capacity data',async()=>{
  const text=read('packages/app/features/watch/use-watch-event-sync.ts');
  const source=text.slice(text.indexOf('export async function loadWatchEventEnvelope'),text.indexOf('\nexport interface WatchEventTransport')).replace('export async','async');

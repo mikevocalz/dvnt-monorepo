@@ -224,7 +224,7 @@ export function formatEventDate(
 
 /** Batch public admission prices without treating services or hidden comps as entry. */
 async function enrichEventsWithTierPrices<
-  T extends { id: string; price: number },
+  T extends { id: string; price: number; ticketingEnabled?: boolean },
 >(events: T[]): Promise<T[]> {
   if (events.length === 0) return events;
   const eventIds = events
@@ -238,7 +238,11 @@ async function enrichEventsWithTierPrices<
     .in("event_id", eventIds)
     .eq("is_active", true);
 
-  if (error || !data) return events.map((event) => event.price === 0 ? { ...event, admissionPriceLabel: null } : event);
+  if (error || !data) {
+    return events.map((event) => event.price === 0 && event.ticketingEnabled !== false
+      ? { ...event, admissionPriceLabel: null }
+      : event);
+  }
 
   const byEvent = new Map<number, AdmissionTierPrice[]>();
   for (const row of data as Array<AdmissionTierPrice & { event_id: number }>) {
@@ -250,7 +254,12 @@ async function enrichEventsWithTierPrices<
   const now = Date.now();
   return events.map((event) => {
     const tiers = byEvent.get(parseInt(event.id, 10));
-    if (!tiers) return event;
+    if (!tiers) {
+      // A ticketed event with no buyer-visible tier does not have a known $0 price.
+      return event.ticketingEnabled === true && event.price === 0
+        ? { ...event, admissionPriceLabel: null }
+        : event;
+    }
     const current = publicAdmissionPrice(tiers, now);
     return {
       ...event,
@@ -367,6 +376,7 @@ export const eventsApi = {
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
           price: Number(event.price) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
@@ -468,6 +478,7 @@ export const eventsApi = {
           images: parseJsonbArray(event.images),
           youtubeVideoUrl: event.youtube_video_url || null,
           price: Number(event.price) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           likes: Number(event.likes_count) || 0,
           isLiked: event.is_liked || false,
           attendees: avatars.length > 0 ? avatars : totalCount,
@@ -569,6 +580,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
@@ -629,6 +641,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           status: event.status || undefined,
           cancelledAt: event.cancelled_at || undefined,
@@ -714,6 +727,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
             username: host?.[DB.users.username] || "unknown",
@@ -1865,6 +1879,7 @@ export const eventsApi = {
           showAttendees: event.show_attendees === true,
           hideAttendees: event.hide_attendees === true,
           price: Number(event[DB.events.price]) || 0,
+          ticketingEnabled: event.ticketing_enabled ?? undefined,
           attendees: Number(event[DB.events.totalAttendees]) || 0,
           host: {
             username: host?.[DB.users.username] || "unknown",
