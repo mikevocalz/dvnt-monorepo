@@ -126,6 +126,12 @@ test('linked tickets require passed document age, independent of rollout and pay
   assert.equal(await eventLynkCheckoutAdultDenial(strictDb({...linked,location_type:'physical'},null),7,'holder'),null);
 });
 
+test('guest checkout remains available for ordinary events, not virtual Lynks', async () => {
+  assert.equal(await eventLynkCheckoutAdultDenial(strictDb(event(), null), 7, null), null);
+  assert.equal(await eventLynkCheckoutAdultDenial(strictDb({...linked, location_type:'physical'}, null), 7, null), null);
+  assert.equal((await eventLynkCheckoutAdultDenial(strictDb(linked, null), 7, null)).reason, 'verification_required');
+});
+
 test('join and refresh resolver denies unverified ticket holder; age and ticket are separate gates', async () => {
   const room={uuid:'room',status:'open'};
   const result=await resolveEventRoomAccess(strictDb(linked,null),room,'holder');
