@@ -86,7 +86,7 @@ import {
   normalizeArray,
 } from "@dvnt/app/lib/normalization/safe-entity";
 import { ticketsApi } from "@dvnt/app/lib/api/tickets";
-import { formatCents } from "@dvnt/app/lib/stripe/fee-calculator";
+import { eventAdmissionBadge } from "@dvnt/app/lib/tickets/event-admission-price";
 import { resolveTicketAccess } from "@dvnt/app/lib/tickets/ticket-access";
 import { useTicketViewerId, useTicketViewerAuthId } from "@dvnt/app/lib/hooks/use-tickets";
 import { ticketPurchaseAllowance } from "@dvnt/app/lib/tickets/purchase-quantity";
@@ -490,7 +490,8 @@ function EventDetailScreenContent() {
     isFetching: ticketsFetching,
     refetch: refetchAdmissionTickets,
   } = useMyTicketStatusForEvent(eventId);
-  const { data: liveTicketTypes = [] } = useTicketTypes(eventId);
+  const { data: liveTicketTypesData } = useTicketTypes(eventId);
+  const liveTicketTypes = liveTicketTypesData ?? [];
   // upgradeOptions computed after upgradeSourceTiers is defined below
   const { mutate: initiateUpgrade, isPending: isUpgradePending } =
     useInitiateUpgrade(eventId);
@@ -1841,37 +1842,12 @@ function EventDetailScreenContent() {
    * What the hero chip says about price. `unknown` renders nothing rather than
    * guessing — a chip that is wrong while loading is worse than no chip.
    */
-  const heroPrice = useMemo<
-    { kind: "free" } | { kind: "from"; label: string } | { kind: "unknown" }
-  >(() => {
-    const visibleLivePrices = filterBuyerVisibleTiers(liveTicketTypes, undefined, saleNow).visible
-      .map((t) => t.price_cents || 0);
-    const cents = visibleLivePrices.length
-      ? visibleLivePrices
-      : ticketTiers.length
-        ? ticketTiers.map((t) => Math.round((t.price || 0) * 100))
-        : null;
-
-    if (cents && cents.length) {
-      const paid = cents.filter((value) => value > 0);
-      if (paid.length > 0) {
-        return {
-          kind: "from",
-          label: `From ${formatCents(Math.min(...paid))}`,
-        };
-      }
-      return { kind: "free" };
-    }
-    if (isLoading) return { kind: "unknown" };
-    if (event?.price === 0) return { kind: "free" };
-    if (typeof event?.price === "number" && event.price > 0) {
-      return {
-        kind: "from",
-        label: `From ${formatCents(Math.round(event.price * 100))}`,
-      };
-    }
-    return { kind: "unknown" };
-  }, [liveTicketTypes, ticketTiers, isLoading, event?.price, saleNow]);
+  const heroPrice = eventAdmissionBadge(
+    liveTicketTypesData ?? (Array.isArray(eventData?.ticketTiers) ? eventData.ticketTiers : []),
+    isLoading ? null : event?.price,
+    eventData?.ticketingEnabled === true,
+    saleNow,
+  );
 
   // Gallery cells follow the window, not the width the app launched with.
   // MUST stay above the loading/error guards below: it used to sit after them,
@@ -2015,13 +1991,13 @@ function EventDetailScreenContent() {
                 tiers were still loading the `!isLoading` term made the
                 condition false and EVERY event showed VIP, free ones included.
                 A price is a fact; a tier name we invented is not. */}
-            {heroPrice.kind === "free" ? (
+            {heroPrice === "Free" ? (
               <View style={[s.chip, s.chipFree]}>
                 <Text style={s.chipFreeText}>FREE</Text>
               </View>
-            ) : heroPrice.kind === "from" ? (
+            ) : heroPrice ? (
               <View style={[s.chip, s.chipVip]}>
-                <Text style={s.chipVipText}>{heroPrice.label}</Text>
+                <Text style={s.chipVipText}>{heroPrice}</Text>
               </View>
             ) : null}
             <View style={s.chip}>
