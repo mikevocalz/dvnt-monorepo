@@ -84,6 +84,8 @@ test("the client polls the waiting room at the rate the server's wait answer ask
       eventRelationships: async () => ({ organizer: false, ticket: true, invited: false }),
       decideEventRoomAccess: () => ({ ok: false, code: "conflict", message: "Waiting", detail: { reason: "waiting_for_host" } }),
       isSneakyLynkEvent: () => true,
+      linkedLynkAdultDenial: async () => null,
+      loadEventRoomDeadlines: async () => {},
     },
   });
   const res = await handler(post({ action: "wait", room_id: "room-uuid" }));

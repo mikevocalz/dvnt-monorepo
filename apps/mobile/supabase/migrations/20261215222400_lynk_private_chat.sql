@@ -14,7 +14,7 @@ create table public.lynk_private_messages (
 create index lynk_private_messages_outbox on public.lynk_private_messages(room_id, sender_member_id, id desc);
 create index lynk_private_messages_inbox on public.lynk_private_messages(room_id, recipient_member_id, id desc);
 alter table public.lynk_private_messages enable row level security;
-revoke all on table public.lynk_private_messages from public, anon, authenticated;
+revoke all on table public.lynk_private_messages from public, anon, authenticated, service_role;
 
 -- Internal authorization helper. Also deny if either attendee blocked the other.
 create function public.lynk_dm_peers(p_room_id integer, p_self_member_id integer)

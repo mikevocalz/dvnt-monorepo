@@ -20,7 +20,7 @@ function load(file) {
   new Function('exports','module','require',result.outputText)(module.exports,module,relativeRequire);
   cache.set(file,module.exports); return module.exports;
 }
-const {createTicketEmbedHandler,embedHash,stripeEmbedParameters}=load(path.join(__dirname,'../_shared/ticket-embed-commerce.ts'));
+const {createTicketEmbedHandler,embedHash,stripeEmbedParameters}=load(process.env.EMBED_COMMERCE_UNDER_TEST || path.join(__dirname,'../_shared/ticket-embed-commerce.ts'));
 const {computeFeesWithMode}=load(path.join(__dirname,'../_shared/fee-calculator.ts'));
 const {renderTicketEmbedWidget}=load(path.join(__dirname,'../../../../../packages/app/lib/ticket-embed/widget.ts'));
 const EMBED='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -386,3 +386,37 @@ test('delayed tier is absent from descriptor and cannot quote before exact openi
 
 for(const route of [{data:{ok:true,charge_model:'separate_charges_and_transfers'}},{data:null,error:{code:'PGRST202'}},{data:{ok:false,charge_model:'destination_charge'}},{data:{ok:true,charge_model:'unknown'}}])test('cutover or unavailable route blocks embedded quote/new checkout before any write: '+JSON.stringify(route),async()=>{const h=harness({faults:{checkoutRoute:route}});assert.equal((await h.call('quote',buyer)).status,409);const r=await h.call('checkout',{...buyer,...h.identity,quoteHash:'fixture'});assert.equal(r.status,409);assert.equal(h.tables.orders.length,0);assert.equal(h.sessions.size,0);});
 test('cutover blocks embedded resume creation and payable secret while retaining read-only status',async()=>{const h=harness({faults:{lostResponse:true}});await h.open();assert.equal(h.sessions.size,1);const before=h.log.filter(x=>x.startsWith('stripe:')).length;h.faults.checkoutRoute={data:{ok:true,charge_model:'separate_charges_and_transfers'}};assert.equal((await h.call('resume',h.identity)).status,409);assert.equal(h.log.filter(x=>x.startsWith('stripe:')).length,before);const status=await h.call('status',h.identity);assert.equal(status.status,200);assert.equal(h.sessions.size,1);});
+
+test('Lynk inline embed requests direct visitors to DVNT before holds, prices or provider calls', async () => {
+  const h = harness({event:{location_type:'virtual',lynk_room_id:randomUUID()}});
+  for (const [action,args] of [['describe',{}],['quote',buyer],['checkout',{...buyer,...h.identity,quoteHash:'fixture'}]]) {
+    const r = await h.call(action,args);
+    assert.equal(r.status,409,JSON.stringify(r.body));
+    assert.equal(r.body.code,'lynk_signin_required');
+    assert.equal(r.body.checkoutUrl,'https://dvntapp.live/feed/events/90');
+    assert.equal(r.body.allowedOrigin,ORIGIN);
+  }
+  const foreign = await h.call('quote',buyer,'https://other.example.com');
+  assert.equal(foreign.body.code,'origin_denied');
+  assert.equal(h.tables.orders.length,0);
+  assert.equal(h.sessions.size,0);
+  assert.ok(!h.log.some(item=>/stripe:|ticket_types|rate_limit/.test(item)));
+});
+test('Lynk embed can recover or cancel existing attached attempts, never create a new session from an unattached one',async()=>{
+  const h=harness();
+  const {result}=await h.open();
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  h.tables.events[0].lynk_room_id=randomUUID();
+  assert.equal((await h.call('resume',h.identity)).status,200,'existing attachment still recovers');
+  assert.equal((await h.call('status',h.identity)).status,200);
+  assert.equal((await h.call('cancel',h.identity)).status,200);
+  assert.equal(h.sessions.size,1);
+  const lost=harness({faults:{lostResponse:true}});
+  assert.equal((await lost.open()).result.status,503);
+  lost.tables.events[0].lynk_room_id=randomUUID();
+  const count=lost.log.filter(item=>item.startsWith('stripe:')).length;
+  assert.equal((await lost.call('resume',lost.identity)).body.code,'lynk_signin_required');
+  assert.equal(lost.log.filter(item=>item.startsWith('stripe:')).length,count);
+  assert.equal((await lost.call('status',lost.identity)).status,200);
+  assert.equal((await lost.call('cancel',lost.identity)).status,200);
+});

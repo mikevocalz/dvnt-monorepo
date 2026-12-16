@@ -265,6 +265,14 @@ if (!branchUrl) {
       await db.exec(fix);
       await db.exec("create table public.users (id serial primary key, auth_id text unique); create table public.blocks (blocker_id integer, blocked_id integer)");
       await db.exec(readText(path.join(migrationDir, '20261215222400_lynk_private_chat.sql')));
+      // Private chat exposes guarded RPCs, never direct table access.
+      for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+        const [grants] = await db.query(
+          "select has_table_privilege('service_role', 'public.lynk_private_messages', $1) as service, has_table_privilege('authenticated', 'public.lynk_private_messages', $1) as member, has_table_privilege('anon', 'public.lynk_private_messages', $1) as guest",
+          [privilege],
+        );
+        assert.deepEqual(grants, { service: false, member: false, guest: false });
+      }
       const { room, people } = await seed(db, 'private');
       const second = await seed(db, 'other-room');
       for (const user of [...Object.values(people), ...Object.values(second.people)]) await db.query('insert into public.users(auth_id) values ($1)', [user]);

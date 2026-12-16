@@ -386,6 +386,7 @@ function RoomInner({
   roomHasVideo,
   isCreator,
   eventSharePath,
+  eventRoom = false,
   onRejoin,
 }: {
   id: string;
@@ -393,6 +394,7 @@ function RoomInner({
   roomHasVideo: boolean;
   isCreator: boolean;
   eventSharePath?: string;
+  eventRoom?: boolean;
   onRejoin: (cameraOn: boolean) => boolean;
 }) {
   const router = useRouter();
@@ -639,6 +641,10 @@ function RoomInner({
   const currentUser: SneakyUser = admitted && admission ? admission.user : {
     id: "", username: "", displayName: "", avatar: "", isVerified: false,
   };
+
+  // Until admission returns the server identity, do not attribute capture
+  // to an account that requested anonymity or is entering an event Lynk.
+  const boundaryAnonymous = admitted ? currentUser.isAnonymous === true : joinAnonymous || eventRoom;
 
   // Shared realtime/data wiring (same channels + edge fns as the native room).
   // GPU reactions raise the concurrent cap to 50; the DOM path stays at 6
@@ -1623,7 +1629,7 @@ function RoomInner({
       roomId={id}
       sessionId={roomSnapshot?.fishjamRoomId}
       userId={authUser?.id}
-      userHandle={currentUser.isAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
+      userHandle={boundaryAnonymous ? currentUser.anonLabel ?? "anon" : authUser?.username}
       mode="sneaky-lynk"
       blackoutOnBlur
       blackoutOnVisibilityHidden
@@ -1652,7 +1658,7 @@ function RoomInner({
         audioOnly={audioRoomView}
         onRetryMedia={relayUnhealthy && (relaySlow || lynk.state === "error") ? retryMedia : undefined}
         recoveryAction={connectionFeedback.tone === "failed" && admitted && !isLeaving && !eject ? <RoomRejoinAction compact busy={phase === "looking-up"} onRejoin={() => onRejoin(lynkRef.current.cameraEnabled)} /> : undefined}
-        anonymous={currentUser.isAnonymous}
+        anonymous={boundaryAnonymous}
         isHost={isHost}
         participantCount={participantCount}
         raisedHandCount={raisedHandCount}
@@ -2382,6 +2388,7 @@ export function SneakyLynkRoomScreen() {
       paramTitle={paramTitle}
       roomHasVideo={roomHasVideo}
       isCreator={isCreator}
+      eventRoom={!!activeDoor}
       eventSharePath={activeDoor?.canShare ? activeDoor.path : undefined}
       onRejoin={handleRejoin}
     />

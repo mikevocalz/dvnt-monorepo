@@ -1,8 +1,8 @@
 // Real handler/renderer/route with explicit database/network fixtures. No payment calls.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const ROOT=process.env.WIDGET_ROOT||path.resolve(__dirname,'..');
-function load(file,globals={}){if(!path.extname(file))file+='.ts';const exports={};const out=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});assert.equal((out.diagnostics||[]).filter(x=>x.category===1).length,0);vm.runInNewContext(out.outputText,{exports,Request,Response,URL,Date,Intl,AbortSignal,TextEncoder,crypto,console,process:{env:{}},...globals,require:n=>load(n.startsWith('@dvnt/app/')?path.join(ROOT,'packages/app',n.slice('@dvnt/app/'.length)):path.resolve(path.dirname(file),n),globals)});return exports}
-const {createEventWidgetHandler,widgetCode,widgetEventEligible,widgetEligibilityIssues}=load(path.join(ROOT,'apps/mobile/supabase/functions/_shared/event-ticket-widget.ts'));
+function load(file,globals={}){if(!path.extname(file))file+='.ts';const exports={};const out=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});assert.equal((out.diagnostics||[]).filter(x=>x.category===1).length,0);vm.runInNewContext(out.outputText,{exports,Request,Response,URL,Date,Intl,AbortSignal,TextEncoder,crypto,console,process:{env:{}},...globals,require:n=>n==='node:crypto'?require('node:crypto'):load(n.startsWith('@dvnt/app/')?path.join(ROOT,'packages/app',n.slice('@dvnt/app/'.length)):path.resolve(path.dirname(file),n),globals)});return exports}
+const {createEventWidgetHandler,widgetCode,widgetEventEligible,widgetEligibilityIssues}=load(process.env.EVENT_WIDGET_UNDER_TEST||path.join(ROOT,'apps/mobile/supabase/functions/_shared/event-ticket-widget.ts'));
 const {prepareOrganizerOrigin}=load(path.join(ROOT,'packages/app/lib/ticket-embed/organizer-origin.ts'));
 const {renderEventWidget}=load(path.join(ROOT,'packages/app/lib/ticket-embed/event-widget-html.ts'));
 const ID='11111111-1111-4111-8111-111111111111';
@@ -149,4 +149,23 @@ test('delayed tier stays out of public widget until its sale starts', async () =
  h.tables.ticket_types[0].sale_start='2000-01-01T00:00:00Z';
  assert.equal((await h.call()).data.tiers.length,1);
  assert.equal(h.writes.length,0);
+});
+
+test('Lynk widget management blocks publishing but allows revocation',async()=>{
+ const h=harness({patch:{location_type:'virtual',lynk_room_id:ID}});
+ const read=await h.call({action:'get'});assert.equal(read.data.eligible,false);assert.equal(read.data.code,null);
+ const publish=await h.call({action:'publish',origin:'https://merchant.example.com',revision:1});
+ assert.equal(publish.status,409);assert.match(publish.data.error,/sign in/);assert.equal(h.writes.length,0);
+ assert.equal((await h.call({action:'revoke',revision:1})).status,200);
+});
+test('Lynk inline route renders a signed-in CTA only for the trusted destination and exact framing origin',async()=>{
+ const gate={eventId:1,checkoutUrl:'https://dvntapp.live/feed/events/1',code:'lynk_signin_required',allowedOrigin:'https://merchant.example.com'};
+ const {GET}=load(path.join(ROOT,'apps/web/src/app/embed/tickets/[id]/route.ts'),{process:{env:{NEXT_PUBLIC_SUPABASE_URL:'https://fixture.supabase.co',NEXT_PUBLIC_SUPABASE_ANON_KEY:'public-fixture'}},fetch:async()=>Response.json(gate,{status:409})});
+ const input=new Request('https://dvntapp.live/embed/tickets/'+ID);const params={params:Promise.resolve({id:ID})};
+ const result=await GET(input,params);assert.equal(result.status,200);
+ const html=await result.text();assert.match(html,/href="https:\/\/dvntapp.live\/feed\/events\/1"/);assert.match(html,/target="_blank" rel="noopener noreferrer"/);
+ assert.match(result.headers.get('Content-Security-Policy'),/frame-ancestors https:\/\/merchant.example.com/);
+ assert.doesNotMatch(html,/<(form|script)/);
+ gate.checkoutUrl='https://other.example.com/feed/events/1';assert.equal((await GET(input,params)).status,503);
+ gate.checkoutUrl='https://dvntapp.live/feed/events/1';gate.allowedOrigin='https://merchant.example.com/path';assert.equal((await GET(input,params)).status,503);
 });

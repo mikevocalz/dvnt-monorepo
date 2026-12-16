@@ -83,7 +83,10 @@ function checkout(rail, patch = {}, options = {}) {
     },
   };
   const stubs = {
-    "event-access.ts": { canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async () => null },
+    "event-access.ts": { canAccessEvent: async () => true, eventLynkCheckoutAdultDenial: async (_db, eventId, buyer) => {
+      if (options.adultDenial) { assert.equal(eventId,42); assert.equal(buyer,"buyer-1"); }
+      return options.adultDenial ?? null;
+    } },
     "verify-session.ts": { verifySession: async () => options.guest || options.anonymous ? null : "buyer-1" },
     "member-phone.ts": { requireMemberPhone: async () => ({ ok: true }) },
     "hmac-qr.ts": { createSignedQrPayload: async (id) => {
@@ -290,3 +293,16 @@ test("hosted: anonymous request cannot replay an existing order before authentic
   assert.equal((await response.json()).tickets, undefined);
   assert.equal(fn.ops.some((op) => op.table === "orders"), false);
 });
+
+for (const rail of ["create-payment-intent", "ticket-checkout"]) {
+  test(rail + " denies linked age-gate failure before checkout side effects", async () => {
+    const f=checkout(rail, {}, {adultDenial:{reason:"verification_required",message:"Verify your ID in Account."}});
+    const res=await f.run();
+    assert.equal(res.status,403);
+    const body=await res.json();
+    assert.equal(body.code,"verification_required");
+    assert.equal(f.stripe.length,0);
+    assert.equal(f.issued.length,0);
+    assert.equal(f.ops.some(op=>op.action==="rpc" || op.action==="insert" || op.action==="update"),false);
+  });
+}

@@ -80,6 +80,7 @@ const GRANT_ALL_TABLES =
 // Exact RPC-only exceptions: require the creating migration's explicit RLS
 // and revocation. Unlisted tables still have to satisfy the ordinary grant rule.
 const RPC_ONLY_TABLES = new Map([
+  ["lynk_private_messages", "20261215222400_lynk_private_chat.sql"],
   ["event_staff_email_invites", "20261124221500_web_staff_email_invite_foundation.sql"],
   ["event_staff_email_outbox", "20261124221500_web_staff_email_invite_foundation.sql"],
   ["event_staff_email_rate_budget", "20261124221600_web_staff_email_route_policy.sql"],
