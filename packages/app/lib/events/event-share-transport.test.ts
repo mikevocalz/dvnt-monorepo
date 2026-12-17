@@ -4,7 +4,7 @@ import { eventSharePath } from "./event-discovery.ts";
 import { copyEventShareLink, shareEventOnWeb } from "./event-share-transport.ts";
 
 const title = "Fixture event";
-const token = "2f5edce153af4d4fa0df9641364532ea";
+const token = "0123456789abcdef".repeat(2); // Synthetic legacy share slug; never a live link.
 for (const [visibility, path] of [["public", "/e/111"], ["link_only", `/events/${token}`]]) {
   const url = "https://dvntapp.live" + eventSharePath({ id: 111, visibility, shareSlug: token });
   const data = { title, url };
