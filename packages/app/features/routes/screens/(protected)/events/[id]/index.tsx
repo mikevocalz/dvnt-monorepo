@@ -1539,7 +1539,6 @@ function EventDetailScreenContent() {
         visibility: eventData?.visibility,
         shareSlug: eventData?.shareSlug,
       });
-      showToast("success", "Link Shared", "Event link has been shared!");
     } catch (error) {
       console.error("[EventDetail] Share error:", error);
       showToast("error", "Share Failed", "Unable to share event link.");
@@ -2560,6 +2559,7 @@ function EventDetailScreenContent() {
             <EventLynkCard roomId={event.lynkRoomId} signedIn={!!user?.id}
               mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
               isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
+              eventUnavailable={isCancelled ? "cancelled" : isPast ? "ended" : null}
               isOpening={lynkEntry.isOpening} onOpen={() => void openEventLynk()}
               guest={lynkGuestCard ? {
                 hasTicket: hasAdmissionTicket,

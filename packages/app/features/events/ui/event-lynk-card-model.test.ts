@@ -296,3 +296,15 @@ test("add to calendar appears only before the Lynk, and only with a start time",
  assert.equal(hostCard({isLive:true}).calendar,false);
  assert.equal(eventLynkCardModel(base).calendar,false);
 });
+
+test("closed companion events do not invite guests into a dead room on web or native", () => {
+  for (const signedIn of [true, false]) {
+    for (const eventUnavailable of ["ended", "cancelled"] as const) {
+      const card = eventLynkCardModel({ ...base, signedIn, mayHost: false, eventUnavailable });
+      assert.equal(card.guestState, eventUnavailable);
+      assert.deepEqual([card.action, card.actionKind, card.secondaryAction, card.showGuidance, card.calendar], [null, "none", null, false, false]);
+    }
+  }
+  const host = eventLynkCardModel({ ...base, isLive: true, eventUnavailable: "ended" });
+  assert.equal(host.action, "Enter event Lynk"); // Host room state still comes from the server.
+});

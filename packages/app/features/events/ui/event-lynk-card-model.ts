@@ -98,6 +98,8 @@ export interface EventLynkCardProps {
   isTerminal: boolean;
   isLive: boolean;
   isOpening: boolean;
+  /** Event-page status, never a substitute for room admission. */
+  eventUnavailable?: "ended" | "cancelled" | null;
   onOpen: () => void;
   onRetry: () => void;
   guest?: EventLynkGuestContext | null;
@@ -254,6 +256,21 @@ export function eventLynkCardModel(p: EventLynkCardProps, now: number = Date.now
     return {
       ...base, title: h.title, when: h.when, description: h.description, guidance: h.guidance, calendar: h.calendar,
       disabled: base.disabled || h.tooEarly,
+    };
+  }
+  if (!host && !p.guest && p.eventUnavailable) {
+    const cancelled = p.eventUnavailable === "cancelled";
+    return {
+      ...base,
+      guestState: p.eventUnavailable,
+      badge: cancelled ? "Event cancelled" : "Event ended",
+      title: cancelled ? "This event was cancelled" : "This event has ended",
+      description: "This event’s Lynk is no longer available.",
+      action: null,
+      actionKind: "none" as const,
+      guidance: null,
+      showGuidance: false,
+      disabled: true,
     };
   }
   if (host || !p.guest) return base;
