@@ -175,6 +175,7 @@ import {
   slugResolvesOnlyToHiddenEvent,
 } from "@dvnt/app/lib/events/event-discovery";
 import { eventShareDecision } from "@dvnt/app/lib/events/event-share-action";
+import { copyEventShareLink, shareEventOnWeb } from "@dvnt/app/lib/events/event-share-transport";
 import { MenuItem } from "./ui/event-menu-item.web";
 import {
   resolvePosterUrl,
@@ -398,6 +399,8 @@ export function EventDetailScreen() {
   const setMenuOpen = useEventDetailUiStore((s) => s.setMenuOpen);
   const inviteOpen = useEventDetailUiStore((s) => s.inviteOpen);
   const setInviteOpen = useEventDetailUiStore((s) => s.setInviteOpen);
+  const manualShare = useEventDetailUiStore((s) => s.manualShare);
+  const setManualShare = useEventDetailUiStore((s) => s.setManualShare);
   const openAt = useLightboxStore((s) => s.openAt);
   const showToast = useUIStore((s) => s.showToast);
 
@@ -1115,17 +1118,8 @@ export function EventDetailScreen() {
       visibility: e.visibility,
       shareSlug: e.shareSlug,
     })}`;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((navigator as any).share) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (navigator as any).share({ title: e.title, url });
-      } else {
-        await navigator.clipboard.writeText(url);
-      }
-    } catch {
-      /* cancelled */
-    }
+    const result = await shareEventOnWeb(navigator, { title: e.title, url });
+    if (result === "manual") setManualShare({ eventId: String(e.id), url });
   };
 
   const mapsHref =
@@ -2014,6 +2008,7 @@ export function EventDetailScreen() {
                 mayHost={mayHostLynk} view={lynkHost.view} isLoading={lynkHost.isLoading}
                 isError={lynkHost.isError} isLive={lynkHost.isLive} isTerminal={lynkHost.isTerminal}
                 isOpening={lynkEntry.isOpening}
+                eventUnavailable={isCancelledEvent ? "cancelled" : eventEnded(e) ? "ended" : null}
                 guest={lynkGuestCard ? {
                   hasTicket: hasAdmissionTicket,
                   freeAdmission: hasFreeLynkAdmission,
@@ -2500,6 +2495,28 @@ export function EventDetailScreen() {
           );
         }}
       />
+
+      {manualShare?.eventId === String(e.id) ? (
+        <Dialog open onClose={() => setManualShare(null)} title="Share event">
+          <label className="block text-sm font-medium text-white" htmlFor="share-event-url">Event link</label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input id="share-event-url" data-autofocus type="url" readOnly value={manualShare.url}
+              onFocus={(ev) => ev.currentTarget.select()}
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 text-sm text-white" />
+            <button type="button" onClick={async (ev) => {
+              const input = ev.currentTarget.parentElement?.querySelector("input");
+              if (await copyEventShareLink(navigator, manualShare.url)) {
+                if (useEventDetailUiStore.getState().manualShare === manualShare) setManualShare(null);
+              } else if (input?.isConnected) {
+                input.focus();
+                input.select();
+              }
+            }} className="min-h-11 shrink-0 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white">
+              Copy link
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
 
       {/* 4. UPGRADE CONFIRM — confirm then fire useInitiateUpgrade. */}
       <Dialog

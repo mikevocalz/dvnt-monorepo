@@ -75,7 +75,7 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/story/node_modules
         run: |
-          node --test scripts/test-story-share-sql.mjs apps/mobile/supabase/functions/create-story/story-share.test.cjs packages/app/lib/messages/story-share.test.ts packages/app/lib/stories/share-operation.test.ts packages/app/lib/events/event-detail-route.test.ts packages/app/lib/events/event-detail-state.test.ts packages/app/lib/events/public-event-index.test.ts packages/app/lib/events/event-discovery.test.ts packages/app/lib/events/event-share-token.test.ts packages/app/lib/events/event-share-action.test.ts
+          node --test scripts/test-story-share-sql.mjs apps/mobile/supabase/functions/create-story/story-share.test.cjs packages/app/lib/messages/story-share.test.ts packages/app/lib/stories/share-operation.test.ts packages/app/lib/events/event-detail-route.test.ts packages/app/lib/events/event-detail-state.test.ts packages/app/lib/events/public-event-index.test.ts packages/app/lib/events/event-discovery.test.ts packages/app/lib/events/event-share-token.test.ts packages/app/lib/events/event-share-action.test.ts packages/app/lib/events/event-share-transport.test.ts
           node scripts/test-event-share-menu-dom.cjs
           node scripts/test-post-social-actions.cjs
           node scripts/test-post-share-identity.cjs

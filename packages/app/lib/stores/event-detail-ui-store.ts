@@ -15,6 +15,9 @@ interface EventDetailUiState {
   inviteOpen: boolean;
   setInviteOpen: (open: boolean) => void;
 
+  manualShare: { eventId: string; url: string } | null;
+  setManualShare: (value: { eventId: string; url: string } | null) => void;
+
   // Ticket checkout sheet
   checkoutOpen: boolean;
   setCheckoutOpen: (open: boolean) => void;
@@ -92,6 +95,9 @@ export const useEventDetailUiStore = create<EventDetailUiState>((set) => ({
   inviteOpen: false,
   setInviteOpen: (inviteOpen) => set({ inviteOpen }),
 
+  manualShare: null,
+  setManualShare: (manualShare) => set({ manualShare }),
+
   checkoutOpen: false,
   setCheckoutOpen: (checkoutOpen) => set({ checkoutOpen }),
 
@@ -146,6 +152,7 @@ export const useEventDetailUiStore = create<EventDetailUiState>((set) => ({
     set({
       menuOpen: false,
       inviteOpen: false,
+      manualShare: null,
       verifyOpen: false,
       checkoutOpen: false,
       selectedTierId: null,
