@@ -340,7 +340,10 @@ export function useMemberMapPresence(active: boolean) {
       setLocalArea(null);
       if (isForeground()) void refreshRef.current();
     };
-    const subscription = AppState.addEventListener("change", onVisibility);
+    // React Native Web AppState relays document.visibilitychange as well.
+    // Use one source per platform so the same event cannot invalidate its
+    // own refresh and queue a second location settings request.
+    const subscription = Platform.OS === "web" ? null : AppState.addEventListener("change", onVisibility);
     if (Platform.OS === "web" && typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
     let disposed = false;
     let permissionStatus: PermissionStatus | undefined;
@@ -356,7 +359,7 @@ export function useMemberMapPresence(active: boolean) {
       disposed = true; permissionStatus?.removeEventListener?.("change", onPermissionChange);
       activeRef.current = false; lifecycle.current += 1;
       queuedResume.current = false;
-      subscription.remove();
+      subscription?.remove();
       if (Platform.OS === "web" && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active, owner, generation, client]);
