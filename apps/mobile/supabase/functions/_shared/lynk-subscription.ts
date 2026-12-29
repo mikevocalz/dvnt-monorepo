@@ -19,12 +19,12 @@ export const LYNK_PLAN_LIMITS: Record<string, {
   family: string; sessionMinutes: number | null; rank: number;
 }> = {
   free: { family: "dvnt_membership", sessionMinutes: 5, rank: 0 },
-  sneaky_tier_1: { family: "sneaky_lynk", sessionMinutes: null, rank: 1 },
-  sneaky_tier_2: { family: "sneaky_lynk", sessionMinutes: null, rank: 2 },
-  dvnt_core: { family: "dvnt_membership", sessionMinutes: null, rank: 3 },
-  dvnt_insider: { family: "dvnt_membership", sessionMinutes: null, rank: 4 },
-  dvnt_vip: { family: "dvnt_membership", sessionMinutes: null, rank: 5 },
-  dvnt_founders_circle: { family: "dvnt_membership", sessionMinutes: null, rank: 6 },
+  sneaky_tier_1: { family: "sneaky_lynk", sessionMinutes: 30, rank: 1 },
+  sneaky_tier_2: { family: "sneaky_lynk", sessionMinutes: 30, rank: 2 },
+  dvnt_core: { family: "dvnt_membership", sessionMinutes: 30, rank: 3 },
+  dvnt_insider: { family: "dvnt_membership", sessionMinutes: 30, rank: 4 },
+  dvnt_vip: { family: "dvnt_membership", sessionMinutes: 30, rank: 5 },
+  dvnt_founders_circle: { family: "dvnt_membership", sessionMinutes: 30, rank: 6 },
 };
 const LEGACY_PLANS: Record<string, string> = { free: "free", host_25: "sneaky_tier_1", host_50: "sneaky_tier_2" };
 

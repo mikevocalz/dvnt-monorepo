@@ -84,7 +84,7 @@ async function roomExpiryBehaviour() {
 
   // The server deadline from the join response drives the badge for guests and hosts alike.
   for (const role of ['participant', 'host']) {
-    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { sessionMinutes: null }; h.f.serverEndsAt = inFive(h); }, async (h) => {
+    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { planKey: 'dvnt_vip', sessionMinutes: 30 }; h.f.serverEndsAt = inFive(h); }, async (h) => {
       await h.enterRoom();
       assert.match(h.text(), /Time left 5:00/, `${role} sees the server deadline`);
     });
@@ -109,7 +109,7 @@ async function roomExpiryBehaviour() {
   // Expiry is terminal for every role and plan: media stops first, the room
   // closes, presence leaves for this account, and nothing asks or upsells.
   for (const [role, sessionMinutes] of [['host', null], ['host', 60], ['participant', 60]]) {
-    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { sessionMinutes }; h.f.serverEndsAt = new Date(h.f.clock.now + 60000).toISOString(); }, async (h) => {
+    await withRoom((h) => { h.f.joinRole = role; h.f.entitlements = { planKey: 'dvnt_vip', sessionMinutes }; h.f.serverEndsAt = new Date(h.f.clock.now + 60000).toISOString(); }, async (h) => {
       const departure = h.deferred();
       h.f.leaveRoomHandler = () => departure.promise;
       await h.enterRoom({ camera: true, microphone: true });

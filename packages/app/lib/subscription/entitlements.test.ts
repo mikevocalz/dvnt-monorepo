@@ -38,16 +38,16 @@ test("no subscription resolves to Free", () => {
   assert.equal(e.faceForAccess, false);
 });
 
-test("Sneaky Tier 1: unlimited duration, host controls", () => {
+test("Sneaky Tier 1: 30-minute duration, host controls", () => {
   const e = resolveEntitlements(sub({ productFamily: "sneaky_lynk", planKey: "sneaky_tier_1" }), NOW);
-  assert.equal(e.sessionMinutes, null);
+  assert.equal(e.sessionMinutes, 30);
   assert.equal(e.monthlyHostSessions, null);
   assert.ok(e.blockAccounts && e.faceForAccess && e.muteChat && e.monitorRooms);
 });
 
-test("Sneaky Tier 2: unlimited duration", () => {
+test("Sneaky Tier 2: 30-minute duration", () => {
   const e = resolveEntitlements(sub({ productFamily: "sneaky_lynk", planKey: "sneaky_tier_2" }), NOW);
-  assert.equal(e.sessionMinutes, null);
+  assert.equal(e.sessionMinutes, 30);
 });
 
 test("DVNT Core includes Sneaky access + 1 event/quarter", () => {
@@ -127,9 +127,9 @@ test("canCreateRoom holds every plan to the server seat cap and counts monthly h
   assert.equal(canCreateRoom(vip, { participants: 50, seatCap: 50, sessionsThisMonth: 99 }).allowed, true); // unlimited
 });
 
-test("roomDurationLimitSeconds: free 300s, paid unlimited", () => {
+test("roomDurationLimitSeconds: free 300s, paid 1800s", () => {
   assert.equal(roomDurationLimitSeconds(FREE_ENTITLEMENTS), 300);
-  assert.equal(roomDurationLimitSeconds(resolveEntitlements(sub({ planKey: "dvnt_vip" }), NOW)), null);
+  assert.equal(roomDurationLimitSeconds(resolveEntitlements(sub({ planKey: "dvnt_vip" }), NOW)), 1800);
 });
 
 test("produced-event access + partner-discount eligibility", () => {

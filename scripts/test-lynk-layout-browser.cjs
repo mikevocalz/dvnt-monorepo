@@ -146,7 +146,7 @@ const boundaries = new Map([
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('Legacy layout fixture unexpectedly started WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
-  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],
+  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{planKey:'free',sessionMinutes:5},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify=callback;else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
   ['@dvnt/app/lib/api/events', `export const eventsApi={getLynkEventDoor:async()=>null,getEventByLynkRoom:async()=>({id:'fixture-event',title:'A long linked event title',slug:null})};`],

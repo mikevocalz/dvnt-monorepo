@@ -474,11 +474,12 @@ test('later page errors report partial progress instead of claiming a complete s
   assert.equal(h.rpcCalls.includes(501), false);
 });
 
-test('a paid event keeps its room open past the free plan window while ticket holders wait; a free event still expires', async () => {
+for (const hostMinutes of [5, 30]) test(`a paid event keeps its room open past the ${hostMinutes}-minute standard room limit; a free event still expires`, async () => {
   const minute = 60 * 1000;
   const started = new Date(Date.now() - 20 * minute).toISOString();
   const created = new Date(Date.now() - 2 * 60 * minute).toISOString();
   const freePlanEnd = new Date(Date.parse(created) + 5 * minute).toISOString();
+  const hostPlanEnd = new Date(Date.parse(created) + hostMinutes * minute).toISOString();
   const ends = new Date(Date.now() + 2 * 60 * minute).toISOString();
   const h = harness({
     eventOverrides: {
@@ -487,7 +488,7 @@ test('a paid event keeps its room open past the free plan window while ticket ho
     },
     deadlineOverrides: { 2: new Date(Date.parse(started) + 5 * minute).toISOString() },
     roomOverrides: {
-      1: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
+      1: { created_at: created, ends_at: hostPlanEnd, max_participants: 5 },
       2: { created_at: created, ends_at: freePlanEnd, max_participants: 5 },
     },
     tiers: [

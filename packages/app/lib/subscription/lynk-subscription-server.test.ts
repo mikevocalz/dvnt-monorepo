@@ -79,7 +79,7 @@ const anything: any = new Proxy(function () {}, {
   construct: () => anything,
 });
 type CreateRun = { result: any; log: string[]; inserted: Record<string, any> | null; startedAt: number };
-async function createRoom({ maxParticipants = undefined as number | undefined, sneaky = [] as object[], failedRead = null as string | null, admission = "allowed", seatCap = { data: 50 as unknown, error: null as unknown } } = {}): Promise<CreateRun> {
+async function createRoom({ maxParticipants = undefined as number | undefined, sneaky = [] as object[], membership = [] as object[], failedRead = null as string | null, admission = "allowed", seatCap = { data: 50 as unknown, error: null as unknown } } = {}): Promise<CreateRun> {
   const log: string[] = [];
   let inserted: Record<string, any> | null = null;
   const db = {
@@ -88,7 +88,7 @@ async function createRoom({ maxParticipants = undefined as number | undefined, s
         log.push(`read:${table}`);
         if (table === "users") return { data: value === "auth-fixture" ? [{ id: 123, auth_id: "auth-fixture" }] : [], error: null };
         if (failedRead === table) return { data: null, error: { message: "fixture failure" } };
-        return { data: table === "sneaky_subscriptions" ? sneaky : [], error: null };
+        return { data: table === "sneaky_subscriptions" ? sneaky : table === "membership_subscriptions" ? membership : [], error: null };
       };
       return {
         select: () => ({ eq: read, in: read }),
@@ -166,7 +166,14 @@ test("create-room sizes every plan's room at the server seat cap and times it by
   for (const plan of ["host_25", "host_50"]) {
     const run = await createRoom({ sneaky: paid(plan) });
     assert.equal(run.inserted?.max_participants, 50, `${plan} is the same room size`);
-    assert.equal(run.inserted?.ends_at, null, "an unlimited plan's room has no deadline");
+    const deadline = Date.parse(run.inserted?.ends_at);
+    assert.ok(deadline >= run.startedAt + 30 * 60_000 && deadline <= Date.now() + 30 * 60_000, run.inserted?.ends_at);
+  }
+
+  for (const plan_key of ["dvnt_core", "dvnt_insider", "dvnt_vip", "dvnt_founders_circle"]) {
+    const run = await createRoom({ membership: [{ plan_key, product_family: "dvnt_membership", status: "active" }] });
+    const deadline = Date.parse(run.inserted?.ends_at);
+    assert.ok(deadline >= run.startedAt + 30 * 60_000 && deadline <= Date.now() + 30 * 60_000, plan_key);
   }
 
   const smaller = await createRoom({ maxParticipants: 10, sneaky: paid("host_25") });

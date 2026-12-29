@@ -107,7 +107,7 @@ const boundaries = new Map([
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('The web room fixture never starts WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong,useVAD=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
-  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:null},isLoading:false});`],
+  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{planKey:'dvnt_vip',sessionMinutes:30},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify.push(callback);else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
   ['@dvnt/app/lib/api/events', `import {f} from 'fixture';export const eventsApi={getLynkEventDoor:async(id,actor,current)=>{f.calls.push(['eventDoor',id,actor]);if(f.deferDoor)await new Promise(resolve=>{f.finishDoor=resolve});return current()?f.eventDoor??null:null},getLynkEventRoomPreview:async(id,actor,current)=>{f.calls.push(['eventPreview',id,actor]);return current()?f.eventPreview??null:null},getEventByLynkRoom:async()=>null};`],

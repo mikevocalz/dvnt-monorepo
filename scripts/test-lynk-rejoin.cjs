@@ -367,3 +367,27 @@ test('a Rejoin from an entry that is no longer current is refused', async () => 
     assert.equal(h.f.lookups.length, lookups, 'a stale Rejoin issues no lookup');
   } finally { await h.close(); }
 });
+
+// Paid hosts and guests must stop their media at the server deadline rather
+// than seeing a free-plan upsell or leaving a live room behind.
+test('web: the paid 30-minute deadline disconnects host and guest without an upgrade prompt', async () => {
+  const lifecycleModule = path.join(ROOT, 'packages/app/features/video/useRoomLifecycle');
+  for (const role of ['host', 'participant']) {
+    const h = await openRoomWindow({ extraBoundaries: {
+      [lifecycleModule]: "import {f} from 'fixture';export const useRoomLifecycle=({onEnded})=>({notifyEnded:()=>{f.calls.push(['notifyEnded']);onEnded();}});",
+    } });
+    try {
+      h.f.role = role;
+      const now = Date.now();
+      h.f.joinResult = h.f.admitted();
+      h.f.joinResult.data.room.endsAt = new Date(now + 30 * 60_000).toISOString();
+      await enterRoom(h);
+      assert.ok(h.window.document.querySelector('[data-room-countdown]'));
+      h.window.Date.now = () => now + 30 * 60_000;
+      h.window.dispatchEvent(new h.window.Event('pageshow'));
+      await h.waitFor(() => h.f.callsOf('notifyEnded').length === 1 && !h.f.broadcastArgs.roomId, role + ': media disconnected');
+      assert.equal(h.window.document.querySelector('[aria-label="Session time limit"]'), null, role + ': no upsell');
+      assert.equal(h.f.callsOf('endRoom').length, 0, 'provider cleanup belongs to the server');
+    } finally { await h.close(); }
+  }
+});

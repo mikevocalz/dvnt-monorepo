@@ -18,11 +18,11 @@ test("the client Lynk plan table matches the limits the server enforces", () => 
   }
 });
 
-test("the plan facts are free for 5 minutes, then no time limit at $15 and $25", () => {
+test("the plan facts are free for 5 minutes, then 30 minutes per session at $15 and $25", () => {
   const [free, tier1, tier2] = LYNK_PLANS;
   assert.deepEqual([free.sessionMinutes, free.priceLabel], [5, "Free"]);
-  assert.deepEqual([tier1.sessionMinutes, tier1.priceLabel], [null, "$15 a month"]);
-  assert.deepEqual([tier2.sessionMinutes, tier2.priceLabel], [null, "$25 a month"]);
+  assert.deepEqual([tier1.sessionMinutes, tier1.priceLabel], [30, "$15 a month"]);
+  assert.deepEqual([tier2.sessionMinutes, tier2.priceLabel], [30, "$25 a month"]);
   assert.deepEqual(LYNK_PAID_PLANS.map((p) => p.legacyId), ["host_25", "host_50"]);
   assert.equal(lynkPlanByLegacyId("host_50")?.key, "sneaky_tier_2");
   assert.equal(lynkPlanByLegacyId("sneaky_access"), undefined);

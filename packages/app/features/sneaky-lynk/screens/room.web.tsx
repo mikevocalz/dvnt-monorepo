@@ -1218,12 +1218,12 @@ function RoomInner({
   // paywall that native correctly hid from them. I3 — one entitlement read path.
   const { entitlements, isLoading: entitlementsLoading } = useEntitlements();
   // Same boolean the legacy check derived (active && plan_id !== "free"):
-  // every paid plan grants unlimited session duration. `null` while unresolved,
+  // paid membership is separate from the session duration. `null` while unresolved,
   // which is what the legacy-host fallback expects. Server deadlines display
   // for every role regardless of their personal subscription.
   const resolvedIsPaidHost = entitlementsLoading
     ? null
-    : entitlements.sessionMinutes === null;
+    : entitlements.planKey !== "free";
 
   useEffect(() => {
     if (phase !== "connected" || !isHostRef.current) return;
@@ -1689,8 +1689,14 @@ function RoomInner({
           endsAt={serverEndsAt}
           compact
           onTimeUp={() => {
-            if (isHost) setShowTimeUp(true);
-            // Every participant observes the same server deadline.
+            // A paid room or an event reaching its deadline is terminal,
+            // not an upsell. Disconnect everyone locally; the server sweep
+            // closes the shared Fishjam room even if the host is offline.
+            if (!isHost || resolvedIsPaidHost !== false || eventRoom || stageIsEvent) {
+              notifyEnded();
+              return;
+            }
+            setShowTimeUp(true);
             lynkRef.current.setCameraEnabled(false);
             lynkRef.current.setMicEnabled(false);
           }}
