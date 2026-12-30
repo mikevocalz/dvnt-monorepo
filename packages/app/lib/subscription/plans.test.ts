@@ -99,10 +99,10 @@ test("PLAN_CAPS is derived from PLANS.entitlements for every plan", () => {
   });
   assert.deepEqual(PLAN_CAPS.dvnt_core, {
     monthlyHostSessions: 3,
-    sessionMinutes: null,
+    sessionMinutes: 30,
   });
   assert.deepEqual(PLAN_CAPS.dvnt_founders_circle, {
     monthlyHostSessions: null,
-    sessionMinutes: null,
+    sessionMinutes: 30,
   });
 });

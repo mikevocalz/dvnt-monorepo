@@ -444,7 +444,7 @@ async function createNativeRoomHarness(options = {}) {
     broadcasts: [], broadcast: null, appState: 'active', appStateListeners: new Set(), backHandlers: new Set(),
     focused: true, focusSubscribers: new Set(), navListeners: { blur: new Set(), focus: new Set(), beforeRemove: new Set() },
     permissions: { camera: true, microphone: true }, permissionRequests: { camera: null, microphone: null },
-    preview: { starts: 0, active: false }, entitlements: { sessionMinutes: 60 }, entitlementsLoading: false,
+    preview: { starts: 0, active: false }, entitlements: { planKey: 'dvnt_vip', sessionMinutes: 30 }, entitlementsLoading: false,
     authSubscribers: new Set(), lifecycleStatus: 'open', chat: null, layoutHandlers: new Map(),
     rooms: new Map(), identity: { kind: 'choice' }, lookupHandler: null,
   };

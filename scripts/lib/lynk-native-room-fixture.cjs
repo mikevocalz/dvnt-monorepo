@@ -55,7 +55,7 @@ const fakes = {
   "packages/app/lib/stores/sneaky-lynk-capture-store": `const s={pulseUserIds:{}};export const useSneakyLynkCaptureStore=(select)=>select(s);`,
   "packages/app/lib/hooks/use-verified-gate": `const gate=(_reason,run)=>{run();return true};export const useVerifiedGate=()=>gate;`,
   "packages/app/lib/auth/verified-only-prompt": `export const readAdmissionRefusal=()=>null;`,
-  "packages/app/lib/subscription/use-entitlements": `const value={entitlements:{sessionMinutes:null},isLoading:false};export const useEntitlements=()=>value;`,
+  "packages/app/lib/subscription/use-entitlements": `const value={entitlements:{planKey:'dvnt_vip',sessionMinutes:30},isLoading:false};export const useEntitlements=()=>value;`,
   "packages/app/lib/branding/lynk-branding": `export const getLynkDisplayName=()=>'Lynk';`,
   "packages/app/lib/deep-linking/share-link": `export const shareUrl=async(...args)=>{globalThis.__lynkRoom.shares.push(args);return 'shared'};`,
   "packages/app/lib/api/auth-helper": `export const getCurrentUserAuthId=async()=>'me';`,

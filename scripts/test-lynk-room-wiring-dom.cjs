@@ -99,7 +99,7 @@ const boundaries = new Map([
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('This fixture never starts WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
-  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],
+  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{planKey:'free',sessionMinutes:5},isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `export const useVerifiedGate=()=>(_reason,callback)=>{callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
   ['@dvnt/app/lib/api/events', `export const eventsApi={getLynkEventDoor:async()=>null,getEventByLynkRoom:async()=>null};`],

@@ -84,7 +84,7 @@ const fixture = `
       }
       srcObject.set.call(this, value);
     } });
-  const mediaActions = { goLive:async()=>{}, end:noop, retryMedia:()=>f.actions.push("retry-media"), retryCapture:noop, setMicEnabled:value=>{f.actions.push('mic:'+value);if(useFixture.getState().micStateful)f.configure({micEnabled:value})}, pauseMicForHost:()=>f.actions.push('mic:host-pause'), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas:noop, registerLocalPresentation:()=>noop };
+  const mediaActions = { goLive:async()=>{}, end:()=>{f.conferenceEnds=(f.conferenceEnds||0)+1}, retryMedia:()=>f.actions.push("retry-media"), retryCapture:noop, setMicEnabled:value=>{f.actions.push('mic:'+value);if(useFixture.getState().micStateful)f.configure({micEnabled:value})}, pauseMicForHost:()=>f.actions.push('mic:host-pause'), setCameraEnabled:value=>f.actions.push('camera:'+value), attachCanvas:noop, registerLocalPresentation:()=>noop };
   export const pendingConference = { ...mediaActions, state:'connecting', error:null, isLive:false, cameraEnabled:false, micEnabled:false,
     cameraError:null, microphoneError:null, captureError:null, cameraActive:false, microphoneActive:false, localStream:null,
     localAudioStream:null, coPublishers:[], remote:new Map(), viewerCount:0 };
@@ -95,6 +95,7 @@ const fixture = `
     f.mediaPreferences = { cameraDeviceId, microphoneDeviceId }; f.audioPeers = authorizedPeerIds;
     if (grant && canPublish) f.publishRequests = (f.publishRequests || 0) + 1;
     const c = useFixture();
+    useEffect(() => { f.conferenceMounted=true; return ()=>{f.conferenceMounted=false}; }, []);
     useEffect(() => {
       const remote = new Map(f.roster.filter(m => m.role !== 'listener' && m.userId !== localUser.id)
         .map(m => [m.rtcPeerId, { video: c.hasVideo ? streamFor(m.userId) : null, audio: c.audioPeers?.includes(m.rtcPeerId) ? new MediaStream() : null }]));
@@ -146,7 +147,7 @@ const boundaries = new Map([
   ['@fishjam-cloud/react-client', `const wrong=()=>{throw Error('Legacy layout fixture unexpectedly started WebRTC');};export const FishjamProvider=wrong,useConnection=wrong,useCamera=wrong,useMicrophone=wrong,usePeers=wrong;`],
   ['@dvnt/app/lib/lynk/useSpeakingDetection.web', `export const useSpeakingDetection=()=>false;`],
   ['@dvnt/app/lib/lynk/useSpeakingPresence', `const empty={};export const useSpeakingPresence=()=>empty;`],
-  ['@dvnt/app/lib/subscription/use-entitlements', `export const useEntitlements=()=>({entitlements:{sessionMinutes:5},isLoading:false});`],
+  ['@dvnt/app/lib/subscription/use-entitlements', `const paid=new URLSearchParams(location.search).get('paid')==='1';const entitlements={planKey:paid?'dvnt_vip':'free',sessionMinutes:paid?30:5};export const useEntitlements=()=>({entitlements,isLoading:false});`],
   ['@dvnt/app/lib/hooks/use-verified-gate', `import {f} from 'fixture';export const useVerifiedGate=()=>(_reason,callback)=>{if(f.deferVerify)f.pendingVerify=callback;else callback()};`],
   ['@dvnt/app/features/video/api', `export {videoApi} from 'fixture';`],
   ['@dvnt/app/lib/api/events', `export const eventsApi={getLynkEventDoor:async()=>null,getEventByLynkRoom:async()=>({id:'fixture-event',title:'A long linked event title',slug:null})};`],
@@ -160,7 +161,10 @@ const boundaries = new Map([
   [source(lynk+'hooks/useRoomHeartbeat'), `export const useRoomHeartbeat=()=>{};`],
   [source(lynk+'hooks/useEventLynkWaitingRoom'), `export const useEventLynkWaitingRoom=()=>{};`],
   [source(lynk+'hooks/useSneakyLynkCaptureBroadcast'), `const value={notifyLocalCapture:()=>{}};export const useSneakyLynkCaptureBroadcast=()=>value;`],
-  [source('packages/app/features/video/useRoomLifecycle'), `const value={notifyEnded:()=>{}};export const useRoomLifecycle=()=>value;`],
+  // Run the real lifecycle hook/watcher, replacing just its server source.
+  [source('packages/app/features/video/room-lifecycle-source'), `export const createRoomLifecycleSource=()=>({load:async()=>({status:'open'}),subscribe:()=>()=>{}});`],
+  ['lifecycle-supabase', `export const supabase={};`],
+  ['lifecycle-realtime', `export const freshChannel=()=>{throw Error('Unexpected live lifecycle channel')};`],
   [source(lynk+'session/useRoomSession'), `import {useFixture} from 'fixture';export const useRoomSession=()=>({state:useFixture(s=>s.connection)});export const bannerPhaseFor=s=>s.state;`],
   [source(lynk+'stores/lynk-history-store'), `import {create} from 'zustand';export const useLynkHistoryStore=create(()=>({endRoom:()=>{}}));`],
   [source(lynk+'hooks/useRoomReactions'), `import {useFixture,f} from 'fixture';export const useRoomReactions=()=>({reactions:useFixture(s=>s.reactions),sendReaction:emoji=>f.actions.push('reaction:'+emoji)});`],
@@ -282,6 +286,10 @@ async function buildFixture() {
     plugins:[{name:'room-service-boundaries',setup(build){
       build.onResolve({filter:/.*/},args=>{
         if(args.path==='./VideoGrid'&&args.importer===source(lynk+'ui/RoomStage.tsx'))return {path:'native-media-tile',namespace:'fixture'};
+        if(args.importer===source('packages/app/features/video/useRoomLifecycle.ts')) {
+          if(args.path==='@dvnt/app/lib/supabase/client')return {path:'lifecycle-supabase',namespace:'fixture'};
+          if(args.path==='@dvnt/app/lib/supabase/realtime')return {path:'lifecycle-realtime',namespace:'fixture'};
+        }
         if(args.importer===source(lynk+'api/report-room.ts')) {
           if(args.path==='@dvnt/app/lib/supabase/client')return {path:'report-supabase',namespace:'fixture'};
           if(args.path==='@dvnt/app/lib/api/auth-helper')return {path:'report-auth',namespace:'fixture'};
@@ -469,7 +477,7 @@ async function createPage(browser,url,c,role,rail='web',rosterState='ready',dead
     unexpectedRequests.push(target.origin+target.pathname);return route.abort();
   });
   if(rail.startsWith('recovery')||rail.startsWith('entry')||rail==='connection-status'){await page.clock.install();await page.clock.resume();}
-  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline+(c.chosenMedia?'&media=chosen':''));
+  await page.goto(url+'/?rail='+rail+'&role='+role+'&roster='+rosterState+'&deadline='+deadline+(c.chosenMedia?'&media=chosen':'')+(c.paid?'&paid=1':''));
   await page.waitForFunction(()=>window.fixture);
   await setInsets(page,{...zeroInsets,...c.insets});
   if(rail==='web')await page.locator('main[data-room-phase="connected"]').waitFor();
@@ -1061,13 +1069,13 @@ async function fillCases(browser,url) {
 }
 
 async function countdownCases(browser,url) {
-  for (const role of ['host','co-host','participant','moderator']) {
-    const c={name:'countdown-'+role,width:320,height:700};
-    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role);
+  for (const paid of [false,true]) for (const role of ['host','co-host','participant','moderator']) {
+    const c={name:'countdown-'+(paid?'paid-':'free-')+role,width:320,height:700,paid,chosenMedia:true};
+    const {page,context,errors,unexpectedRequests}=await createPage(browser,url,c,role,'web','ready',paid?'1800':'300');
     try {
       await page.evaluate(()=>{const now=Date.now();Date.now=()=>now;window.dispatchEvent(new Event('pageshow'));});await tick(page);
       const timer=page.getByRole('timer');
-      assert.match(await timer.textContent(), /Time left [45]:[0-5][0-9]/, 'all roles see the initial five-minute allowance');
+      assert.match(await timer.textContent(), paid ? /Time left (29:[0-5][0-9]|30:00)/ : /Time left [45]:[0-5][0-9]/, 'all roles see the absolute initial server allowance');
       assert.equal(await timer.getAttribute('aria-live'), 'off', 'do not announce every tick');
       const row=page.locator('[data-room-countdown]');
       assert.equal(await row.getAttribute('data-warning'), 'false');
@@ -1077,7 +1085,7 @@ async function countdownCases(browser,url) {
       assert.ok(stageBounds.bottom<=dockBounds.y,'settled countdown stage must end above dock');
       for(const tile of await dimensions(page.locator('[data-tile]')))assert.ok(tile.bottom<=dockBounds.y,'initial participant tile must not extend behind dock');
       console.log('PASS countdown initial bounds '+role+': '+JSON.stringify({stageBottom:stageBounds.bottom,dockTop:dockBounds.y}));
-      await evidence(page,'countdown-'+role+'-initial');
+      await evidence(page,c.name+'-initial');
       const initial=await timer.textContent();
       await page.evaluate(()=>window.fixture.configure({publishers:12}));await tick(page);
       assert.equal(await timer.textContent(),initial,'roster changes do not reset the deadline');
@@ -1085,23 +1093,31 @@ async function countdownCases(browser,url) {
       assert.equal(await row.getAttribute('data-warning'),'true');
       assert.match(await row.textContent(),/Time left 0:30.*Ending in 30 seconds or less/);
       await assertFullyVisibleCard(row,'thirty-second warning is not truncated');
-      await evidence(page,'countdown-'+role+'-30sec');
+      await evidence(page,c.name+'-30sec');
       await page.setViewportSize({width:700,height:320});await tick(page);
       await assertFullyVisibleCard(row,'warning remains visible in landscape');
       // Simulate suspended timers: only a visibility event, not a timer tick,
       // may catch the display up. No new local budget on resume.
       await page.evaluate(()=>{Date.now=()=>Date.parse(window.fixture.deadline)-7000;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'));});await tick(page);
       assert.match(await timer.textContent(),/0:07/);
+      // Wait for a mounted conference before exercising the actual end path.
+      await page.waitForFunction(()=>window.fixture.conferenceMounted===true);
+      const beforeEnds=await page.evaluate(()=>window.fixture.conferenceEnds||0);
       await page.evaluate(()=>{window.fixture.actions.length=0;Date.now=()=>Date.parse(window.fixture.deadline)+1000;window.dispatchEvent(new Event('pageshow'));});await tick(page);
-      assert.ok((await page.evaluate(()=>window.fixture.actions)).includes('camera:false'));
-      assert.ok((await page.evaluate(()=>window.fixture.actions)).includes('mic:false'));
-      const stoppedActions=await page.evaluate(()=>window.fixture.actions.slice());
-      await page.evaluate(()=>{window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'));});await tick(page);
-      assert.deepEqual(await page.evaluate(()=>window.fixture.actions),stoppedActions,'expiry callback fires once across repeated resumes');
-      if(role!=='host') {
-        assert.equal(await page.getByRole('dialog',{name:'Session time limit'}).count(),0,'guests never see host billing paywall');
-        assert.match(await timer.textContent(),/Session ended/);
+      if (!paid && role==='host') {
+        const actions=await page.evaluate(()=>window.fixture.actions);
+        assert.ok(actions.includes('camera:false'),'free host camera is stopped before upsell');
+        assert.ok(actions.includes('mic:false'),'free host mic is stopped before upsell');
+        await page.getByRole('dialog',{name:'Session time limit'}).waitFor();
+      } else {
+        await page.getByRole('alertdialog',{name:'This Lynk has ended'}).waitFor();
+        await page.waitForFunction(()=>window.fixture.conferenceMounted===false);
+        assert.equal(await page.evaluate(()=>window.fixture.conferenceEnds||0),beforeEnds+1,'expiry ends the conference media exactly once');
+        assert.equal(await page.getByRole('dialog',{name:'Session time limit'}).count(),0,'paid hosts and all guests never see the free host billing paywall');
       }
+      const stopped=await page.evaluate(()=>({actions:window.fixture.actions.slice(),ends:window.fixture.conferenceEnds||0}));
+      await page.evaluate(()=>{window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'));});await tick(page);
+      assert.deepEqual(await page.evaluate(()=>({actions:window.fixture.actions,ends:window.fixture.conferenceEnds||0})),stopped,'expiry callback fires once across repeated resumes');
       assert.deepEqual(errors,[]);assert.deepEqual(unexpectedRequests,[]);
     } finally {await context.close()}
   }
@@ -1115,7 +1131,7 @@ async function countdownCases(browser,url) {
       }
     } finally {await context.close()}
   }
-  console.log('PASS countdown all roles, initial/late join, 30-second warning, background return, expiry and unlimited rooms');
+  console.log('PASS free five-minute/paid 30-minute countdown all roles, initial/late join, 30-second warning, background return, media teardown, free-host upsell and legacy unlimited rooms');
 }
 
 async function timeUpCases(browser,url) {

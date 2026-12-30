@@ -21,7 +21,7 @@ test("non-expiring comp VIP uses the existing badge entitlement and full VIP roo
   const client=fixture();const records=await fetchSubscriptionRecords(client,"member-auth");
   const {entitlements}=entitlementReadSnapshot(records,"ready",NOW);
   assert.equal(entitlements.planKey,"dvnt_vip");assert.equal(entitlements.memberBadge,true);
-  assert.equal("maxParticipants" in entitlements,false);assert.equal(entitlements.sessionMinutes,null);
+  assert.equal("maxParticipants" in entitlements,false);assert.equal(entitlements.sessionMinutes,30);
   assert.equal(nextEntitlementBoundary(records,NOW.getTime()),null);
   assert.equal(records[0].source,"complimentary");assert.equal(records[0].rail,null);
   const summary=billingSummary(records,NOW);

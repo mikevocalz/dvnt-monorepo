@@ -1,5 +1,5 @@
 /**
- * The free-room countdown, shared by both platform legs.
+ * The server-limited room countdown, shared by both platform legs.
  *
  * Lives in a non-split file for the same reason `*.types.ts` does: a platform
  * file importing `./RoomTimer` would resolve back to a platform sibling under
@@ -8,7 +8,7 @@
  * component, once inline in the web screen — with the same arithmetic written
  * two different ways. Two copies of an expiry rule is one copy too many.
  *
- * The client is a DISPLAY of a server fact. Free-tier limits are enforced
+ * The client is a DISPLAY of a server fact. Session limits are enforced
  * server-side; this never decides anything, it only counts down to what the
  * server already knows and calls `onTimeUp` so the UI can react.
  */

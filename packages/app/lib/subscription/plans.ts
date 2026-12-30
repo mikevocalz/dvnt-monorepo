@@ -92,7 +92,7 @@ const ENT = {
     // Every paid tier: no Google advertising. Promoted events still appear.
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: null,
   },
   sneaky_tier_2: {
@@ -100,7 +100,7 @@ const ENT = {
     // Every paid tier: no Google advertising. Promoted events still appear.
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: null,
   },
   dvnt_core: {
@@ -110,7 +110,7 @@ const ENT = {
     faceForAccess: true,
     blockAccounts: true,
     muteChat: true,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: 3,
     memberBadge: true,
     priorityRsvp: true,
@@ -122,7 +122,7 @@ const ENT = {
     // Every paid tier: no Google advertising. Promoted events still appear.
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: 5,
     eventNetworkingRooms: true,
     memberBadge: true,
@@ -136,7 +136,7 @@ const ENT = {
     // Every paid tier: no Google advertising. Promoted events still appear.
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: null,
     eventNetworkingRooms: true,
     vipRooms: true,
@@ -157,7 +157,7 @@ const ENT = {
     // Every paid tier: no Google advertising. Promoted events still appear.
     adsGoogleFree: true,
     ...PAID_HOST_CONTROLS,
-    sessionMinutes: null,
+    sessionMinutes: 30,
     monthlyHostSessions: null,
     eventNetworkingRooms: true,
     vipRooms: true,
@@ -205,7 +205,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     family: "sneaky_lynk",
     name: "Sneaky Tier 1",
     priceCents: 1500,
-    positioning: "Small Lynks, no time limit.",
+    positioning: "Host and connect on your terms.",
     stripePriceEnv: "STRIPE_PRICE_SNEAKY_TIER_1",
     revenueCatProductId: "sneaky_tier_1",
     bullets: {
@@ -222,7 +222,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     family: "sneaky_lynk",
     name: "Sneaky Tier 2",
     priceCents: 2500,
-    positioning: "Big Lynks, no time limit.",
+    positioning: "Host and connect with premium controls.",
     stripePriceEnv: "STRIPE_PRICE_SNEAKY_TIER_2",
     revenueCatProductId: "sneaky_tier_2",
     bullets: {
@@ -247,6 +247,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Host up to 3 sessions / month",
+        lynkDurationLabel(ENT.dvnt_core.sessionMinutes),
         "Face For Access, Block, Mute controls",
       ],
       events: ["1 DVNT event / quarter", "Priority RSVP", "Member badge"],
@@ -265,6 +266,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
       sneaky: [
         "All Core features",
         "Host up to 5 sessions / month",
+        lynkDurationLabel(ENT.dvnt_insider.sessionMinutes),
         "Event-specific networking rooms",
       ],
       events: ["1 DVNT event / month", "Priority RSVP", "Early ticket access"],
@@ -283,6 +285,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Unlimited hosting sessions",
+        lynkDurationLabel(ENT.dvnt_vip.sessionMinutes),
         "VIP-only & recurring private rooms",
         "Post-event digital after-parties",
       ],
@@ -305,6 +308,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     bullets: {
       sneaky: [
         "Unlimited hosting sessions",
+        lynkDurationLabel(ENT.dvnt_founders_circle.sessionMinutes),
         "Exclusive invite-only rooms",
         "Early access to experimental features",
         "Featured Member status",

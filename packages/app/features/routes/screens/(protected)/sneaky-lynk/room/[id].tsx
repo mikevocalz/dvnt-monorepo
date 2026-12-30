@@ -867,9 +867,9 @@ function LocalRoom({
   const { setShowTimesUpPaywall } = localState.getState();
   const { entitlements, isLoading: entitlementsLoading } = useEntitlements();
   // Same boolean the legacy check derived (active && plan_id !== "free"):
-  // every paid plan grants unlimited session duration.
+  // paid membership, not an unlimited duration, controls the free-plan paywall.
   const isPaidHost =
-    !entitlementsLoading && entitlements.sessionMinutes === null;
+    !entitlementsLoading && entitlements.planKey !== "free";
 
   const handleTimeUp = useCallback(() => {
     if (isPaidHost) {
@@ -1476,12 +1476,11 @@ function ServerRoom({
   // so BOTH rails (web Stripe + mobile RevenueCat IAP) and BOTH families
   // (standalone Sneaky tiers + DVNT membership) grant host powers — the
   // legacy direct sneaky_subscriptions read missed every RC-written row.
-  // Same booleans as before: isPaidHost (active paid plan → unlimited
-  // duration) and hostPlanChecked (lookup settled — the guards below treat
+  // Same booleans as before: isPaidHost (active paid plan) and hostPlanChecked (lookup settled — the guards below treat
   // "unknown" as paid so a slow read can't auto-end a paid host's room).
   const { entitlements, isLoading: entitlementsLoading } = useEntitlements();
   const isPaidHost =
-    isHost && !entitlementsLoading && entitlements.sessionMinutes === null;
+    isHost && !entitlementsLoading && entitlements.planKey !== "free";
   const hostPlanChecked = isHost && !entitlementsLoading;
 
   const reconcileDesiredMedia = useCallback(
@@ -1758,7 +1757,7 @@ function ServerRoom({
   // brand-new Lynk died ~1 minute in whenever the host's publish path hiccuped,
   // and invitees hit "Lynk closed" while the host still saw themselves live.
   // The server-side `end_expired_video_rooms` sweep owns real expiry now: a
-  // ghost free-tier room dies at its ends_at regardless, and a host whose
+  // ghost room dies at its ends_at regardless, and a host whose
   // transport flaps gets to recover like a paid host already did.
 
   // Free-tier host background guard. Paid hosts can recover from app switches
